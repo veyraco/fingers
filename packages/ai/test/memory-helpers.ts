@@ -31,9 +31,3 @@ export async function allocatedBytes(run: () => unknown): Promise<number> {
 	}
 	return after - before + freed;
 }
-
-/** Whether `reference` is collected once nothing else holds its target. */
-export async function isCollected(reference: WeakRef<object>): Promise<boolean> {
-	await collectGarbage();
-	return reference.deref() === undefined;
-}

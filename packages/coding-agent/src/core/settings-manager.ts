@@ -27,23 +27,18 @@ import type {
 } from "./settings-schema.ts";
 
 export type {
-	BranchSummarySettings,
 	CacheWarmingMode,
 	CodemodeMode,
-	CodemodeSettings,
 	CompactionModelOverride,
 	CompactionSettings,
 	DefaultProjectTrust,
 	FullscreenExitOutput,
 	ImageSettings,
-	MarkdownSettings,
 	MermaidRenderingMode,
 	PackageSource,
-	ProviderRetrySettings,
 	QuietStartup,
 	RetrySettings,
 	Settings,
-	TerminalSettings,
 	ThinkingBudgetsSettings,
 	TransportSetting,
 	TuiMode,

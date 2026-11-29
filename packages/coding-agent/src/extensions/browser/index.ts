@@ -13,9 +13,6 @@ import type { ExtensionAPI, ExtensionFactory, ToolDefinition } from "../../core/
 
 export const BROWSER_TOOL_NAME = "browser";
 
-/** Actions that can make the browser reach the network (approval kind `network`). */
-export const BROWSER_NETWORK_ACTIONS: ReadonlySet<string> = new Set(["navigate", "click", "type", "evaluate"]);
-
 const parameters = Type.Object({
 	action: Type.Union(
 		[

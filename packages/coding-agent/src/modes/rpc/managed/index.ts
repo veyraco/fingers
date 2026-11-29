@@ -10,7 +10,7 @@ import { ManagedRpcServer } from "./managed-rpc-server.ts";
 import { createManagedRuntimeFactory, type ManagedRuntimeOptions } from "./managed-runtime.ts";
 import { managedSubagentEngine } from "./subagents.ts";
 
-export { ManagedRpcServer, type ManagedRpcServerOptions, type ManagedRuntimeFactory } from "./managed-rpc-server.ts";
+export { ManagedRpcServer } from "./managed-rpc-server.ts";
 export { createManagedRuntimeFactory, type ManagedRuntimeOptions } from "./managed-runtime.ts";
 
 function logLevel(): "debug" | "info" | "warn" | "error" {
