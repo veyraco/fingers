@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { getModel, streamSimple } from "../src/compat.ts";
+import { getModel, getModels, streamSimple } from "../src/compat.ts";
 import { findEnvKeys, getEnvApiKey } from "../src/env-api-keys.ts";
 
 const originalBasetenApiKey = process.env.BASETEN_API_KEY;
@@ -13,9 +13,13 @@ afterEach(() => {
 });
 
 describe("Baseten models", () => {
-	it("keeps both GLM 5.2 endpoints text-only", () => {
+	it("keeps GLM 5.2 text-only", () => {
 		expect(getModel("baseten", "zai-org/GLM-5.2").input).toEqual(["text"]);
-		expect(getModel("baseten", "zai-org/GLM-5.2-Fast").input).toEqual(["text"]);
+	});
+
+	it("leaves out GLM 5.2 Fast, which models.dev marks deprecated", () => {
+		// catalog/upstream.json lists zai-org/GLM-5.2-Fast with status "deprecated"; Baseten skips deprecated models.
+		expect(getModels("baseten").map((model) => model.id)).not.toContain("zai-org/GLM-5.2-Fast");
 	});
 
 	it("sends Baseten chat_template_args with reasoning effort", async () => {

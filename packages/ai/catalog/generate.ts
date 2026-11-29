@@ -34,6 +34,7 @@ import type {
 import { buildCatalog, type ProviderCatalog } from "./build.ts";
 import { PROVIDERS } from "./providers/index.ts";
 import { loadCatalogSources } from "./sources/index.ts";
+import { loadPinned, type PinnedSources } from "./sources/pinned.ts";
 
 /** A catalog entry with its model type spelled out. */
 type CatalogEntry = AnyModel & { type: ModelType };
@@ -46,6 +47,8 @@ interface GeneratorOptions {
 	jsonOnly: boolean;
 	jsonOutputDir: string | undefined;
 	pretty: boolean;
+	/** Read the upstream catalogs from a pinned file (`--sources`) or download them and rewrite it (`--refresh-sources`). */
+	pinned: PinnedSources | undefined;
 }
 
 function readGeneratorOptions(args: string[]): GeneratorOptions {
@@ -54,6 +57,7 @@ function readGeneratorOptions(args: string[]): GeneratorOptions {
 	let jsonOnly = false;
 	let jsonOutputDir: string | undefined;
 	let pretty = false;
+	let pinned: PinnedSources | undefined;
 
 	for (let index = 0; index < args.length; index++) {
 		const arg = args[index];
@@ -73,6 +77,13 @@ function readGeneratorOptions(args: string[]): GeneratorOptions {
 			pretty = true;
 			continue;
 		}
+		if (arg === "--sources" || arg === "--refresh-sources") {
+			const value = args[++index];
+			if (!value) throw new Error(`${arg} requires a file`);
+			if (pinned) throw new Error("--sources and --refresh-sources can be given once");
+			pinned = { mode: arg === "--sources" ? "replay" : "record", path: resolve(value) };
+			continue;
+		}
 		if (arg === "--json-output") {
 			const value = args[++index];
 			if (!value) throw new Error("--json-output requires a directory");
@@ -85,7 +96,7 @@ function readGeneratorOptions(args: string[]): GeneratorOptions {
 	if (jsonOnly && !jsonOutputDir) throw new Error("--json-only requires --json-output");
 	if (dataOnly && (jsonOnly || jsonOutputDir))
 		throw new Error("--data-only cannot be combined with JSON catalog output");
-	return { strict, dataOnly, jsonOnly, jsonOutputDir, pretty };
+	return { strict, dataOnly, jsonOnly, jsonOutputDir, pretty, pinned };
 }
 
 /** Key models by id, keeping the first entry per id, sorted by id. */
@@ -96,8 +107,11 @@ function sortedById<T extends { id: string }>(models: readonly T[]): [string, T]
 }
 
 async function generateModels(generatorOptions: GeneratorOptions): Promise<void> {
-	const sources = await loadCatalogSources(generatorOptions.strict);
+	const load = () => loadCatalogSources(generatorOptions.strict);
+	const pinned = generatorOptions.pinned ? await loadPinned(generatorOptions.pinned, load) : undefined;
+	const sources = pinned ? pinned.value : await load();
 	const catalogs = buildCatalog(PROVIDERS, sources, generatorOptions.strict);
+	pinned?.save();
 	// Providers without any models are left out, as if they did not exist.
 	const providers: Record<string, ProviderCatalog> = Object.fromEntries(
 		Object.entries(catalogs).filter(

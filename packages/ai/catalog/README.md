@@ -1,6 +1,8 @@
 # Model catalog
 
-`node catalog/generate.ts` (`npm run generate-models`) fetches upstream catalogs and writes the built-in model catalog:
+`npm run generate-models` (part of `npm run build`) builds the built-in model catalog from the upstream catalog responses pinned in `catalog/upstream.json`, without network access, so every machine and CI get the same model data. `npm run refresh-models` (`npm run refresh:models` from the repository root, also run by the release scripts) downloads the upstream catalogs again, rewrites `catalog/upstream.json` (only the models.dev providers the catalog reads) and regenerates. Commit `catalog/upstream.json` with the change that needs the new data, and update tests that check specific upstream entries in the same commit.
+
+It writes:
 
 - `src/providers/data/<provider>.json`: model values, grouped by API (gitignored)
 - `src/providers/<provider>.models.ts` and `src/models.generated.ts`: typed wrappers (committed)
