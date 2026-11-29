@@ -1,6 +1,7 @@
 {
 	"extends": "../../tsconfig.base.json",
 	"compilerOptions": {
+		"noUnusedLocals": true,
 		"outDir": "./dist",
 		"paths": {
 			"@veyraco/fingers-ai": ["../ai/dist/index.d.ts"],

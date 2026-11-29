@@ -10,7 +10,7 @@
 import type { EeCommandContext, EeHost, EeVeyraApi, MemoryProvider, MemoryProviderContext } from "@veyraco/fingers";
 import { BrainMemoryProvider } from "./provider.ts";
 
-export { BrainMemoryProvider, BrainUnavailableError, repositorySpace } from "./provider.ts";
+export { BrainMemoryProvider, repositorySpace } from "./provider.ts";
 
 const USAGE = "Usage: /memory, /memory recall <query>, /memory remember <text>, /memory off, /memory on";
 

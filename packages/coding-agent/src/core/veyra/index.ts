@@ -10,28 +10,10 @@ import { openVeyraSessionVault } from "./session-vault.ts";
 import { VeyraAuth } from "./veyra-auth.ts";
 import { createVeyraLog } from "./veyra-log.ts";
 
-export {
-	ConnectConfigError,
-	connectedAppsUrl,
-	DEFAULT_CONNECT_URL,
-	FINGERS_CLIENT_ID,
-	LOCAL_CONNECT_URL,
-	resolveApiUrl,
-	resolveConnectUrl,
-	type VeyraApp,
-	veyraApiBaseUrl,
-} from "./connect-config.ts";
-export { type DeviceCodePrompt, DeviceFlowError } from "./device-flow.ts";
-export { ConnectUnavailableError, VeyraApiError } from "./oidc-client.ts";
-export type { VeyraAccount, VeyraStorageInfo } from "./session-vault.ts";
-export {
-	VEYRA_REVOKE_TIMEOUT_MS,
-	VeyraAudienceError,
-	VeyraAuth,
-	type VeyraLogoutResult,
-	type VeyraOrganization,
-	VeyraSignedOutError,
-} from "./veyra-auth.ts";
+export { connectedAppsUrl, resolveApiUrl, resolveConnectUrl } from "./connect-config.ts";
+export { DeviceFlowError } from "./device-flow.ts";
+export type { VeyraAccount } from "./session-vault.ts";
+export { VEYRA_REVOKE_TIMEOUT_MS, VeyraAuth, VeyraSignedOutError } from "./veyra-auth.ts";
 
 /**
  * The Veyra sign-in of this computer for the Connect that `connectUrl`, FINGERS_CONNECT_URL or the default names,

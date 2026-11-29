@@ -36,13 +36,7 @@ import { CONFIG_DIR_NAME } from "../../config.ts";
 import { type McpExposure, type McpServerConfig, validateMcpServerConfig } from "../../core/mcp-servers.ts";
 import { stripBom } from "../../utils/text.ts";
 
-export type {
-	McpExposure,
-	McpHttpServerConfig,
-	McpOAuthConfig,
-	McpServerConfig,
-	McpStdioServerConfig,
-} from "../../core/mcp-servers.ts";
+export type { McpExposure, McpHttpServerConfig, McpOAuthConfig, McpServerConfig } from "../../core/mcp-servers.ts";
 export { getMcpToolExposure } from "../../core/mcp-servers.ts";
 
 export interface McpServerEntry {

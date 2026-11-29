@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import type { Args } from "../../cli/args.ts";
 import { type HandsSessionAuth, HandsSessionError, LineQueue, runHandsSession } from "./hands-session.ts";
 
-export { chooseModel, HandsSessionError, LineQueue, runHandsSession } from "./hands-session.ts";
+export { HandsSessionError, LineQueue, runHandsSession } from "./hands-session.ts";
 
 /** Why `--hands` can't be used with the other arguments, or undefined when it can. */
 export function handsArgsProblem(parsed: Args): string | undefined {

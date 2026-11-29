@@ -118,18 +118,8 @@ export interface CreateAgentSessionResult {
 // Re-exports
 
 export * from "./agent-session-runtime.ts";
-export type {
-	ExtensionAPI,
-	ExtensionCommandContext,
-	ExtensionContext,
-	ExtensionFactory,
-	InlineExtension,
-	SlashCommandInfo,
-	SlashCommandSource,
-	ToolDefinition,
-} from "./extensions/index.ts";
+export type { ExtensionFactory, InlineExtension, ToolDefinition } from "./extensions/index.ts";
 export type { PromptTemplate } from "./prompt-templates.ts";
-export type { Skill } from "./skills.ts";
 export type { Tool } from "./tools/index.ts";
 
 export {

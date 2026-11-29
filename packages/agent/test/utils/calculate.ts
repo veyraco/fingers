@@ -1,4 +1,3 @@
-import type { Usage } from "@veyraco/fingers-ai";
 import { obj, type Static, str } from "@veyraco/fingers-schema";
 import type { AgentTool, AgentToolResult } from "../../src/types.ts";
 
@@ -33,10 +32,3 @@ export const calculateTool: AgentTool<typeof calculateSchema, undefined> = {
 		return calculate(args.expression);
 	},
 };
-
-export function createCalculateToolWithUsage(usage: Usage): AgentTool<typeof calculateSchema, undefined> {
-	return {
-		...calculateTool,
-		execute: async (_toolCallId: string, args: CalculateParams) => ({ ...calculate(args.expression), usage }),
-	};
-}

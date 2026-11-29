@@ -13,16 +13,7 @@
 import type { EeCommandContext, EeHost, SubagentInfo } from "@veyraco/fingers";
 import { SubagentEngineImpl, type SubagentEngineOptions } from "./engine.ts";
 
-export {
-	addUsage,
-	emptyUsage,
-	MAX_CHECKPOINTS_PER_AGENT,
-	resultText,
-	SubagentActionError,
-	SubagentEngineImpl,
-	validateSpecs,
-} from "./engine.ts";
-export { GitError, nodeGit, runGit, type SubagentGit, WORKTREES_DIR } from "./git.ts";
+export { SubagentEngineImpl } from "./engine.ts";
 
 export const AGENTS_USAGE =
 	"Usage: /agents, /agents steer <id> <message>, /agents pause <id>, /agents resume <id> [cp-N], /agents checkpoint <id>, /agents stop <id>, /agents remove <id>";

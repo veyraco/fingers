@@ -7,7 +7,6 @@
  */
 
 export const DEFAULT_CONNECT_URL = "https://connect.veyra.so";
-export const LOCAL_CONNECT_URL = "https://connect.veyra.localhost";
 
 /** Connect's public OAuth client for Fingers (device flow only, tokens for `fingers`). */
 export const FINGERS_CLIENT_ID = "fingers-cli";
