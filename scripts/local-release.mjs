@@ -94,7 +94,8 @@ const repoRoot = process.cwd();
 const rootPackageJson = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
 if (rootPackageJson.name !== "fingers-monorepo") throw new Error("Run this script from the repository root");
 
-execNpmSync(["run", "generate:models"], { cwd: repoRoot, stdio: "inherit" });
+// A release downloads the upstream model catalogs again and pins them (packages/ai/catalog/upstream.json).
+execNpmSync(["run", "refresh:models"], { cwd: repoRoot, stdio: "inherit" });
 if (!options.skipCheck) execNpmSync(["run", "check"], { cwd: repoRoot, stdio: "inherit" });
 
 const artifactSet = produceArtifactSet({

@@ -248,7 +248,8 @@ console.log();
 
 // 5. Regenerate release artifacts
 console.log("Regenerating release artifacts...");
-run("npm run generate:models");
+// The release downloads the upstream model catalogs again and pins them (catalog/upstream.json).
+run("npm run refresh:models");
 run("npm run check:model-data");
 run("npm run install-lock:coding-agent");
 console.log();

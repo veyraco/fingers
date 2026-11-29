@@ -1,5 +1,6 @@
 import { defineConfig, mergeConfig } from "vitest/config";
 import baseConfig, { workspaceSourcePaths } from "../../vitest.base.ts";
+import { integrationSetupFile } from "../../vitest.integration.ts";
 
 export default mergeConfig(
 	baseConfig,
@@ -14,6 +15,8 @@ export default mergeConfig(
 			unstubEnvs: true,
 			reporters: process.env.GITHUB_ACTIONS ? ["dot", "github-actions"] : ["dot"],
 			silent: "passed-only",
+			// Live provider, local model server and real-browser suites are off unless VEYRA_RUN_INTEGRATION=1.
+			setupFiles: [integrationSetupFile],
 			server: {
 				deps: {
 					external: [/@silvia-odwyer\/photon-node/],

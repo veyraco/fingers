@@ -79,6 +79,8 @@ function saveAuthStorage(storage: AuthStorageData): void {
  *
  */
 export async function resolveApiKey(provider: string): Promise<string | undefined> {
+	// Real credentials are for integration tests, off unless VEYRA_RUN_INTEGRATION=1 (vitest.integration.ts).
+	if (process.env.VEYRA_RUN_INTEGRATION !== "1") return undefined;
 	const storage = loadAuthStorage();
 	const entry = storage[provider];
 
@@ -107,6 +109,7 @@ export async function resolveApiKey(provider: string): Promise<string | undefine
  * Check if a provider has credentials in ~/.fingers/agent/auth.json
  */
 export function hasAuthForProvider(provider: string): boolean {
+	if (process.env.VEYRA_RUN_INTEGRATION !== "1") return false;
 	const storage = loadAuthStorage();
 	return provider in storage;
 }

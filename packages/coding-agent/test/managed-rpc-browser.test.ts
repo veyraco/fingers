@@ -18,7 +18,8 @@ type Rec = Record<string, any>;
 
 const TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba90200-01";
 const usage = { input: 100, output: 20, cacheRead: 0, cacheWrite: 0 };
-const realBrowser = findBrowserExecutable();
+// A real browser is an integration dependency: off unless VEYRA_RUN_INTEGRATION=1 (vitest.integration.ts).
+const realBrowser = process.env.VEYRA_RUN_INTEGRATION === "1" ? findBrowserExecutable() : undefined;
 
 const cleanups: Array<() => Promise<void> | void> = [];
 // Cleanup shuts a browser down: Browser.close, then SIGTERM, then SIGKILL, each bounded (about 9 s).
