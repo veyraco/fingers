@@ -37,7 +37,8 @@ Rules for people and agents working in this repository.
 - After code changes (not docs): `npm run check` (full output, no tail). Fix all errors, warnings, and infos before committing. Does not run tests.
 - Run `npm run build` whenever something needs built output (`dist/`), such as tests or benchmarks that import built packages. Never use it to type check or lint: that is `npm run check`, the preferred check.
 - Never run `npm test` unless requested by the user.
-- Never run the full vitest suite directly: it includes e2e tests that activate when endpoint/auth env vars are present. For all non-e2e tests, run `./test.sh` from the repo root. It runs `packages/*` only. Otherwise run specific tests from the package root:
+- Integration tests (real models or providers, local model servers, a real browser) are off by default, locally and in CI: the vitest setup in `vitest.integration.ts` removes provider credentials from the test workers and the real-browser suites skip. `VEYRA_RUN_INTEGRATION=1` turns them back on; in GitHub Actions set the repository variable `VEYRA_RUN_INTEGRATION` to `1`.
+- Never run the full vitest suite directly with `VEYRA_RUN_INTEGRATION=1`: it includes e2e tests that activate when endpoint/auth env vars are present. For all non-e2e tests, run `./test.sh` from the repo root. It runs `packages/*` only. Otherwise run specific tests from the package root:
   - Vitest: `node "$(git rev-parse --show-toplevel)/node_modules/vitest/dist/cli.js" --run test/specific.test.ts`
   - `packages/tui` (`node:test`): `node --test test/specific.test.ts`
 - If you create or modify a test file, run it and iterate on test or implementation until it passes.

@@ -74,8 +74,9 @@ done
 value="${NODE_EXTRA_CA_CERTS-}"
 [[ -z "$value" ]] || test_env+=("NODE_EXTRA_CA_CERTS=$value")
 
-# Preserve CI detection only for runner behavior and test reporting.
-for name in CI GITHUB_ACTIONS; do
+# Preserve CI detection only for runner behavior and test reporting, and the switch that turns the
+# integration tests (real browser) back on (vitest.integration.ts).
+for name in CI GITHUB_ACTIONS VEYRA_RUN_INTEGRATION; do
 	value="${!name-}"
 	[[ -z "$value" ]] || test_env+=("$name=$value")
 done

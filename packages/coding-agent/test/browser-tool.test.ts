@@ -12,7 +12,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BrowserSession, browserArguments, findBrowserExecutable } from "../src/core/browser/browser-session.ts";
 import { createBrowserToolDefinition } from "../src/extensions/browser/index.ts";
 
-const executable = findBrowserExecutable();
+// A real browser is an integration dependency: off unless VEYRA_RUN_INTEGRATION=1 (vitest.integration.ts).
+const executable = process.env.VEYRA_RUN_INTEGRATION === "1" ? findBrowserExecutable() : undefined;
 
 interface Site {
 	server: Server;

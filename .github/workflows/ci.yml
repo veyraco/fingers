@@ -14,6 +14,12 @@ concurrency:
 permissions:
   contents: read
 
+# Integration tests (real models or providers, local model servers, a real browser) are off: only build,
+# typecheck, lint and unit tests run. Set the repository variable VEYRA_RUN_INTEGRATION to 1 to turn them
+# back on (vitest.integration.ts).
+env:
+  VEYRA_RUN_INTEGRATION: ${{ vars.VEYRA_RUN_INTEGRATION || '0' }}
+
 jobs:
   check:
     name: check (node ${{ matrix.node }})
@@ -77,7 +83,7 @@ jobs:
       # Ubuntu 24.04 runners let AppArmor deny unprivileged user namespaces, so Chrome aborts with
       # "No usable sandbox!". Lift that restriction for this job instead of passing --no-sandbox.
       - name: Allow the browser sandbox
-        if: matrix.suite == 'coding-agent'
+        if: matrix.suite == 'coding-agent' && env.VEYRA_RUN_INTEGRATION == '1'
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -87,7 +93,7 @@ jobs:
       # parallel test workers. Do that once here and print how long it took; the session itself allows
       # 60 s for a start.
       - name: Warm the browser
-        if: matrix.suite == 'coding-agent'
+        if: matrix.suite == 'coding-agent' && env.VEYRA_RUN_INTEGRATION == '1'
         run: |
           start=$(date +%s)
           timeout 120 google-chrome --headless --dump-dom about:blank > /dev/null || echo "first start failed: $?"
@@ -140,12 +146,14 @@ jobs:
           sudo ln -s $(which fdfind) /usr/local/bin/fd
 
       - name: Allow the browser sandbox
+        if: env.VEYRA_RUN_INTEGRATION == '1'
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
 
       - name: Warm the browser
+        if: env.VEYRA_RUN_INTEGRATION == '1'
         run: |
           timeout 120 google-chrome --headless --dump-dom about:blank > /dev/null || echo "first start failed: $?"
 
