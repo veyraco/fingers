@@ -46,7 +46,13 @@ import type {
 } from "../../../extensions/subagents/child-session.ts";
 import { AGENTS_TOOL, createSubagentsExtension } from "../../../extensions/subagents/index.ts";
 import { toJsonEvent } from "../../json-event.ts";
-import { ApprovalBroker, type ApprovalMode, approvalNeed, approvalSummary, describeManagedTool } from "./approvals.ts";
+import {
+	ApprovalBroker,
+	approvalSummary,
+	type BuiltinApproval,
+	describeManagedTool,
+	toolApprovalNeed,
+} from "./approvals.ts";
 import {
 	branchMessageCount,
 	CHECKPOINT_FORMAT,
@@ -95,7 +101,7 @@ interface ManagedConfigure {
 	/** The host's instructions (Hands: RunTask.instructions), added verbatim to the end of Fingers' system prompt. */
 	system_prompt?: string;
 	limits?: { max_cost_usd?: number; max_output_tokens?: number; max_duration_ms?: number; max_turns?: number };
-	tools?: { builtin?: string[]; approval?: ApprovalMode };
+	tools?: { builtin?: string[]; approval?: BuiltinApproval };
 	mcp_servers?: ManagedMcpServer[];
 	/** Hosts the traffic Fingers carries itself (the browser tool) may reach. Absent: `open`. */
 	network?: NetworkConfig;
@@ -1018,9 +1024,7 @@ export class ManagedRpcServer {
 		const servers = (configure.mcp_servers ?? []).map((server) => server.name);
 		const tool = describeManagedTool(toolName, servers, input);
 		const serverMode = configure.mcp_servers?.find((server) => server.name === tool.server)?.approval;
-		const mode: ApprovalMode =
-			(tool.kind === "mcp_tool" ? serverMode : undefined) ?? configure.tools?.approval ?? "write_tools";
-		const need = approvalNeed(tool, mode);
+		const need = toolApprovalNeed(tool, configure.tools?.approval, serverMode);
 		if (need.required && !this.broker!.isAllowed(tool, input)) {
 			agent.waiting?.(true, { command: approvalSummary(tool, input), reason: need.reason });
 			let outcome: Awaited<ReturnType<ApprovalBroker["request"]>>;

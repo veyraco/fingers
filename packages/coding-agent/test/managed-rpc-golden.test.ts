@@ -255,6 +255,9 @@ function expectCloseTotals(actual: Rec, expected: Rec): void {
 		expect(actual.cost_usd[key], key).toBeCloseTo(expected.cost_usd[key], 9);
 }
 
+/** Capabilities a later contract amendment added (approval_rules: 2026-12-03); older transcripts' hello lacks them. */
+const AMENDMENT_CAPABILITIES: readonly string[] = ["approval_rules"];
+
 /** `notYet`: event types of the transcript this build does not emit yet (each names the item that adds it). */
 function checkCommon(golden: Line[], run: Replay, notYet: readonly string[] = []): void {
 	const goldenOuts = golden.filter((line) => line.dir === "out").map((line) => line.record);
@@ -287,7 +290,11 @@ function checkCommon(golden: Line[], run: Replay, notYet: readonly string[] = []
 		managed: true,
 		fingers_version: "0.1.0",
 	});
-	for (const capability of hello.capabilities) expect(goldenOuts[0]!.capabilities).toContain(capability);
+	// Capabilities added by a contract amendment after a transcript was written are not in its hello.
+	for (const capability of hello.capabilities) {
+		if (AMENDMENT_CAPABILITIES.includes(capability) && !goldenOuts[0]!.capabilities.includes(capability)) continue;
+		expect(goldenOuts[0]!.capabilities).toContain(capability);
+	}
 
 	const pick = (records: Rec[], type: string) => records.filter((record) => record.type === type);
 	// Usage: per call and cumulative, from the model's list prices.
@@ -355,10 +362,11 @@ function checkCommon(golden: Line[], run: Replay, notYet: readonly string[] = []
 	expect(logs.length).toBeGreaterThan(0);
 	for (const log of logs)
 		expect(log).toMatchObject({ service: "fingers", version: "0.1.0", env: "test", level: expect.any(String) });
+	const configure = golden.find((line) => line.dir === "in" && line.record.type === "configure")!.record;
 	expect(logs.find((log) => log.msg === "configured")).toMatchObject({
-		run_id: "run_01JDK2M8Q",
-		request_id: "req_01JDK2M8Q",
-		trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
+		run_id: configure.run_id,
+		request_id: configure.request_id,
+		trace_id: configure.traceparent.split("-")[1],
 	});
 }
 
@@ -387,6 +395,32 @@ describe("managed RPC golden transcripts", () => {
 		const tools = (run.anthropic.requests[1]!.body.tools as Rec[]).map((tool) => tool.name);
 		expect(tools).toContain("mcp__github__create_pull_request");
 		expect(tools).not.toContain("mcp__github__delete_repo");
+	});
+
+	it("approval-rules: a file write runs unasked, a command asks, a tool rule beats a kind rule and is denied", async () => {
+		const { golden, run } = await replay("approval-rules", (workspace) => {
+			mkdirSync(join(workspace, "src/server/routes"), { recursive: true });
+			writeFileSync(
+				join(workspace, "src/server/routes/auth.ts"),
+				"export const auth = Router().use(rateLimit());\n",
+			);
+		});
+		checkCommon(golden, run);
+		expect(run.outs[0]!.capabilities).toContain("approval_rules");
+		const requests = run.outs.filter((record) => record.type === "approval_request");
+		const goldenRequests = golden
+			.filter((line) => line.dir === "out" && line.record.type === "approval_request")
+			.map((line) => line.record);
+		expect(requests.map((record) => [record.tool_call_id, record.tool.name, record.kind, record.reason])).toEqual(
+			goldenRequests.map((record) => [record.tool_call_id, record.tool.name, record.kind, record.reason]),
+		);
+		// The write ran unasked; the denied edit left the route as it was.
+		expect(readFileSync(join(run.root, "workspace/CHANGELOG.md"), "utf8")).toBe(
+			"## Unreleased\n\n- The login route is rate limited.\n",
+		);
+		expect(readFileSync(join(run.root, "workspace/src/server/routes/auth.ts"), "utf8")).toBe(
+			"export const auth = Router().use(rateLimit());\n",
+		);
 	});
 
 	it("limit-max-cost: the cost cap stops the run after the turn", async () => {

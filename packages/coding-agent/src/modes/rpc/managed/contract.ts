@@ -21,6 +21,7 @@ export const MANAGED_CAPABILITIES = [
 	"mcp",
 	"memory_relay",
 	"telemetry_relay",
+	"approval_rules",
 ] as const;
 
 /** Commands of the contract (Pi-compatible plus Veyra additions). Anything else is `unknown_command`. */
