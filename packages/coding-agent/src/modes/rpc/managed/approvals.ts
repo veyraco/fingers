@@ -1,11 +1,25 @@
 /**
- * Approvals in managed mode: which tool calls need a decision (`tools.approval`, an MCP server's
- * `approval`), the `approval_request` sent to the host, and the host's `approval_response`.
+ * Approvals in managed mode: which tool calls need a decision (`tools.approval`, one policy or rules per kind and
+ * per built-in tool; an MCP server's `approval`), the `approval_request` sent to the host, and the host's
+ * `approval_response`.
  */
 import { randomBytes } from "node:crypto";
 import { commandAllowPattern, commandMatchesPattern, commandShellOf } from "../../../core/command-allow-list.ts";
 
 export type ApprovalMode = "never" | "write_tools" | "always";
+type BuiltinApprovalKind = "command" | "file_write" | "network" | "other";
+/**
+ * `configure.tools.approval`: one policy for every built-in tool, or rules (`approval_rules` capability). A built-in
+ * call's policy is `tools[name]`, else `kinds[kind]`, else `default` (`write_tools`). The object form never enables or
+ * disables a tool.
+ */
+export type BuiltinApproval =
+	| ApprovalMode
+	| {
+			default?: ApprovalMode;
+			kinds?: Partial<Record<BuiltinApprovalKind, "never" | "always">>;
+			tools?: Record<string, ApprovalMode>;
+	  };
 type ApprovalKind = "command" | "file_write" | "mcp_tool" | "network" | "other";
 type ApprovalDecision = "allow_once" | "allow_always" | "deny" | "expired" | "cancelled";
 
@@ -66,6 +80,39 @@ export function approvalNeed(tool: ManagedToolDescriptor, mode: ApprovalMode): {
 		default:
 			return { required: false, reason: "" };
 	}
+}
+
+/** Why a call of this kind asks when a `kinds` rule says `always`. */
+const KIND_RULE_REASONS: Record<BuiltinApprovalKind, string> = {
+	command: "Commands need approval",
+	file_write: "File writes need approval",
+	network: "Network access needs approval",
+	other: "This tool needs approval",
+};
+
+/** The policy of `tools.approval` for calls no rule covers, and for an MCP server without its own `approval`. */
+export function defaultApprovalMode(approval: BuiltinApproval | undefined): ApprovalMode {
+	return typeof approval === "object" ? (approval.default ?? "write_tools") : (approval ?? "write_tools");
+}
+
+/**
+ * Whether a tool call needs approval: an MCP tool by its server's `approval` (else the default policy), a built-in
+ * tool by `tools[name]`, else `kinds[kind]`, else the default policy.
+ */
+export function toolApprovalNeed(
+	tool: ManagedToolDescriptor,
+	approval: BuiltinApproval | undefined,
+	serverMode: ApprovalMode | undefined,
+): { required: boolean; reason: string } {
+	if (tool.kind === "mcp_tool") return approvalNeed(tool, serverMode ?? defaultApprovalMode(approval));
+	if (typeof approval !== "object") return approvalNeed(tool, approval ?? "write_tools");
+	const toolMode = approval.tools && Object.hasOwn(approval.tools, tool.name) ? approval.tools[tool.name] : undefined;
+	if (toolMode === "always") return { required: true, reason: "This tool needs approval" };
+	if (toolMode) return approvalNeed(tool, toolMode);
+	const kindMode = approval.kinds?.[tool.kind];
+	if (kindMode === "always") return { required: true, reason: KIND_RULE_REASONS[tool.kind] };
+	if (kindMode === "never") return { required: false, reason: "" };
+	return approvalNeed(tool, approval.default ?? "write_tools");
 }
 
 function commandOf(args: Record<string, unknown>): string {

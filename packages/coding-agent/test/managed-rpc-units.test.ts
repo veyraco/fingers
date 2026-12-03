@@ -4,7 +4,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveConfigValueOrThrow, resolveHeadersOrThrow } from "../src/core/resolve-config-value.ts";
 import { childSpan, continueTrace, formatTraceparent, parseTraceparent } from "../src/core/trace-context.ts";
-import { ApprovalBroker, approvalNeed, describeManagedTool } from "../src/modes/rpc/managed/approvals.ts";
+import {
+	ApprovalBroker,
+	approvalNeed,
+	type BuiltinApproval,
+	defaultApprovalMode,
+	describeManagedTool,
+	toolApprovalNeed,
+} from "../src/modes/rpc/managed/approvals.ts";
 import { validateCommand, validateOutbound } from "../src/modes/rpc/managed/contract.ts";
 import { escapeConfigValue, mcpServerEntries } from "../src/modes/rpc/managed/credentials.ts";
 import { FileChangeTracker } from "../src/modes/rpc/managed/file-changes.ts";
@@ -277,6 +284,101 @@ describe("approvals", () => {
 		expect(approvalNeed(read, "write_tools").required).toBe(false);
 		expect(approvalNeed(read, "always").required).toBe(true);
 		expect(approvalNeed(mcp, "write_tools")).toEqual({ required: true, reason: "Write tool" });
+	});
+
+	// The platform contract's reference case table (contracts/test/fingers-rpc.test.ts, amendment 2026-12-03).
+	it("resolves built-in rules: tool rule over kind rule over the default (write_tools)", () => {
+		const cases: [BuiltinApproval | undefined, string, Record<string, unknown>, boolean][] = [
+			[undefined, "bash", {}, true],
+			[undefined, "write", {}, true],
+			[undefined, "read", {}, false],
+			["never", "bash", {}, false],
+			["always", "read", {}, true],
+			[{}, "edit", {}, true],
+			[{}, "ls", {}, false],
+			[{ kinds: { command: "always", file_write: "never" } }, "bash", {}, true],
+			[{ kinds: { command: "always", file_write: "never" } }, "write", {}, false],
+			[{ kinds: { command: "always", file_write: "never" } }, "edit", {}, false],
+			[{ kinds: { command: "always", file_write: "never" } }, "browser", { action: "navigate" }, true],
+			[{ kinds: { command: "always", file_write: "never" } }, "browser", { action: "text" }, false],
+			[{ default: "never", kinds: { command: "always" } }, "bash", {}, true],
+			[{ default: "never", kinds: { command: "always" } }, "write", {}, false],
+			[{ kinds: { file_write: "never" }, tools: { edit: "always" } }, "edit", {}, true],
+			[{ kinds: { file_write: "never" }, tools: { edit: "always" } }, "write", {}, false],
+			[{ kinds: { network: "never" }, tools: { browser: "write_tools" } }, "browser", { action: "click" }, true],
+			[
+				{ kinds: { network: "never" }, tools: { browser: "write_tools" } },
+				"browser",
+				{ action: "screenshot" },
+				false,
+			],
+			[{ kinds: { other: "always" } }, "read", {}, true],
+			[{ kinds: { command: "never" } }, "powershell", {}, false],
+		];
+		for (const [rules, name, args, required] of cases) {
+			const tool = describeManagedTool(name, servers, args);
+			expect(
+				toolApprovalNeed(tool, rules, undefined).required,
+				`${JSON.stringify(rules)} ${name} ${JSON.stringify(args)}`,
+			).toBe(required);
+		}
+	});
+
+	it("gives each built-in rule its reason and keeps write_tools' own reasons", () => {
+		const bash = describeManagedTool("bash", servers);
+		const edit = describeManagedTool("edit", servers);
+		const read = describeManagedTool("read", servers);
+		const navigate = describeManagedTool("browser", servers, { action: "navigate" });
+		const rules: BuiltinApproval = {
+			kinds: { command: "always", file_write: "always", network: "always", other: "always" },
+		};
+		expect(toolApprovalNeed(bash, rules, undefined).reason).toBe("Commands need approval");
+		expect(toolApprovalNeed(edit, rules, undefined).reason).toBe("File writes need approval");
+		expect(toolApprovalNeed(navigate, rules, undefined).reason).toBe("Network access needs approval");
+		expect(toolApprovalNeed(read, rules, undefined).reason).toBe("This tool needs approval");
+		expect(toolApprovalNeed(edit, { tools: { edit: "always" } }, undefined).reason).toBe("This tool needs approval");
+		expect(toolApprovalNeed(bash, {}, undefined)).toEqual(approvalNeed(bash, "write_tools"));
+		expect(toolApprovalNeed(bash, { tools: { bash: "never" }, kinds: { command: "always" } }, undefined)).toEqual({
+			required: false,
+			reason: "",
+		});
+	});
+
+	it("keeps MCP tools on their server's approval, else the rules' default, and never applies built-in rules to them", () => {
+		const mcp = describeManagedTool("mcp__github__bash", servers);
+		expect(mcp.kind).toBe("mcp_tool");
+		// A built-in tool rule of the same name and the kind rules do not reach an MCP tool.
+		const rules: BuiltinApproval = { default: "never", kinds: { other: "always" }, tools: { bash: "always" } };
+		expect(toolApprovalNeed(mcp, rules, undefined).required).toBe(false);
+		expect(toolApprovalNeed(mcp, rules, "write_tools")).toEqual({ required: true, reason: "Write tool" });
+		expect(toolApprovalNeed(mcp, { kinds: { command: "never" } }, undefined).required).toBe(true);
+		expect(toolApprovalNeed(mcp, "never", "always").required).toBe(true);
+		expect(defaultApprovalMode(undefined)).toBe("write_tools");
+		expect(defaultApprovalMode("always")).toBe("always");
+		expect(defaultApprovalMode({ kinds: { command: "always" } })).toBe("write_tools");
+		expect(defaultApprovalMode({ default: "never" })).toBe("never");
+	});
+
+	it("does not read inherited names as tool rules", () => {
+		const constructorTool = { server: "builtin", name: "constructor", kind: "other" as const };
+		expect(toolApprovalNeed(constructorTool, { tools: {} }, undefined).required).toBe(false);
+	});
+
+	it("validates configure.tools.approval against the contract: rules only after the amendment's shape", () => {
+		const configure = (approval: unknown) => ({
+			id: "c1",
+			type: "configure",
+			workspace: { root: "/workspace" },
+			model: { provider: "anthropic", model_id: "claude-sonnet-4-5" },
+			tools: { approval },
+		});
+		const ok = (approval: unknown) => validateCommand(configure(approval)).ok;
+		expect(ok("write_tools")).toBe(true);
+		expect(ok({ default: "never", kinds: { command: "always" }, tools: { edit: "always" } })).toBe(true);
+		expect(ok({ kinds: { command: "write_tools" } })).toBe(false);
+		expect(ok({ kinds: { mcp_tool: "always" } })).toBe(false);
+		expect(ok({ tools: { "Bad-Name": "always" } })).toBe(false);
+		expect(ok({ commands: "always" })).toBe(false);
 	});
 
 	function broker(timeoutMs = 1000) {

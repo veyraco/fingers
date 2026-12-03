@@ -515,6 +515,94 @@ describe("managed RPC policy through the stack", () => {
 	});
 });
 
+describe("managed RPC approval rules per kind and per tool (amendment 2026-12-03)", () => {
+	it("announces approval_rules; a command asks, a file write runs unasked, the enabled set is unchanged", async () => {
+		const m = await startManaged([
+			{
+				content: [
+					{ type: "toolCall", id: "toolu_w", name: "write", arguments: { path: "a.txt", content: "one\n" } },
+				],
+				usage,
+				stopReason: "toolUse",
+			},
+			{
+				content: [{ type: "toolCall", id: "toolu_b", name: "bash", arguments: { command: "echo done" } }],
+				usage,
+				stopReason: "toolUse",
+			},
+			{ content: [{ type: "text", text: "Done." }], usage, stopReason: "stop" },
+		]);
+		expect(m.outs[0]!.capabilities).toContain("approval_rules");
+		const approval = { kinds: { command: "always", file_write: "never" }, tools: { grep: "always" } };
+		expect(await m.configure({ tools: { builtin: ["read", "write", "bash"], approval } })).toMatchObject({
+			success: true,
+		});
+		await m.credentials();
+		await m.command({ type: "prompt", message: "write a, then check" });
+		const [request] = await m.waitFor("approval_request");
+		expect(request).toMatchObject({
+			tool_call_id: "toolu_b",
+			kind: "command",
+			tool: { server: "builtin", name: "bash" },
+			reason: "Commands need approval",
+		});
+		await m.send({ type: "approval_response", id: request.id, decision: "allow_once" });
+		await m.waitFor("result");
+		expect(m.outs.filter((out) => out.type === "approval_request")).toHaveLength(1);
+		expect(readFileSync(join(m.workspace, "a.txt"), "utf8")).toBe("one\n");
+		// A rule for grep enables nothing: the model is offered exactly tools.builtin.
+		const offered = (m.anthropic.requests[0]!.body.tools as Rec[]).map((tool) => tool.name).sort();
+		expect(offered).toEqual(["bash", "read", "write"]);
+		const logs = m.stderr.map((line) => JSON.parse(line) as Rec);
+		expect(logs.find((log) => log.msg === "configured")).toMatchObject({ approval });
+		for (const out of m.outs) expect(validateOutbound(out), JSON.stringify(out)).toEqual([]);
+	});
+
+	it("an MCP server without its own approval follows the rules' default, never the built-in rules", async () => {
+		const mcp = startFakeMcp();
+		const mcpUrl = await listen(mcp.server);
+		cleanups.push(() => new Promise<void>((resolve) => mcp.server.close(() => resolve())));
+		const m = await startManaged([
+			{
+				content: [
+					{
+						type: "toolCall",
+						id: "toolu_m",
+						name: "mcp__github__create_pull_request",
+						arguments: { title: "Rate limit", head: "feat/rate-limit", base: "main" },
+					},
+				],
+				usage,
+				stopReason: "toolUse",
+			},
+			{ content: [{ type: "text", text: "Done." }], usage, stopReason: "stop" },
+		]);
+		await m.configure({
+			tools: { builtin: ["read"], approval: { default: "always", kinds: { other: "never" } } },
+			mcp_servers: [{ name: "github", url: `${mcpUrl}/mcp`, allowed_tools: ["create_pull_request"] }],
+		});
+		await m.credentials();
+		await m.command({ type: "prompt", message: "open the PR" });
+		const [request] = await m.waitFor("approval_request");
+		expect(request).toMatchObject({ kind: "mcp_tool", tool: { server: "github", name: "create_pull_request" } });
+		await m.send({ type: "approval_response", id: request.id, decision: "deny", reason: "Not now." });
+		await m.waitFor("result");
+		expect(mcp.calls).toEqual([]);
+	});
+
+	it("refuses rules outside the contract in configure (invalid_command)", async () => {
+		const m = await startManaged([]);
+		expect(await m.configure({ tools: { approval: { kinds: { command: "write_tools" } } } })).toMatchObject({
+			success: false,
+			code: "invalid_command",
+		});
+		expect(await m.configure({ tools: { approval: { kinds: { mcp_tool: "always" } } } })).toMatchObject({
+			success: false,
+			code: "invalid_command",
+		});
+	});
+});
+
 describe("managed RPC configure.system_prompt (F6c)", () => {
 	const INSTRUCTIONS = "You are the release engineer of Acme. Answer in haiku and sign every reply with ACME-REL-7.";
 	/** The system prompt text of one Anthropic request (`system` is a string or text blocks). */
