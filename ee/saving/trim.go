@@ -4,6 +4,7 @@ package saving
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -101,8 +102,8 @@ func gapMark(n int, unit string) string {
 }
 
 // cutLongLines takes the middle out of the longest lines when all lines together are longer
-// than trimBytes. Every line may then have an equal share of trimBytes, so the result is never
-// longer than trimBytes and the marks. dropped is how many bytes were left out.
+// than trimBytes. Short lines stay whole, and the long ones share what these leave of
+// trimBytes. dropped is how many bytes were left out.
 func cutLongLines(lines []string) (out []string, dropped int) {
 	total := len(lines) - 1
 	for _, line := range lines {
@@ -111,14 +112,14 @@ func cutLongLines(lines []string) (out []string, dropped int) {
 	if total <= trimBytes {
 		return lines, 0
 	}
-	share := trimBytes / len(lines)
+	limit := lineLimit(lines)
 	out = make([]string, len(lines))
 	for i, line := range lines {
 		out[i] = line
-		if len(line) <= share {
+		if len(line) <= limit {
 			continue
 		}
-		from, to := share/2, len(line)-(share-share/2)
+		from, to := limit/2, len(line)-(limit-limit/2)
 		for from > 0 && !utf8.RuneStart(line[from]) {
 			from--
 		}
@@ -131,4 +132,24 @@ func cutLongLines(lines []string) (out []string, dropped int) {
 		}
 	}
 	return out, dropped
+}
+
+// lineLimit returns the largest number of bytes a line may keep so that all lines together,
+// without their line ends, fit into trimBytes. It is the length of the longest line when they
+// fit as they are.
+func lineLimit(lines []string) int {
+	lengths := make([]int, len(lines))
+	for i, line := range lines {
+		lengths[i] = len(line)
+	}
+	slices.Sort(lengths)
+	left := trimBytes
+	for i, n := range lengths {
+		// The lines before this one stay whole; this one and the longer ones share the rest.
+		if share := left / (len(lengths) - i); n > share {
+			return share
+		}
+		left -= n
+	}
+	return lengths[len(lengths)-1]
 }

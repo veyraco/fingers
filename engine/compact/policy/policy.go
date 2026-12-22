@@ -12,7 +12,11 @@ const (
 	// ReserveTokens is the part of the window that a compaction leaves free. A small window
 	// reserves a quarter of itself instead.
 	ReserveTokens = 16384
-	// KeepRecentTokens is how much of the newest transcript stays word for word.
+	// KeepRecentTokens is how much of the newest transcript stays word for word (DV-08). The
+	// threshold does not bound it, so in a small window a context above the threshold can give
+	// an empty Cut, and no compaction happens until the window overflows: below a window of
+	// about 26,700 tokens Threshold is under this number, and at 32,768 it is 24,576, which
+	// includes the fixed prefix, while PlanCut counts only the pieces.
 	KeepRecentTokens = 20000
 	// ImageTokens is what an image counts as until the provider has reported a usage.
 	ImageTokens = 1400

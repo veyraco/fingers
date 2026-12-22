@@ -192,7 +192,14 @@ func TestPlanCarriesItsPrice(t *testing.T) {
 	if got := s.PlanPrune(pieces, 120_900, 200_000); len(got) != 1 || got[0] != plan.Edits[0] {
 		t.Errorf("PlanPrune gives %+v", got)
 	}
-	// The model record moves the stages.
+	// The model record moves the stages: 45,000 tokens are the second stage of a threshold of
+	// 60,000, and below the first stage of the 150,000 that follow from the window.
+	if got := newSaver(Config{CompactAt: 60_000}).PlanPrune(pieces, 45_000, 200_000); len(got) != 1 || got[0].Index != 12 {
+		t.Errorf("with the threshold of the model record: %+v, want one edit of piece 12", got)
+	}
+	if got := newSaver(Config{}).PlanPrune(pieces, 45_000, 200_000); got != nil {
+		t.Errorf("pruned below half of the threshold of the window: %+v", got)
+	}
 	if got := newSaver(Config{CompactAt: 60_000}).PlanPrune(pieces, 29_999, 200_000); got != nil {
 		t.Errorf("pruned below half of the threshold: %+v", got)
 	}
@@ -306,6 +313,18 @@ func TestTrimmingByBytes(t *testing.T) {
 	}
 	if kept := len(rest) - len(gapMark(dropped, "byte")); kept != len(long)-dropped || kept > trimBytes {
 		t.Errorf("%d bytes kept of %d, %d left out", kept, len(long), dropped)
+	}
+
+	// Short lines stay whole and leave their part to the long one.
+	short := strings.Repeat("short line\n", 59)
+	got, changed = trim(short+strings.Repeat("x", 17_000), "ref")
+	_, rest, _ = strings.Cut(got, "\n")
+	cut, whole := strings.CutPrefix(rest, short)
+	if !changed || !whole {
+		t.Fatalf("changed: %v, the short lines are whole: %v", changed, whole)
+	}
+	if kept, want := strings.Count(cut, "x"), trimBytes-59*len("short line"); kept != want {
+		t.Errorf("%d bytes of the long line kept, want %d", kept, want)
 	}
 
 	// Both at once: error lines and tail, then their middles.

@@ -16,8 +16,9 @@ export LC_ALL=C
 
 # --- Where a rule looks ------------------------------------------------------------------
 
-# Every file outside the frozen TypeScript tree. The licence files hold upstream's notice.
-in_tree=(. ':(exclude)legacy' ':(exclude)LICENSE' ':(exclude)NOTICE')
+# Every file outside the frozen TypeScript tree. LICENSE and NOTICE hold upstream's notice, and
+# ee/LICENSE is a copy of a frozen file (check_licences compares the two).
+in_tree=(. ':(exclude)legacy' ':(exclude)LICENSE' ':(exclude)NOTICE' ':(exclude)ee/LICENSE')
 # As above, without files that quote the legacy behaviour on purpose.
 in_code=("${in_tree[@]}" ':(exclude)conformance' ':(exclude)docs/port')
 # Not only the workflows: every file that a workflow could run or include from there.
@@ -376,6 +377,11 @@ check_licences() {
       status=1
     fi
   done
+  # The rules on text do not look at ee/LICENSE, so it may hold nothing but the frozen text.
+  if [ -f ee/LICENSE ] && [ -f legacy/ts/ee/LICENSE ] && ! cmp -s ee/LICENSE legacy/ts/ee/LICENSE; then
+    problem "ee/LICENSE differs from legacy/ts/ee/LICENSE: it is a copy, word for word"
+    status=1
+  fi
 }
 
 status=0

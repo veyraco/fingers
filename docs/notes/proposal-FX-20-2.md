@@ -32,8 +32,9 @@ Decision: FX-20 (specification of the job).
 - Legacy (`ee/src/token-saving/trim.ts` 23, 57-113): only `bash` and `powershell`, only by lines. Without a file of the
   tool the code writes one.
 - Engine: every tool except `read`, whose text the model asked for as it is. After the cut by lines, output that is
-  still longer than 16 KiB loses the middle of its longest lines, with the mark `… N bytes …`. Output without a
-  reference to the whole of it is not trimmed: the engine writes no file.
+  still longer than 16 KiB loses the middle of its longest lines, with the mark `… N bytes …`. Short lines stay whole,
+  and the long ones share equally what these leave of the 16 KiB. Output without a reference to the whole of it is not
+  trimmed: the engine writes no file.
 - Unchanged: the 60 lines, the last 20, the first 30 error lines, what an error line is, and the texts.
 - Corpus: no vector differs. `context/trim.json` holds no output above 16 KiB, and its `other-tool` is a `read`.
 
