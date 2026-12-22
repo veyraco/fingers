@@ -1,0 +1,501 @@
+{
+  "about": "A stream of output kept in bounded memory: what is shown at the end, and what is kept in a file.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/tools/output-accumulator.ts",
+    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "nothing",
+      "about": "No output.",
+      "chunks": [],
+      "expect": {
+        "content": "",
+        "truncation": {
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 0,
+          "totalBytes": 0,
+          "outputLines": 0,
+          "outputBytes": 0,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        },
+        "last_line_bytes": 0,
+        "file_written": false
+      }
+    },
+    {
+      "id": "one-chunk",
+      "about": "One chunk.",
+      "chunks": [
+        "a\nb\n"
+      ],
+      "expect": {
+        "content": "a\nb\n",
+        "truncation": {
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 2,
+          "totalBytes": 4,
+          "outputLines": 2,
+          "outputBytes": 4,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        },
+        "last_line_bytes": 0,
+        "file_written": false
+      }
+    },
+    {
+      "id": "many-chunks",
+      "about": "Lines that arrive in pieces.",
+      "chunks": [
+        "a",
+        "b\nc",
+        "\nd"
+      ],
+      "expect": {
+        "content": "ab\nc\nd",
+        "truncation": {
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 3,
+          "totalBytes": 6,
+          "outputLines": 3,
+          "outputBytes": 6,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        },
+        "last_line_bytes": 1,
+        "file_written": false
+      }
+    },
+    {
+      "id": "split-character",
+      "about": "A character over two chunks.",
+      "chunks": [
+        {
+          "$base64": "4oI="
+        },
+        {
+          "$base64": "rAo="
+        }
+      ],
+      "expect": {
+        "content": "€\n",
+        "truncation": {
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 1,
+          "totalBytes": 4,
+          "outputLines": 1,
+          "outputBytes": 4,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        },
+        "last_line_bytes": 0,
+        "file_written": false
+      }
+    },
+    {
+      "id": "character-never-finished",
+      "about": "A character that is never finished.",
+      "chunks": [
+        "a",
+        {
+          "$base64": "4oI="
+        }
+      ],
+      "expect": {
+        "content": "a\ufffd",
+        "truncation": {
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 1,
+          "totalBytes": 4,
+          "outputLines": 1,
+          "outputBytes": 4,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        },
+        "last_line_bytes": 4,
+        "file_written": false
+      }
+    },
+    {
+      "id": "byte-order-mark",
+      "about": "A byte order mark at the start is dropped.",
+      "chunks": [
+        "\ufeffa\n"
+      ],
+      "expect": {
+        "content": "a\n",
+        "truncation": {
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 1,
+          "totalBytes": 2,
+          "outputLines": 1,
+          "outputBytes": 2,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        },
+        "last_line_bytes": 0,
+        "file_written": false
+      }
+    },
+    {
+      "id": "line-limit",
+      "about": "The last lines.",
+      "chunks": [
+        "1\n2\n",
+        "3\n4\n5\n"
+      ],
+      "options": {
+        "max_lines": 2
+      },
+      "expect": {
+        "content": "4\n5",
+        "truncation": {
+          "truncated": true,
+          "truncatedBy": "lines",
+          "totalLines": 5,
+          "totalBytes": 10,
+          "outputLines": 2,
+          "outputBytes": 3,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2,
+          "maxBytes": 51200
+        },
+        "last_line_bytes": 0,
+        "file_written": true
+      }
+    },
+    {
+      "id": "line-limit-exact",
+      "about": "Exactly the limit.",
+      "chunks": [
+        "1\n2\n"
+      ],
+      "options": {
+        "max_lines": 2
+      },
+      "expect": {
+        "content": "1\n2\n",
+        "truncation": {
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 2,
+          "totalBytes": 4,
+          "outputLines": 2,
+          "outputBytes": 4,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2,
+          "maxBytes": 51200
+        },
+        "last_line_bytes": 0,
+        "file_written": false
+      }
+    },
+    {
+      "id": "byte-limit",
+      "about": "Whole lines from the end.",
+      "chunks": [
+        "aaaa\nbbbb\n",
+        "cccc\n"
+      ],
+      "options": {
+        "max_bytes": 10
+      },
+      "expect": {
+        "content": "bbbb\ncccc",
+        "truncation": {
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 3,
+          "totalBytes": 15,
+          "outputLines": 2,
+          "outputBytes": 9,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 10
+        },
+        "last_line_bytes": 0,
+        "file_written": true
+      }
+    },
+    {
+      "id": "rolling-window",
+      "about": "Much more output than is kept.",
+      "chunks": [
+        {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 500
+            }
+          ]
+        },
+        {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 501,
+              "to": 1000
+            }
+          ]
+        }
+      ],
+      "options": {
+        "max_lines": 5,
+        "max_bytes": 100
+      },
+      "expect": {
+        "content": "line 996\nline 997\nline 998\nline 999\nline 1000",
+        "truncation": {
+          "truncated": true,
+          "truncatedBy": "lines",
+          "totalLines": 1000,
+          "totalBytes": 8893,
+          "outputLines": 5,
+          "outputBytes": 45,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 5,
+          "maxBytes": 100
+        },
+        "last_line_bytes": 0,
+        "file_written": true
+      }
+    },
+    {
+      "id": "long-last-line",
+      "about": "Only the end of a line that is longer than everything kept.",
+      "chunks": [
+        "first\n",
+        {
+          "$text": [
+            {
+              "repeat": "x",
+              "times": 1000
+            }
+          ]
+        },
+        "END"
+      ],
+      "options": {
+        "max_bytes": 50
+      },
+      "expect": {
+        "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxEND",
+        "truncation": {
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 2,
+          "totalBytes": 1009,
+          "outputLines": 1,
+          "outputBytes": 50,
+          "lastLinePartial": true,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 50
+        },
+        "last_line_bytes": 1003,
+        "file_written": true
+      }
+    },
+    {
+      "id": "long-last-line-finished",
+      "about": "The same with a final newline.",
+      "chunks": [
+        "first\n",
+        {
+          "$text": [
+            {
+              "repeat": "x",
+              "times": 1000
+            }
+          ]
+        },
+        "END\n"
+      ],
+      "options": {
+        "max_bytes": 50
+      },
+      "expect": {
+        "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxEND",
+        "truncation": {
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 2,
+          "totalBytes": 1010,
+          "outputLines": 1,
+          "outputBytes": 50,
+          "lastLinePartial": true,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 50
+        },
+        "last_line_bytes": 0,
+        "file_written": true
+      }
+    },
+    {
+      "id": "full-output",
+      "about": "The whole output.",
+      "chunks": [
+        "1\n2\n3\n"
+      ],
+      "options": {
+        "max_lines": 2
+      },
+      "read_full": 1000,
+      "expect": {
+        "content": "2\n3",
+        "truncation": {
+          "truncated": true,
+          "truncatedBy": "lines",
+          "totalLines": 3,
+          "totalBytes": 6,
+          "outputLines": 2,
+          "outputBytes": 3,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2,
+          "maxBytes": 51200
+        },
+        "last_line_bytes": 0,
+        "file_written": true,
+        "full": {
+          "content": "1\n2\n3\n",
+          "truncated": false
+        }
+      }
+    },
+    {
+      "id": "full-output-cut",
+      "about": "More than the caller takes: the start, the end and a mark.",
+      "chunks": [
+        {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 50
+            }
+          ]
+        }
+      ],
+      "options": {
+        "max_lines": 2
+      },
+      "read_full": 40,
+      "expect": {
+        "content": "line 49\nline 50",
+        "truncation": {
+          "truncated": true,
+          "truncatedBy": "lines",
+          "totalLines": 50,
+          "totalBytes": 391,
+          "outputLines": 2,
+          "outputBytes": 15,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2,
+          "maxBytes": 51200
+        },
+        "last_line_bytes": 0,
+        "file_written": true,
+        "full": {
+          "content": "line 1\nline 2\nline 3\n\n[... 351 bytes omitted ...]\n\n 48\nline 49\nline 50\n",
+          "truncated": true
+        }
+      }
+    },
+    {
+      "id": "full-output-cut-inside-characters",
+      "about": "The mark never stands inside a character.",
+      "chunks": [
+        {
+          "$text": [
+            {
+              "repeat": "€",
+              "times": 30
+            }
+          ]
+        }
+      ],
+      "options": {
+        "max_bytes": 20
+      },
+      "read_full": 20,
+      "expect": {
+        "content": "€€€€€€",
+        "truncation": {
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 1,
+          "totalBytes": 90,
+          "outputLines": 1,
+          "outputBytes": 18,
+          "lastLinePartial": true,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 20
+        },
+        "last_line_bytes": 90,
+        "file_written": true,
+        "full": {
+          "content": "€€€\n\n[... 70 bytes omitted ...]\n\n€€€",
+          "truncated": true
+        }
+      }
+    },
+    {
+      "id": "replacement-is-longer",
+      "about": "Bytes that are not UTF-8 take three bytes after decoding.",
+      "chunks": [
+        {
+          "$base64": "/////////////w=="
+        }
+      ],
+      "options": {
+        "max_bytes": 20
+      },
+      "expect": {
+        "content": "\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd",
+        "truncation": {
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 1,
+          "totalBytes": 30,
+          "outputLines": 1,
+          "outputBytes": 18,
+          "lastLinePartial": true,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 20
+        },
+        "last_line_bytes": 30,
+        "file_written": true
+      }
+    }
+  ]
+}

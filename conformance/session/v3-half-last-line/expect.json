@@ -1,0 +1,33 @@
+{
+  "session_id": "11111111-1111-4111-8111-111111111111",
+  "cwd": "/workspace",
+  "leaf": "e1",
+  "name": null,
+  "projections": [
+    {
+      "leaf": null,
+      "thinking_level": "off",
+      "model": null,
+      "entries": [
+        {
+          "id": "e1",
+          "messages": 1
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "content": "Read the file",
+          "timestamp": 0
+        }
+      ],
+      "model_messages": [
+        {
+          "role": "user",
+          "content": "Read the file",
+          "timestamp": 0
+        }
+      ]
+    }
+  ]
+}

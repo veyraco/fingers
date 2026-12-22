@@ -1,0 +1,244 @@
+{
+  "session_id": "11111111-1111-4111-8111-111111111111",
+  "cwd": "/workspace",
+  "leaf": "e12",
+  "name": null,
+  "projections": [
+    {
+      "leaf": null,
+      "thinking_level": "off",
+      "model": {
+        "provider": "anthropic",
+        "modelId": "test-model"
+      },
+      "entries": [
+        {
+          "id": "e1",
+          "messages": 1
+        },
+        {
+          "id": "e2",
+          "messages": 1
+        },
+        {
+          "id": "e3",
+          "messages": 1
+        },
+        {
+          "id": "e4",
+          "messages": 1
+        },
+        {
+          "id": "e5",
+          "messages": 0
+        },
+        {
+          "id": "e6",
+          "messages": 0
+        },
+        {
+          "id": "e7",
+          "messages": 0
+        },
+        {
+          "id": "e8",
+          "messages": 0
+        },
+        {
+          "id": "e9",
+          "messages": 0
+        },
+        {
+          "id": "e10",
+          "messages": 0
+        },
+        {
+          "id": "e11",
+          "messages": 0
+        },
+        {
+          "id": "e12",
+          "messages": 1
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "content": "Read it",
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "I will."
+            },
+            {
+              "type": "toolCall",
+              "id": "call-1",
+              "name": "read",
+              "arguments": {
+                "path": "a.txt"
+              }
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 0
+        },
+        {
+          "role": "toolResult",
+          "toolCallId": "call-1",
+          "toolName": "read",
+          "content": [
+            {
+              "type": "text",
+              "text": "second note"
+            }
+          ],
+          "isError": false,
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 100,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 120,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 0
+        },
+        {
+          "role": "user",
+          "content": "next",
+          "timestamp": 0
+        }
+      ],
+      "model_messages": [
+        {
+          "role": "user",
+          "content": "Read it",
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "I will."
+            },
+            {
+              "type": "toolCall",
+              "id": "call-1",
+              "name": "read",
+              "arguments": {
+                "path": "a.txt"
+              }
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 0
+        },
+        {
+          "role": "toolResult",
+          "toolCallId": "call-1",
+          "toolName": "read",
+          "content": [
+            {
+              "type": "text",
+              "text": "second note"
+            }
+          ],
+          "isError": false,
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 100,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 120,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 0
+        },
+        {
+          "role": "user",
+          "content": "next",
+          "timestamp": 0
+        }
+      ]
+    }
+  ]
+}

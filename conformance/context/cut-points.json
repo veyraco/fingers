@@ -1,0 +1,6127 @@
+{
+  "about": "Where a conversation is cut. \"cut\" is the result on the raw entries between \"range\"[0] and \"range\"[1]; \"preparation\" is what a compaction of the whole branch summarizes, null when there is nothing to do. \"summarized\" and \"turn_prefix\" are the texts the summary call gets.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/compaction/compaction.ts",
+    "legacy/ts/packages/coding-agent/test/compaction.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "empty",
+      "about": "No entries.",
+      "entries": [],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 0,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": null
+      }
+    },
+    {
+      "id": "all-fits",
+      "about": "Everything fits: nothing to compact.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 50000
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 0,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": null
+      }
+    },
+    {
+      "id": "default-settings",
+      "about": "20000 tokens are kept by default.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 20000
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 20000
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 20000
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 20000
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 20000
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 20000
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 20000
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 20000
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e9",
+          "parentId": "e8",
+          "timestamp": "2026-01-01T00:00:09.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 20000
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e10",
+          "parentId": "e9",
+          "timestamp": "2026-01-01T00:00:10.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 20000
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e11",
+          "parentId": "e10",
+          "timestamp": "2026-01-01T00:00:11.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 20000
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e12",
+          "parentId": "e11",
+          "timestamp": "2026-01-01T00:00:12.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 20000
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 8,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e9",
+          "is_split_turn": false,
+          "tokens_before": 60000,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 20000
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 20000
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 20000
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 20000
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 20000
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 20000
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 20000
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 20000
+              }
+            ]
+          },
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "at-a-user-message",
+      "about": "The cut falls on a user message: no turn is split.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e9",
+          "parentId": "e8",
+          "timestamp": "2026-01-01T00:00:09.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e10",
+          "parentId": "e9",
+          "timestamp": "2026-01-01T00:00:10.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 200
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 8,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e9",
+          "is_split_turn": false,
+          "tokens_before": 1000,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "inside-a-turn",
+      "about": "The cut falls on an answer: the turn is split.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "one",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": "two",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 250
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 3,
+          "turnStartIndex": 2,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e4",
+          "is_split_turn": true,
+          "tokens_before": 402,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[User]: one\n\n[Assistant]: ",
+              {
+                "repeat": "x",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": "[User]: two",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "budget-reached-exactly",
+      "about": "A sum equal to the budget ends the walk.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 7,
+          "turnStartIndex": 6,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e8",
+          "is_split_turn": true,
+          "tokens_before": 800,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              }
+            ]
+          },
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "budget-of-one",
+      "about": "The smallest budget keeps the last answer.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 1
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 3,
+          "turnStartIndex": 2,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e4",
+          "is_split_turn": true,
+          "tokens_before": 400,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              }
+            ]
+          },
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "never-at-a-tool-result",
+      "about": "A tool result stays with its call.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "go",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "done"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 50
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 3,
+          "turnStartIndex": 0,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e4",
+          "is_split_turn": true,
+          "tokens_before": 107,
+          "previous_summary": null,
+          "summarized": "",
+          "turn_prefix": {
+            "$text": [
+              "[User]: go\n\n[Assistant tool calls]: read(path=\"a.txt\")\n\n[Tool result]: ",
+              {
+                "repeat": "x",
+                "times": 400
+              }
+            ]
+          },
+          "files": {
+            "readFiles": [
+              "a.txt"
+            ],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "large-result-at-the-end",
+      "about": "A result larger than the budget keeps its call, not the whole session.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "old history",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "old answer"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": "read the large file",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "big.txt"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 8000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 1000
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 3,
+          "turnStartIndex": 2,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e4",
+          "is_split_turn": true,
+          "tokens_before": 2017,
+          "previous_summary": null,
+          "summarized": "[User]: old history\n\n[Assistant]: old answer",
+          "turn_prefix": "[User]: read the large file",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "two-results-of-one-answer",
+      "about": "Both results stay with their answer.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "go",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 2000
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": "next",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a"
+                }
+              },
+              {
+                "type": "toolCall",
+                "id": "c2",
+                "name": "read",
+                "arguments": {
+                  "path": "b"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "c2",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "done"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 120
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 6,
+          "turnStartIndex": 2,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e7",
+          "is_split_turn": true,
+          "tokens_before": 711,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[User]: go\n\n[Assistant]: ",
+              {
+                "repeat": "x",
+                "times": 2000
+              }
+            ]
+          },
+          "turn_prefix": {
+            "$text": [
+              "[User]: next\n\n[Assistant tool calls]: read(path=\"a\"); read(path=\"b\")\n\n[Tool result]: ",
+              {
+                "repeat": "x",
+                "times": 400
+              },
+              "\n\n[Tool result]: ",
+              {
+                "repeat": "x",
+                "times": 400
+              }
+            ]
+          },
+          "files": {
+            "readFiles": [
+              "a",
+              "b"
+            ],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "assistant-only",
+      "about": "A session that starts with an answer has no turn to split.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 50
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 1,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e2",
+          "is_split_turn": false,
+          "tokens_before": 200,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[Assistant]: ",
+              {
+                "repeat": "x",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "metadata-before-the-cut",
+      "about": "Entries the model does not see are kept with the entry after them.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "model_change",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "provider": "anthropic",
+          "modelId": "other"
+        },
+        {
+          "type": "thinking_level_change",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "thinkingLevel": "high"
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 150
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 2,
+          "turnStartIndex": 0,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e3",
+          "is_split_turn": true,
+          "tokens_before": 400,
+          "previous_summary": null,
+          "summarized": "",
+          "turn_prefix": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "custom-message",
+      "about": "A message of an extension counts and starts a turn.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "hi",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "custom_message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "customType": "note",
+          "content": {
+            "$text": [
+              {
+                "repeat": "x",
+                "times": 4000
+              }
+            ]
+          },
+          "display": true
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "ok"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 1
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 3,
+          "turnStartIndex": 2,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e4",
+          "is_split_turn": true,
+          "tokens_before": 1004,
+          "previous_summary": null,
+          "summarized": "[User]: hi\n\n[Assistant]: hello",
+          "turn_prefix": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "x",
+                "times": 4000
+              }
+            ]
+          },
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "custom-message-fits",
+      "about": "The same with room for it.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "hi",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "custom_message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "customType": "note",
+          "content": {
+            "$text": [
+              {
+                "repeat": "x",
+                "times": 4000
+              }
+            ]
+          },
+          "display": true
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "ok"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 2
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 2,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e3",
+          "is_split_turn": false,
+          "tokens_before": 1004,
+          "previous_summary": null,
+          "summarized": "[User]: hi\n\n[Assistant]: hello",
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "custom-entry",
+      "about": "An entry of state is not seen by the model.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "custom",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "customType": "state",
+          "data": {
+            "a": 1
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 150
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 4,
+          "turnStartIndex": 2,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e5",
+          "is_split_turn": true,
+          "tokens_before": 600,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "shell-command-of-the-person",
+      "about": "A command the person ran starts a turn.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "hi",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "bashExecution",
+            "command": "ls",
+            "output": {
+              "$text": [
+                {
+                  "repeat": "x",
+                  "times": 800
+                }
+              ]
+            },
+            "exitCode": 0,
+            "cancelled": false,
+            "truncated": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "I see"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 2,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e3",
+          "is_split_turn": false,
+          "tokens_before": 206,
+          "previous_summary": null,
+          "summarized": "[User]: hi\n\n[Assistant]: hello",
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "branch-summary",
+      "about": "A summary of a branch starts a turn.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "branch_summary",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "fromId": "e1",
+          "summary": {
+            "$text": [
+              {
+                "repeat": "x",
+                "times": 400
+              }
+            ]
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 150
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 2,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e3",
+          "is_split_turn": false,
+          "tokens_before": 400,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "images",
+      "about": "An image counts as 1200 tokens.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "one",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "look"
+              },
+              {
+                "type": "image",
+                "data": "aGVsbG8=",
+                "mimeType": "image/png"
+              }
+            ],
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "b"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 1000
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 2,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e3",
+          "is_split_turn": false,
+          "tokens_before": 1204,
+          "previous_summary": null,
+          "summarized": "[User]: one\n\n[Assistant]: a",
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "system-message",
+      "about": "The system message is not history.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "system",
+            "content": "",
+            "sections": {
+              "preamble": "current prompt"
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "user",
+            "content": "one long turn",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "the end of it"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 1
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 2,
+          "turnStartIndex": 1,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e3",
+          "is_split_turn": true,
+          "tokens_before": 12,
+          "previous_summary": null,
+          "summarized": "",
+          "turn_prefix": "[User]: one long turn",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "last-entry-is-a-compaction",
+      "about": "Nothing to do right after a compaction.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "compaction",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "summary": "Summary",
+          "firstKeptEntryId": "e5",
+          "tokensBefore": 10000
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 5,
+          "turnStartIndex": 4,
+          "isSplitTurn": true
+        },
+        "preparation": null
+      }
+    },
+    {
+      "id": "second-compaction-not-needed",
+      "about": "What an earlier compaction kept still fits.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "compaction",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "summary": "First summary",
+          "firstKeptEntryId": "e3",
+          "tokensBefore": 10000
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e9",
+          "parentId": "e8",
+          "timestamp": "2026-01-01T00:00:09.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 0,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": null
+      }
+    },
+    {
+      "id": "second-compaction",
+      "about": "What an earlier compaction kept is summarized next, with its summary as the start.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "compaction",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "summary": "First summary",
+          "firstKeptEntryId": "e3",
+          "tokensBefore": 10000
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e9",
+          "parentId": "e8",
+          "timestamp": "2026-01-01T00:00:09.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 150
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 7,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e8",
+          "is_split_turn": false,
+          "tokens_before": 604,
+          "previous_summary": "First summary",
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "second-compaction-split",
+      "about": "The same with a split turn.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "compaction",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "summary": "First summary",
+          "firstKeptEntryId": "e3",
+          "tokensBefore": 10000
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "user",
+            "content": "go",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e9",
+          "parentId": "e8",
+          "timestamp": "2026-01-01T00:00:09.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e10",
+          "parentId": "e9",
+          "timestamp": "2026-01-01T00:00:10.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 150
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 8,
+          "turnStartIndex": 7,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e9",
+          "is_split_turn": true,
+          "tokens_before": 605,
+          "previous_summary": "First summary",
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": "[User]: go",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "files-of-calls",
+      "about": "The files of the calls that are summarized.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "go",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "1",
+                "name": "read",
+                "arguments": {
+                  "path": "b.txt"
+                }
+              },
+              {
+                "type": "toolCall",
+                "id": "2",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              },
+              {
+                "type": "toolCall",
+                "id": "3",
+                "name": "edit",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              },
+              {
+                "type": "toolCall",
+                "id": "4",
+                "name": "write",
+                "arguments": {
+                  "path": "c.txt"
+                }
+              },
+              {
+                "type": "toolCall",
+                "id": "5",
+                "name": "bash",
+                "arguments": {
+                  "command": "ls"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": "next",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 50
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 3,
+          "turnStartIndex": 2,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e4",
+          "is_split_turn": true,
+          "tokens_before": 128,
+          "previous_summary": null,
+          "summarized": "[User]: go\n\n[Assistant tool calls]: read(path=\"b.txt\"); read(path=\"a.txt\"); edit(path=\"a.txt\"); write(path=\"c.txt\"); bash(command=\"ls\")",
+          "turn_prefix": "[User]: next",
+          "files": {
+            "readFiles": [
+              "b.txt"
+            ],
+            "modifiedFiles": [
+              "a.txt",
+              "c.txt"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "files-of-an-earlier-compaction",
+      "about": "Its files are carried on.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "compaction",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "summary": "First summary",
+          "firstKeptEntryId": "e3",
+          "tokensBefore": 10000,
+          "details": {
+            "readFiles": [
+              "r.txt",
+              "both.txt"
+            ],
+            "modifiedFiles": [
+              "m.txt"
+            ]
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "user",
+            "content": "go",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "both.txt"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e9",
+          "parentId": "e8",
+          "timestamp": "2026-01-01T00:00:09.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 150
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 7,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e8",
+          "is_split_turn": false,
+          "tokens_before": 411,
+          "previous_summary": "First summary",
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: go\n\n[Assistant tool calls]: edit(path=\"both.txt\")"
+            ]
+          },
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [
+              "r.txt"
+            ],
+            "modifiedFiles": [
+              "both.txt",
+              "m.txt"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "files-of-an-extension",
+      "about": "Those of a summary an extension wrote are not.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "compaction",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "summary": "First summary",
+          "firstKeptEntryId": "e3",
+          "tokensBefore": 10000,
+          "details": {
+            "readFiles": [
+              "r.txt"
+            ],
+            "modifiedFiles": []
+          },
+          "fromHook": true
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e9",
+          "parentId": "e8",
+          "timestamp": "2026-01-01T00:00:09.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 150
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 7,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e8",
+          "is_split_turn": false,
+          "tokens_before": 604,
+          "previous_summary": "First summary",
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "edited-result",
+      "about": "A result that was taken out of the context counts as its note.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "go",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 8000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "read it"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": "next",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "context_edit",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "targetId": "e3",
+          "replacement": {
+            "content": [
+              {
+                "type": "text",
+                "text": "[taken out]"
+              }
+            ]
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 110
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 3,
+          "turnStartIndex": 0,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e2",
+          "is_split_turn": true,
+          "tokens_before": 112,
+          "previous_summary": null,
+          "summarized": "",
+          "turn_prefix": "[User]: go",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "omitted-attempt",
+      "about": "A failed answer that was taken out does not move the cut in front of the last question.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "x",
+                  "times": 800
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "error",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "context_edit",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "targetId": "e4",
+          "replacement": null
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 3,
+          "turnStartIndex": 2,
+          "isSplitTurn": true
+        },
+        "preparation": {
+          "first_kept_entry_id": "e4",
+          "is_split_turn": true,
+          "tokens_before": 400,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "x",
+                "times": 800
+              }
+            ]
+          },
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "part-of-the-entries",
+      "about": "Only a range of the entries is looked at. The prepared compaction always uses all of them.",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e9",
+          "parentId": "e8",
+          "timestamp": "2026-01-01T00:00:09.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e10",
+          "parentId": "e9",
+          "timestamp": "2026-01-01T00:00:10.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 150
+      },
+      "range": [
+        2,
+        8
+      ],
+      "expect": {
+        "cut": {
+          "firstKeptEntryIndex": 6,
+          "turnStartIndex": -1,
+          "isSplitTurn": false
+        },
+        "preparation": {
+          "first_kept_entry_id": "e9",
+          "is_split_turn": false,
+          "tokens_before": 1000,
+          "previous_summary": null,
+          "summarized": {
+            "$text": [
+              "[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              },
+              "\n\n[User]: ",
+              {
+                "repeat": "u",
+                "times": 400
+              },
+              "\n\n[Assistant]: ",
+              {
+                "repeat": "a",
+                "times": 400
+              }
+            ]
+          },
+          "turn_prefix": "",
+          "files": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    }
+  ]
+}

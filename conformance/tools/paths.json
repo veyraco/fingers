@@ -1,0 +1,326 @@
+{
+  "about": "What a path argument names: \"tool\" for every tool, \"read\" for the read tool, which also tries other spellings of the name. The working directory is /workspace.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/tools/path-utils.ts",
+    "legacy/ts/packages/coding-agent/src/utils/paths.ts",
+    "legacy/ts/packages/coding-agent/test/path-utils.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "relative",
+      "about": "Below the working directory.",
+      "path": "src/a.ts",
+      "expect": {
+        "tool": {
+          "result": "/workspace/src/a.ts"
+        },
+        "read": {
+          "result": "/workspace/src/a.ts"
+        }
+      }
+    },
+    {
+      "id": "absolute",
+      "about": "As it is.",
+      "path": "/outside/a.ts",
+      "expect": {
+        "tool": {
+          "result": "/outside/a.ts"
+        },
+        "read": {
+          "result": "/outside/a.ts"
+        }
+      }
+    },
+    {
+      "id": "dots",
+      "about": "Dots are resolved.",
+      "path": "src/../lib/./a.ts",
+      "expect": {
+        "tool": {
+          "result": "/workspace/lib/a.ts"
+        },
+        "read": {
+          "result": "/workspace/lib/a.ts"
+        }
+      }
+    },
+    {
+      "id": "above",
+      "about": "Above the working directory.",
+      "path": "../outside/a.ts",
+      "expect": {
+        "tool": {
+          "result": "/outside/a.ts"
+        },
+        "read": {
+          "result": "/outside/a.ts"
+        }
+      }
+    },
+    {
+      "id": "dot",
+      "about": "The working directory.",
+      "path": ".",
+      "expect": {
+        "tool": {
+          "result": "/workspace"
+        },
+        "read": {
+          "result": "/workspace"
+        }
+      }
+    },
+    {
+      "id": "empty",
+      "about": "An empty path.",
+      "path": "",
+      "expect": {
+        "tool": {
+          "result": "/workspace"
+        },
+        "read": {
+          "result": "/workspace"
+        }
+      }
+    },
+    {
+      "id": "trailing-slash",
+      "about": "A final slash.",
+      "path": "src/",
+      "expect": {
+        "tool": {
+          "result": "/workspace/src"
+        },
+        "read": {
+          "result": "/workspace/src"
+        }
+      }
+    },
+    {
+      "id": "home",
+      "about": "The home folder.",
+      "path": "~",
+      "expect": {
+        "tool": {
+          "result": "/outside/home"
+        },
+        "read": {
+          "result": "/outside/home"
+        }
+      }
+    },
+    {
+      "id": "below-home",
+      "about": "Below the home folder.",
+      "path": "~/a.ts",
+      "expect": {
+        "tool": {
+          "result": "/outside/home/a.ts"
+        },
+        "read": {
+          "result": "/outside/home/a.ts"
+        }
+      }
+    },
+    {
+      "id": "tilde-in-a-name",
+      "about": "~ is only special before a slash.",
+      "path": "~a.ts",
+      "expect": {
+        "tool": {
+          "result": "/workspace/~a.ts"
+        },
+        "read": {
+          "result": "/workspace/~a.ts"
+        }
+      }
+    },
+    {
+      "id": "at",
+      "about": "A leading @.",
+      "path": "@src/a.ts",
+      "expect": {
+        "tool": {
+          "result": "/workspace/src/a.ts"
+        },
+        "read": {
+          "result": "/workspace/src/a.ts"
+        }
+      }
+    },
+    {
+      "id": "at-absolute",
+      "about": "A leading @ before an absolute path.",
+      "path": "@/outside/a.ts",
+      "expect": {
+        "tool": {
+          "result": "/outside/a.ts"
+        },
+        "read": {
+          "result": "/outside/a.ts"
+        }
+      }
+    },
+    {
+      "id": "at-home",
+      "about": "A leading @ before ~.",
+      "path": "@~/a.ts",
+      "expect": {
+        "tool": {
+          "result": "/outside/home/a.ts"
+        },
+        "read": {
+          "result": "/outside/home/a.ts"
+        }
+      }
+    },
+    {
+      "id": "two-ats",
+      "about": "Only one is removed.",
+      "path": "@@a.ts",
+      "expect": {
+        "tool": {
+          "result": "/workspace/@a.ts"
+        },
+        "read": {
+          "result": "/workspace/@a.ts"
+        }
+      }
+    },
+    {
+      "id": "special-spaces",
+      "about": "Special spaces become spaces.",
+      "path": "a\u00a0b\u202fc\u3000d.ts",
+      "expect": {
+        "tool": {
+          "result": "/workspace/a b c d.ts"
+        },
+        "read": {
+          "result": "/workspace/a b c d.ts"
+        }
+      }
+    },
+    {
+      "id": "file-url",
+      "about": "A file address.",
+      "path": "file:///outside/a%20b.ts",
+      "expect": {
+        "tool": {
+          "result": "/outside/a b.ts"
+        },
+        "read": {
+          "result": "/outside/a b.ts"
+        }
+      }
+    },
+    {
+      "id": "file-url-other-host",
+      "about": "A file address of another machine.",
+      "path": "file://example.com/a.ts",
+      "expect": {
+        "tool": {
+          "error": "File URL host must be \"localhost\" or empty on linux"
+        },
+        "read": {
+          "error": "File URL host must be \"localhost\" or empty on linux"
+        }
+      }
+    },
+    {
+      "id": "other-working-directory",
+      "about": "Another working directory.",
+      "path": "a.ts",
+      "cwd": "/outside/project",
+      "expect": {
+        "tool": {
+          "result": "/outside/project/a.ts"
+        },
+        "read": {
+          "result": "/outside/project/a.ts"
+        }
+      }
+    },
+    {
+      "id": "read-narrow-space",
+      "about": "Read finds the narrow space before AM and PM.",
+      "tree": {
+        "Shot 1.02.03\u202fPM.png": ""
+      },
+      "path": "Shot 1.02.03 PM.png",
+      "expect": {
+        "tool": {
+          "result": "/workspace/Shot 1.02.03 PM.png"
+        },
+        "read": {
+          "result": "/workspace/Shot 1.02.03\u202fPM.png"
+        }
+      }
+    },
+    {
+      "id": "read-decomposed",
+      "about": "Read finds the decomposed name.",
+      "tree": {
+        "cafe\u0301.txt": ""
+      },
+      "path": "café.txt",
+      "expect": {
+        "tool": {
+          "result": "/workspace/café.txt"
+        },
+        "read": {
+          "result": "/workspace/cafe\u0301.txt"
+        }
+      }
+    },
+    {
+      "id": "read-curly-quote",
+      "about": "Read finds the curly quote.",
+      "tree": {
+        "d’accord.txt": ""
+      },
+      "path": "d'accord.txt",
+      "expect": {
+        "tool": {
+          "result": "/workspace/d'accord.txt"
+        },
+        "read": {
+          "result": "/workspace/d’accord.txt"
+        }
+      }
+    },
+    {
+      "id": "read-decomposed-curly-quote",
+      "about": "Read finds both at once.",
+      "tree": {
+        "d’e\u0301cran.txt": ""
+      },
+      "path": "d'écran.txt",
+      "expect": {
+        "tool": {
+          "result": "/workspace/d'écran.txt"
+        },
+        "read": {
+          "result": "/workspace/d’e\u0301cran.txt"
+        }
+      }
+    },
+    {
+      "id": "read-exact-first",
+      "about": "The exact name wins.",
+      "tree": {
+        "cafe\u0301.txt": "",
+        "café.txt": ""
+      },
+      "path": "café.txt",
+      "expect": {
+        "tool": {
+          "result": "/workspace/café.txt"
+        },
+        "read": {
+          "result": "/workspace/café.txt"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,240 @@
+{
+  "about": "The write tool.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/tools/write.ts",
+    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "new-file",
+      "about": "A new file.",
+      "tree": {},
+      "args": {
+        "path": "a.txt",
+        "content": "hello\n"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully wrote to a.txt",
+        "changes": {
+          "a.txt": "hello\n"
+        }
+      }
+    },
+    {
+      "id": "overwrite",
+      "about": "An existing file is replaced.",
+      "tree": {
+        "a.txt": "old content that is longer\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "content": "new\n"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully wrote to a.txt",
+        "changes": {
+          "a.txt": "new\n"
+        }
+      }
+    },
+    {
+      "id": "parent-folders",
+      "about": "Missing folders are made.",
+      "tree": {},
+      "args": {
+        "path": "src/deep/a.txt",
+        "content": "hello"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully wrote to src/deep/a.txt",
+        "changes": {
+          "src/deep/a.txt": "hello"
+        }
+      }
+    },
+    {
+      "id": "empty-content",
+      "about": "An empty file.",
+      "tree": {},
+      "args": {
+        "path": "a.txt",
+        "content": ""
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully wrote to a.txt",
+        "changes": {
+          "a.txt": ""
+        }
+      }
+    },
+    {
+      "id": "absolute-path",
+      "about": "The answer repeats the path as it was given.",
+      "tree": {},
+      "args": {
+        "path": "/workspace/b.txt",
+        "content": "b"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully wrote to /workspace/b.txt",
+        "changes": {
+          "b.txt": "b"
+        }
+      }
+    },
+    {
+      "id": "at-prefix",
+      "about": "A leading @ is removed; the answer keeps it.",
+      "tree": {},
+      "args": {
+        "path": "@c.txt",
+        "content": "c"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully wrote to @c.txt",
+        "changes": {
+          "c.txt": "c"
+        }
+      }
+    },
+    {
+      "id": "content-is-not-changed",
+      "about": "Line ends and a byte order mark are written as given.",
+      "tree": {},
+      "args": {
+        "path": "a.txt",
+        "content": "\ufeffone\r\ntwo\rthree\n"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully wrote to a.txt",
+        "changes": {
+          "a.txt": "\ufeffone\r\ntwo\rthree\n"
+        }
+      }
+    },
+    {
+      "id": "unicode",
+      "about": "Characters outside ASCII.",
+      "tree": {},
+      "args": {
+        "path": "你好.txt",
+        "content": "你好 😀\n"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully wrote to 你好.txt",
+        "changes": {
+          "你好.txt": "你好 😀\n"
+        }
+      }
+    },
+    {
+      "id": "through-a-symlink",
+      "about": "A link is followed and stays a link.",
+      "tree": {
+        "real.txt": "real\n",
+        "link.txt": {
+          "symlink": "real.txt"
+        }
+      },
+      "args": {
+        "path": "link.txt",
+        "content": "changed\n"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully wrote to link.txt",
+        "changes": {
+          "real.txt": "changed\n"
+        }
+      }
+    },
+    {
+      "id": "onto-a-folder",
+      "about": "The error of a folder.",
+      "tree": {
+        "src/": null
+      },
+      "args": {
+        "path": "src",
+        "content": "x"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "EISDIR: illegal operation on a directory, open '/workspace/src'"
+      }
+    },
+    {
+      "id": "below-a-file",
+      "about": "The error of a file where a folder is needed.",
+      "tree": {
+        "a.txt": "x"
+      },
+      "args": {
+        "path": "a.txt/b.txt",
+        "content": "x"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "EEXIST: file already exists, mkdir '/workspace/a.txt'"
+      }
+    },
+    {
+      "id": "no-permission",
+      "about": "The error of a file that may not be written.",
+      "tree": {
+        "a.txt": {
+          "content": "x",
+          "mode": "444"
+        }
+      },
+      "args": {
+        "path": "a.txt",
+        "content": "y"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "EACCES: permission denied, open '/workspace/a.txt'"
+      }
+    },
+    {
+      "id": "long-content",
+      "about": "No limit applies to what is written.",
+      "tree": {},
+      "args": {
+        "path": "a.txt",
+        "content": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 3000
+            }
+          ]
+        }
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully wrote to a.txt",
+        "changes": {
+          "a.txt": {
+            "$text": [
+              {
+                "count": "line {n}\n",
+                "from": 1,
+                "to": 3000
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

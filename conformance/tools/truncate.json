@@ -1,0 +1,770 @@
+{
+  "about": "The functions that cut texts. \"maxLines\" and \"maxBytes\" are the options of the legacy functions.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/tools/truncate.ts",
+    "legacy/ts/packages/coding-agent/test/truncate-surrogates.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "head-fits",
+      "about": "Inside both limits.",
+      "call": "truncateHead",
+      "args": [
+        "a\nb\n"
+      ],
+      "expect": {
+        "result": {
+          "content": "a\nb\n",
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 2,
+          "totalBytes": 4,
+          "outputLines": 2,
+          "outputBytes": 4,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "head-empty",
+      "about": "Nothing.",
+      "call": "truncateHead",
+      "args": [
+        ""
+      ],
+      "expect": {
+        "result": {
+          "content": "",
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 0,
+          "totalBytes": 0,
+          "outputLines": 0,
+          "outputBytes": 0,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "head-lines",
+      "about": "The first lines.",
+      "call": "truncateHead",
+      "args": [
+        "a\nb\nc\nd",
+        {
+          "maxLines": 2
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "a\nb",
+          "truncated": true,
+          "truncatedBy": "lines",
+          "totalLines": 4,
+          "totalBytes": 7,
+          "outputLines": 2,
+          "outputBytes": 3,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "head-final-newline",
+      "about": "A final newline is not one more line.",
+      "call": "truncateHead",
+      "args": [
+        "a\nb\n",
+        {
+          "maxLines": 2
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "a\nb\n",
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 2,
+          "totalBytes": 4,
+          "outputLines": 2,
+          "outputBytes": 4,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "head-final-newline-kept",
+      "about": "And stays when nothing is cut.",
+      "call": "truncateHead",
+      "args": [
+        "a\nb\n",
+        {
+          "maxLines": 3
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "a\nb\n",
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 2,
+          "totalBytes": 4,
+          "outputLines": 2,
+          "outputBytes": 4,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 3,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "head-bytes",
+      "about": "Whole lines inside the byte limit.",
+      "call": "truncateHead",
+      "args": [
+        "aaaa\nbbbb\ncccc",
+        {
+          "maxBytes": 10
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "aaaa\nbbbb",
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 3,
+          "totalBytes": 14,
+          "outputLines": 2,
+          "outputBytes": 9,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 10
+        }
+      }
+    },
+    {
+      "id": "head-bytes-exact",
+      "about": "Exactly the limit.",
+      "call": "truncateHead",
+      "args": [
+        "aaaa\nbbbb",
+        {
+          "maxBytes": 9
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "aaaa\nbbbb",
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 2,
+          "totalBytes": 9,
+          "outputLines": 2,
+          "outputBytes": 9,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 9
+        }
+      }
+    },
+    {
+      "id": "head-first-line-too-long",
+      "about": "The first line does not fit.",
+      "call": "truncateHead",
+      "args": [
+        "aaaaaaaaaa\nb",
+        {
+          "maxBytes": 5
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "",
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 2,
+          "totalBytes": 12,
+          "outputLines": 0,
+          "outputBytes": 0,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": true,
+          "maxLines": 2000,
+          "maxBytes": 5
+        }
+      }
+    },
+    {
+      "id": "head-multi-byte",
+      "about": "Bytes count.",
+      "call": "truncateHead",
+      "args": [
+        "你好\n世界\n",
+        {
+          "maxBytes": 8
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "你好",
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 2,
+          "totalBytes": 14,
+          "outputLines": 1,
+          "outputBytes": 6,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 8
+        }
+      }
+    },
+    {
+      "id": "head-default-lines",
+      "about": "2000 lines by default.",
+      "call": "truncateHead",
+      "args": [
+        {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 2100
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": {
+            "$text": [
+              {
+                "count": "line {n}\n",
+                "from": 1,
+                "to": 1999
+              },
+              "line 2000"
+            ]
+          },
+          "truncated": true,
+          "truncatedBy": "lines",
+          "totalLines": 2100,
+          "totalBytes": 19893,
+          "outputLines": 2000,
+          "outputBytes": 18892,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "head-default-bytes",
+      "about": "51200 bytes by default.",
+      "call": "truncateHead",
+      "args": [
+        {
+          "$text": [
+            {
+              "repeat": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "times": 600
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": {
+            "$text": [
+              {
+                "repeat": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+                "times": 511
+              },
+              {
+                "repeat": "x",
+                "times": 99
+              }
+            ]
+          },
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 600,
+          "totalBytes": 60000,
+          "outputLines": 512,
+          "outputBytes": 51199,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "head-both-limits",
+      "about": "Which limit is named when both are passed.",
+      "call": "truncateHead",
+      "args": [
+        "aaaa\nbbbb\ncccc\ndddd",
+        {
+          "maxLines": 2,
+          "maxBytes": 10
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "aaaa\nbbbb",
+          "truncated": true,
+          "truncatedBy": "lines",
+          "totalLines": 4,
+          "totalBytes": 19,
+          "outputLines": 2,
+          "outputBytes": 9,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2,
+          "maxBytes": 10
+        }
+      }
+    },
+    {
+      "id": "tail-fits",
+      "about": "Inside both limits.",
+      "call": "truncateTail",
+      "args": [
+        "a\nb\n"
+      ],
+      "expect": {
+        "result": {
+          "content": "a\nb\n",
+          "truncated": false,
+          "truncatedBy": null,
+          "totalLines": 2,
+          "totalBytes": 4,
+          "outputLines": 2,
+          "outputBytes": 4,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "tail-lines",
+      "about": "The last lines.",
+      "call": "truncateTail",
+      "args": [
+        "a\nb\nc\nd",
+        {
+          "maxLines": 2
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "c\nd",
+          "truncated": true,
+          "truncatedBy": "lines",
+          "totalLines": 4,
+          "totalBytes": 7,
+          "outputLines": 2,
+          "outputBytes": 3,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "tail-final-newline",
+      "about": "With a final newline.",
+      "call": "truncateTail",
+      "args": [
+        "a\nb\nc\n",
+        {
+          "maxLines": 2
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "b\nc",
+          "truncated": true,
+          "truncatedBy": "lines",
+          "totalLines": 3,
+          "totalBytes": 6,
+          "outputLines": 2,
+          "outputBytes": 3,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "tail-bytes",
+      "about": "Whole lines from the end.",
+      "call": "truncateTail",
+      "args": [
+        "aaaa\nbbbb\ncccc",
+        {
+          "maxBytes": 10
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "bbbb\ncccc",
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 3,
+          "totalBytes": 14,
+          "outputLines": 2,
+          "outputBytes": 9,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 10
+        }
+      }
+    },
+    {
+      "id": "tail-last-line-too-long",
+      "about": "Only the end of the last line.",
+      "call": "truncateTail",
+      "args": [
+        "a\nbbbbbbbbbb",
+        {
+          "maxBytes": 5
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "bbbbb",
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 2,
+          "totalBytes": 12,
+          "outputLines": 1,
+          "outputBytes": 5,
+          "lastLinePartial": true,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 5
+        }
+      }
+    },
+    {
+      "id": "tail-last-line-multi-byte",
+      "about": "The cut falls between characters.",
+      "call": "truncateTail",
+      "args": [
+        "你好世界",
+        {
+          "maxBytes": 7
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": "世界",
+          "truncated": true,
+          "truncatedBy": "bytes",
+          "totalLines": 1,
+          "totalBytes": 12,
+          "outputLines": 1,
+          "outputBytes": 6,
+          "lastLinePartial": true,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 7
+        }
+      }
+    },
+    {
+      "id": "tail-default-lines",
+      "about": "2000 lines by default.",
+      "call": "truncateTail",
+      "args": [
+        {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 2100
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "result": {
+          "content": {
+            "$text": [
+              {
+                "count": "line {n}\n",
+                "from": 101,
+                "to": 2099
+              },
+              "line 2100"
+            ]
+          },
+          "truncated": true,
+          "truncatedBy": "lines",
+          "totalLines": 2100,
+          "totalBytes": 19893,
+          "outputLines": 2000,
+          "outputBytes": 19100,
+          "lastLinePartial": false,
+          "firstLineExceedsLimit": false,
+          "maxLines": 2000,
+          "maxBytes": 51200
+        }
+      }
+    },
+    {
+      "id": "line-fits",
+      "about": "500 characters.",
+      "call": "truncateLine",
+      "args": [
+        {
+          "$text": [
+            {
+              "repeat": "x",
+              "times": 500
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "result": {
+          "text": {
+            "$text": [
+              {
+                "repeat": "x",
+                "times": 500
+              }
+            ]
+          },
+          "wasTruncated": false
+        }
+      }
+    },
+    {
+      "id": "line-cut",
+      "about": "One more.",
+      "call": "truncateLine",
+      "args": [
+        {
+          "$text": [
+            {
+              "repeat": "x",
+              "times": 501
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "result": {
+          "text": {
+            "$text": [
+              {
+                "repeat": "x",
+                "times": 500
+              },
+              "... [truncated]"
+            ]
+          },
+          "wasTruncated": true
+        }
+      }
+    },
+    {
+      "id": "line-pair-at-the-cut",
+      "about": "A pair of UTF-16 units is not split.",
+      "call": "truncateLine",
+      "args": [
+        "ab😀cd",
+        3
+      ],
+      "expect": {
+        "result": {
+          "text": "ab... [truncated]",
+          "wasTruncated": true
+        }
+      }
+    },
+    {
+      "id": "slice-head",
+      "about": "The first units.",
+      "call": "sliceHead",
+      "args": [
+        "abcdef",
+        3
+      ],
+      "expect": {
+        "result": "abc"
+      }
+    },
+    {
+      "id": "slice-head-pair",
+      "about": "Without half a character.",
+      "call": "sliceHead",
+      "args": [
+        "ab😀",
+        3
+      ],
+      "expect": {
+        "result": "ab"
+      }
+    },
+    {
+      "id": "slice-head-zero",
+      "about": "None.",
+      "call": "sliceHead",
+      "args": [
+        "abc",
+        0
+      ],
+      "expect": {
+        "result": ""
+      }
+    },
+    {
+      "id": "slice-tail",
+      "about": "The last units.",
+      "call": "sliceTail",
+      "args": [
+        "abcdef",
+        3
+      ],
+      "expect": {
+        "result": "def"
+      }
+    },
+    {
+      "id": "slice-tail-pair",
+      "about": "Without half a character.",
+      "call": "sliceTail",
+      "args": [
+        "😀ab",
+        3
+      ],
+      "expect": {
+        "result": "ab"
+      }
+    },
+    {
+      "id": "slice-tail-zero",
+      "about": "None.",
+      "call": "sliceTail",
+      "args": [
+        "abc",
+        0
+      ],
+      "expect": {
+        "result": ""
+      }
+    },
+    {
+      "id": "size-0",
+      "about": "A size for people.",
+      "call": "formatSize",
+      "args": [
+        0
+      ],
+      "expect": {
+        "result": "0B"
+      }
+    },
+    {
+      "id": "size-1023",
+      "about": "A size for people.",
+      "call": "formatSize",
+      "args": [
+        1023
+      ],
+      "expect": {
+        "result": "1023B"
+      }
+    },
+    {
+      "id": "size-1024",
+      "about": "A size for people.",
+      "call": "formatSize",
+      "args": [
+        1024
+      ],
+      "expect": {
+        "result": "1.0KB"
+      }
+    },
+    {
+      "id": "size-1536",
+      "about": "A size for people.",
+      "call": "formatSize",
+      "args": [
+        1536
+      ],
+      "expect": {
+        "result": "1.5KB"
+      }
+    },
+    {
+      "id": "size-51200",
+      "about": "A size for people.",
+      "call": "formatSize",
+      "args": [
+        51200
+      ],
+      "expect": {
+        "result": "50.0KB"
+      }
+    },
+    {
+      "id": "size-1048575",
+      "about": "A size for people.",
+      "call": "formatSize",
+      "args": [
+        1048575
+      ],
+      "expect": {
+        "result": "1024.0KB"
+      }
+    },
+    {
+      "id": "size-1048576",
+      "about": "A size for people.",
+      "call": "formatSize",
+      "args": [
+        1048576
+      ],
+      "expect": {
+        "result": "1.0MB"
+      }
+    },
+    {
+      "id": "size-1572864",
+      "about": "A size for people.",
+      "call": "formatSize",
+      "args": [
+        1572864
+      ],
+      "expect": {
+        "result": "1.5MB"
+      }
+    }
+  ]
+}

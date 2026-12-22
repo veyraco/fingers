@@ -1,0 +1,3 @@
+{
+  "about": "Only the last compaction counts; an earlier one inside the kept part gives nothing."
+}

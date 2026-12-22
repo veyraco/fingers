@@ -1,0 +1,228 @@
+{
+  "about": "Which lines of a shell output count as a report of a problem.",
+  "legacy": [
+    "legacy/ts/ee/src/token-saving/trim.ts"
+  ],
+  "vectors": [
+    {
+      "id": "line-01",
+      "line": "error: x",
+      "expect": true
+    },
+    {
+      "id": "line-02",
+      "line": "2 errors",
+      "expect": true
+    },
+    {
+      "id": "line-03",
+      "line": "Error",
+      "expect": true
+    },
+    {
+      "id": "line-04",
+      "line": "ERR! code 1",
+      "expect": true
+    },
+    {
+      "id": "line-05",
+      "line": "npm err! x",
+      "expect": true
+    },
+    {
+      "id": "line-06",
+      "line": "it failed",
+      "expect": true
+    },
+    {
+      "id": "line-07",
+      "line": "failing test",
+      "expect": true
+    },
+    {
+      "id": "line-08",
+      "line": "failures: 3",
+      "expect": true
+    },
+    {
+      "id": "line-09",
+      "line": "FAIL",
+      "expect": true
+    },
+    {
+      "id": "line-10",
+      "line": "fails",
+      "expect": true
+    },
+    {
+      "id": "line-11",
+      "line": "fatal: x",
+      "expect": true
+    },
+    {
+      "id": "line-12",
+      "line": "panic: x",
+      "expect": true
+    },
+    {
+      "id": "line-13",
+      "line": "thread panicked",
+      "expect": true
+    },
+    {
+      "id": "line-14",
+      "line": "Exception in thread",
+      "expect": true
+    },
+    {
+      "id": "line-15",
+      "line": "Traceback (most recent call last)",
+      "expect": true
+    },
+    {
+      "id": "line-16",
+      "line": "aborted",
+      "expect": true
+    },
+    {
+      "id": "line-17",
+      "line": "abort",
+      "expect": true
+    },
+    {
+      "id": "line-18",
+      "line": "permission denied",
+      "expect": true
+    },
+    {
+      "id": "line-19",
+      "line": "connection refused",
+      "expect": true
+    },
+    {
+      "id": "line-20",
+      "line": "cannot open",
+      "expect": true
+    },
+    {
+      "id": "line-21",
+      "line": "can't open",
+      "expect": true
+    },
+    {
+      "id": "line-22",
+      "line": "unable to open",
+      "expect": true
+    },
+    {
+      "id": "line-23",
+      "line": "file not found",
+      "expect": true
+    },
+    {
+      "id": "line-24",
+      "line": "No such file or directory",
+      "expect": true
+    },
+    {
+      "id": "line-25",
+      "line": "Segmentation fault",
+      "expect": true
+    },
+    {
+      "id": "line-26",
+      "line": "warning: x",
+      "expect": true
+    },
+    {
+      "id": "line-27",
+      "line": "warnings: 2",
+      "expect": false
+    },
+    {
+      "id": "line-28",
+      "line": "not ok 3",
+      "expect": true
+    },
+    {
+      "id": "line-29",
+      "line": "✗ case",
+      "expect": true
+    },
+    {
+      "id": "line-30",
+      "line": "✘ case",
+      "expect": true
+    },
+    {
+      "id": "line-31",
+      "line": "× case",
+      "expect": true
+    },
+    {
+      "id": "line-32",
+      "line": "⨯ case",
+      "expect": true
+    },
+    {
+      "id": "line-33",
+      "line": "all good",
+      "expect": false
+    },
+    {
+      "id": "line-34",
+      "line": "0 failed",
+      "expect": true
+    },
+    {
+      "id": "line-35",
+      "line": "errorless",
+      "expect": false
+    },
+    {
+      "id": "line-36",
+      "line": "terror",
+      "expect": false
+    },
+    {
+      "id": "line-37",
+      "line": "failsafe",
+      "expect": false
+    },
+    {
+      "id": "line-38",
+      "line": "deny",
+      "expect": false
+    },
+    {
+      "id": "line-39",
+      "line": "ok 3",
+      "expect": false
+    },
+    {
+      "id": "line-40",
+      "line": "refuse",
+      "expect": false
+    },
+    {
+      "id": "line-41",
+      "line": "compiling error_handler.go",
+      "expect": false
+    },
+    {
+      "id": "line-42",
+      "line": "src/errors.go",
+      "expect": true
+    },
+    {
+      "id": "line-43",
+      "line": "",
+      "expect": false
+    },
+    {
+      "id": "line-44",
+      "line": "no problems",
+      "expect": false
+    }
+  ]
+}

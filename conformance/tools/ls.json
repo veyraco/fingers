@@ -1,0 +1,322 @@
+{
+  "about": "The ls tool.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/tools/ls.ts",
+    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "folder",
+      "about": "Files and folders; folders end with a slash.",
+      "tree": {
+        "b.txt": "",
+        "a.txt": "",
+        "src/x.ts": ""
+      },
+      "args": {},
+      "expect": {
+        "is_error": false,
+        "text": "a.txt\nb.txt\nsrc/"
+      }
+    },
+    {
+      "id": "path",
+      "about": "Another folder.",
+      "tree": {
+        "src/x.ts": "",
+        "src/deep/y.ts": ""
+      },
+      "args": {
+        "path": "src"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "deep/\nx.ts"
+      }
+    },
+    {
+      "id": "hidden",
+      "about": "Hidden entries are listed.",
+      "tree": {
+        ".git/": null,
+        ".env.example": "",
+        "a": ""
+      },
+      "args": {},
+      "expect": {
+        "is_error": false,
+        "text": ".env.example\n.git/\na"
+      }
+    },
+    {
+      "id": "sorted-without-case",
+      "about": "Case does not matter for the order.",
+      "tree": {
+        "Zeta": "",
+        "alpha": "",
+        "Beta": "",
+        "gamma": ""
+      },
+      "args": {},
+      "expect": {
+        "is_error": false,
+        "text": "alpha\nBeta\ngamma\nZeta"
+      }
+    },
+    {
+      "id": "sorted-like-a-dictionary",
+      "about": "Punctuation, digits and letters are in dictionary order, not in byte order.",
+      "tree": {
+        "1": "",
+        "2": "",
+        "10": "",
+        "_a": "",
+        "-b": "",
+        ".c": "",
+        "a-b": "",
+        "a_b": "",
+        "ab": "",
+        "a.b": "",
+        "A": "",
+        "b": ""
+      },
+      "args": {},
+      "expect": {
+        "is_error": false,
+        "text": "_a\n-b\n.c\n1\n10\n2\nA\na_b\na-b\na.b\nab\nb"
+      }
+    },
+    {
+      "id": "sorted-accents",
+      "about": "Letters with accents.",
+      "tree": {
+        "e": "",
+        "é": "",
+        "f": "",
+        "z": "",
+        "ä": "",
+        "a": ""
+      },
+      "args": {},
+      "expect": {
+        "is_error": false,
+        "text": "a\nä\ne\né\nf\nz"
+      }
+    },
+    {
+      "id": "empty",
+      "about": "An empty folder.",
+      "tree": {
+        "src/": null
+      },
+      "args": {
+        "path": "src"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "(empty directory)"
+      }
+    },
+    {
+      "id": "missing",
+      "about": "The error of a missing path.",
+      "tree": {},
+      "args": {
+        "path": "nowhere"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Path not found: /workspace/nowhere"
+      }
+    },
+    {
+      "id": "a-file",
+      "about": "The error of a file.",
+      "tree": {
+        "a.txt": ""
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Not a directory: /workspace/a.txt"
+      }
+    },
+    {
+      "id": "no-permission",
+      "about": "The error of a folder that may not be read.",
+      "tree": {
+        "locked/": {
+          "mode": "000"
+        }
+      },
+      "args": {
+        "path": "locked"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Cannot read directory: EACCES: permission denied, scandir '/workspace/locked'"
+      }
+    },
+    {
+      "id": "links",
+      "about": "A link to a folder counts as one; a link to nothing is left out.",
+      "tree": {
+        "src/x": "",
+        "to-src": {
+          "symlink": "src"
+        },
+        "to-nothing": {
+          "symlink": "absent"
+        }
+      },
+      "args": {},
+      "expect": {
+        "is_error": false,
+        "text": "src/\nto-src/"
+      }
+    },
+    {
+      "id": "limit",
+      "about": "The notice gives twice the limit.",
+      "tree": {
+        "a": "",
+        "b": "",
+        "c": ""
+      },
+      "args": {
+        "limit": 2
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a\nb\n\n[2 entries limit reached. Use limit=4 for more]",
+        "details": {
+          "entryLimitReached": 2
+        }
+      }
+    },
+    {
+      "id": "limit-exact",
+      "about": "No notice when nothing is left out.",
+      "tree": {
+        "a": "",
+        "b": "",
+        "c": ""
+      },
+      "args": {
+        "limit": 3
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a\nb\nc"
+      }
+    },
+    {
+      "id": "limit-zero",
+      "about": "A limit under 1 means 1.",
+      "tree": {
+        "a": "",
+        "b": ""
+      },
+      "args": {
+        "limit": 0
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a\n\n[1 entries limit reached. Use limit=2 for more]",
+        "details": {
+          "entryLimitReached": 1
+        }
+      }
+    },
+    {
+      "id": "limit-fraction",
+      "about": "A fraction is rounded down.",
+      "tree": {
+        "a": "",
+        "b": "",
+        "c": ""
+      },
+      "args": {
+        "limit": 2.5
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a\nb\n\n[2 entries limit reached. Use limit=4 for more]",
+        "details": {
+          "entryLimitReached": 2
+        }
+      }
+    },
+    {
+      "id": "default-limit",
+      "about": "500 entries by default.",
+      "tree": {
+        "f{n}": {
+          "from": 1001,
+          "to": 1510,
+          "content": ""
+        }
+      },
+      "args": {},
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "f{n}\n",
+              "from": 1001,
+              "to": 1500
+            },
+            "\n[500 entries limit reached. Use limit=1000 for more]"
+          ]
+        },
+        "details": {
+          "entryLimitReached": 500
+        }
+      }
+    },
+    {
+      "id": "byte-limit",
+      "about": "50 KiB.",
+      "tree": {
+        "file-with-a-name-that-is-long-enough-to-reach-the-limit-of-the-listing-soon-{n}": {
+          "from": 1001,
+          "to": 1800,
+          "content": ""
+        }
+      },
+      "args": {
+        "limit": 2000
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "file-with-a-name-that-is-long-enough-to-reach-the-limit-of-the-listing-soon-{n}\n",
+              "from": 1001,
+              "to": 1632
+            },
+            "\n[50.0KB limit reached]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 800,
+            "totalBytes": 64799,
+            "outputLines": 632,
+            "outputBytes": 51191,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      }
+    }
+  ]
+}

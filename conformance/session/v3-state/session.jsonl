@@ -1,0 +1,12 @@
+{"type":"session","version":3,"id":"11111111-1111-4111-8111-111111111111","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/workspace"}
+{"type":"message","id":"e1","parentId":null,"timestamp":"2026-01-01T00:00:01.000Z","message":{"role":"user","content":"Read the file","timestamp":0}}
+{"type":"message","id":"e2","parentId":"e1","timestamp":"2026-01-01T00:00:02.000Z","message":{"role":"assistant","content":[{"type":"text","text":"I will."},{"type":"toolCall","id":"call-1","name":"read","arguments":{"path":"a.txt"}}],"api":"anthropic-messages","provider":"anthropic","model":"test-model","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"toolUse","timestamp":0}}
+{"type":"message","id":"e3","parentId":"e2","timestamp":"2026-01-01T00:00:03.000Z","message":{"role":"toolResult","toolCallId":"call-1","toolName":"read","content":[{"type":"text","text":"text of a"}],"isError":false,"timestamp":0}}
+{"type":"message","id":"e4","parentId":"e3","timestamp":"2026-01-01T00:00:04.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Done."}],"api":"anthropic-messages","provider":"anthropic","model":"test-model","usage":{"input":100,"output":20,"cacheRead":0,"cacheWrite":0,"totalTokens":120,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0}}
+{"type":"model_change","id":"e5","parentId":"e4","timestamp":"2026-01-01T00:00:05.000Z","provider":"acme","modelId":"other"}
+{"type":"thinking_level_change","id":"e6","parentId":"e5","timestamp":"2026-01-01T00:00:06.000Z","thinkingLevel":"high"}
+{"type":"session_info","id":"e7","parentId":"e6","timestamp":"2026-01-01T00:00:07.000Z","name":"First name"}
+{"type":"label","id":"e8","parentId":"e7","timestamp":"2026-01-01T00:00:08.000Z","targetId":"e1","label":"start"}
+{"type":"custom","id":"e9","parentId":"e8","timestamp":"2026-01-01T00:00:09.000Z","customType":"state","data":{"n":1}}
+{"type":"usage","id":"e10","parentId":"e9","timestamp":"2026-01-01T00:00:10.000Z","kind":"cache_warm","provider":"anthropic","model":"test-model","usage":{"input":5,"output":1,"cacheRead":0,"cacheWrite":0,"totalTokens":6,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}}}
+{"type":"session_info","id":"e11","parentId":"e10","timestamp":"2026-01-01T00:00:11.000Z","name":"Second name"}

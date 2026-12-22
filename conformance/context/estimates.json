@@ -1,0 +1,572 @@
+{
+  "about": "Estimated tokens of each message and of the whole context.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/compaction/compaction.ts",
+    "legacy/ts/packages/coding-agent/test/compaction.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "user-text",
+      "about": "A quarter of the characters, rounded up.",
+      "messages": [
+        {
+          "role": "user",
+          "content": "12345",
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          2
+        ],
+        "context": {
+          "tokens": 2,
+          "usageTokens": 0,
+          "trailingTokens": 2,
+          "lastUsageIndex": null
+        }
+      }
+    },
+    {
+      "id": "user-blocks",
+      "about": "Text blocks and images.",
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "1234"
+            },
+            {
+              "type": "image",
+              "data": "aGVsbG8=",
+              "mimeType": "image/png"
+            }
+          ],
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          1201
+        ],
+        "context": {
+          "tokens": 1201,
+          "usageTokens": 0,
+          "trailingTokens": 1201,
+          "lastUsageIndex": null
+        }
+      }
+    },
+    {
+      "id": "utf-16-units",
+      "about": "Characters are UTF-16 units.",
+      "messages": [
+        {
+          "role": "user",
+          "content": "你好😀",
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          1
+        ],
+        "context": {
+          "tokens": 1,
+          "usageTokens": 0,
+          "trailingTokens": 1,
+          "lastUsageIndex": null
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "about": "Text, thinking, the name of a call and its arguments as JSON.",
+      "messages": [
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "12345678"
+            },
+            {
+              "type": "thinking",
+              "thinking": "1234"
+            },
+            {
+              "type": "toolCall",
+              "id": "call-1",
+              "name": "read",
+              "arguments": {
+                "path": "a.txt"
+              }
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          8
+        ],
+        "context": {
+          "tokens": 8,
+          "usageTokens": 0,
+          "trailingTokens": 8,
+          "lastUsageIndex": null
+        }
+      }
+    },
+    {
+      "id": "tool-result",
+      "about": "A result.",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolCallId": "call-1",
+          "toolName": "read",
+          "content": [
+            {
+              "type": "text",
+              "text": "12345678"
+            }
+          ],
+          "isError": false,
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          2
+        ],
+        "context": {
+          "tokens": 2,
+          "usageTokens": 0,
+          "trailingTokens": 2,
+          "lastUsageIndex": null
+        }
+      }
+    },
+    {
+      "id": "shell-command",
+      "about": "A command of the person and its output.",
+      "messages": [
+        {
+          "role": "bashExecution",
+          "command": "ls -la",
+          "output": "12345678",
+          "exitCode": 0,
+          "cancelled": false,
+          "truncated": false,
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          4
+        ],
+        "context": {
+          "tokens": 4,
+          "usageTokens": 0,
+          "trailingTokens": 4,
+          "lastUsageIndex": null
+        }
+      }
+    },
+    {
+      "id": "system-message",
+      "about": "Sections and declared tools.",
+      "messages": [
+        {
+          "role": "system",
+          "content": "",
+          "sections": {
+            "preamble": "12345678",
+            "gone": null
+          },
+          "toolsAdded": [
+            {
+              "name": "read",
+              "description": "Read",
+              "parameters": {
+                "type": "object"
+              }
+            }
+          ],
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          20
+        ],
+        "context": {
+          "tokens": 20,
+          "usageTokens": 0,
+          "trailingTokens": 20,
+          "lastUsageIndex": null
+        }
+      }
+    },
+    {
+      "id": "summaries",
+      "about": "Summaries.",
+      "messages": [
+        {
+          "role": "compactionSummary",
+          "summary": "12345678",
+          "tokensBefore": 5,
+          "timestamp": 0
+        },
+        {
+          "role": "branchSummary",
+          "summary": "1234",
+          "fromId": "e1",
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          2,
+          1
+        ],
+        "context": {
+          "tokens": 3,
+          "usageTokens": 0,
+          "trailingTokens": 3,
+          "lastUsageIndex": null
+        }
+      }
+    },
+    {
+      "id": "last-usage",
+      "about": "The usage a provider reported counts, and only what follows is estimated.",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello",
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hi"
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 1000,
+            "output": 200,
+            "cacheRead": 300,
+            "cacheWrite": 50,
+            "totalTokens": 1550,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 0
+        },
+        {
+          "role": "user",
+          "content": "12345678",
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          2,
+          1,
+          2
+        ],
+        "context": {
+          "tokens": 1552,
+          "usageTokens": 1550,
+          "trailingTokens": 2,
+          "lastUsageIndex": 1
+        }
+      }
+    },
+    {
+      "id": "usage-of-a-failed-answer",
+      "about": "The usage of a failed or stopped answer does not count.",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello",
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hi"
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 1000,
+            "output": 200,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 1200,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 0
+        },
+        {
+          "role": "user",
+          "content": "more",
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "part"
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 5000,
+            "output": 10,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 5010,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "error",
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "part"
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 6000,
+            "output": 10,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 6010,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "aborted",
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "context": {
+          "tokens": 1203,
+          "usageTokens": 1200,
+          "trailingTokens": 3,
+          "lastUsageIndex": 1
+        }
+      }
+    },
+    {
+      "id": "usage-of-zero",
+      "about": "Neither does a usage of zero.",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello",
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hi"
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 100,
+            "output": 50,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 150,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 0
+        },
+        {
+          "role": "user",
+          "content": "go on",
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "thinking"
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          2,
+          1,
+          2,
+          2
+        ],
+        "context": {
+          "tokens": 154,
+          "usageTokens": 150,
+          "trailingTokens": 4,
+          "lastUsageIndex": 1
+        }
+      }
+    },
+    {
+      "id": "no-usage",
+      "about": "Without a usage everything is estimated.",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello",
+          "timestamp": 0
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hi"
+            }
+          ],
+          "api": "anthropic-messages",
+          "provider": "anthropic",
+          "model": "test-model",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 0
+        }
+      ],
+      "expect": {
+        "messages": [
+          2,
+          1
+        ],
+        "context": {
+          "tokens": 3,
+          "usageTokens": 0,
+          "trailingTokens": 3,
+          "lastUsageIndex": null
+        }
+      }
+    }
+  ]
+}

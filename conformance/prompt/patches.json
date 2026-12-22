@@ -1,0 +1,226 @@
+{
+  "about": "The change of the system prompt in a running conversation. \"sections\" is the patch that is stored (null removes a section), \"update\" the text of the message in the middle of a conversation, \"leading\" the text of the same message at its start; null when nothing changed.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/system-prompt.ts",
+    "legacy/ts/packages/ai/src/utils/text.ts",
+    "legacy/ts/packages/coding-agent/test/system-prompt-updates.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "no-change",
+      "about": "Nothing to tell.",
+      "previous": {
+        "cwd": "/workspace",
+        "customPrompt": "Base."
+      },
+      "current": {
+        "cwd": "/workspace",
+        "customPrompt": "Base."
+      },
+      "expect": null
+    },
+    {
+      "id": "working-directory",
+      "about": "One section.",
+      "previous": {
+        "cwd": "/workspace",
+        "customPrompt": "Base."
+      },
+      "current": {
+        "cwd": "/workspace/app",
+        "customPrompt": "Base."
+      },
+      "expect": {
+        "sections": {
+          "cwd": "<cwd>\n/workspace/app\n</cwd>"
+        },
+        "update": "Updated system prompt section \"cwd\":\n\n<cwd>\n/workspace/app\n</cwd>",
+        "leading": "<cwd>\n/workspace/app\n</cwd>"
+      }
+    },
+    {
+      "id": "section-added",
+      "about": "A new section.",
+      "previous": {
+        "cwd": "/workspace",
+        "customPrompt": "Base."
+      },
+      "current": {
+        "cwd": "/workspace",
+        "customPrompt": "Base.",
+        "appendSystemPrompt": "New text."
+      },
+      "expect": {
+        "sections": {
+          "addendum": "<addendum>\nNew text.\n</addendum>"
+        },
+        "update": "Updated system prompt section \"addendum\":\n\n<addendum>\nNew text.\n</addendum>",
+        "leading": "<addendum>\nNew text.\n</addendum>"
+      }
+    },
+    {
+      "id": "section-removed",
+      "about": "A section that is gone.",
+      "previous": {
+        "cwd": "/workspace",
+        "customPrompt": "Base.",
+        "appendSystemPrompt": "Old text."
+      },
+      "current": {
+        "cwd": "/workspace",
+        "customPrompt": "Base."
+      },
+      "expect": {
+        "sections": {
+          "addendum": null
+        },
+        "update": "Removed system prompt section \"addendum\".",
+        "leading": ""
+      }
+    },
+    {
+      "id": "several",
+      "about": "Changed and new sections first, then the removed ones.",
+      "previous": {
+        "cwd": "/workspace",
+        "customPrompt": "Base.",
+        "appendSystemPrompt": "Old text.",
+        "contextFiles": [
+          {
+            "path": "/workspace/AGENTS.md",
+            "content": "One."
+          }
+        ]
+      },
+      "current": {
+        "cwd": "/workspace",
+        "customPrompt": "Base.",
+        "contextFiles": [
+          {
+            "path": "/workspace/AGENTS.md",
+            "content": "Two."
+          }
+        ],
+        "sections": {
+          "memory": "M."
+        }
+      },
+      "expect": {
+        "sections": {
+          "project_context": "<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path=\"/workspace/AGENTS.md\">\nTwo.\n</project_instructions>\n</project_context>",
+          "memory": "<memory>\nM.\n</memory>",
+          "addendum": null
+        },
+        "update": "Updated system prompt section \"project_context\":\n\n<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path=\"/workspace/AGENTS.md\">\nTwo.\n</project_instructions>\n</project_context>\n\nUpdated system prompt section \"memory\":\n\n<memory>\nM.\n</memory>\n\nRemoved system prompt section \"addendum\".",
+        "leading": "<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path=\"/workspace/AGENTS.md\">\nTwo.\n</project_instructions>\n</project_context>\n\n<memory>\nM.\n</memory>"
+      }
+    },
+    {
+      "id": "tools-changed",
+      "about": "Another selection of tools changes the list and the rules.",
+      "previous": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "read",
+          "bash"
+        ],
+        "builtin_tools": true
+      },
+      "current": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "read",
+          "bash",
+          "grep"
+        ],
+        "builtin_tools": true
+      },
+      "expect": {
+        "sections": {
+          "tools": "<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- grep: Search file contents for patterns (respects .gitignore)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use read to examine files instead of cat or sed.\n- You can inspect FINGERS_* environment variables for current model and session details.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>"
+        },
+        "update": "Updated system prompt section \"tools\":\n\n<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- grep: Search file contents for patterns (respects .gitignore)\n\nAdditional tools may be available.\n</tools>\n\nUpdated system prompt section \"rules\":\n\n<rules>\n- Use read to examine files instead of cat or sed.\n- You can inspect FINGERS_* environment variables for current model and session details.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+        "leading": "<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- grep: Search file contents for patterns (respects .gitignore)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use read to examine files instead of cat or sed.\n- You can inspect FINGERS_* environment variables for current model and session details.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>"
+      }
+    },
+    {
+      "id": "preamble-changed",
+      "about": "The first section.",
+      "previous": {
+        "cwd": "/workspace",
+        "customPrompt": "Base."
+      },
+      "current": {
+        "cwd": "/workspace",
+        "customPrompt": "Another base."
+      },
+      "expect": {
+        "sections": {
+          "preamble": "Another base."
+        },
+        "update": "Updated system prompt section \"preamble\":\n\nAnother base.",
+        "leading": "Another base."
+      }
+    },
+    {
+      "id": "nothing-before",
+      "about": "The first prompt of a session: every section is new.",
+      "previous": {
+        "sections_only": {}
+      },
+      "current": {
+        "cwd": "/workspace",
+        "customPrompt": "Base."
+      },
+      "expect": {
+        "sections": {
+          "preamble": "Base.",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "update": "Updated system prompt section \"preamble\":\n\nBase.\n\nUpdated system prompt section \"cwd\":\n\n<cwd>\n/workspace\n</cwd>",
+        "leading": "Base.\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "removed-before",
+      "about": "A section that was removed before is not removed again when it is absent, but null is not equal to a text.",
+      "previous": {
+        "sections_only": {
+          "preamble": "Base.",
+          "memory": null
+        }
+      },
+      "current": {
+        "sections_only": {
+          "preamble": "Base.",
+          "memory": "Back."
+        }
+      },
+      "expect": {
+        "sections": {
+          "memory": "Back."
+        },
+        "update": "Updated system prompt section \"memory\":\n\nBack.",
+        "leading": "Back."
+      }
+    },
+    {
+      "id": "order-changed",
+      "about": "The same sections in another order are no change.",
+      "previous": {
+        "sections_only": {
+          "a": "1",
+          "b": "2"
+        }
+      },
+      "current": {
+        "sections_only": {
+          "b": "2",
+          "a": "1"
+        }
+      },
+      "expect": null
+    }
+  ]
+}

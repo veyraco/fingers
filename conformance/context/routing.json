@@ -1,0 +1,1344 @@
+{
+  "about": "The cheaper model of the same provider a sub-task runs on, null to stay; and the line that reports it. \"price\" is the price that is compared, three parts input and one part output.",
+  "legacy": [
+    "legacy/ts/ee/src/token-saving/routing.ts",
+    "legacy/ts/ee/test/routing.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "summary-cheapest",
+      "about": "A summary runs on the cheapest model.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "medium",
+            "name": "medium",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "small",
+            "name": "small",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "mini",
+            "name": "mini",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.4,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "mini"
+        }
+      }
+    },
+    {
+      "id": "search-cheapest",
+      "about": "So does a search.",
+      "request": {
+        "taskClass": "search",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "medium",
+            "name": "medium",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "small",
+            "name": "small",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "mini",
+            "name": "mini",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.4,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "mini"
+        }
+      }
+    },
+    {
+      "id": "review-strongest",
+      "about": "A review runs on the strongest model that is still cheaper.",
+      "request": {
+        "taskClass": "review",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "medium",
+            "name": "medium",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "small",
+            "name": "small",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "mini",
+            "name": "mini",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.4,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "medium"
+        }
+      }
+    },
+    {
+      "id": "review-nothing-strong-enough",
+      "about": "Not under a quarter of the price.",
+      "request": {
+        "taskClass": "review",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "small",
+            "name": "small",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "mini",
+            "name": "mini",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.4,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": null
+      }
+    },
+    {
+      "id": "review-reasoning",
+      "about": "A model that reasons is reviewed for by one that reasons.",
+      "request": {
+        "taskClass": "review",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "plain",
+            "name": "plain",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": false,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 3,
+              "output": 15,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "medium",
+            "name": "medium",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "medium"
+        }
+      }
+    },
+    {
+      "id": "not-cheap-enough",
+      "about": "At least a fifth cheaper.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "almost",
+            "name": "almost",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 3.3,
+              "output": 16.4,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": null
+      }
+    },
+    {
+      "id": "exactly-cheap-enough",
+      "about": "Exactly a fifth.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "current",
+          "name": "current",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 10,
+            "output": 10,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "fifth",
+            "name": "fifth",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 8,
+              "output": 8,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 10,
+        "choice": {
+          "provider": "acme",
+          "id": "fifth"
+        }
+      }
+    },
+    {
+      "id": "context-too-small",
+      "about": "Room for the request.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "tiny",
+            "name": "tiny",
+            "contextWindow": 8000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.1,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "medium",
+            "name": "medium",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "medium"
+        }
+      }
+    },
+    {
+      "id": "output-too-small",
+      "about": "Room for the answer.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "tiny",
+            "name": "tiny",
+            "contextWindow": 200000,
+            "maxTokens": 1000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.1,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "medium",
+            "name": "medium",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "medium"
+        }
+      }
+    },
+    {
+      "id": "no-text",
+      "about": "A model without text input.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "vision",
+            "name": "vision",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.1,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "medium",
+            "name": "medium",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "medium"
+        }
+      }
+    },
+    {
+      "id": "other-provider",
+      "about": "Only the same provider.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "other",
+            "id": "other",
+            "name": "other",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.1,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": null
+      }
+    },
+    {
+      "id": "same-vendor",
+      "about": "On a provider of several vendors only the same vendor.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "one/large",
+          "name": "one/large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "two/small",
+            "name": "two/small",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.1,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "one/small",
+            "name": "one/small",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "one/small"
+        }
+      }
+    },
+    {
+      "id": "free-models",
+      "about": "A price of 0 is unknown, not cheap.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "free",
+            "name": "free",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "small",
+            "name": "small",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "small"
+        }
+      }
+    },
+    {
+      "id": "current-without-a-price",
+      "about": "Without a price there is no choice.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "local",
+          "name": "local",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "small",
+            "name": "small",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 0,
+        "choice": null
+      }
+    },
+    {
+      "id": "tie-shorter-name",
+      "about": "Equal prices: the shorter name.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "small-2026-01-01",
+            "name": "small-2026-01-01",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "small",
+            "name": "small",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "small"
+        }
+      }
+    },
+    {
+      "id": "tie-later-name",
+      "about": "Equal lengths: the later name.",
+      "request": {
+        "taskClass": "summarise",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "small-1",
+            "name": "small-1",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "small-2",
+            "name": "small-2",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.4,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "small-2"
+        }
+      }
+    },
+    {
+      "id": "tie-review",
+      "about": "The same for a review.",
+      "request": {
+        "taskClass": "review",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [
+          {
+            "provider": "acme",
+            "id": "medium-long",
+            "name": "medium-long",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          },
+          {
+            "provider": "acme",
+            "id": "medium",
+            "name": "medium",
+            "contextWindow": 200000,
+            "maxTokens": 32000,
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": {
+          "provider": "acme",
+          "id": "medium"
+        }
+      }
+    },
+    {
+      "id": "no-candidates",
+      "about": "None.",
+      "request": {
+        "taskClass": "search",
+        "current": {
+          "provider": "acme",
+          "id": "large",
+          "name": "large",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        "candidates": [],
+        "minContextTokens": 10000,
+        "minOutputTokens": 4000
+      },
+      "expect": {
+        "price": 8,
+        "choice": null
+      }
+    },
+    {
+      "id": "line-summary",
+      "about": "The line of a summary.",
+      "outcome": {
+        "taskClass": "summarise",
+        "from": {
+          "provider": "acme",
+          "id": "large"
+        },
+        "to": {
+          "provider": "acme",
+          "id": "small"
+        },
+        "costUsd": 0.01,
+        "wouldHaveCostUsd": 0.4,
+        "tokens": 1000
+      },
+      "expect": {
+        "saving": 0.39,
+        "line": "Token saving: the compaction summary ran on small instead of large ($0.01 instead of $0.40)."
+      }
+    },
+    {
+      "id": "line-search",
+      "about": "Small amounts have four digits.",
+      "outcome": {
+        "taskClass": "search",
+        "from": {
+          "provider": "acme",
+          "id": "large"
+        },
+        "to": {
+          "provider": "acme",
+          "id": "small"
+        },
+        "costUsd": 0.0012,
+        "wouldHaveCostUsd": 0.0099,
+        "tokens": 1000
+      },
+      "expect": {
+        "saving": 0.008700000000000001,
+        "line": "Token saving: the search sub-task ran on small instead of large ($0.0012 instead of $0.0099)."
+      }
+    },
+    {
+      "id": "line-review",
+      "about": "A review.",
+      "outcome": {
+        "taskClass": "review",
+        "from": {
+          "provider": "acme",
+          "id": "large"
+        },
+        "to": {
+          "provider": "acme",
+          "id": "small"
+        },
+        "costUsd": 1.5,
+        "wouldHaveCostUsd": 12.345,
+        "tokens": 1000
+      },
+      "expect": {
+        "saving": 10.845,
+        "line": "Token saving: the review sub-task ran on small instead of large ($1.50 instead of $12.35)."
+      }
+    },
+    {
+      "id": "line-nothing-saved",
+      "about": "Never less than nothing.",
+      "outcome": {
+        "taskClass": "search",
+        "from": {
+          "provider": "acme",
+          "id": "large"
+        },
+        "to": {
+          "provider": "acme",
+          "id": "small"
+        },
+        "costUsd": 0.5,
+        "wouldHaveCostUsd": 0.4,
+        "tokens": 1000
+      },
+      "expect": {
+        "saving": 0,
+        "line": "Token saving: the search sub-task ran on small instead of large ($0.50 instead of $0.40)."
+      }
+    },
+    {
+      "id": "line-free",
+      "about": "No cost at all.",
+      "outcome": {
+        "taskClass": "search",
+        "from": {
+          "provider": "acme",
+          "id": "large"
+        },
+        "to": {
+          "provider": "acme",
+          "id": "small"
+        },
+        "costUsd": 0,
+        "wouldHaveCostUsd": 0,
+        "tokens": 1000
+      },
+      "expect": {
+        "saving": 0,
+        "line": "Token saving: the search sub-task ran on small instead of large ($0.00 instead of $0.00)."
+      }
+    }
+  ]
+}
