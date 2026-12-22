@@ -4,7 +4,8 @@
 //! [`read_variants`] adds the other spellings that `read` tries, and [`PathPolicy::resolve`] decides about them.
 //!
 //! The decision holds for the moment it is made. A command that runs at the same time can put a link in the place of
-//! a folder right after it, so a tool has to open the file in one step with the decision. That comes with job FX-23.
+//! a folder right after it. So a tool opens [`AllowedPath::real`] part by part and follows no link on the way: what it
+//! opens is what was decided about, or nothing.
 
 mod paths;
 
@@ -54,6 +55,34 @@ impl PathPolicy {
             workspace_alias: None,
             protected,
         })
+    }
+
+    /// Makes the policy of a host that is started in the folder `workspace`, with the closed folders of its command
+    /// line: absolute paths, or relative ones that start at the workspace. They need not exist.
+    ///
+    /// A closed folder is closed under the name it was given and where it really is.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`PolicyError`] when a path cannot be resolved or breaks one of the invariants above.
+    pub fn from_disk(workspace: &Path, protected: &[PathBuf]) -> Result<Self, PolicyError> {
+        let real = |path: &Path| {
+            real_or_new(path, |path| path.canonicalize()).map_err(|error| PolicyError::Unreadable {
+                path: path.to_owned(),
+                reason: error.to_string(),
+            })
+        };
+        let workspace = real(workspace)?;
+        let mut closed = Vec::with_capacity(protected.len());
+        for path in protected {
+            let named = paths::without_dots(&workspace.join(path));
+            let real = real(&named)?;
+            if real != named {
+                closed.push(real);
+            }
+            closed.push(named);
+        }
+        Self::new(workspace, closed)
     }
 
     /// Lets calls name the workspace by `alias` too, a path that leads to it through a symbolic link.
@@ -108,6 +137,23 @@ impl PathPolicy {
             .into_iter()
             .map(|named| self.allow(named, &real_path))
             .collect()
+    }
+
+    /// Decides about the folder a call works in. It must be an absolute path; its text is taken as it is, because a
+    /// program wrote it and no model.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`Refusal`] that the model sees.
+    pub fn resolve_folder(
+        &self,
+        folder: &Path,
+        real_path: impl Fn(&Path) -> io::Result<PathBuf>,
+    ) -> Result<AllowedPath, Refusal> {
+        if !folder.is_absolute() {
+            return Err(Refusal::Invalid);
+        }
+        self.allow(paths::without_dots(folder), real_path)
     }
 
     fn allow(
@@ -215,6 +261,14 @@ pub enum PolicyError {
     /// The workspace is this protected folder or lies in it.
     #[error("the workspace lies inside the protected folder {}", .0.display())]
     WorkspaceProtected(PathBuf),
+    /// Nobody can say where a path of the command line leads.
+    #[error("cannot resolve {}: {reason}", path.display())]
+    Unreadable {
+        /// The path.
+        path: PathBuf,
+        /// What the system said.
+        reason: String,
+    },
 }
 
 #[cfg(test)]

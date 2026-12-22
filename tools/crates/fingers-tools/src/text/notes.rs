@@ -1,5 +1,7 @@
 //! The texts of `read` and `bash`: what fits, and a note about the rest.
 
+use std::ops::Range;
+
 use super::number::{ScriptNumber, format_size};
 use super::template::{fill, frozen};
 use super::truncate::{CutBy, TextLimits, Truncation, count_line_feeds, truncate_head};
@@ -47,9 +49,28 @@ impl ReadWindow<'_> {
         self.limit
             .map_or(total, |limit| (self.start() + limit).min(total))
     }
+
+    /// The number of the first line, from 0. A slice drops the fraction of its ends.
+    pub(super) fn first(&self) -> usize {
+        self.start() as usize
+    }
+
+    /// The lines of the window in a file of `total` lines, from 0. The end may lie before the start, and then there
+    /// are none.
+    pub(super) fn lines_of(&self, total: usize) -> Range<usize> {
+        // A negative end counts from the last line.
+        let end = self.end(total).trunc();
+        let end = if end < 0.0 {
+            total.saturating_sub(-end as usize)
+        } else {
+            end as usize
+        };
+        self.first()..end
+    }
 }
 
-/// The lines of a window that fit into an answer. A tool that does not load the whole file can fill it itself.
+/// The lines of a window that fit into an answer. [`WindowReader`](super::WindowReader) selects them from a file that is
+/// read in pieces.
 ///
 /// The empty text behind the last line feed of a file is a line here.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,14 +87,8 @@ impl<'a> SelectedLines<'a> {
     /// Selects from the whole text of a file.
     pub fn of(text: &'a str, window: &ReadWindow<'_>, limits: TextLimits) -> Self {
         let total_lines = count_line_feeds(text) + 1;
-        // A slice drops the fraction of its ends first, and counts a negative end from the last line.
-        let end = window.end(total_lines).trunc();
-        let end = if end < 0.0 {
-            total_lines.saturating_sub(-end as usize)
-        } else {
-            end as usize
-        };
-        let selected = lines_between(text, window.start() as usize, end);
+        let lines = window.lines_of(total_lines);
+        let selected = lines_between(text, lines.start, lines.end);
         Self {
             total_lines,
             first_line_bytes: selected.split('\n').next().map_or(0, str::len),
@@ -162,7 +177,7 @@ pub fn read_text(
 }
 
 /// The lines from number `first` up to, but not including, number `end`, both from 0, joined by line feeds.
-fn lines_between(text: &str, first: usize, end: usize) -> &str {
+pub(super) fn lines_between(text: &str, first: usize, end: usize) -> &str {
     if end <= first {
         return "";
     }

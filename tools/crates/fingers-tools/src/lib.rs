@@ -13,14 +13,14 @@
 //!   can widen it.
 //! - A tool opens no network connection. What a command of `bash` does is the business of the sandbox around it.
 //!
-//! Not built yet: every call answers [`NOT_IMPLEMENTED`]. The parts that need no disk and no process are here:
+//! What a model sees is the same as in the recorded calls of `conformance/tools/`, except where
+//! `conformance/DEVIATIONS.md` names a difference. The parts that need no disk and no process are public, because other
+//! programs show the same texts:
 //!
 //! - [`text`]: cutting, counting and decoding, and the notes of `read` and `bash`.
 //! - [`edit`]: finding the texts to replace, and the diff.
 //! - [`search_format`]: the answers of `grep`, `find` and `ls`.
 //! - [`policy`]: which file a path means, and whether a call may use it.
-//!
-//! Job FX-23 puts the files, the search engine and the shell around them.
 
 #![forbid(unsafe_code)]
 
@@ -33,13 +33,11 @@ pub mod protocol;
 mod protocol_document;
 pub mod search_format;
 pub mod text;
+mod tools;
 
 pub use cancel::CancelToken;
 pub use policy::PathPolicy;
 pub use protocol::{Args, Image, Limits, SearchForm, Status, ToolOutput, ToolRequest};
-
-/// The answer of a tool that does not exist yet.
-pub const NOT_IMPLEMENTED: &str = "not implemented";
 
 /// Receives the output of a running command piece by piece.
 ///
@@ -56,13 +54,14 @@ pub trait Sink {
 /// answer is an error that says so. This function does not know earlier calls: keeping results by id, so that
 /// nothing runs twice, is the task of the host.
 ///
-/// Today it answers every request with [`NOT_IMPLEMENTED`].
+/// Calls may run side by side, also on the same file: two changes of one file wait for each other.
 pub fn run(
     request: &ToolRequest,
     policy: &PathPolicy,
     cancel: &CancelToken,
     sink: &mut dyn Sink,
 ) -> ToolOutput {
-    let _ = (request, policy, cancel, sink);
-    ToolOutput::error(NOT_IMPLEMENTED)
+    // Without a home `~` leads out of every workspace, so such a path is refused.
+    let home = std::env::home_dir().unwrap_or_else(|| "/".into());
+    tools::run(request, policy, &home, cancel, sink)
 }

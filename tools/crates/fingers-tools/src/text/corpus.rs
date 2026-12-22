@@ -18,8 +18,8 @@ macro_rules! files {
     };
 }
 
-const FILES: [(&str, &str); 11] = files![
-    "ansi", "bash", "edit", "find", "grep", "ls", "output", "paths", "policy", "read", "truncate"
+const FILES: [(&str, &str); 12] = files![
+    "ansi", "bash", "edit", "find", "grep", "ls", "output", "paths", "policy", "read", "truncate", "write"
 ];
 
 /// The vectors of one file.
@@ -29,18 +29,18 @@ pub(crate) fn vectors(name: &str) -> Vec<Value> {
     serde_json::from_value(file["vectors"].take()).unwrap()
 }
 
-/// The vectors of a file with whole calls, without the ones that `other_job` names. Those need a disk, a process or
-/// the search engine, so they belong to job FX-23. A name that is in no vector is an error: the list stays true.
-pub(crate) fn vectors_except(name: &str, other_job: &[&str]) -> Vec<Value> {
+/// The vectors of a file with whole calls, without the ones that `on_disk` names. Those need a disk, a process or
+/// the search engine; `tools::vectors` runs them, and all others once more. A name that is in no vector is an error: the list stays true.
+pub(crate) fn vectors_except(name: &str, on_disk: &[&str]) -> Vec<Value> {
     let all = vectors(name);
-    for id in other_job {
+    for id in on_disk {
         assert!(
             all.iter().any(|vector| vector["id"] == *id),
             "{name} has no vector {id}"
         );
     }
     all.into_iter()
-        .filter(|vector| !other_job.contains(&vector["id"].as_str().unwrap()))
+        .filter(|vector| !on_disk.contains(&vector["id"].as_str().unwrap()))
         .collect()
 }
 
@@ -74,7 +74,7 @@ fn part(part: &Value) -> String {
     }
 }
 
-fn numbers(range: &Value) -> impl Iterator<Item = String> {
+pub(crate) fn numbers(range: &Value) -> impl Iterator<Item = String> {
     let end = |name: &str| range[name].as_u64().unwrap();
     (end("from")..=end("to")).map(|n| n.to_string())
 }

@@ -125,7 +125,7 @@ fn decode_percent(text: &str) -> Result<String, PathError> {
 }
 
 /// Takes `.` and `..` out of an absolute path by its names alone. Above the root there is only the root.
-fn without_dots(path: &Path) -> PathBuf {
+pub(super) fn without_dots(path: &Path) -> PathBuf {
     let mut plain = PathBuf::new();
     for part in path.components() {
         match part {
