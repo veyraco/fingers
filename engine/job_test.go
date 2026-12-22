@@ -493,6 +493,7 @@ func TestAnotherCopyGoesOn(t *testing.T) {
 		})
 		return func() {
 			j.ended(core.OutcomeFinished)
+			j.grows()
 			for target, n := range r.changes() {
 				if n != 1 {
 					t.Errorf("%s was changed %d times", target, n)
@@ -521,21 +522,32 @@ func (p *panicking) Before(ctx context.Context, r Run, c toolcall.Planned) (*Ref
 	return p.noCallHook.Before(ctx, r, c)
 }
 
-// A panic ends the attempt of its run, and no other run notices it (DV-10).
+// A panic ends the attempt of its run, and no other run notices it. In a tool or in a listener it does not even end that
+// (DV-10, DV-11, DV-13).
 func TestPanicEndsOneRun(t *testing.T) {
-	play(t, 3, time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+	broken := tool("broken", core.EffectReads, 0)
+	broken.Do = func([]byte) port.ToolResult { panic("a fault of the tool") }
+	play(t, 3, time.Minute, []fake.Tool{looks(0), sets(0), broken}, func(r *rig) func() {
 		hook := &panicking{}
-		m := r.add("a", 1, Hooks{Calls: hook})
-		bad, good := r.place(nil), r.place(nil)
-		hook.at = bad.rc.Run
-		for _, j := range []*job{bad, good} {
-			check(r.script.AddFor(j.rc.Run, r.says("set>a"), r.says(allDone)))
+		var bad, good, loud *job
+		r.watch = func(run core.RunID, e Event) {
+			if run == loud.rc.Run && e.Kind == EventToolEnd {
+				panic("a fault of the listener")
+			}
 		}
+		r.panics = 4
+		m := r.add("a", 1, Hooks{Calls: hook})
+		bad, good, loud = r.place(nil), r.place(nil), r.place(nil)
+		hook.at = bad.rc.Run
+		check(r.script.AddFor(bad.rc.Run, r.says("set>a"), r.says(allDone)))
+		check(r.script.AddFor(good.rc.Run, r.says("set>a", "broken>a"), r.says(allDone)))
+		check(r.script.AddFor(loud.rc.Run, r.says("look>a", "look>b"), r.says(allDone)))
 		return func() {
 			bad.ended(core.OutcomeFailed)
 			good.ended(core.OutcomeFinished)
-			if s := m.e.Stats(); s.Panics != 1 {
-				t.Errorf("%d panics counted", s.Panics)
+			loud.ended(core.OutcomeFinished)
+			if s := m.e.Stats(); s.Panics != r.panics { // one in the hook, one in the tool, two in the listener
+				t.Errorf("%d panics counted, the last one was %s", s.Panics, s.LastPanic)
 			}
 		}
 	})

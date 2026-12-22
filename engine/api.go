@@ -69,7 +69,7 @@ type Deps struct {
 	Orders   OrderMessages
 	// Watch, when it is set, sees every event of every run. It is called by the task that did what the event tells, so
 	// several calls can come at the same moment while reading calls run, and the run waits until it returns. It must not
-	// change what the event points to, and must not keep it: the bytes are used again.
+	// change what the event points to, and must not keep it: the bytes are used again. A panic in it changes nothing.
 	Watch func(run core.RunID, e Event)
 }
 
@@ -314,7 +314,8 @@ type Stats struct {
 
 	Started, Resumed, Parked, Ended, Lost uint64 // runs, by what became of them
 	Turns, ModelRetries                   uint64
-	Panics                                uint64 // attempts that ended because the engine has a fault
+	Panics                                uint64 // caught in a run, in a hook, in a port or in Watch: each is a fault in code
+	LastPanic                             string // the last one, with its stack
 	Dropped                               uint64 // Updates entries that could not be written
 	Unsettled                             uint64 // runs whose end could not be written; a sweep takes them up again
 	StopsApplied                          uint64

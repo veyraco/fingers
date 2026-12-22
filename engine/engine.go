@@ -98,6 +98,18 @@ func (e *Engine) count(fn func(*Stats)) {
 	fn(&e.stats)
 }
 
+// goes runs fn in a task of its own. A panic in it is counted and goes no further (DV-10).
+func (e *Engine) goes(name string, fn func()) {
+	e.d.RT.Go(name, func() { e.caught(guarded(func() error { fn(); return nil })) })
+}
+
+// caught counts err when it was a panic.
+func (e *Engine) caught(err error) {
+	if f, ok := errors.AsType[*fault](err); ok {
+		e.count(func(s *Stats) { s.Panics, s.LastPanic = s.Panics+1, f.Error()+"\n"+string(f.stack) })
+	}
+}
+
 // holdsShard reports whether the copy holds a shard under the epoch of s.
 func (e *Engine) holdsShard(s *shardRuns) bool {
 	f, ok := e.d.Lease.Fence(s.id)
@@ -119,7 +131,7 @@ func (e *Engine) Adopt(g runstate.ShardGrant, previous *runstate.Lease) {
 	e.mu.Lock()
 	e.shards[g.Shard] = s
 	e.mu.Unlock()
-	e.d.RT.Go("engine/adopt", func() { e.adopt(s) })
+	e.goes("engine/adopt", func() { e.adopt(s) })
 }
 
 // adopt lets recovery look after the runs of a shard. It ends when recovery is through, or when the shard goes away.
@@ -134,9 +146,7 @@ func (e *Engine) adopt(s *shardRuns) {
 		if err == nil {
 			break
 		}
-		if isA[*fault](err) {
-			e.count(func(st *Stats) { st.Panics++ })
-		}
+		e.caught(err)
 		if !e.holdsShard(s) || e.leaves(s) {
 			return
 		}
@@ -162,7 +172,7 @@ func (e *Engine) recoverAgain(s *shardRuns, a *actor) {
 	}
 	e.mu.Unlock()
 	if again {
-		e.d.RT.Go("engine/adopt", func() { e.adopt(s) })
+		e.goes("engine/adopt", func() { e.adopt(s) })
 	}
 }
 
@@ -280,7 +290,7 @@ func (e *Engine) start(s *shardRuns, a *actor) bool {
 	}
 	e.mu.Unlock()
 	if ok {
-		e.d.RT.Go("engine/run", a.life)
+		e.goes("engine/run", a.life)
 	}
 	return ok
 }
@@ -302,7 +312,7 @@ func (e *Engine) visited(s *shardRuns, ref journal.Ref, seq int32) {
 
 // look reads the row of one run and does what it asks for.
 func (e *Engine) look(s *shardRuns, ref journal.Ref) {
-	e.d.RT.Go("engine/look", func() {
+	e.goes("engine/look", func() {
 		var page []runstate.RunRow
 		err := bounded(e.d.RT, s.ctx, callFor, func(ctx context.Context) (err error) {
 			page, err = e.d.State.RunsOfShard(ctx, e.fence(s), before(ref), 1)

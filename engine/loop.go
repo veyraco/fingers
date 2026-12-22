@@ -153,8 +153,10 @@ type loop struct {
 	halt  *halt
 	tools *toolcall.Deps // of the run; its functions lead here
 	watch func(Event)
-	rc    port.RunContext
-	fence core.Fence
+	// caught is told what ended in a task that is not the run's own, when that can be a panic.
+	caught func(error)
+	rc     port.RunContext
+	fence  core.Fence
 	// earlier has the change rows of the order. Only those of other attempts count.
 	earlier []runstate.ChangeRow
 	grace   time.Duration // how long a tool may still answer after a stop

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -46,6 +47,8 @@ type rig struct {
 	config Config
 	log    []string // what happened to journals, rows and tools, in the order in which it was confirmed
 	broken error    // a rule that a copy broke
+	panics uint64   // the panics that the test causes in one copy
+	watch  func(core.RunID, Event)
 	copies []*member
 	calls  int  // the calls that says made
 	deaf   bool // no tool notices the end of its context
@@ -71,6 +74,14 @@ func play(t *testing.T, seeds int, until time.Duration, tools []fake.Tool, build
 		r := newRig(t, w, tools...)
 		after := build(r)
 		w.Check("the engine keeps its rules", func() error { return r.broken })
+		w.Check("nothing panics", func() error {
+			for _, m := range r.copies {
+				if s := &m.e.stats; s.Panics > r.panics {
+					return errors.New(s.LastPanic)
+				}
+			}
+			return nil
+		})
 		if err := w.Run(until); err != nil {
 			t.Fatal(err)
 		}
@@ -128,6 +139,7 @@ func (r *rig) add(name string, id byte, hooks Hooks) *member {
 		Model: guardedModel{m.ports.Model, r, m}, Tools: guardedTools{m.ports.Tools, r, m}, Defs: m.ports.Definitions,
 		Memory: m.ports.Memory, Objects: m.ports.Objects, Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live,
 		Steps: m.ports.Records, Updates: m.ports.Updates, Hooks: hooks, Orders: orders{},
+		Watch: r.watch,
 	})
 	m.k = shard.New(rt, r.db.Connect(rt), core.CopyID{id}, shard.Config{Address: name, Zone: "zone-1"}, m.e)
 	held.Keeper = m.k

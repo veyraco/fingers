@@ -127,12 +127,29 @@ func (a *actor) endTimes() {
 
 func millis(d time.Duration) uint64 { return uint64(max(d, 0) / time.Millisecond) }
 
-// observe sees every event of the loop. It keeps the times of the turn and feeds the people who watch.
+// observe sees every event of the loop. It keeps the times of the turn and feeds the people who watch. Whoever fails to
+// listen cannot hurt the run, whose event may come from a task of toolcall (DV-11, DV-13).
 func (a *actor) observe(e Event) {
-	switch e.Kind {
-	case EventTurnStart:
+	if e.Kind == EventTurnStart {
 		a.beginTimes()
 		a.e.count(func(s *Stats) { s.Turns++ })
+	}
+	a.e.caught(guarded(func() error {
+		a.show(e)
+		return nil
+	}))
+	if a.e.d.Watch != nil {
+		a.e.caught(guarded(func() error {
+			a.e.d.Watch(a.rc.Run, e)
+			return nil
+		}))
+	}
+}
+
+// show makes the live frames of an event.
+func (a *actor) show(e Event) {
+	switch e.Kind {
+	case EventTurnStart:
 		a.live.begin(a.loop.turn)
 	case EventMessageUpdate:
 		if e.PartKind == dialect.AnswerText {
@@ -148,9 +165,6 @@ func (a *actor) observe(e Event) {
 		a.live.flush()
 	case EventRunEnd:
 		a.live.state("end", "")
-	}
-	if a.e.d.Watch != nil {
-		a.e.d.Watch(a.rc.Run, e)
 	}
 }
 
@@ -201,7 +215,7 @@ func (l *live) text(b []byte) {
 			l.mu.Lock()
 			l.timer = false
 			l.mu.Unlock()
-			l.flush()
+			_ = guarded(func() error { l.flush(); return nil })
 		})
 	}
 }

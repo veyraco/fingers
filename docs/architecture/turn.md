@@ -74,7 +74,8 @@ core, with a second mark; then the order, the messages, and a mark that moves wi
 the second mark is fixed for the whole run. A change is a new message at the end, never an edit.
 
 Behind the memory core the blocks stand in this order, and a run that is read back from its journal has the same bytes
-(`TestHistory`, and `TestJobOfTwentyTurns` for whole requests):
+(`TestHistory` for the blocks; `TestLargeResults`, `TestConversationIsDropped` and `TestAnotherCopyGoesOn` for whole
+requests):
 
 1. The notice that memory was late, if it was; then the order.
 2. For every turn: the messages of people that came since the last one, as they arrived; then the notices of the
@@ -192,10 +193,14 @@ A stretch is the time one copy works on a run without a break.
 | The model is done | `Lifecycle.Finish` decides: more work, waiting, or the end |
 | A limit | `Lifecycle.Fail` with the limit |
 | A stop | The `steer` entry with the stop, then `Lifecycle.Fail` |
-| An error, or a panic in the run's task, in a hook or in a tool | `Lifecycle.Fail` with the error, which never reaches the model or a person. Other runs of the copy do not notice (DV-10) |
+| An error, or a panic in the run's task or in a hook that it calls | `Lifecycle.Fail` with the error, which never reaches the model or a person. Other runs of the copy do not notice (DV-10) |
 | A reason to park | `Lifecycle.Park`: the `park` entry, then the row |
 | The journal cannot be written or read for `Config.JournalFor`, or what it says cannot be read | The row is parked with `journal_unavailable`, without an entry. The run stops before its next change |
 | The shard is lost | Nothing |
+
+A panic elsewhere ends less: in a tool it is a lost answer of that call, in `CallHook.After` an error result, and in
+whoever listens to the events nothing at all (DV-11, DV-13). `Stats.Panics` counts all of them, and `Stats.LastPanic`
+has the stack.
 
 Before the first six the sandbox is given back. When the run store cannot be written, the write is tried again for as
 long as the copy holds the shard: a run whose rows are not written must not go on.
@@ -270,7 +275,7 @@ the text that was thrown away; only an answer that is too long does that.
 | Tools that run together count once; a parked run holds no time | `TestHeldTime` |
 | The wait for a person keeps both bounds; a quick yes goes on in the same turn | `TestApproval` |
 | Eval, playground and trial runs write no entry and make no real change | `TestNoRealWork` |
-| Any schedule of kills, freezes and hand-overs gives the same final state, each change once | `TestAnotherCopyGoesOn` |
-| A panic ends one run | `TestPanicEndsOneRun` |
+| When the copy of a run dies, freezes or leaves, the run ends on another one, each change was made once, and the requests keep their bytes | `TestAnotherCopyGoesOn` |
+| A panic ends one run, or less | `TestPanicEndsOneRun` |
 | A result too large for an entry becomes an object, and the request has it whole after a resume | `TestLargeResults` |
 | A run that waited under memory pressure sends the same bytes as before | `TestConversationIsDropped` |

@@ -317,10 +317,12 @@ func (s store) try(ctx context.Context, fn func(ctx context.Context) error) erro
 	rt := s.a.e.d.RT
 	for try := 0; ; try++ {
 		err := core.PointErr(rt, "engine/state")
-		if err == nil {
-			err = bounded(rt, ctx, callFor, fn)
+		if err == nil { // toolcall writes the rows of an answer in a task of its own, so a panic must not leave this one
+			err = guarded(func() error { return bounded(rt, ctx, callFor, fn) })
 		}
 		switch {
+		case isA[*fault](err):
+			return err
 		case errors.Is(err, runstate.ErrFenced):
 			s.a.halt.set(byLoss)
 			return fmt.Errorf("%w: %w", ErrLost, err)

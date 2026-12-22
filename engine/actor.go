@@ -132,14 +132,13 @@ func (a *actor) life() {
 	})
 	switch {
 	case err != nil:
-		if isA[*fault](err) {
-			a.e.count(func(s *Stats) { s.Panics++ })
-		}
+		a.e.caught(err)
 		cause := err
 		err = guarded(func() (err error) {
 			verdict, err = a.settle(cause)
 			return err
 		})
+		a.e.caught(err)
 	case verdict == Parked || verdict == Ended:
 		a.release()
 	}
@@ -211,8 +210,11 @@ func (a *actor) settle(why error) (Verdict, error) {
 
 // release gives the sandbox of the run back, if it has one. The run ends or parks whatever comes of it.
 func (a *actor) release() {
-	a.foldUpdates()
-	_ = guarded(func() error { return a.e.h.Sandbox.Release(a.halt.write, a) })
+	a.e.caught(guarded(func() error {
+		a.foldUpdates()
+		return nil
+	}))
+	a.e.caught(guarded(func() error { return a.e.h.Sandbox.Release(a.halt.write, a) }))
 }
 
 func (a *actor) stopDone() {
@@ -344,7 +346,7 @@ func (a *actor) catchUp(ctx context.Context, entries []journal.Entry, stopped bo
 
 func (a *actor) prepareLoop(rows []runstate.ChangeRow) {
 	l := &a.loop
-	l.rt, l.h, l.halt, l.watch = a.e.d.RT, a, a.halt, a.observe
+	l.rt, l.h, l.halt, l.watch, l.caught = a.e.d.RT, a, a.halt, a.observe, a.e.caught
 	l.rc, l.fence, l.earlier, l.grace, l.margin = a.rc, a.fence, rows, a.e.c.StopGrace, a.e.c.ToolMargin
 	l.bind(toolcall.Deps{
 		State: a.state, Limits: a.e.c.Tools,

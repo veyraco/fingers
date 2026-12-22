@@ -484,10 +484,19 @@ type toolAnswer struct {
 	err    error
 }
 
-// execute hands a call to its tool and waits: for the answer, for the time limit, or for the end of the grace after a
+// execute runs a call for toolcall. The task may be one of toolcall, so a panic must not leave it.
+func (l *loop) execute(p port.ToolPlan, key core.ToolKey, do func(context.Context) (port.ToolResult, error)) (r port.ToolResult, err error) {
+	err = l.guarded(func() (err error) {
+		r, err = l.hand(p, key, do)
+		return err
+	})
+	return r, err
+}
+
+// hand hands a call to its tool and waits: for the answer, for the time limit, or for the end of the grace after a
 // stop. The tool runs in a task of its own, because one that ignores the end of its context must not hold the run. What
 // it says after that is dropped.
-func (l *loop) execute(p port.ToolPlan, key core.ToolKey, do func(context.Context) (port.ToolResult, error)) (port.ToolResult, error) {
+func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) (port.ToolResult, error)) (port.ToolResult, error) {
 	b := l.running.Load()
 	at := 0
 	for b.calls[at].Number != key.Call {
@@ -567,7 +576,7 @@ func ran(s port.ToolStatus) bool {
 
 // after asks the host about a result. The task is one of toolcall, so a panic must not leave it.
 func (l *loop) after(p toolcall.Planned, r port.ToolResult, took time.Duration) (changed port.ToolResult, err error) {
-	err = guarded(func() (err error) {
+	err = l.guarded(func() (err error) {
 		changed, err = l.h.after(l.halt.work, p, r, took)
 		return err
 	})
@@ -590,6 +599,15 @@ func guarded(fn func() error) (err error) {
 		}
 	}()
 	return fn()
+}
+
+// guarded is guarded for what the loop does in a task of toolcall.
+func (l *loop) guarded(fn func() error) error {
+	err := guarded(fn)
+	if l.caught != nil {
+		l.caught(err)
+	}
+	return err
 }
 
 // giveUp ends the wait for every tool that still runs.
