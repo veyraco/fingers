@@ -103,13 +103,15 @@ func CrashEndAt(started, lastSign, now time.Time) time.Time {
 	return IntervalEndAt(started, end)
 }
 
-// CrashClosed reports whether the open interval is already the one that CrashInterval
-// would open: it belongs to the caller and began at or after the dead copy's last sign of
-// life. A repeat after a lost answer then changes nothing (FG42). The copy alone does not
-// decide it: a copy can give a shard away and take it back from a copy that died, and
-// then the open interval is still its own old one.
-func CrashClosed(open IntervalRow, f core.Fence, in CrashInput) bool {
-	return open.Copy == f.Copy && !open.StartedAt.Before(in.EndedAt)
+// CrashClosed reports whether the open interval began under the present holder of the
+// shard: it belongs to that copy and began when the copy took the shard or later. Then
+// CrashInterval has nothing to close, and a repeat after a lost answer changes nothing
+// (FG42). The copy alone does not decide it: a copy can give a shard away and take it back
+// from a copy that died, and then the open interval is still its own old one. Both times
+// are the store's. The dead copy's last sign of life does not decide it either: it can be
+// older than the interval, or come from a clock that runs ahead.
+func CrashClosed(open IntervalRow, shard ShardRow) bool {
+	return open.Copy == shard.Holder && !open.StartedAt.Before(shard.TakenAt)
 }
 
 // NeedsHolder reports whether RunsOfShard returns the run: it is placed or running, it is

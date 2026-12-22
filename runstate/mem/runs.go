@@ -232,7 +232,7 @@ func (s *Store) CrashInterval(ctx context.Context, f core.Fence, in runstate.Cra
 			if iv == nil {
 				return nothing{}, noPlace(r)
 			}
-			if runstate.CrashClosed(*iv, f, in) {
+			if runstate.CrashClosed(*iv, db.shards[f.Shard]) {
 				return nothing{}, nil
 			}
 			end := runstate.CrashEndAt(iv.StartedAt, in.EndedAt, now)

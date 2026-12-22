@@ -214,6 +214,9 @@ func TestCheckEnd(t *testing.T) {
 		"evidence without being done": func(in *EndInput) { in.Outcome, in.OrderState = core.OutcomeFailed, core.OrderNotFinished },
 		"due action on a closed one":  func(in *EndInput) { in.DueAt, in.DueKind = at(9), core.DueReminder },
 		"due time without a kind":     func(in *EndInput) { in.DueAt = at(9) },
+		"due kind without a time":     func(in *EndInput) { in.DueKind = core.DueReminder },
+		"no organization":             func(in *EndInput) { in.Org = core.OrgID{} },
+		"no run":                      func(in *EndInput) { in.Run = core.RunID{} },
 		"no order":                    func(in *EndInput) { in.Order = core.OrderID{} },
 	} {
 		in := good
@@ -233,6 +236,9 @@ func TestCheckPark(t *testing.T) {
 		t.Fatalf("a good park was refused: %v", err)
 	}
 	for name, spoil := range map[string]func(in *ParkInput){
+		"no organization":         func(in *ParkInput) { in.Org = core.OrgID{} },
+		"no run":                  func(in *ParkInput) { in.Run = core.RunID{} },
+		"no order":                func(in *ParkInput) { in.Order = core.OrderID{} },
 		"no reason":               func(in *ParkInput) { in.Reason = 0 },
 		"order goes on running":   func(in *ParkInput) { in.OrderState = core.OrderRunning },
 		"due kind without a time": func(in *ParkInput) { in.DueKind = core.DueReminder },
@@ -265,15 +271,79 @@ func TestCheckPlans(t *testing.T) {
 		"another run":            func(p *ChangePlan) { p.Key.Run = core.RunID{8} },
 		"an epoch to come":       func(p *ChangePlan) { p.Key.Epoch = 6 },
 		"no turn":                func(p *ChangePlan) { p.Key.Turn = 0 },
+		"no call":                func(p *ChangePlan) { p.Key.Call = 0 },
 		"the same key again":     func(p *ChangePlan) { p.Key.Call = 1 },
+		"no tool":                func(p *ChangePlan) { p.Tool = "" },
 		"no digest":              func(p *ChangePlan) { p.Digest = core.Digest{} },
 		"a call that only reads": func(p *ChangePlan) { p.Effect = core.EffectReads },
+		"no effect":              func(p *ChangePlan) { p.Effect = 0 },
 		"no scope":               func(p *ChangePlan) { p.Scope = 0 },
 	} {
 		p := plan(2)
 		spoil(&p)
 		if err := CheckPlans(f, org, []ChangePlan{plan(1), p}); !errors.Is(err, ErrInput) {
 			t.Errorf("%s: %v, want ErrInput", name, err)
+		}
+	}
+	// Plans that agree with each other and still name nobody.
+	nobody, nothing := plan(1), plan(1)
+	nobody.Key.Org, nothing.Key.Run = core.OrgID{}, core.RunID{}
+	if err := CheckPlans(f, core.OrgID{}, []ChangePlan{nobody}); !errors.Is(err, ErrInput) {
+		t.Errorf("no organization: %v, want ErrInput", err)
+	}
+	if err := CheckPlans(f, org, []ChangePlan{nothing}); !errors.Is(err, ErrInput) {
+		t.Errorf("no run: %v, want ErrInput", err)
+	}
+}
+
+func TestCheckLease(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		in   LeaseInput
+		want error
+	}{
+		{"a good lease", LeaseInput{Copy: core.CopyID{1}, Length: time.Second}, nil},
+		{"no copy", LeaseInput{Length: time.Second}, ErrInput},
+		{"no length", LeaseInput{Copy: core.CopyID{1}}, ErrInput},
+		{"a length below zero", LeaseInput{Copy: core.CopyID{1}, Length: -time.Second}, ErrInput},
+	} {
+		if err := CheckLease(c.in); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, err, c.want)
+		}
+	}
+}
+
+func TestCheckCrash(t *testing.T) {
+	f := core.Fence{Copy: core.CopyID{9}, Epoch: 5}
+	good := CrashInput{Org: core.OrgID{1}, Run: core.RunID{2}, DeadCopy: core.CopyID{8}, EndedAt: at(3)}
+	if err := CheckCrash(f, good); err != nil {
+		t.Fatalf("a good crash was refused: %v", err)
+	}
+	for name, spoil := range map[string]func(in *CrashInput){
+		"no organization":        func(in *CrashInput) { in.Org = core.OrgID{} },
+		"no run":                 func(in *CrashInput) { in.Run = core.RunID{} },
+		"no dead copy":           func(in *CrashInput) { in.DeadCopy = core.CopyID{} },
+		"the caller as the dead": func(in *CrashInput) { in.DeadCopy = f.Copy },
+		"no last sign of life":   func(in *CrashInput) { in.EndedAt = time.Time{} },
+	} {
+		in := good
+		spoil(&in)
+		if err := CheckCrash(f, in); !errors.Is(err, ErrInput) {
+			t.Errorf("%s: %v, want ErrInput", name, err)
+		}
+	}
+}
+
+func TestCheckSettle(t *testing.T) {
+	for _, st := range []core.ChangeState{core.ChangeDone, core.ChangeUnknown, core.ChangeRefused} {
+		if err := CheckSettle(st); err != nil {
+			t.Errorf("settling as %s was refused: %v", st, err)
+		}
+	}
+	// Zero and the number after the last state are no states.
+	for _, st := range []core.ChangeState{0, core.ChangePlanned, core.ChangeRefused + 1} {
+		if err := CheckSettle(st); !errors.Is(err, ErrInput) {
+			t.Errorf("settling as %s: %v, want ErrInput", st, err)
 		}
 	}
 }

@@ -53,6 +53,7 @@ func (o *modelOrder) last() *modelRun {
 type modelShard struct {
 	holder core.CopyID
 	epoch  core.Epoch
+	taken  time.Time // when the holder took it
 }
 
 type model struct {
@@ -180,7 +181,7 @@ func (m *model) claim(now time.Time, id core.CopyID, most int) error {
 				want = append(want, runstate.ShardGrant{
 					Shard: core.RunShard(i), Epoch: s.epoch + 1, Previous: s.holder, PreviousEpoch: s.epoch, TakenAt: now,
 				})
-				s.holder, s.epoch = id, s.epoch+1
+				s.holder, s.epoch, s.taken = id, s.epoch+1, now
 				m.fences = append(m.fences, core.Fence{Shard: core.RunShard(i), Copy: id, Epoch: s.epoch})
 			}
 		}
@@ -359,7 +360,7 @@ func (m *model) crash(now time.Time, r *modelRun, f core.Fence, refuse func(bool
 	// Between a while ago and a moment to come: a journal clock can run ahead.
 	lastSign := now.Add(time.Duration(m.rng.IntN(9000)-8000) * time.Millisecond)
 	want := refuse(r.holding())
-	repeat := r.by == f.Copy && !lastSign.After(r.since)
+	repeat := r.by == f.Copy && !r.since.Before(m.shards[f.Shard].taken)
 	if want == nil && !repeat {
 		end := lastSign
 		if end.Before(r.since) {

@@ -235,6 +235,89 @@ func TestCrashAfterAHandOverEndsTheIntervalOfAnEarlierCopy(t *testing.T) {
 	}
 }
 
+// The last sign of life of B is older than the interval: B renewed its lease, then the run got
+// its place under A, and only then B took the shard and died. The gap still counts for nobody.
+func TestCrashIsSeenWhenTheLastSignIsOlderThanTheInterval(t *testing.T) {
+	w := newWorld(t, 1)
+	a := w.take(copyA)
+	w.renew(copyB)
+	lastSign := w.db.Now()
+	w.clock.advance(time.Second)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(a, r)
+	w.clock.advance(time.Second)
+	w.must(w.st.ReleaseShard(ctx, a))
+	if grants, err := w.st.ClaimShards(ctx, copyB, 1); err != nil || len(grants) != 1 {
+		t.Fatalf("B got %+v, %v; want the shard", grants, err)
+	}
+	w.clock.advance(lease)
+	a = w.take(copyA)
+	w.must(w.st.CrashInterval(ctx, a, runstate.CrashInput{Org: org, Run: r, DeadCopy: copyB, EndedAt: lastSign}))
+	w.clock.advance(3 * time.Second)
+	res, err := w.st.EndRun(ctx, a, doneInput(o, r))
+	w.must(err)
+	if res.IntervalSeconds != 3 || res.SpentSeconds != 3 {
+		t.Errorf("EndRun = %+v; want 3 s, the gap counts for nobody", res)
+	}
+}
+
+// The last sign of life of A is a journal time from a clock that runs ahead. A repeat comes
+// after that time and must not cut the interval of the living holder.
+func TestRepeatedCrashChangesNothingWhenTheLastSignRunsAhead(t *testing.T) {
+	w := newWorld(t, 1)
+	a := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(a, r)
+	w.clock.advance(2 * lease)
+	b := w.take(copyB)
+	crash := runstate.CrashInput{Org: org, Run: r, DeadCopy: copyA, EndedAt: w.db.Now().Add(3 * time.Second)}
+	w.must(w.st.CrashInterval(ctx, b, crash))
+	intervals, writes := w.db.Intervals(org, r), w.db.Writes()
+	if len(intervals) != 2 {
+		t.Fatalf("after the crash the intervals are %+v; want 2", intervals)
+	}
+
+	w.clock.advance(5 * time.Second)
+	w.must(w.st.CrashInterval(ctx, b, crash))
+	if got := w.db.Intervals(org, r); !reflect.DeepEqual(got, intervals) || w.db.Writes() != writes {
+		t.Errorf("a repeat changed the intervals from %+v to %+v", intervals, got)
+	}
+	res, err := w.st.EndRun(ctx, b, doneInput(o, r))
+	w.must(err)
+	if res.IntervalSeconds != 5 {
+		t.Errorf("EndRun = %+v; want the 5 s that B held", res)
+	}
+}
+
+func TestSandboxSecondsAddUpBesideTheHeldTime(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	spent := func(want int64) {
+		t.Helper()
+		if got, err := w.st.SpentSeconds(ctx, org, o); err != nil || got != want {
+			t.Errorf("SpentSeconds = %d, %v; want %d", got, err, want)
+		}
+	}
+	w.must(w.st.NoteSandboxSeconds(ctx, f, org, r, 5))
+	w.must(w.st.NoteSandboxSeconds(ctx, f, org, r, 7))
+	if err := w.st.NoteSandboxSeconds(ctx, f, org, r, -1); !errors.Is(err, runstate.ErrInput) {
+		t.Errorf("a negative number of seconds: %v, want ErrInput", err)
+	}
+	if got := w.db.Intervals(org, r); len(got) != 1 || !got[0].Open() || got[0].SandboxSeconds != 12 {
+		t.Errorf("the intervals are %+v; want one open interval with 12 s of sandbox time", got)
+	}
+	spent(0)
+	w.clock.advance(3 * time.Second)
+	_, err := w.st.EndRun(ctx, f, doneInput(o, r))
+	w.must(err)
+	spent(3)
+}
+
 func TestSecondEndFindsTheFirst(t *testing.T) {
 	w := newWorld(t, 1)
 	f := w.take(copyA)
