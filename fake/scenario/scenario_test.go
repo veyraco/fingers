@@ -55,6 +55,9 @@ func readCorpus(t *testing.T) []*Scenario {
 // families. So the player means by a scripted answer what the corpus means by it.
 func TestCorpusPlays(t *testing.T) {
 	for _, s := range readCorpus(t) {
+		if s.Deviation != nil && *s.Deviation == "DV-01" {
+			continue // the small loop has no groups of calls; the engine plays these (package engine)
+		}
 		for _, family := range []string{dialect.OpenAIChat, dialect.AnthropicMessages} {
 			t.Run(strings.TrimPrefix(s.ID, "loop/")+"/"+family, func(t *testing.T) {
 				out, err := play(s, family, nil)

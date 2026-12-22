@@ -1,10 +1,11 @@
 # Architecture
 
 Fingers runs the loop that lets a model work with tools until a job is done. This page says what the parts are and how
-they depend on each other. **Today the parts exist and the engine that joins them does not:** the contracts, the journal,
-the run store in memory, the leases (`shard`), the two request families, the prompt builder, the decisions about
-compaction and token saving, sessions, the seven tools with their host, and the simulator and the fakes that test them.
-Each page under [docs/architecture/](docs/architecture/) says what is not built.
+they depend on each other. **Today a job runs from its place to its close in the simulator, and nothing runs one outside
+it yet.** Built are the turn loop (`engine`), tool calls, the journal, the run store in memory, the leases (`shard`), the
+two request families, the prompt builder, the decisions about compaction and token saving, sessions, and the seven tools
+with their host. Not built is what the loop asks other parts for: the proof that a job is done, the takeover of a run,
+compaction, the sandbox, and the loop of a provider's SDK. Each page under [docs/architecture/](docs/architecture/) says what is not built.
 
 Codes such as FG29 name entries of Veyra's decision record, which is not public. They tie a type to its reason; you do
 not need them to read the code. Sources of this page: boards 11, 125, 126 and 130; FG1, FG4, FG29, FG32, FG36, GR58.
@@ -32,14 +33,16 @@ platform that brings its own stores and services.
 | `port` | What the engine needs from its host: model, tools, definitions, sandbox, objects, keys, records | `core`, `dialect` |
 | `journal` | Journal entries and the interfaces of their store and seal | `core` |
 | `runstate` | The interface of the run store | `core` |
+| `toolcall` | The calls of one answer: planning, change rows, the order in which they run | `core`, `dialect`, `port`, `journal`, `runstate` |
+| `engine` | The turn loop: one task per run, and the owner of the runs of a shard. [One turn](docs/architecture/turn.md) | `core`, `dialect`, `port`, `journal`, `runstate`, `prompt`, `toolcall`, `gen` |
 | `engine/compact` | The token-saving policy, `Saver` | `core`, `dialect`, `port` |
 | `proto`, `gen` | The service of an engine copy and the bodies of journal entries; `gen` is generated | |
 | `cmd/fingers-dev` | A stub that prints its version | Everything |
 
 Built as well: `shard` holds the leases, `prompt` builds the prompt, `session` keeps sessions, `ee/saving` holds token
 saving under its own licence, and `sim` and `fake` are the simulator and the fakes that prove the rest. What comes next
-has its place already: `toolcall`, `engine` and `server` for the engine; `rpc`, `local` and `cmd/fingers` for the
-command line. The rules on who may import whom are in [CONTRIBUTING.md](CONTRIBUTING.md).
+has its place already: `server` for the engine; `rpc` and `cmd/fingers` for the command line, beside `local`, which holds
+its store. The rules on who may import whom are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What a platform brings
 

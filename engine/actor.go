@@ -1,0 +1,767 @@
+package engine
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	"github.com/veyraco/fingers/conformance/texts"
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/toolcall"
+)
+
+// actor is one run of a job in this copy. Its task is the single writer of the run (FG7): nobody else changes what is
+// here, except the mailbox, which has a lock, and halt.
+type actor struct {
+	e     *Engine
+	shard *shardRuns
+	halt  *halt
+	box   mailbox
+	bell  core.Queue // rung when something came that a waiting run may want to know
+	taken *Taken     // set when recovery hands the run over
+
+	row   runstate.RunRow
+	order runstate.OrderRow
+	rc    port.RunContext
+	fence core.Fence
+	ref   journal.Ref
+	state store
+	loop  loop
+	live  live
+
+	conn   port.ConnectionRef
+	model  dialect.ModelRecord
+	prefix *prompt.Prefix
+	pieces *prompt.Pieces // nil while a waiting run gave them up; nothing else holds the conversation
+	core   []byte         // the memory core, read once at the start (FG25)
+
+	last     journal.Pos
+	acked    int32     // the signals that the row says were applied
+	first    []message // what the conversation begins with
+	injected []message // notices that are not in the conversation yet
+	kept     []message // notices that are in it and in the journal, and that no event has told about
+	unsaved  []message // notices that are in it, and in no entry yet
+	images   map[string]bool
+	told     map[prompt.Limit]bool
+	notes    int
+	changes  int   // the changing calls of the run that the task was told about, and those past the cap
+	changed  int   // how many of them were there when they were summed up last
+	broken   error // the conversation could not be read for a hook
+
+	usage   port.Usage
+	stop    dialect.StopReason
+	totals  *journalv1.Totals
+	private bool
+	hosts   []string
+
+	began      time.Duration // when the run got its place here, on the steady clock
+	spent      time.Duration // the closed intervals of the order
+	call       core.CallID   // the model call of the turn
+	asked      time.Duration
+	retryUntil time.Duration
+	spans      turnTimes
+}
+
+func newActor(e *Engine, s *shardRuns, row runstate.RunRow, f core.Fence) *actor {
+	a := &actor{
+		e: e, shard: s, row: row, fence: f, ref: journal.Ref{Org: row.Org, Run: row.ID}, halt: newHalt(context.Background()),
+		bell: e.d.RT.NewQueue(1), images: map[string]bool{}, totals: &journalv1.Totals{}, began: e.d.RT.Steady(),
+		rc: port.RunContext{Org: row.Org, Run: row.ID, Order: row.Order, Attempt: uint16(row.Attempt), Shard: row.RunShard},
+	}
+	a.box.seen, a.box.idle, a.acked = map[[16]byte]bool{}, -1, row.SignalApplied
+	a.state = store{Store: e.d.State, a: a}
+	a.live = live{rt: e.d.RT, to: e.d.Live, run: row.ID, length: e.c.LiveFrame}
+	a.halt.on(func(halted) { a.bell.Put(nil) })
+	return a
+}
+
+// Context implements Run.
+func (a *actor) Context() port.RunContext { return a.rc }
+
+// Fence implements Run.
+func (a *actor) Fence() core.Fence { return a.fence }
+
+// Row implements Run.
+func (a *actor) Row() runstate.RunRow { return a.row }
+
+// Turn implements Run.
+func (a *actor) Turn() core.Turn { return a.loop.turn }
+
+// Pieces implements Run.
+func (a *actor) Pieces() *prompt.Pieces { return a.pieces }
+
+// LastUsage implements Run.
+func (a *actor) LastUsage() port.Usage { return a.usage }
+
+// LastStop implements Run.
+func (a *actor) LastStop() dialect.StopReason { return a.stop }
+
+// Totals implements Run.
+func (a *actor) Totals() *journalv1.Totals { return proto.CloneOf(a.totals) }
+
+// Connection implements Run.
+func (a *actor) Connection() port.ConnectionRef { return a.conn }
+
+// Progress implements Run.
+func (a *actor) Progress(call uint16, text []byte) { a.loop.progress(call, text) }
+
+func (a *actor) noteID() string { return fmt.Sprintf("notice-%d-%d", a.fence.Epoch, a.notes) }
+
+func (a *actor) leaving() bool { return a.e.leaves(a.shard) }
+
+// life is the task of the run. A panic in it ends the attempt of this run and nothing else (DV-10).
+func (a *actor) life() {
+	defer a.e.gone(a)
+	defer a.halt.close()
+	var verdict Verdict
+	err := guarded(func() (err error) {
+		verdict, err = a.play()
+		return err
+	})
+	switch {
+	case err != nil:
+		a.e.caught(err)
+		cause := err
+		err = guarded(func() (err error) {
+			verdict, err = a.settle(cause)
+			return err
+		})
+		a.e.caught(err)
+	case verdict == Parked || verdict == Ended:
+		a.release()
+	}
+	a.e.count(func(s *Stats) {
+		switch {
+		case err == nil && verdict == Continue: // it was a look at a parked run
+		case verdict == Lost || errors.Is(err, ErrLost) || a.halt.lost():
+			s.Lost++
+		case err != nil:
+			s.Unsettled++
+		case verdict == Parked:
+			s.Parked++
+		default:
+			s.Ended++
+		}
+	})
+}
+
+// play is the run from its place to its end. An error is a reason to end or to park that settle carries out.
+func (a *actor) play() (Verdict, error) {
+	if a.row.State == core.RunParked {
+		return a.visit()
+	}
+	if err := a.begin(); err != nil {
+		if errors.Is(err, errOldRow) {
+			return Continue, nil
+		}
+		return Ended, err
+	}
+	if a.rc.Loop == core.LoopSDK {
+		return a.e.h.External.Run(a.halt.write, a)
+	}
+	return a.loop.run(a.halt.write)
+}
+
+// settle ends or parks the run for a reason. When the journal takes no entry any more the run parks without one: its
+// journal ends where it could last be written, and it goes on from there.
+func (a *actor) settle(why error) (Verdict, error) {
+	a.endTimes()
+	if errors.Is(why, ErrLost) || a.halt.lost() {
+		return Lost, ErrLost
+	}
+	a.release()
+	ctx, l := a.halt.write, a.e.h.Lifecycle
+	verdict, err := Parked, error(nil)
+	end, onPurpose := errors.AsType[*ending](why)
+	switch {
+	case errors.Is(why, errJournal):
+		err = why
+	case a.halt.stopped():
+		if err = a.recordStop(); err == nil {
+			verdict, err = l.Fail(ctx, a, Cause{Kind: CauseStop})
+			a.stopDone()
+		}
+	case onPurpose && end.park != 0:
+		if err = l.Park(ctx, a, end.park, time.Time{}, end.note); errors.Is(err, runstate.ErrState) {
+			// Somebody closed the order in the meantime. Nobody would wake the run any more, so it ends.
+			verdict, err = l.Fail(ctx, a, Cause{Kind: CauseStop})
+		}
+	case onPurpose:
+		verdict, err = l.Fail(ctx, a, Cause{Kind: CauseLimit, Limit: end.limit})
+	case errors.Is(why, ErrNotBuilt):
+		err = l.Park(ctx, a, core.ParkAnswer, time.Time{}, why.Error())
+	default:
+		verdict, err = l.Fail(ctx, a, Cause{Kind: CauseError, Err: why})
+	}
+	if errors.Is(err, errJournal) && a.row.State != core.RunParked {
+		return Parked, l.Park(ctx, a, core.ParkJournalUnavailable, time.Time{}, "")
+	}
+	return verdict, err
+}
+
+// release gives the sandbox of the run back, if it has one. The run ends or parks whatever comes of it.
+func (a *actor) release() {
+	a.e.caught(guarded(func() error {
+		a.foldUpdates()
+		return nil
+	}))
+	a.e.caught(guarded(func() error { return a.e.h.Sandbox.Release(a.halt.write, a) }))
+}
+
+func (a *actor) stopDone() {
+	a.box.mu.Lock()
+	at := a.box.stopAt
+	a.box.mu.Unlock()
+	a.e.count(func(s *Stats) {
+		s.StopsApplied++
+		if at > 0 {
+			s.LongestStop = max(s.LongestStop, a.e.d.RT.Steady()-at)
+		}
+	})
+}
+
+// errOldRow means that the row of the run was read before the run parked or ended, so there is nothing to do.
+var errOldRow = errors.New("engine: the run has parked or ended")
+
+// begin takes the run up: a new one, one that was parked, or one that recovery hands over.
+func (a *actor) begin() error {
+	ctx, before := a.halt.write, a.row.State
+	row, err := a.state.BeginRun(ctx, a.fence, a.ref.Org, a.ref.Run)
+	switch {
+	case errors.Is(err, runstate.ErrState):
+		return errOldRow
+	case err != nil:
+		return err
+	}
+	a.row = row
+	var entries []journal.Entry
+	if a.taken != nil {
+		entries, a.last, a.taken.Entries = a.taken.Entries, a.taken.Last, nil
+	} else {
+		if entries, a.last, err = a.read(); err != nil {
+			return err
+		}
+		if before == core.RunRunning && len(entries) > 0 && a.last.Epoch != a.fence.Epoch {
+			a.e.recoverAgain(a.shard, a)
+			return ErrLost // another copy ran it, and what became of its last calls is for recovery to find out
+		}
+	}
+	if err := a.know(ctx); err != nil {
+		return err
+	}
+	p, err := history(entries, a.get)
+	if err != nil {
+		return unavailable(err)
+	}
+	if err := a.catchUp(ctx, entries, p); err != nil {
+		return err
+	}
+	// The change rows of earlier attempts stand for calls of this one (FG58).
+	var rows []runstate.ChangeRow
+	if err := a.state.try(ctx, func(ctx context.Context) (err error) {
+		rows, err = a.e.d.State.ChangesOfOrder(ctx, a.ref.Org, a.row.Order)
+		return err
+	}); err != nil {
+		return err
+	}
+	a.prepareLoop(rows)
+	if !p.begun { // nothing was written, or no more than that somebody had the run
+		return a.start(ctx)
+	}
+	return a.goOn(ctx, p, rows)
+}
+
+// know reads what does not change while the run is here.
+func (a *actor) know(ctx context.Context) error {
+	err := a.state.try(ctx, func(ctx context.Context) (err error) {
+		if a.order, err = a.e.d.State.Order(ctx, a.ref.Org, a.row.Order); err != nil {
+			return err
+		}
+		seconds, err := a.e.d.State.SpentSeconds(ctx, a.ref.Org, a.row.Order)
+		a.spent = time.Duration(seconds) * time.Second
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	manifest := new(port.Manifest)
+	if err := json.Unmarshal(a.row.Manifest, manifest); err != nil {
+		return fmt.Errorf("engine: the manifest of the run: %w", err)
+	}
+	if len(manifest.Models) == 0 {
+		return errors.New("engine: the manifest of the run names no model")
+	}
+	o := &a.order
+	a.rc = port.RunContext{
+		Org: a.ref.Org, Run: a.ref.Run, Order: a.row.Order, RootOrder: o.RootOrder, Attempt: uint16(a.row.Attempt), Kind: o.RunKind,
+		OrderKind: o.Kind, Priority: o.Priority, Loop: a.row.Loop, StartedBy: o.StartedBy, Depth: uint8(o.Depth),
+		Shard: a.row.RunShard, DataShard: a.row.ShardID, Task: o.TaskID, Installation: o.AgentInstallation,
+		Handle: a.row.JobHandle, Principal: o.PrincipalRef,
+		Manifest: port.ManifestRef{Org: a.ref.Org, Hash: a.row.ManifestHash, Doc: manifest},
+	}
+	a.conn = manifest.Models[0]
+	return nil
+}
+
+// catchUp reads the signals that came before the run was here (S-072). Those that the journal names were applied, and none
+// of them is applied again: not when a later signal brings the whole list back, and not when a sweep listed them while the
+// journal was still being read.
+func (a *actor) catchUp(ctx context.Context, entries []journal.Entry, p *past) error {
+	a.box.mu.Lock()
+	for id := range p.applied {
+		a.box.seen[id] = true
+	}
+	a.box.waiting = slices.DeleteFunc(a.box.waiting, func(h heard) bool { return p.applied[h.id] })
+	if a.box.stop != nil && p.applied[a.box.stop.ID] {
+		a.box.stop = nil
+	}
+	a.box.mu.Unlock()
+	if p.stopped {
+		a.halt.set(byStop)
+	}
+	seq := a.row.SignalSeq
+	if seq <= a.row.SignalApplied {
+		a.box.mu.Lock()
+		a.box.asked, a.box.listed = max(a.box.asked, seq), max(a.box.listed, seq)
+		a.box.mu.Unlock()
+		return nil
+	}
+	var all []journal.Signal
+	if err := a.patiently("engine/signals", func(ctx context.Context) (err error) {
+		all, err = a.e.d.Signals.List(ctx, a.ref)
+		return err
+	}); err != nil {
+		return unavailable(err)
+	}
+	open, err := journal.Unapplied(all, entries)
+	if err != nil {
+		return unavailable(err)
+	}
+	if err := a.sort(open, seq); err == nil { // otherwise the next sweep asks again
+		a.box.mu.Lock()
+		a.box.asked = max(a.box.asked, seq)
+		a.box.mu.Unlock()
+	}
+	return nil
+}
+
+func (a *actor) prepareLoop(rows []runstate.ChangeRow) {
+	l := &a.loop
+	l.rt, l.h, l.halt, l.watch, l.caught = a.e.d.RT, a, a.halt, a.observe, a.e.caught
+	l.rc, l.fence, l.earlier, l.grace, l.margin = a.rc, a.fence, rows, a.e.c.StopGrace, a.e.c.ToolMargin
+	l.bind(toolcall.Deps{
+		State: a.state, Limits: a.e.c.Tools,
+		SandboxExec: func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
+			return a.e.h.Sandbox.Exec(ctx, a, p, key)
+		},
+	}, a.e.d.Tools)
+	for _, row := range rows {
+		if row.Key.Run == a.ref.Run {
+			l.used = max(l.used, row.Key.Turn)
+		}
+	}
+}
+
+// start begins an attempt: the memory core and the order go into the journal, and from there every later holder reads the
+// same bytes (FG17, FG25).
+func (a *actor) start(ctx context.Context) error {
+	a.told = map[prompt.Limit]bool{}
+	memory := a.readMemory()
+	var parts []dialect.ContentPart
+	err := a.patiently("engine/order-message", func(ctx context.Context) (err error) {
+		parts, err = a.e.d.Orders.Message(ctx, a.rc)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if len(parts) == 0 {
+		return errors.New("engine: the order has no message")
+	}
+	if parts, err = a.keepImages(parts); err != nil {
+		return err
+	}
+	order := messageBlock(dialect.BlockOrder, nil, parts)
+	start := &journalv1.StartContext{OrderMessage: order.Text, OrderContent: partsBody(order.Content)}
+	start.MemoryCore, start.MemoryLate = memory()
+	a.core = start.MemoryCore
+	if err := a.openEpoch(journalv1.OpenReason_OPEN_REASON_START, start); err != nil {
+		return err
+	}
+	a.e.count(func(s *Stats) { s.Started++ })
+	if a.rc.Loop == core.LoopSDK {
+		return nil
+	}
+	if err := a.connect(a.conn); err != nil {
+		return err
+	}
+	a.pieces = prompt.NewPieces(a.prefix, a.core)
+	if start.MemoryLate { // the entry says so, therefore the notice needs no place in another one
+		a.first = append(a.first, message{id: "memory-late", block: prompt.MemoryLate()})
+	}
+	a.first = append(a.first, message{id: a.rc.Order.String(), block: order})
+	return nil
+}
+
+// readMemory asks for the memory core, and returns a function that waits for it. A job never waits for long: without the
+// core it goes on, and the model is told once (FG25).
+func (a *actor) readMemory() func() (core []byte, late bool) {
+	rt := a.e.d.RT
+	until := rt.Steady() + a.e.c.MemoryWait
+	answers := rt.NewQueue(1)
+	ctx, cancel := context.WithCancel(a.halt.work)
+	rt.Go("engine/memory", func() {
+		var data []byte
+		if err := guarded(func() (err error) {
+			data, err = a.e.d.Memory.Read(ctx, a.rc)
+			return err
+		}); err != nil {
+			answers.Put(err)
+			return
+		}
+		answers.Put(data)
+	})
+	return func() ([]byte, bool) {
+		defer cancel()
+		v, _ := answers.Take(max(until-rt.Steady(), 0))
+		data, ok := v.([]byte)
+		return data, !ok
+	}
+}
+
+// goOn takes a run up where its journal ends.
+func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) error {
+	a.told, a.totals, a.core = toldLimits(p.notices, a.e.c.NoticeAt), p.totals, p.core
+	a.private, a.hosts = p.private, p.hosts
+	a.changes, a.changed = int(p.totals.GetChanges()), int(p.totals.GetChanges())
+	if p.answer != nil {
+		a.usage, a.stop = p.answer.usage, p.answer.stop
+	}
+	if a.taken == nil {
+		if err := a.openEpoch(journalv1.OpenReason_OPEN_REASON_RESUME, nil); err != nil {
+			return err
+		}
+	}
+	a.e.count(func(s *Stats) { s.Resumed++ })
+	if a.rc.Loop == core.LoopSDK {
+		return nil
+	}
+	if err := a.connect(a.lastPair(ctx, p)); err != nil {
+		return err
+	}
+	if err := a.rebuild(p.blocks); err != nil {
+		return err
+	}
+	a.loop.turn, a.call = p.turn, p.call
+	if err := a.reconcile(ctx, p, rows); err != nil {
+		return err
+	}
+	a.loop.open = p.open()
+	if a.taken == nil && !a.halt.stopped() {
+		return a.e.h.Lifecycle.Resume(ctx, a)
+	}
+	return nil
+}
+
+// lastPair finds the pair of the manifest that gave the last answer.
+func (a *actor) lastPair(ctx context.Context, p *past) port.ConnectionRef {
+	for _, c := range a.rc.Manifest.Doc.Models {
+		if c.Connection != p.model.Connection {
+			continue
+		}
+		if m, err := a.e.d.Defs.Model(ctx, c); err == nil && m.Model == p.model.Model {
+			return c
+		}
+	}
+	return a.conn
+}
+
+// reconcile looks after the changes that were begun and have no result (FG59). A row under the key of another epoch, or one
+// of which nobody knew what came of it, is settled: what was made gets its result, and the rest may run again under a new
+// key. A row of this epoch is good for asking again.
+func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRow) error {
+	var results []callResult
+	for i := range rows {
+		row := &rows[i]
+		key := row.Key
+		if key.Run != a.ref.Run || row.State == core.ChangeRefused {
+			continue
+		}
+		if key.Turn > p.turn {
+			// No call starts before its answer is written, and this answer never was.
+			if _, _, err := a.settleCall(row.Tool, key, false, false); err != nil {
+				return err
+			}
+			continue
+		}
+		c := p.calls[key.Call]
+		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] || key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
+			continue
+		}
+		// A run parks between two calls, so in front of a park entry a call that is only planned was never sent.
+		sent := row.State != core.ChangePlanned || p.ended != journal.KindPark
+		state, made, err := a.settleCall(row.Tool, key, false, sent)
+		switch {
+		case err != nil:
+			return err
+		case made != nil:
+			r := callResult{ToolCall: port.ToolCall{Number: key.Call, ProviderID: c.GetProviderId(), Tool: c.GetTool()}, result: *made, sent: true}
+			r.plan.Call, r.plan.Key = r.ToolCall, key
+			r.plan.Plan = port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope}
+			results = append(results, r)
+			p.answer.have[key.Call] = true
+		case state == core.ChangeUnknown && row.Effect == core.EffectRepeatable: // making it again is no harm
+		case state != core.ChangeRefused || row.State == core.ChangeDone:
+			return parks(core.ParkChangeUnknown, "nobody can say whether the change by "+row.Tool+" was made")
+		}
+	}
+	if len(results) == 0 {
+		return nil
+	}
+	slices.SortFunc(results, func(a, b callResult) int { return cmp.Compare(a.Number, b.Number) })
+	return a.results(ctx, p.answer, results)
+}
+
+// visit looks at a parked run for which signals came (FG54). A stop ends it without a place. Other messages stay where they
+// are: the run applies them when somebody gives it a place again.
+func (a *actor) visit() (Verdict, error) {
+	entries, last, err := a.read()
+	if err != nil {
+		return Ended, err
+	}
+	a.last = last
+	if err := a.know(a.halt.write); err != nil {
+		return Ended, err
+	}
+	p, err := history(entries, a.get)
+	if err != nil {
+		return Ended, unavailable(err)
+	}
+	if p.ended == journal.KindClose {
+		return a.closed(p.outcome)
+	}
+	a.totals = p.totals
+	if err := a.catchUp(a.halt.write, entries, p); err != nil {
+		return Ended, err
+	}
+	if a.halt.stopped() {
+		return Ended, ErrStopped
+	}
+	a.box.mu.Lock()
+	listed := a.box.listed
+	a.box.mu.Unlock()
+	a.e.visited(a.shard, a.ref, listed)
+	return Continue, nil
+}
+
+// closed looks at a parked run whose journal ends with its close entry. Either the row was read before the run ended, or the
+// copy that closed the run died before it ended it. Only a stop closes a run that is parked, so for a stop the end is written
+// again, without a second entry; a run that has ended stays as it is.
+func (a *actor) closed(o core.Outcome) (Verdict, error) {
+	if o != core.OutcomeStopped {
+		return Continue, nil
+	}
+	_, err := a.state.EndRun(a.halt.write, a.fence, runstate.EndInput{
+		Org: a.ref.Org, Run: a.ref.Run, Order: a.row.Order, Outcome: o, OrderState: core.OrderNotFinished,
+		LastEpoch: a.last.Epoch, LastNumber: a.last.Number,
+	})
+	if errors.Is(err, ErrLost) {
+		return Lost, err
+	}
+	a.e.caught(err) // the run is closed, so nothing else is written; a sweep looks at it again when it did not end
+	return Continue, nil
+}
+
+// opening implements host.
+func (a *actor) opening(context.Context) ([]message, error) {
+	out := a.first
+	a.first = nil
+	return out, nil
+}
+
+// add implements host. The block is encoded once and then belongs to the pieces.
+func (a *actor) add(_ context.Context, messages []message) ([]message, error) {
+	for _, m := range messages {
+		if m.kept {
+			continue
+		}
+		if err := a.pieces.Add(m.block); err != nil {
+			return nil, err
+		}
+		if m.notice != 0 {
+			a.unsaved = append(a.unsaved, m)
+		}
+	}
+	return messages, nil
+}
+
+// record implements host: journal write 1. The change rows are written at the same moment by toolcall.
+func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned) error {
+	if an.recorded {
+		return nil
+	}
+	a.spans.model = a.e.d.RT.Steady() - a.asked
+	if _, err := a.append(journal.KindAnswer, answerBody(a.loop.turn, an, a.call, a.conn, planned, noticesBody(a.unsaved))); err != nil {
+		return err
+	}
+	an.recorded, a.unsaved = true, nil
+	if len(an.parts) > 0 {
+		if err := a.pieces.Add(*an.block()); err != nil {
+			return err
+		}
+	}
+	a.usage, a.stop = an.usage, an.stop
+	count(a.totals, an)
+	a.turnRecord(an)
+	return nil
+}
+
+// results implements host: journal write 2.
+func (a *actor) results(ctx context.Context, an *answer, results []callResult) error {
+	if a.spans.first >= 0 {
+		a.spans.tools += a.e.d.RT.Steady() - a.spans.first
+		a.spans.first = -1
+	}
+	if len(results) == 0 {
+		return nil
+	}
+	entry := &journalv1.Results{Turn: uint32(a.loop.turn)}
+	block := dialect.Block{Kind: dialect.BlockResults}
+	flagged := false
+	for i := range results {
+		r := &results[i]
+		if r.aborted && !r.settled && r.plan.Key != (core.ToolKey{}) && r.plan.Plan.Effect.Changes() {
+			// The model reads that the call was aborted. The row says what became of it: it may have been made (GR685).
+			if _, _, err := a.settleCall(r.Tool, r.plan.Key, r.plan.Plan.Sandbox, r.sent); err != nil {
+				return err
+			}
+		}
+		var err error
+		if r.result.Content, err = a.keepImages(r.result.Content); err != nil {
+			return err
+		}
+		entry.Results = append(entry.Results, resultBody(r))
+		block.Results = append(block.Results, resultBlock(r.ToolCall, r.result))
+		flagged = a.flag(r.result) || flagged
+	}
+	if flagged {
+		entry.PrivateRead, entry.Hosts = a.private, a.hosts
+	}
+	notices := a.takeInjected()
+	entry.Notices = noticesBody(notices)
+	if err := a.keepResults(entry); err != nil {
+		return err
+	}
+	if a.pieces != nil { // a run that was stopped while it waited may have given them up
+		if err := a.pieces.Add(block); err != nil {
+			return err
+		}
+		for i := range notices {
+			if err := a.pieces.Add(notices[i].block); err != nil {
+				return err
+			}
+			notices[i].kept = true
+		}
+		a.kept = append(a.kept, notices...)
+	}
+	for i := range results {
+		r := &results[i]
+		a.callRecord(r)
+		if madeChange(r.plan.Plan.Effect, r.result.Status, r.reused) {
+			a.totals.Changes++
+		}
+		if r.sent && !r.aborted {
+			did := "Done"
+			if r.result.Status == port.ToolError {
+				did = "Failed"
+			}
+			a.update(r.plan, port.UpdateResult, did)
+		}
+	}
+	if flagged {
+		return a.e.h.Sandbox.Flags(ctx, a, a.private, a.hosts)
+	}
+	return nil
+}
+
+// flag notes what a result says about the run, and reports whether that is new (FG51, W10).
+func (a *actor) flag(r port.ToolResult) (changed bool) {
+	if r.Private && !a.private {
+		a.private, changed = true, true
+	}
+	for _, host := range r.Hosts {
+		if !slices.Contains(a.hosts, host) {
+			a.hosts, changed = append(slices.Clip(a.hosts), host), true
+		}
+	}
+	return changed
+}
+
+// before implements host: the lease first, then the hook (GR615).
+func (a *actor) before(ctx context.Context, p toolcall.Planned) (*Refusal, error) {
+	if err := a.proved(); err != nil {
+		return nil, err
+	}
+	if _, missing := a.e.h.Sandbox.(noSandbox); missing && p.Plan.Sandbox {
+		return nil, parks(core.ParkAnswer, "the sandbox is not built, and "+p.Plan.Tool+" works in it")
+	}
+	return a.e.h.Calls.Before(ctx, a, p)
+}
+
+// starting implements host.
+func (a *actor) starting(p toolcall.Planned) {
+	a.box.mu.Lock()
+	if a.spans.first < 0 {
+		a.spans.first, a.spans.worked = a.e.d.RT.Steady(), true
+	}
+	a.box.mu.Unlock()
+	if p.Plan.Effect.Changes() { // it runs alone, so this is the task of the run
+		a.update(p, port.UpdateStart, "Started")
+	}
+}
+
+// after implements host.
+func (a *actor) after(ctx context.Context, p toolcall.Planned, r port.ToolResult, _ time.Duration) (port.ToolResult, error) {
+	return a.e.h.Calls.After(ctx, a, p, r)
+}
+
+// turned implements host.
+func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
+	a.endTimes()
+	if an.failed() || a.halt.stopped() { // after a stop no compaction starts (DV-02), and the sandbox is given back next
+		return goAsUsual, nil
+	}
+	if an.cut() && an.halves > 0 {
+		text := texts.Get("engine/output_limit_notice.txt")
+		a.injected = append(a.injected, a.notice(dialect.Block{Kind: dialect.BlockNotice, Text: []byte(text)}, journalv1.NoticeKind_NOTICE_KIND_OTHER))
+	}
+	if cutShort(an.stop, an.usage.Output, a.model.MaxOutput) {
+		// Nothing failed, so what the hook says about another try does not count. It may compact.
+		a.e.h.Context.OnModelError(ctx, a, port.ErrTooLong{Started: true}, 1)
+		if a.broken != nil {
+			return goAsUsual, a.broken
+		}
+	}
+	return goAsUsual, a.e.h.Sandbox.EndOfTurn(ctx, a)
+}
+
+// done implements host. What Finish wants to tell the model waits in the injected notices, which check adds.
+func (a *actor) done(ctx context.Context, _ bool) ([]message, Verdict, error) {
+	if a.leaving() {
+		return nil, Lost, ErrLost // the next holder asks for the proof
+	}
+	verdict, err := a.e.h.Lifecycle.Finish(ctx, a)
+	return nil, verdict, err
+}

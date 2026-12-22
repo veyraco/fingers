@@ -1,0 +1,383 @@
+package engine
+
+// This file is the contract of the package. The parts that the plan fixed change only through a proposal in docs/notes/;
+// what this package added to them is named in docs/notes/proposal-FX-22-1.md.
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/toolcall"
+)
+
+// ErrNotBuilt is wrapped by what a missing hook answers (GR64). The run is parked, and the note of the park says which
+// part is missing.
+var ErrNotBuilt = errors.New("engine: not built")
+
+// ErrLost means that the copy does not hold the run any more (FG29). Whoever gets it writes nothing for the run.
+var ErrLost = errors.New("engine: the run is held by another copy")
+
+// ErrStopped means that a person stopped the run (FG54).
+var ErrStopped = errors.New("engine: the run was stopped")
+
+// LeaseView is what a run may know about the lease of its copy (FG29). shard.Keeper implements it.
+type LeaseView interface {
+	// Valid reports whether the lease can still be proved. While it is false no model call and no change starts.
+	Valid() bool
+	// Fence returns what every write of a run in the shard carries, and false when the copy does not hold the shard.
+	Fence(s core.RunShard) (core.Fence, bool)
+}
+
+// OrderMessages gives the text of a job order: what the agent is asked to do this time (FG17, S-002). It is read once,
+// when a run starts, and is recorded with the start of the run.
+type OrderMessages interface {
+	// Message returns the text of the order as text and images, never empty.
+	Message(ctx context.Context, rc port.RunContext) ([]dialect.ContentPart, error)
+}
+
+// Deps is everything the engine works with (FG1, FP2). All fields are needed, except those whose comment says otherwise.
+type Deps struct {
+	RT       core.Runtime
+	Copy     core.CopyID
+	Config   Config
+	Lease    LeaseView
+	Journal  journal.Store
+	Signals  journal.Signals
+	Sealer   journal.Sealer
+	State    runstate.Store
+	Prompt   *prompt.Builder
+	Families map[string]dialect.Family
+	Model    port.ModelStepper
+	Tools    port.ToolGateway
+	Defs     port.Definitions
+	Memory   port.MemoryCore
+	Objects  port.Objects
+	Tokens   port.Tokens // for the hooks; the loop itself calls no owner that needs one
+	Access   port.Access
+	Live     port.LiveFrames
+	Steps    port.StepSink
+	Updates  port.Updates
+	Hooks    Hooks
+	Orders   OrderMessages
+	// Watch, when it is set, sees every event of every run. It is called by the task that did what the event tells, so
+	// several calls can come at the same moment while reading calls run, and the run waits until it returns. It must not
+	// change what the event points to, and must not keep it: the bytes are used again. A panic in it changes nothing.
+	Watch func(run core.RunID, e Event)
+}
+
+// Config holds the numbers of the engine (FG45 to FG48). A number that is zero takes the default named beside it.
+type Config struct {
+	Shards uint16 // the number of run shards of the cell (FG29); there is no default
+
+	RunCap        int            // 8,000: a copy with this many runs starts no other one (FG48)
+	MemoryCeiling float64        // 0.70: above this share of its memory limit a copy starts no run (FG48)
+	Memory        func() float64 // the used share of the memory limit, read from memory; nil means that it is not known
+	IdleRelease   time.Duration  // 60 s: a run that waited longer gives up its conversation when memory is short (FG55)
+
+	Turns         int           // 200: the turns of one run
+	NoticeAt      int           // 80: the percent of a limit at which the model is told (FG45)
+	HoldLongest   time.Duration // 3 min: the longest wait for a person that keeps the place (S-101)
+	HoldPart      int           // 10: and never more than one part in so many of the time that is left (S-101)
+	MemoryWait    time.Duration // 300 ms: how long the start waits for the memory core (FG25)
+	LiveFrame     time.Duration // 50 ms: the text of this time goes into one live frame (FG24)
+	RetryFor      time.Duration // 5 min: how long a model step is tried again, all waits together (RC74)
+	StopGrace     time.Duration // 2 s: how long a running tool may still answer after a stop (FG54)
+	ToolMargin    time.Duration // 30 s: how long the engine waits past the time limit of a tool
+	JournalFor    time.Duration // 30 s: how long a journal entry is tried again
+	UpdateEntries int           // 100: the calls of one run that get entries on the task (RC87)
+	Tools         toolcall.Limits
+}
+
+// Run is one run as a hook sees it (FG7, FG15). A hook uses it only inside the call it was given to: the run's own task
+// waits there. Only Row, Context and Fence never change what they return.
+type Run interface {
+	Context() port.RunContext
+	Fence() core.Fence
+	Row() runstate.RunRow
+	Turn() core.Turn
+	// Append writes one journal entry behind the last one, and tries again until it is written or the time for it is
+	// over. plain is the body before it is sealed (journal.EncodeBody).
+	Append(kind journal.Kind, plain []byte) (journal.Pos, error)
+	// Transcript reads the conversation from the journal; the engine itself keeps none. It is nil when the journal
+	// cannot be read, and the run then parks when the hook returns.
+	Transcript() []dialect.Block
+	// Pieces is the request of the run. Reset it after a compaction. It is nil before the conversation begins, and when a
+	// run that waited has given it up.
+	Pieces() *prompt.Pieces
+	// Inject adds a notice as the next message. It is recorded with the next journal entry that holds notices.
+	Inject(b dialect.Block) error
+	// LastUsage is the count of the last answer, and LastStop why that answer ended; zero before the first one.
+	LastUsage() port.Usage
+	LastStop() dialect.StopReason
+	// Totals is what the attempt used up to now, for its close entry.
+	Totals() *journalv1.Totals
+	Connection() port.ConnectionRef
+	// SwitchConnection makes the run go on with another pair of its manifest. It is called between two turns or from
+	// ContextControl.OnModelError.
+	SwitchConnection(c port.ConnectionRef) error
+	// Approve notes that a person said yes to the calls with these digests; one digest is one yes for one call (U18).
+	Approve(digests ...core.Digest)
+	// Progress tells whoever watches how far a tool call of the turn is. It is dropped once the call has ended.
+	Progress(call uint16, text []byte)
+}
+
+// Verdict says what became of a run (FG15).
+type Verdict uint8
+
+// The verdicts.
+const (
+	Continue Verdict = 0 // the run goes on with the next turn
+	Parked   Verdict = 1 // it gave its place back and waits
+	Ended    Verdict = 2 // the attempt is over
+	Lost     Verdict = 3 // another copy holds it, or will: nothing more is written here
+)
+
+// Hooks are the parts of the engine that have packages of their own (FG15, FG26, FG30, FG8). For a member that is nil the
+// engine does the least that is right, and parks a run that needs the missing part (ErrNotBuilt).
+type Hooks struct {
+	Lifecycle Lifecycle
+	Recovery  Recovery
+	Context   ContextControl
+	Sandbox   SandboxSession
+	External  ExternalLoopServer
+	Calls     CallHook // nil: every call may run and no result is changed
+}
+
+// Lifecycle ends, parks and resumes runs (FG12 to FG16, FG50). The engine has written the results it has before it calls
+// Park, Finish or Fail, and does nothing for the run after them.
+type Lifecycle interface {
+	// Park gives the place back: the park entry first, then the fenced write. due is zero when only a wake resumes the
+	// run. With core.ParkJournalUnavailable there is no entry, because none can be written.
+	Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error
+	// Resume is called when a parked run has its place again and its conversation was read from the journal, before the
+	// next step. The yes of a person comes in here (Run.Approve).
+	Resume(ctx context.Context, r Run) error
+	// Finish is called when the model says that it is done. Continue sends it back to work, normally after Run.Inject.
+	Finish(ctx context.Context, r Run) (Verdict, error)
+	// Fail closes the attempt after a limit, a stop or an error, and decides whether there is another attempt (FG16). A
+	// parked run that a person stopped comes here too; it has no place.
+	Fail(ctx context.Context, r Run, cause Cause) (Verdict, error)
+}
+
+// CauseKind says why an attempt ends without being done (FG16, FG45, FG54).
+type CauseKind uint8
+
+// The kinds of causes.
+const (
+	CauseLimit CauseKind = 1
+	CauseStop  CauseKind = 2
+	CauseError CauseKind = 3
+)
+
+// Cause is why an attempt ends without being done (FG16).
+type Cause struct {
+	Kind  CauseKind
+	Limit Limit // with CauseLimit
+	Err   error // with CauseError; for records, never for the model or a person
+}
+
+// Limit names what a run used up (FG45, FG47).
+type Limit uint8
+
+// The limits that end a run.
+const (
+	LimitTurns   Limit = 1
+	LimitTime    Limit = 2 // the held time of the order, or the longest run
+	LimitTokens  Limit = 3
+	LimitMoney   Limit = 4
+	LimitCredits Limit = 5
+	LimitRepeat  Limit = 6 // the same call with the same result too often in a row
+)
+
+// Recovery takes over the runs of a shard that another copy held (FG30, FG42).
+type Recovery interface {
+	// Adopt is called, in a task of its own, for every shard that the copy gets, with what shard.Owner.Adopt was told. It
+	// gets the runs from Engine.LeftOver and hands each of them to Engine.TakeOver, or ends it. ctx ends when
+	// the shard is lost; Engine.Leaving says when a planned hand-over waits for it. After an error it is called again, and
+	// ten seconds later also when a run in progress was left over: every such run holds its place and nobody works on it.
+	Adopt(ctx context.Context, e *Engine, g runstate.ShardGrant, previous *runstate.Lease) error
+}
+
+// ContextControl keeps the conversation inside the window of the model (FG26, S-099, RC74).
+type ContextControl interface {
+	// BeforeStep is called before every request, when all messages of the turn are there.
+	BeforeStep(ctx context.Context, r Run) error
+	// OnModelError is asked when a model step failed before its answer began, and when the conversation is too long
+	// (port.ErrTooLong, whatever the provider called it). try counts from 1 within a turn. The engine waits and asks
+	// again, unless giveUp. A conversation that is too long is asked again once in a turn, after a compaction in here.
+	OnModelError(ctx context.Context, r Run, err error, try int) (wait time.Duration, giveUp bool)
+}
+
+// SandboxSession runs the calls that work in the sandbox of a run (FG35 to FG40, S-101).
+type SandboxSession interface {
+	// Exec runs one call. Reading calls of one answer come at the same moment, each from a task of its own; for them the
+	// hook uses Context, Fence, Row and Turn of the run and nothing else.
+	Exec(ctx context.Context, r Run, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error)
+	// Flags is called after an answer whose calls read private data or reached a new outside host (W10).
+	Flags(ctx context.Context, r Run, private bool, hosts []string) error
+	EndOfTurn(ctx context.Context, r Run) error
+	// Release is called when a run stops working here, whether it had a sandbox or not: before Lifecycle.Park and
+	// Lifecycle.Fail, and after a Finish that ended or parked the run. A run that another copy takes over keeps its sandbox.
+	Release(ctx context.Context, r Run) error
+}
+
+// ExternalLoopServer drives a run whose loop is the SDK of a provider (FG8).
+type ExternalLoopServer interface {
+	// Run drives the whole run. Before it returns it parks or closes the run with the engine's life cycle.
+	Run(ctx context.Context, r Run) (Verdict, error)
+	ToolCall(ctx context.Context, r Run, in ExternalCall) (ExternalResult, error)
+	Mirror(ctx context.Context, r Run, sequence uint64, entries [][]byte, droppedBefore bool) (accepted uint64, err error)
+	End(ctx context.Context, r Run, outcome ExternalOutcome) error
+}
+
+// ExternalCall is one tool call from outside the engine's loop (FG8, TL18).
+type ExternalCall struct {
+	Origin    port.CallOrigin
+	ID        string // unique within the run; the same id again returns the first result
+	Tool      string
+	Arguments []byte // JSON
+}
+
+// ExternalResult is what the caller of an ExternalCall gets (FG8).
+type ExternalResult struct {
+	Result port.ToolResult
+	Stop   bool // the loop must end after this call
+}
+
+// ExternalOutcome says how an external loop ended (FG8). The numbers are those of the engine service.
+type ExternalOutcome struct {
+	Kind      uint8 // 1 finished, 2 out of turns, 3 stopped, 4 failed
+	FinalText string
+	Turns     uint32
+}
+
+// CallHook stands around each tool call (GR615, DV-22). It is the rule of whoever runs the engine, for example an
+// approval on the command line.
+type CallHook interface {
+	// Before is asked when the call would start, after the lease was checked, and again when the call had to wait for a
+	// person. It is asked about one call of a run at a time. A refusal that is not nil becomes the result of the call. An
+	// error does too, with its text.
+	Before(ctx context.Context, r Run, p toolcall.Planned) (*Refusal, error)
+	// After may change the result of a call that ran, and nothing else of it. An error becomes the result. Reading calls of
+	// one answer come here at the same moment.
+	After(ctx context.Context, r Run, p toolcall.Planned, result port.ToolResult) (port.ToolResult, error)
+}
+
+// Refusal is the answer of a hook that does not let a call start (GR615).
+type Refusal struct {
+	Text   string // what the model reads; empty takes the text loop/blocked.txt
+	EndRun bool   // asks the run to end when every call of the answer does
+}
+
+// WakeReason says why somebody wakes a run (FP10). The numbers are those of the engine service.
+type WakeReason uint8
+
+// The reasons.
+const (
+	WakePlaced WakeReason = 1 // the run got its place
+	WakeResume WakeReason = 2 // a parked run got a place again
+	WakeSignal WakeReason = 3 // a stop or a steer message was stored
+)
+
+// WakeStatus is the answer to a wake (FP10). The numbers are those of the engine service.
+type WakeStatus uint8
+
+// The answers.
+const (
+	WakeAccepted     WakeStatus = 1
+	WakeNotHolder    WakeStatus = 2 // the copy does not hold the shard of the run
+	WakeDraining     WakeStatus = 3 // the copy gives its shards away and starts no run
+	WakeOverCapacity WakeStatus = 4 // the run starts when there is room (FG48)
+)
+
+// Taken is a run that Recovery made ready to go on (FG30).
+type Taken struct {
+	Row     runstate.RunRow
+	Entries []journal.Entry // the accepted chain with open bodies, as journal.Load returns it, and what recovery added
+	Last    journal.Pos     // the last of them; both are empty for a run whose first entry was never written
+}
+
+// Stats is what an engine reports about itself (FG53). Counters rise for the life of the engine.
+type Stats struct {
+	Shards   int
+	Runs     int // runs the copy holds, those that are only listed included
+	Phases   map[string]int
+	Draining bool
+
+	Started, Resumed, Parked, Ended, Lost uint64 // runs, by what became of them
+	Turns, ModelRetries                   uint64
+	Panics                                uint64 // caught in a run, in a hook, in a port or in Watch: each is a fault in code
+	LastPanic                             string // the last one, with its stack
+	Dropped                               uint64 // Updates entries that could not be written
+	Unsettled                             uint64 // runs whose end could not be written; a sweep takes them up again
+	StopsApplied                          uint64
+	LongestStop                           time.Duration // from reading a stop to the last thing that ran
+}
+
+// EventKind names one kind of event of the loop (FG24). The names that String returns are those of the scenarios
+// (conformance/FORMAT.md).
+type EventKind uint8
+
+// The events, in the order in which a run sends them.
+const (
+	EventRunStart      EventKind = 1
+	EventTurnStart     EventKind = 2
+	EventMessageStart  EventKind = 3
+	EventMessageUpdate EventKind = 4 // a piece of an answer
+	EventMessageEnd    EventKind = 5
+	EventToolStart     EventKind = 6
+	EventToolUpdate    EventKind = 7
+	EventToolEnd       EventKind = 8
+	EventTurnEnd       EventKind = 9
+	EventRunEnd        EventKind = 10
+)
+
+// String returns the name of the event in the scenarios.
+func (k EventKind) String() string {
+	names := [...]string{
+		"agent_start", "turn_start", "message_start", "message_update", "message_end",
+		"tool_execution_start", "tool_execution_update", "tool_execution_end", "turn_end", "agent_end",
+	}
+	if k < EventRunStart || int(k) > len(names) {
+		return "event"
+	}
+	return names[k-1]
+}
+
+// Event is one thing that happened in a run (FG24). Which fields are set follows from the kind.
+type Event struct {
+	Kind EventKind
+	Turn core.Turn
+
+	// Message is the id of a message: that of the signal for a steer message, that of the model call for an answer, and
+	// "r:" with the id of the call for a result.
+	Message string
+	// Block is the whole message, at its end; for messages that do not arrive piece by piece also at its start.
+	Block *dialect.Block
+	Stop  dialect.StopReason // the end of an answer
+	Err   string             // why an answer failed
+
+	Part     int // an update: the place of the part in the answer
+	PartKind dialect.AnswerKind
+	Text     []byte // the text of an update
+
+	Call      string // the provider's id of the call
+	Tool      string
+	Arguments []byte // the start of a call: as the model wrote them
+	Failed    bool   // the end of a call and its result
+	EndRun    bool
+	Details   []byte        // what the owner of the tool adds for people
+	Took      time.Duration // how long the tool ran
+	Ran       bool          // it did run
+
+	Calls    []string // the end of a turn: the calls of the answer, in order
+	Messages []string // the end of the run: its messages
+}
