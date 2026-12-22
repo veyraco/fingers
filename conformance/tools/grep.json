@@ -1,5 +1,5 @@
 {
-  "about": "The grep tool, as it answers today: one line per match, each with its path. A result grouped by file would be a deviation from these vectors.",
+  "about": "The grep tool, as it answers today: one line per match, each with its path. The vectors with a deviation hold the form that is grouped by file.",
   "legacy": [
     "legacy/ts/packages/coding-agent/src/core/tools/grep.ts",
     "legacy/ts/packages/coding-agent/src/core/tools/truncate.ts",
@@ -1041,6 +1041,387 @@
       "expect": {
         "is_error": false,
         "text": "a.txt:1: hello"
+      }
+    },
+    {
+      "id": "grouped-one-file",
+      "about": "Grouped: the path of the file once, its lines below it.",
+      "deviation": "DV-06",
+      "tree": {
+        "docs/example.txt": "first line\nmatch line\nlast line"
+      },
+      "args": {
+        "pattern": "match",
+        "path": "docs/example.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "example.txt\n  2: match line"
+      },
+      "legacy": {
+        "is_error": false,
+        "text": "example.txt:2: match line"
+      }
+    },
+    {
+      "id": "grouped-folder",
+      "about": "Grouped: every file has its path, and no empty line stands between two files.",
+      "deviation": "DV-06",
+      "tree": {
+        "src/a.js": "hello a\n",
+        "src/deep/b.js": "hello b\n",
+        "lib/src/c.js": "hello c\n",
+        "readme.md": "hello readme\n"
+      },
+      "args": {
+        "pattern": "hello"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "lib/src/c.js\n  1: hello c\nreadme.md\n  1: hello readme\nsrc/a.js\n  1: hello a\nsrc/deep/b.js\n  1: hello b"
+      },
+      "legacy": {
+        "is_error": false,
+        "text": "lib/src/c.js:1: hello c\nreadme.md:1: hello readme\nsrc/a.js:1: hello a\nsrc/deep/b.js:1: hello b"
+      }
+    },
+    {
+      "id": "grouped-several-matches-per-file",
+      "about": "Grouped: the path does not repeat.",
+      "deviation": "DV-06",
+      "tree": {
+        "a.txt": "x1\ny\nx2\n",
+        "b.txt": "x3\nx4\n"
+      },
+      "args": {
+        "pattern": "x"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "a.txt\n  1: x1\n  3: x2\nb.txt\n  1: x3\n  2: x4"
+      },
+      "legacy": {
+        "is_error": false,
+        "text": "a.txt:1: x1\na.txt:3: x2\nb.txt:1: x3\nb.txt:2: x4"
+      }
+    },
+    {
+      "id": "grouped-context",
+      "about": "Grouped: a hyphen marks a line around a match.",
+      "deviation": "DV-06",
+      "tree": {
+        "a.txt": "one\ntwo\nmatch\nfour\nfive\n"
+      },
+      "args": {
+        "pattern": "match",
+        "context": 1
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt\n  2- two\n  3: match\n  4- four"
+      },
+      "legacy": {
+        "is_error": false,
+        "text": "a.txt-2- two\na.txt:3: match\na.txt-4- four"
+      }
+    },
+    {
+      "id": "grouped-context-gap",
+      "about": "Grouped: parts of one file that are not next to each other share its path.",
+      "deviation": "DV-06",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            "match a\n",
+            {
+              "count": "line {n}\n",
+              "from": 2,
+              "to": 9
+            },
+            "match b\n"
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match",
+        "context": 1
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt\n  1: match a\n  2- line 2\n  9- line 9\n  10: match b"
+      },
+      "legacy": {
+        "is_error": false,
+        "text": "a.txt:1: match a\na.txt-2- line 2\na.txt-9- line 9\na.txt:10: match b"
+      }
+    },
+    {
+      "id": "grouped-context-limit",
+      "about": "Grouped: the limit counts matches, not the path and not the lines around them.",
+      "deviation": "DV-06",
+      "tree": {
+        "a.txt": "a\nmatch one\nb\nmatch two\nmatch three\nc\nmatch four"
+      },
+      "args": {
+        "pattern": "match",
+        "context": 1,
+        "limit": 2
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt\n  1- a\n  2: match one\n  3- b\n  4: match two\n  5- match three\n\n[2 matches limit reached. Use limit=4 for more, or refine pattern]",
+        "details": {
+          "matchLimitReached": 2
+        }
+      },
+      "legacy": {
+        "is_error": false,
+        "text": "a.txt-1- a\na.txt:2: match one\na.txt-3- b\na.txt:4: match two\na.txt-5- match three\n\n[2 matches limit reached. Use limit=4 for more, or refine pattern]",
+        "details": {
+          "matchLimitReached": 2
+        }
+      }
+    },
+    {
+      "id": "grouped-limit",
+      "about": "Grouped: the notice about the limit is the same.",
+      "deviation": "DV-06",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "match {n}\n",
+              "from": 1,
+              "to": 30
+            }
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match",
+        "limit": 10
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt\n  1: match 1\n  2: match 2\n  3: match 3\n  4: match 4\n  5: match 5\n  6: match 6\n  7: match 7\n  8: match 8\n  9: match 9\n  10: match 10\n\n[10 matches limit reached. Use limit=20 for more, or refine pattern]",
+        "details": {
+          "matchLimitReached": 10
+        }
+      },
+      "legacy": {
+        "is_error": false,
+        "text": "a.txt:1: match 1\na.txt:2: match 2\na.txt:3: match 3\na.txt:4: match 4\na.txt:5: match 5\na.txt:6: match 6\na.txt:7: match 7\na.txt:8: match 8\na.txt:9: match 9\na.txt:10: match 10\n\n[10 matches limit reached. Use limit=20 for more, or refine pattern]",
+        "details": {
+          "matchLimitReached": 10
+        }
+      }
+    },
+    {
+      "id": "grouped-long-line",
+      "about": "Grouped: 500 characters of the line are shown, whatever stands in front.",
+      "deviation": "DV-06",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            "match ",
+            {
+              "repeat": "x",
+              "times": 600
+            },
+            "\n"
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            "a.txt\n  1: match ",
+            {
+              "repeat": "x",
+              "times": 494
+            },
+            "... [truncated]\n\n[Some lines truncated to 500 chars. Use read tool to see full lines]"
+          ]
+        },
+        "details": {
+          "linesTruncated": true
+        }
+      },
+      "legacy": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            "a.txt:1: match ",
+            {
+              "repeat": "x",
+              "times": 494
+            },
+            "... [truncated]\n\n[Some lines truncated to 500 chars. Use read tool to see full lines]"
+          ]
+        },
+        "details": {
+          "linesTruncated": true
+        }
+      }
+    },
+    {
+      "id": "grouped-byte-limit",
+      "about": "Grouped: the 50 KiB count the answer in this form, so more matches fit.",
+      "deviation": "DV-06",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "repeat": "match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "times": 200
+            }
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match",
+        "limit": 150
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            "a.txt\n",
+            {
+              "count": "  {n}: match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "from": 1,
+              "to": 123
+            },
+            "\n[150 matches limit reached. Use limit=300 for more, or refine pattern. 50.0KB limit reached]"
+          ]
+        },
+        "details": {
+          "matchLimitReached": 150,
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 151,
+            "totalBytes": 61997,
+            "outputLines": 124,
+            "outputBytes": 50819,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      },
+      "legacy": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "a.txt:{n}: match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "from": 1,
+              "to": 122
+            },
+            "\n[150 matches limit reached. Use limit=300 for more, or refine pattern. 50.0KB limit reached]"
+          ]
+        },
+        "details": {
+          "matchLimitReached": 150,
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 150,
+            "totalBytes": 62591,
+            "outputLines": 122,
+            "outputBytes": 50887,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "grouped-all-notices",
+      "about": "Grouped: three notices at once.",
+      "deviation": "DV-06",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "repeat": "match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "times": 200
+            }
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match",
+        "limit": 120
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            "a.txt\n",
+            {
+              "count": "  {n}: match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... [truncated]\n",
+              "from": 1,
+              "to": 98
+            },
+            "\n[120 matches limit reached. Use limit=240 for more, or refine pattern. 50.0KB limit reached. Some lines truncated to 500 chars. Use read tool to see full lines]"
+          ]
+        },
+        "details": {
+          "matchLimitReached": 120,
+          "linesTruncated": true,
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 121,
+            "totalBytes": 62657,
+            "outputLines": 99,
+            "outputBytes": 51152,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      },
+      "legacy": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "a.txt:{n}: match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... [truncated]\n",
+              "from": 1,
+              "to": 97
+            },
+            "\n[120 matches limit reached. Use limit=240 for more, or refine pattern. 50.0KB limit reached. Some lines truncated to 500 chars. Use read tool to see full lines]"
+          ]
+        },
+        "details": {
+          "matchLimitReached": 120,
+          "linesTruncated": true,
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 120,
+            "totalBytes": 63131,
+            "outputLines": 97,
+            "outputBytes": 51012,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
       }
     }
   ]

@@ -13,17 +13,26 @@
 //!   can widen it.
 //! - A tool opens no network connection. What a command of `bash` does is the business of the sandbox around it.
 //!
-//! Not built yet: every call answers [`NOT_IMPLEMENTED`]. The parts without disk access come with job FX-18, the
-//! rest with FX-23.
+//! Not built yet: every call answers [`NOT_IMPLEMENTED`]. The parts that need no disk and no process are here:
+//!
+//! - [`text`]: cutting, counting and decoding, and the notes of `read` and `bash`.
+//! - [`edit`]: finding the texts to replace, and the diff.
+//! - [`search_format`]: the answers of `grep`, `find` and `ls`.
+//! - [`policy`]: which file a path means, and whether a call may use it.
+//!
+//! Job FX-23 puts the files, the search engine and the shell around them.
 
 #![forbid(unsafe_code)]
 
 pub mod args;
 mod cancel;
+pub mod edit;
 pub mod policy;
 pub mod protocol;
 #[cfg(test)]
 mod protocol_document;
+pub mod search_format;
+pub mod text;
 
 pub use cancel::CancelToken;
 pub use policy::PathPolicy;

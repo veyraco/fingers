@@ -5,7 +5,7 @@ text the model gets. The Rust tools must give the same text.
 
 | File | Holds | Vectors |
 | --- | --- | --- |
-| `read.json`, `write.json`, `edit.json`, `bash.json`, `grep.json`, `find.json`, `ls.json` | Whole calls | 259 |
+| `read.json`, `write.json`, `edit.json`, `bash.json`, `grep.json`, `find.json`, `ls.json` | Whole calls | 269 |
 | `truncate.json` | The cuts at 2,000 lines or 50 KiB, and the sizes in the notices | 36 |
 | `output.json` | Shell output that arrives in pieces | 16 |
 | `ansi.json` | Terminal codes: a text without them, and where a piece can be cut | 16 |
@@ -17,8 +17,9 @@ for. `expect` is a recording: nobody edits it by hand. To add a vector, write it
 [the recorder](../../legacy/ts/extract/tools/README.md).
 
 A vector where the port differs on purpose has `deviation`, the id of the deviation. Then `expect` holds what the port
-must do and is written by hand, and the recorder puts the old answer into `legacy`. There is none yet: `grep.json`
-holds the old form with one path per line, not the grouped one.
+must do and is written by hand, and the recorder puts the old answer into `legacy`. The ten
+vectors of `grep.json` whose names start with `grouped-` have DV-06: they hold the form that writes the path of a file
+once. All others hold the form with the path on every line, which the port writes too.
 
 ## Texts
 
