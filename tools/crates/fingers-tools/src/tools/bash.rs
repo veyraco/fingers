@@ -57,7 +57,7 @@ const QUIET: Duration = Duration::from_millis(100);
 const LAST_WORDS: Duration = Duration::from_millis(500);
 
 /// What stands in the place of the path when the complete output could not be written.
-const NOT_SAVED: &str = "could not be saved";
+const NOT_SAVED: &str = include_str!("../../../../../conformance/texts/engine/output_not_saved.txt");
 
 pub(super) fn run(args: &BashArgs<'_>, site: &Site<'_>, sink: &mut dyn Sink) -> ToolOutput {
     let limit = match time_limit(args.timeout, site.request.limits.timeout_ms.get()) {

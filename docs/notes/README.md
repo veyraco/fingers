@@ -11,7 +11,7 @@
 | --- | --- |
 | [f-01-review.md](f-01-review.md) | What was changed in the first draft of the Go contracts, and why |
 | [w2-rulings.md](w2-rulings.md) | The rulings GR600 to GR639: what each one changed in this repository, and which job did it |
-| [w3-rulings.md](w3-rulings.md) | The same for the rulings GR640 to GR678 |
+| [w3-rulings.md](w3-rulings.md) | The same for the rulings GR640 to GR691 |
 
 ## Proposals
 
@@ -32,12 +32,16 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-17-3.md](proposal-FX-17-3.md) | The method `toolcall.Deps.Approve` | Accepted as written (GR667), applied by FX-17 |
 | [proposal-FX-18-1.md](proposal-FX-18-1.md) | The entry DV-42: the diff of a very large edit | Accepted (GR654), entered by FX-45 |
 | [proposal-FX-18-2.md](proposal-FX-18-2.md) | Three corrections to `docs/port/MAP.md`, `NOTICE` and `tools/PROTOCOL.md` | Accepted (GR655, GR656, GR657), applied by FX-45 |
-| [proposal-FX-19-1.md](proposal-FX-19-1.md) | The deviation entry DV-46 (what a session made from a journal cannot hold), the signature of `session.FromRunRecord`, the facts that code adds to a compaction, and edits and labels of a message with a new id | Accepted with changes (GR658). DV-46 and its two texts: applied by FX-45. The signature, the facts, and the messages that an edit names: later jobs |
+| [proposal-FX-19-1.md](proposal-FX-19-1.md) | The deviation entry DV-46 (what a session made from a journal cannot hold), the signature of `session.FromRunRecord`, the facts that code adds to a compaction, and edits and labels of a message with a new id | Accepted with changes (GR658). DV-46 and its two texts: applied by FX-45. The signature, and the messages that an edit names: applied by FX-24. The facts: a later job |
 | [proposal-FX-20-1.md](proposal-FX-20-1.md) | What the token-saving policy misses in its contract, one text, and one bound | Five of six points accepted (GR659), applied by FX-45. The price of a pruning stays out of the contract |
 | [proposal-FX-20-2.md](proposal-FX-20-2.md) | The entries DV-50 to DV-53, where the context policy differs from the old code | Accepted (GR660), entered by FX-45 |
 | [proposal-FX-20-3.md](proposal-FX-20-3.md) | The public-repository check has to know `ee/LICENSE` | Accepted (GR661), applied by FX-20 |
-| [proposal-FX-21-1.md](proposal-FX-21-1.md) | A method of `runstate.Store` that lists the shards a copy holds | Open |
-| [proposal-FX-23-1.md](proposal-FX-23-1.md) | Texts that no recorded answer has, and the repair of `conformance/texts/tools/write/success.txt` | Open, except the text for the time limit of a file tool, which is ruled (GR663) and applied by FX-23 |
-| [proposal-FX-23-2.md](proposal-FX-23-2.md) | The entries DV-62 to DV-65: pictures, the environment of a command, and what a search reads | Open. The entries are not in `conformance/DEVIATIONS.md` yet |
-| [proposal-FX-23-3.md](proposal-FX-23-3.md) | `tools/PROTOCOL.md` after the host is built | Open. Best decided before the tag `tools-v0.1.0` |
-| [proposal-FX-23-4.md](proposal-FX-23-4.md) | The entry for `edit` on a file that is not UTF-8 | GR678 accepts the refusal. The wording is open, and DV-66 is not entered yet |
+| [proposal-FX-21-1.md](proposal-FX-21-1.md) | A method of `runstate.Store` that lists the shards a copy holds | Accepted (GR686), applied by FX-48 |
+| [proposal-FX-23-1.md](proposal-FX-23-1.md) | Texts that no recorded answer has, and the repair of `conformance/texts/tools/write/success.txt` | Accepted with changes (GR679, GR680), applied by FX-47. The text for the time limit of a file tool was ruled before (GR663) and applied by FX-23 |
+| [proposal-FX-23-2.md](proposal-FX-23-2.md) | The entries DV-62 to DV-65: pictures, the environment of a command, and what a search reads | Accepted (GR681, GR682), applied by FX-47 |
+| [proposal-FX-23-3.md](proposal-FX-23-3.md) | `tools/PROTOCOL.md` after the host is built | Accepted (GR683), applied by FX-47 |
+| [proposal-FX-23-4.md](proposal-FX-23-4.md) | The entry for `edit` on a file that is not UTF-8 | Accepted (GR684), applied by FX-47 |
+| [proposal-FX-22-1.md](proposal-FX-22-1.md) | What the engine added to its contract, `engine/api.go` | Accepted provisionally, until the review of FX-25, the first job that builds a hook against it |
+| [proposal-FX-22-2.md](proposal-FX-22-2.md) | Two fields of the journal: that a call ran in the sandbox, and the usual gap between two requests | Open |
+| [proposal-FX-22-3.md](proposal-FX-22-3.md) | `prompt.Pieces` without the decoded messages that are encoded already | Open |
+| [proposal-FX-22-4.md](proposal-FX-22-4.md) | `toolcall.StoredResult`, for an outside change that the engine settles late | Open |

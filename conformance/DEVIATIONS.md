@@ -32,9 +32,10 @@ differ from the legacy result **on purpose**. A difference that is not listed he
 | DV-54 to DV-57 | FX-16 |
 | DV-58, DV-59, DV-60, DV-61 | FX-10, FX-11, FX-12, FX-15, one each in that order |
 | DV-62 to DV-66 | FX-23 |
+| DV-67 | FX-47 |
 
 DV-23 to DV-29, DV-41, DV-43 to DV-45, DV-47 to DV-49 and DV-55 to DV-61 were not used and stay unused (GR666). A
-later range starts at DV-67, in the same way.
+later range starts at DV-68, in the same way.
 
 | Id | Deviation | Decision |
 | --- | --- | --- |
@@ -78,6 +79,12 @@ later range starts at DV-67, in the same way.
 | [DV-52](#dv-52) | The cut sees only what the model sees | FG26, FG31, GR660 |
 | [DV-53](#dv-53) | An answer without text is no summary | FG26, GR660 |
 | [DV-54](#dv-54) | A system change for a provider without system messages in a conversation arrives as a notice | FG18, FX-16, GR650 |
+| [DV-62](#dv-62) | A picture is sent as it is, or not at all | GR681, GR682, `docs/port/MAP.md` section 7 point 6 |
+| [DV-63](#dv-63) | A BMP is not sent | GR681 |
+| [DV-64](#dv-64) | A command sees only a fixed list of variables | GR681 |
+| [DV-65](#dv-65) | A search depends on the project alone, and its answer has one order | GR681, `docs/port/MAP.md` section 3.6 |
+| [DV-66](#dv-66) | `edit` refuses a file that is not UTF-8 | GR678, GR684 |
+| [DV-67](#dv-67) | A `write` or `edit` that has begun to replace its file is not cancelled | GR663, GR685 |
 
 ---
 
@@ -741,3 +748,79 @@ Decision: FX-20 (specification of the job), GR660.
   state of all system messages, as `Replay` gives it, goes into a new prefix, the later system messages are left out,
   and the request must equal the recorded one. For connections with both switches the test sends the changes as system
   blocks. The notice itself is tested in `prompt`.
+
+## DV-62
+
+**A picture is sent as it is, or not at all.** Decision: GR681, GR682, `docs/port/MAP.md` section 7 point 6.
+
+- Legacy (`packages/coding-agent/src/core/tools/read.ts`, `src/utils/image-resize.ts`): a picture over 2000 pixels or
+  over the byte limit was made smaller, and the text gave the factor for coordinates.
+- Engine: `read` never changes a picture. One within `limits.maxImageBytes` whose sides have at most 8,000 pixels is sent
+  byte for byte. For any other, and for one whose size cannot be read, the text is `read/image_note_failed.txt` with the
+  message `[Image omitted: could not be resized below the inline image size limit.]`, which the old code used when it
+  could not make the picture small enough, and `truncated` is true.
+- Unchanged: which files count as pictures, and the text of a picture that is sent.
+- Corpus: the vector `image-resized` of `conformance/tools/read.json` holds the engine's result.
+
+## DV-63
+
+**A BMP is not sent.** Decision: GR681.
+
+- Legacy (`packages/coding-agent/src/core/tools/read.ts`): a BMP was converted to PNG.
+- Engine: `read` recognises a BMP and answers `read/image_note_failed.txt` with the message
+  `[Image omitted: could not be converted to a supported inline image format.]`, which the old code used when the
+  conversion failed. The status is `ok`, and `details` has the hash and the size of the file.
+- Corpus: the vector `image-bmp` of `conformance/tools/read.json` holds the engine's result.
+
+## DV-64
+
+**A command sees only a fixed list of variables.** Decision: GR681.
+
+- Legacy (`packages/coding-agent/src/utils/shell.ts`): a command got the whole environment of the program, without the
+  variables of the session and without `BASH_ENV` and `ENV`.
+- Engine: a command gets `HOME`, `LANG`, `LANGUAGE`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `TMPDIR`, `TZ`, `USER` and
+  every variable that begins with `LC_`, as the host has them, and `PWD` with its working folder. Nothing else.
+- Reason: the environment of the host can hold keys, and a command is written by a model. The list alone is not enough:
+  on Linux a command of the same user can read `/proc/$PPID/environ`. So `fingers-toolhost` makes itself not dumpable
+  when it starts, and the kernel then refuses that. **It does not help when the host runs as root, so the host must not
+  be started with secrets in its environment.**
+- Corpus: no vector depends on another variable.
+
+## DV-65
+
+**A search depends on the project alone, and its answer has one order.** Decision: GR681, `docs/port/MAP.md` section 3.6.
+
+- Legacy (`packages/coding-agent/src/core/tools/grep.ts`, `find.ts`): `rg` and `fd` also read the ignore file that the
+  Git settings of the user name, and `fd` its own ignore file in the home folder. Both searched with several threads,
+  so the order of the files, and which results a limit cut off, changed from call to call.
+- Engine: neither file is read. One thread goes through the folders in the order of their names, so equal searches give
+  equal answers. A file or folder that is closed with `--protect` is left out, and so is a folder whose ignore file is
+  a pipe or a device.
+- Unchanged: `.gitignore`, `.git/info/exclude`, `.ignore`, `.rgignore` and `.fdignore` count as before, those of the
+  folders above included.
+- Corpus: the vectors with `order` allow any order of the files, so they hold for both.
+
+## DV-66
+
+**`edit` refuses a file that is not UTF-8.** Decision: GR678, GR684.
+
+- Legacy (`packages/coding-agent/src/core/tools/edit.ts`): the file was read as text and written back. Every byte that
+  is not UTF-8 became U+FFFD, in the whole file and also far from the edit, and the answer said that the edit succeeded.
+- Engine: `edit` changes nothing and answers with the status `error` and the text
+  `Could not edit file: {{path}}. The file is not valid UTF-8 text. The file was not changed.`
+- Unchanged: files that are UTF-8, with or without a byte order mark. `read` and `grep` still show such a byte as U+FFFD.
+- Corpus: no vector edits a file that is not UTF-8.
+
+## DV-67
+
+**A `write` or `edit` that has begun to replace its file is not cancelled.** Decision: GR663, GR685.
+
+- Legacy (`packages/coding-agent/src/core/tools/write.ts` 81-82, `edit.ts` 201-202): the tool asked once more after the
+  file was written. A cancel in that moment gave the error `Operation aborted` for a file that had changed.
+- Engine: the last question comes before the replacement. After it the tool finishes and gives its real result: success, or the
+  error of the disk. For `write`, making the missing folders is part of the replacement. So `Operation aborted` in an answer of
+  the tool host always means that no file was changed. The same words written by the loop for a call that has not answered in
+  time (DV-02) do not say that.
+- Unchanged: a cancel before that moment changes no file and answers `Operation aborted`.
+- The loop still answers a stop within 2 seconds (DV-02).
+- Corpus: no vector cancels a `write` or an `edit`.

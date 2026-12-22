@@ -1,7 +1,7 @@
 # Proposal FX-23-4: `edit` refuses a file that is not UTF-8
 
-**Status: proposed.** Asked for by the ruling GR678. Contract file touched: `conformance/DEVIATIONS.md`. The code of FX-23
-already works this way. The entry needs an id: DV-62 to DV-65 are used, and DV-66 is suggested.
+**Status: accepted (GR684).** Applied by FX-47 as DV-66. Asked for by the ruling GR678. Contract file touched:
+`conformance/DEVIATIONS.md`. The code of FX-23 already works this way.
 
 ## The entry
 

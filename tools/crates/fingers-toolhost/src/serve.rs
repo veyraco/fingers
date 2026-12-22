@@ -19,15 +19,11 @@ const MAX_RUNNING: usize = 16;
 const MAX_WAITING: usize = 256;
 const MAX_WAITING_BYTES: usize = 64 * 1024 * 1024;
 
-/// The answer for a finished call whose result is not kept any more. No ruled text exists for it and for the two
-/// below; `docs/notes/proposal-FX-23-1.md` proposes them.
-const RESULT_DROPPED: &str = "The result of this call is no longer available. The call was not run again.";
+/// The answer for a finished call whose result is not kept any more.
+const RESULT_DROPPED: &str = include_str!("../../../../conformance/texts/engine/tool_result_dropped.txt");
 
 /// The answer when too many calls wait. The call did not run and may be sent again.
-const TOO_MANY_CALLS: &str = "Too many tool calls are waiting. The call was not run.";
-
-/// The answer of a tool with a defect.
-const TOOL_FAILED: &str = "The tool failed because of an internal error.";
+const TOO_MANY_CALLS: &str = include_str!("../../../../conformance/texts/engine/tool_calls_waiting.txt");
 
 /// What runs a call. The host does not know the tools, so its tests can bring their own.
 pub(crate) type Tools<'a> = dyn Fn(&ToolRequest, &CancelToken, &mut dyn Sink) -> ToolOutput + Sync + 'a;
@@ -235,7 +231,7 @@ impl Host<'_> {
         };
         // A tool shares nothing with other calls that it could leave half changed.
         let output = catch_unwind(AssertUnwindSafe(|| (self.tools)(request, cancel, &mut updates)))
-            .unwrap_or_else(|_| ToolOutput::error(TOOL_FAILED));
+            .unwrap_or_else(|_| ToolOutput::error(failed(&request.tool)));
         let line = answer(&request.id, output);
         let askers = self.ledger().finish(&request.id, line.clone());
         (0..askers).for_each(|_| self.outbox.result(line.clone()));
@@ -248,6 +244,11 @@ impl Host<'_> {
     fn queue(&self) -> MutexGuard<'_, Queue> {
         self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// The answer of a tool that panicked. The model reads the same words when a call fails in the engine (DV-15).
+fn failed(tool: &str) -> String {
+    include_str!("../../../../conformance/texts/engine/tool_internal_error.txt").replace("{{name}}", tool)
 }
 
 fn answer(id: &CallId, output: ToolOutput) -> AnswerLine {
@@ -556,7 +557,8 @@ pub(crate) mod tests {
             session.send(&exec(&format!("waiting-{n}"), "ls"));
         }
         session.send(&exec("last", "ls"));
-        assert_eq!(session.next_result(), pair("last", TOO_MANY_CALLS));
+        let refused = "Too many tool calls are waiting. The call was not run.";
+        assert_eq!(session.next_result(), pair("last", refused));
         session.send(&cancel("busy-0"));
         for _ in 0..=MAX_WAITING {
             session.next_result();
@@ -569,9 +571,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_call_whose_result_was_dropped_is_answered_and_does_not_run_again() {
+        let mut session = Session::start();
+        // The host keeps 256 results, and the oldest one goes first.
+        for n in 0..257 {
+            session.send(&exec(&format!("c{n}"), "ls"));
+            session.next_result();
+        }
+        session.send(&exec("c0", "ls"));
+        let dropped = "The result of this call is no longer available. The call was not run again.";
+        assert_eq!(session.next_result(), pair("c0", dropped));
+        session.send(&exec("c1", "ls"));
+        assert_eq!(session.next_result(), pair("c1", "run 1"));
+        assert_eq!(session.fake.runs.load(Ordering::SeqCst), 257);
+        session.send(CLOSE);
+        assert!(session.end().is_empty());
+    }
+
+    #[test]
     fn a_tool_that_panics_fails_its_own_call_only() {
         let input = format!("{}\n{}\n", exec("a", "write"), exec("b", "read"));
-        assert_eq!(answers(&input), [pair("a", TOOL_FAILED), pair("b", "read")]);
+        let failed = pair("a", "Tool write failed: internal error.");
+        assert_eq!(answers(&input), [failed, pair("b", "read")]);
     }
 
     #[test]

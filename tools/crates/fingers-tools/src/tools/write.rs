@@ -13,16 +13,13 @@ use super::{Site, file_facts, first};
 use crate::args::WriteArgs;
 use crate::policy::{AllowedPath, Spelling};
 use crate::protocol::ToolOutput;
-use crate::text::fill;
-
-/// `conformance/texts/tools/write/success.txt` should hold this text and holds only the word `text`, so it is taken
-/// from the recorded answers of `conformance/tools/write.json`.
-const SUCCESS: &str = "Successfully wrote to {{path}}";
+use crate::text::{fill, frozen};
 
 pub(super) fn run(args: &WriteArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Failure> {
     let path = first(site.files(args.path, Spelling::Exact, real_path)?)?;
     let _held = hold(&path.real, &site.stop)?;
-    // From here on something changes, so nothing stops the call any more.
+    // From here on something changes, and making the missing folders is a part of it. So nothing stops the call any
+    // more (DV-67).
     site.stop.check()?;
     let folder = parent_of(&path)?;
     let opening = |error: &io::Error| told(error, "open", Some(&path.named));
@@ -32,10 +29,12 @@ pub(super) fn run(args: &WriteArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, F
         .file(name, OFlags::WRONLY | OFlags::CREATE)
         .map_err(|error| opening(&error))?;
     let content = args.content.as_bytes();
+    #[cfg(test)]
+    super::tests::before_replacement();
     replace_content(&mut file, content).map_err(|error| told(&error, "write", None))?;
     Ok(ToolOutput {
         details: file_facts(hash_of(content), content.len() as u64),
-        ..ToolOutput::ok(fill(SUCCESS, &[("path", &args.path)]))
+        ..ToolOutput::ok(fill(frozen!("write/success.txt"), &[("path", &args.path)]))
     })
 }
 

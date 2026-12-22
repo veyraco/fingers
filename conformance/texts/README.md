@@ -79,7 +79,7 @@ every placeholder in it is described under `runtime` or `constants`.
 | File | Used for | Deviation |
 | --- | --- | --- |
 | `engine/tool_service_failed.txt` | The result of a call whose owner did not answer | DV-15 |
-| `engine/tool_internal_error.txt` | The result of a call that failed outside the tool for any other reason | DV-15 |
+| `engine/tool_internal_error.txt` | The result of a call that failed for any other reason than an error the tool reports, a panic of the tool included | DV-15 |
 | `engine/repeat_warning.txt` | Appended, after two line feeds, to the result of a call that repeats the calls before it | DV-03 |
 | `engine/limit_notice.txt` | One message when a run reaches the notice share of a limit; `{{limit}}` is `turn`, `time`, `token` or `budget` | DV-03 |
 | `engine/output_limit_notice.txt` | One message after an answer that reached a limit inside a tool call | DV-17 |
@@ -90,6 +90,10 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/session_result_missing.txt` | Stands in a session made from a run, for a result that the journal only names | DV-46 |
 | `engine/session_image_missing.txt` | Stands in a session made from a run, for an image that the journal only names | DV-46 |
 | `engine/earlier_change.txt` | Appended, after two line feeds, to the result of a change that an earlier attempt made to the same target with other arguments; the call itself is not run | none, GR651 |
+| `engine/tool_result_dropped.txt` | The result of a call that is asked for again after the tool host had to drop its stored result; the call is not run a second time | none, GR679 |
+| `engine/tool_calls_waiting.txt` | The result of a call that came while too many others waited in the tool host; the call has not run | none, GR679 |
+| `engine/output_not_saved.txt` | Stands in the notes of `bash` in the place of the path, when the complete output could not be written to a file | none, GR679 |
+| `engine/edit_not_utf8.txt` | The whole result of `edit` for a file that is not UTF-8; the file was not changed | DV-66 |
 
 A new text is added the same way, in the pull request that needs it: the file, its entry with the decision
 code, and a description of each new placeholder. The wording of these texts is a first version; it changes

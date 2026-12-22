@@ -1,9 +1,10 @@
 # Limits and clocks
 
 **This is the one page that states numbers.** Other pages and comments link here. **Status:** the numbers of the packages
-that exist hold today: the journal, the run store in memory, the leases and claims of `shard`, the request families, the
-prompt, tool calls and the check of their arguments, the tools and their host, and the decisions about compaction and
-token saving. The limits of a run wait for the engine, which is not built: today nothing counts its turns or ends it.
+that exist hold today: the loop of a run, the journal, the run store in memory, the leases and claims of `shard`, the
+request families, the prompt, tool calls and the check of their arguments, the tools and their host, and the decisions
+about compaction and token saving. The limits of a run hold as defaults of `engine.Config`. A limit whose package is not
+built yet, such as the one for a failed proof check, waits for it.
 A value marked "guess" waits for a measurement ([notes/bench](../notes/bench/README.md)).
 
 ## Limits
@@ -120,6 +121,62 @@ check takes (DV-40). [FX-17](../built/FX-17.md) says what counts as a visit and 
 | Default number of matches of `grep`, results of `find`, entries of `ls` | 100, 1,000, 500 | `search_format` |
 | Lines around a change in a diff | 4 shown, 32 compared | `edit/diff.rs` |
 | Changed lines of one window up to which the diff is the shortest one | 4,000 | `edit/line_diff.rs`, DV-42 |
+
+### The tools and their host
+
+`tools/PROTOCOL.md` says what every host keeps. These are the sizes of `fingers-toolhost`, and of the tools that it runs;
+another host may choose its own.
+
+| Number | Value | Where |
+| --- | --- | --- |
+| Calls that run at once | 16 | `MAX_RUNNING`, `serve.rs` |
+| Calls that wait, and their arguments | 256, 64 MiB | `MAX_WAITING`, `MAX_WAITING_BYTES`, `serve.rs` |
+| Results kept by id | 256, 64 MiB together | `ledger.rs` |
+| Updates and results that wait for a slow client | 1 MiB, then updates are left out; 64 MiB, then calls wait | `outbox.rs` |
+| Longest line of `grep` in memory, with its context | 64 MiB | `MAX_HELD_BYTES`, `grep.rs` |
+| Files that a failed `grep` names | 20 | `MAX_PROBLEMS`, `grep.rs` |
+| Piece of a file | 64 KiB | `PIECE_BYTES`, `disk.rs` |
+| Bytes that decide about a picture | 4,100 | `HEAD_BYTES`, `image.rs` |
+| Longest side of a picture that `read` returns | 8,000 pixels; the Claude API refuses a larger one (GR682) | `image.rs` |
+| Quiet time after the shell has ended | 100 ms, started anew by every piece | `QUIET`, `bash.rs` |
+| Wait for the end of a killed command | 500 ms for its output, 500 ms for the shell | `LAST_WORDS`, `bash.rs` |
+| Longest `timeout` of `bash` | 2,147,483.647 s | `bash.rs` |
+
+### Shards
+
+The lease, the plan of runs, the memory ceiling and the 60 s of a hand-over are under [Limits](#limits).
+
+| Number | Value | Where | Why |
+| --- | --- | --- | --- |
+| Shards a copy gives away at the same time to even out the load | 16, guess | `shard.movedAtOnce` | Provisional, to be measured. The runs of a shard that moves pause until it is claimed |
+| Shards the first claim of a copy takes; later rounds at most double what it holds | 16, guess | `shard.firstClaim` | The runs in a free shard are not known before |
+| Pause between two rounds while another copy leaves | 0.5 s, guess | `shard.handOverPause` | A released shard should not wait for a renewal |
+| Limit of one call of the run store for leases and shards | The own stop, 7 s | `Config.StopAfter` | A later answer proves nothing |
+| Pause before a release is made again | 1 s, guess | `shard.releasePause` | |
+| Takeovers a report lists | 32 | `shard.keptTakeovers` | The total is counted beside them |
+| Clocks may be wrong | (1 + store fast) / (1 - copy slow) below 10/7, so 17% each | Follows from 10 s and 7 s | Rule 1 of [ownership.md](ownership.md) |
+
+### The loop of a run
+
+These are the numbers of `engine`. `Config` is `engine.Config`, and a value there is a default.
+
+| Number | Value | Where | Why |
+| --- | --- | --- | --- |
+| Time for a running tool after a stop | 2 s | `Config.StopGrace` | The bound of FG54 |
+| Wait past the time limit of a tool | 30 s, guess | `Config.ToolMargin` | A call may wait for its turn in the host |
+| Tries of a journal entry, of an object and of a definition | 30 s, guess | `Config.JournalFor` | Then the run parks |
+| Longest try of one call to a store | 10 s, guess | `callFor` | The length of a lease |
+| Pause between two tries | 100 ms, doubling up to 2 s, guess | `pauseFrom`, `pauseTo` | |
+| Look at the lease while it cannot be proved | 250 ms, guess | `leaseLook` | No task can wait for a lease |
+| Look whether the runs of a shard are gone | 50 ms, guess | `leaveLook` | A hand-over should be short |
+| A run in progress that nobody took over is started again | 10 s after the shard came, guess | `leftOver` | It gives recovery time |
+| Times the owner of a call is asked what became of it | 3, once after a stop, guess | `closeTries` | |
+| Wait before a model step is asked again, without a hook | 1 s doubling to 1 min, half of it random, guess | `backoff` | RC74 |
+| Wait for an entry on the task | 1 s, guess | `updateFor` | A lost entry is counted, not repeated |
+| Line of an entry on the task | 200 characters, guess | `updateText` | |
+| Changes of a run with entries of their own | 100, guess | `Config.UpdateEntries` | RC87 |
+| Room that the largest answer leaves in its entry | 128 KiB, guess | `answerRoom` | For the plans of its calls and the notices |
+| Read buffer of a stream | 32 KiB, guess | `readBuffer` | |
 
 ## Held time
 
