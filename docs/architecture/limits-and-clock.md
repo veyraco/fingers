@@ -73,7 +73,7 @@ An order brings two limits of its own: the held time of all its attempts togethe
 | Cache marks of one request, both families | At most 4 | A provider refuses more |
 | `prompt_cache_key` of `openai_chat` | At most 64 characters | The format takes no longer one |
 | Id of a tool call in `openai_chat` | At most 40 characters | A longer one is shortened and ends with a hash of the whole (DV-32) |
-| Id of a tool call in `anthropic_messages` | At most 64 characters | As above |
+| Id of a tool call in `anthropic_messages` | At most 64 characters | A longer one is cut, and a character that the format does not allow becomes `_` |
 | Kept free in the context window by `dialect.LimitOutput` | 4,096 tokens, and 15% of the input when that is more | A provider counts the input with its own tokenizer |
 | Output below which the 15% give way | 32,768 tokens | A long conversation still gets an answer |
 
