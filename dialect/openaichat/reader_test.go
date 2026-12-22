@@ -120,6 +120,9 @@ func TestStreamsOfTheCorpusAtEveryCut(t *testing.T) {
 		t.Run(f.Name, func(t *testing.T) {
 			var want []string
 			calls := map[int]int{}
+			// DV-33 (docs/notes/proposal-FX-13-3.md): the legacy code ends such an answer with an error, the engine with
+			// StopRefused.
+			refused := f.Expect.Message.RawStopReason == "content_filter"
 			for _, e := range f.Expect.Events {
 				switch e.Type {
 				case "text_delta":
@@ -138,7 +141,7 @@ func TestStreamsOfTheCorpusAtEveryCut(t *testing.T) {
 				case "done":
 					want = append(want, fmt.Sprintf("stop %d", stops[e.Reason]))
 				case "error":
-					if f.Expect.Message.RawStopReason == "content_filter" {
+					if refused { // DV-33
 						want = append(want, fmt.Sprintf("stop %d", dialect.StopRefused))
 					}
 				}
@@ -149,7 +152,6 @@ func TestStreamsOfTheCorpusAtEveryCut(t *testing.T) {
 			if !reflect.DeepEqual(whole.events, want) {
 				t.Errorf("the events are\n%q, want\n%q", whole.events, want)
 			}
-			refused := f.Expect.Message.RawStopReason == "content_filter"
 			if whole.complete != (!f.Broken || refused) {
 				t.Errorf("Complete is %t", whole.complete)
 			}

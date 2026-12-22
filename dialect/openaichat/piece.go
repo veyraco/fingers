@@ -21,12 +21,16 @@ const (
 	// messageBreak stands between two messages of one piece. No string of a piece holds a line feed as it is, so a
 	// line feed in a piece of results is always the end of a message.
 	messageBreak = ",\n"
-	// wantsMark is the first byte of a piece whose block asks for a cache mark. Assemble cuts it off.
-	wantsMark = ' '
+	// wantsMark is the first byte of a piece whose block asks for a cache mark, wantsLongMark the one of a block that
+	// asks for a lifetime as well. Assemble cuts it off.
+	wantsMark     = ' '
+	wantsLongMark = '\t'
 )
 
 // EncodePiece returns the messages of one block, without a comma before or after them. The result belongs to this
-// family: only Assemble reads it. A block that says nothing gives an empty piece, which Assemble leaves out.
+// family: only Assemble reads it. An answer without text and calls, a system block without text, a results block without
+// results and a message whose parts are all empty texts give an empty piece, which Assemble leaves out. A message with
+// neither text nor parts is sent with an empty text, as the legacy code does.
 //
 //   - Halves of surrogate pairs are taken out of every text here, once per piece.
 //   - Ids of tool calls are made valid here, by a pure function of the id, for the call and for its result alike.
@@ -34,14 +38,17 @@ const (
 //     sent, byte for byte. Reasoning without text, or without either, is left out.
 //   - All images of a results block follow in one message behind its last result, because a result holds text only. The
 //     format has no place for CallResult.Failed: the text of the result says it.
-//   - Block.Mark is kept for Assemble. A request has one lifetime for all its marks, the one its prefix was built with,
-//     so Block.MarkLife is not used: a provider refuses a long mark behind a short one.
+//   - Block.Mark is kept for Assemble, and so is whether Block.MarkLife is set. A piece does not know the provider:
+//     Assemble gives the block the long lifetime only where the prefix has it.
 //
 // It refuses an image without its bytes, and a system block with sections or tools: the caller writes the changed
 // sections into Block.Text, and a change of tools needs a new prefix.
 func (Family) EncodePiece(b dialect.Block) ([]byte, error) {
 	var dst []byte
-	if b.Mark {
+	switch {
+	case b.Mark && b.MarkLife > 0:
+		dst = append(dst, wantsLongMark)
+	case b.Mark:
 		dst = append(dst, wantsMark)
 	}
 	start := len(dst)

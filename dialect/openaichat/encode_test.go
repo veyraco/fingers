@@ -127,6 +127,8 @@ func TestGoldenBodies(t *testing.T) {
 	routed.Temperature = nil
 	long := stableParts()
 	long.MarkLife = time.Hour
+	kept := conversation()
+	kept[0].MarkLife = time.Hour
 	led := markRecord()
 	led.Lead = true
 	for name, body := range map[string][]byte{
@@ -135,7 +137,7 @@ func TestGoldenBodies(t *testing.T) {
 		"parallel-calls":  request(t, stableParts(), tools(), conversation(), plainRecord(), options(), ""),
 		"lead":            request(t, stableParts(), tools(), conversation(), plainRecord(), options(), lead),
 		"marks":           request(t, stableParts(), tools(), conversation(), markRecord(), routed, ""),
-		"marks-long-lead": request(t, long, tools(), conversation(), led, routed, lead),
+		"marks-long-lead": request(t, long, tools(), kept, led, routed, lead),
 	} {
 		want, err := os.ReadFile("testdata/" + name + ".json")
 		if err != nil {
@@ -429,6 +431,7 @@ func TestEncodePiece(t *testing.T) {
 		"summary":      {say(dialect.BlockSummary, "y"), `{"role":"user","content":"y"}`},
 		"user":         {say(dialect.BlockUser, "u"), `{"role":"user","content":"u"}`},
 		"system":       {say(dialect.BlockSystem, "x"), `{"role":"system","content":"x"}`},
+		"empty user":   {say(dialect.BlockUser, ""), `{"role":"user","content":""}`},
 		"empty system": {say(dialect.BlockSystem, ""), ``},
 		"text and image": {
 			dialect.Block{Kind: dialect.BlockUser, Content: []dialect.ContentPart{text("a"), text(""), image()}},
@@ -516,12 +519,22 @@ func randomBlocks(random *rand.Rand) []dialect.Block {
 	word := func() string {
 		return []string{"a", "", " ", `"q" \ `, "line\nline", "Şu 🙈", `{"cache_control":`, "[{", "\xED\xA0\xBD"}[random.IntN(9)]
 	}
-	blocks := []dialect.Block{say(dialect.BlockMemory, word())}
-	blocks[0].Mark = random.IntN(2) == 0
+	// asking makes a block that may ask for a mark. The text of one that asks for the long lifetime begins with "keep".
+	asking := func(kind dialect.BlockKind) dialect.Block {
+		b := say(kind, word())
+		switch random.IntN(4) {
+		case 0:
+			b.Mark = true
+		case 1:
+			b.Mark, b.MarkLife, b.Text = true, time.Hour, append([]byte("keep "), b.Text...)
+		}
+		return b
+	}
+	blocks := []dialect.Block{asking(dialect.BlockMemory)}
 	for range random.IntN(8) {
 		switch random.IntN(4) {
 		case 0:
-			blocks = append(blocks, say(dialect.BlockSteer, word()))
+			blocks = append(blocks, asking(dialect.BlockSteer))
 		case 1:
 			blocks = append(blocks, dialect.Block{Kind: dialect.BlockUser, Content: []dialect.ContentPart{text(word()), image(), text(word())}})
 		case 2:
@@ -543,9 +556,14 @@ func randomBlocks(random *rand.Rand) []dialect.Block {
 	return blocks
 }
 
-// The rules of every request: it is JSON, it has four marks at most, all of one lifetime, and the request of the next
-// step is this one with more at its end once the marks are taken out.
+// The rules of every request: it is JSON; it has four marks at most; long marks stand only in the prefix and on a block
+// that asked for one, and never behind a mark with the default lifetime; and the request of the next step is this one
+// with more at its end once the marks are taken out.
 func TestAConversationOnlyGrows(t *testing.T) {
+	const short, long = `,"cache_control":{"type":"ephemeral"}`, `,"cache_control":{"type":"ephemeral","ttl":"1h"}`
+	const asked = `"text":"keep ` // see randomBlocks
+	unmark := strings.NewReplacer(short+"}", "}", long+"}", "}")
+	kept := 0
 	random := rand.New(rand.NewPCG(13, 2))
 	for range 3000 {
 		m := markRecord()
@@ -553,23 +571,24 @@ func TestAConversationOnlyGrows(t *testing.T) {
 			m = plainRecord()
 		}
 		m.Lead = random.IntN(2) == 0
-		parts, mark := stableParts(), `,"cache_control":{"type":"ephemeral"}`
+		parts := stableParts()
 		if random.IntN(2) == 0 {
-			parts.MarkLife, mark = time.Hour, `,"cache_control":{"type":"ephemeral","ttl":"1h"}`
+			parts.MarkLife = time.Hour
 		}
 		parts.Shared = random.IntN(5)
 		if random.IntN(5) == 0 {
 			parts = dialect.StableParts{}
-			mark = `,"cache_control":{"type":"ephemeral"}`
 		}
 		var defs []dialect.ToolDef
 		if random.IntN(4) > 0 && len(parts.Parts) > 0 {
 			defs = tools()
 		}
-		p, pieces := encode(t, parts, defs, randomBlocks(random), m)
-		kept := make([][]byte, len(pieces))
+		blocks := randomBlocks(random)
+		p, pieces := encode(t, parts, defs, blocks, m)
+		stable := bytes.Contains(p.Bytes, []byte(long)) // the prefix has long marks
+		copies := make([][]byte, len(pieces))
 		for i := range pieces {
-			kept[i] = bytes.Clone(pieces[i])
+			copies[i] = bytes.Clone(pieces[i])
 		}
 		before := ""
 		for n := range len(pieces) + 1 {
@@ -579,24 +598,47 @@ func TestAConversationOnlyGrows(t *testing.T) {
 			if !json.Valid(body) {
 				t.Fatalf("not JSON: %s", body)
 			}
-			all := strings.Count(string(body), `,"cache_control":{"type"`)
-			if all > maxMarks || all != strings.Count(string(body), mark+"}") {
-				t.Fatalf("%d marks of %s: %s", all, mark, body)
+			sent := string(body)
+			all := strings.Count(sent, `,"cache_control":{"type"`)
+			if all > maxMarks || all != strings.Count(sent, short+"}")+strings.Count(sent, long+"}") {
+				t.Fatalf("%d marks: %s", all, body)
+			}
+			if first := strings.Index(sent, short); first >= 0 && strings.LastIndex(sent, long) > first {
+				t.Fatalf("a long mark behind one with the default lifetime: %s", body)
+			}
+			for i, message := range strings.Split(sent, `{"role":`)[1:] {
+				if !strings.Contains(message, long) || strings.HasPrefix(message, `"system"`) {
+					continue
+				}
+				if !stable || !strings.Contains(message, asked) {
+					t.Fatalf("message %d has a long mark and may not: %s", i, body)
+				}
+				kept++
+			}
+			// No mark stands between the prefix and the memory core, so it always gets the lifetime it asked for.
+			if n > 0 && stable && blocks[0].MarkLife > 0 {
+				_, core, _ := strings.Cut(sent, asked)
+				if core, _, _ = strings.Cut(core, `{"role":`); !strings.Contains(core, long) {
+					t.Fatalf("the memory core has no long mark: %s", body)
+				}
 			}
 			if !m.CacheMarks && all > 0 {
 				t.Fatalf("a mark for a provider without marks: %s", body)
 			}
-			now := strings.TrimSuffix(strings.ReplaceAll(string(body), mark+"}", "}"), "]}")
+			now := strings.TrimSuffix(unmark.Replace(sent), "]}")
 			if !strings.HasPrefix(now, before) {
 				t.Fatalf("a request changed an earlier one:\n now %s\nthen %s", now, before)
 			}
 			before = now
 		}
 		for i := range pieces {
-			if !bytes.Equal(kept[i], pieces[i]) {
+			if !bytes.Equal(copies[i], pieces[i]) {
 				t.Fatalf("Assemble wrote into piece %d", i)
 			}
 		}
+	}
+	if kept == 0 {
+		t.Error("no block got a long mark")
 	}
 }
 
@@ -608,7 +650,7 @@ func TestAssembleCopiesNothing(t *testing.T) {
 		t.Error("the prefix was copied")
 	}
 	for i, piece := range pieces {
-		body, _ := unwrap(piece)
+		body, _, _ := unwrap(piece)
 		if !slices.ContainsFunc(buffers, func(b []byte) bool { return &b[0] == &body[0] && len(b) == len(body) }) {
 			t.Errorf("piece %d is not one of the buffers", i)
 		}

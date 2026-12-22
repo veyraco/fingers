@@ -407,6 +407,23 @@ func decoded(t testing.TB, body []byte) map[string]any {
 	return v
 }
 
+// withoutLongMoving takes the long lifetime from the marks behind the system text. The engine has it only on the marks of
+// the prefix and on a block that asked for it (DV-31, docs/notes/proposal-FX-13-3.md).
+func withoutLongMoving(body map[string]any) {
+	for _, m := range body["messages"].([]any) {
+		message := m.(map[string]any)
+		if message["role"] == "system" || message["role"] == "developer" {
+			continue
+		}
+		parts, _ := message["content"].([]any)
+		for _, p := range parts {
+			if mark, ok := p.(map[string]any)["cache_control"].(map[string]any); ok {
+				delete(mark, "ttl")
+			}
+		}
+	}
+}
+
 func TestRequestsOfTheCorpus(t *testing.T) {
 	all := connections(t)
 	files, err := filepath.Glob(corpus + "requests/*.json")
@@ -446,6 +463,9 @@ func TestRequestsOfTheCorpus(t *testing.T) {
 
 				got := decoded(t, request(t, stable, tools, blocks, m, options, ""))
 				recorded := decoded(t, want.Body)
+				if long {
+					withoutLongMoving(recorded)
+				}
 				for _, transport := range []string{"stream", "stream_options"} {
 					delete(got, transport)
 					delete(recorded, transport)
@@ -488,8 +508,8 @@ func TestErrorTextsOfTheCorpus(t *testing.T) {
 	for _, e := range file.Texts {
 		want := classes[e.Class]
 		if e.Provider == "cerebras" && strings.HasPrefix(e.Text, "400 ") {
-			// The legacy code knows by the provider's name that this empty answer means a long conversation. The family
-			// has no such branch: without a text the error is final.
+			// DV-32 (docs/notes/proposal-FX-13-3.md): the legacy code knows by the provider's name that this empty answer
+			// means a long conversation. The family has no such branch: without a text the error is final.
 			want = dialect.FaultFinal
 		}
 		if got := Classify(e.Text); got != want {
