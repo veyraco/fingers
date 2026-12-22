@@ -51,8 +51,8 @@ type tool struct {
 	timeout time.Duration
 }
 
-// tools are the seven tools, in the order the model gets them. The host keeps no keys, so after its end nobody
-// knows about a command that ran: bash is the one that must not run again then (FG32).
+// tools are the seven tools, in the order the model gets them. The host remembers its calls only
+// while it lives, so after its end nobody knows about a command that ran: bash must not run again then (FG32).
 var tools = [...]tool{
 	{"read", core.EffectReads, fileTimeout},
 	{"bash", core.EffectNotRepeatable, bashTimeout},
@@ -204,8 +204,9 @@ type runner struct {
 
 // ledger is what became of the changing calls.
 type ledger struct {
-	mu   sync.Mutex
-	rows map[core.ToolKey]*row
+	mu    sync.Mutex
+	rows  map[core.ToolKey]*row
+	reads map[core.ToolKey]core.Digest // the reading calls
 }
 
 // row is one key. A row without done is a key that was closed before a call came.
@@ -217,7 +218,7 @@ type row struct {
 }
 
 func newRunner(th *ToolHost) runner {
-	return runner{host: th, keys: &ledger{rows: map[core.ToolKey]*row{}}}
+	return runner{host: th, keys: &ledger{rows: map[core.ToolKey]*row{}, reads: map[core.ToolKey]core.Digest{}}}
 }
 
 // target names what a call changes: the file, or the workspace for a command, which can change anything
@@ -247,6 +248,16 @@ func (r runner) run(ctx context.Context, key core.ToolKey, p port.ToolPlan) (por
 		return port.ToolResult{}, fmt.Errorf("%w: %s", ErrBadPlan, p.Tool)
 	}
 	if !t.effect.Changes() {
+		// The host takes another call under a known id as a fault and would have to be ended.
+		r.keys.mu.Lock()
+		first, known := r.keys.reads[key]
+		if !known {
+			r.keys.reads[key] = p.Digest
+		}
+		r.keys.mu.Unlock()
+		if known && first != p.Digest {
+			return port.ToolResult{Status: port.ToolDigestMismatch, Label: port.LabelInside}, nil
+		}
 		return r.ask(ctx, key, t, p)
 	}
 

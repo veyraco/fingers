@@ -160,10 +160,11 @@ func TestKeysAreHonoured(t *testing.T) {
 		t.Errorf("a closed key ran: %d calls", n)
 	}
 
-	// A reading call has no memory: it runs again.
+	// A reading call may go to the host again, but never as another call under the same key.
 	list := planned(t, g, "ls", `{}`)
 	run(4, list, port.ToolOK, "done "+keyOf(4).String())
 	run(4, list, port.ToolOK, "done "+keyOf(4).String())
+	run(4, planned(t, g, "ls", `{"path":"other"}`), port.ToolDigestMismatch, "")
 	if n := len(f.requests("exec")); n != 4 {
 		t.Errorf("the host ran %d calls, want 4", n)
 	}
