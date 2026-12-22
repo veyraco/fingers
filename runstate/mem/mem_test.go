@@ -1,0 +1,736 @@
+package mem_test
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/runstate/mem"
+)
+
+func TestFencedWritesChangeNothing(t *testing.T) {
+	w := newWorld(t, 1)
+	old := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(old, r)
+	plan := change(o, r, old.Epoch, 1, 1, core.ScopeOutside)
+	_, err := w.st.PlanChanges(ctx, old, org, []runstate.ChangePlan{plan})
+	w.must(err)
+	_, err = w.db.NoteSignal(org, r)
+	w.must(err)
+	w.clock.advance(lease)
+	now := w.take(copyB)
+
+	writes := map[string]func(f core.Fence) error{
+		"ReleaseShard": func(f core.Fence) error { return w.st.ReleaseShard(ctx, f) },
+		"RunsOfShard": func(f core.Fence) error {
+			_, err := w.st.RunsOfShard(ctx, f, runstate.RunCursor{}, 10)
+			return err
+		},
+		"BeginRun":   func(f core.Fence) error { _, err := w.st.BeginRun(ctx, f, org, r); return err },
+		"AckSignals": func(f core.Fence) error { return w.st.AckSignals(ctx, f, org, r, 1) },
+		"PlanChanges": func(f core.Fence) error {
+			// The key has the epoch of the fence, as the calls of a late copy have.
+			p := change(o, r, f.Epoch, 2, 1, core.ScopeInside)
+			out, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{p})
+			if len(out) != 1 || out[0].Result != runstate.PlanFenced || out[0].Key != p.Key {
+				t.Errorf("a fenced plan came back as %+v", out)
+			}
+			return err
+		},
+		"SettleChange":       func(f core.Fence) error { return w.st.SettleChange(ctx, f, org, plan.Key, core.ChangeDone, "x") },
+		"Park":               func(f core.Fence) error { return w.st.Park(ctx, f, parkInput(o, r)) },
+		"EndRun":             func(f core.Fence) error { _, err := w.st.EndRun(ctx, f, doneInput(o, r)); return err },
+		"NoteSandboxSeconds": func(f core.Fence) error { return w.st.NoteSandboxSeconds(ctx, f, org, r, 5) },
+		"CrashInterval": func(f core.Fence) error {
+			return w.st.CrashInterval(ctx, f, runstate.CrashInput{Org: org, Run: r, DeadCopy: copyC, EndedAt: w.db.Now()})
+		},
+	}
+	fences := map[string]core.Fence{
+		"the holder before":         old,
+		"its epoch, the new copy":   {Copy: copyB, Epoch: old.Epoch},
+		"the new epoch, its copy":   {Copy: copyA, Epoch: now.Epoch},
+		"nobody":                    {Epoch: now.Epoch},
+		"a shard that is not there": {Shard: 9, Copy: copyB, Epoch: now.Epoch},
+	}
+	look := func() []any {
+		changes, err := w.st.ChangesOfOrder(ctx, org, o)
+		w.must(err)
+		return []any{w.runRow(r), w.orderRow(o), w.db.Intervals(org, r), changes, w.db.Shards(), w.db.Writes()}
+	}
+	before := look()
+	for name, write := range writes {
+		for who, f := range fences {
+			if err := write(f); !errors.Is(err, runstate.ErrFenced) {
+				t.Errorf("%s by %s: %v, want ErrFenced", name, who, err)
+			}
+		}
+	}
+	if after := look(); !reflect.DeepEqual(before, after) {
+		t.Errorf("fenced calls changed the store:\n%+v\n%+v", before, after)
+	}
+
+	// The same calls pass for the holder, so it was the fence that stopped them.
+	w.must(w.st.SettleChange(ctx, now, org, plan.Key, core.ChangeDone, "x"))
+	w.must(w.st.Park(ctx, now, parkInput(o, r)))
+}
+
+func TestFenceDoesNotCoverARunOfAnotherShard(t *testing.T) {
+	w := newWorld(t, 8)
+	f := w.take(copyA)
+	n := uint64(1)
+	for core.ShardOf(numbered[core.RunID](n), 8) == f.Shard {
+		n++
+	}
+	r := w.place(w.order(n), n)
+	if _, err := w.st.BeginRun(ctx, f, org, r); !errors.Is(err, runstate.ErrFenced) {
+		t.Errorf("a fence for shard %d began a run of another shard: %v", f.Shard, err)
+	}
+}
+
+func TestClaimTakesFreeAndOverdueShards(t *testing.T) {
+	w := newWorld(t, 3)
+	if grants, err := w.st.ClaimShards(ctx, copyA, 3); err != nil || len(grants) != 0 {
+		t.Fatalf("a copy without a lease got %v, %v", grants, err)
+	}
+	w.renew(copyA)
+	first, err := w.st.ClaimShards(ctx, copyA, 2)
+	w.must(err)
+	if len(first) != 2 || !first[0].Previous.IsZero() || first[0].Epoch != 1 || first[0].PreviousEpoch != 0 {
+		t.Fatalf("the first claim gave %+v", first)
+	}
+
+	w.clock.advance(lease - time.Millisecond)
+	w.renew(copyB)
+	rest, err := w.st.ClaimShards(ctx, copyB, 3)
+	w.must(err)
+	if len(rest) != 1 || rest[0].Shard != 2 {
+		t.Fatalf("while the lease of A runs, B got %+v; want the free shard 2", rest)
+	}
+
+	w.clock.advance(time.Millisecond)
+	taken, err := w.st.ClaimShards(ctx, copyB, 3)
+	w.must(err)
+	if len(taken) != 2 || taken[0].Previous != copyA || taken[0].Epoch != 2 || taken[0].PreviousEpoch != 1 {
+		t.Fatalf("after the lease of A, B got %+v", taken)
+	}
+
+	// The lease of the dead copy stays readable: the takeover needs its last renewal.
+	leases, err := w.st.Leases(ctx)
+	w.must(err)
+	if len(leases) != 2 || leases[0].Copy != copyA || !leases[0].RenewedAt.Before(leases[1].RenewedAt) {
+		t.Errorf("Leases = %+v", leases)
+	}
+}
+
+func TestReleasedShardGetsAHigherEpoch(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	w.must(w.st.ReleaseShard(ctx, f))
+	if l, epoch, err := w.st.HolderOf(ctx, 0); err != nil || !l.Copy.IsZero() || epoch != f.Epoch {
+		t.Errorf("HolderOf a free shard = %+v, %d, %v", l, epoch, err)
+	}
+	if again := w.take(copyA); again.Epoch != f.Epoch+1 {
+		t.Errorf("the epoch went from %d to %d", f.Epoch, again.Epoch)
+	}
+	if l, _, err := w.st.HolderOf(ctx, 0); err != nil || l.Copy != copyA {
+		t.Errorf("HolderOf = %+v, %v", l, err)
+	}
+	if _, _, err := w.st.HolderOf(ctx, 1); !errors.Is(err, runstate.ErrNotFound) {
+		t.Errorf("HolderOf a shard that is not there: %v", err)
+	}
+}
+
+func TestNobodyTakesOverRightAfterAPrimaryChange(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	w.clock.advance(lease)
+	w.db.ChangePrimary()
+	w.clock.advance(runstate.PrimaryGrace - time.Millisecond)
+	w.renew(copyB)
+	if grants, err := w.st.ClaimShards(ctx, copyB, 1); err != nil || len(grants) != 0 {
+		t.Fatalf("B took %+v, %v inside the grace", grants, err)
+	}
+	// The old holder comes back and goes on under its epoch.
+	w.renew(copyA)
+	w.clock.advance(time.Millisecond)
+	if grants, err := w.st.ClaimShards(ctx, copyB, 1); err != nil || len(grants) != 0 {
+		t.Fatalf("B took %+v, %v from a holder with a lease", grants, err)
+	}
+	if _, err := w.st.RunsOfShard(ctx, f, runstate.RunCursor{}, 1); err != nil {
+		t.Errorf("the old holder lost its shard: %v", err)
+	}
+}
+
+func TestHeldTimeRunsFromPlaceToPlace(t *testing.T) {
+	w := newWorld(t, 1)
+	a := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.clock.advance(500 * time.Millisecond) // before the engine begins, the place is held already
+	w.begin(a, r)
+	w.clock.advance(time.Second)
+	w.must(w.st.Park(ctx, a, parkInput(o, r))) // 1.5 s
+	w.clock.advance(time.Hour)                 // parked: nothing counts
+	if got, err := w.st.SpentSeconds(ctx, org, o); err != nil || got != 1 {
+		t.Fatalf("SpentSeconds = %d, %v; want 1", got, err)
+	}
+
+	w.renew(copyA) // nobody took the shard, so the epoch is the same
+	w.must(w.db.ResumeRun(org, r, []byte("handle 2")))
+	w.begin(a, r)
+	w.clock.advance(4 * time.Second)
+	w.renew(copyA) // the last sign of life
+	w.clock.advance(3 * lease)
+	b := w.take(copyB)
+	crash := runstate.CrashInput{Org: org, Run: r, DeadCopy: copyA, EndedAt: w.db.Now().Add(-3 * lease)}
+	w.must(w.st.CrashInterval(ctx, b, crash)) // 4 s, the gap counts for nobody
+	w.clock.advance(2 * time.Second)
+	w.must(w.st.CrashInterval(ctx, b, crash)) // a repeat changes nothing
+	w.clock.advance(500 * time.Millisecond)
+
+	res, err := w.st.EndRun(ctx, b, doneInput(o, r)) // 2.5 s
+	w.must(err)
+	if res.IntervalSeconds != 2 || res.SpentSeconds != 8 || res.AttemptsUsed != 1 || !res.EndedAt.Equal(w.db.Now()) {
+		t.Errorf("EndRun = %+v; want 2 s of 8 s", res)
+	}
+	want := []core.IntervalEnd{core.IntervalParked, core.IntervalCrash, core.IntervalEnded}
+	intervals := w.db.Intervals(org, r)
+	if len(intervals) != len(want) {
+		t.Fatalf("%d intervals, want %d: %+v", len(intervals), len(want), intervals)
+	}
+	for i, iv := range intervals {
+		if iv.Cause != want[i] || int(iv.Segment) != i+1 || iv.Attempt != 1 {
+			t.Errorf("interval %d is %+v, want the cause %s", i, iv, want[i])
+		}
+	}
+	if row := w.runRow(r); string(row.JobHandle) != "handle 2" {
+		t.Errorf("the job handle after the resume is %q", row.JobHandle)
+	}
+}
+
+// A gives its shard away, B dies with it, and A takes it back. The open interval is A's own
+// old one; it must still end at the last sign of life of B.
+func TestCrashAfterAHandOverEndsTheIntervalOfAnEarlierCopy(t *testing.T) {
+	w := newWorld(t, 1)
+	a := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(a, r)
+	w.clock.advance(2 * time.Second)
+	w.must(w.st.ReleaseShard(ctx, a))
+	w.take(copyB)
+	lastSign := w.db.Now()
+	w.clock.advance(time.Minute)
+	a = w.take(copyA)
+	w.must(w.st.CrashInterval(ctx, a, runstate.CrashInput{Org: org, Run: r, DeadCopy: copyB, EndedAt: lastSign}))
+	if got, err := w.st.SpentSeconds(ctx, org, o); err != nil || got != 2 {
+		t.Errorf("SpentSeconds = %d, %v; want 2, the minute counts for nobody", got, err)
+	}
+}
+
+// The last sign of life of B is older than the interval: B renewed its lease, then the run got
+// its place under A, and only then B took the shard and died. The gap still counts for nobody.
+func TestCrashIsSeenWhenTheLastSignIsOlderThanTheInterval(t *testing.T) {
+	w := newWorld(t, 1)
+	a := w.take(copyA)
+	w.renew(copyB)
+	lastSign := w.db.Now()
+	w.clock.advance(time.Second)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(a, r)
+	w.clock.advance(time.Second)
+	w.must(w.st.ReleaseShard(ctx, a))
+	if grants, err := w.st.ClaimShards(ctx, copyB, 1); err != nil || len(grants) != 1 {
+		t.Fatalf("B got %+v, %v; want the shard", grants, err)
+	}
+	w.clock.advance(lease)
+	a = w.take(copyA)
+	w.must(w.st.CrashInterval(ctx, a, runstate.CrashInput{Org: org, Run: r, DeadCopy: copyB, EndedAt: lastSign}))
+	w.clock.advance(3 * time.Second)
+	res, err := w.st.EndRun(ctx, a, doneInput(o, r))
+	w.must(err)
+	if res.IntervalSeconds != 3 || res.SpentSeconds != 3 {
+		t.Errorf("EndRun = %+v; want 3 s, the gap counts for nobody", res)
+	}
+}
+
+// The last sign of life of A is a journal time from a clock that runs ahead. A repeat comes
+// after that time and must not cut the interval of the living holder.
+func TestRepeatedCrashChangesNothingWhenTheLastSignRunsAhead(t *testing.T) {
+	w := newWorld(t, 1)
+	a := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(a, r)
+	w.clock.advance(2 * lease)
+	b := w.take(copyB)
+	crash := runstate.CrashInput{Org: org, Run: r, DeadCopy: copyA, EndedAt: w.db.Now().Add(3 * time.Second)}
+	w.must(w.st.CrashInterval(ctx, b, crash))
+	intervals, writes := w.db.Intervals(org, r), w.db.Writes()
+	if len(intervals) != 2 {
+		t.Fatalf("after the crash the intervals are %+v; want 2", intervals)
+	}
+
+	w.clock.advance(5 * time.Second)
+	w.must(w.st.CrashInterval(ctx, b, crash))
+	if got := w.db.Intervals(org, r); !reflect.DeepEqual(got, intervals) || w.db.Writes() != writes {
+		t.Errorf("a repeat changed the intervals from %+v to %+v", intervals, got)
+	}
+	res, err := w.st.EndRun(ctx, b, doneInput(o, r))
+	w.must(err)
+	if res.IntervalSeconds != 5 {
+		t.Errorf("EndRun = %+v; want the 5 s that B held", res)
+	}
+}
+
+func TestSandboxSecondsAddUpBesideTheHeldTime(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	spent := func(want int64) {
+		t.Helper()
+		if got, err := w.st.SpentSeconds(ctx, org, o); err != nil || got != want {
+			t.Errorf("SpentSeconds = %d, %v; want %d", got, err, want)
+		}
+	}
+	w.must(w.st.NoteSandboxSeconds(ctx, f, org, r, 5))
+	w.must(w.st.NoteSandboxSeconds(ctx, f, org, r, 7))
+	if err := w.st.NoteSandboxSeconds(ctx, f, org, r, -1); !errors.Is(err, runstate.ErrInput) {
+		t.Errorf("a negative number of seconds: %v, want ErrInput", err)
+	}
+	if got := w.db.Intervals(org, r); len(got) != 1 || !got[0].Open() || got[0].SandboxSeconds != 12 {
+		t.Errorf("the intervals are %+v; want one open interval with 12 s of sandbox time", got)
+	}
+	spent(0)
+	w.clock.advance(3 * time.Second)
+	_, err := w.st.EndRun(ctx, f, doneInput(o, r))
+	w.must(err)
+	spent(3)
+}
+
+func TestSecondEndFindsTheFirst(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	w.clock.advance(3 * time.Second)
+	first, err := w.st.EndRun(ctx, f, doneInput(o, r))
+	w.must(err)
+	row, order, writes := w.runRow(r), w.orderRow(o), w.db.Writes()
+
+	w.clock.advance(5 * time.Second)
+	second, err := w.st.EndRun(ctx, f, doneInput(o, r))
+	if err != nil || second != first {
+		t.Errorf("the second end gave %+v, %v; want %+v", second, err, first)
+	}
+	other := doneInput(o, r)
+	other.Outcome, other.OrderState, other.Evidence = core.OutcomeStopped, core.OrderCancelled, nil
+	if third, err := w.st.EndRun(ctx, f, other); !errors.Is(err, runstate.ErrState) || third != first {
+		t.Errorf("an end with another outcome gave %+v, %v", third, err)
+	}
+	if err := w.st.Park(ctx, f, parkInput(o, r)); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("an ended run parked: %v", err)
+	}
+	if !reflect.DeepEqual(row, w.runRow(r)) || !reflect.DeepEqual(order, w.orderRow(o)) || writes != w.db.Writes() {
+		t.Error("a second end changed the store")
+	}
+	if order.State != core.OrderDone || order.ClosedAt.IsZero() || len(order.Evidence) == 0 {
+		t.Errorf("the order is %+v", order)
+	}
+}
+
+func TestParkedRunStopsWithoutAPlace(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	w.clock.advance(time.Second)
+	in := parkInput(o, r)
+	in.DueAt, in.DueKind, in.CheckpointRef = w.db.Now().Add(time.Hour), core.DueApprovalDeadline, "files/1"
+	w.must(w.st.Park(ctx, f, in))
+	w.must(w.st.Park(ctx, f, in)) // a repeat
+	if order := w.orderRow(o); order.State != core.OrderParked || order.DueKind != core.DueApprovalDeadline {
+		t.Errorf("the parked order is %+v", order)
+	}
+	if err := w.st.NoteSandboxSeconds(ctx, f, org, r, 1); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("a parked run noted sandbox time: %v", err)
+	}
+
+	seq, err := w.db.NoteSignal(org, r)
+	w.must(err)
+	page, err := w.st.RunsOfShard(ctx, f, runstate.RunCursor{}, 5)
+	if err != nil || len(page) != 1 || page[0].ID != r {
+		t.Fatalf("a parked run with a stop is not in the sweep: %+v, %v", page, err)
+	}
+	w.must(w.st.AckSignals(ctx, f, org, r, seq))
+	res, err := w.st.EndRun(ctx, f, runstate.EndInput{
+		Org: org, Run: r, Order: o, Outcome: core.OutcomeStopped, OrderState: core.OrderCancelled,
+	})
+	if err != nil || res.IntervalSeconds != 0 || res.SpentSeconds != 1 {
+		t.Errorf("EndRun = %+v, %v; want no interval and 1 s", res, err)
+	}
+	row, order := w.runRow(r), w.orderRow(o)
+	if len(w.db.Intervals(org, r)) != 1 || row.CheckpointRef != "files/1" || row.LastNumber != in.LastNumber {
+		t.Errorf("the stopped run is %+v", row)
+	}
+	if !order.DueAt.IsZero() || order.State != core.OrderCancelled {
+		t.Errorf("the stopped order is %+v", order)
+	}
+}
+
+func TestOrderClosedOutsideStaysAsItWasClosed(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	w.must(w.db.MoveOrder(org, o, core.OrderCancelled))
+	closed := w.orderRow(o)
+	if err := w.st.Park(ctx, f, parkInput(o, r)); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("the run of a closed order parked: %v", err)
+	}
+	w.clock.advance(time.Second)
+	_, err := w.st.EndRun(ctx, f, doneInput(o, r))
+	w.must(err)
+	if got := w.orderRow(o); !reflect.DeepEqual(got, closed) {
+		t.Errorf("a cancelled order became %+v", got)
+	}
+	if row := w.runRow(r); row.State != core.RunEnded {
+		t.Errorf("the run lives on: %+v", row)
+	}
+}
+
+func TestNextAttemptCountsOnTheSameOrder(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	first := w.place(o, 1)
+	w.begin(f, first)
+	w.clock.advance(3 * time.Second)
+	failed := runstate.EndInput{Org: org, Run: first, Order: o, Outcome: core.OutcomeFailed, OrderState: core.OrderQueued}
+	res, err := w.st.EndRun(ctx, f, failed)
+	w.must(err)
+
+	second := w.place(o, 2)
+	w.begin(f, second)
+	w.clock.advance(4 * time.Second)
+	if again, err := w.st.EndRun(ctx, f, failed); err != nil || again != res {
+		t.Errorf("a repeat during the next attempt gave %+v, %v; want %+v", again, err, res)
+	}
+	last, err := w.st.EndRun(ctx, f, doneInput(o, second))
+	w.must(err)
+	if last.AttemptsUsed != 2 || last.SpentSeconds != 7 || last.IntervalSeconds != 4 {
+		t.Errorf("the second attempt ended with %+v", last)
+	}
+	if row := w.orderRow(o); row.AttemptsUsed != 2 || row.State != core.OrderDone {
+		t.Errorf("the order is %+v", row)
+	}
+}
+
+func TestPlanAndSettleChanges(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	one := change(o, r, f.Epoch, 1, 1, core.ScopeOutside)
+	two := change(o, r, f.Epoch, 1, 2, core.ScopeInside)
+	three := change(o, r, f.Epoch, 1, 3, core.ScopeOutside)
+	if _, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one}); !errors.Is(err, runstate.ErrState) {
+		t.Fatalf("a run that has not begun planned a change: %v", err)
+	}
+	w.begin(f, r)
+
+	stranger := three
+	stranger.Order = numbered[core.OrderID](99)
+	if _, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one, stranger}); !errors.Is(err, runstate.ErrInput) {
+		t.Fatalf("a change for another order was planned: %v", err)
+	}
+	if rows, err := w.st.ChangesOfOrder(ctx, org, o); err != nil || len(rows) != 0 {
+		t.Fatalf("a refused step wrote %+v, %v", rows, err)
+	}
+
+	out, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one, two})
+	w.must(err)
+	if out[0].Result != runstate.PlanWritten || out[1].Result != runstate.PlanWritten {
+		t.Fatalf("new plans came back as %+v", out)
+	}
+	w.must(w.st.SettleChange(ctx, f, org, one.Key, core.ChangeUnknown, ""))
+	w.must(w.st.SettleChange(ctx, f, org, one.Key, core.ChangeDone, "result 1"))
+	w.must(w.st.SettleChange(ctx, f, org, one.Key, core.ChangeDone, "result 2"))
+	w.must(w.st.SettleChange(ctx, f, org, two.Key, core.ChangeDone, "result 3"))
+	if err := w.st.SettleChange(ctx, f, org, one.Key, core.ChangeRefused, ""); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("a change that was made is refused now: %v", err)
+	}
+	if err := w.st.SettleChange(ctx, f, org, three.Key, core.ChangeDone, ""); !errors.Is(err, runstate.ErrNotFound) {
+		t.Errorf("a change nobody planned was settled: %v", err)
+	}
+
+	one.Digest = core.DigestOf("docs__write", []byte(`{"other":true}`))
+	out, err = w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one, three})
+	w.must(err)
+	if out[0].Result != runstate.PlanExists || out[0].Row.ResultRef != "result 1" || out[0].Row.Digest == one.Digest {
+		t.Errorf("a plan that exists came back as %+v; want the first row", out[0])
+	}
+	if out[1].Result != runstate.PlanWritten {
+		t.Errorf("a new plan beside an old one came back as %+v", out[1])
+	}
+	rows, err := w.st.ChangesOfOrder(ctx, org, o)
+	w.must(err)
+	if len(rows) != 3 || rows[0].Key != one.Key || rows[1].Key != two.Key || rows[2].State != core.ChangePlanned {
+		t.Fatalf("the rows of the order are %+v", rows)
+	}
+	if rows[1].ResultRef != "" {
+		t.Error("the result of an inside change is stored; it is read from the owner")
+	}
+}
+
+func TestSignalsAreAcknowledgedOnlyWhenCounted(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	r := w.place(w.order(1), 1)
+	for range 2 {
+		_, err := w.db.NoteSignal(org, r)
+		w.must(err)
+	}
+	w.must(w.st.AckSignals(ctx, f, org, r, 2))
+	w.must(w.st.AckSignals(ctx, f, org, r, 1))
+	if row := w.runRow(r); row.SignalApplied != 2 {
+		t.Errorf("SignalApplied went back to %d", row.SignalApplied)
+	}
+	if err := w.st.AckSignals(ctx, f, org, r, 3); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("a signal nobody sent was acknowledged: %v", err)
+	}
+}
+
+func TestSweepGoesPageByPage(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	const n = 7
+	for i := uint64(n); i > 0; i-- { // placed in another order than they are read
+		w.place(w.order(i), i)
+	}
+	ended, parked := numbered[core.RunID](3), numbered[core.RunID](5)
+	w.begin(f, ended)
+	_, err := w.st.EndRun(ctx, f, doneInput(numbered[core.OrderID](3), ended))
+	w.must(err)
+	w.begin(f, parked)
+	in := parkInput(numbered[core.OrderID](5), parked)
+	in.DueAt = w.db.Now().Add(time.Second)
+	w.must(w.st.Park(ctx, f, in))
+
+	sweep := func() []uint64 {
+		var got []uint64
+		var after runstate.RunCursor
+		for {
+			page, err := w.st.RunsOfShard(ctx, f, after, 2)
+			w.must(err)
+			if len(page) == 0 {
+				return got
+			}
+			for _, row := range page {
+				got = append(got, uint64(row.ID[15]))
+				after = runstate.RunCursor{Org: row.Org, Run: row.ID}
+			}
+		}
+	}
+	if got, want := sweep(), []uint64{1, 2, 4, 6, 7}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the sweep found %v, want %v", got, want)
+	}
+	w.clock.advance(time.Second)
+	if got, want := sweep(), []uint64{1, 2, 4, 5, 6, 7}; !reflect.DeepEqual(got, want) {
+		t.Errorf("when run 5 is due the sweep found %v, want %v", got, want)
+	}
+	if _, err := w.st.RunsOfShard(ctx, f, runstate.RunCursor{}, 0); !errors.Is(err, runstate.ErrInput) {
+		t.Errorf("a page of no runs: %v", err)
+	}
+}
+
+func TestNothingCrossesOrganizations(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	other := core.OrgID{0xb2}
+	_, orderErr := w.st.Order(ctx, other, o)
+	_, spentErr := w.st.SpentSeconds(ctx, other, o)
+	_, changesErr := w.st.ChangesOfOrder(ctx, other, o)
+	_, beginErr := w.st.BeginRun(ctx, f, other, r)
+	end := doneInput(o, r)
+	end.Org = other
+	_, endErr := w.st.EndRun(ctx, f, end)
+	for name, err := range map[string]error{
+		"Order": orderErr, "SpentSeconds": spentErr, "ChangesOfOrder": changesErr, "BeginRun": beginErr, "EndRun": endErr,
+	} {
+		if !errors.Is(err, runstate.ErrNotFound) {
+			t.Errorf("%s for another organization: %v, want ErrNotFound", name, err)
+		}
+	}
+}
+
+func TestCallerCannotChangeTheStoreThroughARow(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	r := w.place(w.order(1), 1)
+	row, err := w.st.BeginRun(ctx, f, org, r)
+	w.must(err)
+	row.Manifest[0] = 'x'
+	if got := w.runRow(r); got.Manifest[0] == 'x' {
+		t.Error("a caller changed the stored manifest")
+	}
+}
+
+// A copy that dies before the step has written nothing; one that dies after it has written
+// and does not know it. The context stands for the death: it ends at the point.
+func TestPointsLieAroundTheStep(t *testing.T) {
+	for _, c := range []struct {
+		point   string
+		written bool
+	}{
+		{"runstate/EndRun", false},
+		{"runstate/EndRun/answer", true},
+	} {
+		w := newWorld(t, 1)
+		f := w.take(copyA)
+		o := w.order(1)
+		r := w.place(o, 1)
+		w.begin(f, r)
+		dying, die := context.WithCancel(ctx)
+		st := w.db.Connect(host{Runtime: core.NewRuntime(), onPoint: func(name string) {
+			if name == c.point {
+				w.db.Writes() // the lock is free at a point
+				die()
+			}
+		}})
+		if _, err := st.EndRun(dying, f, doneInput(o, r)); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: %v, want the error of the context", c.point, err)
+		}
+		if got := w.runRow(r).State == core.RunEnded; got != c.written {
+			t.Errorf("%s: written = %v, want %v", c.point, got, c.written)
+		}
+	}
+}
+
+// FG28 budgets a run with about 14 writes. This is the dearest form of six changing calls:
+// each in a turn of its own, two of them outside.
+func TestRunWithSixChangesStaysInItsWriteBudget(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	for i := range 6 {
+		scope := core.ScopeInside
+		if i < 2 {
+			scope = core.ScopeOutside
+		}
+		p := change(o, r, f.Epoch, core.Turn(i+1), 1, scope)
+		_, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{p})
+		w.must(err)
+		if scope == core.ScopeOutside {
+			w.must(w.st.SettleChange(ctx, f, org, p.Key, core.ChangeDone, "ref"))
+		}
+	}
+	_, err := w.st.EndRun(ctx, f, doneInput(o, r))
+	w.must(err)
+	if got := w.db.Writes(); got.Steps > 14 {
+		t.Errorf("the run made %d writes, want at most 14 (%+v)", got.Steps, got)
+	} else if got != (mem.Writes{Steps: 12, Rows: 16, Copy: 2}) {
+		// The table in docs/architecture/ownership.md holds these numbers.
+		t.Errorf("the run made other writes than the documents say: %+v", got)
+	}
+}
+
+// The race detector runs over this test. Of many tasks that want the same thing at the same
+// moment, one gets it.
+func TestOnlyOneWinsWhenTasksRace(t *testing.T) {
+	const tasks = 16
+	w := newWorld(t, 64)
+	copies := make([]core.CopyID, tasks)
+	for i := range copies {
+		copies[i] = numbered[core.CopyID](uint64(i + 1))
+		w.renew(copies[i])
+	}
+	together := func(fn func(i int)) {
+		var wg sync.WaitGroup
+		for i := range tasks {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				fn(i)
+			}()
+		}
+		wg.Wait()
+	}
+
+	grants := make([][]runstate.ShardGrant, tasks)
+	together(func(i int) {
+		g, err := w.st.ClaimShards(ctx, copies[i], 9)
+		if err != nil {
+			t.Error(err)
+		}
+		grants[i] = g
+	})
+	fences := map[core.RunShard]core.Fence{}
+	for i, list := range grants {
+		for _, g := range list {
+			if other, twice := fences[g.Shard]; twice {
+				t.Errorf("shard %d went to %s and %s", g.Shard, other.Copy, copies[i])
+			}
+			fences[g.Shard] = core.Fence{Shard: g.Shard, Copy: copies[i], Epoch: g.Epoch}
+		}
+	}
+	if len(fences) != 64 {
+		t.Fatalf("%d of 64 shards were taken", len(fences))
+	}
+
+	o := w.order(1)
+	r := w.place(o, 1)
+	f := fences[core.ShardOf(r, 64)]
+	w.begin(f, r)
+	before := w.db.Writes().Steps
+	results := make([]runstate.PlanResult, tasks)
+	together(func(i int) {
+		out, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{change(o, r, f.Epoch, 1, 1, core.ScopeInside)})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		results[i] = out[0].Result
+	})
+	written := 0
+	for _, res := range results {
+		if res == runstate.PlanWritten {
+			written++
+		}
+	}
+	together(func(int) {
+		if _, err := w.st.EndRun(ctx, f, doneInput(o, r)); err != nil {
+			t.Error(err)
+		}
+	})
+	if steps := w.db.Writes().Steps - before; written != 1 || steps != 2 {
+		t.Errorf("one key was written %d times, one plan and one end took %d steps", written, steps)
+	}
+}
+
+func TestNewRefusesAStoreWithoutShards(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("a store without shards was made")
+		}
+	}()
+	mem.New(&testClock{}, 0)
+}

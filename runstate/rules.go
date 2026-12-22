@@ -1,0 +1,332 @@
+package runstate
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+)
+
+// This file holds the rules of the run store as pure functions: which moves a run, an
+// order and a change may make, when a fence holds, when held time begins and ends, and
+// which inputs are refused. Every store follows them, so that a store on a database and
+// runstate/mem answer the same call in the same way. docs/architecture/ownership.md goes
+// through the statements one by one.
+
+// PrimaryGrace is how long ClaimShards gives nothing after the store changed its place
+// (FG29). It is not shorter than a lease: a holder whose last renewal was lost with the
+// old place has time to renew at the new one before anybody takes its shards.
+const PrimaryGrace = 10 * time.Second
+
+// ErrNotFound is returned when the organization has no order, run or change with this id,
+// or the installation has no such shard.
+var ErrNotFound = errors.New("runstate: not found")
+
+// ErrInput is wrapped by every refusal of an input that is wrong by itself, whatever the
+// store holds. The caller has a fault; a repeat gives the same answer.
+var ErrInput = errors.New("runstate: refused input")
+
+// ErrState is wrapped by every refusal of a step that the present state does not allow,
+// for example parking a run that has ended. Nothing was written.
+var ErrState = errors.New("runstate: the state does not allow this step")
+
+// ShardRow is who holds one run shard (FG29). The epoch only rises; it stays when the
+// shard becomes free.
+type ShardRow struct {
+	Shard   core.RunShard
+	Holder  core.CopyID // zero when the shard is free
+	Epoch   core.Epoch
+	TakenAt time.Time // zero when the shard is free
+}
+
+// HeldBy reports whether the fence holds: the shard is the fence's shard and is held by
+// its copy under its epoch (FG29, FG33). A free shard is held by nobody, also not by a
+// fence that names no copy.
+func (s ShardRow) HeldBy(f core.Fence) bool {
+	return !s.Holder.IsZero() && s.Shard == f.Shard && s.Holder == f.Copy && s.Epoch == f.Epoch
+}
+
+// LeaseOver reports whether a lease that ends at until is over at the store's time now
+// (FG29). A lease that does not exist has a zero end and is over.
+func LeaseOver(until, now time.Time) bool { return !now.Before(until) }
+
+// IntervalRow is one stretch of time in which a run held its place (FG41, FG42). A run
+// that is placed or running has exactly one open interval, a parked or ended run has none.
+// Both ends are times of the store's clock.
+type IntervalRow struct {
+	Attempt        int16
+	Segment        int16 // from 1 within the attempt
+	StartedAt      time.Time
+	EndedAt        time.Time        // zero while open
+	Cause          core.IntervalEnd // zero while open
+	SandboxSeconds int64            // noted beside the held time and never a part of it
+	Copy           core.CopyID      // the copy that held the shard when the interval began
+}
+
+// Open reports whether the run still holds its place in this interval.
+func (iv IntervalRow) Open() bool { return iv.EndedAt.IsZero() }
+
+// Held returns the length of a closed interval; an open one counts as zero until it is
+// closed (FG45).
+func (iv IntervalRow) Held() time.Duration {
+	if iv.Open() {
+		return 0
+	}
+	return max(iv.EndedAt.Sub(iv.StartedAt), 0)
+}
+
+// WholeSeconds turns held time into the seconds the store reports. Lengths are added
+// first and cut to whole seconds once, at the end: cutting each interval would lose up to
+// a second for every time a run parked.
+func WholeSeconds(held time.Duration) int64 { return int64(held / time.Second) }
+
+// IntervalEndAt returns where an interval closed at the store's time now ends. It is never
+// before its start, also when the store's clock was set back.
+func IntervalEndAt(started, now time.Time) time.Time {
+	if now.Before(started) {
+		return started
+	}
+	return now
+}
+
+// CrashEndAt returns where the interval of a dead copy ends: at its last sign of life,
+// but not before the interval began and not after now (FG42). The sign of life may be the
+// time of a journal entry, which a copy's own clock wrote; the store does not trust it
+// beyond these bounds.
+func CrashEndAt(started, lastSign, now time.Time) time.Time {
+	end := IntervalEndAt(started, now)
+	if lastSign.Before(end) {
+		end = lastSign
+	}
+	return IntervalEndAt(started, end)
+}
+
+// CrashClosed reports whether the open interval began under the present holder of the
+// shard: it belongs to that copy and began when the copy took the shard or later. Then
+// CrashInterval has nothing to close, and a repeat after a lost answer changes nothing
+// (FG42). The copy alone does not decide it: a copy can give a shard away and take it back
+// from a copy that died, and then the open interval is still its own old one. Both times
+// are the store's. The dead copy's last sign of life does not decide it either: it can be
+// older than the interval, or come from a clock that runs ahead.
+func CrashClosed(open IntervalRow, shard ShardRow) bool {
+	return open.Copy == shard.Holder && !open.StartedAt.Before(shard.TakenAt)
+}
+
+// NeedsHolder reports whether RunsOfShard returns the run: it is placed or running, it is
+// parked and due, or it is parked and has a signal nobody applied (FG50, FP5). An ended
+// run needs nobody, also when a signal reached it too late.
+func NeedsHolder(r RunRow, now time.Time) bool {
+	switch r.State {
+	case core.RunPlaced, core.RunRunning:
+		return true
+	case core.RunParked:
+		due := !r.DueAt.IsZero() && !now.Before(r.DueAt)
+		return due || r.SignalSeq > r.SignalApplied
+	}
+	return false
+}
+
+// RunMayMove reports whether a run may go from one state to the other (FG28, FG50). A
+// parked run ends without a place (FP5); to work again it is placed again. A placed run is
+// begun before it can park or end.
+func RunMayMove(from, to core.RunState) bool {
+	switch from {
+	case core.RunPlaced:
+		return to == core.RunRunning
+	case core.RunRunning:
+		return to == core.RunParked || to == core.RunEnded
+	case core.RunParked:
+		return to == core.RunPlaced || to == core.RunEnded
+	}
+	return false
+}
+
+// OrderMayMove reports whether an order may go from one state to the other (FG11, RC80).
+// It covers the whole life of an order, also the moves a platform makes outside the engine.
+//
+//   - Done is final: it is reached once and never left.
+//   - Not finished and cancelled are left only when the order is opened again for another
+//     attempt (RC78).
+//   - Running to not released is the way back of RC80. That it happens once per order is
+//     kept by whoever releases orders.
+//   - Waiting for proof to queued is a refused draft that is done again in the same order
+//     (RC86).
+func OrderMayMove(from, to core.OrderState) bool {
+	switch from {
+	case core.OrderNotReleased:
+		return to == core.OrderQueued || to == core.OrderNotFinished || to == core.OrderCancelled
+	case core.OrderQueued:
+		return to == core.OrderRunning || to == core.OrderNotFinished || to == core.OrderCancelled
+	case core.OrderRunning:
+		return to != core.OrderRunning && to >= core.OrderNotReleased && to <= core.OrderCancelled
+	case core.OrderParked:
+		return to == core.OrderQueued || to == core.OrderRunning ||
+			to == core.OrderNotFinished || to == core.OrderCancelled
+	case core.OrderWaitingForProof:
+		return to == core.OrderQueued || to == core.OrderDone ||
+			to == core.OrderNotFinished || to == core.OrderCancelled
+	case core.OrderNotFinished, core.OrderCancelled:
+		return to == core.OrderQueued
+	}
+	return false
+}
+
+// OrderAfterEnd returns the state of an order whose run ends and asks for the state want.
+// An order that is closed already keeps its first close, so that no order is closed twice
+// (FG15): the run still ends, because a run of a closed order must not live on.
+func OrderAfterEnd(now, want core.OrderState) (core.OrderState, error) {
+	if now.Closed() || now == want {
+		return now, nil
+	}
+	if !OrderMayMove(now, want) {
+		return now, fmt.Errorf("%w: an order goes from %s to %s", ErrState, now, want)
+	}
+	return want, nil
+}
+
+// OutcomeAllows reports whether a run with this outcome may leave its order in this state
+// (FG11, FG14, FG16). Only a finished run closes an order as done. Another attempt follows
+// only a failure or a superseded run: a limit or a stop is not repeated by itself.
+func OutcomeAllows(o core.Outcome, s core.OrderState) bool {
+	switch o {
+	case core.OutcomeFinished:
+		return s == core.OrderDone
+	case core.OutcomeWaitingForProof:
+		return s == core.OrderWaitingForProof
+	case core.OutcomeLimit:
+		return s == core.OrderNotFinished
+	case core.OutcomeStopped:
+		return s == core.OrderNotFinished || s == core.OrderCancelled
+	case core.OutcomeFailed:
+		return s == core.OrderNotFinished || s == core.OrderQueued
+	case core.OutcomeSuperseded:
+		return s == core.OrderQueued
+	}
+	return false
+}
+
+// ChangeMayMove reports whether a change row may go from one state to the other (FG33,
+// FG59). Done and refused are final. An unknown change can still become known.
+func ChangeMayMove(from, to core.ChangeState) bool {
+	switch from {
+	case core.ChangePlanned:
+		return to == core.ChangeDone || to == core.ChangeUnknown || to == core.ChangeRefused
+	case core.ChangeUnknown:
+		return to == core.ChangeDone || to == core.ChangeRefused
+	}
+	return false
+}
+
+// KeepsResult reports whether the reference of a result is stored with the change row:
+// only for an outside change that was made (FG58). The result of an inside change is read
+// from its owner by key.
+func KeepsResult(s core.Scope, st core.ChangeState) bool {
+	return s == core.ScopeOutside && st == core.ChangeDone
+}
+
+// CheckLease refuses a lease input that no store can write (FG29).
+func CheckLease(in LeaseInput) error {
+	switch {
+	case in.Copy.IsZero():
+		return refused("a lease names no engine copy")
+	case in.Length <= 0:
+		return refused("a lease must have a length")
+	}
+	return nil
+}
+
+// CheckPark refuses a park input that breaks a rule by itself (FG50, RC80).
+func CheckPark(in ParkInput) error {
+	switch {
+	case in.Org.IsZero() || in.Run.IsZero() || in.Order.IsZero():
+		return refused("a park names its organization, run and order")
+	case !in.Reason.Valid():
+		return refused("a park names its reason")
+	case in.OrderState != core.OrderParked && in.OrderState != core.OrderNotReleased:
+		return refused("the order of a parked run is parked or not released")
+	case in.DueKind != 0 && in.DueAt.IsZero():
+		return refused("a due kind needs a due time")
+	}
+	return nil
+}
+
+// CheckEnd refuses an end input that breaks a rule by itself (FG11 to FG16): the outcome
+// does not fit the order's state, an order is done without evidence or has evidence without
+// being done, or the next due action is half given or given for a closed order.
+func CheckEnd(in EndInput) error {
+	switch {
+	case in.Org.IsZero() || in.Run.IsZero() || in.Order.IsZero():
+		return refused("an end names its organization, run and order")
+	case !OutcomeAllows(in.Outcome, in.OrderState):
+		return refused("the outcome of the run does not fit the state of its order")
+	case in.OrderState == core.OrderDone && !json.Valid(in.Evidence):
+		return refused("an order is done only with evidence, as JSON")
+	case in.OrderState != core.OrderDone && len(in.Evidence) != 0:
+		return refused("evidence belongs to an order that is done")
+	case (in.DueKind != 0) == in.DueAt.IsZero():
+		return refused("the next due action of an order has a time and a kind")
+	case in.OrderState.Closed() && in.DueKind != 0:
+		return refused("a closed order has no due action")
+	}
+	return nil
+}
+
+// CheckCrash refuses a crash input that breaks a rule by itself (FG42).
+func CheckCrash(f core.Fence, in CrashInput) error {
+	switch {
+	case in.Org.IsZero() || in.Run.IsZero():
+		return refused("a crash names its organization and run")
+	case in.DeadCopy.IsZero() || in.DeadCopy == f.Copy:
+		return refused("a crash names the copy that died, which is not the caller")
+	case in.EndedAt.IsZero():
+		return refused("a crash names the last sign of life")
+	}
+	return nil
+}
+
+// CheckPlans refuses a list of change plans that breaks a rule by itself (FG32, FG33). The
+// plans of one step belong to one run of the organization, name each key once, change
+// something, and carry no epoch that comes after the caller's. An older epoch is allowed:
+// a takeover goes on with the recorded key (FG59).
+func CheckPlans(f core.Fence, org core.OrgID, plans []ChangePlan) error {
+	for i := range plans {
+		p := &plans[i]
+		switch {
+		case org.IsZero() || p.Key.Org != org:
+			return refused("a change belongs to another organization")
+		case p.Key.Run.IsZero() || p.Key.Run != plans[0].Key.Run:
+			return refused("the changes of one step belong to one run")
+		case p.Key.Turn == 0 || p.Key.Call == 0:
+			return refused("a tool key counts turns and calls from 1")
+		case p.Key.Epoch > f.Epoch:
+			return refused("a tool key comes from an epoch that has not begun")
+		case p.Tool == "":
+			return refused("a change names its tool")
+		case p.Digest.IsZero():
+			return refused("a change carries the digest of its call")
+		case p.Scope != core.ScopeInside && p.Scope != core.ScopeOutside:
+			return refused("a change is inside or outside")
+		case !p.Effect.Valid() || !p.Effect.Changes():
+			return refused("a call that changes nothing has no change row")
+		}
+		for j := range plans[:i] {
+			if plans[j].Key == p.Key {
+				return refused("a key is planned twice in one step")
+			}
+		}
+	}
+	return nil
+}
+
+// CheckSettle refuses an end state that is none (FG33).
+func CheckSettle(st core.ChangeState) error {
+	if !ChangeMayMove(core.ChangePlanned, st) {
+		return refused("a change is settled as done, unknown or refused")
+	}
+	return nil
+}
+
+// refused returns an error that wraps ErrInput.
+func refused(why string) error { return fmt.Errorf("%w: %s", ErrInput, why) }
