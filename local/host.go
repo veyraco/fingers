@@ -105,14 +105,15 @@ type answer struct {
 // StartToolHost starts the program bin as the tool host of the folder cwd, which is its workspace: no
 // file tool leaves it. The end of ctx ends the host, and so does Close.
 //
-// The host gets only the variables of hostVariables. A command that a model runs can come from a text
-// of somebody else, so the keys of the model providers must not be where it could look for them.
+// A command that a model runs can come from a text of somebody else, and it has the user of this program.
+// So the keys of the model providers are kept from it in two ways. The host gets only the variables of
+// hostVariables. And on Linux this program closes its own files below /proc, such as its environment, for
+// the rest of its life; it then leaves no core dump, and only root can attach a debugger to it. Other
+// systems have no such protection: there a command can read the environment of this program. Nowhere does
+// it cover a key that also stands somewhere else, such as in a file or in the shell that started this program.
 //
 // The host runs as the user of this program, and never as root (GR691): from root nothing can be hidden.
 func StartToolHost(ctx context.Context, bin, cwd string) (*ToolHost, error) {
-	if err := checkUser(os.Geteuid()); err != nil {
-		return nil, err
-	}
 	cwd, err := filepath.Abs(cwd)
 	if err != nil {
 		return nil, fmt.Errorf("local: the folder of the tool host: %w", err)
@@ -120,13 +121,13 @@ func StartToolHost(ctx context.Context, bin, cwd string) (*ToolHost, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(bin)
-	cmd.Dir = cwd
-	cmd.Env = append(hostEnvironment(os.Environ()), "PWD="+cwd)
-	cmd.Stderr = os.Stderr // remarks for a person
-	// An interrupt from the keyboard goes to the group of the terminal. The host must live on to stop
-	// its commands, which have groups of their own.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd, err := hostCommand(os.Geteuid(), bin, cwd)
+	if err != nil {
+		return nil, err
+	}
+	if err := hideFromCommands(); err != nil {
+		return nil, fmt.Errorf("local: hide the environment of this program from the tool host: %w", err)
+	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("local: start the tool host: %w", err)
@@ -145,6 +146,22 @@ func StartToolHost(ctx context.Context, bin, cwd string) (*ToolHost, error) {
 		stop()
 	}()
 	return h, nil
+}
+
+// hostCommand returns the command that starts the program bin as the tool host of the absolute folder cwd,
+// for a program that runs as the user with the id user. It starts nothing.
+func hostCommand(user int, bin, cwd string) (*exec.Cmd, error) {
+	if err := checkUser(user); err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(bin)
+	cmd.Dir = cwd
+	cmd.Env = append(hostEnvironment(os.Environ()), "PWD="+cwd)
+	cmd.Stderr = os.Stderr // remarks for a person
+	// An interrupt from the keyboard goes to the group of the terminal. The host must live on to stop
+	// its commands, which have groups of their own.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return cmd, nil
 }
 
 // checkUser refuses the user id of root.

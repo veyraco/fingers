@@ -183,13 +183,27 @@ func TestTooLongRequest(t *testing.T) {
 	}
 }
 
-// TestNeverAsRoot: a host of root could read the keys in the environment of this program (GR691).
-func TestNeverAsRoot(t *testing.T) {
-	if err := checkUser(0); !errors.Is(err, ErrRoot) {
-		t.Errorf("root: %v", err)
+// TestHostCommand: the host is never started as root (GR691), and its environment holds no key of a provider.
+func TestHostCommand(t *testing.T) {
+	t.Setenv("FINGERS_TEST_API_KEY", "the key")
+	t.Setenv("LC_ALL", "C")
+	if cmd, err := hostCommand(0, "/bin/host", "/work"); !errors.Is(err, ErrRoot) || cmd != nil {
+		t.Errorf("root: %v, %v", cmd, err)
 	}
-	if err := checkUser(501); err != nil {
-		t.Errorf("an ordinary user: %v", err)
+	cmd, err := hostCommand(501, "/bin/host", "/work")
+	if err != nil {
+		t.Fatalf("an ordinary user: %v", err)
+	}
+	for _, v := range cmd.Env { // nil would mean the whole environment of this program
+		if strings.Contains(v, "the key") {
+			t.Error("the host gets the key")
+		}
+	}
+	if !slices.Contains(cmd.Env, "LC_ALL=C") || !slices.Contains(cmd.Env, "PWD=/work") {
+		t.Errorf("the host gets %q", cmd.Env)
+	}
+	if cmd.Path != "/bin/host" || cmd.Dir != "/work" || cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setpgid {
+		t.Errorf("the command is %+v", cmd)
 	}
 }
 
