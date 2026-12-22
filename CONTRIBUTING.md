@@ -13,9 +13,12 @@ larger change, so that we can agree on the approach.
 - `LICENSE` stays word for word. Ported code keeps the notices of the code it comes from.
 - Port behaviour, not structure: read your row of [docs/port/MAP.md](docs/port/MAP.md) first. A text the model
   sees that the legacy tree fixes comes from `conformance/texts/` (token-saving notes: data files in
-  `ee/saving`); a new text is defined with its deviation entry and lives as a data file or constant of the
-  package that owns it. An intended difference from the legacy result needs an entry in
-  [conformance/DEVIATIONS.md](conformance/DEVIATIONS.md).
+  `ee/saving`); a new text is a data file under `conformance/texts/engine/`, listed in the index with its
+  decision code. Go code reads a text with `texts.Get`, never from a string of its own. An intended difference
+  from the legacy result needs an entry in [conformance/DEVIATIONS.md](conformance/DEVIATIONS.md).
+- A file that several jobs want to edit has one writer at a time: the root documents, the porting map, the
+  list of deviations, the scripts under `ci/` and the workflows. If your change needs one of them and it is
+  not yours, write what you need into `docs/built/<job>.md` or a proposal page (see Contracts).
 
 ## Rules of the Go tree
 
@@ -43,7 +46,9 @@ by working around it.
 
 6. Code that runs under the simulator (`engine/`, `shard/`, `toolcall/`, `prompt/`, `fake/`, `journal/`,
    `runstate/mem`, `ee/saving`) takes time and concurrency only from `core.Runtime`: no clock or timer of package
-   `time`, no `go` statement, no `select`, no channel. That is what makes a schedule repeatable from its seed.
+   `time`, no `go` statement, no `select`, no channel, and none of the four functions of package `context` that start
+   a timer (`WithTimeout`, `WithDeadline`, `WithTimeoutCause`, `WithDeadlineCause`). That is what makes a schedule
+   repeatable from its seed.
 
 **Fencing** (proved by the simulator)
 
@@ -51,11 +56,29 @@ by working around it.
    by that copy under that epoch. The check is part of the write itself: a copy can freeze between a check and a write.
    The journal's fence is the epoch rule ([docs/architecture/journal.md](docs/architecture/journal.md)).
 
+**Module layout** (`ci/repocheck layout`)
+
+8. An archive of a Go module that somebody fetched cannot be recalled, so the rule holds on every commit:
+   `legacy/` exists only together with `legacy/go.mod`, which has no `module` line and exactly the text the rule
+   holds; no second `go.mod` lies below `legacy/`; `dialect/LICENSE` equals `LICENSE`; `dialect/go.mod` has no
+   requirement; the root module requires a real version of `dialect`. [docs/built/FX-08.md](docs/built/FX-08.md)
+   gives the reasons.
+
 ## Contracts
 
-`core/`, `port/`, `proto/` and every file named `api.go` are contracts: other jobs and other programs are written
-against them. They change only through a proposal, a page in [docs/notes/](docs/notes/README.md) that says what
-changes, why, and who is affected.
+`core/`, `port/`, `proto/`, every file named `api.go`, `conformance/FORMAT.md` and `tools/PROTOCOL.md` are contracts:
+other jobs and other programs are written against them. They change only through a proposal.
+
+- **A proposal is one page**, `docs/notes/proposal-<job id>-<n>.md`, in the pull request of the job that wants the
+  change. It says what changes, why, and who is affected. The job does not make the change itself. The proposals
+  of jobs that run at the same time are decided together, and one follow-up change applies those that were
+  accepted. A job that cannot finish without the change says so in its `docs/built/<job>.md`.
+- **A new dependency** (a Go requirement, a Rust crate) is asked for the same way, before it is added. A feature of
+  a crate that the workspace already has is not a new crate.
+- **A new deviation** is proposed the same way. Deviation ids are reserved per job, and
+  [conformance/DEVIATIONS.md](conformance/DEVIATIONS.md) has one writer at a time: the table at its top lists the
+  ranges. Write the whole entry, under an id of your range, into the proposal page.
+- [docs/notes/README.md](docs/notes/README.md) lists every proposal and what became of it.
 
 - Every exported type names in its comment the decision it carries out (`FG29`, `RC116`, `S-047` ...), and every other
   exported name has a comment. The lint job checks it. Cite a decision by its code only; its text is not public.
@@ -80,9 +103,19 @@ The versions of the tools stand in `ci/lib.sh`.
 Tags are cut by the maintainers: `vX.Y.Z` for the Go module at the root, `dialect/vX.Y.Z` for the module `dialect`, and
 `tools-vX.Y.Z` for the Rust workspace.
 
+- `dialect/v0.1.0` is cut on the merge commit of FX-08; the root module requires it and replaces it with the folder
+  until the first root tag. The root module always requires the newest `dialect` tag; a change that asks for a new
+  `dialect` tag also raises that line of `go.mod`.
+- No root tag (`vX.Y.Z`) is cut before the frozen tree is removed from `main`. Until then, pin the root module by a
+  commit that holds `legacy/go.mod`.
+- `tools/PROTOCOL.md` is frozen from the tag `tools-v0.1.0` on, which is the first tag of the Rust workspace.
+- Do not ask a public module proxy for a module of this repository, neither by a `go` command nor by opening its
+  page on a package index. A request is what makes a proxy store a copy.
+
 ## What must never be committed
 
-This repository is public, and its history is not rewritten: what is pushed stays readable.
+This repository is public: what is pushed can be read and copied by anybody at once. Treat it as readable for ever;
+a later rewrite of the history recalls no copy.
 
 1. Secrets: keys, tokens, passwords, certificates. This includes tests, fixtures, logs and documents. Name
    an environment variable instead of a value.
@@ -104,7 +137,7 @@ never the text itself.
 
 | Check | Script | What it proves |
 | --- | --- | --- |
-| `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index and the frozen source. Generated files are up to date, the Go code is formatted and passes `go vet` and staticcheck, the Protobuf files pass `buf lint`, and the rules of the Go tree hold |
+| `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index and the frozen source (a text under `engine/` equals its index entry). Generated files are up to date, the Go code is formatted and passes `go vet` and staticcheck, the Protobuf files pass `buf lint`, and the rules of the Go tree hold, the module layout among them |
 | `test` | `ci/test.sh` | The Go tests of every module pass, and once more under the race detector where safety rests on ordering. The recorded files under `conformance/` match their formats |
 | `build` | `ci/build.sh` | Every package compiles for Linux and macOS, and the commands build as static Linux binaries |
 | `tools` | `ci/tools.sh` | The Rust workspace under `tools/` is formatted, has no clippy warning, uses only permissively licensed crates without known vulnerabilities, passes its tests and builds for `x86_64-unknown-linux-gnu`. It succeeds at once when nothing it depends on changed |
@@ -119,7 +152,8 @@ Rules for workflows:
 - Workflows have `permissions: contents: read` and use no secret. They never use a trigger that gives a fork's
   code the rights of this repository.
 - Actions are pinned to a full commit id, with the version in a comment.
-- A newer push cancels the run it replaces. No job is defined twice.
+- A newer push to a pull request cancels the run it replaces. A run on `main` is neither cancelled nor replaced
+  by the next one: every push to `main` has its own run. No job is defined twice.
 - The scripts find modules, commands and benchmarks by themselves. A new package needs no change under `ci/`.
 
 `.github/workflows/bench.yml` runs one benchmark and is started by hand.

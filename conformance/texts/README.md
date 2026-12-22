@@ -3,8 +3,10 @@
 This folder holds every text that Fingers puts in front of a model and that the frozen TypeScript tree fixes:
 system prompt sections, summary prompts, tool descriptions and argument schemas, truncation notes, error
 wordings and the repair text for a tool call without a result. Each text is one file with the exact bytes of
-the legacy text. Go embeds the files (`embed`), Rust includes them (`include_str!`). No Go or Rust source
-repeats one of these texts as a string of its own.
+the legacy text. The folder `engine/` holds the texts that the legacy tree does not have (see "New texts"
+below). Go reads the files through the package `conformance/texts` (`texts.Get`), which embeds this folder;
+the module `dialect` holds checked copies of `dialect/`; Rust includes the files (`include_str!`). No Go or
+Rust source repeats one of these texts as a string of its own.
 
 The wording is behaviour that models were evaluated with, and some of it is part of prompts that providers
 cache and of turns that sessions store. Do not improve it. A changed byte is a change of behaviour and needs
@@ -32,7 +34,8 @@ an entry in [`../DEVIATIONS.md`](../DEVIATIONS.md).
   | Field | Meaning |
   | --- | --- |
   | `file` | Path below this folder |
-  | `source`, `line`, `endLine` | The legacy file below `legacy/ts/` and the lines of the literal |
+  | `source`, `line`, `endLine` | The legacy file below `legacy/ts/` and the lines of the literal. `"source": null`: the legacy tree has no such text ("New texts") |
+  | `decision` | Only with `"source": null`: the code of the decision that fixed the wording |
   | `after` | The literal is the first one after this text on the line (absent: the first literal of the line) |
   | `parts`, `join` | The text is several literals, joined by `join` |
   | `placeholders` | Legacy expression to placeholder name |
@@ -64,6 +67,27 @@ not by this folder. The rules below are stated here so that a reader can place e
 Paths in the last column are below `legacy/ts/packages/coding-agent/src/` unless they start with `ai/`, which
 is `legacy/ts/packages/ai/src/`.
 
+## New texts: `engine/`
+
+A text that the engine shows a model and that the legacy code never had is a data file under `engine/`, with
+the same format as every other file here: placeholders as `{{name}}`, no line feed at the end. Its entry in
+`index.json` has `"source": null`, a `decision` and none of the fields that name a place in the legacy tree.
+The file is its own source: the check compares it with the size and SHA-256 of the index and proves that
+every placeholder in it is described under `runtime` or `constants`.
+
+| File | Used for | Deviation |
+| --- | --- | --- |
+| `engine/tool_service_failed.txt` | The result of a call whose owner did not answer | DV-15 |
+| `engine/tool_internal_error.txt` | The result of a call that failed outside the tool for any other reason | DV-15 |
+| `engine/repeat_warning.txt` | Appended, after two line feeds, to the result of a call that repeats the calls before it | DV-03 |
+| `engine/limit_notice.txt` | One message when a run reaches the notice share of a limit; `{{limit}}` is `turn`, `time`, `token` or `budget` | DV-03 |
+| `engine/output_limit_notice.txt` | One message after an answer that reached a limit inside a tool call | DV-17 |
+| `engine/arguments_too_large.txt` | The result of a call whose arguments are above a cap | DV-21 |
+
+A new text is added the same way, in the pull request that needs it: the file, its entry with the decision
+code, and a description of each new placeholder. The wording of these texts is a first version; it changes
+only by a decision, like any other text here.
+
 ## Old names stay
 
 Some texts carry the name of the project Fingers is derived from, or other old names:
@@ -80,8 +104,8 @@ they stay byte for byte.
 - The wording that classifies provider errors (overflow, retry). It is input the engine matches, not text
   the model sees: `conformance/dialect/`.
 - Texts of dropped features: `docs/port/MAP.md`, section 6.
-- New texts that the legacy code does not have (the grouped search output of DV-06, limit notices). They are
-  defined with their deviation in `../DEVIATIONS.md` and live in the package that owns them.
+- The grouped search output of DV-06. It is a form, not a text: `../DEVIATIONS.md` defines it and the vectors
+  of `conformance/tools/` fix it.
 
 ## The check
 
@@ -91,8 +115,14 @@ python3 conformance/texts/extract.py --check
 
 It runs in the `lint` job. It reads every literal named by `index.json` from the frozen tree again, decodes it
 and compares the bytes with the file; it checks size and SHA-256, that every file is listed, that every
-placeholder is described, and that every description of a schema stands in the named source lines. It runs
-no TypeScript. After the frozen tree is removed it still checks the files against `index.json`.
+placeholder is described, and that every description of a schema stands in the named source lines. A text
+under `engine/` has no literal to read: its file is compared with the size and SHA-256 of the index, its
+entry must name a decision, and every `{{name}}` in it must be described. The script runs no TypeScript.
+After the frozen tree is removed it still checks the files against `index.json`.
 
-To add or correct a text, edit its entry in `index.json` and run the script with `--write`; it rewrites the
-files and the computed fields (`endLine`, `bytes`, `sha256`).
+To add or correct a legacy text, edit its entry in `index.json` and run the script with `--write`; it
+rewrites the files and the computed fields (`endLine`, `bytes`, `sha256`). For a text under `engine/`, write
+the file and its entry, then run `--write`: it computes `bytes` and `sha256` and never rewrites the file.
+
+Go code of the root module reads a text with `texts.Get("<path below this folder>")`; the package embeds the
+whole folder, so a new file needs no change of `texts.go`.
