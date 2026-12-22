@@ -1,16 +1,46 @@
 #!/usr/bin/env bash
-# The test job: the Go tests. They are fast and use no database, no container and no network.
+# The test job: fast unit tests, property tests and in-process simulation. No database, no
+# container, no network, no benchmark.
 #
-# There is no Go module yet, so the one test file, which uses the standard library only, is named here. With a go.mod
-# at the root this becomes `go test ./...`.
+#   1. go test on every module
+#   2. go test -race on the packages whose safety rests on ordering
 
 # shellcheck source=ci/lib.sh
 . "$(dirname "$0")/lib.sh"
+go_env
 
-if GO111MODULE=off go test -count=1 -v ./conformance/format_test.go; then
-  echo "test: ok"
-else
-  problem "a Go test failed"
-  echo "test: FAILED"
+failed=()
+passed=0
+
+# run_tests <name> <directory> <arguments of go test...>
+run_tests() {
+  local name="$1" dir="$2" log ok
+  shift 2
+  log="$(mktemp)"
+  group "$name"
+  if (cd "$dir" && go test -count=1 "$@") 2>&1 | tee "$log"; then
+    ok="$(grep -c '^ok' "$log" || true)"
+    passed=$((passed + ok))
+  else
+    problem "$name failed"
+    failed+=("$name")
+  fi
+  endgroup
+  rm -f "$log"
+}
+
+while IFS= read -r m; do
+  run_tests "go test in $m" "$m" ./...
+done < <(modules)
+
+race=()
+for dir in core journal runstate shard toolcall engine sim; do
+  if [ -d "$dir" ]; then race+=("./$dir/..."); fi
+done
+CGO_ENABLED=1 run_tests "go test -race" . -race "${race[@]}"
+
+if [ "${#failed[@]}" -ne 0 ]; then
+  echo "test: FAILED (${failed[*]})"
   exit 1
 fi
+echo "test: ok, $passed packages with tests passed, 0 failed"

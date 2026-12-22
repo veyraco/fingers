@@ -1,0 +1,190 @@
+package port
+
+import (
+	"context"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+)
+
+// ToolGateway is the engine's way to its tools (FG23, FG32, FG59, RC26, RC73, GR58).
+// Catalogue and Plan use memory only; Execute and CloseKey reach the owner of the tool,
+// which checks the permission again. docs/architecture/tools-and-changes.md has the
+// contract an owner must meet.
+type ToolGateway interface {
+	// Catalogue returns what a run's prompt needs to know about its tools: core set,
+	// index, deferred list, general pair, limits per tool.
+	Catalogue(ctx context.Context, m ManifestRef) (ToolCatalogue, error)
+	// Plan decides one call before anything runs: grant check, effect kind, scope,
+	// target, canonical arguments, approval rule (U18).
+	Plan(ctx context.Context, rc RunContext, call ToolCall) (ToolPlan, error)
+	// Execute runs a planned call under its key. The same key with the same digest
+	// returns the first result again and changes nothing.
+	Execute(ctx context.Context, rc RunContext, p ToolPlan, key core.ToolKey) (ToolResult, error)
+	// CloseKey asks the owner what became of a key and closes it for ever:
+	// Done{Result} | Refused | Unknown (FG59).
+	CloseKey(ctx context.Context, rc RunContext, tool string, key core.ToolKey) (CloseOutcome, error)
+}
+
+// ToolCatalogue is what the gateway tells the prompt builder about the tools of one
+// manifest (FG20, RC91, AD25). The engine hard-codes no tool name: the
+// general pair is whatever the catalogue names.
+type ToolCatalogue struct {
+	// Core is the core set: the tools whose definitions always stand in the prompt (AD25).
+	Core []ToolDef
+	// Index is the text that lists the other granted tools by name, for the model to
+	// search in.
+	Index []byte
+	// Deferred is all other granted definitions, for providers that keep deferred
+	// definitions out of the context, within the caps of RC91.
+	Deferred []ToolDef
+	// Search and Run are the general pair the model uses where deferred definitions
+	// are not available: one finds a definition, the other calls a found tool (RC91).
+	Search ToolDef
+	Run    ToolDef
+	// Limits holds the limits of each granted tool by name (TL4).
+	Limits map[string]ToolLimit
+	// Registry is the digest of the tool registry release the catalogue was built
+	// from; it equals the manifest's (AD20).
+	Registry [32]byte
+}
+
+// ToolLimit is the limits of one tool (TL4, TL18).
+type ToolLimit struct {
+	MaxResultBytes int           // a longer result is cut by the gateway
+	Timeout        time.Duration // how long one call may take
+}
+
+// ToolDef is one tool definition as the model sees it (FG20, RC91). It is the type of
+// the request-family module, so that the prompt builder passes it on unchanged.
+type ToolDef = dialect.ToolDef
+
+// CallOrigin says who asked for a tool call (FG8, TL18).
+type CallOrigin uint8
+
+// The origins of a tool call.
+const (
+	// OriginEngineLoop is a call of the engine's own loop.
+	OriginEngineLoop CallOrigin = 1
+	// OriginSandboxScript is a call made by a script in the sandbox; TL18 caps the calls
+	// of one script.
+	OriginSandboxScript CallOrigin = 2
+	// OriginSDKLoop is a call of the loop of a vendor's SDK (FG8).
+	OriginSDKLoop CallOrigin = 3
+)
+
+// ToolCall is one tool call the model asked for (FG22, FG32).
+type ToolCall struct {
+	// Number is the call's number within its turn, in the model's order, from 1. It
+	// is the last part of the tool key.
+	Number uint16
+	// ProviderID is the provider's id of the call; the result names it again.
+	ProviderID string
+	// Tool is the name the model called. With the general pair it is the pair's "run"
+	// tool, and the gateway finds the real tool in the arguments.
+	Tool string
+	// Arguments is the arguments as the JSON the model wrote.
+	Arguments []byte
+	Origin    CallOrigin
+	// ExternalID is the external_call_id of a call that did not come from the
+	// engine's own loop; a repeated request with it returns the first result.
+	ExternalID string
+}
+
+// ApprovalNeed says whether a person must approve a call before it runs (U18).
+type ApprovalNeed uint8
+
+// The approval rules a plan can carry. Zero is not a rule: a plan that forgot the
+// field is refused.
+const (
+	// ApprovalNone lets the call run.
+	ApprovalNone ApprovalNeed = 1
+	// ApprovalAskPerson parks the run until a person approves the call.
+	ApprovalAskPerson ApprovalNeed = 2
+)
+
+// ToolPlan is the gateway's decision about one call, made before anything runs (FG23,
+// FG32, U18).
+type ToolPlan struct {
+	Tool      string
+	Effect    core.EffectKind
+	Scope     core.Scope
+	Target    string       // what the call changes, as the gateway names it
+	Canonical []byte       // RFC 8785 arguments
+	Digest    core.Digest  // core.DigestOf(Tool, Canonical)
+	Approval  ApprovalNeed // None | AskPerson
+	Sandbox   bool         // a sandbox tool: goes through SandboxBroker
+	MaxBytes  int          // the tool's own result limit (TL lines)
+}
+
+// ToolStatus is how a tool call ended (FG32, RC26).
+type ToolStatus uint8
+
+// The statuses of a tool result.
+const (
+	// ToolOK means the call ran.
+	ToolOK ToolStatus = 1
+	// ToolReplayed means the owner knew the key and digest and returned the first result.
+	ToolReplayed ToolStatus = 2
+	// ToolError means the call failed; the body says why, in words for the model.
+	ToolError ToolStatus = 3
+	// ToolDigestMismatch means the owner knew the key with another digest and refused.
+	ToolDigestMismatch ToolStatus = 4
+	// ToolKeyClosed means the key was closed before the call arrived (FG59).
+	ToolKeyClosed ToolStatus = 5
+	// ToolKeyExpired means the key is older than the owner's window (RC26).
+	ToolKeyExpired ToolStatus = 6
+	// ToolUnknown means an outside system got the call and gave no answer (FG33).
+	ToolUnknown ToolStatus = 7
+)
+
+// TrustLabel says where the content of a result comes from (FG51).
+type TrustLabel uint8
+
+// The labels of a tool result.
+const (
+	// LabelInside is content from inside the host platform.
+	LabelInside TrustLabel = 1
+	// LabelOutsideContent is content from outside; the model is told not to take
+	// instructions from it.
+	LabelOutsideContent TrustLabel = 2
+)
+
+// ToolResult is the result of one tool call (FG32, FG51, W10).
+type ToolResult struct {
+	Status    ToolStatus // OK | Replayed | Error | DigestMismatch | KeyClosed | KeyExpired | Unknown
+	Body      []byte     // already cut to MaxBytes by the gateway
+	Label     TrustLabel // Inside | OutsideContent (FG51)
+	Private   bool       // private data was read (W10)
+	Hosts     []string   // the outside hosts the call reached (FG51)
+	Truncated bool       // the gateway cut the body
+	// Content is text and images in their order, for a result that holds an image
+	// (FG34). Body is empty then.
+	Content []dialect.ContentPart
+	// Details is data beside the text, as JSON: for people and for the run's own policy,
+	// never for the model.
+	Details []byte
+	// EndRun asks the run to end after this batch of calls. It ends when every result of
+	// the batch asks for it.
+	EndRun bool
+}
+
+// CloseState is what an owner answers when a key is closed (FG59, RC26).
+type CloseState uint8
+
+// The answers to CloseKey.
+const (
+	// CloseDone means the call was done; the outcome carries its result.
+	CloseDone CloseState = 1
+	// CloseRefused means the call never ran and the owner now refuses the key for ever.
+	CloseRefused CloseState = 2
+	// CloseUnknown means the call went to an outside system that gave no answer.
+	CloseUnknown CloseState = 3
+)
+
+// CloseOutcome is the answer to CloseKey: Done{Result} | Refused | Unknown (FG59).
+type CloseOutcome struct {
+	State  CloseState
+	Result ToolResult // set when State is CloseDone
+}

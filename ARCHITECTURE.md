@@ -1,0 +1,65 @@
+# Architecture
+
+Fingers runs the loop that lets a model work with tools until a job is done. This page says what the parts are and how
+they depend on each other. **Today only the contracts exist:** types, interfaces, wire formats, and the rules that CI
+checks. Each page under [docs/architecture/](docs/architecture/) says what is not built.
+
+Codes such as FG29 name entries of Veyra's decision record, which is not public. They tie a type to its reason; you do
+not need them to read the code. Sources of this page: boards 11, 125, 126 and 130; FG1, FG4, FG29, FG32, FG36, GR58.
+
+## The engine
+
+An engine copy is one process that holds many runs, each as a small task in memory. Several copies share the work: every
+run belongs to a shard, and a copy holds whole shards under a lease (FG29). A copy can die at any moment. What it knew is
+in two places:
+
+- the **journal**, the append-only record of each run, from which the next holder goes on;
+- the **run store**, a small transactional state: leases, runs, and one row for every call that changes something.
+
+The engine runs no shell, holds no model key and parses no file of a job (FG52). Everything it needs from its
+surroundings is an interface in `port`. So the same engine runs under a simulator, behind the command line, or inside a
+platform that brings its own stores and services.
+
+## Packages
+
+| Package | Holds | May import |
+| --- | --- | --- |
+| `core` | Ids, tool key and digest, canonical JSON, shards and fence, the stored numbers, clock and runtime, token estimate | The standard library |
+| `dialect` | Module of its own. The request families: neutral blocks, content sections, stream events, provider switches | The standard library |
+| `dialect/stepwire` | The headers, trailers and error codes of a model step | `dialect` |
+| `port` | What the engine needs from its host: model, tools, definitions, sandbox, objects, keys, records | `core`, `dialect` |
+| `journal` | Journal entries and the interfaces of their store and seal | `core` |
+| `runstate` | The interface of the run store | `core` |
+| `engine/compact` | The token-saving policy, `Saver` | `core`, `dialect`, `port` |
+| `proto`, `gen` | The service of an engine copy and the bodies of journal entries; `gen` is generated | |
+| `cmd/fingers-dev` | A stub that prints its version | Everything |
+
+What comes next has its place already: `shard`, `prompt`, `toolcall`, `engine` and `server` for the engine; `fake` and
+`sim` to prove it; `session`, `rpc`, `local` and `cmd/fingers` for the command line; `ee/saving` for token saving under
+its own licence. The rules on who may import whom are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## What a platform brings
+
+This repository has no database schema, no order handling, no metering and no address of any service. A platform that
+runs Fingers implements
+
+- `runstate.Store` on a transactional database, and `journal.Store` on a store that keeps several copies;
+- the interfaces of `port`;
+- the hops of a model step, against `dialect/stepwire`;
+- the callers of `EngineService`.
+
+`runstate.ContractVersion` is the version of the stored state; an engine refuses to work on another one.
+
+## Read on
+
+| Page | About |
+| --- | --- |
+| [turn.md](docs/architecture/turn.md) | The seven steps of a turn, the order of the prompt |
+| [model-step.md](docs/architecture/model-step.md) | Content and options, the wire form, request families |
+| [tools-and-changes.md](docs/architecture/tools-and-changes.md) | Effects, keys, what the owner of a tool must do |
+| [journal.md](docs/architecture/journal.md) | Entries, the epoch rule, stop and steer |
+| [ownership.md](docs/architecture/ownership.md) | Shards, leases, fence, takeover |
+| [sandbox.md](docs/architecture/sandbox.md) | What a sandbox broker must do |
+| [external-loop.md](docs/architecture/external-loop.md) | When a vendor's SDK runs the loop |
+| [failure-model.md](docs/architecture/failure-model.md) | What happens when something breaks |
+| [limits-and-clock.md](docs/architecture/limits-and-clock.md) | Every number |

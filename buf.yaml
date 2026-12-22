@@ -1,0 +1,11 @@
+# Protobuf contracts of the engine: the service of a copy and the bodies of journal entries.
+# No dependency on the Buf Schema Registry: lint and generation need no network.
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE

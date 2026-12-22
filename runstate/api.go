@@ -1,0 +1,307 @@
+// Package runstate is the engine's side of the state every engine copy shares: leases and
+// shards, run rows, change rows and the transitions of a run (FG28, FG29, FG33).
+//
+// This file is the contract of the package: the Store interface and its row and input
+// types. It changes only through a proposal in docs/notes/. runstate/mem is the store in
+// memory. A platform brings its own store on a transactional database; what else its
+// transactions write, such as events, is its own matter.
+//
+// Where a value may be missing, the zero value of the field says so: a zero time, an
+// empty string, a zero id, a zero number.
+//
+// Every write of the engine is fenced (CONTRIBUTING.md, fencing rule): it writes nothing
+// unless the shard is held by the copy and the epoch in the Fence. A fenced-out write
+// returns ErrFenced.
+//
+// Sources: decisions FG28, FG29, FG33, FG41, FG42 and FG45; FP5; boards 126 and 128.
+package runstate
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+)
+
+// ContractVersion is the version of the stored state this code is written for. A store
+// keeps the version its data has, and the engine refuses to run on another one (FG3).
+const ContractVersion = 1
+
+// ErrFenced is returned when a fenced statement wrote nothing because the shard is
+// no longer held by the copy and epoch the caller believes (FG29, FG33). The caller
+// stops every actor of that shard before its next write.
+var ErrFenced = errors.New("runstate: shard is held by another epoch")
+
+// Store is the shared state as the engine uses it (FG28, FG29, FG33). Every method is one
+// atomic step, and every write of a run carries a Fence.
+type Store interface {
+	// leases and shards (FG29)
+
+	// RenewLease writes the copy's lease with the store's clock and returns the new end of
+	// the lease and the store's time.
+	RenewLease(ctx context.Context, in LeaseInput) (until, dbNow time.Time, err error)
+	// ClaimShards takes up to max shards that are free or whose holder's lease is
+	// over, and raises the epoch of each. It gives none for a while after the store itself
+	// changed its place, because leases may have been renewed at the old one.
+	ClaimShards(ctx context.Context, copy core.CopyID, max int) ([]ShardGrant, error)
+	// ReleaseShard gives a shard away in a planned hand-over.
+	ReleaseShard(ctx context.Context, f core.Fence) error
+	// Leases returns the lease rows of all engine copies.
+	Leases(ctx context.Context) ([]Lease, error)
+	// HolderOf returns the lease of the copy that holds a shard, and the shard's
+	// epoch. A caller uses it to address Wake.
+	HolderOf(ctx context.Context, shard core.RunShard) (Lease, core.Epoch, error)
+
+	// runs of the copy's shards
+
+	// RunsOfShard returns the runs of one held shard that need the holder: placed, running,
+	// parked and due, and any with a signal not yet applied (FP5). They follow the cursor;
+	// at most limit are returned.
+	RunsOfShard(ctx context.Context, f core.Fence, after RunCursor, limit int) ([]RunRow, error)
+	// BeginRun moves a run from placed to running.
+	BeginRun(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (RunRow, error)
+	// Order returns one job order.
+	Order(ctx context.Context, org core.OrgID, id core.OrderID) (OrderRow, error)
+	// SpentSeconds returns the held time of the closed intervals of all attempts of an
+	// order (FG45).
+	SpentSeconds(ctx context.Context, org core.OrgID, order core.OrderID) (int64, error)
+	// AckSignals records that the steer entry for all signals up to seq is in the journal
+	// (FP5). A lower number than the recorded one changes nothing.
+	AckSignals(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, seq int32) error
+
+	// changes (FG33, FG58, FG59)
+
+	// PlanChanges writes the change rows of a turn in one step before any of the
+	// calls starts. Each outcome is Written | Exists | Fenced.
+	PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []ChangePlan) ([]PlanOutcome, error)
+	// SettleChange writes the end state of a change and, for an outside change, the
+	// reference of its result.
+	SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, resultRef string) error
+	// ChangesOfOrder returns every change row of an order, over all its attempts.
+	ChangesOfOrder(ctx context.Context, org core.OrgID, order core.OrderID) ([]ChangeRow, error)
+
+	// transitions; each is one atomic step (FG15)
+
+	// Park parks a run: run parked, interval closed, order state, due time.
+	Park(ctx context.Context, f core.Fence, in ParkInput) error
+	// EndRun ends a run: run ended, interval closed, order state and evidence.
+	EndRun(ctx context.Context, f core.Fence, in EndInput) (EndResult, error)
+	// CrashInterval closes the dead holder's interval and opens the next segment (FG42).
+	CrashInterval(ctx context.Context, f core.Fence, in CrashInput) error
+	// NoteSandboxSeconds adds the time a sandbox was open to the open interval of a run.
+	NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, seconds int32) error
+}
+
+// LeaseInput is what an engine copy reports when it renews its lease (FG29, FG48).
+type LeaseInput struct {
+	Copy           core.CopyID
+	Address        string        // where Wake reaches this copy
+	Zone           string        // the zone the copy runs in (FG60)
+	Length         time.Duration // the lease ends this long after the store's clock (FG29)
+	RunsHeld       int32
+	MemoryFraction float32 // used share of the memory limit (FG48)
+	Draining       bool    // the copy is handing its shards over
+}
+
+// Lease is the proof that an engine copy is alive (FG29, FG28). All times are the
+// store's clock.
+type Lease struct {
+	Copy           core.CopyID
+	Address        string
+	Zone           string
+	Until          time.Time
+	RenewedAt      time.Time
+	StartedAt      time.Time
+	RunsHeld       int32
+	MemoryFraction float32
+	Draining       bool
+}
+
+// ShardGrant is one shard a copy took with ClaimShards (FG29). The new epoch is
+// higher than every epoch the shard had before.
+type ShardGrant struct {
+	Shard         core.RunShard
+	Epoch         core.Epoch  // the epoch the copy now holds the shard under
+	Previous      core.CopyID // the holder before; zero for a free shard
+	PreviousEpoch core.Epoch
+	TakenAt       time.Time // the store's clock
+}
+
+// RunCursor is the place RunsOfShard goes on from: the last run of the page before
+// (T17: keyset pagination). The zero cursor starts at the beginning.
+type RunCursor struct {
+	Org core.OrgID
+	Run core.RunID
+}
+
+// RunRow is one run: one attempt of a job order (FG9, FG28).
+type RunRow struct {
+	ShardID       int16 // the shard a database keeps the organization in (T18)
+	Org           core.OrgID
+	ID            core.RunID
+	Order         core.OrderID
+	Attempt       int16
+	RunShard      core.RunShard // core.ShardOf(ID, shard count) (FG29)
+	State         core.RunState
+	ParkReason    core.ParkReason // zero unless parked
+	Outcome       core.Outcome    // zero unless ended
+	DueAt         time.Time       // parked: when to look again (FG50)
+	Loop          core.LoopKind
+	Manifest      []byte // the manifest document, JSON (AD20, RC116)
+	ManifestHash  [32]byte
+	JobHandle     []byte      // W145, opaque to the engine
+	LastEpoch     core.Epoch  // last accepted journal position; written at park and end only
+	LastNumber    core.Number // see LastEpoch
+	SignalSeq     int32       // raised by whoever stored a signal, after it was stored (FP5)
+	SignalApplied int32       // the SignalSeq the holder has applied
+	CheckpointRef string      // saved sandbox files (FG39)
+	PackedRef     string      // packed run record (FG34)
+	CreatedAt     time.Time
+	EndedAt       time.Time
+}
+
+// OrderRow is one job order, as far as the engine reads it (FG9 to FG11).
+type OrderRow struct {
+	ShardID              int16
+	Org                  core.OrgID
+	ID                   core.OrderID
+	IdempotencyKey       string   // FG9
+	RequestID            [16]byte // the request it came with; several items share one (S-002)
+	WorkflowStep         string
+	JobDefinition        string
+	JobDefinitionVersion int32 // fixed by the order (FG10, RC116)
+	Item                 string
+	Kind                 core.OrderKind
+	RunKind              core.RunKind
+	Priority             core.Priority
+	AgentInstallation    [16]byte
+	TaskID               [16]byte // the task the order belongs to (GR90, S-047)
+	StartedBy            core.StartedBy
+	PrincipalRef         []byte // the stored proof of who the order acts for (A1)
+	ProofKind            core.ProofKind
+	CapActiveSeconds     int32 // held time of all attempts together (FG45)
+	LongestRunSeconds    int32 // the longest one run may hold its place (FG45)
+	AttemptsAllowed      int16 // FG16
+	AttemptsUsed         int16
+	State                core.OrderState
+	Evidence             []byte       // proof kind, id, digest as JSON (FG13, RC30)
+	ParentOrder          core.OrderID // set for a sub-job (FG49)
+	RootOrder            core.OrderID
+	Depth                int16 // capped (RC77)
+	DeadlineAt           time.Time
+	DueAt                time.Time // next due action (FG50)
+	DueKind              core.DueKind
+	CreatedAt            time.Time
+	ClosedAt             time.Time
+}
+
+// ChangeRow is one changing tool call, written before the call starts (FG33). The rows of an order are also the list "what the
+// agent changed" and what a second attempt is compared with (FG58).
+type ChangeRow struct {
+	ShardID   int16
+	Org       core.OrgID
+	Key       core.ToolKey
+	Order     core.OrderID
+	RootOrder core.OrderID
+	Run       core.RunID
+	Tool      string
+	Target    string // what the call changes, as the gateway names it
+	Digest    core.Digest
+	Scope     core.Scope
+	Effect    core.EffectKind
+	State     core.ChangeState
+	ResultRef string // short result or object key (outside changes; FG58)
+	Epoch     core.Epoch
+	CreatedAt time.Time
+	SettledAt time.Time
+}
+
+// ChangePlan is one change row to write before its call starts (FG33). Organization
+// and run are those of the key.
+type ChangePlan struct {
+	Key       core.ToolKey
+	Order     core.OrderID
+	RootOrder core.OrderID
+	Tool      string
+	Target    string
+	Digest    core.Digest
+	Scope     core.Scope
+	Effect    core.EffectKind
+}
+
+// PlanResult is what PlanChanges did with one plan (FG33).
+type PlanResult uint8
+
+// The results of PlanChanges.
+const (
+	// PlanWritten means the row is new: the call may start.
+	PlanWritten PlanResult = 1
+	// PlanExists means a row with this key was there already: the call was planned
+	// before, by this copy or by an earlier holder.
+	PlanExists PlanResult = 2
+	// PlanFenced means nothing was written because the shard is held by another
+	// epoch: the call must not start.
+	PlanFenced PlanResult = 3
+)
+
+// PlanOutcome is the result of PlanChanges for one plan (FG33), in the order of the
+// plans.
+type PlanOutcome struct {
+	Key    core.ToolKey
+	Result PlanResult
+	Row    ChangeRow // the row that was there, when Result is PlanExists
+}
+
+// ParkInput is the transition "park" (FG50, FG41): run parked, interval closed, order
+// state, due time, in one atomic step.
+type ParkInput struct {
+	Org           core.OrgID
+	Run           core.RunID
+	Order         core.OrderID
+	Reason        core.ParkReason
+	OrderState    core.OrderState // the order's state from now on
+	DueAt         time.Time       // when to look again; zero = only a wake resumes the run
+	DueKind       core.DueKind    // what happens at DueAt; zero with a zero DueAt
+	LastEpoch     core.Epoch      // the last accepted journal position
+	LastNumber    core.Number
+	CheckpointRef string // saved sandbox files, when there are any (FG39)
+}
+
+// EndInput is the transition "end" (FG11, FG15, FG16): run ended, interval closed, order
+// state and evidence, in one atomic step.
+type EndInput struct {
+	Org           core.OrgID
+	Run           core.RunID
+	Order         core.OrderID
+	Outcome       core.Outcome
+	OrderState    core.OrderState // the order's state from now on
+	Evidence      []byte          // proof kind, id, digest as JSON; set when the order is done (FG13)
+	DueAt         time.Time       // the order's next due action, for example a proof deadline (FG14)
+	DueKind       core.DueKind
+	LastEpoch     core.Epoch // the last accepted journal position
+	LastNumber    core.Number
+	CheckpointRef string
+	PackedRef     string // the packed run record, when it is written already (FG34)
+	Turns         uint32 // the turns of this attempt
+}
+
+// EndResult is what the transition "end" wrote (FG41, FG45).
+type EndResult struct {
+	EndedAt         time.Time // the store's clock: the place was given back
+	IntervalSeconds int64     // the length of the interval this transition closed
+	SpentSeconds    int64     // closed intervals of all attempts of the order, this one included (FG45)
+	AttemptsUsed    int16     // attempts the order has used, this one included (FG16)
+}
+
+// CrashInput is the transition after an engine copy died (FG42): the dead holder's
+// interval is closed at the last sign of life, and the next segment opens for the
+// new holder at the store's clock. The gap between them counts for nobody.
+type CrashInput struct {
+	Org      core.OrgID
+	Run      core.RunID
+	DeadCopy core.CopyID
+	// EndedAt is the last journal record or the last lease renewal of the dead copy,
+	// whichever is later.
+	EndedAt time.Time
+}

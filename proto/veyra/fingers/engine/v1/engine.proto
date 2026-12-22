@@ -1,0 +1,193 @@
+// The RPC service every engine copy serves (FG1, FG54).
+//
+// Connect RPC over HTTP/2 with Protobuf. The callers are programs of the host that runs
+// the engine, checked by their identity: whoever places runs and stores messages for them
+// calls Wake; whoever carries tool calls from a sandbox or an SDK loop calls the three
+// external operations; operators call Describe. The engine has no door for end users.
+//
+// Ids are 16 raw bytes. A change to this file is a contract change: it goes through a
+// proposal in docs/notes/.
+
+syntax = "proto3";
+
+package veyra.fingers.engine.v1;
+
+// EngineService is the service of one engine copy.
+service EngineService {
+  // Wake tells the holder of a run's shard that the run has work: it was placed, it
+  // is to be resumed, or a stop or steer message was stored for it. The call is
+  // idempotent and only saves time: the state is read from the run store and the
+  // signal table, and a copy also finds the run with its own sweep (FP10). FG54
+  // says how fast a stop acts.
+  rpc Wake(WakeRequest) returns (WakeResponse);
+
+  // ExternalToolCall is the tool call of a script in the sandbox (TL18 caps the calls
+  // of one script) or of the SDK loop (FG8). It is planned, recorded and executed exactly
+  // like a call of the engine's own loop; external_call_id makes a repeated request
+  // return the first result.
+  rpc ExternalToolCall(ExternalToolCallRequest) returns (ExternalToolCallResponse);
+
+  // MirrorSession hands the engine the session entries of the SDK loop; they become
+  // "sdk" journal entries, from which a later attempt resumes (FG8).
+  rpc MirrorSession(MirrorSessionRequest) returns (MirrorSessionResponse);
+
+  // EndExternalLoop reports that the SDK loop finished; the engine runs the proof
+  // check and closes the attempt.
+  rpc EndExternalLoop(EndExternalLoopRequest) returns (EndExternalLoopResponse);
+
+  // Describe shows the state of the copy to operators.
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+}
+
+// WakeReason says why a run is woken.
+enum WakeReason {
+  WAKE_REASON_UNSPECIFIED = 0;
+  // The run row was written in state "placed".
+  WAKE_REASON_PLACED = 1;
+  // A parked run got a place again and was set to "placed" (W140).
+  WAKE_REASON_RESUME = 2;
+  // A stop or steer message was stored for the run (S-072, FP5).
+  WAKE_REASON_SIGNAL = 3;
+}
+
+// WakeStatus is the copy's answer to Wake.
+enum WakeStatus {
+  WAKE_STATUS_UNSPECIFIED = 0;
+  // The copy holds the shard and took the wake.
+  WAKE_STATUS_ACCEPTED = 1;
+  // The copy does not hold the shard; holder_address is the address to try.
+  WAKE_STATUS_NOT_HOLDER = 2;
+  // The copy is handing its shards over; try again after the hand-over.
+  WAKE_STATUS_DRAINING = 3;
+  // The copy is above its memory ceiling; the run starts when there is room (FG48).
+  WAKE_STATUS_OVER_CAPACITY = 4;
+}
+
+message WakeRequest {
+  bytes organization_id = 1;
+  bytes run_id = 2;
+  // The run shard of the run, core.ShardOf(run_id, shard count).
+  uint32 run_shard = 3;
+  WakeReason reason = 4;
+}
+
+message WakeResponse {
+  WakeStatus status = 1;
+  // With NOT_HOLDER: the address of the copy that holds the shard, when this copy knows it.
+  string holder_address = 2;
+  // The epoch of the shard as this copy knows it.
+  uint32 epoch = 3;
+}
+
+// CallOrigin says where an external tool call comes from. The numbers are those of
+// port.CallOrigin; a call of the engine's own loop never arrives over this service.
+enum CallOrigin {
+  CALL_ORIGIN_UNSPECIFIED = 0;
+  CALL_ORIGIN_ENGINE_LOOP = 1;
+  CALL_ORIGIN_SANDBOX_SCRIPT = 2;
+  CALL_ORIGIN_SDK_LOOP = 3;
+}
+
+// ToolStatus is how a tool call ended. The numbers are those of port.ToolStatus.
+enum ToolStatus {
+  TOOL_STATUS_UNSPECIFIED = 0;
+  TOOL_STATUS_OK = 1;
+  TOOL_STATUS_REPLAYED = 2;
+  TOOL_STATUS_ERROR = 3;
+  TOOL_STATUS_DIGEST_MISMATCH = 4;
+  TOOL_STATUS_KEY_CLOSED = 5;
+  TOOL_STATUS_KEY_EXPIRED = 6;
+  TOOL_STATUS_UNKNOWN = 7;
+}
+
+// TrustLabel says where the content of a result comes from (FG51). The numbers are
+// those of port.TrustLabel.
+enum TrustLabel {
+  TRUST_LABEL_UNSPECIFIED = 0;
+  TRUST_LABEL_INSIDE = 1;
+  TRUST_LABEL_OUTSIDE_CONTENT = 2;
+}
+
+message ExternalToolCallRequest {
+  bytes organization_id = 1;
+  bytes run_id = 2;
+  CallOrigin origin = 3;
+  // Unique per call within the run; a repeated request with it returns the first result.
+  string external_call_id = 4;
+  string tool = 5;
+  // The arguments as JSON.
+  bytes arguments = 6;
+}
+
+message ExternalToolCallResponse {
+  ToolStatus status = 1;
+  bytes result = 2;
+  TrustLabel label = 3;
+  bool truncated = 4;
+  // True when the loop must end after this call: a limit was reached, the run was
+  // stopped, or a person must be asked.
+  bool stop = 5;
+}
+
+message MirrorSessionRequest {
+  bytes organization_id = 1;
+  bytes run_id = 2;
+  // The number of this batch; batches are numbered from 1 without gaps.
+  uint64 sequence = 3;
+  // Opaque session entries of the vendor SDK, in order.
+  repeated bytes entries = 4;
+  // True when the worker lost a batch before this one. The attempt then ends after
+  // the current tool (FG8).
+  bool dropped_before = 5;
+}
+
+message MirrorSessionResponse {
+  // The highest batch number the engine has journalled.
+  uint64 accepted_sequence = 1;
+}
+
+// ExternalOutcome says how the SDK loop ended.
+enum ExternalOutcome {
+  EXTERNAL_OUTCOME_UNSPECIFIED = 0;
+  // The model said it is done.
+  EXTERNAL_OUTCOME_FINISHED = 1;
+  // The loop used up its turns.
+  EXTERNAL_OUTCOME_MAX_TURNS = 2;
+  // The loop was stopped by the engine.
+  EXTERNAL_OUTCOME_STOPPED = 3;
+  // The loop failed.
+  EXTERNAL_OUTCOME_FAILED = 4;
+}
+
+message EndExternalLoopRequest {
+  bytes organization_id = 1;
+  bytes run_id = 2;
+  ExternalOutcome outcome = 3;
+  string final_text = 4;
+  uint32 turns = 5;
+}
+
+message EndExternalLoopResponse {}
+
+message DescribeRequest {}
+
+message DescribeResponse {
+  bytes copy_id = 1;
+  string zone = 2;
+  repeated HeldShard shards = 3;
+  // Runs in this copy's memory by the state of their actor.
+  map<string, uint32> runs_by_state = 4;
+  // Used share of the memory limit, 0 to 1 (FG48).
+  float memory_fraction = 5;
+  bool draining = 6;
+  // The version of the engine binary.
+  string version = 7;
+  // The version of the stored state the copy works on (runstate.ContractVersion).
+  uint32 contract_version = 8;
+}
+
+// HeldShard is one run shard the copy holds, with the epoch it holds it under (FG29).
+message HeldShard {
+  uint32 run_shard = 1;
+  uint32 epoch = 2;
+}

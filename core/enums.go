@@ -1,0 +1,334 @@
+package core
+
+import "strconv"
+
+// The numbers in this file are stored by every implementation of runstate.Store and in
+// journal entries. A number never changes its meaning and is never reused. Zero is
+// never a valid value: it is what a forgotten field holds.
+
+// EffectKind is what a tool declares about repeating a call (FG32).
+type EffectKind uint8
+
+// The effect kinds of FG32.
+const (
+	// EffectReads marks a call that changes nothing; it may run again freely and in parallel.
+	EffectReads EffectKind = 1
+	// EffectRepeatable marks a change that gives the same state when it runs twice.
+	EffectRepeatable EffectKind = 2
+	// EffectRepeatableWithKey marks a change its owner applies once per tool key.
+	EffectRepeatableWithKey EffectKind = 3
+	// EffectNotRepeatable marks a change that must never run twice; when its result
+	// stays unknown a person is asked (FG33).
+	EffectNotRepeatable EffectKind = 4
+)
+
+// Changes reports whether a call of this kind changes something. A changing call gets
+// a change row before it runs (FG33). An unknown kind counts as changing.
+func (e EffectKind) Changes() bool { return e != EffectReads }
+
+// Valid reports whether e is one of the four kinds of FG32.
+func (e EffectKind) Valid() bool { return e >= EffectReads && e <= EffectNotRepeatable }
+
+// String returns the name used in logs.
+func (e EffectKind) String() string {
+	return enumName(uint8(e), "reads", "repeatable", "repeatable_with_key", "not_repeatable")
+}
+
+// Scope says where a change lands (FG33, FG58).
+type Scope uint8
+
+// The scopes of a change row.
+const (
+	// ScopeInside is a change inside the host platform; its result can be read from the owner by key.
+	ScopeInside Scope = 1
+	// ScopeOutside is a change in an outside system; its result is stored with the change row (FG58).
+	ScopeOutside Scope = 2
+)
+
+// String returns the name used in logs.
+func (s Scope) String() string { return enumName(uint8(s), "inside", "outside") }
+
+// Priority is the class of a job order at the start gate (FG44).
+type Priority uint8
+
+// The three priorities of FG44.
+const (
+	// PriorityPersonWaiting is work a person is waiting for.
+	PriorityPersonWaiting Priority = 1
+	// PriorityOrdered is ordered work nobody watches.
+	PriorityOrdered Priority = 2
+	// PriorityBackground is background work.
+	PriorityBackground Priority = 3
+)
+
+// String returns the name used in logs.
+func (p Priority) String() string {
+	return enumName(uint8(p), "person_waiting", "ordered", "background")
+}
+
+// ChangeState is the state of a change row (FG33).
+type ChangeState uint8
+
+// The states of a change row.
+const (
+	// ChangePlanned is written before the call starts.
+	ChangePlanned ChangeState = 1
+	// ChangeDone means the owner applied the change.
+	ChangeDone ChangeState = 2
+	// ChangeUnknown means nobody could say whether the change was applied.
+	ChangeUnknown ChangeState = 3
+	// ChangeRefused means the owner closed the key before any change (FG59).
+	ChangeRefused ChangeState = 4
+)
+
+// String returns the name used in logs.
+func (s ChangeState) String() string {
+	return enumName(uint8(s), "planned", "done", "unknown", "refused")
+}
+
+// ParkReason says why a run is parked (FG50). A parked run holds no place, and its
+// clock stands still (FG41).
+type ParkReason uint8
+
+// The reasons a run parks for (FG50).
+const (
+	// ParkApproval waits for a person's approval.
+	ParkApproval ParkReason = 1
+	// ParkAnswer waits for an answer or for missing information.
+	ParkAnswer ParkReason = 2
+	// ParkSubJob waits for a sub-job (FG49).
+	ParkSubJob ParkReason = 3
+	// ParkBudgetLease means the budget lease was not renewed (B19).
+	ParkBudgetLease ParkReason = 4
+	// ParkConnectionRemoved means the model connection was removed.
+	ParkConnectionRemoved ParkReason = 5
+	// ParkProviderDown means the provider is down and no backup connection exists (U81).
+	ParkProviderDown ParkReason = 6
+	// ParkUsageQuotaDown means the limits of the run could not be asked for the time RC113 allows.
+	ParkUsageQuotaDown ParkReason = 7
+	// ParkNeedsApprovalAgain means a right was taken away or the person left (RC93, S-041).
+	ParkNeedsApprovalAgain ParkReason = 8
+	// ParkChangeUnknown means the result of a not repeatable change is unknown (FG33).
+	ParkChangeUnknown ParkReason = 9
+	// ParkIdle means the held place was given back while idle (S-101).
+	ParkIdle ParkReason = 10
+	// ParkJournalUnavailable means the journal cannot be written.
+	ParkJournalUnavailable ParkReason = 11
+	// ParkEmergencyStop means an emergency stop names the run's agent, job definition or provider (AD21).
+	ParkEmergencyStop ParkReason = 12
+	// ParkOrganizationMove means the organization is being moved as planned (S-081).
+	ParkOrganizationMove ParkReason = 13
+)
+
+// Valid reports whether r is one of the reasons above.
+func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkOrganizationMove }
+
+// String returns the name used in logs.
+func (r ParkReason) String() string {
+	return enumName(uint8(r), "approval", "answer", "sub_job", "budget_lease", "connection_removed",
+		"provider_down", "usage_quota_down", "needs_approval_again", "change_unknown", "idle",
+		"journal_unavailable", "emergency_stop", "organization_move")
+}
+
+// OrderState is the state of a job order (FG11). Only OrderDone counts as delivered work.
+type OrderState uint8
+
+// The order states of FG11.
+const (
+	// OrderNotReleased is not released for work yet; the engine never meets such an order.
+	OrderNotReleased OrderState = 1
+	// OrderQueued waits for a place at the start gate (FG43).
+	OrderQueued OrderState = 2
+	// OrderRunning has a run that holds a place.
+	OrderRunning OrderState = 3
+	// OrderParked has a parked run.
+	OrderParked OrderState = 4
+	// OrderWaitingForProof delivered and waits for its proof (FG14).
+	OrderWaitingForProof OrderState = 5
+	// OrderDone is proved.
+	OrderDone OrderState = 6
+	// OrderNotFinished ended without proof.
+	OrderNotFinished OrderState = 7
+	// OrderCancelled was cancelled.
+	OrderCancelled OrderState = 8
+)
+
+// Closed reports whether the order has reached a final state.
+func (s OrderState) Closed() bool {
+	return s == OrderDone || s == OrderNotFinished || s == OrderCancelled
+}
+
+// String returns the name used in logs.
+func (s OrderState) String() string {
+	return enumName(uint8(s), "not_released", "queued", "running", "parked",
+		"waiting_for_proof", "done", "not_finished", "cancelled")
+}
+
+// OrderKind is the kind of a job order (FG9).
+type OrderKind uint8
+
+// The order kinds of FG9.
+const (
+	// OrderKindJob is a job somebody ordered.
+	OrderKindJob OrderKind = 1
+	// OrderKindSetup is set-up work.
+	OrderKindSetup OrderKind = 2
+	// OrderKindTrial is a trial; its changing tools are answered by stand-ins (RC73).
+	OrderKindTrial OrderKind = 3
+)
+
+// String returns the name used in logs.
+func (k OrderKind) String() string { return enumName(uint8(k), "job", "setup", "trial") }
+
+// RunKind is the run kind claim of W62. Only production runs write for real.
+type RunKind uint8
+
+// The run kinds of W62.
+const (
+	// RunKindProduction is a real run.
+	RunKindProduction RunKind = 1
+	// RunKindEval is an evaluation run.
+	RunKindEval RunKind = 2
+	// RunKindPlayground is a playground run.
+	RunKindPlayground RunKind = 3
+)
+
+// String returns the name used in logs.
+func (k RunKind) String() string { return enumName(uint8(k), "production", "eval", "playground") }
+
+// StartedBy says what created a job order (GR64).
+type StartedBy uint8
+
+// The starters of GR64.
+const (
+	// StartedByAgents is work given to an agent: by a person, by a schedule or over an API.
+	StartedByAgents StartedBy = 1
+	// StartedByWorkflows is a workflow step (FG35).
+	StartedByWorkflows StartedBy = 2
+	// StartedByAppRuntime is an installed app.
+	StartedByAppRuntime StartedBy = 3
+)
+
+// String returns the name used in logs.
+func (s StartedBy) String() string { return enumName(uint8(s), "agents", "workflows", "app_runtime") }
+
+// ProofKind is the kind of proof a job order needs before it is done (FG13, S-006).
+type ProofKind uint8
+
+// The proof kinds of FG13.
+const (
+	// ProofOutsideEvent is an outside event, for example a reply that arrived.
+	ProofOutsideEvent ProofKind = 1
+	// ProofDeliveryOnTime is a delivery on time that code can see.
+	ProofDeliveryOnTime ProofKind = 2
+	// ProofDraftAcceptance is the acceptance of a draft by a person, or silently (FG14).
+	ProofDraftAcceptance ProofKind = 3
+)
+
+// String returns the name used in logs.
+func (k ProofKind) String() string {
+	return enumName(uint8(k), "outside_event", "delivery_on_time", "draft_acceptance")
+}
+
+// DueKind says what happens when the due time of a job order arrives (FG50).
+type DueKind uint8
+
+// The due kinds of a job order.
+const (
+	// DueReminder sends a reminder (S-044).
+	DueReminder DueKind = 1
+	// DueCloseUnanswered closes the order of an unanswered question (S-044).
+	DueCloseUnanswered DueKind = 2
+	// DueSilentAcceptance accepts a delivered draft silently (FG14).
+	DueSilentAcceptance DueKind = 3
+	// DueProofDeadline closes an order whose outside event did not come (FG14).
+	DueProofDeadline DueKind = 4
+	// DueApprovalDeadline closes an approval nobody gave.
+	DueApprovalDeadline DueKind = 5
+)
+
+// String returns the name used in logs.
+func (k DueKind) String() string {
+	return enumName(uint8(k), "reminder", "close_unanswered", "silent_acceptance",
+		"proof_deadline", "approval_deadline")
+}
+
+// RunState is the state of a run row (FG28).
+type RunState uint8
+
+// The states of a run row.
+const (
+	// RunPlaced has a place and waits for the engine copy that holds its shard.
+	RunPlaced RunState = 1
+	// RunRunning is held by an engine copy.
+	RunRunning RunState = 2
+	// RunParked holds no place and no clock (FG50).
+	RunParked RunState = 3
+	// RunEnded is over; its outcome says how.
+	RunEnded RunState = 4
+)
+
+// String returns the name used in logs.
+func (s RunState) String() string { return enumName(uint8(s), "placed", "running", "parked", "ended") }
+
+// Outcome says how a run ended (FG11, FG16).
+type Outcome uint8
+
+// The outcomes of a run.
+const (
+	// OutcomeFinished means the proof check passed.
+	OutcomeFinished Outcome = 1
+	// OutcomeWaitingForProof means the work is delivered and the proof comes later (FG14).
+	OutcomeWaitingForProof Outcome = 2
+	// OutcomeLimit means a limit ended the run (FG45).
+	OutcomeLimit Outcome = 3
+	// OutcomeStopped means a person or an emergency stop ended the run.
+	OutcomeStopped Outcome = 4
+	// OutcomeFailed means an error ended the run.
+	OutcomeFailed Outcome = 5
+	// OutcomeSuperseded means a later attempt replaced the run.
+	OutcomeSuperseded Outcome = 6
+)
+
+// String returns the name used in logs.
+func (o Outcome) String() string {
+	return enumName(uint8(o), "finished", "waiting_for_proof", "limit", "stopped", "failed", "superseded")
+}
+
+// LoopKind says who runs the loop of a run (FG1, FG8).
+type LoopKind uint8
+
+// The loop kinds of a run.
+const (
+	// LoopEngine is the engine's own loop.
+	LoopEngine LoopKind = 1
+	// LoopSDK is the loop of a vendor's SDK, run by a worker outside the engine (FG8).
+	LoopSDK LoopKind = 2
+)
+
+// String returns the name used in logs.
+func (k LoopKind) String() string { return enumName(uint8(k), "engine", "sdk") }
+
+// IntervalEnd says why an interval of held time was closed (FG41, FG42).
+type IntervalEnd uint8
+
+// The causes an interval is closed for.
+const (
+	// IntervalParked is closed because the run parked.
+	IntervalParked IntervalEnd = 1
+	// IntervalEnded is closed because the run ended.
+	IntervalEnded IntervalEnd = 2
+	// IntervalCrash is closed by the next holder after the engine copy died (FG42).
+	IntervalCrash IntervalEnd = 3
+)
+
+// String returns the name used in logs.
+func (e IntervalEnd) String() string { return enumName(uint8(e), "parked", "ended", "crash") }
+
+// enumName returns names[v-1], or "unknown(v)" when v has no name.
+func enumName(v uint8, names ...string) string {
+	if v >= 1 && int(v) <= len(names) {
+		return names[v-1]
+	}
+	return "unknown(" + strconv.Itoa(int(v)) + ")"
+}
