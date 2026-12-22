@@ -76,7 +76,7 @@ func TestRunRefusesAnUnknownCommand(t *testing.T) {
 		if status := run(args, tree(), &stdout, &stderr); status != 2 {
 			t.Errorf("run(%q) = %d, want 2", args, status)
 		}
-		if !strings.Contains(stderr.String(), "usage: repocheck <clock|docs|imports|state>") {
+		if !strings.Contains(stderr.String(), "usage: repocheck <clock|docs|imports|layout|state>") {
 			t.Errorf("run(%q) printed %q, want the usage line", args, stderr.String())
 		}
 	}

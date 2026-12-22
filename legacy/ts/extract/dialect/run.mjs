@@ -68,6 +68,8 @@ const unrecorded = [];
 for (const folder of ["dialect", "json", "schema"]) {
 	for (const name of readdirSync(join(repository, "conformance", folder), { recursive: true })) {
 		const path = `${folder}/${name}`;
+		// Written by hand for the engine where it deviates (DV-17, DV-18); no recorder makes these.
+		if (path.startsWith("dialect/engine/")) continue;
 		if (path.endsWith(".json") && !files.has(path)) unrecorded.push(path);
 	}
 }

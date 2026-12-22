@@ -14,7 +14,7 @@ type RunContext struct {
 
 	Kind      core.RunKind   // only production runs write for real (W62, RC73)
 	OrderKind core.OrderKind // a trial order never writes for real either (FG9)
-	Priority  core.Priority  // the order's class at the start gate (FG44)
+	Priority  core.Priority  // the order's class at admission by the host (FG44)
 	Loop      core.LoopKind  // who runs the loop (FG8)
 	StartedBy core.StartedBy // what created the order (GR64)
 	Depth     uint8          // 0 for an order nobody's run placed; the depth of a sub-job is capped (RC77)

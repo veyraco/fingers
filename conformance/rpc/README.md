@@ -15,7 +15,6 @@ line is tested against these files. They are copies of the golden transcripts of
 | `memory-telemetry-relay.jsonl` | Memory requests and telemetry spans that the host relays |
 | `model-error.jsonl` | A run that ends because the model fails |
 | `subagents.jsonl` | Sub-agents, told apart by `agent_id` |
-| `mapping.json` | Which event of a host's own protocols each Fingers record stands for |
 
 ## Format
 
@@ -25,8 +24,6 @@ Fingers writes.
 ## What differs from the originals
 
 - Two internal host names are replaced by `model-proxy.example.com` and `mcp.example.com`.
-- `mapping.json` has no `$comment`, `prp_v3_source`, `run_event_source` and `hands_used_source`: they only named files
-  of private repositories.
 
 `conformance/format_test.go` proves that nothing else differs. Keys and tokens in the files are made up.
 

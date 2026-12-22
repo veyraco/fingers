@@ -20,7 +20,8 @@ export LC_ALL=C
 in_tree=(. ':(exclude)legacy' ':(exclude)LICENSE' ':(exclude)NOTICE')
 # As above, without files that quote the legacy behaviour on purpose.
 in_code=("${in_tree[@]}" ':(exclude)conformance' ':(exclude)docs/port')
-in_workflows=(':(glob).github/workflows/**')
+# Not only the workflows: every file that a workflow could run or include from there.
+in_workflows=(.github)
 # Everything, the frozen tree included, except the frozen files that hold made-up keys and
 # passwords to test their redaction. Each value was read and is not a real one.
 in_all=(.
@@ -100,18 +101,22 @@ rule 'name of an earlier product' code exact \
   'Veyra (Ha''nds|Br''ain|Ey''es|Conn''ect)|(^|[^A-Za-z])(Br''ain|Ey''es)([^A-Za-z]|$)|(HA''NDS|BR''AIN|EY''ES)_[A-Z]'
 
 # Workflows: this repository is public, so its jobs run on GitHub-hosted runners only, use no
-# secret and pin every action to a commit.
+# secret and pin every action to a commit. YAML lets a key stand in quotes and spaces stand before
+# its colon, and an expression reads a secret with a dot or with a bracket.
 rule 'runner that is not ubuntu-24.04' workflows exact \
-  'runs-''on:.*' \
+  '["'"'"']?runs-''on["'"'"']?[[:space:]]*:.*' \
   'runs-on: ubuntu-24\.04'
 rule 'action that is not pinned to a commit' workflows exact \
   'us''es:[ ]*[^ ]+' \
   'uses:[ ]*([^ ]+@[0-9a-f]{40}|\./[^ ]*)'
 rule 'secret or trusted trigger in a workflow' workflows exact \
-  'secr''ets\.|pull_request_tar''get|workflow_r''un:|secrets: inh''erit'
+  'secr''ets[[:space:]]*(\.|\[)|pull_request_tar''get|workflow_r''un:|secrets: inh''erit'
 
 # Files that must not exist outside legacy/ts, whatever they hold.
-forbidden_file='(^|/)[^/]*\.(ts|tsx|mts|cts|sql|cql|pem|p12|pfx|key)$|(^|/)(package\.json|package-lock\.json|sqlc\.yaml|Chart\.yaml|values[^/]*\.yaml|kubeconfig[^/]*|id_(rsa|ed25519|ecdsa)|\.env(\.[^/]*)?)$'
+forbidden_file='(^|/)[^/]*\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|sql|cql|pem|p12|pfx|key)$|(^|/)(package\.json|package-lock\.json|sqlc\.yaml|Chart\.yaml|values[^/]*\.yaml|kubeconfig[^/]*|id_(rsa|ed25519|ecdsa)|\.env(\.[^/]*)?)$'
+# An action of our own could hide a step from the rules on workflows, so there is none, in the
+# frozen tree either.
+action_file='(^|/)action\.ya?ml$'
 max_bytes=5000000
 
 # The licence stays word for word: this is the Git object id of its content.
@@ -144,6 +149,11 @@ files() {
   git -c core.quotepath=off ls-files --cached --others --exclude-standard -- "${spec[@]}"
 }
 
+# forbidden <path> succeeds when a file of that name may not exist outside legacy/ts.
+forbidden() {
+  [[ "$1" =~ $forbidden_file || "$1" =~ $action_file ]]
+}
+
 # --- Self-test ---------------------------------------------------------------------------
 
 rejected=()
@@ -174,6 +184,21 @@ accept() {
       status=1
     fi
   done
+}
+
+# in_scope <scope> <path> succeeds when a file of that path would be in the scope. The path is
+# written into an index of its own; the tree and its index are not touched.
+in_scope() {
+  local spec=() dir found
+  scope "$1"
+  dir="$(mktemp -d)"
+  found="$(
+    export GIT_INDEX_FILE="$dir/index"
+    git update-index --add --cacheinfo "100644,$licence_id,$2"
+    git ls-files --cached -- "${spec[@]}"
+  )"
+  rm -rf "$dir"
+  [ "$found" = "$2" ]
 }
 
 self_test() {
@@ -228,8 +253,14 @@ self_test() {
   reject 'runner that is not ubuntu-24.04' '    runs-''on: ubuntu-latest'
   reject 'runner that is not ubuntu-24.04' '    runs-''on: [self-hosted, linux]'
   reject 'runner that is not ubuntu-24.04' '    runs-''on:'
+  reject 'runner that is not ubuntu-24.04' '    "runs-''on": self-hosted'
+  reject 'runner that is not ubuntu-24.04' "    'runs-""on': self-hosted"
+  reject 'runner that is not ubuntu-24.04' '    runs-''on : self-hosted'
   reject 'action that is not pinned to a commit' '- us''es: actions/checkout@v7'
   reject 'secret or trusted trigger in a workflow' 'token: ${{ secr''ets.TOKEN }}'
+  reject 'secret or trusted trigger in a workflow' "token: \${{ secr""ets['TOKEN'] }}"
+  reject 'secret or trusted trigger in a workflow' "token: \${{ secr""ets ['TOKEN'] }}"
+  reject 'secret or trusted trigger in a workflow' 'token: ${{ secr''ets .TOKEN }}'
   reject 'secret or trusted trigger in a workflow' '  pull_request_tar''get:'
 
   for i in "${!names[@]}"; do
@@ -252,14 +283,23 @@ self_test() {
   accept '    runs-on: ubuntu-24.04'
   accept '- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1'
 
-  for path in web/index.ts package.json runstate/sql/0001.sql deploy/values-prod.yaml .env certs/server.key; do
-    if ! [[ "$path" =~ $forbidden_file ]]; then
+  for path in .github/workflows/ci.yml .github/actions/setup/run.sh .github/other.yml; do
+    if ! in_scope workflows "$path"; then
+      problem "self-test: the rules on workflows do not look at $path"
+      status=1
+    fi
+  done
+
+  for path in web/index.ts package.json runstate/sql/0001.sql deploy/values-prod.yaml .env certs/server.key \
+    web/app.js web/app.jsx ci/run.mjs ci/run.cjs action.yml .github/actions/setup/action.yml tools/x/action.yaml; do
+    if ! forbidden "$path"; then
       problem "self-test: file $path is accepted"
       status=1
     fi
   done
-  for path in core/run.go tools/Cargo.toml conformance/loop/a.json buf.yaml docs/keys.md; do
-    if [[ "$path" =~ $forbidden_file ]]; then
+  for path in core/run.go tools/Cargo.toml conformance/loop/a.json buf.yaml docs/keys.md ci/lint.sh \
+    conformance/texts/extract.py .github/workflows/reusable.yml docs/transaction.yml; do
+    if forbidden "$path"; then
       problem "self-test: file $path is rejected"
       status=1
     fi
@@ -299,7 +339,7 @@ check_text() {
 check_files() {
   local path size
   while IFS= read -r path; do
-    if [[ "$path" =~ $forbidden_file ]]; then
+    if forbidden "$path"; then
       problem "$path: this kind of file does not belong here (CONTRIBUTING.md)"
       status=1
     fi
@@ -311,6 +351,10 @@ check_files() {
       fi
     fi
   done < <(files tree)
+  while IFS= read -r path; do
+    problem "$path: this repository has no action of its own, in the frozen tree either"
+    status=1
+  done < <(git ls-files --cached --others --exclude-standard -- legacy | grep -E -e "$action_file" || true)
 }
 
 check_licences() {

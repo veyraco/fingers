@@ -25,6 +25,10 @@ func TestClockRefusesTheRealClockAndRawConcurrency(t *testing.T) {
 		{"receive", "var q queue\n_ = <-q.c", []string{"channel receive"}},
 		{"context", "<-ctx.Done()", []string{"channel receive"}},
 		{"close", "var q queue\nclose(q.c)", []string{"close of a channel"}},
+		{"timeout", "_, stop := context.WithTimeout(ctx, time.Second)\nstop()", []string{"context.WithTimeout"}},
+		{"deadline", "_, stop := context.WithDeadline(ctx, time.Time{})\nstop()", []string{"context.WithDeadline"}},
+		{"timeout cause", "_, stop := context.WithTimeoutCause(ctx, time.Second, nil)\nstop()", []string{"context.WithTimeoutCause"}},
+		{"deadline cause", "_, stop := context.WithDeadlineCause(ctx, time.Time{}, nil)\nstop()", []string{"context.WithDeadlineCause"}},
 	}
 	for _, c := range cases {
 		src := "package engine\n\nimport (\n\t\"context\"\n\t\"time\"\n)\n\nfunc f(ctx context.Context) {\n" + c.body + "\n}\n"
@@ -59,6 +63,14 @@ func TestClockFollowsARenamedImport(t *testing.T) {
 	dot := "package engine\n\nimport . \"time\"\n\nfunc f() {\n\t_ = Now()\n}\n"
 	got, err = checkClock(tree("engine/a.go", dot))
 	wantFindings(t, got, err, "engine/a.go:3: dot import of package time")
+
+	both := "package engine\n\nimport (\n\ttime \"context\"\n\tcontext \"time\"\n)\n\nvar _ = time.WithTimeout\nvar _ = context.Now\nvar _ = time.Now\n"
+	got, err = checkClock(tree("engine/a.go", both))
+	wantFindings(t, got, err, "engine/a.go:8: context.WithTimeout", "engine/a.go:9: time.Now")
+
+	dot = "package engine\n\nimport . \"context\"\n\nvar _ = WithTimeout\n"
+	got, err = checkClock(tree("engine/a.go", dot))
+	wantFindings(t, got, err, "engine/a.go:3: dot import of package context")
 }
 
 func TestClockAllowsTypesAndDurations(t *testing.T) {
@@ -77,6 +89,9 @@ func f(ctx context.Context, rt runtime, at time.Time) (time.Time, error) {
 	if err := rt.Sleep(ctx, 2*time.Second+time.Duration(3)*time.Millisecond); err != nil {
 		return time.Time{}, err
 	}
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	_ = context.WithoutCancel(ctx)
 	return at.Add(time.Minute).Truncate(time.Hour), nil
 }
 `

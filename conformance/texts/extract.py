@@ -257,7 +257,8 @@ def main():
     for folder, _, files in os.walk(HERE):
         for file in files:
             rel = os.path.relpath(os.path.join(folder, file), HERE).replace(os.sep, "/")
-            if rel not in ("index.json", "README.md", "extract.py"):
+            # A Go file is the package that embeds the texts, not a text.
+            if rel not in ("index.json", "README.md", "extract.py") and not rel.endswith(".go"):
                 on_disk.add(rel)
     for name in sorted(on_disk - seen):
         problems.append("%s: not listed in index.json" % name)

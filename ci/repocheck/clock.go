@@ -5,25 +5,33 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"strconv"
 	"strings"
 )
 
 // simulated lists the directories whose code runs under the simulator.
 var simulated = []string{"engine", "shard", "toolcall", "prompt", "fake", "journal", "runstate/mem", "ee/saving"}
 
-// clockFuncs are the functions of package time that read the clock or wait on it.
-var clockFuncs = map[string]bool{
-	"Now": true, "Sleep": true, "After": true, "NewTimer": true,
-	"Since": true, "Until": true, "Tick": true, "NewTicker": true, "AfterFunc": true,
+// clockFuncs are the functions of the standard library that read the clock or wait on it, by package. Those of
+// package context start a timer of the real clock (GR612).
+var clockFuncs = map[string]map[string]bool{
+	"time": {
+		"Now": true, "Sleep": true, "After": true, "NewTimer": true,
+		"Since": true, "Until": true, "Tick": true, "NewTicker": true, "AfterFunc": true,
+	},
+	"context": {
+		"WithTimeout": true, "WithDeadline": true, "WithTimeoutCause": true, "WithDeadlineCause": true,
+	},
 }
 
 // clockRule ends every finding of the runtime rule.
 const clockRule = ": simulated code takes time and concurrency only from core.Runtime"
 
 // checkClock checks the runtime rule: code that runs under the
-// simulator does not read the clock of package time, does not start a goroutine
-// with a go statement, and does not use select or channels. Test files are not
-// checked: a test drives the simulator from outside.
+// simulator does not read the clock of package time, sets no time limit with
+// package context, does not start a goroutine with a go statement, and does not
+// use select or channels. Test files are not checked: a test drives the simulator
+// from outside.
 func checkClock(fsys fs.FS) ([]finding, error) {
 	var out []finding
 	err := goFiles(fsys, func(path string, src []byte) error {
@@ -69,19 +77,21 @@ func clockFindings(path string, src []byte) ([]finding, error) {
 		out = append(out, finding{Path: path, Line: fset.Position(pos).Line, Text: what + clockRule})
 	}
 
-	// The name this file knows package time by.
-	timeName := ""
+	// The packages of clockFuncs, by the name this file knows them by.
+	clocks := map[string]string{}
 	for _, spec := range file.Imports {
-		if spec.Path.Value != `"time"` {
-			continue
+		pkg, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			return nil, err
 		}
 		switch {
+		case clockFuncs[pkg] == nil:
 		case spec.Name == nil:
-			timeName = "time"
+			clocks[pkg] = pkg
 		case spec.Name.Name == ".":
-			add(spec.Pos(), "dot import of package time")
+			add(spec.Pos(), "dot import of package "+pkg)
 		case spec.Name.Name != "_":
-			timeName = spec.Name.Name
+			clocks[spec.Name.Name] = pkg
 		}
 	}
 
@@ -104,8 +114,10 @@ func clockFindings(path string, src []byte) ([]finding, error) {
 				add(n.Pos(), "close of a channel")
 			}
 		case *ast.SelectorExpr:
-			if id, ok := n.X.(*ast.Ident); ok && timeName != "" && id.Name == timeName && clockFuncs[n.Sel.Name] {
-				add(n.Pos(), "time."+n.Sel.Name)
+			if id, ok := n.X.(*ast.Ident); ok {
+				if pkg := clocks[id.Name]; clockFuncs[pkg][n.Sel.Name] {
+					add(n.Pos(), pkg+"."+n.Sel.Name)
+				}
 			}
 		}
 		return true
