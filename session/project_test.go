@@ -336,14 +336,21 @@ func TestProjectLeavesEntriesAlone(t *testing.T) {
 	}
 }
 
-// TestProjectRefuses: a tree that has no root ends with an error and not with a loop, and an
-// image that is none is not sent to a model.
+// TestProjectRefuses: a tree that has no root ends with an error and not with a loop, an image
+// that is none is not sent to a model, and an entry that a caller made of broken text is an error
+// and not a crash.
 func TestProjectRefuses(t *testing.T) {
 	_, circle := parse(t, testHeader+
 		`{"type":"message","id":"a","parentId":"b","message":{"role":"user","content":"1"}}`+"\n"+
 		`{"type":"message","id":"b","parentId":"a","message":{"role":"user","content":"2"}}`+"\n")
 	image := chain(t, `{"role":"user","content":[{"type":"image","data":"*","mimeType":"image/png"}]}`)
-	for name, es := range map[string][]Entry{"circle": circle, "image": image} {
+	for name, es := range map[string][]Entry{
+		"circle":      circle,
+		"image":       image,
+		"half a line": {{Type: "message", ID: "a", Raw: []byte(`{"message":`)}},
+		"no object":   {{Type: "message", ID: "a", Raw: []byte(`["message"]`)}},
+		"no text":     {{Type: "message", ID: "a"}},
+	} {
 		if _, err := Project(es, ""); !errors.Is(err, ErrBadSession) {
 			t.Errorf("%s: got %v, want ErrBadSession", name, err)
 		}

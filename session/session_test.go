@@ -261,12 +261,15 @@ func TestWriteNewSession(t *testing.T) {
 	}
 }
 
-// TestWriteRefuses: an entry that would not be one line is refused before anything is written.
+// TestWriteRefuses: an entry that would not be one line, or that the next Read would not find in
+// the tree, is refused before anything is written.
 func TestWriteRefuses(t *testing.T) {
 	h, es := parse(t, testHeader+`{"type":"custom","id":"a","parentId":null}`+"\n")
 	for name, bad := range map[string]Entry{
-		"no text":   {Type: "custom", ID: "b"},
-		"two lines": {Type: "custom", ID: "b", Raw: json.RawMessage("{\"type\":\"custom\",\n\"id\":\"b\"}")},
+		"no text":     {Type: "custom", ID: "b"},
+		"two lines":   {Type: "custom", ID: "b", Raw: json.RawMessage("{\"type\":\"custom\",\n\"id\":\"b\"}")},
+		"half a line": {Type: "custom", ID: "b", Raw: json.RawMessage(`{"type":"custom","id":`)},
+		"no object":   {Type: "custom", ID: "b", Raw: json.RawMessage(`["custom"]`)},
 	} {
 		var out bytes.Buffer
 		if err := Write(&out, h, append(es[:1:1], bad)); !errors.Is(err, ErrBadLine) || out.Len() > 0 {

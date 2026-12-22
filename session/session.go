@@ -224,7 +224,9 @@ func formatTime(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:
 // that was missing at the end is added.
 //
 // Nothing is written when a line cannot be one, and the error then wraps ErrBadLine: an entry
-// with a type and no Raw, or a Raw that holds a line feed and would become two lines.
+// of the tree whose Raw is missing or not a JSON object, which Read would not find in the tree
+// again, or a Raw that holds a line feed and would become two lines. A damaged line, an Entry
+// with nothing but Raw, is written as it is.
 func Write(w io.Writer, h Header, es []Entry) error {
 	if len(h.Raw) == 0 {
 		raw, err := encodeHeader(h)
@@ -242,6 +244,9 @@ func Write(w io.Writer, h Header, es []Entry) error {
 		}
 		if bytes.IndexByte(es[i].Raw, '\n') >= 0 {
 			return fmt.Errorf("%w: entry %d holds a line feed", ErrBadLine, i)
+		}
+		if es[i].inTree() && (!json.Valid(es[i].Raw) || !isObject(es[i].Raw)) {
+			return fmt.Errorf("%w: entry %d is not a JSON object", ErrBadLine, i)
 		}
 	}
 	// A bufio.Writer keeps its first error and Flush returns it.

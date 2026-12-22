@@ -3,6 +3,7 @@ package session
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -25,7 +26,8 @@ const (
 // The rules, in the order in which they apply:
 //
 //   - The conversation is the way from the root to the leaf. An entry whose parent is not in
-//     the file is a root. Parents that form a circle are an error.
+//     the file is a root. Parents that form a circle are an error, and so is an entry on the
+//     way whose Raw is not a JSON object.
 //   - The last compaction on the way comes first, with the system text and tools it saved and
 //     its summary. Of what stood before it, only the entries from its first kept one on
 //     follow, without their system messages: the compaction holds those. An older compaction
@@ -43,6 +45,11 @@ func Project(es []Entry, leaf string) ([]dialect.Block, error) {
 	way, err := pathTo(es, leaf)
 	if err != nil {
 		return nil, err
+	}
+	for _, e := range way { // the walker over JSON text wants valid text
+		if !json.Valid(e.Raw) || !isObject(e.Raw) {
+			return nil, fmt.Errorf("%w: entry %q is not a JSON object", ErrBadSession, e.ID)
+		}
 	}
 
 	compacted, kept := -1, ""

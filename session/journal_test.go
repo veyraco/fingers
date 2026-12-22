@@ -259,6 +259,89 @@ func TestCarriedSessionEntries(t *testing.T) {
 	}
 }
 
+// TestCarriedRootKeepsWhatStandsBeforeIt: the first carried entry of a session is a root of its
+// own file. In the export it follows what the run started with, so that the memory core stays in
+// the conversation. A later root is a new conversation, as it was in the file. The line feed of a
+// carried line is no part of the entry.
+func TestCarriedRootKeepsWhatStandsBeforeIt(t *testing.T) {
+	const (
+		first  = `{"type":"message","id":"u1","parentId":null,"message":{"role":"user","content":"hi"}}`
+		second = `{"type":"message","id":"u2","parentId":null,"message":{"role":"user","content":"anew"}}`
+	)
+	carried := func(raw string) body {
+		return body{journal.KindSession, &journalv1.SessionEntries{Entries: []*journalv1.SessionEntry{{Raw: []byte(raw)}}}}
+	}
+	es := exported(t, start("do it"), carried(first+"\n"), textAnswer(1, "one"), carried(second))
+	if want := strings.Replace(first, "null", `"`+es[1].ID+`"`, 1); string(es[2].Raw) != want || es[2].ParentID != es[1].ID {
+		t.Errorf("the first carried entry is %s after %q, want %s", es[2].Raw, es[2].ParentID, want)
+	}
+	if string(es[4].Raw) != second || es[4].ParentID != "" {
+		t.Errorf("the later root is %s after %q", es[4].Raw, es[4].ParentID)
+	}
+	for leaf, want := range map[string][]string{
+		es[3].ID: {"user", " text core", "user", " text do it", "user", " text hi", "assistant openai_chat m ", " text one"},
+		es[4].ID: {"user", " text anew"},
+	} {
+		blocks, err := Project(es, leaf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sayBlocks(t, blocks); !reflect.DeepEqual(got, want) {
+			t.Errorf("from %q: got %q, want %q", leaf, got, want)
+		}
+	}
+}
+
+// TestExportedMembers: what a block does not say, and a reader of the file does, is written as
+// the format has it: the family, the token counts, and how strictly a tool's schema is asked for.
+func TestExportedMembers(t *testing.T) {
+	es := exported(t, body{journal.KindAnswer, &journalv1.Answer{
+		Turn: 1, Family: dialect.AnthropicMessages, Model: "m", StopReason: uint32(dialect.StopEnd),
+		SystemChanges: []*journalv1.SystemChange{{ToolsAdded: []*journalv1.ToolDefinition{
+			{Name: "a", Schema: []byte(`{}`), Strict: true},
+			{Name: "b", Schema: []byte(`{}`)},
+		}}},
+		Usage: &journalv1.Usage{Input: 1, Output: 20, CachedInput: 300, CacheWrite: 4000, CacheWriteLong: 50, Reasoning: 6},
+	}})
+	var strict []string
+	for tool := range elements(member(member(es[0].Raw, "message"), "toolsAdded")) {
+		strict = append(strict, string(member(tool, "constrainedSampling")))
+	}
+	if want := []string{`{"type":"json_schema","strict":"prefer"}`, ""}; !reflect.DeepEqual(strict, want) {
+		t.Errorf("the tools ask for %q, want %q", strict, want)
+	}
+	answer := member(es[1].Raw, "message")
+	for name, want := range map[string]string{
+		"api": `"anthropic-messages"`,
+		"usage": `{"input":1,"output":20,"cacheRead":300,"cacheWrite":4000,"cacheWrite1h":50,"reasoning":6,"totalTokens":4321,` +
+			`"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}}`,
+	} {
+		if got := string(member(answer, name)); got != want {
+			t.Errorf("%s is %s, want %s", name, got, want)
+		}
+	}
+}
+
+// TestStopReasons: only an answer that failed or was cancelled gets a word that takes it out of
+// the conversation.
+func TestStopReasons(t *testing.T) {
+	for reason, want := range map[dialect.StopReason]string{
+		dialect.StopEnd:       "stop",
+		dialect.StopToolCalls: "toolUse",
+		dialect.StopMaxOutput: "length",
+		dialect.StopRefused:   "stop",
+		dialect.StopWindow:    "length",
+		dialect.StopOther:     "stop",
+		dialect.StopTimeLimit: "length",
+		dialect.StopFailed:    "error",
+		dialect.StopCancelled: "aborted",
+	} {
+		if got := stopReasonOf(reason); got != want {
+			t.Errorf("reason %d is %q, want %q", reason, got, want)
+		}
+	}
+}
+
 // TestJournalNamesWhatItDoesNotHold: a result that is an object of its own and an image leave a
 // text, so that the model does not take the call for one without a result.
 func TestJournalNamesWhatItDoesNotHold(t *testing.T) {
@@ -296,6 +379,7 @@ func TestJournalRefuses(t *testing.T) {
 		"unknown kind":              {{journal.Kind(99), &journalv1.Flags{}}},
 		"a result without its call": {textAnswer(1, "one"), results(1, textResult(port.ToolOK, "x"))},
 		"an entry of two lines":     {carried("{\"type\":\"custom\",\n\"id\":\"a\"}")},
+		"an entry and a blank line": {carried(`{"type":"custom","id":"a"}` + "\n\n")},
 		"an entry without an id":    {carried(`{"type":"custom"}`)},
 		"an entry that comes twice": {carried(`{"type":"custom","id":"a"}`, `{"type":"custom","id":"a"}`)},
 	} {

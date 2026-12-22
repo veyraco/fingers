@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -41,9 +42,14 @@ const (
 //
 // What the model saw becomes messages: the memory core, the order, answers, results, steer
 // messages, notices and changes of the system text. A compaction becomes a compaction entry
-// that names the first entry it left in place. Entries of a session that the journal carries
-// byte for byte stay byte for byte; only when the parent of one is not in the session is it
-// tied to the entry before it, because the conversation would end there.
+// that names the first entry it left in place. The facts that code added to its summary (the
+// plan, the open points, the changes made and the files) stand in the details of that entry
+// only, which Project does not read: whoever goes on with the session does not see them.
+//
+// Entries of a session that the journal carries byte for byte stay byte for byte. Two of them
+// are tied to the entry before them, because the conversation would lose what stands there: one
+// whose parent is not in the session, and the first carried one when it is a root and the
+// session has entries already. A later root begins a new tree, as it did in its file.
 //
 // The session is for reading and going on, not for resuming the run: positions, keys, digests,
 // flags, parks, totals and the entries of a vendor's SDK are not in it. It has no system
@@ -101,6 +107,8 @@ type exporter struct {
 	turn  uint32                         // the turn a new entry belongs to
 	turns []turnStart                    // where each turn begins, ascending
 	calls map[uint32]*journalv1.ToolCall // the calls of the last answer
+
+	carries bool // a carried entry was taken over
 }
 
 // turnStart is the first session entry of a turn.
@@ -444,7 +452,8 @@ type madeChange struct {
 	State  uint32 `json:"state"`
 }
 
-// compactionDetails is what code added to a summary. The model of a session does not read it.
+// compactionDetails is what code added to a summary. The model of a session does not read it: no
+// text for these facts is fixed yet (docs/notes/proposal-FX-19-1.md).
 type compactionDetails struct {
 	Plan       string       `json:"plan,omitempty"`
 	OpenPoints []string     `json:"openPoints,omitempty"`
@@ -494,10 +503,15 @@ func (x *exporter) compacted(m *journalv1.Compacted) error {
 	}{string(m.GetSummary()), kept, 0, details, saved})
 }
 
-// carried takes over the entries of a session that the journal holds byte for byte.
+// carried takes over the entries of a session that the journal holds byte for byte, each with or
+// without the line feed of its line.
+//
+// An entry that names another one, a context_edit or a label, can mean a message that the journal
+// holds as an answer, a result or a steer message. That message has a new id here and the journal
+// does not hold the old one, so such an entry has no effect (docs/notes/proposal-FX-19-1.md).
 func (x *exporter) carried(m *journalv1.SessionEntries) error {
 	for _, c := range m.GetEntries() {
-		raw := c.GetRaw()
+		raw := bytes.TrimSuffix(c.GetRaw(), []byte("\n"))
 		if !json.Valid(raw) || !isObject(raw) || slices.Contains(raw, '\n') {
 			return errors.New("a session entry that is not one line of JSON")
 		}
@@ -508,7 +522,10 @@ func (x *exporter) carried(m *journalv1.SessionEntries) error {
 		if x.known[e.ID] {
 			return fmt.Errorf("the session entry %q comes twice", e.ID)
 		}
-		if e.ParentID != "" && !x.known[e.ParentID] {
+		lost := e.ParentID != "" && !x.known[e.ParentID]
+		firstRoot := e.ParentID == "" && !x.carries && x.leaf != ""
+		x.carries = true
+		if lost || firstRoot {
 			e.ParentID = x.leaf
 			parent := []byte("null")
 			if x.leaf != "" {
@@ -645,7 +662,9 @@ type toolRef struct {
 	Name string `json:"name"`
 }
 
-// sampling asks a provider to hold the model to a tool's schema.
+// sampling asks a provider to hold the model to a tool's schema. Strict is "prefer", which means
+// where the provider can, as dialect.ToolDef.Strict does. With "require" a request fails when it
+// cannot.
 type sampling struct {
 	Type   string `json:"type"`
 	Strict string `json:"strict"`
@@ -683,7 +702,7 @@ func (s *systemState) message(at time.Time) systemMessage {
 			d.Parameters = json.RawMessage("{}")
 		}
 		if t.Strict {
-			d.ConstrainedSampling = &sampling{Type: "json_schema", Strict: "require"}
+			d.ConstrainedSampling = &sampling{Type: "json_schema", Strict: "prefer"}
 		}
 		m.ToolsAdded = append(m.ToolsAdded, d)
 	}
