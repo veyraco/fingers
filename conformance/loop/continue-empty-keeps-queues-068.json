@@ -1,0 +1,23 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-empty-keeps-queues-068",
+  "title": "A continuation that is refused takes nothing from the queues",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: rejects a queued continuation from empty context without draining queues",
+  "start": { "transcript": [] },
+  "tools": [],
+  "model": [],
+  "toolResults": {},
+  "inputs": [
+    { "at": "start", "steer": "steering" },
+    { "at": "start", "followUp": "follow-up" },
+    { "at": "start", "continue": true }
+  ],
+  "deviation": null,
+  "expect": {
+    "events": [],
+    "transcript": [],
+    "requestCount": 0,
+    "errors": [{ "input": 3, "code": "nothing_to_continue" }],
+    "queued": { "steer": ["u1"], "followUp": ["u2"], "next": ["u1"] }
+  }
+}

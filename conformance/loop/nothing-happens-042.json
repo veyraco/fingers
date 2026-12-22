@@ -1,0 +1,12 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/nothing-happens-042",
+  "title": "Without an input there is no event, no message and no request",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should create an agent instance with default state",
+  "tools": [],
+  "model": [],
+  "toolResults": {},
+  "inputs": [],
+  "deviation": null,
+  "expect": { "events": [], "transcript": [], "requestCount": 0 }
+}

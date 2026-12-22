@@ -1,0 +1,47 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-steering-all-065",
+  "title": "Continuing after an answer takes every waiting steering message at once",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: continue() keeps all steering semantics for assistant-tail fallback",
+  "start": {
+    "transcript": [
+      { "id": "h1", "role": "user", "text": "Initial" },
+      { "id": "h2", "role": "assistant", "blocks": [{ "t": "text", "v": "Initial response" }], "stop": "end" }
+    ]
+  },
+  "settings": { "steering": "all" },
+  "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "Processed" }, { "t": "stop", "reason": "end" }] }],
+  "toolResults": {},
+  "inputs": [
+    { "at": "start", "steer": "Steering 1" },
+    { "at": "start", "steer": "Steering 2" },
+    { "at": "start", "continue": true }
+  ],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "u2" },
+      { "type": "message_end", "message": "u2" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "Processed" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "u2", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "h1", "role": "user", "text": "Initial" },
+      { "id": "h2", "role": "assistant", "blocks": [{ "t": "text", "v": "Initial response" }], "stop": "end" },
+      { "id": "u1", "role": "user", "text": "Steering 1" },
+      { "id": "u2", "role": "user", "text": "Steering 2" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "Processed" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["h1", "h2", "u1", "u2"], "tools": [] }]
+  }
+}

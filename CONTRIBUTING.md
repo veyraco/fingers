@@ -42,6 +42,7 @@ never the text itself.
 | Check | Script | What it proves |
 | --- | --- | --- |
 | `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index and the frozen source |
+| `test` | `ci/test.sh` | The Go tests pass. Today they check the recorded files under `conformance/` against their formats |
 
 Rules for workflows:
 
@@ -52,6 +53,22 @@ Rules for workflows:
   code the rights of this repository.
 - Actions are pinned to a full commit id, with the version in a comment.
 - A newer push cancels the run it replaces. No job is defined twice.
+
+## Recording the old behaviour
+
+`.github/workflows/legacy-extract.yml` plays the files under `conformance/` through the frozen TypeScript code and
+records what it does. It is started by hand, because the old code never changes; a pull request that touches those files
+or a recorder needs a run of it. The recorders are in `legacy/ts/extract/<area>/`.
+
+```sh
+gh workflow run legacy-extract.yml --ref <branch> -f area=loop -f check=true
+```
+
+- With `check` on, the run fails when a recording differs from the committed file.
+- With `check` off, it only records. In both cases the artifact of the run holds the recorded files: unpack it at the
+  root of the repository, read the difference, and commit it.
+- The old code runs on the workflow's runner only. `legacy/ts/extract/run-all.sh` refuses to start anywhere else.
+- [conformance/FORMAT.md](conformance/FORMAT.md) describes the files of the area `loop`.
 
 ## Licence of contributions
 

@@ -1,0 +1,46 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/finish-continues-once-022",
+  "title": "A finish hook that continues makes exactly one further request",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: makes exactly one context-only request when no natural request satisfies continuation",
+  "tools": [],
+  "model": [
+    { "turn": 1, "events": [{ "t": "text", "v": "response 1" }, { "t": "stop", "reason": "end" }] },
+    { "turn": 2, "events": [{ "t": "text", "v": "response 2" }, { "t": "stop", "reason": "end" }] }
+  ],
+  "toolResults": {},
+  "hooks": [{ "at": "turn:1:finish", "decision": "continue" }, { "at": "turn:2:finish" }],
+  "inputs": [{ "at": "start", "prompt": "run" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "response 1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "step", "at": "turn:1:finish" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "response 2" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "step", "at": "turn:2:finish" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "a2"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u1", "role": "user", "text": "run" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "response 1" }], "stop": "end" },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "response 2" }], "stop": "end" }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["u1"], "tools": [] },
+      { "turn": 2, "messages": ["u1", "a1"], "tools": [] }
+    ]
+  }
+}

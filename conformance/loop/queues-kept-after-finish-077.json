@@ -1,0 +1,38 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/queues-kept-after-finish-077",
+  "title": "A finish hook that ends the run leaves both queues as they are",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: keeps queues when finishTurn ends the run",
+  "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }],
+  "toolResults": {},
+  "hooks": [{ "at": "turn:1:finish", "decision": "end" }],
+  "inputs": [
+    { "at": "start", "followUp": "follow-up" },
+    { "at": "start", "prompt": "start" },
+    { "at": "turn:1:after_answer", "steer": "steering" }
+  ],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u2" },
+      { "type": "message_end", "message": "u2" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "step", "at": "turn:1:finish" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u2", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u2", "role": "user", "text": "start" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["u2"], "tools": [] }],
+    "queued": { "steer": ["u3"], "followUp": ["u1"], "next": ["u3"] }
+  }
+}

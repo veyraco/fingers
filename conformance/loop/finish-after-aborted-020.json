@@ -1,0 +1,33 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/finish-after-aborted-020",
+  "title": "An answer that ends as aborted ends the run, whatever the finish hook decides",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: runs finishTurn for a aborted assistant before turn_end without changing the hard exit",
+  "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "stop", "reason": "aborted", "error": "aborted" }] }],
+  "toolResults": {},
+  "hooks": [{ "at": "turn:1:finish", "decision": "continue" }],
+  "inputs": [{ "at": "start", "followUp": "queued" }, { "at": "start", "prompt": "run" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u2" },
+      { "type": "message_end", "message": "u2" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "step", "at": "turn:1:finish" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u2", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u2", "role": "user", "text": "run" },
+      { "id": "a1", "role": "assistant", "blocks": [], "stop": "aborted", "error": "aborted" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["u2"], "tools": [] }],
+    "queued": { "followUp": ["u1"], "next": ["u1"] }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/initial-settings-043",
+  "title": "The system prompt opens the transcript and the thinking level goes with the request",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should create an agent instance with custom initial state",
+  "note": "The legacy test checks the programming interface of the old library. The prompt was added to make the settings visible in a request.",
+  "start": { "system": "You are a helpful assistant.", "thinking": "low" },
+  "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "ok" }, { "t": "stop", "reason": "end" }] }],
+  "toolResults": {},
+  "inputs": [{ "at": "start", "prompt": "Hello" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "ok" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "You are a helpful assistant." },
+      { "id": "u1", "role": "user", "text": "Hello" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "ok" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["s0", "u1"], "tools": [], "thinking": "low" }]
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/steer-during-prepare-029",
+  "title": "A steering message that arrives during the prepare step is in the next request",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: picks up steering queued during prepareNextTurn before the next request",
+  "tools": [
+    {
+      "name": "noop",
+      "effect": "reads",
+      "schema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [{ "t": "tool_call", "id": "c1", "name": "noop", "args": {} }, { "t": "stop", "reason": "tool_use" }]
+    },
+    { "turn": 2, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }
+  ],
+  "toolResults": { "c1": { "text": "done" } },
+  "hooks": [{ "at": "turn:2:prepare" }],
+  "inputs": [{ "at": "start", "prompt": "run" }, { "at": "turn:2:prepare", "steer": "late steering" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "noop", "args": {} },
+      { "type": "tool_execution_end", "call": "c1", "isError": false },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1"] },
+      { "type": "step", "at": "turn:2:prepare" },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "u2" },
+      { "type": "message_end", "message": "u2" },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:c1", "u2", "a2"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["noop"] },
+      { "id": "u1", "role": "user", "text": "run" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "tool_call", "id": "c1", "name": "noop", "args": {} }],
+        "stop": "tool_use"
+      },
+      { "id": "r:c1", "role": "toolResult", "call": "c1", "tool": "noop", "text": "done", "isError": false, "ms": 0 },
+      { "id": "u2", "role": "user", "text": "late steering" },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["s0", "u1"], "tools": ["noop"] },
+      { "turn": 2, "messages": ["s0", "u1", "a1", "r:c1", "u2"], "tools": ["noop"] }
+    ],
+    "executions": [{ "call": "c1", "args": {} }]
+  }
+}

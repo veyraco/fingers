@@ -1,0 +1,17 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-empty-036",
+  "title": "A run cannot continue from an empty transcript",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should throw when context has no messages",
+  "tools": [],
+  "model": [],
+  "toolResults": {},
+  "inputs": [{ "at": "start", "continue": true }],
+  "deviation": null,
+  "expect": {
+    "events": [],
+    "transcript": [],
+    "requestCount": 0,
+    "errors": [{ "input": 1, "code": "nothing_to_continue" }]
+  }
+}

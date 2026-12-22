@@ -1,0 +1,101 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/cancel-ends-hung-tool-097",
+  "title": "A cancel ends the run although a tool never comes back",
+  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: a cancelled batch still waits for every running tool",
+  "note": "The engine gives a tool two seconds after a cancel. Then the call gets the result of a cancelled call, without a duration.",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": { "value": { "type": "string" } },
+        "required": ["value"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        { "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } },
+        { "t": "stop", "reason": "tool_use" }
+      ]
+    }
+  ],
+  "toolResults": { "c1": { "never": true } },
+  "inputs": [{ "at": "start", "prompt": "echo something" }, { "at": "turn:1:tools", "cancel": true }],
+  "deviation": "DV-02",
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "echo", "args": { "value": "hello" } },
+      { "type": "tool_execution_end", "call": "c1", "isError": true },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1"] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:c1", "a2"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["echo"] },
+      { "id": "u1", "role": "user", "text": "echo something" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } }],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:c1",
+        "role": "toolResult",
+        "call": "c1",
+        "tool": "echo",
+        "text": "Operation aborted",
+        "isError": true
+      },
+      { "id": "a2", "role": "assistant", "blocks": [], "stop": "aborted", "error": "Request was aborted" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["s0", "u1"], "tools": ["echo"] }],
+    "executions": [{ "call": "c1", "args": { "value": "hello" } }]
+  },
+  "legacy": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "echo", "args": { "value": "hello" } }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["echo"] },
+      { "id": "u1", "role": "user", "text": "echo something" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } }],
+        "stop": "tool_use"
+      }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["s0", "u1"], "tools": ["echo"] }],
+    "executions": [{ "call": "c1", "args": { "value": "hello" } }],
+    "stalled": true
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/system-message-in-prompt-003",
+  "title": "A system message of the prompt goes to the model as part of the transcript",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should build provider context exclusively from transcript messages",
+  "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }],
+  "toolResults": {},
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": [
+        { "id": "sys", "role": "system", "text": "Transcript prompt" },
+        { "id": "u1", "role": "user", "text": "Hello" }
+      ]
+    }
+  ],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "sys" },
+      { "type": "message_end", "message": "sys" },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["sys", "u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "sys", "role": "system", "text": "Transcript prompt" },
+      { "id": "u1", "role": "user", "text": "Hello" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["sys", "u1"], "tools": [] }]
+  }
+}

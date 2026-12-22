@@ -1,0 +1,29 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/next-queued-078",
+  "title": "The next messages are the steering messages, and follow-ups only when no steering message waits",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: previews the next selected queued messages without consuming them",
+  "note": "The old code took one steering message for each request in this mode, which was its default. The engine has no modes: it takes all that wait.",
+  "settings": { "steering": "one-at-a-time", "followUp": "all" },
+  "tools": [],
+  "model": [],
+  "toolResults": {},
+  "inputs": [
+    { "at": "start", "steer": "first steering" },
+    { "at": "start", "steer": "second steering" },
+    { "at": "start", "followUp": "follow-up" }
+  ],
+  "deviation": "DV-04",
+  "expect": {
+    "events": [],
+    "transcript": [],
+    "requestCount": 0,
+    "queued": { "steer": ["u1", "u2"], "followUp": ["u3"], "next": ["u1", "u2"] }
+  },
+  "legacy": {
+    "events": [],
+    "transcript": [],
+    "requestCount": 0,
+    "queued": { "steer": ["u1", "u2"], "followUp": ["u3"], "next": ["u1"] }
+  }
+}

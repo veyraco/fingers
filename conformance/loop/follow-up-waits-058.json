@@ -1,0 +1,12 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/follow-up-waits-058",
+  "title": "A follow-up message without a run stays in its queue",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should support follow-up message queue",
+  "tools": [],
+  "model": [],
+  "toolResults": {},
+  "inputs": [{ "at": "start", "followUp": "Follow-up message" }],
+  "deviation": null,
+  "expect": { "events": [], "transcript": [], "requestCount": 0, "queued": { "followUp": ["u1"], "next": ["u1"] } }
+}

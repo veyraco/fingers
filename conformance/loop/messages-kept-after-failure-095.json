@@ -1,0 +1,139 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/messages-kept-after-failure-095",
+  "title": "The last event of a failed run names every message of the run",
+  "source": "legacy/ts/packages/agent/src/agent.ts :: handleRunFailure() reports only the failure message",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": { "value": { "type": "string" } },
+        "required": ["value"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        { "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } },
+        { "t": "stop", "reason": "tool_use" }
+      ]
+    },
+    { "turn": 2, "throw": "provider exploded" }
+  ],
+  "toolResults": { "c1": { "text": "echoed: hello" } },
+  "inputs": [{ "at": "start", "prompt": "echo something" }],
+  "deviation": "DV-12",
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "echo", "args": { "value": "hello" } },
+      { "type": "tool_execution_end", "call": "c1", "isError": false },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1"] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "f1" },
+      { "type": "message_end", "message": "f1" },
+      { "type": "turn_end", "turn": 2, "message": "f1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:c1", "f1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["echo"] },
+      { "id": "u1", "role": "user", "text": "echo something" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } }],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:c1",
+        "role": "toolResult",
+        "call": "c1",
+        "tool": "echo",
+        "text": "echoed: hello",
+        "isError": false,
+        "ms": 0
+      },
+      {
+        "id": "f1",
+        "role": "assistant",
+        "blocks": [{ "t": "text", "v": "" }],
+        "stop": "error",
+        "error": "provider exploded"
+      }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["s0", "u1"], "tools": ["echo"] },
+      { "turn": 2, "messages": ["s0", "u1", "a1", "r:c1"], "tools": ["echo"] }
+    ],
+    "executions": [{ "call": "c1", "args": { "value": "hello" } }]
+  },
+  "legacy": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "echo", "args": { "value": "hello" } },
+      { "type": "tool_execution_end", "call": "c1", "isError": false },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1"] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "f1" },
+      { "type": "message_end", "message": "f1" },
+      { "type": "turn_end", "turn": 2, "message": "f1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["f1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["echo"] },
+      { "id": "u1", "role": "user", "text": "echo something" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } }],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:c1",
+        "role": "toolResult",
+        "call": "c1",
+        "tool": "echo",
+        "text": "echoed: hello",
+        "isError": false,
+        "ms": 0
+      },
+      {
+        "id": "f1",
+        "role": "assistant",
+        "blocks": [{ "t": "text", "v": "" }],
+        "stop": "error",
+        "error": "provider exploded"
+      }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["s0", "u1"], "tools": ["echo"] },
+      { "turn": 2, "messages": ["s0", "u1", "a1", "r:c1"], "tools": ["echo"] }
+    ],
+    "executions": [{ "call": "c1", "args": { "value": "hello" } }]
+  }
+}

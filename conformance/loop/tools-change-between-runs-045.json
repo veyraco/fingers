@@ -1,0 +1,84 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/tools-change-between-runs-045",
+  "title": "A change of the tools is declared once, in a system message before the next prompt",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: declares tool loadout changes to the model before the next request",
+  "start": { "system": "You are helpful.", "tools": ["first"] },
+  "tools": [
+    {
+      "name": "first",
+      "effect": "reads",
+      "schema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+    },
+    {
+      "name": "second",
+      "effect": "reads",
+      "schema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+    }
+  ],
+  "model": [
+    { "turn": 1, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] },
+    { "turn": 2, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] },
+    { "turn": 3, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }
+  ],
+  "toolResults": {},
+  "inputs": [
+    { "at": "start", "prompt": "one" },
+    { "at": "run:1:idle", "set": { "tools": ["second"] } },
+    { "at": "run:1:idle", "prompt": "two" },
+    { "at": "run:2:idle", "prompt": "three" }
+  ],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 },
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "s1" },
+      { "type": "message_end", "message": "s1" },
+      { "type": "message_start", "message": "u2" },
+      { "type": "message_end", "message": "u2" },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["s1", "u2", "a2"] },
+      { "type": "run_idle", "run": 2 },
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 3 },
+      { "type": "message_start", "message": "u3" },
+      { "type": "message_end", "message": "u3" },
+      { "type": "message_start", "message": "a3" },
+      { "type": "message_update", "message": "a3", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a3" },
+      { "type": "turn_end", "turn": 3, "message": "a3", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u3", "a3"] },
+      { "type": "run_idle", "run": 3 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "You are helpful.", "toolsAdded": ["first"] },
+      { "id": "u1", "role": "user", "text": "one" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" },
+      { "id": "s1", "role": "system", "text": "", "toolsAdded": ["second"], "toolsRemoved": ["first"] },
+      { "id": "u2", "role": "user", "text": "two" },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" },
+      { "id": "u3", "role": "user", "text": "three" },
+      { "id": "a3", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 3,
+    "requests": [
+      { "turn": 1, "messages": ["s0", "u1"], "tools": ["first"] },
+      { "turn": 2, "messages": ["s0", "u1", "a1", "s1", "u2"], "tools": ["second"] },
+      { "turn": 3, "messages": ["s0", "u1", "a1", "s1", "u2", "a2", "u3"], "tools": ["second"] }
+    ]
+  }
+}

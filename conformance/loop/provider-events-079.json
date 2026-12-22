@@ -1,0 +1,41 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/provider-events-079",
+  "title": "Raw events of the provider reach the observer",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: forwards provider stream event observers through AgentOptions",
+  "tools": [],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        { "t": "provider", "v": { "request_cost": 0.01 } },
+        { "t": "text", "v": "ok" },
+        { "t": "stop", "reason": "end" }
+      ]
+    }
+  ],
+  "toolResults": {},
+  "inputs": [{ "at": "start", "prompt": "hello" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "provider_event", "data": { "request_cost": 0.01 } },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "ok" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u1", "role": "user", "text": "hello" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "ok" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["u1"], "tools": [] }]
+  }
+}

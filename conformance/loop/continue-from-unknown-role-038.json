@@ -1,0 +1,38 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-from-unknown-role-038",
+  "title": "A run can continue from a message that becomes a user message",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should allow custom message types as last message (caller responsibility)",
+  "start": { "transcript": [{ "id": "h1", "role": "custom", "text": "Hook content" }] },
+  "settings": { "roles": { "custom": "user" } },
+  "tools": [],
+  "model": [
+    { "turn": 1, "events": [{ "t": "text", "v": "Response to custom message" }, { "t": "stop", "reason": "end" }] }
+  ],
+  "toolResults": {},
+  "inputs": [{ "at": "start", "continue": true }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "Response to custom message" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "h1", "role": "custom", "text": "Hook content" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "text", "v": "Response to custom message" }],
+        "stop": "end"
+      }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["h1"], "tools": [] }]
+  }
+}

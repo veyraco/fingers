@@ -1,0 +1,43 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/request-replaced-026",
+  "title": "The request hook runs after queued messages and can replace context, model and thinking",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: prepares the initial request after pending messages and can replace request state",
+  "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }],
+  "toolResults": {},
+  "hooks": [
+    {
+      "at": "turn:1:request",
+      "context": [{ "id": "p1", "role": "user", "text": "canonical projection" }],
+      "model": "model-2",
+      "thinking": "high"
+    }
+  ],
+  "inputs": [{ "at": "start", "steer": "steering" }, { "at": "start", "prompt": "prompt" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u2" },
+      { "type": "message_end", "message": "u2" },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "step", "at": "turn:1:request" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u2", "u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u2", "role": "user", "text": "prompt" },
+      { "id": "u1", "role": "user", "text": "steering" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["p1"], "tools": [], "model": "model-2", "thinking": "high" }]
+  }
+}

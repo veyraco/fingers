@@ -1,0 +1,33 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/basic-prompt-082",
+  "title": "A system prompt, a question and its answer",
+  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: handles a basic text prompt",
+  "start": { "system": "You are a helpful assistant. Keep your responses concise." },
+  "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "4" }, { "t": "stop", "reason": "end" }] }],
+  "toolResults": {},
+  "inputs": [{ "at": "start", "prompt": "What is 2+2? Answer with just the number." }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "4" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "You are a helpful assistant. Keep your responses concise." },
+      { "id": "u1", "role": "user", "text": "What is 2+2? Answer with just the number." },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "4" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["s0", "u1"], "tools": [] }]
+  }
+}

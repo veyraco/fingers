@@ -1,0 +1,57 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/update-after-end-ignored-054",
+  "title": "Progress that a tool reports after its end is ignored",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should ignore tool updates after the tool execution settles",
+  "tools": [
+    {
+      "name": "noop",
+      "effect": "reads",
+      "schema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [{ "t": "tool_call", "id": "c1", "name": "noop", "args": {} }, { "t": "stop", "reason": "tool_use" }]
+    }
+  ],
+  "toolResults": {
+    "c1": { "text": "ok", "terminate": true, "updates": [{ "text": "running" }, { "afterMs": 5, "text": "late" }] }
+  },
+  "inputs": [{ "at": "start", "prompt": "run tool" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "noop", "args": {} },
+      { "type": "tool_execution_update", "call": "c1", "text": "running" },
+      { "type": "tool_execution_end", "call": "c1", "isError": false, "terminate": true },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1"] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:c1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["noop"] },
+      { "id": "u1", "role": "user", "text": "run tool" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "tool_call", "id": "c1", "name": "noop", "args": {} }],
+        "stop": "tool_use"
+      },
+      { "id": "r:c1", "role": "toolResult", "call": "c1", "tool": "noop", "text": "ok", "isError": false, "ms": 0 }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["s0", "u1"], "tools": ["noop"] }],
+    "executions": [{ "call": "c1", "args": {} }]
+  }
+}

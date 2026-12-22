@@ -1,0 +1,95 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/identity-081",
+  "title": "A request names the program that sends it, field by field over the default",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: attributes requests to fingers by default and merges a configured identity over it",
+  "settings": { "recordIdentity": true },
+  "tools": [],
+  "model": [
+    { "turn": 1, "events": [{ "t": "text", "v": "ok" }, { "t": "stop", "reason": "end" }] },
+    { "turn": 2, "events": [{ "t": "text", "v": "ok" }, { "t": "stop", "reason": "end" }] },
+    { "turn": 3, "events": [{ "t": "text", "v": "ok" }, { "t": "stop", "reason": "end" }] }
+  ],
+  "toolResults": {},
+  "inputs": [
+    { "at": "start", "prompt": "hello" },
+    {
+      "at": "run:1:idle",
+      "set": {
+        "identity": { "userAgent": "short", "attribution": { "name": "acme", "url": "https://acme.example" } }
+      }
+    },
+    { "at": "run:1:idle", "prompt": "hello again" },
+    { "at": "run:2:idle", "set": { "identity": { "userAgent": "short" } } },
+    { "at": "run:2:idle", "prompt": "and again" }
+  ],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "ok" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 },
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "u2" },
+      { "type": "message_end", "message": "u2" },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "ok" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u2", "a2"] },
+      { "type": "run_idle", "run": 2 },
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 3 },
+      { "type": "message_start", "message": "u3" },
+      { "type": "message_end", "message": "u3" },
+      { "type": "message_start", "message": "a3" },
+      { "type": "message_update", "message": "a3", "block": 0, "kind": "text", "text": "ok" },
+      { "type": "message_end", "message": "a3" },
+      { "type": "turn_end", "turn": 3, "message": "a3", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u3", "a3"] },
+      { "type": "run_idle", "run": 3 }
+    ],
+    "transcript": [
+      { "id": "u1", "role": "user", "text": "hello" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "ok" }], "stop": "end" },
+      { "id": "u2", "role": "user", "text": "hello again" },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "ok" }], "stop": "end" },
+      { "id": "u3", "role": "user", "text": "and again" },
+      { "id": "a3", "role": "assistant", "blocks": [{ "t": "text", "v": "ok" }], "stop": "end" }
+    ],
+    "requestCount": 3,
+    "requests": [
+      {
+        "turn": 1,
+        "messages": ["u1"],
+        "tools": [],
+        "identity": {
+          "attribution": { "name": "fingers", "url": "https://veyra.so/fingers", "categories": ["cli-agent"] }
+        }
+      },
+      {
+        "turn": 2,
+        "messages": ["u1", "a1", "u2"],
+        "tools": [],
+        "identity": { "attribution": { "name": "acme", "url": "https://acme.example" }, "userAgent": "short" }
+      },
+      {
+        "turn": 3,
+        "messages": ["u1", "a1", "u2", "a2", "u3"],
+        "tools": [],
+        "identity": {
+          "attribution": { "name": "fingers", "url": "https://veyra.so/fingers", "categories": ["cli-agent"] },
+          "userAgent": "short"
+        }
+      }
+    ]
+  }
+}

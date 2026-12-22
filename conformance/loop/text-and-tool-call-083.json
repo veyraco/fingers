@@ -1,0 +1,90 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/text-and-tool-call-083",
+  "title": "An answer can hold text and a tool call",
+  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: executes tools and tracks pending tool calls",
+  "start": { "system": "You are a helpful assistant. Always use the calculator tool for math." },
+  "tools": [
+    {
+      "name": "calculate",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": { "expression": { "type": "string" } },
+        "required": ["expression"]
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        { "t": "text", "v": "Let me calculate that." },
+        { "t": "tool_call", "id": "c1", "name": "calculate", "args": { "expression": "123 * 456" } },
+        { "t": "stop", "reason": "tool_use" }
+      ]
+    },
+    { "turn": 2, "events": [{ "t": "text", "v": "The result is 56088." }, { "t": "stop", "reason": "end" }] }
+  ],
+  "toolResults": { "c1": { "text": "123 * 456 = 56088" } },
+  "inputs": [{ "at": "start", "prompt": "Calculate 123 * 456 using the calculator tool." }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "Let me calculate that." },
+      { "type": "message_update", "message": "a1", "block": 1, "kind": "tool_call", "call": "c1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "calculate", "args": { "expression": "123 * 456" } },
+      { "type": "tool_execution_end", "call": "c1", "isError": false },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1"] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "The result is 56088." },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:c1", "a2"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      {
+        "id": "s0",
+        "role": "system",
+        "text": "You are a helpful assistant. Always use the calculator tool for math.",
+        "toolsAdded": ["calculate"]
+      },
+      { "id": "u1", "role": "user", "text": "Calculate 123 * 456 using the calculator tool." },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [
+          { "t": "text", "v": "Let me calculate that." },
+          { "t": "tool_call", "id": "c1", "name": "calculate", "args": { "expression": "123 * 456" } }
+        ],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:c1",
+        "role": "toolResult",
+        "call": "c1",
+        "tool": "calculate",
+        "text": "123 * 456 = 56088",
+        "isError": false,
+        "ms": 0
+      },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "The result is 56088." }], "stop": "end" }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["s0", "u1"], "tools": ["calculate"] },
+      { "turn": 2, "messages": ["s0", "u1", "a1", "r:c1"], "tools": ["calculate"] }
+    ],
+    "executions": [{ "call": "c1", "args": { "expression": "123 * 456" } }]
+  }
+}

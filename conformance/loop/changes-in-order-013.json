@@ -1,0 +1,98 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/changes-in-order-013",
+  "title": "Tools that change something run one after another",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should force sequential execution when a tool has executionMode=sequential even with default parallel config",
+  "tools": [
+    {
+      "name": "slow",
+      "effect": "not_repeatable",
+      "schema": {
+        "type": "object",
+        "properties": { "value": { "type": "string" } },
+        "required": ["value"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        { "t": "tool_call", "id": "c1", "name": "slow", "args": { "value": "first" } },
+        { "t": "tool_call", "id": "c2", "name": "slow", "args": { "value": "second" } },
+        { "t": "stop", "reason": "tool_use" }
+      ]
+    },
+    { "turn": 2, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }
+  ],
+  "toolResults": { "c1": { "text": "slow: first", "afterMs": 20 }, "c2": { "text": "slow: second" } },
+  "inputs": [{ "at": "start", "prompt": "run both" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_update", "message": "a1", "block": 1, "kind": "tool_call", "call": "c2" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "slow", "args": { "value": "first" } },
+      { "type": "tool_execution_end", "call": "c1", "isError": false },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "tool_execution_start", "call": "c2", "tool": "slow", "args": { "value": "second" } },
+      { "type": "tool_execution_end", "call": "c2", "isError": false },
+      { "type": "message_start", "message": "r:c2" },
+      { "type": "message_end", "message": "r:c2" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1", "c2"] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:c1", "r:c2", "a2"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["slow"] },
+      { "id": "u1", "role": "user", "text": "run both" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [
+          { "t": "tool_call", "id": "c1", "name": "slow", "args": { "value": "first" } },
+          { "t": "tool_call", "id": "c2", "name": "slow", "args": { "value": "second" } }
+        ],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:c1",
+        "role": "toolResult",
+        "call": "c1",
+        "tool": "slow",
+        "text": "slow: first",
+        "isError": false,
+        "ms": 20
+      },
+      {
+        "id": "r:c2",
+        "role": "toolResult",
+        "call": "c2",
+        "tool": "slow",
+        "text": "slow: second",
+        "isError": false,
+        "ms": 0
+      },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["s0", "u1"], "tools": ["slow"] },
+      { "turn": 2, "messages": ["s0", "u1", "a1", "r:c1", "r:c2"], "tools": ["slow"] }
+    ],
+    "executions": [{ "call": "c1", "args": { "value": "first" } }, { "call": "c2", "args": { "value": "second" } }]
+  }
+}

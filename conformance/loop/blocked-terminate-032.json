@@ -1,0 +1,70 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/blocked-terminate-032",
+  "title": "A blocked call can end the run too",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should stop after a blocked tool call when beforeToolCall sets terminate=true",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": { "value": { "type": "string" } },
+        "required": ["value"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        { "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } },
+        { "t": "stop", "reason": "tool_use" }
+      ]
+    }
+  ],
+  "toolResults": {},
+  "hooks": [{ "at": "call:c1:before", "block": { "reason": "Blocked by policy", "terminate": true } }],
+  "inputs": [{ "at": "start", "prompt": "echo something" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "echo", "args": { "value": "hello" } },
+      { "type": "step", "at": "call:c1:before" },
+      { "type": "tool_execution_end", "call": "c1", "isError": true, "terminate": true },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1"] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:c1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["echo"] },
+      { "id": "u1", "role": "user", "text": "echo something" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } }],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:c1",
+        "role": "toolResult",
+        "call": "c1",
+        "tool": "echo",
+        "text": "Blocked by policy",
+        "isError": true
+      }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["s0", "u1"], "tools": ["echo"] }]
+  }
+}

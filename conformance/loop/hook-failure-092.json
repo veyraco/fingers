@@ -1,0 +1,64 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/hook-failure-092",
+  "title": "A failing hook ends the run with an error answer, never with silence",
+  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: agentLoop() does not catch a rejected run",
+  "note": "The legacy function returned a stream that never ended, and the rejected promise could stop the process.",
+  "entry": "loop",
+  "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }],
+  "toolResults": {},
+  "hooks": [{ "at": "turn:1:finish", "throw": "hook failed" }],
+  "inputs": [{ "at": "start", "prompt": "run" }],
+  "deviation": "DV-10",
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "step", "at": "turn:1:finish" },
+      { "type": "message_start", "message": "f1" },
+      { "type": "message_end", "message": "f1" },
+      { "type": "turn_end", "turn": 1, "message": "f1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "f1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u1", "role": "user", "text": "run" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" },
+      {
+        "id": "f1",
+        "role": "assistant",
+        "blocks": [{ "t": "text", "v": "" }],
+        "stop": "error",
+        "error": "hook failed"
+      }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["u1"], "tools": [] }]
+  },
+  "legacy": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "step", "at": "turn:1:finish" }
+    ],
+    "transcript": [
+      { "id": "u1", "role": "user", "text": "run" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["u1"], "tools": [] }],
+    "stalled": true,
+    "unhandled": ["hook failed"]
+  }
+}
