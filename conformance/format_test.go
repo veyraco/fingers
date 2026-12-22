@@ -24,6 +24,9 @@ const legacyTree = "../legacy/ts"
 // The number of legacy test cases of the loop. Each has a scenario of its own.
 const legacyLoopCases = 91
 
+// The number of scenarios for the faults of the old code. Their source is the code itself, not a test case.
+const legacyFaultScenarios = 6
+
 type object = map[string]any
 
 type scenario struct {
@@ -49,11 +52,10 @@ type scenario struct {
 		RecordIdentity bool              `json:"recordIdentity"`
 	} `json:"settings"`
 	Tools []struct {
-		Name        string `json:"name"`
-		Effect      string `json:"effect"`
-		Description string `json:"description"`
-		Schema      object `json:"schema"`
-		Collect     *struct {
+		Name    string `json:"name"`
+		Effect  string `json:"effect"`
+		Schema  object `json:"schema"`
+		Collect *struct {
 			Fields []string `json:"fields"`
 			Into   string   `json:"into"`
 		} `json:"collect"`
@@ -192,7 +194,7 @@ var eventFields = map[string][2][]string{
 }
 
 var (
-	positionPattern = regexp.MustCompile(`^(?:start|run:(\d+):idle|turn:(\d+):(?:prepare|request|event:[1-9]\d*|after_answer|tools|finish|end)|call:([^:]+):(?:before|running|update|after|end))$`)
+	positionPattern = regexp.MustCompile(`^(?:start|run:(\d+):idle|turn:(\d+):(?:prepare|request|event:[1-9]\d*|after_answer|tools|finish)|call:([^:]+):(?:before|running|after|end))$`)
 	hookPattern     = regexp.MustCompile(`^(?:turn:\d+:(?:prepare|request|finish)|call:[^:]+:(?:before|after))$`)
 	sourcePattern   = regexp.MustCompile(`^legacy/ts/(\S+) :: \S.*$`)
 	idPattern       = regexp.MustCompile(`^loop/[a-z0-9-]+-(\d{3})$`)
@@ -633,6 +635,19 @@ func TestEveryLegacyLoopCaseHasAScenario(t *testing.T) {
 	}
 	if len(cases) != legacyLoopCases {
 		t.Errorf("%d legacy cases have a scenario, want %d", len(cases), legacyLoopCases)
+	}
+}
+
+func TestEveryLegacyFaultHasAScenario(t *testing.T) {
+	var faults []string
+	for _, s := range readScenarios(t) {
+		if strings.HasPrefix(s.Source, "legacy/ts/packages/agent/src/") {
+			faults = append(faults, s.ID)
+		}
+	}
+	if len(faults) < legacyFaultScenarios {
+		slices.Sort(faults)
+		t.Errorf("%d scenarios are for a fault of the old code, want at least %d: %q", len(faults), legacyFaultScenarios, faults)
 	}
 }
 

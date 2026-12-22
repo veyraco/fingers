@@ -68,7 +68,8 @@ both are empty or when the transcript already begins with a system message.
 
 `effect` is `reads`, `repeatable`, `repeatable_with_key` or `not_repeatable`. Only `reads` allows a call to run beside
 others. `collect` is the one argument shim that exists: when every one of its `fields` is present as text, they move
-together into a new last entry of the list `into`, before the arguments are checked.
+together into a new last entry of the list `into`, before the arguments are checked. The arguments then hold only
+`into`; every other argument is dropped.
 
 ### `model`
 

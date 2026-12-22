@@ -352,7 +352,7 @@ class Recording {
 		return {
 			name,
 			label: name,
-			description: definition.description ?? `${name} tool`,
+			description: `${name} tool`,
 			parameters: definition.schema,
 			executionMode: definition.effect === "reads" ? "parallel" : "sequential",
 			...(collect ? { prepareArguments: (args) => collectFields(args, collect) } : {}),
@@ -405,8 +405,7 @@ class Recording {
 	/** Reaches a hook position: notes it when the scenario has a hook there, applies inputs, waits, fails. */
 	async #step(position) {
 		const { hooks } = this.#scenario;
-		const any = position.replace(/^(call|turn):[^:]*(?::[^:]*)*:([^:]+)$/, "$1:*:$2");
-		const hook = hooks.find(({ at }) => at === position) ?? hooks.find(({ at }) => at === any);
+		const hook = hooks.find(({ at }) => at === position);
 		if (hook !== undefined) {
 			this.#fired.add(hook);
 			this.#events.push({ type: "step", at: position });
@@ -552,12 +551,8 @@ class Recording {
 				return this.#eventPositions(number);
 			case "message_end":
 				return event.message.role === "assistant" ? [`turn:${number}:after_answer`] : [];
-			case "tool_execution_update":
-				return [`call:${event.toolCallId}:update`];
 			case "tool_execution_end":
 				return [`call:${event.toolCallId}:end`];
-			case "turn_end":
-				return [`turn:${number}:end`];
 			default:
 				return [];
 		}
