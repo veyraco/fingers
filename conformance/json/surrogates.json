@@ -1,0 +1,30 @@
+{
+  "format": "fingers.json.surrogates.v1",
+  "source": "legacy/ts/packages/ai/src/utils/sanitize-unicode.ts (sanitizeSurrogates)",
+  "cases": [
+    { "input": "plain", "output": "plain", "source": "legacy/ts/packages/ai/src/utils/sanitize-unicode.ts" },
+    {
+      "input": "Hello 🙈 World",
+      "output": "Hello 🙈 World",
+      "source": "legacy/ts/packages/ai/src/utils/sanitize-unicode.ts"
+    },
+    {
+      "input": "Text \ud83d here",
+      "output": "Text  here",
+      "source": "legacy/ts/packages/ai/src/utils/sanitize-unicode.ts"
+    },
+    {
+      "input": "\ude48 at the start",
+      "output": " at the start",
+      "source": "legacy/ts/packages/ai/src/utils/sanitize-unicode.ts"
+    },
+    {
+      "input": "at the end \ud83d",
+      "output": "at the end ",
+      "source": "legacy/ts/packages/ai/src/utils/sanitize-unicode.ts"
+    },
+    { "input": "\ud83d🙈", "output": "🙈", "source": "legacy/ts/packages/ai/src/utils/sanitize-unicode.ts" },
+    { "input": "\ude48\ud83d", "output": "", "source": "legacy/ts/packages/ai/src/utils/sanitize-unicode.ts" },
+    { "input": "", "output": "", "source": "legacy/ts/packages/ai/src/utils/sanitize-unicode.ts" }
+  ]
+}

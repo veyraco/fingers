@@ -1,0 +1,182 @@
+{
+  "format": "fingers.dialect.request.v1",
+  "name": "tool-history-without-tools",
+  "about": "The history holds calls but the request offers no tools",
+  "source": ["legacy/ts/packages/ai/test/openai-completions-empty-tools.test.ts"],
+  "conversation": {
+    "system": "You are a careful engineer. Work in /workspace.",
+    "messages": [
+      { "role": "user", "content": "What does src/app.ts export?" },
+      {
+        "role": "assistant",
+        "content": [
+          { "type": "text", "text": "I'll read it." },
+          { "type": "toolCall", "id": "call_1", "name": "read_file", "arguments": { "path": "src/app.ts" } }
+        ]
+      },
+      {
+        "role": "toolResult",
+        "toolCallId": "call_1",
+        "toolName": "read_file",
+        "content": [{ "type": "text", "text": "export const app = 1;" }],
+        "isError": false
+      },
+      { "role": "assistant", "content": [{ "type": "text", "text": "It exports app." }] },
+      { "role": "user", "content": "Thanks. Summarize." }
+    ]
+  },
+  "requests": {
+    "openai": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "gpt-5.4",
+        "messages": [
+          { "role": "developer", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "What does src/app.ts export?" },
+          {
+            "role": "assistant",
+            "content": "I'll read it.",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": { "name": "read_file", "arguments": "{\"path\":\"src/app.ts\"}" }
+              }
+            ]
+          },
+          { "role": "tool", "content": "export const app = 1;", "tool_call_id": "call_1" },
+          { "role": "assistant", "content": "It exports app." },
+          { "role": "user", "content": "Thanks. Summarize." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 32000,
+        "reasoning_effort": "none"
+      }
+    },
+    "qwen-chat-template": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "Qwen/Qwen3-30B-A3B",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "What does src/app.ts export?" },
+          {
+            "role": "assistant",
+            "content": "I'll read it.",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": { "name": "read_file", "arguments": "{\"path\":\"src/app.ts\"}" }
+              }
+            ]
+          },
+          { "role": "tool", "content": "export const app = 1;", "tool_call_id": "call_1" },
+          { "role": "assistant", "content": "It exports app." },
+          { "role": "user", "content": "Thanks. Summarize." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 32000,
+        "chat_template_kwargs": { "enable_thinking": false, "preserve_thinking": true }
+      }
+    },
+    "anthropic-adaptive": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-opus-4-8",
+        "messages": [
+          { "role": "user", "content": [{ "type": "text", "text": "What does src/app.ts export?" }] },
+          {
+            "role": "assistant",
+            "content": [
+              { "type": "text", "text": "I'll read it." },
+              { "type": "tool_use", "id": "call_1", "name": "read_file", "input": { "path": "src/app.ts" } }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "call_1",
+                "content": "export const app = 1;",
+                "is_error": false,
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          },
+          { "role": "assistant", "content": [{ "type": "text", "text": "It exports app." }] },
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Thanks. Summarize.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-budget": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-haiku-4-5",
+        "messages": [
+          { "role": "user", "content": [{ "type": "text", "text": "What does src/app.ts export?" }] },
+          {
+            "role": "assistant",
+            "content": [
+              { "type": "text", "text": "I'll read it." },
+              { "type": "tool_use", "id": "call_1", "name": "read_file", "input": { "path": "src/app.ts" } }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "call_1",
+                "content": "export const app = 1;",
+                "is_error": false,
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          },
+          { "role": "assistant", "content": [{ "type": "text", "text": "It exports app." }] },
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Thanks. Summarize.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    }
+  }
+}

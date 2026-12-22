@@ -1,0 +1,146 @@
+{
+  "format": "fingers.json.streamed.v1",
+  "source": "legacy/ts/packages/ai/src/utils/streaming-json.ts (ToolCallArgumentsStream)",
+  "cases": [
+    {
+      "input": "{\"path\":\"src/app.ts\",\"limit\":10}",
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts",
+      "steps": [
+        { "characters": 9, "arguments": { "path": "" } },
+        { "characters": 10, "arguments": { "path": "s" } },
+        { "characters": 11, "arguments": { "path": "sr" } },
+        { "characters": 12, "arguments": { "path": "src" } },
+        { "characters": 13, "arguments": { "path": "src/" } },
+        { "characters": 14, "arguments": { "path": "src/a" } },
+        { "characters": 15, "arguments": { "path": "src/ap" } },
+        { "characters": 16, "arguments": { "path": "src/app" } },
+        { "characters": 17, "arguments": { "path": "src/app." } },
+        { "characters": 18, "arguments": { "path": "src/app.t" } },
+        { "characters": 19, "arguments": { "path": "src/app.ts" } },
+        { "characters": 30, "arguments": { "path": "src/app.ts", "limit": 1 } },
+        { "characters": 31, "arguments": { "path": "src/app.ts", "limit": 10 } }
+      ],
+      "final": { "arguments": { "path": "src/app.ts", "limit": 10 } }
+    },
+    {
+      "input": "{\"command\":\"echo \\\"hi\\\" \\\\ \\u00e7 \\ud83d\\ude48 \\n\",\"timeout\":-1.5e2}",
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts",
+      "steps": [
+        { "characters": 12, "arguments": { "command": "" } },
+        { "characters": 13, "arguments": { "command": "e" } },
+        { "characters": 14, "arguments": { "command": "ec" } },
+        { "characters": 15, "arguments": { "command": "ech" } },
+        { "characters": 16, "arguments": { "command": "echo" } },
+        { "characters": 17, "arguments": { "command": "echo " } },
+        { "characters": 19, "arguments": { "command": "echo \"" } },
+        { "characters": 20, "arguments": { "command": "echo \"h" } },
+        { "characters": 21, "arguments": { "command": "echo \"hi" } },
+        { "characters": 23, "arguments": { "command": "echo \"hi\"" } },
+        { "characters": 24, "arguments": { "command": "echo \"hi\" " } },
+        { "characters": 26, "arguments": { "command": "echo \"hi\" \\" } },
+        { "characters": 27, "arguments": { "command": "echo \"hi\" \\ " } },
+        { "characters": 33, "arguments": { "command": "echo \"hi\" \\ ç" } },
+        { "characters": 34, "arguments": { "command": "echo \"hi\" \\ ç " } },
+        { "characters": 40, "arguments": { "command": "echo \"hi\" \\ ç \ud83d" } },
+        { "characters": 46, "arguments": { "command": "echo \"hi\" \\ ç 🙈" } },
+        { "characters": 47, "arguments": { "command": "echo \"hi\" \\ ç 🙈 " } },
+        { "characters": 49, "arguments": { "command": "echo \"hi\" \\ ç 🙈 \n" } },
+        { "characters": 63, "arguments": { "command": "echo \"hi\" \\ ç 🙈 \n", "timeout": -1 } },
+        { "characters": 64, "arguments": { "command": "echo \"hi\" \\ ç 🙈 \n" } },
+        { "characters": 65, "arguments": { "command": "echo \"hi\" \\ ç 🙈 \n", "timeout": -1.5 } },
+        { "characters": 67, "arguments": { "command": "echo \"hi\" \\ ç 🙈 \n", "timeout": -150 } }
+      ],
+      "final": { "arguments": { "command": "echo \"hi\" \\ ç 🙈 \n", "timeout": -150 } }
+    },
+    {
+      "input": "{\"edits\":[{\"old\":\"a\",\"new\":\"b\"},{\"old\":\"\",\"new\":null}],\"all\":true,\"none\":false}",
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts",
+      "steps": [
+        { "characters": 10, "arguments": { "edits": [] } },
+        { "characters": 11, "arguments": { "edits": [{}] } },
+        { "characters": 18, "arguments": { "edits": [{ "old": "" }] } },
+        { "characters": 19, "arguments": { "edits": [{ "old": "a" }] } },
+        { "characters": 28, "arguments": { "edits": [{ "old": "a", "new": "" }] } },
+        { "characters": 29, "arguments": { "edits": [{ "old": "a", "new": "b" }] } },
+        { "characters": 33, "arguments": { "edits": [{ "old": "a", "new": "b" }, {}] } },
+        { "characters": 40, "arguments": { "edits": [{ "old": "a", "new": "b" }, { "old": "" }] } },
+        { "characters": 49, "arguments": { "edits": [{ "old": "a", "new": "b" }, { "old": "", "new": null }] } },
+        {
+          "characters": 62,
+          "arguments": { "edits": [{ "old": "a", "new": "b" }, { "old": "", "new": null }], "all": true }
+        },
+        {
+          "characters": 74,
+          "arguments": {
+            "edits": [{ "old": "a", "new": "b" }, { "old": "", "new": null }],
+            "all": true,
+            "none": false
+          }
+        }
+      ],
+      "final": {
+        "arguments": {
+          "edits": [{ "old": "a", "new": "b" }, { "old": "", "new": null }],
+          "all": true,
+          "none": false
+        }
+      }
+    },
+    {
+      "input": "{\"nested\":{\"deep\":{\"list\":[1,[2,[3]]]}},\"empty\":{},\"text\":\"日本 👩‍💻\"}",
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts",
+      "steps": [
+        { "characters": 11, "arguments": { "nested": {} } },
+        { "characters": 19, "arguments": { "nested": { "deep": {} } } },
+        { "characters": 27, "arguments": { "nested": { "deep": { "list": [] } } } },
+        { "characters": 28, "arguments": { "nested": { "deep": { "list": [1] } } } },
+        { "characters": 30, "arguments": { "nested": { "deep": { "list": [1, []] } } } },
+        { "characters": 31, "arguments": { "nested": { "deep": { "list": [1, [2]] } } } },
+        { "characters": 33, "arguments": { "nested": { "deep": { "list": [1, [2, []]] } } } },
+        { "characters": 34, "arguments": { "nested": { "deep": { "list": [1, [2, [3]]] } } } },
+        { "characters": 49, "arguments": { "nested": { "deep": { "list": [1, [2, [3]]] } }, "empty": {} } },
+        {
+          "characters": 59,
+          "arguments": { "nested": { "deep": { "list": [1, [2, [3]]] } }, "empty": {}, "text": "" }
+        },
+        {
+          "characters": 60,
+          "arguments": { "nested": { "deep": { "list": [1, [2, [3]]] } }, "empty": {}, "text": "日" }
+        },
+        {
+          "characters": 61,
+          "arguments": { "nested": { "deep": { "list": [1, [2, [3]]] } }, "empty": {}, "text": "日本" }
+        },
+        {
+          "characters": 62,
+          "arguments": { "nested": { "deep": { "list": [1, [2, [3]]] } }, "empty": {}, "text": "日本 " }
+        },
+        {
+          "characters": 63,
+          "arguments": { "nested": { "deep": { "list": [1, [2, [3]]] } }, "empty": {}, "text": "日本 👩" }
+        },
+        {
+          "characters": 64,
+          "arguments": { "nested": { "deep": { "list": [1, [2, [3]]] } }, "empty": {}, "text": "日本 👩‍" }
+        },
+        {
+          "characters": 65,
+          "arguments": { "nested": { "deep": { "list": [1, [2, [3]]] } }, "empty": {}, "text": "日本 👩‍💻" }
+        }
+      ],
+      "final": {
+        "arguments": { "nested": { "deep": { "list": [1, [2, [3]]] } }, "empty": {}, "text": "日本 👩‍💻" }
+      }
+    },
+    {
+      "input": " { \"spaced\" : [ 1 , 2 ] } ",
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts",
+      "steps": [
+        { "characters": 15, "arguments": { "spaced": [] } },
+        { "characters": 17, "arguments": { "spaced": [1] } },
+        { "characters": 21, "arguments": { "spaced": [1, 2] } }
+      ],
+      "final": { "arguments": { "spaced": [1, 2] } }
+    }
+  ]
+}

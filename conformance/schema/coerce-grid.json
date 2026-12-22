@@ -1,0 +1,2095 @@
+{
+  "format": "fingers.schema.grid.v1",
+  "source": "legacy/ts/packages/schema/src/coerce.ts",
+  "tables": [
+    {
+      "schema": { "type": "string" },
+      "cases": [
+        { "value": null, "coerced": "null", "valid": true },
+        { "value": true, "coerced": "true", "valid": true },
+        { "value": false, "coerced": "false", "valid": true },
+        { "value": 0, "coerced": "0", "valid": true },
+        { "value": 1, "coerced": "1", "valid": true },
+        { "value": 42, "coerced": "42", "valid": true },
+        { "value": -7, "coerced": "-7", "valid": true },
+        { "value": 1.5, "coerced": "1.5", "valid": true },
+        { "value": 1e+21, "coerced": "1e+21", "valid": true },
+        { "value": "", "coerced": "", "valid": true },
+        { "value": " ", "coerced": " ", "valid": true },
+        { "value": "0", "coerced": "0", "valid": true },
+        { "value": "1", "coerced": "1", "valid": true },
+        { "value": "42", "coerced": "42", "valid": true },
+        { "value": " 42 ", "coerced": " 42 ", "valid": true },
+        { "value": "42.1", "coerced": "42.1", "valid": true },
+        { "value": "-3.5", "coerced": "-3.5", "valid": true },
+        { "value": "1e3", "coerced": "1e3", "valid": true },
+        { "value": "0x10", "coerced": "0x10", "valid": true },
+        { "value": "4x", "coerced": "4x", "valid": true },
+        { "value": "true", "coerced": "true", "valid": true },
+        { "value": "false", "coerced": "false", "valid": true },
+        { "value": "TRUE", "coerced": "TRUE", "valid": true },
+        { "value": "FALSE", "coerced": "FALSE", "valid": true },
+        { "value": "yes", "coerced": "yes", "valid": true },
+        { "value": "null", "coerced": "null", "valid": true },
+        { "value": "hello", "coerced": "hello", "valid": true },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected string, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected string, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected string, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected string, got array" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected string, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected string, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "type": "number" },
+      "cases": [
+        { "value": null, "coerced": 0, "valid": true },
+        { "value": true, "coerced": 1, "valid": true },
+        { "value": false, "coerced": 0, "valid": true },
+        { "value": 0, "coerced": 0, "valid": true },
+        { "value": 1, "coerced": 1, "valid": true },
+        { "value": 42, "coerced": 42, "valid": true },
+        { "value": -7, "coerced": -7, "valid": true },
+        { "value": 1.5, "coerced": 1.5, "valid": true },
+        { "value": 1e+21, "coerced": 1e+21, "valid": true },
+        { "value": "", "coerced": 0, "valid": true },
+        { "value": " ", "coerced": 0, "valid": true },
+        { "value": "0", "coerced": 0, "valid": true },
+        { "value": "1", "coerced": 1, "valid": true },
+        { "value": "42", "coerced": 42, "valid": true },
+        { "value": " 42 ", "coerced": 42, "valid": true },
+        { "value": "42.1", "coerced": 42.1, "valid": true },
+        { "value": "-3.5", "coerced": -3.5, "valid": true },
+        { "value": "1e3", "coerced": 1000, "valid": true },
+        { "value": "0x10", "coerced": 16, "valid": true },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got string" }]
+        },
+        { "value": "true", "coerced": 1, "valid": true },
+        { "value": "false", "coerced": 0, "valid": true },
+        { "value": "TRUE", "coerced": 1, "valid": true },
+        { "value": "FALSE", "coerced": 0, "valid": true },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got string" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got string" }]
+        },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got string" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got array" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "type": "integer" },
+      "cases": [
+        { "value": null, "coerced": 0, "valid": true },
+        { "value": true, "coerced": 1, "valid": true },
+        { "value": false, "coerced": 0, "valid": true },
+        { "value": 0, "coerced": 0, "valid": true },
+        { "value": 1, "coerced": 1, "valid": true },
+        { "value": 42, "coerced": 42, "valid": true },
+        { "value": -7, "coerced": -7, "valid": true },
+        { "value": 1.5, "coerced": 1, "valid": true },
+        { "value": 1e+21, "coerced": 1e+21, "valid": true },
+        { "value": "", "coerced": 0, "valid": true },
+        { "value": " ", "coerced": 0, "valid": true },
+        { "value": "0", "coerced": 0, "valid": true },
+        { "value": "1", "coerced": 1, "valid": true },
+        { "value": "42", "coerced": 42, "valid": true },
+        { "value": " 42 ", "coerced": 42, "valid": true },
+        { "value": "42.1", "coerced": 42, "valid": true },
+        { "value": "-3.5", "coerced": -3, "valid": true },
+        { "value": "1e3", "coerced": 1000, "valid": true },
+        { "value": "0x10", "coerced": 16, "valid": true },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer, got string" }]
+        },
+        { "value": "true", "coerced": 1, "valid": true },
+        { "value": "false", "coerced": 0, "valid": true },
+        { "value": "TRUE", "coerced": 1, "valid": true },
+        { "value": "FALSE", "coerced": 0, "valid": true },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer, got string" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer, got string" }]
+        },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer, got string" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer, got array" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "type": "boolean" },
+      "cases": [
+        { "value": null, "coerced": false, "valid": true },
+        { "value": true, "coerced": true, "valid": true },
+        { "value": false, "coerced": false, "valid": true },
+        { "value": 0, "coerced": false, "valid": true },
+        { "value": 1, "coerced": true, "valid": true },
+        {
+          "value": 42,
+          "coerced": 42,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got integer" }]
+        },
+        {
+          "value": -7,
+          "coerced": -7,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got integer" }]
+        },
+        {
+          "value": 1.5,
+          "coerced": 1.5,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got number" }]
+        },
+        {
+          "value": 1e+21,
+          "coerced": 1e+21,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got integer" }]
+        },
+        {
+          "value": "",
+          "coerced": "",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": " ",
+          "coerced": " ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        { "value": "0", "coerced": false, "valid": true },
+        { "value": "1", "coerced": true, "valid": true },
+        {
+          "value": "42",
+          "coerced": "42",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": " 42 ",
+          "coerced": " 42 ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": "42.1",
+          "coerced": "42.1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": "-3.5",
+          "coerced": "-3.5",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": "1e3",
+          "coerced": "1e3",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": "0x10",
+          "coerced": "0x10",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        { "value": "true", "coerced": true, "valid": true },
+        { "value": "false", "coerced": false, "valid": true },
+        { "value": "TRUE", "coerced": true, "valid": true },
+        { "value": "FALSE", "coerced": false, "valid": true },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got array" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "type": "null" },
+      "cases": [
+        { "value": null, "coerced": null, "valid": true },
+        {
+          "value": true,
+          "coerced": true,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got boolean" }]
+        },
+        { "value": false, "coerced": null, "valid": true },
+        { "value": 0, "coerced": null, "valid": true },
+        {
+          "value": 1,
+          "coerced": 1,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got integer" }]
+        },
+        {
+          "value": 42,
+          "coerced": 42,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got integer" }]
+        },
+        {
+          "value": -7,
+          "coerced": -7,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got integer" }]
+        },
+        {
+          "value": 1.5,
+          "coerced": 1.5,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got number" }]
+        },
+        {
+          "value": 1e+21,
+          "coerced": 1e+21,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got integer" }]
+        },
+        { "value": "", "coerced": null, "valid": true },
+        {
+          "value": " ",
+          "coerced": " ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        { "value": "0", "coerced": null, "valid": true },
+        {
+          "value": "1",
+          "coerced": "1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "42",
+          "coerced": "42",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": " 42 ",
+          "coerced": " 42 ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "42.1",
+          "coerced": "42.1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "-3.5",
+          "coerced": "-3.5",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "1e3",
+          "coerced": "1e3",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "0x10",
+          "coerced": "0x10",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "true",
+          "coerced": "true",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "false",
+          "coerced": "false",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "TRUE",
+          "coerced": "TRUE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "FALSE",
+          "coerced": "FALSE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        { "value": "null", "coerced": null, "valid": true },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got string" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got array" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected null, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "type": "array", "items": { "type": "string" } },
+      "cases": [
+        { "value": null, "coerced": ["null"], "valid": true },
+        { "value": true, "coerced": ["true"], "valid": true },
+        { "value": false, "coerced": ["false"], "valid": true },
+        { "value": 0, "coerced": ["0"], "valid": true },
+        { "value": 1, "coerced": ["1"], "valid": true },
+        { "value": 42, "coerced": ["42"], "valid": true },
+        { "value": -7, "coerced": ["-7"], "valid": true },
+        { "value": 1.5, "coerced": ["1.5"], "valid": true },
+        { "value": 1e+21, "coerced": ["1e+21"], "valid": true },
+        { "value": "", "coerced": [""], "valid": true },
+        { "value": " ", "coerced": [" "], "valid": true },
+        { "value": "0", "coerced": ["0"], "valid": true },
+        { "value": "1", "coerced": ["1"], "valid": true },
+        { "value": "42", "coerced": ["42"], "valid": true },
+        { "value": " 42 ", "coerced": [" 42 "], "valid": true },
+        { "value": "42.1", "coerced": ["42.1"], "valid": true },
+        { "value": "-3.5", "coerced": ["-3.5"], "valid": true },
+        { "value": "1e3", "coerced": ["1e3"], "valid": true },
+        { "value": "0x10", "coerced": ["0x10"], "valid": true },
+        { "value": "4x", "coerced": ["4x"], "valid": true },
+        { "value": "true", "coerced": ["true"], "valid": true },
+        { "value": "false", "coerced": ["false"], "valid": true },
+        { "value": "TRUE", "coerced": ["TRUE"], "valid": true },
+        { "value": "FALSE", "coerced": ["FALSE"], "valid": true },
+        { "value": "yes", "coerced": ["yes"], "valid": true },
+        { "value": "null", "coerced": ["null"], "valid": true },
+        { "value": "hello", "coerced": ["hello"], "valid": true },
+        { "value": [], "coerced": [], "valid": true },
+        { "value": [1], "coerced": ["1"], "valid": true },
+        { "value": ["1", "2"], "coerced": ["1", "2"], "valid": true },
+        { "value": [null], "coerced": ["null"], "valid": true },
+        {
+          "value": {},
+          "coerced": [{}],
+          "valid": false,
+          "errors": [{ "path": "/0", "keyword": "type", "message": "expected string, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": [{ "a": 1 }],
+          "valid": false,
+          "errors": [{ "path": "/0", "keyword": "type", "message": "expected string, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "type": "array", "items": { "type": "number" } },
+      "cases": [
+        { "value": null, "coerced": [0], "valid": true },
+        { "value": true, "coerced": [1], "valid": true },
+        { "value": false, "coerced": [0], "valid": true },
+        { "value": 0, "coerced": [0], "valid": true },
+        { "value": 1, "coerced": [1], "valid": true },
+        { "value": 42, "coerced": [42], "valid": true },
+        { "value": -7, "coerced": [-7], "valid": true },
+        { "value": 1.5, "coerced": [1.5], "valid": true },
+        { "value": 1e+21, "coerced": [1e+21], "valid": true },
+        { "value": "", "coerced": [0], "valid": true },
+        { "value": " ", "coerced": [0], "valid": true },
+        { "value": "0", "coerced": [0], "valid": true },
+        { "value": "1", "coerced": [1], "valid": true },
+        { "value": "42", "coerced": [42], "valid": true },
+        { "value": " 42 ", "coerced": [42], "valid": true },
+        { "value": "42.1", "coerced": [42.1], "valid": true },
+        { "value": "-3.5", "coerced": [-3.5], "valid": true },
+        { "value": "1e3", "coerced": [1000], "valid": true },
+        { "value": "0x10", "coerced": [16], "valid": true },
+        {
+          "value": "4x",
+          "coerced": ["4x"],
+          "valid": false,
+          "errors": [{ "path": "/0", "keyword": "type", "message": "expected number, got string" }]
+        },
+        { "value": "true", "coerced": [1], "valid": true },
+        { "value": "false", "coerced": [0], "valid": true },
+        { "value": "TRUE", "coerced": [1], "valid": true },
+        { "value": "FALSE", "coerced": [0], "valid": true },
+        {
+          "value": "yes",
+          "coerced": ["yes"],
+          "valid": false,
+          "errors": [{ "path": "/0", "keyword": "type", "message": "expected number, got string" }]
+        },
+        {
+          "value": "null",
+          "coerced": ["null"],
+          "valid": false,
+          "errors": [{ "path": "/0", "keyword": "type", "message": "expected number, got string" }]
+        },
+        {
+          "value": "hello",
+          "coerced": ["hello"],
+          "valid": false,
+          "errors": [{ "path": "/0", "keyword": "type", "message": "expected number, got string" }]
+        },
+        { "value": [], "coerced": [], "valid": true },
+        { "value": [1], "coerced": [1], "valid": true },
+        { "value": ["1", "2"], "coerced": [1, 2], "valid": true },
+        { "value": [null], "coerced": [0], "valid": true },
+        {
+          "value": {},
+          "coerced": [{}],
+          "valid": false,
+          "errors": [{ "path": "/0", "keyword": "type", "message": "expected number, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": [{ "a": 1 }],
+          "valid": false,
+          "errors": [{ "path": "/0", "keyword": "type", "message": "expected number, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "type": "object" },
+      "cases": [
+        {
+          "value": null,
+          "coerced": null,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got null" }]
+        },
+        {
+          "value": true,
+          "coerced": true,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got boolean" }]
+        },
+        {
+          "value": false,
+          "coerced": false,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got boolean" }]
+        },
+        {
+          "value": 0,
+          "coerced": 0,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got integer" }]
+        },
+        {
+          "value": 1,
+          "coerced": 1,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got integer" }]
+        },
+        {
+          "value": 42,
+          "coerced": 42,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got integer" }]
+        },
+        {
+          "value": -7,
+          "coerced": -7,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got integer" }]
+        },
+        {
+          "value": 1.5,
+          "coerced": 1.5,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got number" }]
+        },
+        {
+          "value": 1e+21,
+          "coerced": 1e+21,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got integer" }]
+        },
+        {
+          "value": "",
+          "coerced": "",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": " ",
+          "coerced": " ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "0",
+          "coerced": "0",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "1",
+          "coerced": "1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "42",
+          "coerced": "42",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": " 42 ",
+          "coerced": " 42 ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "42.1",
+          "coerced": "42.1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "-3.5",
+          "coerced": "-3.5",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "1e3",
+          "coerced": "1e3",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "0x10",
+          "coerced": "0x10",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "true",
+          "coerced": "true",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "false",
+          "coerced": "false",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "TRUE",
+          "coerced": "TRUE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "FALSE",
+          "coerced": "FALSE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got string" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected object, got array" }]
+        },
+        { "value": {}, "coerced": {}, "valid": true },
+        { "value": { "a": 1 }, "coerced": { "a": 1 }, "valid": true }
+      ]
+    },
+    {
+      "schema": { "type": ["number", "string"] },
+      "cases": [
+        { "value": null, "coerced": 0, "valid": true },
+        { "value": true, "coerced": 1, "valid": true },
+        { "value": false, "coerced": 0, "valid": true },
+        { "value": 0, "coerced": 0, "valid": true },
+        { "value": 1, "coerced": 1, "valid": true },
+        { "value": 42, "coerced": 42, "valid": true },
+        { "value": -7, "coerced": -7, "valid": true },
+        { "value": 1.5, "coerced": 1.5, "valid": true },
+        { "value": 1e+21, "coerced": 1e+21, "valid": true },
+        { "value": "", "coerced": "", "valid": true },
+        { "value": " ", "coerced": " ", "valid": true },
+        { "value": "0", "coerced": "0", "valid": true },
+        { "value": "1", "coerced": "1", "valid": true },
+        { "value": "42", "coerced": "42", "valid": true },
+        { "value": " 42 ", "coerced": " 42 ", "valid": true },
+        { "value": "42.1", "coerced": "42.1", "valid": true },
+        { "value": "-3.5", "coerced": "-3.5", "valid": true },
+        { "value": "1e3", "coerced": "1e3", "valid": true },
+        { "value": "0x10", "coerced": "0x10", "valid": true },
+        { "value": "4x", "coerced": "4x", "valid": true },
+        { "value": "true", "coerced": "true", "valid": true },
+        { "value": "false", "coerced": "false", "valid": true },
+        { "value": "TRUE", "coerced": "TRUE", "valid": true },
+        { "value": "FALSE", "coerced": "FALSE", "valid": true },
+        { "value": "yes", "coerced": "yes", "valid": true },
+        { "value": "null", "coerced": "null", "valid": true },
+        { "value": "hello", "coerced": "hello", "valid": true },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number or string, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number or string, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number or string, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number or string, got array" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number or string, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number or string, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "type": ["boolean", "number"] },
+      "cases": [
+        { "value": null, "coerced": false, "valid": true },
+        { "value": true, "coerced": true, "valid": true },
+        { "value": false, "coerced": false, "valid": true },
+        { "value": 0, "coerced": 0, "valid": true },
+        { "value": 1, "coerced": 1, "valid": true },
+        { "value": 42, "coerced": 42, "valid": true },
+        { "value": -7, "coerced": -7, "valid": true },
+        { "value": 1.5, "coerced": 1.5, "valid": true },
+        { "value": 1e+21, "coerced": 1e+21, "valid": true },
+        {
+          "value": "",
+          "coerced": "",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got string" }]
+        },
+        {
+          "value": " ",
+          "coerced": " ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got string" }]
+        },
+        { "value": "0", "coerced": 0, "valid": true },
+        { "value": "1", "coerced": 1, "valid": true },
+        { "value": "42", "coerced": 42, "valid": true },
+        { "value": " 42 ", "coerced": 42, "valid": true },
+        { "value": "42.1", "coerced": 42.1, "valid": true },
+        { "value": "-3.5", "coerced": -3.5, "valid": true },
+        { "value": "1e3", "coerced": 1000, "valid": true },
+        { "value": "0x10", "coerced": 16, "valid": true },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got string" }]
+        },
+        { "value": "true", "coerced": true, "valid": true },
+        { "value": "false", "coerced": false, "valid": true },
+        {
+          "value": "TRUE",
+          "coerced": "TRUE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got string" }]
+        },
+        {
+          "value": "FALSE",
+          "coerced": "FALSE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got string" }]
+        },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got string" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got string" }]
+        },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got string" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got array" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean or number, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "type": ["integer", "null"] },
+      "cases": [
+        { "value": null, "coerced": null, "valid": true },
+        { "value": true, "coerced": 1, "valid": true },
+        { "value": false, "coerced": 0, "valid": true },
+        { "value": 0, "coerced": 0, "valid": true },
+        { "value": 1, "coerced": 1, "valid": true },
+        { "value": 42, "coerced": 42, "valid": true },
+        { "value": -7, "coerced": -7, "valid": true },
+        {
+          "value": 1.5,
+          "coerced": 1.5,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got number" }]
+        },
+        { "value": 1e+21, "coerced": 1e+21, "valid": true },
+        { "value": "", "coerced": null, "valid": true },
+        {
+          "value": " ",
+          "coerced": " ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        { "value": "0", "coerced": 0, "valid": true },
+        { "value": "1", "coerced": 1, "valid": true },
+        { "value": "42", "coerced": 42, "valid": true },
+        { "value": " 42 ", "coerced": 42, "valid": true },
+        {
+          "value": "42.1",
+          "coerced": "42.1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        {
+          "value": "-3.5",
+          "coerced": "-3.5",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        { "value": "1e3", "coerced": 1000, "valid": true },
+        { "value": "0x10", "coerced": 16, "valid": true },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        {
+          "value": "true",
+          "coerced": "true",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        {
+          "value": "false",
+          "coerced": "false",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        {
+          "value": "TRUE",
+          "coerced": "TRUE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        {
+          "value": "FALSE",
+          "coerced": "FALSE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got string" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got array" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected integer or null, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "type": ["array", "null"], "items": { "type": "string" } },
+      "cases": [
+        { "value": null, "coerced": null, "valid": true },
+        {
+          "value": true,
+          "coerced": true,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got boolean" }]
+        },
+        { "value": false, "coerced": null, "valid": true },
+        { "value": 0, "coerced": null, "valid": true },
+        {
+          "value": 1,
+          "coerced": 1,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got integer" }]
+        },
+        {
+          "value": 42,
+          "coerced": 42,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got integer" }]
+        },
+        {
+          "value": -7,
+          "coerced": -7,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got integer" }]
+        },
+        {
+          "value": 1.5,
+          "coerced": 1.5,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got number" }]
+        },
+        {
+          "value": 1e+21,
+          "coerced": 1e+21,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got integer" }]
+        },
+        { "value": "", "coerced": null, "valid": true },
+        {
+          "value": " ",
+          "coerced": " ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "0",
+          "coerced": "0",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "1",
+          "coerced": "1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "42",
+          "coerced": "42",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": " 42 ",
+          "coerced": " 42 ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "42.1",
+          "coerced": "42.1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "-3.5",
+          "coerced": "-3.5",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "1e3",
+          "coerced": "1e3",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "0x10",
+          "coerced": "0x10",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "true",
+          "coerced": "true",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "false",
+          "coerced": "false",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "TRUE",
+          "coerced": "TRUE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "FALSE",
+          "coerced": "FALSE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got string" }]
+        },
+        { "value": [], "coerced": [], "valid": true },
+        { "value": [1], "coerced": ["1"], "valid": true },
+        { "value": ["1", "2"], "coerced": ["1", "2"], "valid": true },
+        { "value": [null], "coerced": [""], "valid": true },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected array or null, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+      "cases": [
+        { "value": null, "coerced": null, "valid": true },
+        { "value": true, "coerced": 1, "valid": true },
+        { "value": false, "coerced": 0, "valid": true },
+        { "value": 0, "coerced": 0, "valid": true },
+        { "value": 1, "coerced": 1, "valid": true },
+        { "value": 42, "coerced": 42, "valid": true },
+        { "value": -7, "coerced": -7, "valid": true },
+        { "value": 1.5, "coerced": 1.5, "valid": true },
+        { "value": 1e+21, "coerced": 1e+21, "valid": true },
+        { "value": "", "coerced": 0, "valid": true },
+        { "value": " ", "coerced": 0, "valid": true },
+        { "value": "0", "coerced": 0, "valid": true },
+        { "value": "1", "coerced": 1, "valid": true },
+        { "value": "42", "coerced": 42, "valid": true },
+        { "value": " 42 ", "coerced": 42, "valid": true },
+        { "value": "42.1", "coerced": 42.1, "valid": true },
+        { "value": "-3.5", "coerced": -3.5, "valid": true },
+        { "value": "1e3", "coerced": 1000, "valid": true },
+        { "value": "0x10", "coerced": 16, "valid": true },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got string" }]
+        },
+        { "value": "true", "coerced": 1, "valid": true },
+        { "value": "false", "coerced": 0, "valid": true },
+        { "value": "TRUE", "coerced": 1, "valid": true },
+        { "value": "FALSE", "coerced": 0, "valid": true },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got string" }]
+        },
+        { "value": "null", "coerced": null, "valid": true },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got string" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got array" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected number, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "oneOf": [{ "type": "boolean" }, { "type": "number" }] },
+      "cases": [
+        { "value": null, "coerced": false, "valid": true },
+        { "value": true, "coerced": true, "valid": true },
+        { "value": false, "coerced": false, "valid": true },
+        { "value": 0, "coerced": 0, "valid": true },
+        { "value": 1, "coerced": 1, "valid": true },
+        { "value": 42, "coerced": 42, "valid": true },
+        { "value": -7, "coerced": -7, "valid": true },
+        { "value": 1.5, "coerced": 1.5, "valid": true },
+        { "value": 1e+21, "coerced": 1e+21, "valid": true },
+        { "value": "", "coerced": 0, "valid": true },
+        { "value": " ", "coerced": 0, "valid": true },
+        { "value": "0", "coerced": false, "valid": true },
+        { "value": "1", "coerced": true, "valid": true },
+        { "value": "42", "coerced": 42, "valid": true },
+        { "value": " 42 ", "coerced": 42, "valid": true },
+        { "value": "42.1", "coerced": 42.1, "valid": true },
+        { "value": "-3.5", "coerced": -3.5, "valid": true },
+        { "value": "1e3", "coerced": 1000, "valid": true },
+        { "value": "0x10", "coerced": 16, "valid": true },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        { "value": "true", "coerced": true, "valid": true },
+        { "value": "false", "coerced": false, "valid": true },
+        { "value": "TRUE", "coerced": true, "valid": true },
+        { "value": "FALSE", "coerced": false, "valid": true },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got string" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got array" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got array" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got array" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got array" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got object" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "type", "message": "expected boolean, got object" }]
+        }
+      ]
+    },
+    {
+      "schema": { "enum": [1, 2, "hello", true, null] },
+      "cases": [
+        { "value": null, "coerced": null, "valid": true },
+        { "value": true, "coerced": true, "valid": true },
+        {
+          "value": false,
+          "coerced": false,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": 0,
+          "coerced": 0,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        { "value": 1, "coerced": 1, "valid": true },
+        {
+          "value": 42,
+          "coerced": 42,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": -7,
+          "coerced": -7,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": 1.5,
+          "coerced": 1.5,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": 1e+21,
+          "coerced": 1e+21,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": "",
+          "coerced": "",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": " ",
+          "coerced": " ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": "0",
+          "coerced": "0",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        { "value": "1", "coerced": 1, "valid": true },
+        {
+          "value": "42",
+          "coerced": "42",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": " 42 ",
+          "coerced": " 42 ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": "42.1",
+          "coerced": "42.1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": "-3.5",
+          "coerced": "-3.5",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": "1e3",
+          "coerced": "1e3",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": "0x10",
+          "coerced": "0x10",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        { "value": "true", "coerced": 1, "valid": true },
+        {
+          "value": "false",
+          "coerced": "false",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        { "value": "TRUE", "coerced": 1, "valid": true },
+        {
+          "value": "FALSE",
+          "coerced": "FALSE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        { "value": "hello", "coerced": "hello", "valid": true },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "enum", "message": "expected one of [1,2,\"hello\",true,null]" }]
+        }
+      ]
+    },
+    {
+      "schema": { "const": 1 },
+      "cases": [
+        {
+          "value": null,
+          "coerced": null,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        { "value": true, "coerced": 1, "valid": true },
+        {
+          "value": false,
+          "coerced": false,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": 0,
+          "coerced": 0,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        { "value": 1, "coerced": 1, "valid": true },
+        {
+          "value": 42,
+          "coerced": 42,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": -7,
+          "coerced": -7,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": 1.5,
+          "coerced": 1.5,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": 1e+21,
+          "coerced": 1e+21,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": "",
+          "coerced": "",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": " ",
+          "coerced": " ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": "0",
+          "coerced": "0",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        { "value": "1", "coerced": 1, "valid": true },
+        {
+          "value": "42",
+          "coerced": "42",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": " 42 ",
+          "coerced": " 42 ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": "42.1",
+          "coerced": "42.1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": "-3.5",
+          "coerced": "-3.5",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": "1e3",
+          "coerced": "1e3",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": "0x10",
+          "coerced": "0x10",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        { "value": "true", "coerced": 1, "valid": true },
+        {
+          "value": "false",
+          "coerced": "false",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        { "value": "TRUE", "coerced": 1, "valid": true },
+        {
+          "value": "FALSE",
+          "coerced": "FALSE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected 1" }]
+        }
+      ]
+    },
+    {
+      "schema": { "const": "1" },
+      "cases": [
+        {
+          "value": null,
+          "coerced": null,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": true,
+          "coerced": true,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": false,
+          "coerced": false,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": 0,
+          "coerced": 0,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        { "value": 1, "coerced": "1", "valid": true },
+        {
+          "value": 42,
+          "coerced": 42,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": -7,
+          "coerced": -7,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": 1.5,
+          "coerced": 1.5,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": 1e+21,
+          "coerced": 1e+21,
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "",
+          "coerced": "",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": " ",
+          "coerced": " ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "0",
+          "coerced": "0",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        { "value": "1", "coerced": "1", "valid": true },
+        {
+          "value": "42",
+          "coerced": "42",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": " 42 ",
+          "coerced": " 42 ",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "42.1",
+          "coerced": "42.1",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "-3.5",
+          "coerced": "-3.5",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "1e3",
+          "coerced": "1e3",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "0x10",
+          "coerced": "0x10",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "4x",
+          "coerced": "4x",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "true",
+          "coerced": "true",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "false",
+          "coerced": "false",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "TRUE",
+          "coerced": "TRUE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "FALSE",
+          "coerced": "FALSE",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "yes",
+          "coerced": "yes",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "null",
+          "coerced": "null",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": "hello",
+          "coerced": "hello",
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": [],
+          "coerced": [],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": [1],
+          "coerced": [1],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": ["1", "2"],
+          "coerced": ["1", "2"],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": [null],
+          "coerced": [null],
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": {},
+          "coerced": {},
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        },
+        {
+          "value": { "a": 1 },
+          "coerced": { "a": 1 },
+          "valid": false,
+          "errors": [{ "path": "", "keyword": "const", "message": "expected \"1\"" }]
+        }
+      ]
+    },
+    {
+      "schema": {},
+      "cases": [
+        { "value": null, "coerced": null, "valid": true },
+        { "value": true, "coerced": true, "valid": true },
+        { "value": false, "coerced": false, "valid": true },
+        { "value": 0, "coerced": 0, "valid": true },
+        { "value": 1, "coerced": 1, "valid": true },
+        { "value": 42, "coerced": 42, "valid": true },
+        { "value": -7, "coerced": -7, "valid": true },
+        { "value": 1.5, "coerced": 1.5, "valid": true },
+        { "value": 1e+21, "coerced": 1e+21, "valid": true },
+        { "value": "", "coerced": "", "valid": true },
+        { "value": " ", "coerced": " ", "valid": true },
+        { "value": "0", "coerced": "0", "valid": true },
+        { "value": "1", "coerced": "1", "valid": true },
+        { "value": "42", "coerced": "42", "valid": true },
+        { "value": " 42 ", "coerced": " 42 ", "valid": true },
+        { "value": "42.1", "coerced": "42.1", "valid": true },
+        { "value": "-3.5", "coerced": "-3.5", "valid": true },
+        { "value": "1e3", "coerced": "1e3", "valid": true },
+        { "value": "0x10", "coerced": "0x10", "valid": true },
+        { "value": "4x", "coerced": "4x", "valid": true },
+        { "value": "true", "coerced": "true", "valid": true },
+        { "value": "false", "coerced": "false", "valid": true },
+        { "value": "TRUE", "coerced": "TRUE", "valid": true },
+        { "value": "FALSE", "coerced": "FALSE", "valid": true },
+        { "value": "yes", "coerced": "yes", "valid": true },
+        { "value": "null", "coerced": "null", "valid": true },
+        { "value": "hello", "coerced": "hello", "valid": true },
+        { "value": [], "coerced": [], "valid": true },
+        { "value": [1], "coerced": [1], "valid": true },
+        { "value": ["1", "2"], "coerced": ["1", "2"], "valid": true },
+        { "value": [null], "coerced": [null], "valid": true },
+        { "value": {}, "coerced": {}, "valid": true },
+        { "value": { "a": 1 }, "coerced": { "a": 1 }, "valid": true }
+      ]
+    }
+  ]
+}

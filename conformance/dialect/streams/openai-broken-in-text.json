@@ -1,0 +1,30 @@
+{
+  "format": "fingers.dialect.stream.v1",
+  "name": "openai-broken-in-text",
+  "family": "openai_chat",
+  "about": "The connection closes in the middle of the text, at the end of an event",
+  "source": ["legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"],
+  "broken": true,
+  "end": "closed",
+  "stream": [
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hel\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo\"},\"finish_reason\":null}]}\n\n"
+  ],
+  "expect": {
+    "events": [
+      { "type": "start" },
+      { "type": "text_start", "contentIndex": 0 },
+      { "type": "text_delta", "contentIndex": 0, "delta": "Hel" },
+      { "type": "text_delta", "contentIndex": 0, "delta": "lo" },
+      { "type": "text_end", "contentIndex": 0, "content": "Hello" },
+      { "type": "error", "reason": "error" }
+    ],
+    "message": {
+      "content": [{ "type": "text", "text": "Hello" }],
+      "stopReason": "error",
+      "errorMessage": "Stream ended without finish_reason",
+      "responseId": "chatcmpl-1",
+      "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0 }
+    }
+  }
+}

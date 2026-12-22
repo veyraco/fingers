@@ -1,0 +1,138 @@
+{
+  "format": "fingers.dialect.request.v1",
+  "name": "system-sections",
+  "about": "Named sections of the prompt; one is replaced and one is removed later",
+  "source": [
+    "legacy/ts/packages/ai/test/system-message-replay.test.ts",
+    "legacy/ts/packages/ai/src/utils/text.ts",
+    "legacy/ts/packages/ai/src/utils/transcript.ts"
+  ],
+  "conversation": {
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a careful engineer. Work in /workspace.",
+        "sections": { "memory": "<memory>\nLikes tea.\n</memory>", "skills": "<skills>\nnone\n</skills>" }
+      },
+      { "role": "user", "content": "Hello." },
+      { "role": "assistant", "content": [{ "type": "text", "text": "Hello." }] },
+      {
+        "role": "system",
+        "content": "",
+        "sections": { "memory": "<memory>\nLikes coffee.\n</memory>", "skills": null }
+      },
+      { "role": "user", "content": "What do I like?" }
+    ]
+  },
+  "requests": {
+    "openai": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "gpt-5.4",
+        "messages": [
+          {
+            "role": "developer",
+            "content": "You are a careful engineer. Work in /workspace.\n\n<memory>\nLikes coffee.\n</memory>"
+          },
+          { "role": "user", "content": "Hello." },
+          { "role": "assistant", "content": "Hello." },
+          { "role": "user", "content": "What do I like?" }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 32000,
+        "reasoning_effort": "none"
+      }
+    },
+    "qwen-chat-template": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "Qwen/Qwen3-30B-A3B",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a careful engineer. Work in /workspace.\n\n<memory>\nLikes coffee.\n</memory>"
+          },
+          { "role": "user", "content": "Hello." },
+          { "role": "assistant", "content": "Hello." },
+          { "role": "user", "content": "What do I like?" }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 32000,
+        "chat_template_kwargs": { "enable_thinking": false, "preserve_thinking": true }
+      }
+    },
+    "anthropic-adaptive": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-opus-4-8",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Hello.", "cache_control": { "type": "ephemeral" } }]
+          },
+          { "role": "assistant", "content": [{ "type": "text", "text": "Hello." }] },
+          { "role": "user", "content": [{ "type": "text", "text": "What do I like?" }] },
+          {
+            "role": "system",
+            "content": [
+              {
+                "type": "text",
+                "text": "Updated system prompt section \"memory\":\n\n<memory>\nLikes coffee.\n</memory>\n\nRemoved system prompt section \"skills\".",
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.\n\n<memory>\nLikes tea.\n</memory>\n\n<skills>\nnone\n</skills>",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-budget": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-haiku-4-5",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Hello.", "cache_control": { "type": "ephemeral" } }]
+          },
+          { "role": "assistant", "content": [{ "type": "text", "text": "Hello." }] },
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "What do I like?", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.\n\n<memory>\nLikes coffee.\n</memory>",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    }
+  }
+}

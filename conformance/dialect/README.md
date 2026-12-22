@@ -35,8 +35,8 @@ legacy code sends; nobody has tried them against the server that will be used.
 ## Streams
 
 `stream` is the answer in pieces of text. Join them and cut them anywhere: the events must be the same for a cut at
-every byte. `end` says how the connection ends: `closed`, or the error of a reset. `broken: true` marks the streams
-that end too early or with an error. `expect.events` are the events in order, `expect.message` is the finished answer.
+every byte. `end` says how the connection ends: `closed` or `reset`. `broken: true` marks the streams that end too
+early or with an error. `expect.events` are the events in order, `expect.message` is the finished answer.
 
 `<JSON error of the engine>` stands for the wording of the JavaScript engine. A port writes its own.
 
@@ -50,7 +50,8 @@ The files hold what the legacy code does, also where that is wrong. These points
   with `{}`.
 - `openai-broken-in-tool-call` and `openai-output-limit-in-tool-call`: half a tool call ends with `toolcall_end` and
   an `argumentsError`. The engine must never hand on half a tool call.
-- `anthropic-broken-in-tool-call`: the answer inside the error still holds the half call, with the arguments read so far.
+- `anthropic-broken-in-tool-call`: the answer inside the error still holds the half call, with the arguments read so
+  far.
 - Requests with tools to a model that takes tool changes in the conversation declare a placeholder tool with a name
   of the earlier product.
 

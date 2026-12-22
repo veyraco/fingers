@@ -1,0 +1,767 @@
+{
+  "format": "fingers.schema.coerce.v1",
+  "source": "legacy/ts/packages/schema/src/coerce.ts",
+  "cases": [
+    {
+      "name": "a number and a single value for an array",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "count": { "type": "number" }, "tags": { "type": "array", "items": { "type": "string" } } },
+        "required": ["count", "tags"]
+      },
+      "value": { "count": "42", "tags": "a" },
+      "coerced": { "count": 42, "tags": ["a"] },
+      "valid": true
+    },
+    {
+      "name": "only the changed path",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "object",
+            "properties": { "b": { "type": "array", "items": { "type": "number" } } },
+            "required": ["b"]
+          },
+          "c": { "type": "object", "properties": { "d": { "type": "number" } }, "required": ["d"] }
+        },
+        "required": ["a", "c"]
+      },
+      "value": { "a": { "b": [1, 2] }, "c": { "d": "1" } },
+      "coerced": { "a": { "b": [1, 2] }, "c": { "d": 1 } },
+      "valid": true
+    },
+    {
+      "name": "a value nothing can coerce",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "count": { "type": "number" }, "name": { "type": "string" } },
+        "required": ["count", "name"]
+      },
+      "value": { "count": "many", "name": 7 },
+      "coerced": { "count": "many", "name": "7" },
+      "valid": false,
+      "errors": [{ "path": "/count", "keyword": "type", "message": "expected number, got string" }]
+    },
+    {
+      "name": "optional nulls are dropped, also nested",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "offset": { "type": "number" },
+          "nullable": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "metadata": { "type": "object", "properties": { "enabled": { "type": "boolean" } }, "required": [] }
+        },
+        "required": ["path", "metadata"]
+      },
+      "value": { "path": "file.txt", "offset": null, "nullable": null, "metadata": { "enabled": null } },
+      "coerced": { "path": "file.txt", "nullable": null, "metadata": {} },
+      "valid": true
+    },
+    {
+      "name": "a null whose property is a reference stays",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "value": { "$ref": "#/$defs/value" } },
+        "$defs": { "value": { "anyOf": [{ "type": "number" }, { "type": "null" }] } }
+      },
+      "value": { "value": null },
+      "coerced": { "value": null },
+      "valid": true
+    },
+    {
+      "name": "optional nulls in array items",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": { "a": { "type": "string" }, "b": { "type": "integer" } },
+          "required": ["a"]
+        }
+      },
+      "value": [{ "a": "x", "b": null }],
+      "coerced": [{ "a": "x" }],
+      "valid": true
+    },
+    {
+      "name": "an optional null is dropped before it is converted",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": [] },
+      "value": { "name": null },
+      "coerced": {},
+      "valid": true
+    },
+    {
+      "name": "a required null becomes the text null",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] },
+      "value": { "name": null },
+      "coerced": { "name": "null" },
+      "valid": true
+    },
+    {
+      "name": "tuple items are converted in place",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "array",
+            "prefixItems": [{ "type": "number" }, { "type": "boolean" }],
+            "items": false
+          }
+        },
+        "required": ["value"]
+      },
+      "value": { "value": ["1", "true"] },
+      "coerced": { "value": [1, true] },
+      "valid": true
+    },
+    {
+      "name": "a single value is not wrapped for a tuple",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "array",
+            "prefixItems": [{ "type": "number" }, { "type": "boolean" }],
+            "items": false
+          }
+        },
+        "required": ["value"]
+      },
+      "value": { "value": "1" },
+      "coerced": { "value": "1" },
+      "valid": false,
+      "errors": [{ "path": "/value", "keyword": "type", "message": "expected array, got string" }]
+    },
+    {
+      "name": "tuple items by a type list",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "array",
+        "prefixItems": [{ "type": ["integer", "null"] }, { "type": ["boolean", "null"] }]
+      },
+      "value": ["5", "true"],
+      "coerced": [5, true],
+      "valid": true
+    },
+    {
+      "name": "optional nulls in tuple items",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "array",
+        "prefixItems": [
+          { "type": "object", "properties": { "n": { "type": "integer", "minimum": 1 } }, "required": [] }
+        ]
+      },
+      "value": [{ "n": null }],
+      "coerced": [{}],
+      "valid": true
+    },
+    {
+      "name": "a member of an enum",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": { "type": "object", "properties": { "value": { "enum": [1, 2, "hello"] } }, "required": ["value"] },
+      "value": { "value": "2" },
+      "coerced": { "value": 2 },
+      "valid": true
+    },
+    {
+      "name": "not a member of an enum",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": { "type": "object", "properties": { "value": { "enum": [1, 2, "hello"] } }, "required": ["value"] },
+      "value": { "value": "world" },
+      "coerced": { "value": "world" },
+      "valid": false,
+      "errors": [{ "path": "/value", "keyword": "enum", "message": "expected one of [1,2,\"hello\"]" }]
+    },
+    {
+      "name": "a union keeps what one branch accepts",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "value": { "anyOf": [{ "type": "number" }, { "type": "null" }] } },
+        "required": ["value"]
+      },
+      "value": { "value": null },
+      "coerced": { "value": null },
+      "valid": true
+    },
+    {
+      "name": "a union takes the first branch that converts",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }] } },
+        "required": ["value"]
+      },
+      "value": { "value": "1" },
+      "coerced": { "value": true },
+      "valid": true
+    },
+    {
+      "name": "every member of allOf converts",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "allOf": [
+          { "type": "object", "properties": { "a": { "type": "number" } }, "required": ["a"] },
+          { "type": "object", "properties": { "b": { "type": "boolean" } }, "required": ["b"] }
+        ]
+      },
+      "value": { "a": "1", "b": "true" },
+      "coerced": { "a": 1, "b": true },
+      "valid": true
+    },
+    {
+      "name": "through a reference",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "item": { "$ref": "#/$defs/item" } },
+        "$defs": { "item": { "type": "object", "properties": { "id": { "type": "integer" } }, "required": [] } }
+      },
+      "value": { "item": { "id": "7" } },
+      "coerced": { "item": { "id": 7 } },
+      "valid": true
+    },
+    {
+      "name": "pattern and additional properties",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "a": { "type": "number" } },
+        "patternProperties": { "^n_": { "type": "number" } },
+        "additionalProperties": { "type": "boolean" }
+      },
+      "value": { "a": "1", "n_x": "2", "other": "true" },
+      "coerced": { "a": 1, "n_x": 2, "other": true },
+      "valid": true
+    },
+    {
+      "name": "a pattern keeps a property from the additional ones",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "patternProperties": { "^n_": { "type": ["integer", "null"] } },
+        "additionalProperties": { "type": "string" }
+      },
+      "value": { "n_a": "5", "other": 7 },
+      "coerced": { "n_a": 5, "other": "7" },
+      "valid": true
+    },
+    {
+      "name": "optional nulls inside a pattern property",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "patternProperties": {
+          "^entry$": {
+            "type": "object",
+            "properties": { "n": { "type": "integer", "minimum": 1 } },
+            "required": []
+          }
+        },
+        "additionalProperties": false
+      },
+      "value": { "entry": { "n": null } },
+      "coerced": { "entry": {} },
+      "valid": true
+    },
+    {
+      "name": "optional nulls inside an additional property",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "properties": { "n": { "type": "integer", "minimum": 1 } },
+          "required": []
+        }
+      },
+      "value": { "entry": { "n": null } },
+      "coerced": { "entry": {} },
+      "valid": true
+    },
+    {
+      "name": "a null of an additional property stays",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": { "type": "object", "additionalProperties": { "type": ["integer", "null"] } },
+      "value": { "n": null },
+      "coerced": { "n": null },
+      "valid": true
+    },
+    {
+      "name": "a recursive union: nothing to do",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "t": { "$ref": "#/$defs/Tree" } },
+        "$defs": {
+          "Tree": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "$ref": "#/$defs/Tree" } }] }
+        }
+      },
+      "value": { "t": ["a", ["b"]] },
+      "coerced": { "t": ["a", ["b"]] },
+      "valid": true
+    },
+    {
+      "name": "a recursive union: a number",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "t": { "$ref": "#/$defs/Tree" } },
+        "$defs": {
+          "Tree": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "$ref": "#/$defs/Tree" } }] }
+        }
+      },
+      "value": { "t": 5 },
+      "coerced": { "t": "5" },
+      "valid": true
+    },
+    {
+      "name": "a recursive union: a number inside",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "t": { "$ref": "#/$defs/Tree" } },
+        "$defs": {
+          "Tree": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "$ref": "#/$defs/Tree" } }] }
+        }
+      },
+      "value": { "t": [5] },
+      "coerced": { "t": ["5"] },
+      "valid": true
+    },
+    {
+      "name": "a recursive union: no branch fits",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "t": { "$ref": "#/$defs/Tree" } },
+        "$defs": {
+          "Tree": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "$ref": "#/$defs/Tree" } }] }
+        }
+      },
+      "value": { "t": { "a": 1 } },
+      "coerced": { "t": { "a": 1 } },
+      "valid": false,
+      "errors": [{ "path": "/t", "keyword": "type", "message": "expected string, got object" }]
+    },
+    {
+      "name": "any JSON, null becomes text",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/$defs/Json" } },
+        "required": ["data"],
+        "$defs": {
+          "Json": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "array", "items": { "$ref": "#/$defs/Json" } },
+              { "type": "object", "additionalProperties": { "$ref": "#/$defs/Json" } }
+            ]
+          }
+        }
+      },
+      "value": { "data": { "a": [1, null] } },
+      "coerced": { "data": { "a": [1, "null"] } },
+      "valid": true
+    },
+    {
+      "name": "a number or a list of itself",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [{ "type": "number" }, { "type": "array", "items": { "$ref": "#/properties/value" } }]
+          }
+        },
+        "required": ["value"]
+      },
+      "value": { "value": ["1", ["2"]] },
+      "coerced": { "value": [1, [2]] },
+      "valid": true
+    },
+    {
+      "name": "a number or a list of itself: no branch fits",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [{ "type": "number" }, { "type": "array", "items": { "$ref": "#/properties/value" } }]
+          }
+        },
+        "required": ["value"]
+      },
+      "value": { "value": {} },
+      "coerced": { "value": {} },
+      "valid": false,
+      "errors": [{ "path": "/value", "keyword": "type", "message": "expected number, got object" }]
+    },
+    {
+      "name": "a deep value every branch rejects",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "s": { "$ref": "#/$defs/S" } },
+        "$defs": {
+          "S": {
+            "anyOf": [
+              { "type": "object", "additionalProperties": { "$ref": "#/$defs/S" }, "required": ["a"] },
+              { "type": "object", "additionalProperties": { "$ref": "#/$defs/S" }, "required": ["b"] }
+            ]
+          }
+        }
+      },
+      "value": {
+        "s": {
+          "c": {
+            "c": {
+              "c": {
+                "c": {
+                  "c": {
+                    "c": {
+                      "c": {
+                        "c": {
+                          "c": {
+                            "c": {
+                              "c": {
+                                "c": {
+                                  "c": {
+                                    "c": {
+                                      "c": {
+                                        "c": {
+                                          "c": {
+                                            "c": {
+                                              "c": {
+                                                "c": {
+                                                  "c": {
+                                                    "c": {
+                                                      "c": {
+                                                        "c": {
+                                                          "c": {
+                                                            "c": {
+                                                              "c": {
+                                                                "c": {
+                                                                  "c": {
+                                                                    "c": {
+                                                                      "c": {
+                                                                        "c": {
+                                                                          "c": {
+                                                                            "c": {
+                                                                              "c": {
+                                                                                "c": {
+                                                                                  "c": {
+                                                                                    "c": {
+                                                                                      "c": { "c": { "x": 1 } }
+                                                                                    }
+                                                                                  }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "coerced": {
+        "s": {
+          "c": {
+            "c": {
+              "c": {
+                "c": {
+                  "c": {
+                    "c": {
+                      "c": {
+                        "c": {
+                          "c": {
+                            "c": {
+                              "c": {
+                                "c": {
+                                  "c": {
+                                    "c": {
+                                      "c": {
+                                        "c": {
+                                          "c": {
+                                            "c": {
+                                              "c": {
+                                                "c": {
+                                                  "c": {
+                                                    "c": {
+                                                      "c": {
+                                                        "c": {
+                                                          "c": {
+                                                            "c": {
+                                                              "c": {
+                                                                "c": {
+                                                                  "c": {
+                                                                    "c": {
+                                                                      "c": {
+                                                                        "c": {
+                                                                          "c": {
+                                                                            "c": {
+                                                                              "c": {
+                                                                                "c": {
+                                                                                  "c": {
+                                                                                    "c": {
+                                                                                      "c": { "c": { "x": 1 } }
+                                                                                    }
+                                                                                  }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "valid": false,
+      "errors": [
+        { "path": "/s/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        { "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a", "keyword": "required", "message": "missing" },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/a",
+          "keyword": "required",
+          "message": "missing"
+        },
+        {
+          "path": "/s/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/c/x",
+          "keyword": "type",
+          "message": "expected object, got integer"
+        }
+      ]
+    },
+    {
+      "name": "properties beside a union",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "a": { "type": "integer" }, "b": { "type": "integer" } },
+        "anyOf": [{ "required": ["a"] }, { "required": ["b"] }]
+      },
+      "value": { "a": "3.5" },
+      "coerced": { "a": 3 },
+      "valid": true
+    },
+    {
+      "name": "anyOf branches after the own properties",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": { "a": { "type": "array", "items": { "type": "integer" } } },
+            "required": ["a"]
+          },
+          { "type": "object", "properties": { "b": { "type": "boolean" } }, "required": ["b"] }
+        ],
+        "properties": { "c": { "type": "integer" } },
+        "required": ["c"]
+      },
+      "value": { "a": "3", "c": "2" },
+      "coerced": { "a": [3], "c": 2 },
+      "valid": true
+    },
+    {
+      "name": "oneOf branches after the own properties",
+      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "schema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": { "a": { "type": "array", "items": { "type": "integer" } } },
+            "required": ["a"]
+          },
+          { "type": "object", "properties": { "b": { "type": "boolean" } }, "required": ["b"] }
+        ],
+        "properties": { "c": { "type": "integer" } },
+        "required": ["c"]
+      },
+      "value": { "a": "3", "c": "2" },
+      "coerced": { "a": [3], "c": 2 },
+      "valid": true
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "format": "fingers.dialect.request.v1",
+  "name": "thinking-off",
+  "about": "No thinking asked for",
+  "source": [
+    "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts",
+    "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+  ],
+  "conversation": {
+    "system": "You are a careful engineer. Work in /workspace.",
+    "messages": [{ "role": "user", "content": "Say hello." }],
+    "options": { "max_output": 4096 }
+  },
+  "requests": {
+    "openai": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "gpt-5.4",
+        "messages": [
+          { "role": "developer", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "Say hello." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 4096,
+        "reasoning_effort": "none"
+      }
+    },
+    "openrouter": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "openai/gpt-oss-120b",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "Say hello." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 4096,
+        "reasoning": { "effort": "none" }
+      }
+    },
+    "openrouter-claude": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "anthropic/claude-sonnet-4.6",
+        "messages": [
+          {
+            "role": "system",
+            "content": [
+              {
+                "type": "text",
+                "text": "You are a careful engineer. Work in /workspace.",
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Say hello.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 4096,
+        "reasoning": { "effort": "none" }
+      }
+    },
+    "qwen-effort": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "Qwen/Qwen3-30B-A3B",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "Say hello." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 4096,
+        "reasoning_effort": "none"
+      }
+    },
+    "qwen-enable-thinking": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "qwen3-30b-a3b",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "Say hello." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 4096,
+        "enable_thinking": false
+      }
+    },
+    "qwen-chat-template": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "Qwen/Qwen3-30B-A3B",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "Say hello." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 4096,
+        "chat_template_kwargs": { "enable_thinking": false, "preserve_thinking": true }
+      }
+    },
+    "compatible": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "some-model",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "Say hello." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 4096
+      }
+    },
+    "anthropic-adaptive": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-opus-4-8",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Say hello.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 4096,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-budget": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-haiku-4-5",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Say hello.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 4096,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-effort": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": {
+        "anthropic-beta": "mid-conversation-output-config-2026-07-01,thinking-binding-controls-2026-08-01",
+        "anthropic-version": "2023-06-01"
+      },
+      "body": {
+        "model": "claude-opus-5",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Say hello.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 4096,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-compatible": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "some-claude",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Say hello.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 4096,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    }
+  }
+}

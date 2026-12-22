@@ -1,0 +1,34 @@
+{
+  "format": "fingers.dialect.stream.v1",
+  "name": "openai-text-unicode",
+  "family": "openai_chat",
+  "about": "Characters of two to four bytes, raw and escaped, to be cut anywhere",
+  "source": ["legacy/ts/packages/ai/test/fixtures/provider-conformance.ts"],
+  "broken": false,
+  "end": "closed",
+  "stream": [
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Günay\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"dın 日本語 👩‍💻\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" \\u00e7 \\ud83d\\ude48\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "expect": {
+    "events": [
+      { "type": "start" },
+      { "type": "text_start", "contentIndex": 0 },
+      { "type": "text_delta", "contentIndex": 0, "delta": "Günay" },
+      { "type": "text_delta", "contentIndex": 0, "delta": "dın 日本語 👩‍💻" },
+      { "type": "text_delta", "contentIndex": 0, "delta": " ç 🙈" },
+      { "type": "text_end", "contentIndex": 0, "content": "Günaydın 日本語 👩‍💻 ç 🙈" },
+      { "type": "done", "reason": "stop" }
+    ],
+    "message": {
+      "content": [{ "type": "text", "text": "Günaydın 日本語 👩‍💻 ç 🙈" }],
+      "stopReason": "stop",
+      "rawStopReason": "stop",
+      "responseId": "chatcmpl-1",
+      "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0 }
+    }
+  }
+}

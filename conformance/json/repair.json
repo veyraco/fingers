@@ -1,0 +1,56 @@
+{
+  "format": "fingers.json.repair.v1",
+  "source": "legacy/ts/packages/ai/src/utils/json-parse.ts (repairJson)",
+  "cases": [
+    {
+      "input": "{\"a\":\"b\"}",
+      "output": "{\"a\":\"b\"}",
+      "source": "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    },
+    {
+      "input": "{\"a\":\"tab\there\"}",
+      "output": "{\"a\":\"tab\\there\"}",
+      "source": "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    },
+    {
+      "input": "{\"a\":\"line\nbreak\r\b\f\"}",
+      "output": "{\"a\":\"line\\nbreak\\r\\b\\f\"}",
+      "source": "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    },
+    {
+      "input": "{\"a\":\"\u0000\u001f\"}",
+      "output": "{\"a\":\"\\u0000\\u001f\"}",
+      "source": "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    },
+    {
+      "input": "{\"p\":\"A:\\H\\x\"}",
+      "output": "{\"p\":\"A:\\\\H\\\\x\"}",
+      "source": "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    },
+    {
+      "input": "{\"p\":\"\\u12G4\"}",
+      "output": "{\"p\":\"\\\\u12G4\"}",
+      "source": "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    },
+    {
+      "input": "{\"p\":\"\\u00e7\\n\\\"ok\\\"\"}",
+      "output": "{\"p\":\"\\u00e7\\n\\\"ok\\\"\"}",
+      "source": "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    },
+    {
+      "input": "{\"p\":\"end\\",
+      "output": "{\"p\":\"end\\\\",
+      "source": "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    },
+    {
+      "input": "\tno text outside is touched\t",
+      "output": "\tno text outside is touched\t",
+      "source": "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    },
+    {
+      "input": "{\"a\":\"open\t",
+      "output": "{\"a\":\"open\\t",
+      "source": "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    }
+  ]
+}
