@@ -21,8 +21,8 @@ in_tree=(. ':(exclude)legacy' ':(exclude)LICENSE' ':(exclude)NOTICE')
 # As above, without files that quote the legacy behaviour on purpose.
 in_code=("${in_tree[@]}" ':(exclude)conformance' ':(exclude)docs/port')
 in_workflows=(':(glob).github/workflows/**')
-# Everything, the frozen tree included, except the frozen files that hold made-up keys to test
-# the redaction of keys. legacy/ts/scripts/check-secrets.mjs lists each of those values.
+# Everything, the frozen tree included, except the frozen files that hold made-up keys and
+# passwords to test their redaction. Each value was read and is not a real one.
 in_all=(.
   ':(exclude)legacy/ts/packages/ai/test/google-vertex-api-key-resolution.test.ts'
   ':(exclude)legacy/ts/packages/coding-agent/src/core/veyra/connection-provider.ts'
