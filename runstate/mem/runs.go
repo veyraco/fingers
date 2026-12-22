@@ -1,0 +1,347 @@
+package mem
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/runstate"
+)
+
+// RunsOfShard implements runstate.Store. The page is sorted by organization and run, so
+// that the last run of a page is the cursor of the next one.
+func (s *Store) RunsOfShard(ctx context.Context, f core.Fence, after runstate.RunCursor, limit int) ([]runstate.RunRow, error) {
+	if limit < 1 {
+		// An empty page means "no more runs"; a limit of zero must not say that.
+		return nil, fmt.Errorf("%w: a page holds at least one run", runstate.ErrInput)
+	}
+	return step(ctx, s, "runstate/RunsOfShard", "runstate/RunsOfShard"+answer,
+		func(db *Database, now time.Time) ([]runstate.RunRow, error) {
+			if !db.holds(f) {
+				return nil, runstate.ErrFenced
+			}
+			open := db.open[f.Shard]
+			i, found := slices.BinarySearchFunc(open, after, compareCursor)
+			if found {
+				i++
+			}
+			var page []runstate.RunRow
+			for _, r := range open[i:] {
+				if len(page) == limit {
+					break
+				}
+				if runstate.NeedsHolder(r.row, now) {
+					page = append(page, cloneRun(r.row))
+				}
+			}
+			return page, nil
+		})
+}
+
+// compareCursor orders the open runs of a shard by organization and run.
+func compareCursor(r *run, c runstate.RunCursor) int {
+	if d := bytes.Compare(r.row.Org[:], c.Org[:]); d != 0 {
+		return d
+	}
+	return bytes.Compare(r.row.ID[:], c.Run[:])
+}
+
+// BeginRun implements runstate.Store. A run that is running already is returned as it is:
+// the answer of the first call was lost, or a new holder goes on with it.
+func (s *Store) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
+	return step(ctx, s, "runstate/BeginRun", "runstate/BeginRun"+answer,
+		func(db *Database, _ time.Time) (runstate.RunRow, error) {
+			r, err := db.fenced(f, org, id)
+			if err != nil {
+				return runstate.RunRow{}, err
+			}
+			if r.row.State != core.RunRunning {
+				if err := r.mayMove(core.RunRunning); err != nil {
+					return runstate.RunRow{}, err
+				}
+				r.row.State = core.RunRunning
+				db.wrote(1)
+			}
+			return cloneRun(r.row), nil
+		})
+}
+
+// mayMove refuses a move that runstate.RunMayMove does not know.
+func (r *run) mayMove(to core.RunState) error {
+	if !runstate.RunMayMove(r.row.State, to) {
+		return fmt.Errorf("%w: a run goes from %s to %s", runstate.ErrState, r.row.State, to)
+	}
+	return nil
+}
+
+// Order implements runstate.Store.
+func (s *Store) Order(ctx context.Context, org core.OrgID, id core.OrderID) (runstate.OrderRow, error) {
+	return step(ctx, s, "runstate/Order", "runstate/Order"+answer,
+		func(db *Database, _ time.Time) (runstate.OrderRow, error) {
+			o := db.orders[orderKey{org, id}]
+			if o == nil {
+				return runstate.OrderRow{}, runstate.ErrNotFound
+			}
+			return cloneOrder(o.row), nil
+		})
+}
+
+// SpentSeconds implements runstate.Store. An order that does not exist is an error and not
+// zero seconds: a limit must not be measured against the wrong order.
+func (s *Store) SpentSeconds(ctx context.Context, org core.OrgID, id core.OrderID) (int64, error) {
+	return step(ctx, s, "runstate/SpentSeconds", "runstate/SpentSeconds"+answer,
+		func(db *Database, _ time.Time) (int64, error) {
+			o := db.orders[orderKey{org, id}]
+			if o == nil {
+				return 0, runstate.ErrNotFound
+			}
+			return runstate.WholeSeconds(o.held(o.lastAttempt())), nil
+		})
+}
+
+// AckSignals implements runstate.Store. It refuses a number that no signal has reached: a
+// stop that comes later would count as applied (FP5).
+func (s *Store) AckSignals(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID, seq int32) error {
+	_, err := step(ctx, s, "runstate/AckSignals", "runstate/AckSignals"+answer,
+		func(db *Database, _ time.Time) (nothing, error) {
+			r, err := db.fenced(f, org, id)
+			if err != nil {
+				return nothing{}, err
+			}
+			if seq > r.row.SignalSeq {
+				return nothing{}, fmt.Errorf("%w: signal %d is acknowledged, %d were counted", runstate.ErrState, seq, r.row.SignalSeq)
+			}
+			if seq > r.row.SignalApplied {
+				r.row.SignalApplied = seq
+				db.wrote(1)
+			}
+			return nothing{}, nil
+		})
+	return err
+}
+
+// Park implements runstate.Store. A repeat with the same reason changes nothing: a takeover
+// between the journal entry and this step makes the step again. An order that was closed
+// meanwhile is refused, because nobody would wake its run any more; the caller ends the run.
+func (s *Store) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) error {
+	if err := runstate.CheckPark(in); err != nil {
+		return err
+	}
+	_, err := step(ctx, s, "runstate/Park", "runstate/Park"+answer,
+		func(db *Database, now time.Time) (nothing, error) {
+			r, err := db.fenced(f, in.Org, in.Run)
+			if err != nil {
+				return nothing{}, err
+			}
+			if err := r.belongsTo(in.Order); err != nil {
+				return nothing{}, err
+			}
+			if r.row.State == core.RunParked && r.row.ParkReason == in.Reason {
+				return nothing{}, nil
+			}
+			if err := r.mayMove(core.RunParked); err != nil {
+				return nothing{}, err
+			}
+			o := r.order
+			if !runstate.OrderMayMove(o.row.State, in.OrderState) {
+				return nothing{}, fmt.Errorf("%w: an order goes from %s to %s", runstate.ErrState, o.row.State, in.OrderState)
+			}
+
+			rows := r.closeInterval(now, core.IntervalParked)
+			r.row.State, r.row.ParkReason, r.row.DueAt = core.RunParked, in.Reason, in.DueAt
+			r.settle(in.LastEpoch, in.LastNumber, in.CheckpointRef)
+			o.row.State = in.OrderState
+			o.setDue(in.DueAt, in.DueKind)
+			db.wrote(rows + 2)
+			return nothing{}, nil
+		})
+	return err
+}
+
+// EndRun implements runstate.Store. A second end changes nothing and returns the result of
+// the first; when it names another outcome, it returns ErrState beside that result. A
+// parked run ends without an interval (FP5).
+func (s *Store) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) (runstate.EndResult, error) {
+	if err := runstate.CheckEnd(in); err != nil {
+		return runstate.EndResult{}, err
+	}
+	return step(ctx, s, "runstate/EndRun", "runstate/EndRun"+answer,
+		func(db *Database, now time.Time) (runstate.EndResult, error) {
+			r, err := db.fenced(f, in.Org, in.Run)
+			if err != nil {
+				return runstate.EndResult{}, err
+			}
+			if err := r.belongsTo(in.Order); err != nil {
+				return runstate.EndResult{}, err
+			}
+			if r.row.State == core.RunEnded {
+				if r.row.Outcome != in.Outcome {
+					return r.endResult(), fmt.Errorf("%w: the run has ended with the outcome %s", runstate.ErrState, r.row.Outcome)
+				}
+				return r.endResult(), nil
+			}
+			if err := r.mayMove(core.RunEnded); err != nil {
+				return runstate.EndResult{}, err
+			}
+			o := r.order
+			next, err := runstate.OrderAfterEnd(o.row.State, in.OrderState)
+			if err != nil {
+				return runstate.EndResult{}, err
+			}
+
+			rows := r.closeInterval(now, core.IntervalEnded) + 1
+			r.row.State, r.row.Outcome, r.row.EndedAt = core.RunEnded, in.Outcome, now
+			r.row.ParkReason, r.row.DueAt = 0, time.Time{}
+			r.settle(in.LastEpoch, in.LastNumber, in.CheckpointRef)
+			if in.PackedRef != "" {
+				r.row.PackedRef = in.PackedRef
+			}
+			db.dropOpen(r)
+			if !o.row.State.Closed() {
+				o.row.State = next
+				o.row.AttemptsUsed = max(o.row.AttemptsUsed, r.row.Attempt)
+				o.row.Evidence = bytes.Clone(in.Evidence)
+				o.setDue(in.DueAt, in.DueKind)
+				if next.Closed() {
+					o.row.ClosedAt = now
+				}
+				rows++
+			}
+			db.wrote(rows)
+			return r.endResult(), nil
+		})
+}
+
+// CrashInterval implements runstate.Store. It closes whatever interval is open, also when
+// an earlier copy began it: a planned hand-over leaves the interval of the copy before.
+func (s *Store) CrashInterval(ctx context.Context, f core.Fence, in runstate.CrashInput) error {
+	if err := runstate.CheckCrash(f, in); err != nil {
+		return err
+	}
+	in.EndedAt = in.EndedAt.Truncate(time.Microsecond)
+	_, err := step(ctx, s, "runstate/CrashInterval", "runstate/CrashInterval"+answer,
+		func(db *Database, now time.Time) (nothing, error) {
+			r, err := db.fenced(f, in.Org, in.Run)
+			if err != nil {
+				return nothing{}, err
+			}
+			iv := r.openInterval()
+			if iv == nil {
+				return nothing{}, noPlace(r)
+			}
+			if runstate.CrashClosed(*iv, f, in) {
+				return nothing{}, nil
+			}
+			end := runstate.CrashEndAt(iv.StartedAt, in.EndedAt, now)
+			rows := r.closeInterval(end, core.IntervalCrash)
+			r.startInterval(now, f.Copy)
+			db.wrote(rows + 1)
+			return nothing{}, nil
+		})
+	return err
+}
+
+// NoteSandboxSeconds implements runstate.Store. It adds, so a repeat counts twice: the
+// number is a note beside the held time, and no limit is measured on it.
+func (s *Store) NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID, seconds int32) error {
+	if seconds < 0 {
+		return fmt.Errorf("%w: a sandbox was open for less than no time", runstate.ErrInput)
+	}
+	_, err := step(ctx, s, "runstate/NoteSandboxSeconds", "runstate/NoteSandboxSeconds"+answer,
+		func(db *Database, _ time.Time) (nothing, error) {
+			r, err := db.fenced(f, org, id)
+			if err != nil {
+				return nothing{}, err
+			}
+			iv := r.openInterval()
+			if iv == nil {
+				return nothing{}, noPlace(r)
+			}
+			if seconds > 0 {
+				iv.SandboxSeconds += int64(seconds)
+				db.wrote(1)
+			}
+			return nothing{}, nil
+		})
+	return err
+}
+
+// noPlace refuses a step that needs an open interval.
+func noPlace(r *run) error {
+	return fmt.Errorf("%w: the run is %s and holds no place", runstate.ErrState, r.row.State)
+}
+
+// belongsTo refuses an order that is not the run's.
+func (r *run) belongsTo(id core.OrderID) error {
+	if r.row.Order != id {
+		return fmt.Errorf("%w: the run is an attempt of another order", runstate.ErrInput)
+	}
+	return nil
+}
+
+// settle notes the journal position and the saved files of a run that stops working. The
+// position never goes back: a copy that could not read the journal may know an older one.
+// Without new files the last saved ones stay.
+func (r *run) settle(epoch core.Epoch, number core.Number, checkpoint string) {
+	if epoch > r.row.LastEpoch || epoch == r.row.LastEpoch && number > r.row.LastNumber {
+		r.row.LastEpoch, r.row.LastNumber = epoch, number
+	}
+	if checkpoint != "" {
+		r.row.CheckpointRef = checkpoint
+	}
+}
+
+// endResult reads the result of the transition "end" back from what it wrote, so that a
+// repeat gives the answer of the first call.
+func (r *run) endResult() runstate.EndResult {
+	var last time.Duration
+	if n := len(r.intervals); n > 0 && r.intervals[n-1].Cause == core.IntervalEnded {
+		last = r.intervals[n-1].Held()
+	}
+	return runstate.EndResult{
+		EndedAt:         r.row.EndedAt,
+		IntervalSeconds: runstate.WholeSeconds(last),
+		SpentSeconds:    runstate.WholeSeconds(r.order.held(r.row.Attempt)),
+		AttemptsUsed:    r.row.Attempt,
+	}
+}
+
+// setDue notes the next due action of an order. A time without a kind is only a time to
+// look at the run again and belongs to the run alone.
+func (o *order) setDue(at time.Time, kind core.DueKind) {
+	if kind == 0 {
+		at = time.Time{}
+	}
+	o.row.DueAt, o.row.DueKind = at, kind
+}
+
+// lastAttempt returns the number of the newest attempt, or 0.
+func (o *order) lastAttempt() int16 {
+	if n := len(o.runs); n > 0 {
+		return o.runs[n-1].row.Attempt
+	}
+	return 0
+}
+
+// dropOpen takes a run that ended out of the list of its shard.
+func (db *Database) dropOpen(r *run) {
+	open := db.open[r.row.RunShard]
+	if i, found := slices.BinarySearchFunc(open, runstate.RunCursor{Org: r.row.Org, Run: r.row.ID}, compareCursor); found {
+		db.open[r.row.RunShard] = slices.Delete(open, i, i+1)
+	}
+}
+
+// cloneRun copies a row, so that a caller cannot change the store through it.
+func cloneRun(row runstate.RunRow) runstate.RunRow {
+	row.Manifest, row.JobHandle = bytes.Clone(row.Manifest), bytes.Clone(row.JobHandle)
+	return row
+}
+
+// cloneOrder copies a row, so that a caller cannot change the store through it.
+func cloneOrder(row runstate.OrderRow) runstate.OrderRow {
+	row.PrincipalRef, row.Evidence = bytes.Clone(row.PrincipalRef), bytes.Clone(row.Evidence)
+	return row
+}

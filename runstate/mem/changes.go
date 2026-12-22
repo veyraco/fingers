@@ -1,0 +1,127 @@
+package mem
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/runstate"
+)
+
+// PlanChanges implements runstate.Store. Under a lost shard it returns ErrFenced and, for
+// every plan, the outcome PlanFenced: a caller that looks at only one of the two does not
+// start the call. A row that is there already is returned as it is, also when its digest
+// differs; the caller compares.
+func (s *Store) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan) ([]runstate.PlanOutcome, error) {
+	if len(plans) == 0 {
+		return nil, nil
+	}
+	if err := runstate.CheckPlans(f, org, plans); err != nil {
+		return nil, err
+	}
+	return step(ctx, s, "runstate/PlanChanges", "runstate/PlanChanges"+answer,
+		func(db *Database, now time.Time) ([]runstate.PlanOutcome, error) {
+			out := make([]runstate.PlanOutcome, len(plans))
+			for i := range plans {
+				out[i] = runstate.PlanOutcome{Key: plans[i].Key, Result: runstate.PlanFenced}
+			}
+			r, err := db.fenced(f, org, plans[0].Key.Run)
+			switch {
+			case errors.Is(err, runstate.ErrFenced):
+				return out, err
+			case err != nil:
+				return nil, err
+			case r.row.State != core.RunRunning:
+				return nil, fmt.Errorf("%w: the run is %s and starts no change", runstate.ErrState, r.row.State)
+			}
+			for i := range plans {
+				if plans[i].Order != r.row.Order || plans[i].RootOrder != r.order.row.RootOrder {
+					return nil, fmt.Errorf("%w: a change names another order than its run", runstate.ErrInput)
+				}
+			}
+
+			var rows int64
+			for i := range plans {
+				p := &plans[i]
+				if row := db.changes[p.Key]; row != nil {
+					out[i].Result, out[i].Row = runstate.PlanExists, *row
+					continue
+				}
+				row := &runstate.ChangeRow{
+					ShardID:   r.row.ShardID,
+					Org:       org,
+					Key:       p.Key,
+					Order:     p.Order,
+					RootOrder: p.RootOrder,
+					Run:       p.Key.Run,
+					Tool:      p.Tool,
+					Target:    p.Target,
+					Digest:    p.Digest,
+					Scope:     p.Scope,
+					Effect:    p.Effect,
+					State:     core.ChangePlanned,
+					Epoch:     f.Epoch,
+					CreatedAt: now,
+				}
+				db.changes[p.Key] = row
+				r.order.changes = append(r.order.changes, row)
+				out[i].Result = runstate.PlanWritten
+				rows++
+			}
+			db.wrote(rows)
+			return out, nil
+		})
+}
+
+// SettleChange implements runstate.Store. A repeat with the state the row has changes
+// nothing, and the first result stays. The run may have parked or ended: what became of a
+// change can be learned later.
+func (s *Store) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, resultRef string) error {
+	if err := runstate.CheckSettle(st); err != nil {
+		return err
+	}
+	if key.Org != org {
+		return fmt.Errorf("%w: a change belongs to another organization", runstate.ErrInput)
+	}
+	_, err := step(ctx, s, "runstate/SettleChange", "runstate/SettleChange"+answer,
+		func(db *Database, now time.Time) (nothing, error) {
+			if _, err := db.fenced(f, org, key.Run); err != nil {
+				return nothing{}, err
+			}
+			row := db.changes[key]
+			if row == nil {
+				return nothing{}, runstate.ErrNotFound
+			}
+			if row.State == st {
+				return nothing{}, nil
+			}
+			if !runstate.ChangeMayMove(row.State, st) {
+				return nothing{}, fmt.Errorf("%w: a change goes from %s to %s", runstate.ErrState, row.State, st)
+			}
+			row.State, row.SettledAt = st, now
+			if runstate.KeepsResult(row.Scope, st) {
+				row.ResultRef = resultRef
+			}
+			db.wrote(1)
+			return nothing{}, nil
+		})
+	return err
+}
+
+// ChangesOfOrder implements runstate.Store. The rows come oldest first.
+func (s *Store) ChangesOfOrder(ctx context.Context, org core.OrgID, id core.OrderID) ([]runstate.ChangeRow, error) {
+	return step(ctx, s, "runstate/ChangesOfOrder", "runstate/ChangesOfOrder"+answer,
+		func(db *Database, _ time.Time) ([]runstate.ChangeRow, error) {
+			o := db.orders[orderKey{org, id}]
+			if o == nil {
+				return nil, runstate.ErrNotFound
+			}
+			out := make([]runstate.ChangeRow, len(o.changes))
+			for i, row := range o.changes {
+				out[i] = *row
+			}
+			return out, nil
+		})
+}
