@@ -1,7 +1,7 @@
 {
   "format": "fingers.scenario.v1",
   "id": "loop/continue-startup-steering-all-073",
-  "title": "A continuation takes waiting steering messages into its first request",
+  "title": "A continuation takes every waiting steering message into its first request",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: polls all steering at continuation startup",
   "start": {
     "transcript": [

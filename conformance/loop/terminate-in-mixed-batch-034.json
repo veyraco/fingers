@@ -70,7 +70,8 @@
       "terminate": true
     },
     "c2": {
-      "text": "echoed: second"
+      "text": "echoed: second",
+      "afterMs": 1
     }
   },
   "inputs": [

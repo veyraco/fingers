@@ -1,7 +1,7 @@
 {
   "format": "fingers.scenario.v1",
   "id": "loop/continue-startup-steering-one-072",
-  "title": "A continuation takes waiting steering messages into its first request",
+  "title": "A continuation takes every waiting steering message into its first request",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: polls one-at-a-time steering at continuation startup",
   "start": {
     "transcript": [
@@ -57,7 +57,108 @@
       "continue": true
     }
   ],
+  "deviation": "DV-04",
+  "note": "The old code took one steering message for each request in this mode, which was its default. The engine has no modes: it takes all that wait.",
   "tools": [],
   "toolResults": {},
-  "deviation": null
+  "expect": {
+    "events": [
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "turn_start",
+        "turn": 1
+      },
+      {
+        "type": "message_start",
+        "message": "u1"
+      },
+      {
+        "type": "message_end",
+        "message": "u1"
+      },
+      {
+        "type": "message_start",
+        "message": "u2"
+      },
+      {
+        "type": "message_end",
+        "message": "u2"
+      },
+      {
+        "type": "message_start",
+        "message": "a1"
+      },
+      {
+        "type": "message_update",
+        "message": "a1",
+        "block": 0,
+        "kind": "text",
+        "text": "done"
+      },
+      {
+        "type": "message_end",
+        "message": "a1"
+      },
+      {
+        "type": "turn_end",
+        "turn": 1,
+        "message": "a1",
+        "toolResults": []
+      },
+      {
+        "type": "agent_end",
+        "messages": [
+          "u1",
+          "u2",
+          "a1"
+        ]
+      },
+      {
+        "type": "run_idle",
+        "run": 1
+      }
+    ],
+    "transcript": [
+      {
+        "id": "h1",
+        "role": "user",
+        "text": "existing"
+      },
+      {
+        "id": "u1",
+        "role": "user",
+        "text": "first"
+      },
+      {
+        "id": "u2",
+        "role": "user",
+        "text": "second"
+      },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [
+          {
+            "t": "text",
+            "v": "done"
+          }
+        ],
+        "stop": "end"
+      }
+    ],
+    "requestCount": 1,
+    "requests": [
+      {
+        "turn": 1,
+        "messages": [
+          "h1",
+          "u1",
+          "u2"
+        ],
+        "tools": []
+      }
+    ]
+  }
 }

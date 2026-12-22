@@ -10,8 +10,9 @@ commit that has it.
 ## What it is for
 
 - Reading: it is the source that the Go and Rust code is ported from.
-- Recording: a workflow that is started by hand will run it once to record what it does, as files that the new
-  code is tested against. The recorder scripts will be the only addition, under `ts/extract/`.
+- Recording: a workflow that is started by hand runs it to record what it does, as files under `conformance/` that the
+  new code is tested against. The recorder scripts are the only addition, under `ts/extract/`. See "Recording the old
+  behaviour" in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## How to read it
 

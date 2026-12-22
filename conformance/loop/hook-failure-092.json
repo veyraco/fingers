@@ -32,8 +32,111 @@
       "prompt": "run"
     }
   ],
-  "deviation": "LOOP-F1",
+  "deviation": "DV-10",
   "tools": [],
   "toolResults": {},
-  "expect": {}
+  "expect": {
+    "events": [
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "turn_start",
+        "turn": 1
+      },
+      {
+        "type": "message_start",
+        "message": "u1"
+      },
+      {
+        "type": "message_end",
+        "message": "u1"
+      },
+      {
+        "type": "message_start",
+        "message": "a1"
+      },
+      {
+        "type": "message_update",
+        "message": "a1",
+        "block": 0,
+        "kind": "text",
+        "text": "done"
+      },
+      {
+        "type": "message_end",
+        "message": "a1"
+      },
+      {
+        "type": "step",
+        "at": "turn:1:finish"
+      },
+      {
+        "type": "message_start",
+        "message": "f1"
+      },
+      {
+        "type": "message_end",
+        "message": "f1"
+      },
+      {
+        "type": "turn_end",
+        "turn": 1,
+        "message": "f1",
+        "toolResults": []
+      },
+      {
+        "type": "agent_end",
+        "messages": [
+          "u1",
+          "a1",
+          "f1"
+        ]
+      },
+      {
+        "type": "run_idle",
+        "run": 1
+      }
+    ],
+    "transcript": [
+      {
+        "id": "u1",
+        "role": "user",
+        "text": "run"
+      },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [
+          {
+            "t": "text",
+            "v": "done"
+          }
+        ],
+        "stop": "end"
+      },
+      {
+        "id": "f1",
+        "role": "assistant",
+        "blocks": [
+          {
+            "t": "text",
+            "v": ""
+          }
+        ],
+        "stop": "error",
+        "error": "hook failed"
+      }
+    ],
+    "requestCount": 1,
+    "requests": [
+      {
+        "turn": 1,
+        "messages": [
+          "u1"
+        ],
+        "tools": []
+      }
+    ]
+  }
 }

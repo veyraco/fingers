@@ -83,25 +83,29 @@
       "text": "original",
       "structured": {
         "value": "original"
-      }
+      },
+      "afterMs": 1
     },
     "c2": {
       "text": "original",
       "structured": {
         "value": "original"
-      }
+      },
+      "afterMs": 2
     },
     "c3": {
       "text": "original",
       "structured": {
         "value": "original"
-      }
+      },
+      "afterMs": 3
     },
     "c4": {
       "text": "original",
       "structured": {
         "value": "original"
-      }
+      },
+      "afterMs": 4
     }
   },
   "hooks": [
