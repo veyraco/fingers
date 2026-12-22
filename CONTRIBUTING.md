@@ -1,45 +1,54 @@
-# Contributing to Veyra Fingers
+# Contributing to Fingers
 
-Thanks for your interest in Fingers.
+Fingers is being rewritten in Go and Rust, so much of the tree is still missing. Open an issue before a
+larger change, so that we can agree on the approach.
 
-- Open an issue before a larger change so we can agree on the approach.
-- Keep pull requests focused: one change, with tests that prove it.
-- Run `npm run check` and the tests of the packages you touched before you open
-  a pull request (see [AGENTS.md](AGENTS.md) for the commands).
-- Add an entry under `## [Unreleased]` in the `CHANGELOG.md` of each package you
-  changed.
-- Dependency and lockfile changes are reviewed like code: pin direct
-  dependencies to exact versions and explain why a new one is needed.
+## Rules for every change
 
-By contributing you agree that your contribution is licensed under the MIT
-license of this repository.
+- One pull request holds one change.
+- Do not edit files under `legacy/ts/`. The tree is frozen: see [legacy/README.md](legacy/README.md).
+- No TypeScript outside `legacy/ts/`. The engine and the command line are Go, the tools are Rust.
+- Tests are fast and protect a rule or an invariant of the engine. They use no database, no container and
+  no network.
+- `LICENSE` stays word for word. Ported code keeps the notices of the code it comes from.
 
-## Releases
+## What must never be committed
 
-Maintainers release from `main`:
+This repository is public, and its history is not rewritten: what is pushed stays readable.
 
-1. `npm run release:patch` (or `release:minor`, `release:major`, or
-   `node scripts/release.mjs <x.y.z>` for an exact version)
-   bumps every public package in lockstep, dates the changelogs, runs the checks
-   and tests, commits, tags `vX.Y.Z` and pushes both.
-2. The tag starts [`.github/workflows/release.yml`](.github/workflows/release.yml).
-   It packs the packages once, checks the tarballs
-   (`node scripts/check-package-tarballs.mjs`: the license in every package, no
-   source maps, tests or local files) and then, from those same tarballs:
-   - publishes `@veyraco/fingers*` to npm with provenance (`latest`, or `next`
-     for a prerelease tag such as `v0.2.0-next.1`);
-   - builds `ghcr.io/veyraco/fingers:<version>` for linux/amd64 and linux/arm64
-     ([`docker/fingers/Dockerfile`](docker/fingers/Dockerfile): uid 1000,
-     `/workspace`, git, ripgrep and fd), runs `fingers --version` in both and
-     pushes; the job summary shows the digest to pin;
-   - builds the standalone binaries (`scripts/build-binaries.sh`) and attaches
-     them with `SHA256SUMS` to the GitHub release.
+1. Secrets: keys, tokens, passwords, certificates. This includes tests, fixtures, logs and documents. Name
+   an environment variable instead of a value.
+2. Personal data: private e-mail addresses, customer text, real transcripts, real organization or person ids.
+3. Internal addresses: host names, private network addresses, cluster details, runner details, paths of a
+   developer's machine.
+4. Links to, imports of, or paths into private repositories and planning folders.
+5. The business of the platform that runs Fingers: metering, prices, plans, bills, its database schema, and
+   how it admits and orders work. In Fingers, time is "held time" or "active time".
+6. Names of earlier products in new code.
 
-Run the workflow by hand (Actions → Release → Run workflow) on a tag or branch
-for a dry run: everything runs, nothing is published. A push to `main`
-publishes a prerelease `X.Y.Z-next.<run>` under `next` only while the
-repository variable `FINGERS_PRERELEASE_ON_MAIN` is `true`.
+`ci/check-public.sh` finds many of these. It cannot find all of them (a customer's text looks like any other
+text), so read your own diff before you push. The script prints where a finding is and which rule it breaks,
+never the text itself.
 
-The workflow needs the repository secret `NPM_TOKEN` (an automation token of
-the `@veyraco` npm org). The first image push creates the GHCR package; make it
-public in its package settings.
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on every push to `main`.
+
+| Check | Script | What it proves |
+| --- | --- | --- |
+| `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, and the tree follows the rules above |
+
+Rules for workflows:
+
+- **Every job runs on a GitHub-hosted runner, `runs-on: ubuntu-24.04`.** This repository is public, so anyone
+  can open a pull request from a fork, and its jobs run the code of that fork. Veyra's own runners serve
+  private repositories only; code from a fork must never run on them.
+- Workflows have `permissions: contents: read` and use no secret. They never use a trigger that gives a fork's
+  code the rights of this repository.
+- Actions are pinned to a full commit id, with the version in a comment.
+- A newer push cancels the run it replaces. No job is defined twice.
+
+## Licence of contributions
+
+By contributing you agree that your contribution is licensed under the MIT licence of this repository. Files
+under an `ee/` folder have their own, source-available licence and take no contributions from outside.
