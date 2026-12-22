@@ -789,7 +789,8 @@ pub(crate) mod tests {
         assert!(broken("shell", json!("sh")).starts_with("unknown field `shell`"));
         assert!(broken("args", json!([])).starts_with("invalid type"));
         assert!(broken("searchForm", json!("files")).starts_with("unknown variant `files`"));
-        for field in ["id", "tool", "args", "cwd", "limits", "searchForm"] {
+        assert!(broken("searchForm", Value::Null).starts_with("expected value"));
+        for field in ["id", "tool", "args", "cwd", "limits"] {
             assert!(
                 broken(field, Value::Null).starts_with("invalid type: null"),
                 "{field}"
