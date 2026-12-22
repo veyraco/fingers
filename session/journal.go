@@ -1,0 +1,720 @@
+package session
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	"github.com/veyraco/fingers/dialect"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+)
+
+// ErrBadJournal is wrapped by the errors of FromJournal about what an entry holds.
+var ErrBadJournal = errors.New("session: the journal cannot be written as a session")
+
+// The names this package gives to messages that have no role of their own in a session file.
+const (
+	customMemory = "fingers.memory" // the memory core a run started with
+	customNotice = "fingers.notice" // a message that code added for the model
+)
+
+// journalProvider is the provider of an answer that comes from a journal. The journal names a
+// connection of the host, which means nothing outside it.
+const journalProvider = "fingers"
+
+// Texts in the place of what a journal names and does not hold (docs/notes/proposal-FX-19-1.md).
+const (
+	resultElsewhere = "[This result is not in the session: it was too large for the journal of the run.]"
+	imageElsewhere  = "[An image is not in the session: the journal of the run only names it.]"
+)
+
+// FromJournal writes the journal of a run as a session, version 3 (FP6), so that a run opens where a
+// session does. read hands over the accepted entries of the run in their order, still sealed:
+// from a packed record (journal.Unpack), or from a store after the epoch rule (journal.Fold).
+//
+// What the model saw becomes messages: the memory core, the order, answers, results, steer
+// messages, notices and changes of the system text. A compaction becomes a compaction entry
+// that names the first entry it left in place. Entries of a session that the journal carries
+// byte for byte stay byte for byte; only when the parent of one is not in the session is it
+// tied to the entry before it, because the conversation would end there.
+//
+// The session is for reading and going on, not for resuming the run: positions, keys, digests,
+// flags, parks, totals and the entries of a vendor's SDK are not in it. It has no system
+// prompt, because a journal holds the hash of its manifest only. Images and results that the
+// journal only names are replaced by a text.
+//
+// The same journal always gives the same session. The ids of its entries hold a part of the run
+// id and the number of the journal entry, so that they differ from the ids of any other session.
+func FromJournal(ref journal.Ref, s journal.Sealer, read func(yield func(journal.Entry) error) error) (Header, []Entry, error) {
+	x := exporter{
+		prefix: hex.EncodeToString(ref.Run[12:]), // the random end of the id
+		known:  make(map[string]bool),
+		turn:   1,
+	}
+	var started time.Time
+	empty := true
+	err := read(func(e journal.Entry) error {
+		if empty {
+			empty, started = false, e.At
+		}
+		plain, err := s.Open(ref.Org, ref, e.Pos, e.Kind, e.Body)
+		if err != nil {
+			return fmt.Errorf("session: open journal entry %d: %w", e.Pos.Number, err)
+		}
+		x.number, x.part, x.at = uint32(e.Pos.Number), 0, e.At
+		if err := x.entry(e.Kind, plain); err != nil {
+			return fmt.Errorf("%w: entry %d: %w", ErrBadJournal, e.Pos.Number, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Header{}, nil, err
+	}
+	if empty {
+		return Header{}, nil, fmt.Errorf("%w: it has no entry", ErrBadJournal)
+	}
+	h := Header{Version: Version, ID: ref.Run.String(), CreatedAt: started}
+	if h.Raw, err = encodeHeader(h); err != nil {
+		return Header{}, nil, err
+	}
+	return h, x.out, nil
+}
+
+// exporter writes journal entries as session entries.
+type exporter struct {
+	out   []Entry
+	known map[string]bool // the ids in out
+	leaf  string          // the last entry, the parent of the next one
+
+	prefix string    // of the ids made here
+	number uint32    // of the journal entry at hand
+	part   int       // how many session entries it gave
+	at     time.Time // its time
+
+	turn  uint32                         // the turn a new entry belongs to
+	turns []turnStart                    // where each turn begins, ascending
+	calls map[uint32]*journalv1.ToolCall // the calls of the last answer
+}
+
+// turnStart is the first session entry of a turn.
+type turnStart struct {
+	turn uint32
+	id   string
+}
+
+// entry writes one journal entry.
+func (x *exporter) entry(kind journal.Kind, plain []byte) error {
+	switch kind {
+	case journal.KindOpen:
+		var m journalv1.Open
+		if err := proto.Unmarshal(plain, &m); err != nil {
+			return err
+		}
+		return x.open(&m)
+	case journal.KindAnswer:
+		var m journalv1.Answer
+		if err := proto.Unmarshal(plain, &m); err != nil {
+			return err
+		}
+		return x.answer(&m)
+	case journal.KindResults:
+		var m journalv1.Results
+		if err := proto.Unmarshal(plain, &m); err != nil {
+			return err
+		}
+		return x.results(&m)
+	case journal.KindSteer:
+		var m journalv1.Steer
+		if err := proto.Unmarshal(plain, &m); err != nil {
+			return err
+		}
+		return x.steer(&m)
+	case journal.KindCompacted:
+		var m journalv1.Compacted
+		if err := proto.Unmarshal(plain, &m); err != nil {
+			return err
+		}
+		return x.compacted(&m)
+	case journal.KindSession:
+		var m journalv1.SessionEntries
+		if err := proto.Unmarshal(plain, &m); err != nil {
+			return err
+		}
+		return x.carried(&m)
+	case journal.KindFlags, journal.KindSDK, journal.KindPark, journal.KindClose:
+		return nil // the model never saw them
+	}
+	return fmt.Errorf("unknown kind %d", kind)
+}
+
+// nextID returns the id of the next entry made here.
+func (x *exporter) nextID() string { return fmt.Sprintf("%s-%d.%d", x.prefix, x.number, x.part+1) }
+
+// add makes an entry with the members of body, which is a struct that is written as an object
+// with at least one member.
+func (x *exporter) add(kind string, body any) error {
+	e := Entry{Type: kind, ID: x.nextID(), ParentID: x.leaf, At: x.at}
+	x.part++
+	base := struct {
+		Type      string  `json:"type"`
+		ID        string  `json:"id"`
+		ParentID  *string `json:"parentId"`
+		Timestamp string  `json:"timestamp"`
+	}{Type: e.Type, ID: e.ID, Timestamp: formatTime(e.At)}
+	if e.ParentID != "" {
+		base.ParentID = &e.ParentID
+	}
+	head, err := encode(base)
+	if err != nil {
+		return err
+	}
+	tail, err := encode(body)
+	if err != nil {
+		return err
+	}
+	head[len(head)-1] = ',' // instead of the closing brace
+	e.Raw = append(head, tail[1:]...)
+	x.keep(e)
+	return nil
+}
+
+// keep appends an entry, which becomes the leaf.
+func (x *exporter) keep(e Entry) {
+	x.out = append(x.out, e)
+	x.known[e.ID] = true
+	x.leaf = e.ID
+	if n := len(x.turns); n == 0 || x.turns[n-1].turn < x.turn {
+		x.turns = append(x.turns, turnStart{x.turn, e.ID})
+	}
+}
+
+// message makes a message entry.
+func (x *exporter) message(m any) error {
+	return x.add(typeMessage, struct {
+		Message any `json:"message"`
+	}{m})
+}
+
+// custom makes an entry for a text that the model reads and that no person wrote.
+func (x *exporter) custom(name string, text []byte) error {
+	return x.add(typeCustomMessage, struct {
+		CustomType string `json:"customType"`
+		Content    string `json:"content"`
+		Display    bool   `json:"display"`
+	}{name, string(text), true})
+}
+
+// open writes what a run started with. A holder that takes a run over adds nothing the model
+// sees.
+func (x *exporter) open(m *journalv1.Open) error {
+	start := m.GetStart()
+	if core := start.GetMemoryCore(); len(core) > 0 {
+		if err := x.custom(customMemory, core); err != nil {
+			return err
+		}
+	}
+	return x.user(start.GetOrderMessage(), start.GetOrderContent())
+}
+
+// user makes a message of a person; without text and parts there is none.
+func (x *exporter) user(text []byte, parts []*journalv1.ContentPart) error {
+	if len(text) == 0 && len(parts) == 0 {
+		return nil
+	}
+	return x.message(struct {
+		Role      string `json:"role"`
+		Content   any    `json:"content"`
+		Timestamp int64  `json:"timestamp"`
+	}{"user", contentParts(text, parts), x.at.UnixMilli()})
+}
+
+// notices writes the messages that code added for the model.
+func (x *exporter) notices(ns []*journalv1.Notice) error {
+	for _, n := range ns {
+		if err := x.custom(customNotice, n.GetText()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// textPart is a text in a session file.
+type textPart struct {
+	Type          string `json:"type"`
+	Text          string `json:"text"`
+	TextSignature string `json:"textSignature,omitempty"`
+}
+
+// thinkingPart is reasoning in a session file.
+type thinkingPart struct {
+	Type              string `json:"type"`
+	Thinking          string `json:"thinking"`
+	ThinkingSignature string `json:"thinkingSignature,omitempty"`
+	Redacted          bool   `json:"redacted,omitempty"`
+}
+
+// callPart is a tool call in a session file.
+type callPart struct {
+	Type             string          `json:"type"`
+	ID               string          `json:"id"`
+	Name             string          `json:"name"`
+	Arguments        json.RawMessage `json:"arguments"`
+	ThoughtSignature string          `json:"thoughtSignature,omitempty"`
+	Namespace        string          `json:"namespace,omitempty"`
+	ArgumentsError   string          `json:"argumentsError,omitempty"`
+}
+
+// usage is a token count in a session file. The format wants the member cost; a journal knows
+// no money, so its numbers are zero.
+type usage struct {
+	Input        uint64 `json:"input"`
+	Output       uint64 `json:"output"`
+	CacheRead    uint64 `json:"cacheRead"`
+	CacheWrite   uint64 `json:"cacheWrite"`
+	CacheWrite1h uint64 `json:"cacheWrite1h,omitempty"`
+	Reasoning    uint64 `json:"reasoning,omitempty"`
+	TotalTokens  uint64 `json:"totalTokens"`
+	Cost         struct {
+		Input      int `json:"input"`
+		Output     int `json:"output"`
+		CacheRead  int `json:"cacheRead"`
+		CacheWrite int `json:"cacheWrite"`
+		Total      int `json:"total"`
+	} `json:"cost"`
+}
+
+// answer writes an answer of the model, after the changes and notices its request carried.
+func (x *exporter) answer(m *journalv1.Answer) error {
+	x.turn = m.GetTurn()
+	for _, c := range m.GetSystemChanges() {
+		var state systemState
+		state.apply(changeOf(c))
+		if err := x.message(state.message(x.at)); err != nil {
+			return err
+		}
+	}
+	if err := x.notices(m.GetNotices()); err != nil {
+		return err
+	}
+
+	x.calls = make(map[uint32]*journalv1.ToolCall)
+	parts := make([]any, 0, len(m.GetParts()))
+	for _, p := range m.GetParts() {
+		signature := string(p.GetSignature())
+		switch part := p.GetPart().(type) {
+		case *journalv1.AnswerPart_Text:
+			parts = append(parts, textPart{Type: "text", Text: string(part.Text), TextSignature: signature})
+		case *journalv1.AnswerPart_Reasoning:
+			parts = append(parts, thinkingPart{
+				Type:              "thinking",
+				Thinking:          string(part.Reasoning.GetText()),
+				ThinkingSignature: string(part.Reasoning.GetOpaque()),
+				Redacted:          part.Reasoning.GetRedacted(),
+			})
+		case *journalv1.AnswerPart_ToolCall:
+			call := part.ToolCall
+			x.calls[call.GetNumber()] = call
+			out := callPart{
+				Type:             "toolCall",
+				ID:               callID(m.GetTurn(), call.GetNumber(), call),
+				Name:             call.GetTool(),
+				Arguments:        call.GetArguments(),
+				ThoughtSignature: signature,
+				Namespace:        call.GetNamespace(),
+				ArgumentsError:   call.GetArgumentsError(),
+			}
+			// The format wants an object here, also for a call whose arguments were none.
+			if !json.Valid(out.Arguments) || !isObject(out.Arguments) {
+				out.Arguments = json.RawMessage("{}")
+			}
+			parts = append(parts, out)
+		}
+	}
+
+	u := m.GetUsage()
+	err := x.message(struct {
+		Role          string `json:"role"`
+		Content       []any  `json:"content"`
+		API           string `json:"api"`
+		Provider      string `json:"provider"`
+		Model         string `json:"model"`
+		ThinkingLevel string `json:"thinkingLevel,omitempty"`
+		Usage         usage  `json:"usage"`
+		StopReason    string `json:"stopReason"`
+		Timestamp     int64  `json:"timestamp"`
+	}{
+		Role:          "assistant",
+		Content:       parts,
+		API:           apiOf(m.GetFamily()),
+		Provider:      journalProvider,
+		Model:         m.GetModel(),
+		ThinkingLevel: m.GetThinkingLevel(),
+		Usage: usage{
+			Input:        u.GetInput(),
+			Output:       u.GetOutput(),
+			CacheRead:    u.GetCachedInput(),
+			CacheWrite:   u.GetCacheWrite(),
+			CacheWrite1h: u.GetCacheWriteLong(),
+			Reasoning:    u.GetReasoning(),
+			TotalTokens:  u.GetInput() + u.GetOutput() + u.GetCachedInput() + u.GetCacheWrite(),
+		},
+		StopReason: stopReasonOf(dialect.StopReason(m.GetStopReason())),
+		Timestamp:  x.at.UnixMilli(),
+	})
+	if len(x.calls) == 0 {
+		x.turn++ // no results follow
+	}
+	return err
+}
+
+// results writes the results of the last answer.
+func (x *exporter) results(m *journalv1.Results) error {
+	for _, r := range m.GetResults() {
+		call := x.calls[r.GetNumber()]
+		if call == nil {
+			return fmt.Errorf("a result for call %d, which the answer does not have", r.GetNumber())
+		}
+		var content []any
+		switch c := r.GetContent().(type) {
+		case *journalv1.CallResult_Body:
+			content = contentParts(c.Body, nil)
+		case *journalv1.CallResult_Parts:
+			content = contentParts(nil, c.Parts.GetParts())
+		case *journalv1.CallResult_ObjectKey:
+			content = contentParts([]byte(resultElsewhere), nil)
+		default:
+			content = contentParts(nil, nil)
+		}
+		var details json.RawMessage
+		if json.Valid(r.GetDetails()) {
+			details = r.GetDetails()
+		}
+		status := port.ToolStatus(r.GetStatus())
+		err := x.message(struct {
+			Role       string          `json:"role"`
+			ToolCallID string          `json:"toolCallId"`
+			ToolName   string          `json:"toolName"`
+			Content    []any           `json:"content"`
+			Details    json.RawMessage `json:"details,omitempty"`
+			IsError    bool            `json:"isError"`
+			Timestamp  int64           `json:"timestamp"`
+		}{
+			Role:       "toolResult",
+			ToolCallID: callID(m.GetTurn(), r.GetNumber(), call),
+			ToolName:   call.GetTool(),
+			Content:    content,
+			Details:    details,
+			IsError:    status != port.ToolOK && status != port.ToolReplayed,
+			Timestamp:  x.at.UnixMilli(),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	x.turn = m.GetTurn() + 1
+	return x.notices(m.GetNotices())
+}
+
+// steer writes the messages people sent while the run worked. A stop says nothing to the model,
+// and who sent a message stays out of the session.
+func (x *exporter) steer(m *journalv1.Steer) error {
+	for _, s := range m.GetSignals() {
+		if s.GetKind() != uint32(journal.SignalSteer) {
+			continue
+		}
+		if err := x.user(s.GetText(), s.GetContent()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// madeChange is a change the run made, in the details of a compaction.
+type madeChange struct {
+	Key    string `json:"key"`
+	Tool   string `json:"tool"`
+	Target string `json:"target"`
+	State  uint32 `json:"state"`
+}
+
+// compactionDetails is what code added to a summary. The model of a session does not read it.
+type compactionDetails struct {
+	Plan       string       `json:"plan,omitempty"`
+	OpenPoints []string     `json:"openPoints,omitempty"`
+	Changes    []madeChange `json:"changes,omitempty"`
+	Files      []string     `json:"files,omitempty"`
+}
+
+// compacted writes a compaction. It names the first entry of the turns it left in place, or
+// itself when there is none, and holds the system text and tools as they are here: the changes
+// among the older entries do not count any more.
+func (x *exporter) compacted(m *journalv1.Compacted) error {
+	kept := x.nextID()
+	for _, t := range x.turns {
+		if t.turn > m.GetThroughTurn() {
+			kept = t.id
+			break
+		}
+	}
+	blocks, err := Project(x.out, "")
+	if err != nil {
+		return err
+	}
+	var state systemState
+	for _, b := range blocks {
+		if b.Kind == dialect.BlockSystem {
+			state.apply(b)
+		}
+	}
+	var saved any
+	if !state.empty() {
+		saved = state.message(x.at)
+	}
+	details := compactionDetails{
+		Plan:       string(m.GetPlan()),
+		OpenPoints: m.GetOpenPoints(),
+		Files:      m.GetFiles(),
+	}
+	for _, c := range m.GetChanges() {
+		details.Changes = append(details.Changes, madeChange{c.GetKey(), c.GetTool(), c.GetTarget(), c.GetState()})
+	}
+	return x.add(typeCompaction, struct {
+		Summary          string            `json:"summary"`
+		FirstKeptEntryID string            `json:"firstKeptEntryId"`
+		TokensBefore     int               `json:"tokensBefore"` // the journal does not say
+		Details          compactionDetails `json:"details"`
+		SystemMessage    any               `json:"systemMessage,omitempty"`
+	}{string(m.GetSummary()), kept, 0, details, saved})
+}
+
+// carried takes over the entries of a session that the journal holds byte for byte.
+func (x *exporter) carried(m *journalv1.SessionEntries) error {
+	for _, c := range m.GetEntries() {
+		raw := c.GetRaw()
+		if !json.Valid(raw) || !isObject(raw) || slices.Contains(raw, '\n') {
+			return errors.New("a session entry that is not one line of JSON")
+		}
+		e := parseEntry(raw)
+		if !e.inTree() || e.ID == "" {
+			return errors.New("a session entry without an id")
+		}
+		if x.known[e.ID] {
+			return fmt.Errorf("the session entry %q comes twice", e.ID)
+		}
+		if e.ParentID != "" && !x.known[e.ParentID] {
+			e.ParentID = x.leaf
+			parent := []byte("null")
+			if x.leaf != "" {
+				var err error
+				if parent, err = encode(x.leaf); err != nil {
+					return err
+				}
+			}
+			e.Raw = setMember(raw, "parentId", string(parent))
+		}
+		x.keep(e)
+	}
+	return nil
+}
+
+// contentParts writes the content of a message or a result: the text, or the parts when there
+// are any.
+func contentParts(text []byte, parts []*journalv1.ContentPart) []any {
+	out := make([]any, 0, len(parts)+1)
+	if len(text) > 0 {
+		out = append(out, textPart{Type: "text", Text: string(text)})
+	}
+	for _, p := range parts {
+		switch part := p.GetPart().(type) {
+		case *journalv1.ContentPart_Text:
+			out = append(out, textPart{Type: "text", Text: string(part.Text)})
+		case *journalv1.ContentPart_Image:
+			out = append(out, textPart{Type: "text", Text: imageElsewhere})
+		}
+	}
+	return out
+}
+
+// callID returns the id that joins a call and its result: the provider's, or one made of the
+// place of the call.
+func callID(turn, number uint32, call *journalv1.ToolCall) string {
+	if id := call.GetProviderId(); id != "" {
+		return id
+	}
+	return fmt.Sprintf("call_%d_%d", turn, number)
+}
+
+// apiOf returns the name of a request family in a session file. It is the reverse of familyOf.
+func apiOf(family string) string {
+	switch family {
+	case dialect.OpenAIChat:
+		return apiOpenAIChat
+	case dialect.AnthropicMessages:
+		return apiAnthropicMessages
+	}
+	return family
+}
+
+// stopReasonOf returns the word a session file has for the end of an answer.
+func stopReasonOf(r dialect.StopReason) string {
+	switch r {
+	case dialect.StopToolCalls:
+		return "toolUse"
+	case dialect.StopMaxOutput, dialect.StopTimeLimit, dialect.StopWindow:
+		return "length"
+	case dialect.StopFailed:
+		return "error"
+	case dialect.StopCancelled:
+		return "aborted"
+	}
+	return "stop"
+}
+
+// changeOf reads a change of the system text or the tools.
+func changeOf(c *journalv1.SystemChange) dialect.Block {
+	b := dialect.Block{Kind: dialect.BlockSystem, Text: c.GetText()}
+	for _, s := range c.GetSections() {
+		b.System.Sections = append(b.System.Sections,
+			dialect.PromptSection{Name: s.GetName(), Text: s.GetText(), Removed: s.GetRemoved()})
+	}
+	for _, t := range c.GetToolsAdded() {
+		b.System.ToolsAdded = append(b.System.ToolsAdded, dialect.ToolDef{
+			Name: t.GetName(), Description: t.GetDescription(), Schema: t.GetSchema(), Strict: t.GetStrict(),
+		})
+	}
+	b.System.ToolsRemoved = c.GetToolsRemoved()
+	return b
+}
+
+// systemState is the sum of system changes, itself a change. A section or a tool that was
+// removed stays named, because the text it was removed from can lie before the first change.
+type systemState struct {
+	text   []byte
+	change dialect.SystemChange
+}
+
+// empty reports whether there was no change.
+func (s *systemState) empty() bool {
+	return len(s.text) == 0 && len(s.change.Sections) == 0 && len(s.change.ToolsAdded) == 0 &&
+		len(s.change.ToolsRemoved) == 0
+}
+
+// apply adds a change to the sum. Of one change, removals come before additions: a tool that is
+// in both gets a new definition.
+func (s *systemState) apply(b dialect.Block) {
+	if len(b.Text) > 0 {
+		if len(s.text) > 0 {
+			s.text = append(s.text, "\n\n"...)
+		}
+		s.text = append(s.text, b.Text...)
+	}
+	for _, n := range b.System.Sections {
+		same := func(o dialect.PromptSection) bool { return o.Name == n.Name }
+		if i := slices.IndexFunc(s.change.Sections, same); i >= 0 {
+			s.change.Sections[i] = n
+		} else {
+			s.change.Sections = append(s.change.Sections, n)
+		}
+	}
+	for _, name := range b.System.ToolsRemoved {
+		s.change.ToolsAdded = slices.DeleteFunc(s.change.ToolsAdded,
+			func(o dialect.ToolDef) bool { return o.Name == name })
+		if !slices.Contains(s.change.ToolsRemoved, name) {
+			s.change.ToolsRemoved = append(s.change.ToolsRemoved, name)
+		}
+	}
+	for _, t := range b.System.ToolsAdded {
+		same := func(o dialect.ToolDef) bool { return o.Name == t.Name }
+		if i := slices.IndexFunc(s.change.ToolsAdded, same); i >= 0 {
+			s.change.ToolsAdded[i] = t
+		} else {
+			s.change.ToolsAdded = append(s.change.ToolsAdded, t)
+		}
+	}
+}
+
+// toolRef names a tool in a session file.
+type toolRef struct {
+	Name string `json:"name"`
+}
+
+// sampling asks a provider to hold the model to a tool's schema.
+type sampling struct {
+	Type   string `json:"type"`
+	Strict string `json:"strict"`
+}
+
+// toolDeclaration is a tool in a session file.
+type toolDeclaration struct {
+	Name                string          `json:"name"`
+	Description         string          `json:"description"`
+	Parameters          json.RawMessage `json:"parameters"`
+	ConstrainedSampling *sampling       `json:"constrainedSampling,omitempty"`
+}
+
+// systemMessage is a system message in a session file.
+type systemMessage struct {
+	Role         string            `json:"role"`
+	Content      string            `json:"content"`
+	Sections     sections          `json:"sections,omitempty"`
+	ToolsAdded   []toolDeclaration `json:"toolsAdded,omitempty"`
+	ToolsRemoved []toolRef         `json:"toolsRemoved,omitempty"`
+	Timestamp    int64             `json:"timestamp"`
+}
+
+// message returns the sum as a system message.
+func (s *systemState) message(at time.Time) systemMessage {
+	m := systemMessage{
+		Role:      "system",
+		Content:   string(s.text),
+		Sections:  s.change.Sections,
+		Timestamp: at.UnixMilli(),
+	}
+	for _, t := range s.change.ToolsAdded {
+		d := toolDeclaration{Name: t.Name, Description: t.Description, Parameters: t.Schema}
+		if !json.Valid(d.Parameters) {
+			d.Parameters = json.RawMessage("{}")
+		}
+		if t.Strict {
+			d.ConstrainedSampling = &sampling{Type: "json_schema", Strict: "require"}
+		}
+		m.ToolsAdded = append(m.ToolsAdded, d)
+	}
+	for _, name := range s.change.ToolsRemoved {
+		m.ToolsRemoved = append(m.ToolsRemoved, toolRef{name})
+	}
+	return m
+}
+
+// sections are the named sections of a system text. They are an object in a session file, and
+// their order means something, so a Go map cannot hold them.
+type sections []dialect.PromptSection
+
+// MarshalJSON writes the sections in their order; one that was removed is null.
+func (s sections) MarshalJSON() ([]byte, error) {
+	out := []byte{'{'}
+	for i, section := range s {
+		if i > 0 {
+			out = append(out, ',')
+		}
+		name, err := encode(section.Name)
+		if err != nil {
+			return nil, err
+		}
+		text := []byte("null")
+		if !section.Removed {
+			if text, err = encode(string(section.Text)); err != nil {
+				return nil, err
+			}
+		}
+		out = append(append(append(out, name...), ':'), text...)
+	}
+	return append(out, '}'), nil
+}
