@@ -183,6 +183,16 @@ func TestTooLongRequest(t *testing.T) {
 	}
 }
 
+// TestNeverAsRoot: a host of root could read the keys in the environment of this program (GR691).
+func TestNeverAsRoot(t *testing.T) {
+	if err := checkUser(0); !errors.Is(err, ErrRoot) {
+		t.Errorf("root: %v", err)
+	}
+	if err := checkUser(501); err != nil {
+		t.Errorf("an ordinary user: %v", err)
+	}
+}
+
 // TestHostEnvironment: no key of a provider reaches the place where a model runs commands.
 func TestHostEnvironment(t *testing.T) {
 	got := hostEnvironment([]string{"PATH=/bin", "OPENAI_API_KEY=k", "LC_ALL=C", "HOME=/h=1", "HOMER=x", "PWD=/", "BASH_ENV=/x", "broken"})

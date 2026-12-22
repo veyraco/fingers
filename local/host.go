@@ -38,6 +38,8 @@ var (
 	// ErrNotSent is wrapped by the error of a call that never reached the tool host. It did not run and
 	// never will.
 	ErrNotSent = errors.New("local: the call was not sent to the tool host")
+	// ErrRoot means that the program runs as root, and the tool host would too.
+	ErrRoot = errors.New("local: the tool host does not run as root: start the program as an ordinary user")
 
 	errClosed  = errors.New("it was closed")
 	errDeaf    = errors.New("it did not stop a call in time")
@@ -105,7 +107,12 @@ type answer struct {
 //
 // The host gets only the variables of hostVariables. A command that a model runs can come from a text
 // of somebody else, so the keys of the model providers must not be where it could look for them.
+//
+// The host runs as the user of this program, and never as root (GR691): from root nothing can be hidden.
 func StartToolHost(ctx context.Context, bin, cwd string) (*ToolHost, error) {
+	if err := checkUser(os.Geteuid()); err != nil {
+		return nil, err
+	}
 	cwd, err := filepath.Abs(cwd)
 	if err != nil {
 		return nil, fmt.Errorf("local: the folder of the tool host: %w", err)
@@ -138,6 +145,14 @@ func StartToolHost(ctx context.Context, bin, cwd string) (*ToolHost, error) {
 		stop()
 	}()
 	return h, nil
+}
+
+// checkUser refuses the user id of root.
+func checkUser(id int) error {
+	if id == 0 {
+		return ErrRoot
+	}
+	return nil
 }
 
 // newToolHost returns the client of a host behind two streams. wait returns when the host has ended and
