@@ -1,0 +1,10 @@
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true
+
+# The tools have no network. What a shell command does is the business of the sandbox around it.
+disallowed-types = [
+    { path = "std::net::TcpListener", reason = "the tools open no network connection" },
+    { path = "std::net::TcpStream", reason = "the tools open no network connection" },
+    { path = "std::net::UdpSocket", reason = "the tools open no network connection" },
+]

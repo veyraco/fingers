@@ -1,0 +1,47 @@
+# The Rust side of Fingers: the seven tools an agent uses on files and processes.
+#
+# crates/fingers-tools      the tools and the messages of toolhost.v1, as a library
+# crates/fingers-toolhost   the same tools behind toolhost.v1 on standard input and output
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/veyraco/fingers"
+# Nothing goes to crates.io yet. Whoever links the library pins a tag of the repository.
+publish = false
+
+# No crate here opens a network connection, and there is no async runtime: deny.toml holds both rules.
+[workspace.dependencies]
+fingers-tools = { path = "crates/fingers-tools" }
+
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+
+# Tests only.
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+
+# CI turns every warning into an error (ci/tools.sh).
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+# A tool host that stops on a bad message takes every running call with it.
+expect_used = "warn"
+panic = "warn"
+unwrap_used = "warn"
+
+[profile.release]
+lto = "thin"

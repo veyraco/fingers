@@ -1,0 +1,7 @@
+# At most four build jobs at once, on CI and on any other machine.
+[build]
+jobs = 4
+
+# Backtraces keep file and line; full debug information would only make target/ larger.
+[profile.dev]
+debug = "line-tables-only"
