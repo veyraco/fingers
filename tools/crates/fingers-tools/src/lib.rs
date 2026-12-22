@@ -27,7 +27,7 @@ mod protocol_document;
 
 pub use cancel::CancelToken;
 pub use policy::PathPolicy;
-pub use protocol::{Limits, Status, ToolOutput, ToolRequest};
+pub use protocol::{Args, Image, Limits, SearchForm, Status, ToolOutput, ToolRequest};
 
 /// The answer of a tool that does not exist yet.
 pub const NOT_IMPLEMENTED: &str = "not implemented";

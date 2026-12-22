@@ -146,7 +146,7 @@ impl ToolRequest {
     /// Returns a [`CallError`] for a tool that does not exist and for arguments that do not fit it. The host
     /// answers such a call with an error result under its id; it is not a fault of the protocol.
     pub fn call(&self) -> Result<ToolCall<'_>, CallError> {
-        let args = &self.args;
+        let args = self.args.fields();
         let call = match self.tool.as_str() {
             "bash" => BashArgs::deserialize(args).map(ToolCall::Bash),
             "read" => ReadArgs::deserialize(args).map(ToolCall::Read),
@@ -169,15 +169,12 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::protocol::tests::request;
+    use crate::protocol::tests::{args, request};
 
-    fn with(tool: &str, args: Value) -> ToolRequest {
-        let Value::Object(args) = args else {
-            panic!("arguments are an object")
-        };
+    fn with(tool: &str, fields: Value) -> ToolRequest {
         ToolRequest {
             tool: tool.to_owned(),
-            args,
+            args: args(fields),
             ..request("call")
         }
     }
