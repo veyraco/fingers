@@ -2,10 +2,14 @@ package session
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"time"
 
@@ -18,8 +22,12 @@ import (
 	"github.com/veyraco/fingers/port"
 )
 
-// ErrBadJournal is wrapped by the errors of FromJournal about what an entry holds.
+// ErrBadJournal is wrapped by the errors of FromJournal, FromRunRecord and Exporter about what an
+// entry holds.
 var ErrBadJournal = errors.New("session: the journal cannot be written as a session")
+
+// ErrNoObject says that the host does not have the bytes a journal names.
+var ErrNoObject = errors.New("session: the object is not there")
 
 // The names this package gives to messages that have no role of their own in a session file.
 const (
@@ -55,44 +63,104 @@ const (
 // The session is for reading and going on, not for resuming the run: positions, keys, digests,
 // flags, parks, totals and the entries of a vendor's SDK are not in it. It has no system
 // prompt, because a journal holds the hash of its manifest only. Images and results that the
-// journal only names are replaced by a text.
+// journal only names are replaced by a text (DV-46); FromRunRecord can put them in their place.
 //
 // The same journal always gives the same session. The ids of its entries hold a part of the run
 // id and the number of the journal entry, so that they differ from the ids of any other session.
 func FromJournal(ref journal.Ref, s journal.Sealer, read func(yield func(journal.Entry) error) error) (Header, []Entry, error) {
-	x := exporter{
-		prefix: hex.EncodeToString(ref.Run[12:]), // the random end of the id
-		known:  make(map[string]bool),
-		turn:   1,
+	return convert(context.Background(), ref, s, read, nil)
+}
+
+// FromRunRecord writes a packed record of a run (runrecord.v1) as a session, by the rules of
+// FromJournal. object returns the bytes of an image or of a result that the journal names by its
+// locator; with a nil object, and for one that it answers with ErrNoObject, the session has the
+// texts of DV-46 in their place. Any other error ends the export.
+//
+// An image stands in the session inline, in base64. Its bytes must have the size and the SHA-256
+// that the journal states; others end the export. The locator of an image that the journal names
+// by its hash alone is that hash in 64 lower-case hexadecimal digits. For a result the journal
+// states no hash, so its bytes are taken as they come.
+//
+// The record names its run. s seals nothing that stays: journal.Unpack gives back sealed bodies.
+func FromRunRecord(ctx context.Context, rec io.Reader, s journal.Sealer, object func(ctx context.Context, locator string) ([]byte, error)) (Header, []Entry, error) {
+	ref, rec, err := journal.RecordRef(rec)
+	if err != nil {
+		return Header{}, nil, err
 	}
-	var started time.Time
-	empty := true
+	return convert(ctx, ref, s, func(yield func(journal.Entry) error) error {
+		return journal.Unpack(ctx, s, ref, rec, yield)
+	}, object)
+}
+
+// convert is the one conversion behind FromJournal and FromRunRecord.
+func convert(ctx context.Context, ref journal.Ref, s journal.Sealer, read func(yield func(journal.Entry) error) error,
+	object func(ctx context.Context, locator string) ([]byte, error)) (Header, []Entry, error) {
+	x := NewExporter(ref, object)
 	err := read(func(e journal.Entry) error {
-		if empty {
-			empty, started = false, e.At
-		}
 		plain, err := s.Open(ref.Org, ref, e.Pos, e.Kind, e.Body)
 		if err != nil {
 			return fmt.Errorf("session: open journal entry %d: %w", e.Pos.Number, err)
 		}
-		x.number, x.part, x.at = uint32(e.Pos.Number), 0, e.At
-		if err := x.entry(e.Kind, plain); err != nil {
-			return fmt.Errorf("%w: entry %d: %w", ErrBadJournal, e.Pos.Number, err)
-		}
-		return nil
+		e.Body = plain
+		_, err = x.Add(ctx, e)
+		return err
 	})
 	if err != nil {
 		return Header{}, nil, err
 	}
-	if empty {
+	if len(x.header.Raw) == 0 {
 		return Header{}, nil, fmt.Errorf("%w: it has no entry", ErrBadJournal)
 	}
-	h := Header{Version: Version, ID: ref.Run.String(), CreatedAt: started}
-	if h.Raw, err = encodeHeader(h); err != nil {
-		return Header{}, nil, err
-	}
-	return h, x.out, nil
+	return x.header, x.x.out, nil
 }
+
+// Exporter writes the journal of one run as a session while the run goes on (FP6): the entries
+// that come out of Add, one after another, are those that FromJournal gives for the same journal.
+// What was given out never changes later, so a file can grow with the run. It is not safe for use
+// by more than one task.
+type Exporter struct {
+	run    string
+	header Header
+	x      exporter
+}
+
+// NewExporter returns the exporter of a run. object is that of FromRunRecord and may be nil.
+func NewExporter(ref journal.Ref, object func(ctx context.Context, locator string) ([]byte, error)) *Exporter {
+	return &Exporter{run: ref.Run.String(), x: exporter{
+		prefix: hex.EncodeToString(ref.Run[12:]), // the random end of the id
+		known:  make(map[string]bool),
+		turn:   1,
+		object: object,
+	}}
+}
+
+// Add takes the next accepted entry of the journal, with its body plain as journal.Load returns
+// it, and returns the session entries it becomes. Many become none. The caller does not change
+// them. After an error the exporter is of no use any more.
+func (w *Exporter) Add(ctx context.Context, e journal.Entry) ([]Entry, error) {
+	if len(w.header.Raw) == 0 {
+		h := Header{Version: Version, ID: w.run, CreatedAt: e.At}
+		raw, err := encodeHeader(h)
+		if err != nil {
+			return nil, err
+		}
+		h.Raw, w.header = raw, h
+	}
+	before := len(w.x.out)
+	w.x.number, w.x.part, w.x.at = uint32(e.Pos.Number), 0, e.At
+	if err := w.x.entry(ctx, e.Kind, e.Body); err != nil {
+		var broken *objectError
+		if errors.As(err, &broken) { // nothing is wrong with the journal
+			return nil, fmt.Errorf("session: journal entry %d: %w", e.Pos.Number, broken.err)
+		}
+		return nil, fmt.Errorf("%w: entry %d: %w", ErrBadJournal, e.Pos.Number, err)
+	}
+	return slices.Clip(w.x.out[before:]), nil
+}
+
+// Header returns the header of the session. It is the zero Header before the first Add, because
+// it holds the time of the first entry.
+func (w *Exporter) Header() Header { return w.header }
 
 // exporter writes journal entries as session entries.
 type exporter struct {
@@ -110,6 +178,8 @@ type exporter struct {
 	calls map[uint32]*journalv1.ToolCall // the calls of the last answer
 
 	carries bool // a carried entry was taken over
+
+	object func(ctx context.Context, locator string) ([]byte, error) // nil when the host gives none
 }
 
 // turnStart is the first session entry of a turn.
@@ -119,14 +189,14 @@ type turnStart struct {
 }
 
 // entry writes one journal entry.
-func (x *exporter) entry(kind journal.Kind, plain []byte) error {
+func (x *exporter) entry(ctx context.Context, kind journal.Kind, plain []byte) error {
 	switch kind {
 	case journal.KindOpen:
 		var m journalv1.Open
 		if err := proto.Unmarshal(plain, &m); err != nil {
 			return err
 		}
-		return x.open(&m)
+		return x.open(ctx, &m)
 	case journal.KindAnswer:
 		var m journalv1.Answer
 		if err := proto.Unmarshal(plain, &m); err != nil {
@@ -138,13 +208,13 @@ func (x *exporter) entry(kind journal.Kind, plain []byte) error {
 		if err := proto.Unmarshal(plain, &m); err != nil {
 			return err
 		}
-		return x.results(&m)
+		return x.results(ctx, &m)
 	case journal.KindSteer:
 		var m journalv1.Steer
 		if err := proto.Unmarshal(plain, &m); err != nil {
 			return err
 		}
-		return x.steer(&m)
+		return x.steer(ctx, &m)
 	case journal.KindCompacted:
 		var m journalv1.Compacted
 		if err := proto.Unmarshal(plain, &m); err != nil {
@@ -222,26 +292,30 @@ func (x *exporter) custom(name string, text []byte) error {
 
 // open writes what a run started with. A holder that takes a run over adds nothing the model
 // sees.
-func (x *exporter) open(m *journalv1.Open) error {
+func (x *exporter) open(ctx context.Context, m *journalv1.Open) error {
 	start := m.GetStart()
 	if core := start.GetMemoryCore(); len(core) > 0 {
 		if err := x.custom(customMemory, core); err != nil {
 			return err
 		}
 	}
-	return x.user(start.GetOrderMessage(), start.GetOrderContent())
+	return x.user(ctx, start.GetOrderMessage(), start.GetOrderContent())
 }
 
 // user makes a message of a person; without text and parts there is none.
-func (x *exporter) user(text []byte, parts []*journalv1.ContentPart) error {
+func (x *exporter) user(ctx context.Context, text []byte, parts []*journalv1.ContentPart) error {
 	if len(text) == 0 && len(parts) == 0 {
 		return nil
+	}
+	content, err := x.contentParts(ctx, text, parts)
+	if err != nil {
+		return err
 	}
 	return x.message(struct {
 		Role      string `json:"role"`
 		Content   any    `json:"content"`
 		Timestamp int64  `json:"timestamp"`
-	}{"user", contentParts(text, parts), x.at.UnixMilli()})
+	}{"user", content, x.at.UnixMilli()})
 }
 
 // notices writes the messages that code added for the model.
@@ -259,6 +333,13 @@ type textPart struct {
 	Type          string `json:"type"`
 	Text          string `json:"text"`
 	TextSignature string `json:"textSignature,omitempty"`
+}
+
+// imagePart is an image in a session file.
+type imagePart struct {
+	Type     string `json:"type"`
+	Data     string `json:"data"` // standard base64
+	MimeType string `json:"mimeType"`
 }
 
 // thinkingPart is reasoning in a session file.
@@ -384,29 +465,39 @@ func (x *exporter) answer(m *journalv1.Answer) error {
 }
 
 // results writes the results of the last answer.
-func (x *exporter) results(m *journalv1.Results) error {
+func (x *exporter) results(ctx context.Context, m *journalv1.Results) error {
 	for _, r := range m.GetResults() {
 		call := x.calls[r.GetNumber()]
 		if call == nil {
 			return fmt.Errorf("a result for call %d, which the answer does not have", r.GetNumber())
 		}
-		var content []any
+		var text []byte
+		var parts []*journalv1.ContentPart
 		switch c := r.GetContent().(type) {
 		case *journalv1.CallResult_Body:
-			content = contentParts(c.Body, nil)
+			text = c.Body
 		case *journalv1.CallResult_Parts:
-			content = contentParts(nil, c.Parts.GetParts())
+			parts = c.Parts.GetParts()
 		case *journalv1.CallResult_ObjectKey:
-			content = contentParts([]byte(texts.Get(resultElsewhere)), nil)
-		default:
-			content = contentParts(nil, nil)
+			var there bool
+			var err error
+			if text, there, err = x.fetch(ctx, c.ObjectKey); err != nil {
+				return err
+			}
+			if !there {
+				text = []byte(texts.Get(resultElsewhere))
+			}
+		}
+		content, err := x.contentParts(ctx, text, parts)
+		if err != nil {
+			return err
 		}
 		var details json.RawMessage
 		if json.Valid(r.GetDetails()) {
 			details = r.GetDetails()
 		}
 		status := port.ToolStatus(r.GetStatus())
-		err := x.message(struct {
+		err = x.message(struct {
 			Role       string          `json:"role"`
 			ToolCallID string          `json:"toolCallId"`
 			ToolName   string          `json:"toolName"`
@@ -433,12 +524,12 @@ func (x *exporter) results(m *journalv1.Results) error {
 
 // steer writes the messages people sent while the run worked. A stop says nothing to the model,
 // and who sent a message stays out of the session.
-func (x *exporter) steer(m *journalv1.Steer) error {
+func (x *exporter) steer(ctx context.Context, m *journalv1.Steer) error {
 	for _, s := range m.GetSignals() {
 		if s.GetKind() != uint32(journal.SignalSteer) {
 			continue
 		}
-		if err := x.user(s.GetText(), s.GetContent()); err != nil {
+		if err := x.user(ctx, s.GetText(), s.GetContent()); err != nil {
 			return err
 		}
 	}
@@ -507,9 +598,10 @@ func (x *exporter) compacted(m *journalv1.Compacted) error {
 // carried takes over the entries of a session that the journal holds byte for byte, each with or
 // without the line feed of its line.
 //
-// An entry that names another one, a context_edit or a label, can mean a message that the journal
-// holds as an answer, a result or a steer message. That message has a new id here and the journal
-// does not hold the old one, so such an entry has no effect (GR658).
+// An entry that names another one, a context_edit or a label, has an effect only when the entry it
+// names is here under the same id: it was carried too, or it has an id made here. A journal that
+// holds a message of an older session as an answer, a result or a steer message has lost its old
+// id. So whoever carries an entry carries the message it names before it (GR658); Carry does.
 func (x *exporter) carried(m *journalv1.SessionEntries) error {
 	for _, c := range m.GetEntries() {
 		raw := bytes.TrimSuffix(c.GetRaw(), []byte("\n"))
@@ -544,7 +636,7 @@ func (x *exporter) carried(m *journalv1.SessionEntries) error {
 
 // contentParts writes the content of a message or a result: the text, or the parts when there
 // are any.
-func contentParts(text []byte, parts []*journalv1.ContentPart) []any {
+func (x *exporter) contentParts(ctx context.Context, text []byte, parts []*journalv1.ContentPart) ([]any, error) {
 	out := make([]any, 0, len(parts)+1)
 	if len(text) > 0 {
 		out = append(out, textPart{Type: "text", Text: string(text)})
@@ -554,11 +646,59 @@ func contentParts(text []byte, parts []*journalv1.ContentPart) []any {
 		case *journalv1.ContentPart_Text:
 			out = append(out, textPart{Type: "text", Text: string(part.Text)})
 		case *journalv1.ContentPart_Image:
-			out = append(out, textPart{Type: "text", Text: texts.Get(imageElsewhere)})
+			image, err := x.image(ctx, part.Image)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, image)
 		}
 	}
-	return out
+	return out, nil
 }
+
+// image writes an image inline, or the text in its place when the host does not have it.
+func (x *exporter) image(ctx context.Context, ref *journalv1.ImageRef) (any, error) {
+	if x.object != nil {
+		if len(ref.GetHash()) != sha256.Size {
+			return nil, errors.New("an image without its SHA-256")
+		}
+		locator := ref.GetLocator()
+		if locator == "" {
+			locator = hex.EncodeToString(ref.GetHash())
+		}
+		data, there, err := x.fetch(ctx, locator)
+		if err != nil {
+			return nil, err
+		}
+		if there {
+			if sum := sha256.Sum256(data); uint64(len(data)) != ref.GetSize() || !bytes.Equal(sum[:], ref.GetHash()) {
+				return nil, &objectError{fmt.Errorf("the object %q is not the image that the journal names", locator)}
+			}
+			return imagePart{"image", base64.StdEncoding.EncodeToString(data), ref.GetMediaType()}, nil
+		}
+	}
+	return textPart{Type: "text", Text: texts.Get(imageElsewhere)}, nil
+}
+
+// fetch returns the bytes of an object of the host. there is false when a text takes their place.
+func (x *exporter) fetch(ctx context.Context, locator string) (data []byte, there bool, err error) {
+	if x.object == nil {
+		return nil, false, nil
+	}
+	data, err = x.object(ctx, locator)
+	switch {
+	case errors.Is(err, ErrNoObject):
+		return nil, false, nil
+	case err != nil:
+		return nil, false, &objectError{fmt.Errorf("the object %q: %w", locator, err)}
+	}
+	return data, true, nil
+}
+
+// objectError is an error of the host's store of objects, which says nothing about the journal.
+type objectError struct{ err error }
+
+func (e *objectError) Error() string { return e.err.Error() }
 
 // callID returns the id that joins a call and its result: the provider's, or one made of the
 // place of the call.
