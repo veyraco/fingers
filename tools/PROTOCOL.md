@@ -92,7 +92,7 @@ have is absent, never zero:
 | `contentHash` | `read`, `edit`, `write` | SHA-256 of the whole file in 64 lower-case hexadecimal digits: as `read` found it, as `edit` or `write` left it. It does not depend on `offset`, `limit` or a cut |
 | `bytes` | all | For those three tools the size of that file, for the others the size of the complete output before anything was cut |
 | `exitCode` | `bash` | The exit code of the shell; 128 plus the signal number when a signal ended it. Absent when the command never started |
-| `diff` | `edit` | What the edit changed, with 4 lines of context, for a person to read: at most 262,144 bytes. `+` marks an added line, with its number in the new file; `-` marks a removed line and a space an unchanged one, both with their number in the old file |
+| `diff` | `edit` | What the edit changed, with 4 lines of context, for a person to read: at most 262,144 bytes. `+` marks an added line, with its number in the new file; `-` marks a removed line and a space an unchanged one, both with their number in the old file. The numbers are padded on the left to one width. A line of spaces and `...` without a number stands where unchanged lines are left out |
 | `diffTruncated` | `edit` | `true` when `diff` was cut. It is cut at a line end. Absent when `diff` is complete |
 | `firstChangedLine` | `edit` | The first line that changed, counted from 1 in the new file |
 
