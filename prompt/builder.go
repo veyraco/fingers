@@ -6,8 +6,10 @@
 //	tools · rules · persona · job · skill index · [mark 1] · the organization's skills and apps ·
 //	instructions of the organization, the workspace and the agent · memory core · [mark 2] · order and messages · [moving mark]
 //
-// Everything before mark 1 is the same for every organization. Everything before the memory core is a Prefix: a Builder
-// makes it once and all runs of the manifest share it. The memory core and what follows are the Pieces of one run.
+// The texts before mark 1 (rules, persona, job, skill index) are the same for every organization. The tool list in front of
+// them is the same only for organizations with equal tools: in the Deferred form it holds the granted definitions.
+// Everything before the memory core is a Prefix: a Builder makes it once and all runs of the manifest share it. The memory
+// core and what follows are the Pieces of one run.
 //
 // Invariants:
 //

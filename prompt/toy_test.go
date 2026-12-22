@@ -69,6 +69,9 @@ func (f *toy) EncodePiece(b dialect.Block) ([]byte, error) {
 	}
 	for _, r := range b.Results {
 		out += fmt.Sprintf(" %s=%s", r.CallID, r.Body)
+		for _, p := range r.Content {
+			out += fmt.Sprintf("%s%s", p.Text, p.Image.Data)
+		}
 	}
 	if out += "\n"; b.Mark {
 		out += mark(b.MarkLife)

@@ -39,6 +39,9 @@ func TestRequestsOnlyGrowAtTheEnd(t *testing.T) {
 		}
 		before = now
 	}
+	if !strings.Contains(before, "<3> c3\n<4> c3=done\n<5>while the tool runs\n") {
+		t.Errorf("the steer does not stand behind the results:\n%s", before)
+	}
 	if _, n := family.counts(); n != 12 { // the memory core and eleven blocks
 		t.Errorf("%d pieces were encoded, want each block once", n)
 	}
@@ -78,6 +81,48 @@ func TestAnAnswerWaitsForItsResults(t *testing.T) {
 	}
 	if err := ps.Add(dialect.Block{Kind: dialect.BlockResults}); err == nil {
 		t.Error("a results block without a result was accepted")
+	}
+}
+
+// A provider refuses a message between a call and its result. What came while the tools ran stands behind all results.
+func TestResultsStandRightBehindTheirAnswer(t *testing.T) {
+	steer, notice := say(dialect.BlockSteer, "steer"), say(dialect.BlockNotice, "notice")
+	system := say(dialect.BlockSystem, "system")
+	for name, c := range map[string]struct {
+		blocks []dialect.Block
+		want   string // the pieces behind the memory core
+	}{
+		"one steer": {
+			[]dialect.Block{calls("c1"), steer, results("c1")},
+			"<3> c1\n<4> c1=done\n<5>steer\n",
+		},
+		"results in two blocks": {
+			[]dialect.Block{calls("c1", "c2"), results("c2"), steer, results("c1"), notice},
+			"<3> c1 c2\n<4> c2=done\n<4> c1=done\n<5>steer\n<6>notice\n",
+		},
+		"several blocks keep their order": {
+			[]dialect.Block{calls("c1", "c2"), notice, results("c1"), system, steer, results("c2")},
+			"<3> c1 c2\n<4> c1=done\n<4> c2=done\n<6>notice\n<8>system\n<5>steer\n",
+		},
+		"an earlier turn stays": {
+			[]dialect.Block{calls("c1"), results("c1"), steer, calls("c2"), notice, results("c2")},
+			"<3> c1\n<4> c1=done\n<5>steer\n<3> c2\n<4> c2=done\n<6>notice\n",
+		},
+	} {
+		h := newHost()
+		h.model.Switches.SystemInMessages = true
+		b, _ := newBuilder(h, roomy)
+		added, reset := NewPieces(prefixOf(t, b, 1), nil), NewPieces(prefixOf(t, b, 1), nil)
+		add(t, added, c.blocks...)
+		if err := reset.Reset(c.blocks); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(bytes.Join(added.log.pieces, nil)); got != c.want {
+			t.Errorf("%s: the pieces are\n%s\nwant\n%s", name, got, c.want)
+		}
+		if got := string(bytes.Join(reset.log.pieces, nil)); got != c.want {
+			t.Errorf("%s: after Reset the pieces are\n%s\nwant\n%s", name, got, c.want)
+		}
 	}
 }
 
@@ -121,6 +166,16 @@ func TestErrorsLeaveThePiecesAsTheyWere(t *testing.T) {
 	}
 	if sent(ps.Request(0)) != before {
 		t.Error("a refused block changed the request")
+	}
+
+	// The results would go in front of the refused steer.
+	add(t, ps, calls("c1"), say(dialect.BlockSteer, "refuse"))
+	if err := ps.Add(results("c1")); !errors.Is(err, errToy) {
+		t.Errorf("the error is %v", err)
+	}
+	last := ps.log.blocks[len(ps.log.blocks)-1]
+	if !slices.Equal(ps.Waiting(), []string{"c1"}) || last.Kind != dialect.BlockSteer {
+		t.Errorf("after refused results the run waits for %v, and its last block has kind %d", ps.Waiting(), last.Kind)
 	}
 
 	b, _ := newBuilder(newHost(), roomy)
@@ -171,6 +226,7 @@ func TestSystemChanges(t *testing.T) {
 		want     string // the pieces behind the memory core
 	}{
 		"takes neither": {dialect.Switches{}, "<6>" + text + "\n"},
+		"takes tools":   {dialect.Switches{ToolsInMessages: true}, "<6>" + text + "\n"},
 		"takes text":    {dialect.Switches{SystemInMessages: true}, "<8>" + text + "\n"},
 		"takes both":    {dialect.Switches{SystemInMessages: true, ToolsInMessages: true}, "<8>" + text + "\n<8>\n"},
 	} {
@@ -182,6 +238,46 @@ func TestSystemChanges(t *testing.T) {
 		if got := string(bytes.Join(ps.log.pieces, nil)); got != c.want {
 			t.Errorf("%s: the pieces are %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+// A model gets words for images it cannot see, and never the reasoning of another model.
+func TestAModelGetsWhatItCanRead(t *testing.T) {
+	image := []dialect.ContentPart{{Kind: dialect.ContentImage, Image: dialect.ImageRef{Data: []byte("pixels")}}}
+	screenshot := dialect.Block{Kind: dialect.BlockResults, Results: []dialect.CallResult{{CallID: "c1", Content: image}}}
+	for name, c := range map[string]struct {
+		blocks []dialect.Block
+		want   string // the last piece
+	}{
+		"order":       {[]dialect.Block{{Kind: dialect.BlockOrder, Content: image}}, "<2> " + texts.Get("dialect/image_omitted_user.txt") + "\n"},
+		"tool result": {[]dialect.Block{calls("c1"), screenshot}, "<4> c1=" + texts.Get("dialect/image_omitted_tool.txt") + "\n"},
+	} {
+		ps, _ := newRun(t) // its model takes no images
+		add(t, ps, c.blocks...)
+		if got := string(ps.log.pieces[len(ps.log.pieces)-1]); got != c.want {
+			t.Errorf("%s: the piece is %q, want %q", name, got, c.want)
+		}
+	}
+
+	answer := calls("c1")
+	answer.Parts = append([]dialect.AnswerPart{
+		{Kind: dialect.AnswerReasoning, Text: []byte("thought")}, {Kind: dialect.AnswerText, Text: []byte("text")},
+	}, answer.Parts...)
+	blocks := []dialect.Block{say(dialect.BlockOrder, "order"), answer, results("c1")}
+	first, _ := newRun(t)
+	add(t, first, blocks...)
+	if text := sent(first.Request(0)); !strings.Contains(text, "<3> thought text c1\n") {
+		t.Errorf("the model that wrote the reasoning gets\n%s", text)
+	}
+	h := newHost()
+	h.model.Model = "small"
+	b, _ := newBuilder(h, roomy)
+	second := NewPieces(prefixOf(t, b, 1), []byte("memory core"))
+	if err := second.Reset(blocks); err != nil {
+		t.Fatal(err)
+	}
+	if text := sent(second.Request(0)); strings.Contains(text, "thought") || !strings.Contains(text, "<3> text c1\n") {
+		t.Errorf("another model gets\n%s", text)
 	}
 }
 

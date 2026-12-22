@@ -246,6 +246,27 @@ func TestRecordedChanges(t *testing.T) {
 	}
 }
 
+// An exact prompt has no sections to name, so no message tells the model about it.
+func TestExactPromptsHaveNoChanges(t *testing.T) {
+	sections := func(in Input) []dialect.PromptSection {
+		out, err := Server.Sections(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	exact, other, structured := sections(Input{Exact: "One."}), sections(Input{Exact: "Two."}), sections(Input{Custom: "Base."})
+	for name, c := range map[string]struct{ previous, current []dialect.PromptSection }{
+		"exact to exact":      {exact, other},
+		"structured to exact": {structured, exact},
+		"exact to structured": {exact, structured},
+	} {
+		if b, changed := Changes(c.previous, c.current); changed || len(b.System.Sections) != 0 {
+			t.Errorf("%s: the change is %+v", name, b)
+		}
+	}
+}
+
 func TestRecordedTools(t *testing.T) {
 	var file struct {
 		Vectors []struct {

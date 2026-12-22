@@ -285,7 +285,13 @@ func kindOf(name string) dialect.StableKind {
 // Changes returns the block that tells the model what changed between two system prompts: the new and changed sections in
 // their order, then the removed ones. changed is false when there is nothing to tell; another order is no change. The
 // block goes to the end of the transcript (FG18): the prompt that was sent stays as it is.
+//
+// An exact prompt has no sections that a message could name. So there is nothing to tell when either side is one.
 func Changes(previous, current []dialect.PromptSection) (b dialect.Block, changed bool) {
+	exact := func(s dialect.PromptSection) bool { return s.Name == "" }
+	if slices.ContainsFunc(previous, exact) || slices.ContainsFunc(current, exact) {
+		return dialect.Block{}, false
+	}
 	find := func(in []dialect.PromptSection, name string) (dialect.PromptSection, bool) {
 		i := slices.IndexFunc(in, func(s dialect.PromptSection) bool { return s.Name == name && !s.Removed })
 		if i < 0 {

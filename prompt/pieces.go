@@ -23,9 +23,12 @@ var ErrMemoryBlock = errors.New("prompt: the memory core is no block of the tran
 // Pieces is the part of a request that belongs to one run: the memory core with the second cache mark, and the blocks of
 // the transcript, each encoded once (FG18, FG19, FG25). One run owns it and its task alone uses it.
 //
-// Blocks are only ever appended. A block is encoded when every tool call of the last answer has its result: before that,
-// nobody can tell a call that still runs from one that was left without an answer (GR607). Until then the answer and what
-// follows it wait, and there is no request.
+// What was encoded stays, and more only follows it. A block is encoded when every tool call of the last answer has its
+// result: before that, nobody can tell a call that still runs from one that was left without an answer (GR607). Until then
+// the answer and what follows it wait, and there is no request.
+//
+// A block that comes while tools run, for example a steer, stands behind their results in the request: a provider refuses a
+// message between a call and its result.
 type Pieces struct {
 	prefix *Prefix
 	core   []byte
@@ -41,7 +44,7 @@ type Pieces struct {
 // log is the transcript and its pieces. It is a value: a change is made on a copy, which replaces the old one when all
 // of it went well.
 type log struct {
-	blocks []dialect.Block // as they were added, without the bytes of encoded images
+	blocks []dialect.Block // in the order they are sent, without the bytes of encoded images
 	open   []string        // the calls of the last answer without a result
 	fitted int             // blocks that dialect.Fit returned and that were encoded
 	pieces [][]byte        // the memory core, when there is one, then the pieces of the fitted blocks
@@ -112,12 +115,14 @@ func (ps *Pieces) Reset(blocks []dialect.Block) error {
 	return nil
 }
 
-// extend adds blocks to l, and makes l the log of the run when all went well.
+// extend adds blocks to l, and makes l the log of the run when all went well. Results of waiting calls go right behind their
+// answer, in front of what came while the tools ran. Nothing behind such an answer was encoded yet.
 func (ps *Pieces) extend(l log, blocks ...dialect.Block) error {
 	if ps.err != nil {
 		return ps.err
 	}
 	for _, b := range blocks {
+		at := len(l.blocks)
 		switch b.Kind {
 		case dialect.BlockMemory:
 			return ErrMemoryBlock
@@ -135,10 +140,17 @@ func (ps *Pieces) extend(l log, blocks ...dialect.Block) error {
 					open = append(open, id)
 				}
 			}
+			if len(open) < len(l.open) {
+				at = resultsPlace(l.blocks)
+			}
 			l.open = open
 		}
+		if at == len(l.blocks) {
+			l.blocks = append(l.blocks, b) // behind the end of the run's log: that one does not see it
+		} else {
+			l.blocks = slices.Concat(l.blocks[:at], []dialect.Block{b}, l.blocks[at:]) // a new slice, for the same reason
+		}
 	}
-	l.blocks = append(l.blocks, blocks...) // behind the end of the run's log: that one does not see it
 	if len(l.open) == 0 {
 		if err := ps.encode(&l); err != nil {
 			return err
@@ -146,6 +158,16 @@ func (ps *Pieces) extend(l log, blocks ...dialect.Block) error {
 	}
 	ps.log = l
 	return nil
+}
+
+// resultsPlace returns the place of the next results of the last answer: right behind it, or behind the results that it has
+// already. There is an answer in blocks.
+func resultsPlace(blocks []dialect.Block) int {
+	at := len(blocks)
+	for blocks[at-1].Kind != dialect.BlockAnswer && blocks[at-1].Kind != dialect.BlockResults {
+		at--
+	}
+	return at
 }
 
 // encode appends the pieces of all blocks that have none yet. It looks at the whole transcript, because the rules of
@@ -242,16 +264,16 @@ func fitTexts() dialect.FitTexts {
 // keeps what was said.
 //
 //   - Section changes are written into the text. A family has no words of its own for them.
-//   - Tool changes go only to a provider that takes them there. For another one the list in the prefix counts, which
-//     holds the tools the run has.
+//   - Tool changes go only to a provider that takes both system messages and tool changes there. For another one they are
+//     left out and the list in the prefix counts, so the engine has to build a new prefix after such a change.
 //   - Where the provider takes no system message there, the text goes as a notice. The prefix is never edited (FG18).
 func systemBlock(b dialect.Block, s dialect.Switches) dialect.Block {
 	b.Text = []byte(joinTexts(string(b.Text), updateText(b.System.Sections)))
 	b.System.Sections = nil
-	if !s.ToolsInMessages {
+	if !s.SystemInMessages || !s.ToolsInMessages {
 		b.System = dialect.SystemChange{}
 	}
-	if !s.SystemInMessages && len(b.System.ToolsAdded)+len(b.System.ToolsRemoved) == 0 {
+	if !s.SystemInMessages {
 		b.Kind = dialect.BlockNotice
 	}
 	return b
