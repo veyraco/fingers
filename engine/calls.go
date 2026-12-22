@@ -29,6 +29,7 @@ type callResult struct {
 	reused  bool
 	sent    bool // the call reached its tool
 	aborted bool // the engine wrote the result, because a stop left the call without one
+	settled bool // toolcall wrote what became of the call into its row
 	took    time.Duration
 }
 
@@ -48,6 +49,7 @@ type call struct {
 	written bool // the journal has its result
 	reused  bool
 	aborted bool
+	settled bool // as in callResult
 	took    time.Duration
 	told    *port.ToolResult // the result as the end event told it
 	final   *port.ToolResult // the result as the model gets it
@@ -220,12 +222,19 @@ func (b *batch) number(n uint16) *call {
 }
 
 // take notes the results that toolcall.Run returned. They are what the model gets: cut, and with the texts of the engine.
+// A tool that gave up because of a stop has none: the text that its service failed would mislead the model (DV-02).
 func (b *batch) take(out toolcall.Outcome) {
+	stopped := b.l.halt.stopped()
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for i := range out.Results {
 		r := &out.Results[i]
-		if c := b.number(r.Call.Number); c != nil && c.final == nil {
+		c := b.number(r.Call.Number)
+		switch {
+		case c == nil || c.final != nil:
+		case stopped && c.sent && !c.ran && r.Result.Status == port.ToolError:
+			c.settled = true
+		default:
 			c.final, c.reused = &r.Result, r.Reused
 		}
 	}
@@ -242,7 +251,8 @@ func (b *batch) results() []callResult {
 		}
 		c.written = true
 		out = append(out, callResult{
-			ToolCall: c.ToolCall, plan: c.plan, result: *c.final, reused: c.reused, sent: c.sent, aborted: c.aborted, took: c.took,
+			ToolCall: c.ToolCall, plan: c.plan, result: *c.final, reused: c.reused, sent: c.sent, aborted: c.aborted,
+			settled: c.settled, took: c.took,
 		})
 	}
 	return out

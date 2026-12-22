@@ -147,9 +147,6 @@ func (m *member) drain() {
 	m.rt.Go("drain engine", func() { check(m.e.Drain(context.Background())) })
 }
 
-// at runs fn at a moment of the simulated time, outside every copy.
-func (r *rig) at(d time.Duration, fn func()) { r.w.Runtime("test").After(d, fn) }
-
 func (r *rig) note(format string, args ...any) { r.log = append(r.log, fmt.Sprintf(format, args...)) }
 
 // count returns how many entries of the log begin with a prefix.

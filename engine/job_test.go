@@ -1,11 +1,11 @@
 package engine
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 	"testing"
@@ -367,7 +367,7 @@ func TestSignalsOfParkedRun(t *testing.T) {
 		r.when("park approval", time.Minute, func() { j.send(journal.SignalStop, 1, "") }) // no wake: a sweep finds it
 		return func() {
 			j.ended(core.OutcomeStopped)
-			if got := j.kinds(); got != "open answer park open steer close" {
+			if got := j.kinds(); got != "open answer park steer close" {
 				t.Errorf("the journal is %s", got)
 			}
 			if n := len(r.db.Intervals(r.org, j.rc.Run)); n != 1 {
@@ -544,8 +544,12 @@ func TestPanicEndsOneRun(t *testing.T) {
 func TestLargeResults(t *testing.T) {
 	large := looks(0)
 	large.Limit.MaxResultBytes = 900 << 10
-	large.Do = func(arguments []byte) port.ToolResult {
-		return port.ToolResult{Body: append(bytes.Repeat([]byte("0123456789abcdef"), 700<<10/16), arguments...)}
+	large.Do = func(arguments []byte) port.ToolResult { // nothing that a compression makes small
+		random, body := rand.New(rand.NewPCG(uint64(len(arguments)), 1)), make([]byte, 800<<10)
+		for i := range body {
+			body[i] = byte(' ' + 3 + random.IntN(56)) // no quote, and nothing that JSON writes in another way
+		}
+		return port.ToolResult{Body: append(body, arguments...)}
 	}
 	play(t, 1, 40*time.Minute, []fake.Tool{large, asks()}, func(r *rig) func() {
 		life := &proving{r: r, resumed: func(run Run) { run.Approve(digest("setprice", "a")) }}
@@ -629,8 +633,10 @@ func TestJournalUnavailable(t *testing.T) {
 	play(t, 2, 10*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
 		r.add("a", 1, Hooks{})
 		j := r.place(nil)
-		check(r.script.Add(r.says("set>a"), r.says("set>a"), r.says(allDone)))
-		r.when("model", 0, func() { r.w.OnPoint("store", "journal.append.before", kernel.Fail()) })
+		slow := r.says("set>a")
+		slow.Wait = 2 * time.Second
+		check(r.script.Add(slow, r.says("set>a"), r.says(allDone)))
+		r.when("model", time.Second, func() { r.w.OnPoint("store", "journal.append.before", kernel.Fail()) })
 		r.when("park journal_unavailable", time.Minute, func() {
 			j.parked(core.ParkJournalUnavailable)
 			if r.count("call") != 0 {
@@ -728,10 +734,10 @@ func TestLiveFrames(t *testing.T) {
 				}
 				seq, text = f.Seq, text+f.Text
 				if f.State != "" {
-					states = append(states, fmt.Sprintf("%d %s %s", f.Turn, f.State, f.Tool))
+					states = append(states, strings.TrimSpace(fmt.Sprintf("%d %s %s", f.Turn, f.State, f.Tool)))
 				}
 			}
-			if want := "[1 turn 1 tool look 1 tool_end look 2 turn 2 end]"; text != allDone || strings.Join(strings.Fields(fmt.Sprint(states)), " ") != want {
+			if want := "[1 turn 1 tool look 1 tool_end look 2 turn 2 end]"; text != allDone || fmt.Sprint(states) != want {
 				t.Errorf("a watcher saw %q and %q", text, states)
 			}
 			if r.host.Live.Take(alone.rc.Run) != nil {

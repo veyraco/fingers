@@ -606,7 +606,7 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 	flagged := false
 	for i := range results {
 		r := &results[i]
-		if r.aborted && r.plan.Key != (core.ToolKey{}) && r.plan.Plan.Effect.Changes() {
+		if r.aborted && !r.settled && r.plan.Key != (core.ToolKey{}) && r.plan.Plan.Effect.Changes() {
 			// The model reads that the call was aborted. The row says what became of it: it may have been made (GR685).
 			if _, _, err := a.settleCall(r.Tool, r.plan.Key, r.plan.Plan.Sandbox, r.sent); err != nil {
 				return err
