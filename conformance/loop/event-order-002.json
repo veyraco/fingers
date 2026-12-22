@@ -3,28 +3,29 @@
   "id": "loop/event-order-002",
   "title": "The events of the shortest run, in order",
   "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should emit events with AgentMessage types",
-  "model": [
-    {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "Hi there!"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
-  ],
   "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "Hi there!" }, { "t": "stop", "reason": "end" }] }],
   "toolResults": {},
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "Hello"
-    }
-  ],
-  "deviation": null
+  "inputs": [{ "at": "start", "prompt": "Hello" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "Hi there!" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u1", "role": "user", "text": "Hello" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "Hi there!" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["u1"], "tools": [] }]
+  }
 }

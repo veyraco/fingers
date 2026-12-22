@@ -9,14 +9,8 @@
       "effect": "not_repeatable",
       "schema": {
         "type": "object",
-        "properties": {
-          "value": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "value"
-        ],
+        "properties": { "value": { "type": "string" } },
+        "required": ["value"],
         "additionalProperties": false
       }
     }
@@ -25,51 +19,89 @@
     {
       "turn": 1,
       "events": [
-        {
-          "t": "tool_call",
-          "id": "c1",
-          "name": "slow",
-          "args": {
-            "value": "first"
-          }
-        },
-        {
-          "t": "tool_call",
-          "id": "c2",
-          "name": "slow",
-          "args": {
-            "value": "second"
-          }
-        },
-        {
-          "t": "tool_call",
-          "id": "c3",
-          "name": "slow",
-          "args": {
-            "value": "third"
-          }
-        },
-        {
-          "t": "stop",
-          "reason": "tool_use"
-        }
+        { "t": "tool_call", "id": "c1", "name": "slow", "args": { "value": "first" } },
+        { "t": "tool_call", "id": "c2", "name": "slow", "args": { "value": "second" } },
+        { "t": "tool_call", "id": "c3", "name": "slow", "args": { "value": "third" } },
+        { "t": "stop", "reason": "tool_use" }
       ]
     }
   ],
-  "toolResults": {
-    "c1": {
-      "throw": "interrupted"
-    }
-  },
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "run three"
-    },
-    {
-      "at": "call:c1:running",
-      "cancel": true
-    }
-  ],
-  "deviation": null
+  "toolResults": { "c1": { "throw": "interrupted" } },
+  "inputs": [{ "at": "start", "prompt": "run three" }, { "at": "call:c1:running", "cancel": true }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_update", "message": "a1", "block": 1, "kind": "tool_call", "call": "c2" },
+      { "type": "message_update", "message": "a1", "block": 2, "kind": "tool_call", "call": "c3" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "slow", "args": { "value": "first" } },
+      { "type": "tool_execution_end", "call": "c1", "isError": true },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "tool_execution_start", "call": "c2", "tool": "slow", "args": { "value": "second" } },
+      { "type": "tool_execution_end", "call": "c2", "isError": true },
+      { "type": "message_start", "message": "r:c2" },
+      { "type": "message_end", "message": "r:c2" },
+      { "type": "tool_execution_start", "call": "c3", "tool": "slow", "args": { "value": "third" } },
+      { "type": "tool_execution_end", "call": "c3", "isError": true },
+      { "type": "message_start", "message": "r:c3" },
+      { "type": "message_end", "message": "r:c3" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1", "c2", "c3"] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:c1", "r:c2", "r:c3", "a2"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["slow"] },
+      { "id": "u1", "role": "user", "text": "run three" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [
+          { "t": "tool_call", "id": "c1", "name": "slow", "args": { "value": "first" } },
+          { "t": "tool_call", "id": "c2", "name": "slow", "args": { "value": "second" } },
+          { "t": "tool_call", "id": "c3", "name": "slow", "args": { "value": "third" } }
+        ],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:c1",
+        "role": "toolResult",
+        "call": "c1",
+        "tool": "slow",
+        "text": "interrupted",
+        "isError": true,
+        "ms": 0
+      },
+      {
+        "id": "r:c2",
+        "role": "toolResult",
+        "call": "c2",
+        "tool": "slow",
+        "text": "Operation aborted",
+        "isError": true
+      },
+      {
+        "id": "r:c3",
+        "role": "toolResult",
+        "call": "c3",
+        "tool": "slow",
+        "text": "Operation aborted",
+        "isError": true
+      },
+      { "id": "a2", "role": "assistant", "blocks": [], "stop": "aborted", "error": "Request was aborted" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["s0", "u1"], "tools": ["slow"] }],
+    "executions": [{ "call": "c1", "args": { "value": "first" } }]
+  }
 }

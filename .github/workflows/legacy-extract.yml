@@ -5,8 +5,6 @@ name: legacy-extract
 # "Recording the old behaviour" in CONTRIBUTING.md.
 
 on:
-  push:
-    branches: [item/fx-03]
   workflow_dispatch:
     inputs:
       area:
@@ -29,7 +27,6 @@ defaults:
 jobs:
   extract:
     name: extract
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:

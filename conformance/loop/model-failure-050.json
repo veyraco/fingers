@@ -3,92 +3,59 @@
   "id": "loop/model-failure-050",
   "title": "A failing model function ends the run with an error answer and every closing event",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: emits full lifecycle events for thrown run failures",
-  "model": [
-    {
-      "turn": 1,
-      "throw": "provider exploded"
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "hello"
-    }
-  ],
-  "deviation": "DV-12",
   "tools": [],
+  "model": [{ "turn": 1, "throw": "provider exploded" }],
   "toolResults": {},
+  "inputs": [{ "at": "start", "prompt": "hello" }],
+  "deviation": "DV-12",
   "expect": {
     "events": [
-      {
-        "type": "agent_start"
-      },
-      {
-        "type": "turn_start",
-        "turn": 1
-      },
-      {
-        "type": "message_start",
-        "message": "u1"
-      },
-      {
-        "type": "message_end",
-        "message": "u1"
-      },
-      {
-        "type": "message_start",
-        "message": "f1"
-      },
-      {
-        "type": "message_end",
-        "message": "f1"
-      },
-      {
-        "type": "turn_end",
-        "turn": 1,
-        "message": "f1",
-        "toolResults": []
-      },
-      {
-        "type": "agent_end",
-        "messages": [
-          "u1",
-          "f1"
-        ]
-      },
-      {
-        "type": "run_idle",
-        "run": 1
-      }
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "f1" },
+      { "type": "message_end", "message": "f1" },
+      { "type": "turn_end", "turn": 1, "message": "f1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "f1"] },
+      { "type": "run_idle", "run": 1 }
     ],
     "transcript": [
-      {
-        "id": "u1",
-        "role": "user",
-        "text": "hello"
-      },
+      { "id": "u1", "role": "user", "text": "hello" },
       {
         "id": "f1",
         "role": "assistant",
-        "blocks": [
-          {
-            "t": "text",
-            "v": ""
-          }
-        ],
+        "blocks": [{ "t": "text", "v": "" }],
         "stop": "error",
         "error": "provider exploded"
       }
     ],
     "requestCount": 1,
-    "requests": [
+    "requests": [{ "turn": 1, "messages": ["u1"], "tools": [] }]
+  },
+  "legacy": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "f1" },
+      { "type": "message_end", "message": "f1" },
+      { "type": "turn_end", "turn": 1, "message": "f1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["f1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u1", "role": "user", "text": "hello" },
       {
-        "turn": 1,
-        "messages": [
-          "u1"
-        ],
-        "tools": []
+        "id": "f1",
+        "role": "assistant",
+        "blocks": [{ "t": "text", "v": "" }],
+        "stop": "error",
+        "error": "provider exploded"
       }
-    ]
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["u1"], "tools": [] }]
   }
 }

@@ -3,35 +3,31 @@
   "id": "loop/listener-holds-answer-052",
   "title": "The run waits for the listeners of every event",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: waitForIdle should wait for async subscribers",
-  "model": [
-    {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "ok"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
-  ],
-  "listeners": [
-    {
-      "on": "message_end",
-      "message": "a1",
-      "delayMs": 10
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "hello"
-    }
-  ],
   "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "ok" }, { "t": "stop", "reason": "end" }] }],
   "toolResults": {},
-  "deviation": null
+  "listeners": [{ "on": "message_end", "message": "a1", "delayMs": 10 }],
+  "inputs": [{ "at": "start", "prompt": "hello" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "ok" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "listener_settled", "on": "message_end" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u1", "role": "user", "text": "hello" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "ok" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["u1"], "tools": [] }]
+  }
 }

@@ -5,65 +5,40 @@
   "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should apply transformContext before convertToLlm",
   "start": {
     "transcript": [
-      {
-        "id": "h1",
-        "role": "user",
-        "text": "old message 1"
-      },
-      {
-        "id": "h2",
-        "role": "assistant",
-        "blocks": [
-          {
-            "t": "text",
-            "v": "old response 1"
-          }
-        ],
-        "stop": "end"
-      },
-      {
-        "id": "h3",
-        "role": "user",
-        "text": "old message 2"
-      },
-      {
-        "id": "h4",
-        "role": "assistant",
-        "blocks": [
-          {
-            "t": "text",
-            "v": "old response 2"
-          }
-        ],
-        "stop": "end"
-      }
+      { "id": "h1", "role": "user", "text": "old message 1" },
+      { "id": "h2", "role": "assistant", "blocks": [{ "t": "text", "v": "old response 1" }], "stop": "end" },
+      { "id": "h3", "role": "user", "text": "old message 2" },
+      { "id": "h4", "role": "assistant", "blocks": [{ "t": "text", "v": "old response 2" }], "stop": "end" }
     ]
   },
-  "settings": {
-    "keepLast": 2
-  },
-  "model": [
-    {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "Response"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "new message"
-    }
-  ],
+  "settings": { "keepLast": 2 },
   "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "Response" }, { "t": "stop", "reason": "end" }] }],
   "toolResults": {},
-  "deviation": null
+  "inputs": [{ "at": "start", "prompt": "new message" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "Response" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "h1", "role": "user", "text": "old message 1" },
+      { "id": "h2", "role": "assistant", "blocks": [{ "t": "text", "v": "old response 1" }], "stop": "end" },
+      { "id": "h3", "role": "user", "text": "old message 2" },
+      { "id": "h4", "role": "assistant", "blocks": [{ "t": "text", "v": "old response 2" }], "stop": "end" },
+      { "id": "u1", "role": "user", "text": "new message" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "Response" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["h4", "u1"], "tools": [] }]
+  }
 }

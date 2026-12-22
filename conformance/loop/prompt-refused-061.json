@@ -3,40 +3,49 @@
   "id": "loop/prompt-refused-061",
   "title": "A second prompt during a run is refused",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: should throw when prompt() called while streaming",
+  "tools": [],
   "model": [
     {
       "turn": 1,
       "events": [
-        {
-          "t": "text",
-          "v": "one two "
-        },
-        {
-          "t": "text",
-          "v": "three four"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
+        { "t": "text", "v": "one two " },
+        { "t": "text", "v": "three four" },
+        { "t": "stop", "reason": "end" }
       ]
     }
   ],
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "hello"
-    },
-    {
-      "at": "turn:1:event:1",
-      "prompt": "Second message"
-    },
-    {
-      "at": "turn:1:event:1",
-      "cancel": true
-    }
-  ],
-  "tools": [],
   "toolResults": {},
-  "deviation": null
+  "inputs": [
+    { "at": "start", "prompt": "hello" },
+    { "at": "turn:1:event:1", "prompt": "Second message" },
+    { "at": "turn:1:event:1", "cancel": true }
+  ],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "one two " },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u1", "role": "user", "text": "hello" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "text", "v": "one two " }],
+        "stop": "aborted",
+        "error": "Request was aborted"
+      }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["u1"], "tools": [] }],
+    "errors": [{ "input": 2, "code": "busy" }]
+  }
 }

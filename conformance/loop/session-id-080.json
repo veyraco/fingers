@@ -3,54 +3,52 @@
   "id": "loop/session-id-080",
   "title": "A request carries the session id that is set when it starts",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: forwards sessionId to streamFunction options",
-  "start": {
-    "session": "session-abc"
-  },
-  "model": [
-    {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "ok"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    },
-    {
-      "turn": 2,
-      "events": [
-        {
-          "t": "text",
-          "v": "ok"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "hello"
-    },
-    {
-      "at": "run:1:idle",
-      "set": {
-        "session": "session-def"
-      }
-    },
-    {
-      "at": "run:1:idle",
-      "prompt": "hello again"
-    }
-  ],
+  "start": { "session": "session-abc" },
   "tools": [],
+  "model": [
+    { "turn": 1, "events": [{ "t": "text", "v": "ok" }, { "t": "stop", "reason": "end" }] },
+    { "turn": 2, "events": [{ "t": "text", "v": "ok" }, { "t": "stop", "reason": "end" }] }
+  ],
   "toolResults": {},
-  "deviation": null
+  "inputs": [
+    { "at": "start", "prompt": "hello" },
+    { "at": "run:1:idle", "set": { "session": "session-def" } },
+    { "at": "run:1:idle", "prompt": "hello again" }
+  ],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "ok" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 },
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "u2" },
+      { "type": "message_end", "message": "u2" },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "ok" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u2", "a2"] },
+      { "type": "run_idle", "run": 2 }
+    ],
+    "transcript": [
+      { "id": "u1", "role": "user", "text": "hello" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "ok" }], "stop": "end" },
+      { "id": "u2", "role": "user", "text": "hello again" },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "ok" }], "stop": "end" }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["u1"], "tools": [], "session": "session-abc" },
+      { "turn": 2, "messages": ["u1", "a1", "u2"], "tools": [], "session": "session-def" }
+    ]
+  }
 }

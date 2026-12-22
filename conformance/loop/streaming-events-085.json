@@ -3,31 +3,31 @@
   "id": "loop/streaming-events-085",
   "title": "The pieces of an answer arrive between its start and its end",
   "source": "legacy/ts/packages/agent/test/e2e.test.ts :: emits lifecycle updates while streaming",
-  "start": {
-    "system": "You are a helpful assistant."
-  },
-  "model": [
-    {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "1 2 3 4 5"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "Count from 1 to 5."
-    }
-  ],
+  "start": { "system": "You are a helpful assistant." },
   "tools": [],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "1 2 3 4 5" }, { "t": "stop", "reason": "end" }] }],
   "toolResults": {},
-  "deviation": null
+  "inputs": [{ "at": "start", "prompt": "Count from 1 to 5." }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "1 2 3 4 5" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "You are a helpful assistant." },
+      { "id": "u1", "role": "user", "text": "Count from 1 to 5." },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "1 2 3 4 5" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["s0", "u1"], "tools": [] }]
+  }
 }

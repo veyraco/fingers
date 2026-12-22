@@ -10,14 +10,8 @@
       "effect": "reads",
       "schema": {
         "type": "object",
-        "properties": {
-          "value": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "value"
-        ],
+        "properties": { "value": { "type": "string" } },
+        "required": ["value"],
         "additionalProperties": false
       }
     }
@@ -26,168 +20,43 @@
     {
       "turn": 1,
       "events": [
-        {
-          "t": "tool_call",
-          "id": "c1",
-          "name": "echo",
-          "args": {
-            "value": "hello"
-          }
-        },
-        {
-          "t": "stop",
-          "reason": "tool_use"
-        }
+        { "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } },
+        { "t": "stop", "reason": "tool_use" }
       ]
     }
   ],
-  "toolResults": {
-    "c1": {
-      "text": "echoed: hello",
-      "afterMs": 10
-    }
-  },
-  "hooks": [
-    {
-      "at": "turn:2:prepare",
-      "never": true
-    },
-    {
-      "at": "turn:2:request",
-      "never": true
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "echo something"
-    },
-    {
-      "at": "turn:1:tools",
-      "cancel": true
-    }
-  ],
+  "toolResults": { "c1": { "text": "echoed: hello", "afterMs": 10 } },
+  "hooks": [{ "at": "turn:2:prepare", "never": true }, { "at": "turn:2:request", "never": true }],
+  "inputs": [{ "at": "start", "prompt": "echo something" }, { "at": "turn:1:tools", "cancel": true }],
   "deviation": "DV-02",
   "expect": {
     "events": [
-      {
-        "type": "agent_start"
-      },
-      {
-        "type": "turn_start",
-        "turn": 1
-      },
-      {
-        "type": "message_start",
-        "message": "u1"
-      },
-      {
-        "type": "message_end",
-        "message": "u1"
-      },
-      {
-        "type": "message_start",
-        "message": "a1"
-      },
-      {
-        "type": "message_update",
-        "message": "a1",
-        "block": 0,
-        "kind": "tool_call",
-        "call": "c1"
-      },
-      {
-        "type": "message_end",
-        "message": "a1"
-      },
-      {
-        "type": "tool_execution_start",
-        "call": "c1",
-        "tool": "echo",
-        "args": {
-          "value": "hello"
-        }
-      },
-      {
-        "type": "tool_execution_end",
-        "call": "c1",
-        "isError": false
-      },
-      {
-        "type": "message_start",
-        "message": "r:c1"
-      },
-      {
-        "type": "message_end",
-        "message": "r:c1"
-      },
-      {
-        "type": "turn_end",
-        "turn": 1,
-        "message": "a1",
-        "toolResults": [
-          "c1"
-        ]
-      },
-      {
-        "type": "turn_start",
-        "turn": 2
-      },
-      {
-        "type": "message_start",
-        "message": "a2"
-      },
-      {
-        "type": "message_end",
-        "message": "a2"
-      },
-      {
-        "type": "turn_end",
-        "turn": 2,
-        "message": "a2",
-        "toolResults": []
-      },
-      {
-        "type": "agent_end",
-        "messages": [
-          "u1",
-          "a1",
-          "r:c1",
-          "a2"
-        ]
-      },
-      {
-        "type": "run_idle",
-        "run": 1
-      }
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "echo", "args": { "value": "hello" } },
+      { "type": "tool_execution_end", "call": "c1", "isError": false },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1"] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:c1", "a2"] },
+      { "type": "run_idle", "run": 1 }
     ],
     "transcript": [
-      {
-        "id": "s0",
-        "role": "system",
-        "text": "",
-        "toolsAdded": [
-          "echo"
-        ]
-      },
-      {
-        "id": "u1",
-        "role": "user",
-        "text": "echo something"
-      },
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["echo"] },
+      { "id": "u1", "role": "user", "text": "echo something" },
       {
         "id": "a1",
         "role": "assistant",
-        "blocks": [
-          {
-            "t": "tool_call",
-            "id": "c1",
-            "name": "echo",
-            "args": {
-              "value": "hello"
-            }
-          }
-        ],
+        "blocks": [{ "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } }],
         "stop": "tool_use"
       },
       {
@@ -199,34 +68,57 @@
         "isError": false,
         "ms": 10
       },
-      {
-        "id": "a2",
-        "role": "assistant",
-        "blocks": [],
-        "stop": "aborted",
-        "error": "Request was aborted"
-      }
+      { "id": "a2", "role": "assistant", "blocks": [], "stop": "aborted", "error": "Request was aborted" }
     ],
     "requestCount": 1,
-    "requests": [
-      {
-        "turn": 1,
-        "messages": [
-          "s0",
-          "u1"
-        ],
-        "tools": [
-          "echo"
-        ]
-      }
+    "requests": [{ "turn": 1, "messages": ["s0", "u1"], "tools": ["echo"] }],
+    "executions": [{ "call": "c1", "args": { "value": "hello" } }]
+  },
+  "legacy": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "c1" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "c1", "tool": "echo", "args": { "value": "hello" } },
+      { "type": "tool_execution_end", "call": "c1", "isError": false },
+      { "type": "message_start", "message": "r:c1" },
+      { "type": "message_end", "message": "r:c1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["c1"] },
+      { "type": "step", "at": "turn:2:prepare" },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "step", "at": "turn:2:request" },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:c1", "a2"] },
+      { "type": "run_idle", "run": 1 }
     ],
-    "executions": [
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["echo"] },
+      { "id": "u1", "role": "user", "text": "echo something" },
       {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "tool_call", "id": "c1", "name": "echo", "args": { "value": "hello" } }],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:c1",
+        "role": "toolResult",
         "call": "c1",
-        "args": {
-          "value": "hello"
-        }
-      }
-    ]
+        "tool": "echo",
+        "text": "echoed: hello",
+        "isError": false,
+        "ms": 10
+      },
+      { "id": "a2", "role": "assistant", "blocks": [], "stop": "aborted", "error": "Request was aborted" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["s0", "u1"], "tools": ["echo"] }],
+    "executions": [{ "call": "c1", "args": { "value": "hello" } }]
   }
 }

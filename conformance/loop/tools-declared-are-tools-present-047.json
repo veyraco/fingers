@@ -3,49 +3,21 @@
   "id": "loop/tools-declared-are-tools-present-047",
   "title": "A system message cannot declare tools that the run does not have",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: rewrites pending tool declarations to match the executable set",
-  "start": {
-    "system": "You are helpful.",
-    "tools": [
-      "first"
-    ]
-  },
+  "start": { "system": "You are helpful.", "tools": ["first"] },
   "tools": [
     {
       "name": "first",
       "effect": "reads",
-      "schema": {
-        "type": "object",
-        "properties": {},
-        "required": [],
-        "additionalProperties": false
-      }
+      "schema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
     },
     {
       "name": "second",
       "effect": "reads",
-      "schema": {
-        "type": "object",
-        "properties": {},
-        "required": [],
-        "additionalProperties": false
-      }
+      "schema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
     }
   ],
-  "model": [
-    {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "done"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
-  ],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }],
+  "toolResults": {},
   "inputs": [
     {
       "at": "start",
@@ -54,24 +26,37 @@
           "id": "sys",
           "role": "system",
           "text": "",
-          "sections": {
-            "note": "<note>x</note>"
-          },
-          "toolsAdded": [
-            "second"
-          ],
-          "toolsRemoved": [
-            "first"
-          ]
+          "sections": { "note": "<note>x</note>" },
+          "toolsAdded": ["second"],
+          "toolsRemoved": ["first"]
         },
-        {
-          "id": "u1",
-          "role": "user",
-          "text": "hi"
-        }
+        { "id": "u1", "role": "user", "text": "hi" }
       ]
     }
   ],
-  "toolResults": {},
-  "deviation": null
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "sys" },
+      { "type": "message_end", "message": "sys" },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["sys", "u1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "You are helpful.", "toolsAdded": ["first"] },
+      { "id": "sys", "role": "system", "text": "", "sections": { "note": "<note>x</note>" } },
+      { "id": "u1", "role": "user", "text": "hi" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["s0", "sys", "u1"], "tools": ["first"] }]
+  }
 }

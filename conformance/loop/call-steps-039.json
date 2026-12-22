@@ -4,471 +4,117 @@
   "title": "Check, hooks and run of a call, and the result of each way it can fail",
   "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: validates, runs the hooks, and reports failures as error outcomes",
   "note": "The legacy test runs the calls one by one through a function of the library. Here they are one batch. The old text of the failed check also repeated the arguments.",
-  "deviation": "DV-05",
   "tools": [
     {
       "name": "echo",
       "effect": "reads",
       "schema": {
         "type": "object",
-        "properties": {
-          "value": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "value"
-        ],
+        "properties": { "value": { "type": "string" } },
+        "required": ["value"],
         "additionalProperties": false
       }
     },
     {
       "name": "failing",
       "effect": "reads",
-      "schema": {
-        "type": "object",
-        "properties": {},
-        "required": [],
-        "additionalProperties": false
-      }
+      "schema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
     }
   ],
   "model": [
     {
       "turn": 1,
       "events": [
-        {
-          "t": "tool_call",
-          "id": "a",
-          "name": "echo",
-          "args": {
-            "value": "a"
-          }
-        },
-        {
-          "t": "tool_call",
-          "id": "b",
-          "name": "echo",
-          "args": {
-            "value": {
-              "nested": true
-            }
-          }
-        },
-        {
-          "t": "tool_call",
-          "id": "c",
-          "name": "echo",
-          "args": {
-            "value": "blocked"
-          }
-        },
-        {
-          "t": "tool_call",
-          "id": "d",
-          "name": "missing",
-          "args": {}
-        },
-        {
-          "t": "tool_call",
-          "id": "e",
-          "name": "failing",
-          "args": {}
-        },
-        {
-          "t": "stop",
-          "reason": "tool_use"
-        }
+        { "t": "tool_call", "id": "a", "name": "echo", "args": { "value": "a" } },
+        { "t": "tool_call", "id": "b", "name": "echo", "args": { "value": { "nested": true } } },
+        { "t": "tool_call", "id": "c", "name": "echo", "args": { "value": "blocked" } },
+        { "t": "tool_call", "id": "d", "name": "missing", "args": {} },
+        { "t": "tool_call", "id": "e", "name": "failing", "args": {} },
+        { "t": "stop", "reason": "tool_use" }
       ]
     },
-    {
-      "turn": 2,
-      "events": [
-        {
-          "t": "text",
-          "v": "done"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
+    { "turn": 2, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }
   ],
   "toolResults": {
-    "a": {
-      "text": "a",
-      "structured": {
-        "value": "a"
-      },
-      "updates": [
-        {
-          "text": "partial"
-        }
-      ]
-    },
-    "e": {
-      "text": "bad",
-      "afterMs": 1,
-      "isError": true,
-      "details": {
-        "partial": true
-      }
-    }
+    "a": { "text": "a", "structured": { "value": "a" }, "updates": [{ "text": "partial" }] },
+    "e": { "text": "bad", "afterMs": 1, "isError": true, "details": { "partial": true } }
   },
   "hooks": [
-    {
-      "at": "call:a:before"
-    },
-    {
-      "at": "call:a:after"
-    },
-    {
-      "at": "call:b:before",
-      "never": true
-    },
-    {
-      "at": "call:c:before",
-      "block": {
-        "reason": "nope"
-      }
-    },
-    {
-      "at": "call:c:after",
-      "never": true
-    },
-    {
-      "at": "call:d:before",
-      "never": true
-    },
-    {
-      "at": "call:e:before"
-    },
-    {
-      "at": "call:e:after"
-    }
+    { "at": "call:a:before" },
+    { "at": "call:a:after" },
+    { "at": "call:b:before", "never": true },
+    { "at": "call:c:before", "block": { "reason": "nope" } },
+    { "at": "call:c:after", "never": true },
+    { "at": "call:d:before", "never": true },
+    { "at": "call:e:before" },
+    { "at": "call:e:after" }
   ],
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "run all"
-    }
-  ],
+  "inputs": [{ "at": "start", "prompt": "run all" }],
+  "deviation": "DV-05",
   "expect": {
     "events": [
-      {
-        "type": "agent_start"
-      },
-      {
-        "type": "turn_start",
-        "turn": 1
-      },
-      {
-        "type": "message_start",
-        "message": "u1"
-      },
-      {
-        "type": "message_end",
-        "message": "u1"
-      },
-      {
-        "type": "message_start",
-        "message": "a1"
-      },
-      {
-        "type": "message_update",
-        "message": "a1",
-        "block": 0,
-        "kind": "tool_call",
-        "call": "a"
-      },
-      {
-        "type": "message_update",
-        "message": "a1",
-        "block": 1,
-        "kind": "tool_call",
-        "call": "b"
-      },
-      {
-        "type": "message_update",
-        "message": "a1",
-        "block": 2,
-        "kind": "tool_call",
-        "call": "c"
-      },
-      {
-        "type": "message_update",
-        "message": "a1",
-        "block": 3,
-        "kind": "tool_call",
-        "call": "d"
-      },
-      {
-        "type": "message_update",
-        "message": "a1",
-        "block": 4,
-        "kind": "tool_call",
-        "call": "e"
-      },
-      {
-        "type": "message_end",
-        "message": "a1"
-      },
-      {
-        "type": "tool_execution_start",
-        "call": "a",
-        "tool": "echo",
-        "args": {
-          "value": "a"
-        }
-      },
-      {
-        "type": "step",
-        "at": "call:a:before"
-      },
-      {
-        "type": "tool_execution_start",
-        "call": "b",
-        "tool": "echo",
-        "args": {
-          "value": {
-            "nested": true
-          }
-        }
-      },
-      {
-        "type": "tool_execution_end",
-        "call": "b",
-        "isError": true
-      },
-      {
-        "type": "tool_execution_start",
-        "call": "c",
-        "tool": "echo",
-        "args": {
-          "value": "blocked"
-        }
-      },
-      {
-        "type": "step",
-        "at": "call:c:before"
-      },
-      {
-        "type": "tool_execution_end",
-        "call": "c",
-        "isError": true
-      },
-      {
-        "type": "tool_execution_start",
-        "call": "d",
-        "tool": "missing",
-        "args": {}
-      },
-      {
-        "type": "tool_execution_end",
-        "call": "d",
-        "isError": true
-      },
-      {
-        "type": "tool_execution_start",
-        "call": "e",
-        "tool": "failing",
-        "args": {}
-      },
-      {
-        "type": "step",
-        "at": "call:e:before"
-      },
-      {
-        "type": "tool_execution_update",
-        "call": "a",
-        "text": "partial"
-      },
-      {
-        "type": "step",
-        "at": "call:a:after"
-      },
-      {
-        "type": "tool_execution_end",
-        "call": "a",
-        "isError": false,
-        "structured": {
-          "value": "a"
-        }
-      },
-      {
-        "type": "step",
-        "at": "call:e:after"
-      },
-      {
-        "type": "tool_execution_end",
-        "call": "e",
-        "isError": true
-      },
-      {
-        "type": "message_start",
-        "message": "r:a"
-      },
-      {
-        "type": "message_end",
-        "message": "r:a"
-      },
-      {
-        "type": "message_start",
-        "message": "r:b"
-      },
-      {
-        "type": "message_end",
-        "message": "r:b"
-      },
-      {
-        "type": "message_start",
-        "message": "r:c"
-      },
-      {
-        "type": "message_end",
-        "message": "r:c"
-      },
-      {
-        "type": "message_start",
-        "message": "r:d"
-      },
-      {
-        "type": "message_end",
-        "message": "r:d"
-      },
-      {
-        "type": "message_start",
-        "message": "r:e"
-      },
-      {
-        "type": "message_end",
-        "message": "r:e"
-      },
-      {
-        "type": "turn_end",
-        "turn": 1,
-        "message": "a1",
-        "toolResults": [
-          "a",
-          "b",
-          "c",
-          "d",
-          "e"
-        ]
-      },
-      {
-        "type": "turn_start",
-        "turn": 2
-      },
-      {
-        "type": "message_start",
-        "message": "a2"
-      },
-      {
-        "type": "message_update",
-        "message": "a2",
-        "block": 0,
-        "kind": "text",
-        "text": "done"
-      },
-      {
-        "type": "message_end",
-        "message": "a2"
-      },
-      {
-        "type": "turn_end",
-        "turn": 2,
-        "message": "a2",
-        "toolResults": []
-      },
-      {
-        "type": "agent_end",
-        "messages": [
-          "u1",
-          "a1",
-          "r:a",
-          "r:b",
-          "r:c",
-          "r:d",
-          "r:e",
-          "a2"
-        ]
-      },
-      {
-        "type": "run_idle",
-        "run": 1
-      }
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "a" },
+      { "type": "message_update", "message": "a1", "block": 1, "kind": "tool_call", "call": "b" },
+      { "type": "message_update", "message": "a1", "block": 2, "kind": "tool_call", "call": "c" },
+      { "type": "message_update", "message": "a1", "block": 3, "kind": "tool_call", "call": "d" },
+      { "type": "message_update", "message": "a1", "block": 4, "kind": "tool_call", "call": "e" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "a", "tool": "echo", "args": { "value": "a" } },
+      { "type": "step", "at": "call:a:before" },
+      { "type": "tool_execution_start", "call": "b", "tool": "echo", "args": { "value": { "nested": true } } },
+      { "type": "tool_execution_end", "call": "b", "isError": true },
+      { "type": "tool_execution_start", "call": "c", "tool": "echo", "args": { "value": "blocked" } },
+      { "type": "step", "at": "call:c:before" },
+      { "type": "tool_execution_end", "call": "c", "isError": true },
+      { "type": "tool_execution_start", "call": "d", "tool": "missing", "args": {} },
+      { "type": "tool_execution_end", "call": "d", "isError": true },
+      { "type": "tool_execution_start", "call": "e", "tool": "failing", "args": {} },
+      { "type": "step", "at": "call:e:before" },
+      { "type": "tool_execution_update", "call": "a", "text": "partial" },
+      { "type": "step", "at": "call:a:after" },
+      { "type": "tool_execution_end", "call": "a", "isError": false, "structured": { "value": "a" } },
+      { "type": "step", "at": "call:e:after" },
+      { "type": "tool_execution_end", "call": "e", "isError": true },
+      { "type": "message_start", "message": "r:a" },
+      { "type": "message_end", "message": "r:a" },
+      { "type": "message_start", "message": "r:b" },
+      { "type": "message_end", "message": "r:b" },
+      { "type": "message_start", "message": "r:c" },
+      { "type": "message_end", "message": "r:c" },
+      { "type": "message_start", "message": "r:d" },
+      { "type": "message_end", "message": "r:d" },
+      { "type": "message_start", "message": "r:e" },
+      { "type": "message_end", "message": "r:e" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["a", "b", "c", "d", "e"] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:a", "r:b", "r:c", "r:d", "r:e", "a2"] },
+      { "type": "run_idle", "run": 1 }
     ],
     "transcript": [
-      {
-        "id": "s0",
-        "role": "system",
-        "text": "",
-        "toolsAdded": [
-          "echo",
-          "failing"
-        ]
-      },
-      {
-        "id": "u1",
-        "role": "user",
-        "text": "run all"
-      },
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["echo", "failing"] },
+      { "id": "u1", "role": "user", "text": "run all" },
       {
         "id": "a1",
         "role": "assistant",
         "blocks": [
-          {
-            "t": "tool_call",
-            "id": "a",
-            "name": "echo",
-            "args": {
-              "value": "a"
-            }
-          },
-          {
-            "t": "tool_call",
-            "id": "b",
-            "name": "echo",
-            "args": {
-              "value": {
-                "nested": true
-              }
-            }
-          },
-          {
-            "t": "tool_call",
-            "id": "c",
-            "name": "echo",
-            "args": {
-              "value": "blocked"
-            }
-          },
-          {
-            "t": "tool_call",
-            "id": "d",
-            "name": "missing",
-            "args": {}
-          },
-          {
-            "t": "tool_call",
-            "id": "e",
-            "name": "failing",
-            "args": {}
-          }
+          { "t": "tool_call", "id": "a", "name": "echo", "args": { "value": "a" } },
+          { "t": "tool_call", "id": "b", "name": "echo", "args": { "value": { "nested": true } } },
+          { "t": "tool_call", "id": "c", "name": "echo", "args": { "value": "blocked" } },
+          { "t": "tool_call", "id": "d", "name": "missing", "args": {} },
+          { "t": "tool_call", "id": "e", "name": "failing", "args": {} }
         ],
         "stop": "tool_use"
       },
-      {
-        "id": "r:a",
-        "role": "toolResult",
-        "call": "a",
-        "tool": "echo",
-        "text": "a",
-        "isError": false,
-        "ms": 0
-      },
+      { "id": "r:a", "role": "toolResult", "call": "a", "tool": "echo", "text": "a", "isError": false, "ms": 0 },
       {
         "id": "r:b",
         "role": "toolResult",
@@ -477,14 +123,7 @@
         "text": "Validation failed for tool \"echo\":\n  - value: expected string, got object",
         "isError": true
       },
-      {
-        "id": "r:c",
-        "role": "toolResult",
-        "call": "c",
-        "tool": "echo",
-        "text": "nope",
-        "isError": true
-      },
+      { "id": "r:c", "role": "toolResult", "call": "c", "tool": "echo", "text": "nope", "isError": true },
       {
         "id": "r:d",
         "role": "toolResult",
@@ -500,65 +139,116 @@
         "tool": "failing",
         "text": "bad",
         "isError": true,
-        "details": {
-          "partial": true
-        },
+        "details": { "partial": true },
         "ms": 1
       },
-      {
-        "id": "a2",
-        "role": "assistant",
-        "blocks": [
-          {
-            "t": "text",
-            "v": "done"
-          }
-        ],
-        "stop": "end"
-      }
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
     ],
     "requestCount": 2,
     "requests": [
-      {
-        "turn": 1,
-        "messages": [
-          "s0",
-          "u1"
-        ],
-        "tools": [
-          "echo",
-          "failing"
-        ]
-      },
-      {
-        "turn": 2,
-        "messages": [
-          "s0",
-          "u1",
-          "a1",
-          "r:a",
-          "r:b",
-          "r:c",
-          "r:d",
-          "r:e"
-        ],
-        "tools": [
-          "echo",
-          "failing"
-        ]
-      }
+      { "turn": 1, "messages": ["s0", "u1"], "tools": ["echo", "failing"] },
+      { "turn": 2, "messages": ["s0", "u1", "a1", "r:a", "r:b", "r:c", "r:d", "r:e"], "tools": ["echo", "failing"] }
     ],
-    "executions": [
+    "executions": [{ "call": "a", "args": { "value": "a" } }, { "call": "e", "args": {} }]
+  },
+  "legacy": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "a" },
+      { "type": "message_update", "message": "a1", "block": 1, "kind": "tool_call", "call": "b" },
+      { "type": "message_update", "message": "a1", "block": 2, "kind": "tool_call", "call": "c" },
+      { "type": "message_update", "message": "a1", "block": 3, "kind": "tool_call", "call": "d" },
+      { "type": "message_update", "message": "a1", "block": 4, "kind": "tool_call", "call": "e" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "a", "tool": "echo", "args": { "value": "a" } },
+      { "type": "step", "at": "call:a:before" },
+      { "type": "tool_execution_start", "call": "b", "tool": "echo", "args": { "value": { "nested": true } } },
+      { "type": "tool_execution_end", "call": "b", "isError": true },
+      { "type": "tool_execution_start", "call": "c", "tool": "echo", "args": { "value": "blocked" } },
+      { "type": "step", "at": "call:c:before" },
+      { "type": "tool_execution_end", "call": "c", "isError": true },
+      { "type": "tool_execution_start", "call": "d", "tool": "missing", "args": {} },
+      { "type": "tool_execution_end", "call": "d", "isError": true },
+      { "type": "tool_execution_start", "call": "e", "tool": "failing", "args": {} },
+      { "type": "step", "at": "call:e:before" },
+      { "type": "tool_execution_update", "call": "a", "text": "partial" },
+      { "type": "step", "at": "call:a:after" },
+      { "type": "tool_execution_end", "call": "a", "isError": false, "structured": { "value": "a" } },
+      { "type": "step", "at": "call:e:after" },
+      { "type": "tool_execution_end", "call": "e", "isError": true },
+      { "type": "message_start", "message": "r:a" },
+      { "type": "message_end", "message": "r:a" },
+      { "type": "message_start", "message": "r:b" },
+      { "type": "message_end", "message": "r:b" },
+      { "type": "message_start", "message": "r:c" },
+      { "type": "message_end", "message": "r:c" },
+      { "type": "message_start", "message": "r:d" },
+      { "type": "message_end", "message": "r:d" },
+      { "type": "message_start", "message": "r:e" },
+      { "type": "message_end", "message": "r:e" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["a", "b", "c", "d", "e"] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:a", "r:b", "r:c", "r:d", "r:e", "a2"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["echo", "failing"] },
+      { "id": "u1", "role": "user", "text": "run all" },
       {
-        "call": "a",
-        "args": {
-          "value": "a"
-        }
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [
+          { "t": "tool_call", "id": "a", "name": "echo", "args": { "value": "a" } },
+          { "t": "tool_call", "id": "b", "name": "echo", "args": { "value": { "nested": true } } },
+          { "t": "tool_call", "id": "c", "name": "echo", "args": { "value": "blocked" } },
+          { "t": "tool_call", "id": "d", "name": "missing", "args": {} },
+          { "t": "tool_call", "id": "e", "name": "failing", "args": {} }
+        ],
+        "stop": "tool_use"
+      },
+      { "id": "r:a", "role": "toolResult", "call": "a", "tool": "echo", "text": "a", "isError": false, "ms": 0 },
+      {
+        "id": "r:b",
+        "role": "toolResult",
+        "call": "b",
+        "tool": "echo",
+        "text": "Validation failed for tool \"echo\":\n  - value: expected string, got object\n\nReceived arguments:\n{\n  \"value\": {\n    \"nested\": true\n  }\n}",
+        "isError": true
+      },
+      { "id": "r:c", "role": "toolResult", "call": "c", "tool": "echo", "text": "nope", "isError": true },
+      {
+        "id": "r:d",
+        "role": "toolResult",
+        "call": "d",
+        "tool": "missing",
+        "text": "Tool missing not found",
+        "isError": true
       },
       {
+        "id": "r:e",
+        "role": "toolResult",
         "call": "e",
-        "args": {}
-      }
-    ]
+        "tool": "failing",
+        "text": "bad",
+        "isError": true,
+        "details": { "partial": true },
+        "ms": 1
+      },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["s0", "u1"], "tools": ["echo", "failing"] },
+      { "turn": 2, "messages": ["s0", "u1", "a1", "r:a", "r:b", "r:c", "r:d", "r:e"], "tools": ["echo", "failing"] }
+    ],
+    "executions": [{ "call": "a", "args": { "value": "a" } }, { "call": "e", "args": {} }]
   }
 }

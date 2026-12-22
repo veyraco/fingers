@@ -3,35 +3,21 @@
   "id": "loop/reset-048",
   "title": "A reset keeps the system prompt and the tools and drops everything else",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: restores the transcript baseline when reset",
-  "start": {
-    "system": "You are helpful.",
-    "transcript": [
-      {
-        "id": "h1",
-        "role": "user",
-        "text": "old"
-      }
-    ]
-  },
+  "start": { "system": "You are helpful.", "transcript": [{ "id": "h1", "role": "user", "text": "old" }] },
   "tools": [
     {
       "name": "noop",
       "effect": "reads",
-      "schema": {
-        "type": "object",
-        "properties": {},
-        "required": [],
-        "additionalProperties": false
-      }
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "reset": true
+      "schema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
     }
   ],
   "model": [],
   "toolResults": {},
-  "deviation": null
+  "inputs": [{ "at": "start", "reset": true }],
+  "deviation": null,
+  "expect": {
+    "events": [],
+    "transcript": [{ "id": "s0", "role": "system", "text": "You are helpful.", "toolsAdded": ["noop"] }],
+    "requestCount": 0
+  }
 }

@@ -4,28 +4,17 @@
   "title": "A run cannot continue from an answer when nothing waits",
   "source": "legacy/ts/packages/agent/test/e2e.test.ts :: throws when last message is assistant",
   "start": {
-    "transcript": [
-      {
-        "id": "h1",
-        "role": "assistant",
-        "blocks": [
-          {
-            "t": "text",
-            "v": "Hello"
-          }
-        ],
-        "stop": "end"
-      }
-    ]
+    "transcript": [{ "id": "h1", "role": "assistant", "blocks": [{ "t": "text", "v": "Hello" }], "stop": "end" }]
   },
-  "inputs": [
-    {
-      "at": "start",
-      "continue": true
-    }
-  ],
   "tools": [],
   "model": [],
   "toolResults": {},
-  "deviation": null
+  "inputs": [{ "at": "start", "continue": true }],
+  "deviation": null,
+  "expect": {
+    "events": [],
+    "transcript": [{ "id": "h1", "role": "assistant", "blocks": [{ "t": "text", "v": "Hello" }], "stop": "end" }],
+    "requestCount": 0,
+    "errors": [{ "input": 1, "code": "answer_is_last" }]
+  }
 }

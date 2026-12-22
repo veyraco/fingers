@@ -3,54 +3,43 @@
   "id": "loop/follow-up-after-user-tail-070",
   "title": "A follow-up message waits for the answer to what is already there",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: defers follow-up input on the first continuation request from a user tail",
-  "start": {
-    "transcript": [
-      {
-        "id": "h1",
-        "role": "user",
-        "text": "existing user"
-      }
-    ]
-  },
-  "model": [
-    {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "done"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    },
-    {
-      "turn": 2,
-      "events": [
-        {
-          "t": "text",
-          "v": "done"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "followUp": "follow-up"
-    },
-    {
-      "at": "start",
-      "continue": true
-    }
-  ],
+  "start": { "transcript": [{ "id": "h1", "role": "user", "text": "existing user" }] },
   "tools": [],
+  "model": [
+    { "turn": 1, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] },
+    { "turn": 2, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }
+  ],
   "toolResults": {},
-  "deviation": null
+  "inputs": [{ "at": "start", "followUp": "follow-up" }, { "at": "start", "continue": true }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["a1", "u1", "a2"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "h1", "role": "user", "text": "existing user" },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" },
+      { "id": "u1", "role": "user", "text": "follow-up" },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["h1"], "tools": [] },
+      { "turn": 2, "messages": ["h1", "a1", "u1"], "tools": [] }
+    ]
+  }
 }

@@ -3,22 +3,10 @@
   "id": "loop/settings-send-no-event-049",
   "title": "Changing a setting sends no event",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: should subscribe to events",
-  "inputs": [
-    {
-      "at": "start",
-      "set": {
-        "thinking": "low"
-      }
-    },
-    {
-      "at": "start",
-      "set": {
-        "thinking": "high"
-      }
-    }
-  ],
   "tools": [],
   "model": [],
   "toolResults": {},
-  "deviation": null
+  "inputs": [{ "at": "start", "set": { "thinking": "low" } }, { "at": "start", "set": { "thinking": "high" } }],
+  "deviation": null,
+  "expect": { "events": [], "transcript": [], "requestCount": 0 }
 }

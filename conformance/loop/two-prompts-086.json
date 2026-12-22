@@ -3,48 +3,54 @@
   "id": "loop/two-prompts-086",
   "title": "A second prompt sees the first one and its answer",
   "source": "legacy/ts/packages/agent/test/e2e.test.ts :: maintains context across multiple turns",
-  "start": {
-    "system": "You are a helpful assistant."
-  },
-  "model": [
-    {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "Nice to meet you, Alice."
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    },
-    {
-      "turn": 2,
-      "events": [
-        {
-          "t": "text",
-          "v": "Your name is Alice."
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "My name is Alice."
-    },
-    {
-      "at": "run:1:idle",
-      "prompt": "What is my name?"
-    }
-  ],
+  "start": { "system": "You are a helpful assistant." },
   "tools": [],
+  "model": [
+    { "turn": 1, "events": [{ "t": "text", "v": "Nice to meet you, Alice." }, { "t": "stop", "reason": "end" }] },
+    { "turn": 2, "events": [{ "t": "text", "v": "Your name is Alice." }, { "t": "stop", "reason": "end" }] }
+  ],
   "toolResults": {},
-  "deviation": null
+  "inputs": [{ "at": "start", "prompt": "My name is Alice." }, { "at": "run:1:idle", "prompt": "What is my name?" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "Nice to meet you, Alice." },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1"] },
+      { "type": "run_idle", "run": 1 },
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "u2" },
+      { "type": "message_end", "message": "u2" },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "Your name is Alice." },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u2", "a2"] },
+      { "type": "run_idle", "run": 2 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "You are a helpful assistant." },
+      { "id": "u1", "role": "user", "text": "My name is Alice." },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "text", "v": "Nice to meet you, Alice." }],
+        "stop": "end"
+      },
+      { "id": "u2", "role": "user", "text": "What is my name?" },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "Your name is Alice." }], "stop": "end" }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["s0", "u1"], "tools": [] },
+      { "turn": 2, "messages": ["s0", "u1", "a1", "u2"], "tools": [] }
+    ]
+  }
 }

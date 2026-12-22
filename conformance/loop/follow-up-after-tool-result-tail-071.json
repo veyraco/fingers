@@ -5,73 +5,59 @@
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: defers follow-up input on the first continuation request from a toolResult tail",
   "start": {
     "transcript": [
-      {
-        "id": "h1",
-        "role": "user",
-        "text": "existing user"
-      },
+      { "id": "h1", "role": "user", "text": "existing user" },
       {
         "id": "h2",
         "role": "assistant",
-        "blocks": [
-          {
-            "t": "tool_call",
-            "id": "t1",
-            "name": "noop",
-            "args": {}
-          }
-        ],
+        "blocks": [{ "t": "tool_call", "id": "t1", "name": "noop", "args": {} }],
         "stop": "tool_use"
       },
-      {
-        "id": "r:t1",
-        "role": "toolResult",
-        "call": "t1",
-        "tool": "noop",
-        "text": "done",
-        "isError": false
-      }
+      { "id": "r:t1", "role": "toolResult", "call": "t1", "tool": "noop", "text": "done", "isError": false }
     ]
   },
-  "model": [
-    {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "done"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    },
-    {
-      "turn": 2,
-      "events": [
-        {
-          "t": "text",
-          "v": "done"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "followUp": "follow-up"
-    },
-    {
-      "at": "start",
-      "continue": true
-    }
-  ],
   "tools": [],
+  "model": [
+    { "turn": 1, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] },
+    { "turn": 2, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }
+  ],
   "toolResults": {},
-  "deviation": null
+  "inputs": [{ "at": "start", "followUp": "follow-up" }, { "at": "start", "continue": true }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["a1", "u1", "a2"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "h1", "role": "user", "text": "existing user" },
+      {
+        "id": "h2",
+        "role": "assistant",
+        "blocks": [{ "t": "tool_call", "id": "t1", "name": "noop", "args": {} }],
+        "stop": "tool_use"
+      },
+      { "id": "r:t1", "role": "toolResult", "call": "t1", "tool": "noop", "text": "done", "isError": false },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" },
+      { "id": "u1", "role": "user", "text": "follow-up" },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["h1", "h2", "r:t1"], "tools": [] },
+      { "turn": 2, "messages": ["h1", "h2", "r:t1", "a1", "u1"], "tools": [] }
+    ]
+  }
 }

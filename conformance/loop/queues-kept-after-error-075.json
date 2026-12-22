@@ -3,43 +3,44 @@
   "id": "loop/queues-kept-after-error-075",
   "title": "An answer that ends as error leaves both queues as they are",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: keeps queues on a error response even when finishTurn requests continuation",
-  "model": [
-    {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "error"
-        },
-        {
-          "t": "stop",
-          "reason": "error",
-          "error": "error"
-        }
-      ]
-    }
-  ],
-  "hooks": [
-    {
-      "at": "turn:1:finish",
-      "decision": "continue"
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "followUp": "follow-up"
-    },
-    {
-      "at": "start",
-      "prompt": "start"
-    },
-    {
-      "at": "turn:1:after_answer",
-      "steer": "steering"
-    }
-  ],
   "tools": [],
+  "model": [
+    { "turn": 1, "events": [{ "t": "text", "v": "error" }, { "t": "stop", "reason": "error", "error": "error" }] }
+  ],
   "toolResults": {},
-  "deviation": null
+  "hooks": [{ "at": "turn:1:finish", "decision": "continue" }],
+  "inputs": [
+    { "at": "start", "followUp": "follow-up" },
+    { "at": "start", "prompt": "start" },
+    { "at": "turn:1:after_answer", "steer": "steering" }
+  ],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u2" },
+      { "type": "message_end", "message": "u2" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "error" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "step", "at": "turn:1:finish" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u2", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "u2", "role": "user", "text": "start" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [{ "t": "text", "v": "error" }],
+        "stop": "error",
+        "error": "error"
+      }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["u2"], "tools": [] }],
+    "queued": { "steer": ["u3"], "followUp": ["u1"], "next": ["u3"] }
+  }
 }

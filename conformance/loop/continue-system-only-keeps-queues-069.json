@@ -3,31 +3,21 @@
   "id": "loop/continue-system-only-keeps-queues-069",
   "title": "A continuation that is refused takes nothing from the queues",
   "source": "legacy/ts/packages/agent/test/agent.test.ts :: rejects a queued continuation from system-only context without draining queues",
-  "start": {
-    "transcript": [
-      {
-        "id": "sys",
-        "role": "system",
-        "text": "system only"
-      }
-    ]
-  },
-  "inputs": [
-    {
-      "at": "start",
-      "steer": "steering"
-    },
-    {
-      "at": "start",
-      "followUp": "follow-up"
-    },
-    {
-      "at": "start",
-      "continue": true
-    }
-  ],
+  "start": { "transcript": [{ "id": "sys", "role": "system", "text": "system only" }] },
   "tools": [],
   "model": [],
   "toolResults": {},
-  "deviation": null
+  "inputs": [
+    { "at": "start", "steer": "steering" },
+    { "at": "start", "followUp": "follow-up" },
+    { "at": "start", "continue": true }
+  ],
+  "deviation": null,
+  "expect": {
+    "events": [],
+    "transcript": [{ "id": "sys", "role": "system", "text": "system only" }],
+    "requestCount": 0,
+    "errors": [{ "input": 3, "code": "nothing_to_continue" }],
+    "queued": { "steer": ["u1"], "followUp": ["u2"], "next": ["u1"] }
+  }
 }

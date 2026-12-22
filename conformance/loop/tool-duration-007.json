@@ -9,14 +9,8 @@
       "effect": "reads",
       "schema": {
         "type": "object",
-        "properties": {
-          "value": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "value"
-        ],
+        "properties": { "value": { "type": "string" } },
+        "required": ["value"],
         "additionalProperties": false
       }
     }
@@ -25,66 +19,70 @@
     {
       "turn": 1,
       "events": [
-        {
-          "t": "tool_call",
-          "id": "ran",
-          "name": "echo",
-          "args": {
-            "value": "a"
-          }
-        },
-        {
-          "t": "tool_call",
-          "id": "blocked",
-          "name": "echo",
-          "args": {
-            "value": "b"
-          }
-        },
-        {
-          "t": "stop",
-          "reason": "tool_use"
-        }
+        { "t": "tool_call", "id": "ran", "name": "echo", "args": { "value": "a" } },
+        { "t": "tool_call", "id": "blocked", "name": "echo", "args": { "value": "b" } },
+        { "t": "stop", "reason": "tool_use" }
       ]
     },
-    {
-      "turn": 2,
-      "events": [
-        {
-          "t": "text",
-          "v": "done"
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
+    { "turn": 2, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }
   ],
-  "toolResults": {
-    "ran": {
-      "text": "a",
-      "afterMs": 30
-    }
-  },
+  "toolResults": { "ran": { "text": "a", "afterMs": 30 } },
   "hooks": [
-    {
-      "at": "call:ran:before",
-      "delayMs": 100
-    },
-    {
-      "at": "call:blocked:before",
-      "delayMs": 100,
-      "block": {
-        "reason": "no"
-      }
-    }
+    { "at": "call:ran:before", "delayMs": 100 },
+    { "at": "call:blocked:before", "delayMs": 100, "block": { "reason": "no" } }
   ],
-  "inputs": [
-    {
-      "at": "start",
-      "prompt": "go"
-    }
-  ],
-  "deviation": null
+  "inputs": [{ "at": "start", "prompt": "go" }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "u1" },
+      { "type": "message_end", "message": "u1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "tool_call", "call": "ran" },
+      { "type": "message_update", "message": "a1", "block": 1, "kind": "tool_call", "call": "blocked" },
+      { "type": "message_end", "message": "a1" },
+      { "type": "tool_execution_start", "call": "ran", "tool": "echo", "args": { "value": "a" } },
+      { "type": "step", "at": "call:ran:before" },
+      { "type": "tool_execution_start", "call": "blocked", "tool": "echo", "args": { "value": "b" } },
+      { "type": "step", "at": "call:blocked:before" },
+      { "type": "tool_execution_end", "call": "blocked", "isError": true },
+      { "type": "tool_execution_end", "call": "ran", "isError": false },
+      { "type": "message_start", "message": "r:ran" },
+      { "type": "message_end", "message": "r:ran" },
+      { "type": "message_start", "message": "r:blocked" },
+      { "type": "message_end", "message": "r:blocked" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": ["ran", "blocked"] },
+      { "type": "turn_start", "turn": 2 },
+      { "type": "message_start", "message": "a2" },
+      { "type": "message_update", "message": "a2", "block": 0, "kind": "text", "text": "done" },
+      { "type": "message_end", "message": "a2" },
+      { "type": "turn_end", "turn": 2, "message": "a2", "toolResults": [] },
+      { "type": "agent_end", "messages": ["u1", "a1", "r:ran", "r:blocked", "a2"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "s0", "role": "system", "text": "", "toolsAdded": ["echo"] },
+      { "id": "u1", "role": "user", "text": "go" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "blocks": [
+          { "t": "tool_call", "id": "ran", "name": "echo", "args": { "value": "a" } },
+          { "t": "tool_call", "id": "blocked", "name": "echo", "args": { "value": "b" } }
+        ],
+        "stop": "tool_use"
+      },
+      { "id": "r:ran", "role": "toolResult", "call": "ran", "tool": "echo", "text": "a", "isError": false, "ms": 30 },
+      { "id": "r:blocked", "role": "toolResult", "call": "blocked", "tool": "echo", "text": "no", "isError": true },
+      { "id": "a2", "role": "assistant", "blocks": [{ "t": "text", "v": "done" }], "stop": "end" }
+    ],
+    "requestCount": 2,
+    "requests": [
+      { "turn": 1, "messages": ["s0", "u1"], "tools": ["echo"] },
+      { "turn": 2, "messages": ["s0", "u1", "a1", "r:ran", "r:blocked"], "tools": ["echo"] }
+    ],
+    "executions": [{ "call": "ran", "args": { "value": "a" } }]
+  }
 }

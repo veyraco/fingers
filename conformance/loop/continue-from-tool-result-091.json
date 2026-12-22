@@ -3,47 +3,16 @@
   "id": "loop/continue-from-tool-result-091",
   "title": "A run continues from a tool result",
   "source": "legacy/ts/packages/agent/test/e2e.test.ts :: continues and processes tool results",
-  "tools": [
-    {
-      "name": "calculate",
-      "effect": "reads",
-      "schema": {
-        "type": "object",
-        "properties": {
-          "expression": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "expression"
-        ]
-      }
-    }
-  ],
   "start": {
     "tools": [],
     "transcript": [
-      {
-        "id": "h1",
-        "role": "user",
-        "text": "What is 5 + 3?"
-      },
+      { "id": "h1", "role": "user", "text": "What is 5 + 3?" },
       {
         "id": "h2",
         "role": "assistant",
         "blocks": [
-          {
-            "t": "text",
-            "v": "Let me calculate that."
-          },
-          {
-            "t": "tool_call",
-            "id": "t1",
-            "name": "calculate",
-            "args": {
-              "expression": "5 + 3"
-            }
-          }
+          { "t": "text", "v": "Let me calculate that." },
+          { "t": "tool_call", "id": "t1", "name": "calculate", "args": { "expression": "5 + 3" } }
         ],
         "stop": "tool_use"
       },
@@ -57,35 +26,57 @@
       }
     ]
   },
-  "model": [
+  "tools": [
     {
-      "turn": 1,
-      "events": [
-        {
-          "t": "text",
-          "v": "The answer is 8."
-        },
-        {
-          "t": "stop",
-          "reason": "end"
-        }
-      ]
-    }
-  ],
-  "inputs": [
-    {
-      "at": "start",
-      "set": {
-        "tools": [
-          "calculate"
-        ]
+      "name": "calculate",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": { "expression": { "type": "string" } },
+        "required": ["expression"]
       }
-    },
-    {
-      "at": "start",
-      "continue": true
     }
   ],
+  "model": [{ "turn": 1, "events": [{ "t": "text", "v": "The answer is 8." }, { "t": "stop", "reason": "end" }] }],
   "toolResults": {},
-  "deviation": null
+  "inputs": [{ "at": "start", "set": { "tools": ["calculate"] } }, { "at": "start", "continue": true }],
+  "deviation": null,
+  "expect": {
+    "events": [
+      { "type": "agent_start" },
+      { "type": "turn_start", "turn": 1 },
+      { "type": "message_start", "message": "s1" },
+      { "type": "message_end", "message": "s1" },
+      { "type": "message_start", "message": "a1" },
+      { "type": "message_update", "message": "a1", "block": 0, "kind": "text", "text": "The answer is 8." },
+      { "type": "message_end", "message": "a1" },
+      { "type": "turn_end", "turn": 1, "message": "a1", "toolResults": [] },
+      { "type": "agent_end", "messages": ["s1", "a1"] },
+      { "type": "run_idle", "run": 1 }
+    ],
+    "transcript": [
+      { "id": "h1", "role": "user", "text": "What is 5 + 3?" },
+      {
+        "id": "h2",
+        "role": "assistant",
+        "blocks": [
+          { "t": "text", "v": "Let me calculate that." },
+          { "t": "tool_call", "id": "t1", "name": "calculate", "args": { "expression": "5 + 3" } }
+        ],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:t1",
+        "role": "toolResult",
+        "call": "t1",
+        "tool": "calculate",
+        "text": "5 + 3 = 8",
+        "isError": false
+      },
+      { "id": "s1", "role": "system", "text": "", "toolsAdded": ["calculate"] },
+      { "id": "a1", "role": "assistant", "blocks": [{ "t": "text", "v": "The answer is 8." }], "stop": "end" }
+    ],
+    "requestCount": 1,
+    "requests": [{ "turn": 1, "messages": ["h1", "h2", "r:t1", "s1"], "tools": ["calculate"] }]
+  }
 }
