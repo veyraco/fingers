@@ -1,15 +1,17 @@
 // Package scenario plays the files of conformance/loop (format fingers.scenario.v1, conformance/FORMAT.md) against an
 // agent loop and compares what happened with what the file expects (GR615, GR632).
 //
-// A test reads a file with Parse, makes a Player with New, gives the loop the player's Model and Tools as its ports,
-// calls the player's hooks and Emit from the loop, and starts everything with Play. The player is the model, the
-// tools, the hooks, the observers and the person of the scenario; the loop under test is the only real thing.
+// A test reads a file with Parse and gives Run a function that builds its Loop around the player: the loop gets the
+// player's Model and Tools as its ports and calls the player's hooks and Emit at their places. The player is the
+// model, the tools, the hooks, the observers and the person of the scenario; the loop under test is the only real
+// thing.
 //
 // The player keeps the order of the calls and never changes the arguments of one: the field args of a hook is read
 // and has no effect (GR615).
 //
-// All times come from core.Runtime. The order of the recorded events is exact only under a runtime with simulated
-// time that runs one task at a time.
+// All times come from core.Runtime. Run plays with simulated time and runs one task at a time in the order in which
+// they became ready, and that is the order the files hold. A player made with New works under any runtime, but where
+// two things are due at once their order is then that runtime's.
 package scenario
 
 import (

@@ -1,6 +1,7 @@
 package scenario
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,23 +20,14 @@ func testRun() port.RunContext {
 }
 
 // play plays a scenario with the small loop, or with one made from it.
-func play(t *testing.T, s *Scenario, family string, around func(*smallLoop) Loop) (Outcome, error) {
-	t.Helper()
-	w := virtual.New()
-	c := w.Copy("engine")
-	p, err := New(c, s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var loop Loop = newSmallLoop(c, s, p, testRun(), family)
-	if around != nil {
-		loop = around(loop.(*smallLoop))
-	}
-	var out Outcome
-	if !w.Run(c, func() { out, err = p.Play(loop) }) {
-		t.Fatal("the run never ended")
-	}
-	return out, err
+func play(s *Scenario, family string, around func(*smallLoop) Loop) (Outcome, error) {
+	return Run(s, func(rt core.Runtime, p *Player) Loop {
+		small := newSmallLoop(rt, s, p, testRun(), family)
+		if around != nil {
+			return around(small)
+		}
+		return small
+	})
 }
 
 func readCorpus(t *testing.T) []*Scenario {
@@ -65,7 +57,7 @@ func TestCorpusPlays(t *testing.T) {
 	for _, s := range readCorpus(t) {
 		for _, family := range []string{dialect.OpenAIChat, dialect.AnthropicMessages} {
 			t.Run(strings.TrimPrefix(s.ID, "loop/")+"/"+family, func(t *testing.T) {
-				out, err := play(t, s, family, nil)
+				out, err := play(s, family, nil)
 				if err != nil {
 					t.Error(err)
 				}
@@ -132,7 +124,7 @@ func TestWrongLoopIsSeen(t *testing.T) {
 			if c.change != nil {
 				c.change(s)
 			}
-			out, _ := play(t, s, dialect.OpenAIChat, c.around)
+			out, _ := play(s, dialect.OpenAIChat, c.around)
 			if lines := out.Diff(s.Expect); len(lines) == 0 || !strings.HasPrefix(lines[0], c.want) {
 				t.Errorf("the differences are %q", lines)
 			}
@@ -159,7 +151,7 @@ func TestBrokenScenarioIsAnError(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := find(t, "006")
 			c.change(s)
-			if _, err := play(t, s, dialect.OpenAIChat, nil); err == nil || !strings.Contains(err.Error(), c.want) {
+			if _, err := play(s, dialect.OpenAIChat, nil); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("the error is %v", err)
 			}
 		})
@@ -228,21 +220,41 @@ func TestPlayedCallRunsOnce(t *testing.T) {
 	}
 }
 
-// Play ends although a tool never comes back, and the clock shows that the loop waited only its grace.
+// Play ends although a tool never comes back, and the loop waited only its grace.
 func TestHungToolDoesNotHoldThePlay(t *testing.T) {
 	s := find(t, "097")
-	w := virtual.New()
-	c := w.Copy("engine")
-	p, err := New(c, s)
-	if err != nil {
-		t.Fatal(err)
+	var clock core.Clock
+	_, err := Run(s, func(rt core.Runtime, p *Player) Loop {
+		clock = rt
+		return newSmallLoop(rt, s, p, testRun(), dialect.OpenAIChat)
+	})
+	if waited := clock.Steady(); err != nil || waited < grace || waited > grace+time.Millisecond {
+		t.Errorf("ended after %s: %v", waited, err)
 	}
-	ended := w.Run(c, func() {
-		if _, err := p.Play(newSmallLoop(c, s, p, testRun(), dialect.OpenAIChat)); err != nil {
-			t.Error(err)
+}
+
+// patient is a loop that waits for a tool as long as the tool likes, while a task of its own keeps time moving.
+type patient struct {
+	*smallLoop
+}
+
+func (l patient) Prompt(messages []Message) error {
+	l.rt.Go("beat", func() {
+		for {
+			l.rt.Sleep(time.Second)
 		}
 	})
-	if waited := c.Steady(); !ended || waited < grace || waited > grace+time.Millisecond {
-		t.Errorf("ended %t after %s", ended, waited)
+	return l.smallLoop.Prompt(messages)
+}
+
+func (l patient) Cancel() { l.cancel() }
+
+func TestRunThatNeverEndsIsAnError(t *testing.T) {
+	_, err := play(find(t, "097"), dialect.OpenAIChat, func(l *smallLoop) Loop { return patient{l} })
+	if !errors.Is(err, ErrNeverEnded) {
+		t.Errorf("the error is %v", err)
+	}
+	if _, err := play(find(t, "006"), dialect.OpenAIChat, func(l *smallLoop) Loop { return patient{l} }); err != nil {
+		t.Errorf("a task in the background holds the play: %v", err)
 	}
 }

@@ -1,8 +1,9 @@
-// Package virtual is a small core.Runtime with virtual time, for the tests of package fake.
+// Package virtual is a small core.Runtime with virtual time, for the tests of package fake and for the scenario player.
 //
 // Tasks run one at a time, in the order in which they became ready, and time moves only when no task can run. So a
 // test that waits for minutes ends at once and always gives the same result. It explores no schedules and measures
-// nothing: that is the work of the simulator. It has the simulator's rule for points that can fail (PointErr).
+// nothing: that is the work of sim/kernel, which picks the next task at random. The scenarios of conformance/loop need
+// the one plain order, because their files hold exactly one. PointErr is the kernel's rule for points that can fail.
 package virtual
 
 import (
@@ -21,6 +22,8 @@ type World struct {
 	// OnPoint, when it is set, is called at every named point with the copy's name. Point drops the error it
 	// returns; PointErr hands it on.
 	OnPoint func(copy, point string) error
+	// Limit, when it is set, ends Run before time passes it.
+	Limit time.Duration
 
 	now     time.Duration
 	seq     int
@@ -28,6 +31,7 @@ type World struct {
 	tasks   []*task
 	timers  []*timer // by due time, then by age
 	current *task
+	halted  bool
 	closed  bool
 }
 
@@ -68,11 +72,14 @@ func New() *World { return &World{} }
 // Copy returns the runtime of a new process.
 func (w *World) Copy(name string) *Copy { return &Copy{w: w, name: name} }
 
-// Run runs main as a task of the copy and then everything it started, until no task can go on. It reports whether
-// main came to its end; false means it still waits for something that will never happen.
+// Halt ends Run after the current step, whatever else could still run.
+func (w *World) Halt() { w.halted = true }
+
+// Run runs main as a task of the copy and everything it starts, until no task can go on, Halt is called or Limit is
+// reached. It reports whether main came to its end; false means it still waits for something.
 func (w *World) Run(c *Copy, main func()) (ended bool) {
 	first := w.spawn(c, main)
-	for len(w.ready) > 0 || w.fire() {
+	for !w.halted && (len(w.ready) > 0 || w.fire()) {
 		if len(w.ready) == 0 {
 			continue
 		}
@@ -133,13 +140,16 @@ func (w *World) at(due time.Duration, fire func()) *timer {
 	return t
 }
 
-// fire moves time to the next timer and runs it. It reports false when there is none.
+// fire moves time to the next timer and runs it. It reports false when there is none, or none before the limit.
 func (w *World) fire() bool {
 	for len(w.timers) > 0 {
 		t := w.timers[0]
 		w.timers = w.timers[1:]
 		if t.dead {
 			continue
+		}
+		if w.Limit > 0 && t.due > w.Limit {
+			return false
 		}
 		t.dead = true
 		w.now = max(w.now, t.due)
