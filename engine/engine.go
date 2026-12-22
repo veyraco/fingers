@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/veyraco/fingers/core"
-	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/runstate"
 )
