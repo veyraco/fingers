@@ -1,0 +1,19 @@
+# Generated Go for proto/ goes to gen/ and is committed; ci/lint.sh fails on a difference.
+# Run it through ci/generate.sh, which installs the two plugins at the pinned versions
+# and puts them on PATH. Hand-written files in gen/ are kept: only *.pb.go and
+# *.connect.go are replaced.
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/veyraco/fingers/gen
+plugins:
+  - local: protoc-gen-go
+    out: gen
+    opt: paths=source_relative
+  - local: protoc-gen-connect-go
+    out: gen
+    opt: paths=source_relative
+inputs:
+  - directory: proto

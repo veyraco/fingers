@@ -1,0 +1,39 @@
+name: bench
+
+# Runs one benchmark on a runner that does nothing else, and keeps its numbers. It is started
+# by hand only. A shared machine gives indications, not records: see docs/notes/bench.
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: Folder below bench/
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bench:
+    name: bench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ci/bench.sh "$NAME"
+        env:
+          NAME: ${{ inputs.name }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench
+          path: .ci-out/bench.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

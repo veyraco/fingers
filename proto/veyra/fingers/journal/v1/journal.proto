@@ -1,0 +1,363 @@
+// The bodies of journal entries (FG27).
+//
+// One message per entry kind. A body is this message, compressed with zstd, then
+// sealed with AES-256-GCM under the organization's data key (FG52). The journal keeps
+// the transcript in provider-neutral blocks (FG46), so a run can go on after a takeover
+// or on a connection of another request family.
+//
+// Ids are 16 raw bytes. Numbers whose meaning is defined by a Go type carry that type
+// in their comment; they are plain integers here because only the engine and its
+// packer read a journal. A change to this file is a contract change: it goes through
+// a proposal in docs/notes/.
+
+syntax = "proto3";
+
+package veyra.fingers.journal.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Position is a journal position: the epoch of the shard and the number of the entry.
+message Position {
+  uint32 epoch = 1;
+  uint32 number = 2;
+}
+
+// OpenReason says why a holder opened its part of a journal.
+enum OpenReason {
+  OPEN_REASON_UNSPECIFIED = 0;
+  // The attempt starts.
+  OPEN_REASON_START = 1;
+  // A parked run goes on.
+  OPEN_REASON_RESUME = 2;
+  // Another copy took the run's shard over (FG29).
+  OPEN_REASON_TAKEOVER = 3;
+}
+
+// Open is entry kind 1. A new holder writes it under its epoch with the last position
+// it accepted; a reader ignores entries of an older epoch beyond that position (the
+// epoch rule).
+message Open {
+  bytes copy_id = 1;
+  OpenReason reason = 2;
+  Position last_accepted = 3;
+  uint32 attempt = 4;
+  bytes manifest_hash = 5;
+  // The segment of held time that is open from here on (FG41, FG42).
+  uint32 interval_segment = 6;
+  // Set when reason is START.
+  StartContext start = 7;
+}
+
+// StartContext is what a run starts with (FG25).
+message StartContext {
+  // The memory core as it was read, or empty.
+  bytes memory_core = 1;
+  // Memory did not answer within its limit; the model was told (FG25).
+  bool memory_late = 2;
+  // The order message, when it is text only.
+  bytes order_message = 3;
+  // The order message, when it holds an image.
+  repeated ContentPart order_content = 4;
+}
+
+// ContentPart is one part of a message or a tool result.
+message ContentPart {
+  oneof part {
+    bytes text = 1;
+    ImageRef image = 2;
+  }
+}
+
+// ImageRef points at an image. The bytes are stored once per run under their hash.
+message ImageRef {
+  // For example "image/png".
+  string media_type = 1;
+  uint64 size = 2;
+  // SHA-256 of the image: 32 bytes.
+  bytes hash = 3;
+  // Where the host keeps the bytes; empty means under the hash itself.
+  string locator = 4;
+}
+
+// Usage is the token count of record of one model step (K7, MT8).
+message Usage {
+  uint64 input = 1;
+  uint64 cached_input = 2;
+  uint64 cache_write = 3;
+  uint64 output = 4;
+  // The provider sent no usage block (NR13).
+  bool estimated = 5;
+  // The part of cache_write with the long lifetime, where it is reported.
+  uint64 cache_write_long = 6;
+  // The part of output spent on reasoning, where it is reported.
+  uint64 reasoning = 7;
+}
+
+// NoticeKind names a message that code added for the model.
+enum NoticeKind {
+  NOTICE_KIND_UNSPECIFIED = 0;
+  // A limit is near: finish the work (FG45).
+  NOTICE_KIND_LIMIT_NEAR = 1;
+  // Memory was late; the job goes on without the core (FG25).
+  NOTICE_KIND_MEMORY_LATE = 2;
+  // The sandbox was replaced; files changed since the last save are gone.
+  NOTICE_KIND_SANDBOX_REPLACED = 3;
+  // The proof check failed; these points are missing (FG12).
+  NOTICE_KIND_PROOF_MISSING = 4;
+  // The same call with the same arguments gave the same result again (FG47).
+  NOTICE_KIND_REPEAT_WARNING = 5;
+  // A tool definition the model searched for (FG20).
+  NOTICE_KIND_TOOL_DEFINITION = 6;
+  // An earlier attempt made a similar change; its result was returned (FG58).
+  NOTICE_KIND_EARLIER_CHANGE = 7;
+  // The run moved to its backup connection (U81).
+  NOTICE_KIND_CONNECTION_CHANGED = 8;
+  // Any other notice.
+  NOTICE_KIND_OTHER = 9;
+}
+
+// Notice is a message that code added for the model. It is journalled with the next
+// write after it was added.
+message Notice {
+  NoticeKind kind = 1;
+  bytes text = 2;
+}
+
+// Answer is entry kind 2: the model's answer of one turn. It is written before any
+// tool that changes something runs (FG27), and it fixes the key of every call (FG32).
+message Answer {
+  uint32 turn = 1;
+  // The engine's id of the model call; joins the call record of the provider's side (FG53).
+  bytes call_id = 2;
+  // The connection and model in use. Reasoning goes back only to the model that wrote it.
+  bytes connection_id = 3;
+  string model = 4;
+  repeated AnswerPart parts = 5;
+  Usage usage = 6;
+  // Why the answer ended: the numbers of dialect.StopReason.
+  uint32 stop_reason = 7;
+  // Notices added since the entry before.
+  repeated Notice notices = 8;
+  // The request family that wrote the answer.
+  string family = 9;
+  // The thinking level the answer was written with.
+  string thinking_level = 10;
+  // Changes of the system text or the tools that the request of this turn carried first.
+  repeated SystemChange system_changes = 11;
+}
+
+// SystemChange changes named sections of the system text and the tools of the model from
+// this point on. Everything not named stays as it was.
+message SystemChange {
+  // Text added to the instructions.
+  bytes text = 1;
+  repeated PromptSection sections = 2;
+  repeated ToolDefinition tools_added = 3;
+  repeated string tools_removed = 4;
+}
+
+// PromptSection is one named section of the system text.
+message PromptSection {
+  string name = 1;
+  bytes text = 2;
+  // The section is gone from this point on.
+  bool removed = 3;
+}
+
+// ToolDefinition is a tool as the model sees it.
+message ToolDefinition {
+  string name = 1;
+  string description = 2;
+  // The JSON Schema of the arguments, as JSON.
+  bytes schema = 3;
+  bool strict = 4;
+}
+
+// AnswerPart is one part of an answer, in the model's order.
+message AnswerPart {
+  oneof part {
+    bytes text = 1;
+    Reasoning reasoning = 2;
+    ToolCall tool_call = 3;
+  }
+  // What a provider signed this text or call with; it goes back unchanged.
+  bytes signature = 4;
+}
+
+// Reasoning is the model's reasoning: its text where the provider shows it, and the
+// opaque reference the provider wants back unchanged.
+message Reasoning {
+  bytes text = 1;
+  bytes opaque = 2;
+  // The provider hid the reasoning; opaque holds its sealed form.
+  bool redacted = 3;
+}
+
+// ToolCall is one tool call of an answer with what the plan decided about it.
+message ToolCall {
+  // The number of the call within the turn, from 1.
+  uint32 number = 1;
+  // The provider's id of the call.
+  string provider_id = 2;
+  // The name as the model wrote it, for example "read" or "mcp__<server>__<tool>".
+  string tool = 3;
+  // The arguments as the model wrote them.
+  bytes arguments = 4;
+  // The tool key in its text form (core.ToolKey).
+  string key = 5;
+  // core.DigestOf(tool, canonical arguments): 32 bytes. Empty when the call was not
+  // planned, for example because the tool does not exist.
+  bytes digest = 6;
+  // The numbers of core.EffectKind.
+  uint32 effect = 7;
+  // The numbers of core.Scope.
+  uint32 scope = 8;
+  // What the call changes, as the gateway names it.
+  string target = 9;
+  // Why the arguments are not a JSON object. Such a call never runs.
+  string arguments_error = 10;
+  // The provider's namespace of the tool, where it has one.
+  string namespace = 11;
+}
+
+// Results is entry kind 3: the tool results of one turn.
+message Results {
+  uint32 turn = 1;
+  repeated CallResult results = 2;
+  // The run's flags after this turn, when they changed (FG51, W10).
+  bool private_read = 3;
+  repeated string hosts = 4;
+  // Notices added since the entry before.
+  repeated Notice notices = 5;
+}
+
+// CallResult is the result of one tool call.
+message CallResult {
+  // The number of the call within the turn, from 1.
+  uint32 number = 1;
+  // The numbers of port.ToolStatus.
+  uint32 status = 2;
+  oneof content {
+    // The result as the model sees it.
+    bytes body = 3;
+    // The key of the object that holds a result too large for an entry.
+    string object_key = 4;
+    // Text and images in their order, for a result that holds an image.
+    ContentParts parts = 8;
+  }
+  // The numbers of port.TrustLabel.
+  uint32 label = 5;
+  bool truncated = 6;
+  // The result of a change made by an earlier attempt was returned (FG58).
+  bool reused = 7;
+  // Data beside the text, as JSON; the model never sees it.
+  bytes details = 9;
+}
+
+// ContentParts is a list of content parts.
+message ContentParts {
+  repeated ContentPart parts = 1;
+}
+
+// Steer is entry kind 4: the stop and steer messages the holder applied (S-072).
+message Steer {
+  repeated AppliedSignal signals = 1;
+}
+
+// AppliedSignal is one stop or steer message that was applied.
+message AppliedSignal {
+  // The id of the message (journal.Signal).
+  bytes signal_id = 1;
+  // 1 stop, 2 steer: the numbers of journal.SignalStop and journal.SignalSteer.
+  uint32 kind = 2;
+  bytes text = 3;
+  // Who sent it: the id of the person or service, never a name.
+  string sent_by = 4;
+  // The message, when it holds an image; text is empty then.
+  repeated ContentPart content = 5;
+}
+
+// Compacted is entry kind 5: older turns were replaced by a summary (FG26).
+message Compacted {
+  // Turns up to and including this one are replaced.
+  uint32 through_turn = 1;
+  bytes summary = 2;
+  // The facts added by code: the plan, the open points of the definition of done,
+  // the changes made so far, the files.
+  bytes plan = 3;
+  repeated string open_points = 4;
+  repeated MadeChange changes = 5;
+  repeated string files = 6;
+}
+
+// MadeChange is one change the run made, as the change row names it.
+message MadeChange {
+  string key = 1;
+  string tool = 2;
+  string target = 3;
+  // The numbers of core.ChangeState.
+  uint32 state = 4;
+}
+
+// Flags is entry kind 6: "private data was read" and the host list (FG51, W10).
+message Flags {
+  bool private_read = 1;
+  repeated string hosts = 2;
+}
+
+// SdkEntries is entry kind 7: one batch of opaque SDK session entries (FG8).
+message SdkEntries {
+  uint64 sequence = 1;
+  repeated bytes entries = 2;
+}
+
+// Park is entry kind 8: the run parked.
+message Park {
+  // The numbers of core.ParkReason.
+  uint32 reason = 1;
+  google.protobuf.Timestamp due_at = 2;
+  // The saved sandbox files, when there are any (FG39).
+  string checkpoint_ref = 3;
+  // The segment of held time that was closed.
+  uint32 interval_segment = 4;
+  // A short note for operators; never prompt or tool text.
+  string note = 5;
+}
+
+// Close is entry kind 9: the attempt is over.
+message Close {
+  // The numbers of core.Outcome.
+  uint32 outcome = 1;
+  // The id of the evidence stored with the order, when there is any (FG13).
+  string evidence_ref = 2;
+  Totals totals = 3;
+}
+
+// Totals is what an attempt used.
+message Totals {
+  uint32 turns = 1;
+  uint32 tool_calls = 2;
+  uint32 changes = 3;
+  uint64 input = 4;
+  uint64 cached_input = 5;
+  uint64 cache_write = 6;
+  uint64 output = 7;
+}
+
+// SessionEntries is entry kind 10: session entries kept byte for byte.
+message SessionEntries {
+  repeated SessionEntry entries = 1;
+}
+
+// SessionEntry is one entry of a session file, version 3. Any entry type can be carried:
+// message, thinking_level_change, model_change, usage, compaction, branch_summary,
+// custom, label, session_info, custom_message and context_edit.
+message SessionEntry {
+  string type = 1;
+  string id = 2;
+  // Empty for the first entry of a tree.
+  string parent_id = 3;
+  google.protobuf.Timestamp at = 4;
+  // The whole entry as the JSON line it was read from.
+  bytes raw = 5;
+}

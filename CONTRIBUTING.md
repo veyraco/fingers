@@ -17,6 +17,69 @@ larger change, so that we can agree on the approach.
   package that owns it. An intended difference from the legacy result needs an entry in
   [conformance/DEVIATIONS.md](conformance/DEVIATIONS.md).
 
+## Rules of the Go tree
+
+CI checks the rules marked with a script; a reviewer checks the others. A rule changes in its own pull request, never
+by working around it.
+
+**Dependencies** (`ci/check-imports.sh`)
+
+1. Nothing imports another repository of Veyra. They are private; this one is not.
+2. `core` imports only the standard library. `dialect` is a module without any requirement, so that other programs can
+   import it alone.
+3. Only `cmd/fingers` and `cmd/fingers-dev` import `local/`. Only `cmd/` imports `ee/`. `engine/` and `server/` never
+   import `local/`, `rpc/`, `session/` or `ee/`.
+4. No Go code links code of another language unless a page in [docs/notes/bench](docs/notes/bench/README.md) shows
+   that it pays.
+
+**State** (`ci/check-imports.sh`)
+
+5. The packages `engine/...`, `prompt/`, `toolcall/`, `dialect/`, `journal/`, `shard/` and `runstate/` have no
+   package-level variable of a map, slice, pointer or sync type. One process works for many organizations: a cache is a
+   value that somebody owns, with the organization in its key. A table that nobody writes to is allowed with the
+   comment `//fingers:readonly <why>`.
+
+**Time and concurrency** (`ci/check-clock.sh`)
+
+6. Code that runs under the simulator (`engine/`, `shard/`, `toolcall/`, `prompt/`, `fake/`, `journal/`,
+   `runstate/mem`, `ee/saving`) takes time and concurrency only from `core.Runtime`: no clock or timer of package
+   `time`, no `go` statement, no `select`, no channel. That is what makes a schedule repeatable from its seed.
+
+**Fencing** (proved by the simulator)
+
+7. Every write of an engine copy to the run store carries a `core.Fence` and changes nothing unless the shard is held
+   by that copy under that epoch. The check is part of the write itself: a copy can freeze between a check and a write.
+   The journal's fence is the epoch rule ([docs/architecture/journal.md](docs/architecture/journal.md)).
+
+## Contracts
+
+`core/`, `port/`, `proto/` and every file named `api.go` are contracts: other jobs and other programs are written
+against them. They change only through a proposal, a page in [docs/notes/](docs/notes/README.md) that says what
+changes, why, and who is affected.
+
+- Every exported type names in its comment the decision it carries out (`FG29`, `RC116`, `S-047` ...), and every other
+  exported name has a comment. The lint job checks it. Cite a decision by its code only; its text is not public.
+- A number that is stored or sent never changes its meaning and is never used again. New ones go to the end. Zero
+  means "not set".
+- Numbers for people (limits, times, sizes) stand once, in
+  [docs/architecture/limits-and-clock.md](docs/architecture/limits-and-clock.md).
+
+## Generated files
+
+`gen/`, `go.mod` and `go.sum` are committed. The lint job makes them again with `ci/generate.sh` and fails on a
+difference; the failed run then carries the fix as the artifact `generated-patch`:
+
+```sh
+gh run download <run id> --name generated-patch && git apply generated.patch
+```
+
+The versions of the tools stand in `ci/lib.sh`.
+
+## Versions
+
+Tags are cut by the maintainers: `vX.Y.Z` for the Go module at the root, `dialect/vX.Y.Z` for the module `dialect`, and
+`tools-vX.Y.Z` for the Rust workspace.
+
 ## What must never be committed
 
 This repository is public, and its history is not rewritten: what is pushed stays readable.
@@ -41,8 +104,9 @@ never the text itself.
 
 | Check | Script | What it proves |
 | --- | --- | --- |
-| `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index and the frozen source |
-| `test` | `ci/test.sh` | The Go tests pass. Today they check the recorded files under `conformance/` against their formats |
+| `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index and the frozen source. Generated files are up to date, the Go code is formatted and passes `go vet` and staticcheck, the Protobuf files pass `buf lint`, and the rules of the Go tree hold |
+| `test` | `ci/test.sh` | The Go tests of every module pass, and once more under the race detector where safety rests on ordering. The recorded files under `conformance/` match their formats |
+| `build` | `ci/build.sh` | Every package compiles for Linux and macOS, and the commands build as static Linux binaries |
 | `tools` | `ci/tools.sh` | The Rust workspace under `tools/` is formatted, has no clippy warning, uses only permissively licensed crates without known vulnerabilities, passes its tests and builds for `x86_64-unknown-linux-gnu`. It succeeds at once when nothing it depends on changed |
 
 When a change to a `Cargo.toml` makes `tools/Cargo.lock` stale, the job `tools` fails and prints the right content.
@@ -56,6 +120,9 @@ Rules for workflows:
   code the rights of this repository.
 - Actions are pinned to a full commit id, with the version in a comment.
 - A newer push cancels the run it replaces. No job is defined twice.
+- The scripts find modules, commands and benchmarks by themselves. A new package needs no change under `ci/`.
+
+`.github/workflows/bench.yml` runs one benchmark and is started by hand.
 
 ## Recording the old behaviour
 
@@ -75,5 +142,6 @@ gh workflow run legacy-extract.yml --ref <branch> -f area=loop -f check=true
 
 ## Licence of contributions
 
-By contributing you agree that your contribution is licensed under the MIT licence of this repository. Files
+By contributing you agree that your contribution is licensed under the MIT licence of this repository. Code that is
+ported from another project brings that project's notice with it, and a new dependency has a permissive licence. Files
 under an `ee/` folder have their own, source-available licence and take no contributions from outside.
