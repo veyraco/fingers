@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/veyraco/fingers/dialect"
 )
@@ -21,6 +22,8 @@ const (
 	maxSections = 8
 	// maxNameBytes bounds a name in a header: model alias, family, class or section.
 	maxNameBytes = 256
+	// maxOptionsBytes bounds the value of the header Veyra-Options (GR605).
+	maxOptionsBytes = 4096
 	// readChunk is how much memory a section gets before its bytes have arrived.
 	readChunk = 1 << 20
 )
@@ -97,9 +100,9 @@ func (r Request) Header() (http.Header, error) {
 	if err := checkSections(r.Sections); err != nil {
 		return nil, err
 	}
-	options, err := json.Marshal(r.Options)
+	options, err := formatOptions(r.Options)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrBadStep, HeaderOptions, err)
+		return nil, err
 	}
 	h := make(http.Header, 12)
 	h.Set(HeaderJobHandle, base64.RawURLEncoding.EncodeToString(r.JobHandle))
@@ -112,7 +115,7 @@ func (r Request) Header() (http.Header, error) {
 	h.Set(HeaderFamily, r.Family)
 	h.Set(HeaderClass, r.Class)
 	h.Set(HeaderMaxOutput, strconv.FormatUint(uint64(r.MaxOutput), 10))
-	h.Set(HeaderOptions, asciiJSON(options))
+	h.Set(HeaderOptions, options)
 	h.Set(HeaderSections, formatSections(r.Sections))
 	return h, nil
 }
@@ -133,7 +136,7 @@ func ParseRequest(h http.Header) (Request, error) {
 		MaxOutput:  uint32(p.number(HeaderMaxOutput, 32)),
 	}
 	if text := p.get(HeaderOptions); p.err == nil {
-		if err := json.Unmarshal([]byte(text), &r.Options); err != nil {
+		if len(text) > maxOptionsBytes || json.Unmarshal([]byte(text), &r.Options) != nil {
 			p.fail(HeaderOptions)
 		}
 	}
@@ -269,6 +272,25 @@ func (p *headerReader) number(name string, bits int) uint64 {
 		p.fail(name)
 	}
 	return v
+}
+
+// formatOptions writes the call options as ASCII JSON. It refuses a string that is not valid UTF-8: encoding/json would
+// send another one in its place, and a changed cache key splits a cache without anybody noticing (GR605).
+func formatOptions(o dialect.StepOptions) (string, error) {
+	for _, s := range []string{o.Reasoning, o.ForceTool, o.CacheKey} {
+		if !utf8.ValidString(s) {
+			return "", fmt.Errorf("%w: %s: an option is not valid UTF-8", ErrBadStep, HeaderOptions)
+		}
+	}
+	b, err := json.Marshal(o)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s: %w", ErrBadStep, HeaderOptions, err)
+	}
+	text := asciiJSON(b)
+	if len(text) > maxOptionsBytes {
+		return "", fmt.Errorf("%w: %s is longer than %d bytes", ErrBadStep, HeaderOptions, maxOptionsBytes)
+	}
+	return text, nil
 }
 
 // formatSections writes "tools=120,messages=4096".

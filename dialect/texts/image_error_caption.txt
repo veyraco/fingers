@@ -1,0 +1,1 @@
+Images from the error result of tool call {{tool_call_id}} ({{tool_name}}):
