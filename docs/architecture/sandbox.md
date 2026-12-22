@@ -4,7 +4,7 @@
 FG40, FG51, S-071, S-101, TL18.
 
 The engine runs no shell and parses no file of a job. Code runs in a sandbox that a broker provides. The tools that
-work there are the Rust library and tool host of this repository.
+work there are the Rust library and tool host of this repository, which speak [PROTOCOL.md](../../tools/PROTOCOL.md).
 
 ## What the broker must do
 
