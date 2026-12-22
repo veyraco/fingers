@@ -176,6 +176,57 @@ func TestAnErrorOfTheCheckIsReturned(t *testing.T) {
 	}
 }
 
+// A check that fails because the stop ended the context means the stop. Without a stop, and while the context lives, its
+// error is returned: a lost lease must not look like a stop (GR664).
+func TestAFailedCheckInAContextThatEnded(t *testing.T) {
+	lost := errors.New("the lease is lost")
+	run := func(t *testing.T, failing string, stop, end bool, calls ...port.ToolCall) (*bench, Outcome, error) {
+		b := newBench(t, map[string]stub{"read": {}, "set": {effect: keyed}})
+		b.checkErr[failing] = lost
+		if stop {
+			b.stopAfter = "check " + failing
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		check := b.deps.Check
+		b.deps.Check = func(ctx context.Context, p Planned) (string, bool, error) {
+			refusal, endRun, err := check(ctx, p)
+			if err != nil && end {
+				cancel()
+			}
+			return refusal, endRun, err
+		}
+		var out Outcome
+		var err error
+		b.play(func() { out, err = b.deps.Run(ctx, b.rc, b.fence, 1, calls, nil) })
+		return b, out, err
+	}
+	t.Run("a stop and an ended context", func(t *testing.T) {
+		b, out, err := run(t, "c1", true, true, call(1, "set", `{}`))
+		wantOutcome(t, out, err, Stopped, 0, "")
+		b.wantTrace("plan c1, write c1, rows c1, check c1")
+	})
+	t.Run("the second of two reading calls", func(t *testing.T) {
+		b, out, err := run(t, "c2", true, true, call(1, "read", `{}`), call(2, "read", `{"n":2}`))
+		wantOutcome(t, out, err, Stopped, 0, "")
+		b.wantTrace("plan c1, plan c2, write c1 c2, check c1, check c2")
+	})
+	t.Run("an ended context without a stop", func(t *testing.T) {
+		b, out, err := run(t, "c1", false, true, call(1, "set", `{}`))
+		if !errors.Is(err, lost) || out.Verdict == Stopped || b.count("settle")+b.count("start") > 0 {
+			t.Errorf("got %v and %+v: %s", err, out, b.trace())
+		}
+	})
+	t.Run("a lost lease in a living context", func(t *testing.T) {
+		for _, stop := range []bool{false, true} {
+			b, out, err := run(t, "c1", stop, false, call(1, "set", `{}`))
+			if !errors.Is(err, lost) || out.Verdict == Stopped || b.count("settle")+b.count("start") > 0 {
+				t.Errorf("stop %v: got %v and %+v: %s", stop, err, out, b.trace())
+			}
+		}
+	})
+}
+
 func TestErrorsOfTheWritesEndTheAnswer(t *testing.T) {
 	broken := errors.New("broken")
 	for name, spoil := range map[string]func(*bench){

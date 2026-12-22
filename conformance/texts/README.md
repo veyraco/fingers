@@ -89,6 +89,7 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/sandbox_replaced.txt` | One message each time a new sandbox took the place of the one the run had | none, GR649 |
 | `engine/session_result_missing.txt` | Stands in a session made from a run, for a result that the journal only names | DV-46 |
 | `engine/session_image_missing.txt` | Stands in a session made from a run, for an image that the journal only names | DV-46 |
+| `engine/earlier_change.txt` | Appended, after two line feeds, to the result of a change that an earlier attempt made to the same target with other arguments; the call itself is not run | none, GR651 |
 
 A new text is added the same way, in the pull request that needs it: the file, its entry with the decision
 code, and a description of each new placeholder. The wording of these texts is a first version; it changes

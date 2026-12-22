@@ -1,7 +1,6 @@
 package toolcall
 
 import (
-	_ "embed" // the text of a result an earlier attempt left
 	"encoding/json"
 	"maps"
 	"slices"
@@ -14,20 +13,12 @@ import (
 	"github.com/veyraco/fingers/port"
 )
 
-// earlierChange is the note of FG58. It is a data file here until docs/notes/proposal-FX-17-1.md gives it a place in
-// conformance/texts.
-//
-//go:embed earlier_change.txt
-var earlierChange string
-
 // render fills the places of a text of the index: name, value, name, value.
-func render(file string, pairs ...string) string { return fill(texts.Get(file), pairs...) }
-
-func fill(text string, pairs ...string) string {
+func render(file string, pairs ...string) string {
 	for i := 0; i < len(pairs); i += 2 {
 		pairs[i] = "{{" + pairs[i] + "}}"
 	}
-	return strings.NewReplacer(pairs...).Replace(text)
+	return strings.NewReplacer(pairs...).Replace(texts.Get(file))
 }
 
 // failure is the error result of a call. cause is for people and records; the model never sees it (DV-15).

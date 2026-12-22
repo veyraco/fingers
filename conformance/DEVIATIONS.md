@@ -38,7 +38,7 @@ later range starts at DV-67, in the same way.
 
 | Id | Deviation | Decision |
 | --- | --- | --- |
-| [DV-01](#dv-01) | Reading calls run together, at most 10 at once; changing calls run alone, in call order | FG22, RC19, GR615 |
+| [DV-01](#dv-01) | Reading calls run together, at most 10 at once; changing calls run alone, in call order | FG22, RC19, GR615, GR664 |
 | [DV-02](#dv-02) | A stop is effective within 2 seconds, and nothing that costs money starts after it | FG54 |
 | [DV-03](#dv-03) | The loop has limits: turns, repeated calls, a notice near a limit | FG47, FG45, WI43 |
 | [DV-04](#dv-04) | All queued steering messages are delivered together | GR616 |
@@ -58,7 +58,7 @@ later range starts at DV-67, in the same way.
 | [DV-18](#dv-18) | Two faults of the legacy stream reader are not ported | GR621 |
 | [DV-19](#dv-19) | The token estimate counts bytes with a learned factor, per organization and model | FG21, GR608 |
 | [DV-20](#dv-20) | A tool call always has an upper time limit | GR618, GR663 |
-| [DV-21](#dv-21) | The arguments of a tool call have a largest size | GR612 |
+| [DV-21](#dv-21) | The arguments of a tool call have a largest size | GR612, FX-17 |
 | [DV-22](#dv-22) | A before-call check never changes the arguments | GR615 |
 | [DV-30](#dv-30) | A signature of reasoning that arrives without a text is kept | FX-13, GR643 |
 | [DV-31](#dv-31) | The moving cache marks of `openai_chat` keep the provider's default lifetime | FG18, WI36, FX-13, GR644 |
@@ -68,6 +68,9 @@ later range starts at DV-67, in the same way.
 | [DV-35](#dv-35) | A user message is always a list of blocks | FG18, FG19, FX-14, GR647 |
 | [DV-36](#dv-36) | A thinking budget is part of the largest output, never added to it | FP2, FX-14, GR648 |
 | [DV-37](#dv-37) | An unexpected fault of the provider inside a stream is one to repeat | RC74, FX-14, GR646 |
+| [DV-38](#dv-38) | Arguments that have no canonical form are refused, and an error about arguments does not repeat them | GR612, GR615, FX-17, GR653 |
+| [DV-39](#dv-39) | A pattern that Go cannot express is not checked, and formats beyond ASCII are checked loosely | FX-17, GR653 |
+| [DV-40](#dv-40) | The schema check has limits and one reading for every schema | GR615, FX-17, GR653 |
 | [DV-42](#dv-42) | The diff of a very large edit is not always the shortest | FX-18, GR654 |
 | [DV-46](#dv-46) | A session made from a run's journal names what the journal does not hold | FX-19, GR658 |
 | [DV-50](#dv-50) | A repeated read is known by the hash of the file, and by its arguments | FX-20, GR660 |
@@ -81,7 +84,7 @@ later range starts at DV-67, in the same way.
 ## DV-01
 
 **Reading calls run together, at most 10 at once; changing calls run alone, in call order.** Decision: FG22,
-RC19, GR615.
+RC19, GR615, GR664.
 
 - Legacy (`packages/agent/src/agent-loop.ts` 525-532, 592-660): all calls of one answer start together with no
   upper bound. If any called tool is marked `sequential`, the whole batch runs one call after the other.
@@ -97,8 +100,10 @@ RC19, GR615.
   - **The check before the start**, per group, in call order, when the turn of the group has come: the stop,
     the lease, the before-call hook, then the approval. For a group of reading calls every call of the group
     is checked before the first of them starts; a changing call is checked after every earlier call of the
-    answer has its result. A stop is asked for before each check and once more before the first call of the
-    group starts; after a stop no further call is checked or started. A call that the check refuses is not
+    answer has its result. A stop is asked for before each check, directly after it, and once more before the
+    first call of the group starts; after a stop no further call is checked or started. A stop that arrives
+    while a call is checked wins over a refusal, also when the refusal is the text of a hook that failed; the
+    legacy code kept the text of such a failure. A call that the check refuses is not
     started and gets the refusal as its error result; when it is a changing call, its record is settled as
     refused. The other calls of the group run. The check never changes the arguments (DV-22).
 - The legacy code prepares all calls of a batch that runs together before the first one starts, and in a
@@ -437,7 +442,7 @@ GR619.
 
 ## DV-21
 
-**The arguments of a tool call have a largest size.** Decision: GR612.
+**The arguments of a tool call have a largest size.** Decision: GR612, FX-17.
 
 - Legacy (`packages/agent/src/agent-loop.ts` 694-735): arguments of any size are parsed, validated and
   handed to the tool.
@@ -447,9 +452,10 @@ GR619.
   not on the arguments as the model sent them: `edits` sent as a JSON string is one value as sent and a whole
   list after the repair. The check is part of planning (DV-01) and comes before the arguments are brought to
   their canonical form. A call above either cap is not run and is never started; its result, in its place in
-  the call order, is `conformance/texts/engine/arguments_too_large.txt` as an error. `{{bytes}}` is the size
-  of that same form and `{{limit}}` the cap in bytes. Both caps use this one text, also when the cap that was
-  passed is the number of values.
+  the call order, is `conformance/texts/engine/arguments_too_large.txt` as an error. `{{limit}}` is the cap in
+  bytes. Above the cap on bytes that form is not written to its end, so its size is not known, and `{{bytes}}`
+  is `more than 524288`, with the cap in force. Both caps use this one text: when only the number of values is
+  above its cap, `{{bytes}}` is the exact size of that same form.
 - Unchanged: every call below the caps.
 - Corpus: legacy scenarios do not reach the caps. Scenarios that do are new, hold the engine's result and
   name this entry.
@@ -576,6 +582,63 @@ GR619.
   status 500.
 - Unchanged: every other type, and the classes of `conformance/dialect/errors.json`.
 - Corpus: no vector reaches this case.
+
+## DV-38
+
+**Arguments that have no canonical form are refused, and an error about arguments does not repeat them.** Decision:
+GR612, GR615, FX-17, GR653.
+
+- Legacy (`packages/ai/src/utils/json-parse.ts`, `validation.ts`): what `JSON.parse` accepts is sent to the tool. A
+  number too large for a double becomes `null` when it is written again, half of a surrogate pair is kept, nesting
+  has no limit, and an error about broken JSON ends with the arguments as they were received.
+- Engine: every call is digested and sent in the form of `core.CanonicalJSON`. Arguments with a number outside a
+  double, half of a surrogate pair, or more than 512 levels are an error for the model
+  (`loop/invalid_arguments.txt`), and the call does not run. The error names the place in the text and does not
+  repeat the text, as DV-05 has it for validation errors.
+- Unchanged: which texts are repaired, and the wording "Tool arguments must be a JSON object".
+- Corpus: `json/arguments-final.json` compares the errors up to the received arguments.
+
+## DV-39
+
+**A pattern that Go cannot express is not checked, and formats beyond ASCII are checked loosely.** Decision: FX-17,
+GR653.
+
+- Legacy: `pattern` runs as a regular expression of JavaScript, with look-around, back references and a run time
+  that can grow without bound.
+- Engine: a pattern is translated for Go's `regexp`, which runs in linear time. One with look-around, a back
+  reference, half of a surrogate pair, or a repeat above 1,000 cannot be translated: every text fits it. In
+  `patternProperties` such a pattern may mean any name, so `additionalProperties` refuses none.
+- A pattern above 8 KiB, or above 10,000 instructions in its compiled form, is not checked either: a repeated group
+  of a few KB takes more than 100 MB in Go.
+- `idn-hostname`, `idn-email`, `iri` and `iri-reference` accept more than the standards do.
+- The owner of the tool checks the arguments again, so a call that is wrong here is refused there.
+- Corpus: none. `toolcall/schema/schema_test.go` holds the cases.
+
+## DV-40
+
+**The schema check has limits and one reading for every schema.** Decision: GR615, FX-17, GR653.
+
+- Legacy (`packages/schema/src/`, `packages/ai/src/utils/validation.ts`): neither the size of a schema nor the work, the
+  memory or the errors of a check have a limit. A `$dynamicRef` is resolved against the schemas the check came through.
+  The package has an option for the rules of draft 7; the validation of tool calls does not set it.
+- Engine (`toolcall/schema`): one process serves many organizations, so no schema may use it up.
+  - A check ends with an error after 5,000,000 visits. A visit is a schema node, or a member, an item or a name that a
+    keyword walks; work inside a visit that grows with the schema or the value counts in proportion to its length.
+  - It ends with the same error above 10,000 schema nodes open inside each other.
+  - It ends with the same error when it would keep more than 64 MiB: what the coercion copies and remembers, the paths
+    and messages of all lists of errors, and everything else that grows. The bytes are counted, not measured.
+  - A schema whose text has more than 256 KiB, whose compiled form would keep more than 16 MiB, or that is nested deeper
+    than 512 levels is not compiled.
+  - In all these cases the call does not run, and its result is `conformance/texts/engine/tool_internal_error.txt`.
+  - A list of validation errors ends at 1,000 entries, and every entry counts as a visit.
+  - The text of validation errors is cut to the result limit of the tool.
+  - `$dynamicRef` is read as `$ref`.
+  - There is no reading by the rules of draft 7, also not for a schema that names it. The list form of `items`,
+    `additionalItems` and `dependencies` are understood in every schema.
+  - A call in the sandbox whose arguments have the member name `$serde_json::private::RawValue` is refused with
+    `loop/invalid_arguments.txt`: the JSON reader of the tool host gives that name a meaning of its own.
+- Unchanged: what a schema accepts, refuses and coerces, apart from the points above and DV-39.
+- Corpus: none. `toolcall/schema/schema_test.go`, `corpus_test.go` and `toolcall/plan_test.go` hold the cases.
 
 ## DV-42
 

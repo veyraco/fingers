@@ -2,8 +2,8 @@
 
 **This is the one page that states numbers.** Other pages and comments link here. **Status:** the numbers of the packages
 that exist hold today: the journal, the run store in memory, the leases and claims of `shard`, the request families, the
-prompt, the tools and their host, and the decisions about compaction and token saving. The limits of a run wait for the
-engine, which is not built: today nothing counts its turns or ends it.
+prompt, tool calls and the check of their arguments, the tools and their host, and the decisions about compaction and
+token saving. The limits of a run wait for the engine, which is not built: today nothing counts its turns or ends it.
 A value marked "guess" waits for a measurement ([notes/bench](../notes/bench/README.md)).
 
 ## Limits
@@ -48,7 +48,7 @@ An order brings two limits of its own: the held time of all its attempts togethe
 
 | Constant | Value | Why it is fixed |
 | --- | --- | --- |
-| `journal.MaxEntryBytes` | 1 MiB | A larger tool result becomes an object |
+| `journal.MaxEntryBytes` | 1 MiB | A larger body is cut; the engine moves the largest results of a turn into objects (GR668) |
 | `core.ToolKeyMaxLen`, `core.ToolKeyBytes` | 128, 43 | Text and binary form of a tool key; owners store them |
 | Depth of JSON that `core.CanonicalJSON` accepts | 512 levels | A deeper document is refused instead of using up the stack |
 | `journal.KeepClosed` | 2 hours | How long a closed journal stays before the sweeper drops it |
@@ -76,6 +76,24 @@ An order brings two limits of its own: the held time of all its attempts togethe
 | Id of a tool call in `anthropic_messages` | At most 64 characters | A longer one is cut, and a character that the format does not allow becomes `_` |
 | Kept free in the context window by `dialect.LimitOutput` | 4,096 tokens, and 15% of the input when that is more | A provider counts the input with its own tokenizer |
 | Output below which the 15% give way | 32,768 tokens | A long conversation still gets an answer |
+
+### Tool calls and the check of their arguments
+
+A schema comes from the owner of a tool and the arguments from a model, so neither decides how much time or memory a
+check takes (DV-40). [FX-17](../built/FX-17.md) says what counts as a visit and what counts how many bytes.
+
+| Number | Value | Why it is fixed |
+| --- | --- | --- |
+| Questions to the owner of a tool what became of a lost change | 3, with waits of 1 s and 2 s | After the last one the change counts as unknown |
+| Text of an outside result that its change row keeps | At most 4 KiB | The owner may have forgotten the result when the next attempt asks |
+| Text of one schema | At most 256 KiB | 324 times the largest schema under `conformance/`, which has 809 bytes |
+| What one compiled schema keeps | At most 16 MiB | Its identifiers can take far more than its text |
+| Visits of one check | At most 5,000,000 | References and lists can make the work explode |
+| Schema nodes open inside each other in one check | At most 10,000 | Go ends the whole process when a stack grows too large |
+| What one check keeps | At most 64 MiB | The largest arguments that are allowed use a quarter of it |
+| Errors in one list | At most 1,000 | A list of thousands of values can fail thousands of times |
+| Pattern of a schema | At most 8 KiB and 10,000 instructions; a larger one is not checked | A repeated group of a few KB can take more than 100 MB (DV-39) |
+| Levels of nesting in arguments and schemas | At most 512 | As in `core.CanonicalJSON` |
 
 ### Compaction and token saving
 

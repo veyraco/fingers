@@ -1,8 +1,8 @@
 # Tools and changes
 
-**Status: contract only.** The tool key, the digest, canonical JSON and `port.ToolGateway` exist; planning and running
-calls does not. Decisions: FG20, FG22, FG23, FG32, FG33, FG47, FG51, FG58, FG59, RC19, RC26, RC91, X1, GR612, GR615,
-GR625.
+**Status:** `toolcall` plans and runs the calls of an answer, and finds the changes of an earlier attempt. The engine that
+calls it, and that settles rows after a takeover, is not built. Decisions: FG20, FG22, FG23, FG32, FG33, FG47, FG51,
+FG58, FG59, RC19, RC26, RC91, X1, GR612, GR615, GR625, GR664.
 
 The engine names no tool in its code. It learns the tools of a run from `port.ToolGateway`. A tool name is what the
 model wrote; a tool of another tool server is called `mcp__<server>__<tool>`.
@@ -51,8 +51,8 @@ own. It supplies one function, the field `Deps.Check`: the lease first, then the
 
 When the turn of a group has come, and before any call of that group starts:
 
-1. `Run` asks whether the run was stopped, before each check and once more before the first call of the group starts.
-   After a stop no further call is checked and no further call starts.
+1. `Run` asks whether the run was stopped: before each check, directly after it, and once more before the first call of
+   the group starts. After a stop no further call is checked and no further call starts.
 2. `Run` calls `Check` once for each call of the group, in call order.
 3. For a call that `Check` allowed, the approval rule follows. `Check` comes before approval: a call that a hook
    refuses must never ask a person first, and a copy that lost its lease must not ask at all.
@@ -62,10 +62,13 @@ What `Check` can say:
 - **Allowed.** The call may start.
 - **Refused, with a text.** The call is not started. Its result is an error result with exactly that text, in its
   place in the call order; the refusal may also ask that the run ends. When it is a changing call, its row is settled
-  as refused (`core.ChangeRefused`). The other calls of the group run.
+  as refused (`core.ChangeRefused`). The other calls of the group run. **A stop that arrives while the call is checked
+  wins over its refusal:** the refusal and its wish to end the run are dropped, the call has no result, and its row stays
+  as planned. Refusals of earlier calls stay (deviation entry DV-01).
 - **An error.** That is not a result for the model. `Run` starts no further call, waits for the calls that already
   run, and returns the error. The rows of changing calls that were not started stay as planned, and the takeover rule
-  settles them. A lost lease is reported this way.
+  settles them. A lost lease is reported this way. One error means a stop instead: when the context of `Run` has ended
+  and the run was asked to stop, the check failed because of that, and `Run` ends as after any other stop.
 - A missing `Check` allows every call.
 
 **A before-call check never changes arguments.** `Check` gets the planned call and returns a verdict only. The digest

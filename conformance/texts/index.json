@@ -57,7 +57,7 @@
   "after_seconds": "Seconds after which the shell itself exited: milliseconds divided by 100, rounded, divided by 10, in JavaScript's number-to-text form: 3 or 3.2, never 3.0.",
   "arguments": "The arguments of one tool call: each as serialize_argument.txt, joined by a comma and a space. compaction/serialize_tool_call.txt lists them in received order (names that are whole numbers first, ascending).",
   "arguments_json": "The received arguments, before coercion, as JSON with an indent of two spaces, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form. U+2028 and U+2029 are written raw, a lone surrogate as a lower-case \\udXXX escape.",
-  "bytes": "A byte count as a decimal number. In engine/arguments_too_large.txt: the size of the repaired and coerced arguments of the call, the bytes that would be handed to core.CanonicalJSON.",
+  "bytes": "A byte count as a decimal number. In engine/arguments_too_large.txt: the size of the repaired and coerced arguments of the call, the bytes that would be handed to core.CanonicalJSON; above the cap on bytes that form is not written to its end, and the value is \"more than \" and the cap (DV-21).",
   "code": "The error code of the operating system, for example ENOENT.",
   "command": "The shell command as the person typed it.",
   "content": "The text the frame wraps, unchanged.",
@@ -109,6 +109,7 @@
   "snippet": "The snippet.txt of the tool.",
   "start_line": "Number of the first line shown, counted from 1.",
   "stop": "The number of the call, in the same row of equal calls, at which the run stops, as a decimal number (5 by default).",
+  "target": "What a changing call changes, as the plan of the tool gateway names it.",
   "text": "The line without its line ending, cut as line_truncated.txt when it is longer than grep_max_line_chars.",
   "timeout_seconds": "The timeout in seconds after coercion to a number, in JavaScript's number-to-text form: 5.0 gives 5, 1e3 gives 1000, 0.5 gives 0.5.",
   "tool_call_id": "The id of the tool call.",
@@ -2482,6 +2483,17 @@
    "note": "DV-46: stands in a session for an image that the journal of the run only names.",
    "bytes": 71,
    "sha256": "cc567a0a7e6df6c4a8817cf891ffb40d645f8d2d22ba82775baa33b725eb73f3"
+  },
+  {
+   "file": "engine/earlier_change.txt",
+   "source": null,
+   "decision": "GR651",
+   "users": [
+    "toolcall"
+   ],
+   "note": "Put after the result of a change that an earlier attempt of the order made to the same target with other arguments. The call itself is not run.",
+   "bytes": 227,
+   "sha256": "171c06dd07bf891d508b5255dda9d103d5f83b925bb02e5ea0c63944a3fac492"
   }
  ]
 }

@@ -27,6 +27,9 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-14-1.md](proposal-FX-14-1.md) | The entries DV-34 to DV-37, four differences of the family `anthropic_messages` | Accepted with changes (GR646, GR647, GR648), entered by FX-45 |
 | [proposal-FX-16-1.md](proposal-FX-16-1.md) | Texts for the notices "memory was late" and "sandbox was replaced" | Accepted (GR649), applied by FX-45. The engine sends them later |
 | [proposal-FX-16-2.md](proposal-FX-16-2.md) | The entry DV-54: a system change never edits the start of a request | Accepted (GR650), entered by FX-45 |
+| [proposal-FX-17-1.md](proposal-FX-17-1.md) | A place for the note on an earlier change, and a second text for the cap on the number of values | The note is accepted (GR651), applied by FX-46. The second text is rejected (GR652): both caps use `engine/arguments_too_large.txt` |
+| [proposal-FX-17-2.md](proposal-FX-17-2.md) | The entries DV-38 and DV-39: arguments without a canonical form, and patterns that Go cannot express | Accepted (GR653), entered by FX-46, together with DV-40 on the limits of the schema check |
+| [proposal-FX-17-3.md](proposal-FX-17-3.md) | The method `toolcall.Deps.Approve` | Accepted as written (GR667), applied by FX-17 |
 | [proposal-FX-18-1.md](proposal-FX-18-1.md) | The entry DV-42: the diff of a very large edit | Accepted (GR654), entered by FX-45 |
 | [proposal-FX-18-2.md](proposal-FX-18-2.md) | Three corrections to `docs/port/MAP.md`, `NOTICE` and `tools/PROTOCOL.md` | Accepted (GR655, GR656, GR657), applied by FX-45 |
 | [proposal-FX-19-1.md](proposal-FX-19-1.md) | The deviation entry DV-46 (what a session made from a journal cannot hold), the signature of `session.FromRunRecord`, the facts that code adds to a compaction, and edits and labels of a message with a new id | Accepted with changes (GR658). DV-46 and its two texts: applied by FX-45. The signature, the facts, and the messages that an edit names: later jobs |
