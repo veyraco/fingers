@@ -58,8 +58,9 @@ pub struct ReadArgs<'a> {
 pub struct EditArgs<'a> {
     /// The file, absolute or relative to the working folder.
     pub path: &'a str,
-    /// The replacements. Each one is matched against the file as it was before the call.
-    #[serde(borrow)]
+    /// The replacements. Each one is matched against the file as it was before the call. A missing list counts as an
+    /// empty one, because the recorded answer to both is the same.
+    #[serde(borrow, default)]
     pub edits: Vec<Replacement<'a>>,
 }
 

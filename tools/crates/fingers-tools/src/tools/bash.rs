@@ -24,6 +24,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
 use super::Site;
@@ -160,7 +161,7 @@ fn follow(
         if left.is_zero() {
             let shell = group
                 .ended
-                .map(|(code, at)| (code, at.saturating_duration_since(started)));
+                .and_then(|(code, at)| Some((code?, at.saturating_duration_since(started))));
             return End::OutOfTime { limit, shell };
         }
         if group.ended.is_none() && group.look() {
@@ -198,8 +199,9 @@ fn is_ready(reader: &PipeReader, longest: Duration) -> bool {
 struct Group {
     shell: Child,
     id: Pid,
-    /// The exit code of the shell, and when it was noticed.
-    ended: Option<(i32, Instant)>,
+    /// The exit code of the shell, and when it was noticed. There is no code when the system has taken the shell back
+    /// already, which happens when the host was started by a program that ignores the end of its children.
+    ended: Option<(Option<i32>, Instant)>,
     is_over: bool,
 }
 
@@ -233,19 +235,24 @@ impl Group {
     /// Looks whether the shell has ended, without taking its process number back.
     fn look(&mut self) -> bool {
         let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
-        if let Ok(Some(status)) = waitid(WaitId::Pid(self.id), options) {
-            let by_signal = status.terminating_signal().map(|signal| 128 + signal);
-            self.ended = status
-                .exit_status()
-                .or(by_signal)
-                .map(|code| (code, Instant::now()));
-        }
-        self.ended.is_some()
+        let code = match waitid(WaitId::Pid(self.id), options) {
+            Ok(None) | Err(Errno::INTR) => return false,
+            Ok(Some(status)) => {
+                let by_signal = status.terminating_signal().map(|signal| 128 + signal);
+                status.exit_status().or(by_signal)
+            }
+            Err(_) => None,
+        };
+        self.ended = Some((code, Instant::now()));
+        true
     }
 
     fn kill(&mut self) {
-        // It fails when all of them have ended, and then there is nothing to do.
-        let _ = kill_process_group(self.id, Signal::KILL);
+        // Without the shell the number of the group may belong to somebody else by now.
+        if !matches!(self.ended, Some((None, _))) {
+            // It fails when all of them have ended, and then there is nothing to do.
+            let _ = kill_process_group(self.id, Signal::KILL);
+        }
     }
 
     /// Takes the shell back from the system and returns its exit code. After a kill this ends too: a shell that the
@@ -258,7 +265,7 @@ impl Group {
         self.is_over = true;
         // `ended` holds the code, so only the process number is given back here.
         let _ = self.shell.try_wait();
-        self.ended.map(|(code, _)| code)
+        self.ended.and_then(|(code, _)| code)
     }
 }
 

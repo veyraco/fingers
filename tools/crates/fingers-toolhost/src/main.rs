@@ -75,7 +75,47 @@ fn with_shell_name(policy: PathPolicy) -> PathPolicy {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufReader, Write};
+    use std::thread;
+    use std::time::{Duration, Instant};
+
     use super::*;
+
+    /// The host with the real tools: a command is stopped by a message and not by its own end.
+    #[test]
+    fn a_running_command_is_stopped_within_two_seconds() {
+        // The tests run in the folder of this crate. Nothing is written into it.
+        let workspace = env::current_dir().unwrap();
+        let exec = serde_json::json!({
+            "v": 1, "op": "exec", "id": "a", "tool": "bash", "args": {"command": "echo on; sleep 30; echo off"},
+            "cwd": workspace,
+            "limits": {"maxBytes": 51200, "maxLines": 2000, "timeoutMs": 120_000, "maxImageBytes": 3_750_000},
+        });
+        let (input, mut requests) = io::pipe().unwrap();
+        let client = thread::spawn(move || {
+            writeln!(requests, "{exec}").unwrap();
+            thread::sleep(Duration::from_millis(500));
+            writeln!(requests, r#"{{"v":1,"op":"cancel","id":"a"}}"#).unwrap();
+            Instant::now()
+        });
+        let policy = PathPolicy::from_disk(&workspace, &[]).unwrap();
+        let mut output = Vec::new();
+        serve::serve(
+            &mut BufReader::new(input),
+            &mut output,
+            &|request, cancel, sink| fingers_tools::run(request, &policy, cancel, sink),
+        )
+        .unwrap();
+        assert!(client.join().unwrap().elapsed() < Duration::from_secs(2));
+        let last = output
+            .trim_ascii_end()
+            .rsplit(|&byte| byte == b'\n')
+            .next()
+            .unwrap();
+        let answer: serde_json::Value = serde_json::from_slice(last).unwrap();
+        assert_eq!(answer["text"], "on\n\n\nCommand aborted");
+        assert_eq!(answer["details"]["exitCode"], 137);
+    }
 
     #[test]
     fn the_command_line_names_closed_folders_and_nothing_else() {
