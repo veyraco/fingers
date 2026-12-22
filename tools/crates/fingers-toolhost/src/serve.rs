@@ -234,6 +234,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_fault_stays_short_when_the_request_was_long() {
+        // Every character has two bytes, and the limit of the reason falls inside one.
+        let name = "\u{e9}".repeat(512 * 1024);
+        let input = format!(r#"{{"v":1,"op":"close","{name}":1}}"#) + "\n";
+        let policy = PathPolicy::new("/workspace", Vec::new()).unwrap();
+        let mut output = Vec::new();
+        serve(&mut input.as_bytes(), &mut output, &policy).unwrap();
+        assert!(output.len() <= 1024, "{} bytes", output.len());
+        let found = answers(&input);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, "");
+        assert!(found[0].1.starts_with("protocol fault: unknown field `\u{e9}"));
+    }
+
     /// Takes a number of writes and then fails, like a pipe whose reader is gone.
     struct Pipe {
         left: usize,

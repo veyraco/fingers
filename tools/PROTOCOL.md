@@ -107,7 +107,8 @@ The engine may lose a result and ask again. Therefore *(FX-23)*:
 ## Faults
 
 A line that the host cannot read or accept gets a result with the empty `id`, the status `error` and a `text` that
-starts with `protocol fault:`. The host then goes on with the next line.
+starts with `protocol fault:`. The text of a fault has at most 1 KiB; the host cuts a longer reason. The host then
+goes on with the next line.
 
 The `id` stays empty even when the broken line had one, because a call of that name may still run and the client
 would take the fault for its result. A fault means that the client has a defect or the stream is damaged. The

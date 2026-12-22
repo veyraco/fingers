@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::str::FromStr;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 /// The version every request carries in `v`.
@@ -20,6 +20,9 @@ pub const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 
 /// The largest number of raw bytes in one `update`.
 pub const MAX_UPDATE_BYTES: usize = 32 * 1024;
+
+/// The longest reason in a fault, in bytes. An error message can repeat text of the client, up to a whole line.
+const MAX_REASON_BYTES: usize = 512;
 
 /// The name of one call: the text form of the engine's tool key, or an id a local client made up.
 ///
@@ -119,22 +122,32 @@ impl Request {
 }
 
 /// The fields of all requests together. A flat struct reads a large argument once, without the buffer that a
-/// tagged enum needs, and it rejects a field that occurs twice.
+/// tagged enum needs, and it rejects a field that occurs twice. `null` is an error too, see [`present`].
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RequestFields {
     v: u32,
     op: Op,
+    #[serde(default, deserialize_with = "present")]
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<CallId>,
+    #[serde(default, deserialize_with = "present")]
     #[serde(skip_serializing_if = "Option::is_none")]
     tool: Option<String>,
+    #[serde(default, deserialize_with = "present")]
     #[serde(skip_serializing_if = "Option::is_none")]
     args: Option<Map<String, Value>>,
+    #[serde(default, deserialize_with = "present")]
     #[serde(skip_serializing_if = "Option::is_none")]
     cwd: Option<PathBuf>,
+    #[serde(default, deserialize_with = "present")]
     #[serde(skip_serializing_if = "Option::is_none")]
     limits: Option<Limits>,
+}
+
+/// Reads a field that is in the message. Without this an `Option` would read `null` as an absent field.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -257,7 +270,11 @@ impl Response {
     ///
     /// A fault answers no call, not even when the broken request named one: a call of that name may still run,
     /// and its client would take the fault for its result.
+    ///
+    /// A long reason is cut, because no `maxBytes` of a call limits it.
     pub fn fault(reason: impl fmt::Display) -> Self {
+        let mut reason = reason.to_string();
+        reason.truncate(reason.floor_char_boundary(MAX_REASON_BYTES));
         Self::Result {
             id: None,
             output: ToolOutput::error(format!("protocol fault: {reason}")),
@@ -582,7 +599,10 @@ pub(crate) mod tests {
         assert!(broken("args", json!([])).starts_with("invalid type"));
         assert!(broken("cwd", json!("src")).starts_with("cwd is not an absolute path"));
         for field in ["id", "tool", "args", "cwd", "limits"] {
-            assert!(broken(field, Value::Null).starts_with("exec needs"), "{field}");
+            assert!(
+                broken(field, Value::Null).starts_with("invalid type: null"),
+                "{field}"
+            );
         }
         let limits = [
             json!({"maxBytes": 0, "maxLines": 1, "timeoutMs": 1}),
@@ -601,6 +621,10 @@ pub(crate) mod tests {
         assert!(
             reason(json!({"v": 1, "op": "cancel", "id": "c1", "tool": "ls"})).starts_with("cancel needs")
         );
+        assert!(
+            reason(json!({"v": 1, "op": "cancel", "id": "c1", "tool": null})).starts_with("invalid type")
+        );
+        assert!(reason(json!({"v": 1, "op": "close", "id": null})).starts_with("invalid type"));
         let twice = br#"{"v":1,"op":"cancel","id":"c1","id":"c2"}"#;
         assert!(Request::from_line(twice).is_err());
     }
