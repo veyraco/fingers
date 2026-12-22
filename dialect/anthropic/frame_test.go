@@ -3,9 +3,9 @@ package anthropic
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"math"
 	"net"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -151,57 +151,36 @@ func TestOptions(t *testing.T) {
 	}
 }
 
-func TestLimitOutput(t *testing.T) {
-	record := func(window, largest uint32) dialect.ModelRecord {
-		return dialect.ModelRecord{Window: window, MaxOutput: largest}
-	}
-	tests := []struct {
-		name   string
-		m      dialect.ModelRecord
-		input  uint64
-		want   uint32
-		result uint32
+// TestTheHeaderOfTheSession: no recorded connection of this family has the form "openrouter" (GR642).
+func TestTheHeaderOfTheSession(t *testing.T) {
+	const plainForm, router = "x-session-affinity", "x-session-id"
+	for _, test := range []struct {
+		form  string
+		takes bool // CacheKey of the record
+		key   string
+		want  string // the one header that holds the key, empty for none
 	}{
-		{"much room", record(200_000, 64_000), 1000, 32_000, 32_000},
-		{"nothing asked", record(200_000, 64_000), 1000, 0, 64_000},
-		{"more than the model has", record(200_000, 64_000), 1000, 100_000, 64_000},
-		{"the fixed margin", record(100_000, 100_000), 10_000, 0, 85_904},
-		{"the share of the input", record(200_000, 200_000), 100_000, 0, 85_000},
-		{"the share is rounded up", record(200_000, 200_000), 100_001, 0, 84_998},
-		{"no share when little is left", record(200_000, 64_000), 150_000, 0, 32_768},
-		{"less than that", record(200_000, 64_000), 180_000, 0, 15_904},
-		{"no room", record(200_000, 64_000), 197_000, 0, 1},
-		{"more input than window", record(200_000, 64_000), math.MaxUint64, 0, 1},
-		{"no window known", record(0, 64_000), 1_000_000, 0, 64_000},
-		{"nothing known", record(0, 0), 5, 0, 0},
-		{"nothing known but the wish", record(0, 0), 5, 7, 7},
-	}
-	for _, test := range tests {
-		if got := LimitOutput(test.m, test.input, test.want); got != test.result {
-			t.Errorf("%s: the limit is %d, want %d", test.name, got, test.result)
+		{"", true, "s", plainForm},
+		{"openai", true, "s", plainForm},
+		{"openai-nosession", true, "s", plainForm},
+		{"openrouter", true, "s", router},
+		{"openrouter", true, "", ""},
+		{"openrouter", false, "s", ""},
+		{"new", true, "s", plainForm}, // EncodePrefix refused the record before
+	} {
+		s := dialect.Switches{CacheKey: test.takes, SessionHeaders: test.form}
+		if test.form != "new" {
+			prefix(t, stable(0), nil, with(func(m *dialect.ModelRecord) { m.Switches = s }))
 		}
-	}
-}
-
-func TestClassifyEqualsTheTable(t *testing.T) {
-	var table struct {
-		Texts []struct{ Text, Class, Provider string }
-	}
-	read(t, filepath.Join(corpus, "errors.json"), &table)
-	if len(table.Texts) == 0 {
-		t.Fatal("the table is empty")
-	}
-	classes := map[string]dialect.Fault{"overflow": dialect.FaultTooLong, "retry": dialect.FaultRetry, "final": dialect.FaultFinal}
-	for _, entry := range table.Texts {
-		if entry.Provider != "" {
-			continue // a rule for one provider that does not speak this format
+		got := map[string]string{}
+		Headers(dialect.CallOptions{StepOptions: dialect.StepOptions{CacheKey: test.key}, Switches: s}, dialect.Content{},
+			func(name, value string) { got[name] = value })
+		want := map[string]string{"anthropic-version": Version}
+		if test.want != "" {
+			want[test.want] = test.key
 		}
-		want, ok := classes[entry.Class]
-		if !ok {
-			t.Fatalf("the table has a class %q", entry.Class)
-		}
-		if got := Classify(entry.Text); got != want {
-			t.Errorf("%q is %d, want %d", entry.Text, got, want)
+		if !maps.Equal(got, want) {
+			t.Errorf("the form %q, taken %t, the key %q: the headers are %v, want %v", test.form, test.takes, test.key, got, want)
 		}
 	}
 }

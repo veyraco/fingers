@@ -1,8 +1,10 @@
 # Architecture
 
 Fingers runs the loop that lets a model work with tools until a job is done. This page says what the parts are and how
-they depend on each other. **Today only the contracts exist:** types, interfaces, wire formats, and the rules that CI
-checks. Each page under [docs/architecture/](docs/architecture/) says what is not built.
+they depend on each other. **Today the parts exist and the engine that joins them does not:** the contracts, the journal,
+the run store in memory, the leases (`shard`), the two request families, the prompt builder, the decisions about
+compaction and token saving, sessions, the seven tools with their host, and the simulator and the fakes that test them.
+Each page under [docs/architecture/](docs/architecture/) says what is not built.
 
 Codes such as FG29 name entries of Veyra's decision record, which is not public. They tie a type to its reason; you do
 not need them to read the code. Sources of this page: boards 11, 125, 126 and 130; FG1, FG4, FG29, FG32, FG36, GR58.
@@ -34,9 +36,10 @@ platform that brings its own stores and services.
 | `proto`, `gen` | The service of an engine copy and the bodies of journal entries; `gen` is generated | |
 | `cmd/fingers-dev` | A stub that prints its version | Everything |
 
-What comes next has its place already: `shard`, `prompt`, `toolcall`, `engine` and `server` for the engine; `fake` and
-`sim` to prove it; `session`, `rpc`, `local` and `cmd/fingers` for the command line; `ee/saving` for token saving under
-its own licence. The rules on who may import whom are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Built as well: `shard` holds the leases, `prompt` builds the prompt, `session` keeps sessions, `ee/saving` holds token
+saving under its own licence, and `sim` and `fake` are the simulator and the fakes that prove the rest. What comes next
+has its place already: `toolcall`, `engine` and `server` for the engine; `rpc`, `local` and `cmd/fingers` for the
+command line. The rules on who may import whom are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What a platform brings
 

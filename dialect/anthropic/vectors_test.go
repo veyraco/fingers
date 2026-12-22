@@ -365,7 +365,7 @@ func decoded(t *testing.T, raw []byte) map[string]any {
 }
 
 // asBlocks writes the plain string of a user message as one text block. The legacy code sends a string when the cache is
-// off; the engine always sends blocks (docs/notes/proposal-FX-14-1.md, DV-35).
+// off; the engine always sends blocks (DV-35).
 func asBlocks(body map[string]any) {
 	for _, m := range body["messages"].([]any) {
 		message := m.(map[string]any)
@@ -376,7 +376,7 @@ func asBlocks(body map[string]any) {
 }
 
 // withoutLongMoving takes the long lifetime from the marks inside the messages. The engine asks for it only on the marks
-// of the stable part (docs/notes/proposal-FX-14-1.md, DV-34).
+// of the stable part (DV-34).
 func withoutLongMoving(body map[string]any) {
 	for _, m := range body["messages"].([]any) {
 		blocks, _ := m.(map[string]any)["content"].([]any)

@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
@@ -357,8 +358,8 @@ func TestJournalNamesWhatItDoesNotHold(t *testing.T) {
 			}}}))
 	want := []string{
 		"assistant anthropic_messages m high", " call a bash {}", " call b read {}",
-		"result a bash false", " text " + resultElsewhere,
-		"result b read false", " text note", " text " + imageElsewhere,
+		"result a bash false", " text " + texts.Get(resultElsewhere),
+		"result b read false", " text note", " text " + texts.Get(imageElsewhere),
 	}
 	if got := sayBlocks(t, project(t, es)); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)

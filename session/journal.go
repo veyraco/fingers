@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/dialect"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
@@ -30,10 +31,10 @@ const (
 // connection of the host, which means nothing outside it.
 const journalProvider = "fingers"
 
-// Texts in the place of what a journal names and does not hold (docs/notes/proposal-FX-19-1.md).
+// The files of the texts in the place of what a journal names and does not hold (DV-46).
 const (
-	resultElsewhere = "[This result is not in the session: it was too large for the journal of the run.]"
-	imageElsewhere  = "[An image is not in the session: the journal of the run only names it.]"
+	resultElsewhere = "engine/session_result_missing.txt"
+	imageElsewhere  = "engine/session_image_missing.txt"
 )
 
 // FromJournal writes the journal of a run as a session, version 3 (FP6), so that a run opens where a
@@ -396,7 +397,7 @@ func (x *exporter) results(m *journalv1.Results) error {
 		case *journalv1.CallResult_Parts:
 			content = contentParts(nil, c.Parts.GetParts())
 		case *journalv1.CallResult_ObjectKey:
-			content = contentParts([]byte(resultElsewhere), nil)
+			content = contentParts([]byte(texts.Get(resultElsewhere)), nil)
 		default:
 			content = contentParts(nil, nil)
 		}
@@ -453,7 +454,7 @@ type madeChange struct {
 }
 
 // compactionDetails is what code added to a summary. The model of a session does not read it: no
-// text for these facts is fixed yet (docs/notes/proposal-FX-19-1.md).
+// text for these facts is fixed yet (GR658).
 type compactionDetails struct {
 	Plan       string       `json:"plan,omitempty"`
 	OpenPoints []string     `json:"openPoints,omitempty"`
@@ -508,7 +509,7 @@ func (x *exporter) compacted(m *journalv1.Compacted) error {
 //
 // An entry that names another one, a context_edit or a label, can mean a message that the journal
 // holds as an answer, a result or a steer message. That message has a new id here and the journal
-// does not hold the old one, so such an entry has no effect (docs/notes/proposal-FX-19-1.md).
+// does not hold the old one, so such an entry has no effect (GR658).
 func (x *exporter) carried(m *journalv1.SessionEntries) error {
 	for _, c := range m.GetEntries() {
 		raw := bytes.TrimSuffix(c.GetRaw(), []byte("\n"))
@@ -553,7 +554,7 @@ func contentParts(text []byte, parts []*journalv1.ContentPart) []any {
 		case *journalv1.ContentPart_Text:
 			out = append(out, textPart{Type: "text", Text: string(part.Text)})
 		case *journalv1.ContentPart_Image:
-			out = append(out, textPart{Type: "text", Text: imageElsewhere})
+			out = append(out, textPart{Type: "text", Text: texts.Get(imageElsewhere)})
 		}
 	}
 	return out

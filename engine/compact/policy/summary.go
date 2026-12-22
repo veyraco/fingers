@@ -9,11 +9,6 @@ import (
 	"github.com/veyraco/fingers/dialect"
 )
 
-// noHistory stands where the summary of the older turns would stand when a turn is split and
-// there are none. The corpus fixes it (conformance/context/summaries.json); it has no file in
-// conformance/texts yet (docs/notes/proposal-FX-20-1.md).
-const noHistory = "No prior history."
-
 // SummaryInput is what a compaction summarizes (FG26).
 type SummaryInput struct {
 	History []dialect.Block // the older turns: pieces[Start:Turn] of the Cut
@@ -160,7 +155,7 @@ func MergeSummary(in SummaryInput, history, turn string, files Files) string {
 			summary = in.Previous
 		}
 		if summary == "" {
-			summary = noHistory
+			summary = texts.Get("compaction/no_prior_history.txt")
 		}
 		summary = fill("compaction/split_turn_summary.txt", "history_summary", summary, "turn_prefix_summary", turn)
 	}

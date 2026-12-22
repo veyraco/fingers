@@ -31,7 +31,7 @@ func appendTools(dst []byte, tools []dialect.ToolDef, strict bool, mark string) 
 		dst = append(dst, `{"type":"function","function":{"name":`...)
 		dst = dialect.AppendJSONString(dst, t.Name)
 		dst = append(dst, `,"description":`...)
-		dst = appendString(dst, stripLoneSurrogates([]byte(t.Description)))
+		dst = appendString(dst, dialect.StripLoneSurrogates([]byte(t.Description)))
 		dst = append(dst, `,"parameters":`...)
 		held := false
 		if strict && t.Strict && string(member(t.Schema, "type")) == `"object"` {

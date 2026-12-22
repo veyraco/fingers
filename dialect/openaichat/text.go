@@ -6,57 +6,7 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf16"
-	"unicode/utf8"
 )
-
-// The texts of legacy/ts/packages/ai/src/api/openai-completions.ts (convertMessages) that conformance/texts does not
-// hold. The recorded request bodies hold them.
-const (
-	seeImage     = "(see attached image)"
-	noToolOutput = "(no tool output)"
-	attached     = "Attached image(s) from tool result:"
-)
-
-// stripLoneSurrogates returns text without the halves of surrogate pairs that have no other half, and text itself when
-// it holds none. Providers refuse a request with such a half. In a Go string a half stands as the three bytes that
-// dialect.AppendJSONString describes.
-//
-// The family anthropic_messages has the same function with the same table test.
-func stripLoneSurrogates(text []byte) []byte {
-	var out []byte
-	done := 0 // text[:done] is in out, or was a half
-	for i := 0; i < len(text); {
-		n := bytes.IndexByte(text[i:], 0xED) // the first byte of every half
-		if n < 0 {
-			break
-		}
-		i += n
-		half, ok := surrogate(text[i:])
-		if !ok {
-			i++
-			continue
-		}
-		if second, ok := surrogate(text[i+3:]); ok && utf16.DecodeRune(half, second) != utf8.RuneError {
-			i += 6
-			continue
-		}
-		out = append(out, text[done:i]...)
-		i += 3
-		done = i
-	}
-	if done == 0 {
-		return text
-	}
-	return append(out, text[done:]...)
-}
-
-// surrogate reads half of a surrogate pair from the start of text.
-func surrogate(text []byte) (rune, bool) {
-	if len(text) < 3 || text[0] != 0xED || text[1]&0xE0 != 0xA0 || text[2]&0xC0 != 0x80 {
-		return 0, false
-	}
-	return 0xD000 | rune(text[1]&0x3F)<<6 | rune(text[2]&0x3F), true
-}
 
 // blank reports whether text holds nothing but white space, by the rule of trim in JavaScript.
 func blank(text []byte) bool {

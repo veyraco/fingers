@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -42,13 +41,12 @@ func load(t testing.TB, path string, v any) {
 
 // connection is one recorded connection as a catalogue record and the choices that its legacy flags made elsewhere.
 type connection struct {
-	record   dialect.ModelRecord
-	model    string             // the provider's own name
-	levels   map[string]*string // thinking_levels of the corpus
-	thinks   bool
-	keyLong  bool   // the cache key goes out with a long lifetime only
-	noLong   bool   // there is no long lifetime
-	affinity string // the form of the session headers
+	record  dialect.ModelRecord
+	model   string             // the provider's own name
+	levels  map[string]*string // thinking_levels of the corpus
+	thinks  bool
+	keyLong bool // the cache key goes out with a long lifetime only
+	noLong  bool // there is no long lifetime
 }
 
 // connections holds the switches of each openai_chat connection. The model facts come from connections.json.
@@ -60,24 +58,26 @@ func connections(t testing.TB) map[string]connection {
 		},
 		"openrouter": {
 			record: dialect.ModelRecord{Switches: dialect.Switches{
-				ThinkingFormat: "openrouter", NoDeveloperRole: true, CacheKey: true,
+				ThinkingFormat: "openrouter", NoDeveloperRole: true, CacheKey: true, SessionHeaders: AffinityOpenRouter,
 			}},
-			keyLong: true, affinity: AffinityOpenRouter,
+			keyLong: true,
 		},
 		"openrouter-claude": {
 			record: dialect.ModelRecord{
 				CacheMarks: true, CacheDefault: 5 * time.Minute, CacheLong: time.Hour,
 				Switches: dialect.Switches{
 					ThinkingFormat: "openrouter", NoDeveloperRole: true, CacheKey: true, StrictTools: true,
+					SessionHeaders: AffinityOpenRouter,
 				},
 			},
-			keyLong: true, affinity: AffinityOpenRouter,
+			keyLong: true,
 		},
 		"qwen-effort": {
 			record: dialect.ModelRecord{Switches: dialect.Switches{
 				ThinkingFormat: "openai", NoDeveloperRole: true, NoStore: true, MaxTokensField: "max_tokens", CacheKey: true,
+				SessionHeaders: AffinityNoSession,
 			}},
-			noLong: true, affinity: AffinityNoSession,
+			noLong: true,
 		},
 		"qwen-enable-thinking": {
 			record: dialect.ModelRecord{Switches: dialect.Switches{
@@ -87,9 +87,9 @@ func connections(t testing.TB) map[string]connection {
 		"qwen-chat-template": {
 			record: dialect.ModelRecord{Switches: dialect.Switches{
 				ThinkingFormat: "qwen-chat-template", NoDeveloperRole: true, NoStore: true, MaxTokensField: "max_tokens",
-				CacheKey: true,
+				CacheKey: true, SessionHeaders: AffinityOpenAI,
 			}},
-			noLong: true, affinity: AffinityOpenAI,
+			noLong: true,
 		},
 		"compatible": {
 			record:  dialect.ModelRecord{Switches: dialect.Switches{NoDeveloperRole: true, CacheKey: true}},
@@ -408,7 +408,7 @@ func decoded(t testing.TB, body []byte) map[string]any {
 }
 
 // withoutLongMoving takes the long lifetime from the marks behind the system text. The engine has it only on the marks of
-// the prefix and on a block that asked for it (DV-31, docs/notes/proposal-FX-13-3.md).
+// the prefix and on a block that asked for it (DV-31).
 func withoutLongMoving(body map[string]any) {
 	for _, m := range body["messages"].([]any) {
 		message := m.(map[string]any)
@@ -452,7 +452,7 @@ func TestRequestsOfTheCorpus(t *testing.T) {
 				options.Reasoning = c.effort(o.Reasoning)
 				options.Temperature = o.Temperature
 				options.NoTools = o.ToolChoice == "none"
-				options.MaxOutput = LimitOutput(m, 1000, o.MaxOutput)
+				options.MaxOutput = dialect.LimitOutput(m, 1000, o.MaxOutput)
 				options.LongCache = long && !c.noLong
 				if o.Cache != "none" && (long || !c.keyLong) {
 					options.CacheKey = o.Session
@@ -479,7 +479,7 @@ func TestRequestsOfTheCorpus(t *testing.T) {
 				headers := map[string]string{}
 				if o.Cache != "none" {
 					set := func(name, value string) { headers[name] = value }
-					if err := AffinityHeaders(c.affinity, o.Session, set); err != nil {
+					if err := AffinityHeaders(m.Switches.SessionHeaders, o.Session, set); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -491,57 +491,6 @@ func TestRequestsOfTheCorpus(t *testing.T) {
 	}
 	if compared < 200 {
 		t.Errorf("only %d requests were compared", compared)
-	}
-}
-
-func TestErrorTextsOfTheCorpus(t *testing.T) {
-	var file struct {
-		Texts []struct{ Text, Provider, Class string }
-	}
-	load(t, corpus+"errors.json", &file)
-	classes := map[string]dialect.Fault{
-		"overflow": dialect.FaultTooLong, "retry": dialect.FaultRetry, "final": dialect.FaultFinal,
-	}
-	if len(file.Texts) < 100 {
-		t.Fatalf("only %d texts", len(file.Texts))
-	}
-	for _, e := range file.Texts {
-		want := classes[e.Class]
-		if e.Provider == "cerebras" && strings.HasPrefix(e.Text, "400 ") {
-			// DV-32 (docs/notes/proposal-FX-13-3.md): the legacy code knows by the provider's name that this empty answer
-			// means a long conversation. The family has no such branch: without a text the error is final.
-			want = dialect.FaultFinal
-		}
-		if got := Classify(e.Text); got != want {
-			t.Errorf("%q is %d, want %d (%s)", e.Text, got, want, e.Class)
-		}
-	}
-}
-
-func TestStripLoneSurrogates(t *testing.T) {
-	var file struct {
-		Cases []struct{ Input, Output jsonText }
-	}
-	load(t, "../../conformance/json/surrogates.json", &file)
-	if len(file.Cases) == 0 {
-		t.Fatal("no cases")
-	}
-	for _, c := range file.Cases {
-		in := bytes.Clone(c.Input)
-		if got := stripLoneSurrogates(c.Input); !bytes.Equal(got, c.Output) {
-			t.Errorf("%q gives %q, want %q", c.Input, got, c.Output)
-		}
-		if !bytes.Equal(in, c.Input) {
-			t.Errorf("%q was changed", in)
-		}
-	}
-	// A Korean syllable begins with the same byte as a half and stays.
-	if text := []byte("\uD55C\uAE00"); string(stripLoneSurrogates(text)) != "\uD55C\uAE00" {
-		t.Error("a syllable was taken for a half")
-	}
-	// Two halves that stand together are a pair, however they came together.
-	if text := "\xED\xA0\xBD\xED\xB9\x88"; string(stripLoneSurrogates([]byte(text))) != text {
-		t.Error("a pair was taken apart")
 	}
 }
 

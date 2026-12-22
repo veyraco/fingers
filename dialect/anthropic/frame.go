@@ -191,10 +191,21 @@ func appendOptions(dst []byte, o dialect.CallOptions, t thinking, hasTools bool)
 	return dst
 }
 
+// The forms of the session headers that a catalogue record can name (dialect.Switches.SessionHeaders, GR642). In this
+// family only the last one changes the header.
+const (
+	sessionOpenAI    = "openai"
+	sessionNoSession = "openai-nosession"
+	sessionRouter    = "openrouter"
+)
+
 // Headers calls set for every header that belongs to the request which Frame writes for the same options and content:
 // the version of the format, the features the body uses, and the key that sends related requests to one cache, where the
 // provider takes one. The hop that sends the request to the provider calls it, for example with the Set method of a
 // http.Header. The key is not cut. Headers holds no credential.
+//
+// The key goes out as "x-session-affinity", and as "x-session-id" where Switches.SessionHeaders is "openrouter". Headers
+// has no error to give, so it takes a form it does not know for the plain one; EncodePrefix refuses such a record.
 func Headers(o dialect.CallOptions, c dialect.Content, set func(name, value string)) {
 	hasTools := false
 	for _, s := range c.Sections {
@@ -219,6 +230,10 @@ func Headers(o dialect.CallOptions, c dialect.Content, set func(name, value stri
 		set("anthropic-beta", beta)
 	}
 	if o.Switches.CacheKey && o.CacheKey != "" {
-		set("x-session-affinity", o.CacheKey)
+		name := "x-session-affinity"
+		if o.Switches.SessionHeaders == sessionRouter {
+			name = "x-session-id"
+		}
+		set(name, o.CacheKey)
 	}
 }

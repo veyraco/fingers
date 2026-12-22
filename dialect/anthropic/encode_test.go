@@ -190,18 +190,19 @@ func TestPrefixRefuses(t *testing.T) {
 		tools []dialect.ToolDef
 		model dialect.ModelRecord
 	}{
-		"another family":       {stable(0), nil, with(func(m *dialect.ModelRecord) { m.Family = dialect.OpenAIChat })},
-		"too many shared":      {stable(2, "x"), nil, plain()},
-		"a negative number":    {stable(-1, "x"), nil, plain()},
-		"too many tools":       {stable(0), two, with(func(m *dialect.ModelRecord) { m.ToolsPerRequest = 1 })},
-		"no deferred tools":    {stable(0), late, plain()},
-		"too many deferred":    {stable(0), late, takes(func(m *dialect.ModelRecord) { m.DeferredMaxTools = 1 })},
-		"too large deferred":   {stable(0), late, takes(func(m *dialect.ModelRecord) { m.DeferredMaxBytes = 50 })},
-		"only deferred":        {stable(0), late[1:], takes(func(*dialect.ModelRecord) {})},
-		"a tool without name":  {stable(0), []dialect.ToolDef{tool("")}, plain()},
-		"no schema":            {stable(0), schema(""), plain()},
-		"a schema of no kind":  {stable(0), schema("true"), plain()},
-		"a schema that breaks": {stable(0), schema(`{"type":`), plain()},
+		"another family":        {stable(0), nil, with(func(m *dialect.ModelRecord) { m.Family = dialect.OpenAIChat })},
+		"a form of the session": {stable(0), nil, with(func(m *dialect.ModelRecord) { m.Switches.SessionHeaders = "new" })},
+		"too many shared":       {stable(2, "x"), nil, plain()},
+		"a negative number":     {stable(-1, "x"), nil, plain()},
+		"too many tools":        {stable(0), two, with(func(m *dialect.ModelRecord) { m.ToolsPerRequest = 1 })},
+		"no deferred tools":     {stable(0), late, plain()},
+		"too many deferred":     {stable(0), late, takes(func(m *dialect.ModelRecord) { m.DeferredMaxTools = 1 })},
+		"too large deferred":    {stable(0), late, takes(func(m *dialect.ModelRecord) { m.DeferredMaxBytes = 50 })},
+		"only deferred":         {stable(0), late[1:], takes(func(*dialect.ModelRecord) {})},
+		"a tool without name":   {stable(0), []dialect.ToolDef{tool("")}, plain()},
+		"no schema":             {stable(0), schema(""), plain()},
+		"a schema of no kind":   {stable(0), schema("true"), plain()},
+		"a schema that breaks":  {stable(0), schema(`{"type":`), plain()},
 	}
 	for name, test := range tests {
 		if _, err := (Family{}).EncodePrefix(test.parts, test.tools, test.model); !errors.Is(err, ErrRequest) {
@@ -352,6 +353,8 @@ func TestPieces(t *testing.T) {
 			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"c_1","content":"a\n\nb","is_error":false}]}`},
 		{"an image alone", results(result(false, words(" "), picture)),
 			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"c_1","content":[{"type":"text","text":"(see attached image)"},` + image + `],"is_error":false}]}`},
+		{"a blank text beside an image and a text", results(result(false, words(" \n"), picture, words("a"))),
+			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"c_1","content":[` + image + `,{"type":"text","text":"a"}],"is_error":false}]}`},
 		{"an image with a text", results(result(false, picture, words("a"))),
 			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"c_1","content":[` + image + `,{"type":"text","text":"a"}],"is_error":false}]}`},
 		{"images of failed calls follow all results", results(result(true, words("a"), picture, picture, words("b"), picture), result(false, words("c"))),
@@ -393,33 +396,6 @@ func TestPieces(t *testing.T) {
 	for name, b := range bad {
 		if _, err := (Family{}).EncodePiece(b); !errors.Is(err, ErrRequest) {
 			t.Errorf("%s: the error is %v", name, err)
-		}
-	}
-}
-
-// TestStripLoneSurrogates is the table that both families hold their function to.
-func TestStripLoneSurrogates(t *testing.T) {
-	const high, low = "\xed\xa0\xbd", "\xed\xb9\x88" // the halves of U+1F648
-	tests := []struct{ in, want string }{
-		{"", ""},
-		{"plain", "plain"},
-		{"\U0001F648 é \uD7FF \uE000", "\U0001F648 é \uD7FF \uE000"},
-		{high, ""},
-		{low, ""},
-		{"a" + high + "b", "ab"},
-		{"a" + low + "b", "ab"},
-		{high + low, high + low},
-		{low + high, ""},
-		{high + high + low, high + low},
-		{high + low + low, high + low},
-		{high + "x" + low, "x"},
-		{high + "\U0001F648", "\U0001F648"},
-		{"\xed", "\xed"},
-		{"\xed\xa0", "\xed\xa0"},
-	}
-	for _, test := range tests {
-		if got := string(stripLoneSurrogates([]byte(test.in))); got != test.want {
-			t.Errorf("%q gives %q, want %q", test.in, got, test.want)
 		}
 	}
 }

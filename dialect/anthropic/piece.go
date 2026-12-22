@@ -101,7 +101,7 @@ func (m *message) block(head string) {
 
 // text writes a text block, or nothing for a blank text.
 func (m *message) text(text []byte) {
-	if text = stripLoneSurrogates(text); !blank(text) {
+	if text = dialect.StripLoneSurrogates(text); !blank(text) {
 		m.block(textHead)
 		m.out = append(appendString(m.out, text), '}')
 	}
@@ -155,7 +155,7 @@ func (m *message) answer(parts []dialect.AnswerPart) error {
 				m.out = append(appendString(m.out, p.Opaque), '}')
 			default:
 				m.block(`{"type":"thinking","thinking":`)
-				m.out = appendString(m.out, stripLoneSurrogates(p.Text))
+				m.out = appendString(m.out, dialect.StripLoneSurrogates(p.Text))
 				m.out = append(m.out, `,"signature":`...)
 				m.out = append(appendString(m.out, p.Opaque), '}')
 			}
@@ -192,7 +192,7 @@ func (m *message) results(results []dialect.CallResult) error {
 		default:
 			list := message{out: append(m.out, '[')}
 			if !slices.ContainsFunc(r.Content, isText) {
-				list.text([]byte(seeImage))
+				list.text([]byte(texts.Get("see_attached_image.txt")))
 			}
 			if err := list.content(r.Content); err != nil {
 				return err
@@ -223,7 +223,7 @@ func isImage(p dialect.ContentPart) bool { return p.Kind == dialect.ContentImage
 
 // isText reports whether p is a text that is sent: next to an image a blank one is left out.
 func isText(p dialect.ContentPart) bool {
-	return p.Kind == dialect.ContentText && !blank(stripLoneSurrogates(p.Text))
+	return p.Kind == dialect.ContentText && !blank(dialect.StripLoneSurrogates(p.Text))
 }
 
 // plainText returns the text of a result without images. An empty one is sent as it is.
@@ -235,7 +235,7 @@ func plainText(r *dialect.CallResult) []byte {
 	for _, p := range r.Content {
 		lines = append(lines, p.Text)
 	}
-	return stripLoneSurrogates(bytes.Join(lines, []byte("\n")))
+	return dialect.StripLoneSurrogates(bytes.Join(lines, []byte("\n")))
 }
 
 // textBesideImages returns the text of a failed result whose images follow later. One note stands in the place of each
@@ -253,7 +253,7 @@ func textBesideImages(parts []dialect.ContentPart) []byte {
 			noted = true
 		}
 	}
-	return stripLoneSurrogates(bytes.Join(lines, []byte("\n")))
+	return dialect.StripLoneSurrogates(bytes.Join(lines, []byte("\n")))
 }
 
 // system writes the text of a system change, then the tools it takes away and the tools it brings.

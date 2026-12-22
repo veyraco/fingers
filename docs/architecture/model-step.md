@@ -1,8 +1,10 @@
 # The model step
 
-**Status: contract only.** `dialect/api.go`, `dialect/stepwire` and `port.ModelStepper` exist; no request family does.
+**Status: the families exist, the step does not.** `dialect/openaichat` and `dialect/anthropic` build requests and read
+answers, `prompt` calls them, and `dialect/stepwire` and `port.ModelStepper` are the contract of a step. Nothing sends a
+request to a provider yet, and the engine that asks for a step is not built.
 Decisions: FG7, FG17 to FG19, FG21, FG26, FG31, FG46, FG60, K7, NR13, RC29, RC74, GR76, FP2, GR605, GR607, GR614,
-GR621.
+GR621, GR642, GR645, GR650, GR662.
 
 A model step is one call of `port.ModelStepper`. Between the engine and the provider there may be several hops. Only
 the last one holds the key of the provider and makes the count of record.
@@ -66,9 +68,43 @@ Differences between providers of one family are data (`dialect.Switches`), never
 no hint about the role of a block: what a block is stands in `Block.Kind` and `Block.Author`. The lifetime of a cache
 mark is fixed when the prefix is built and changes only when the prefix is built again.
 
+### The session of a request as a header
+
+Some providers keep the requests of one run on one machine when a header names the session. `Switches.SessionHeaders`
+says in which form a connection wants it. It is the name of a form, not of a provider, and `EncodePrefix` refuses one it
+does not know.
+
+| Form | `openai_chat` (`AffinityHeaders`) | `anthropic_messages` (`Headers`, when `Switches.CacheKey` is on and there is a key) |
+| --- | --- | --- |
+| empty | No header | `x-session-affinity` |
+| `openai` | `session_id`, `x-client-request-id`, `x-session-affinity` | `x-session-affinity` |
+| `openai-nosession` | `x-client-request-id`, `x-session-affinity` | `x-session-affinity` |
+| `openrouter` | `x-session-id` | `x-session-id` |
+
+The hop that sends the request calls these functions.
+
+### What the families share
+
+Four functions of `dialect` do for both families what must not differ between them:
+
+| Function | What it does |
+| --- | --- |
+| `Fit` | Makes the blocks fit the model (below) |
+| `StripLoneSurrogates` | Leaves out the half of a surrogate pair that has no other half, which no provider accepts |
+| `Classify` | Says what the text of a provider's error means for the next step: too long, try again, or final |
+| `LimitOutput` | Lowers the largest output to what the context window leaves beside the input. The last hop, which knows the size of the input, calls it; nothing raises the number again (DV-36) |
+
 Every string that a family writes goes through `dialect.AppendJSONString`, which writes it as the recorded request
 bodies have it. Both families read a stream with the splitter `dialect/sse`, which cuts server-sent events and reads
 nothing inside them.
+
+### When the system text or the tools change
+
+A request only grows at its end (FG18), so a change in the middle of a conversation is appended and the prefix stays. A
+provider that takes no system messages in a conversation (`Switches.SystemInMessages`) gets a changed section as a notice
+(DV-54). A change of **tools** has no text. So whoever drives the loop has one duty: after a change of tools on a
+connection that lacks `SystemInMessages` or `ToolsInMessages`, it builds a new prefix with the tools that `prompt.Replay`
+gives. Until it does, the provider sees the tools from before the change.
 
 ## Making blocks fit the model: `dialect.Fit`
 
@@ -106,3 +142,12 @@ The reader says it: end of turn, tool calls, largest output, the provider's time
 reader reports no end of such a call, and no part of it reaches a tool. The complete calls of that answer are not run
 either, and the model is told once to go on in smaller steps; the same request is not sent again. An answer that broke
 is thrown away. The deviation entries DV-17 and DV-18 say how this differs from the code Fingers is ported from.
+
+A stop reason of the provider is a stop, not an error (DV-33). An answer that a filter ended, or that the provider
+refused, ends with `StopRefused`; one that filled the context window with `StopWindow`; one whose reason nobody knows with
+`StopOther`. All of them are complete. Only the reasons `error` and `network_error` of `openai_chat` are errors. Two
+duties follow for whoever drives the loop:
+
+- **Look at the reason before running a call.** Tool calls run only after `StopToolCalls` or `StopEnd`. In
+  `anthropic_messages` a call may have ended before a refusal arrives; it does not run.
+- **`StopWindow` is handled like `FaultTooLong`:** compact the conversation and ask once more.

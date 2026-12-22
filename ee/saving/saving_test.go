@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -123,25 +124,24 @@ func TestPruningOfTheCorpus(t *testing.T) {
 			var items []pruneItem
 			for _, e := range v.View.Entries {
 				item := pruneItem{
-					tokens:   e.Tokens,
-					result:   e.Role == "toolResult",
-					prunable: e.Role == "toolResult" && !e.Edited && e.Content != nil,
-					about: resultFacts{
-						tool: e.ToolName, path: e.Path, command: e.Input.Command, pattern: e.Input.Pattern, failed: e.IsError,
+					ResultInfo: compact.ResultInfo{
+						Tool: e.ToolName, Path: e.Path, Command: e.Input.Command, Pattern: e.Input.Pattern,
+						Tokens: e.Tokens, Failed: e.IsError, Keep: e.Role != "toolResult" || e.Edited || e.Content == nil,
 					},
+					result: e.Role == "toolResult",
 				}
 				if e.Content != nil {
 					text, separator := "", ""
 					for _, p := range *e.Content {
 						if p.Type == "image" {
-							item.about.images++
+							item.Images++
 							continue
 						}
 						text += separator + string(p.Text)
 						separator = "\n"
 					}
 					if text != "" {
-						item.about.lines = strings.Count(text, "\n") + 1
+						item.Lines = strings.Count(text, "\n") + 1
 					}
 				}
 				items = append(items, item)
@@ -167,6 +167,11 @@ func TestPruningOfTheCorpus(t *testing.T) {
 	}
 }
 
+// isEdit reports whether an edit replaces results of the piece at index by these references.
+func isEdit(e compact.PruneEdit, index int, references ...string) bool {
+	return e.Index == index && slices.Equal(e.References, references)
+}
+
 // The plan the engine gets: its edits, its price, and what it leaves alone.
 func TestPlanCarriesItsPrice(t *testing.T) {
 	pieces := []compact.PieceInfo{
@@ -182,14 +187,14 @@ func TestPlanCarriesItsPrice(t *testing.T) {
 	s := newSaver(Config{})
 	plan := s.Plan(pieces, 120_900, 200_000) // the threshold is 150,000: the second stage
 	const note = "[pruned by token saving] This earlier tool result (about 60000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it."
-	if len(plan.Edits) != 1 || plan.Edits[0] != (compact.PruneEdit{Index: 12, Reference: note}) {
+	if len(plan.Edits) != 1 || !isEdit(plan.Edits[0], 12, note) {
 		t.Fatalf("edits %+v", plan.Edits)
 	}
 	cost := s.count(note)
 	if plan.FreedTokens != 60_000-cost || plan.CacheWriteTokens != 100+20_000+9_000+500+300+cost {
 		t.Errorf("freed %d, cached again %d", plan.FreedTokens, plan.CacheWriteTokens)
 	}
-	if got := s.PlanPrune(pieces, 120_900, 200_000); len(got) != 1 || got[0] != plan.Edits[0] {
+	if got := s.PlanPrune(pieces, 120_900, 200_000); len(got) != 1 || !isEdit(got[0], 12, note) {
 		t.Errorf("PlanPrune gives %+v", got)
 	}
 	// The model record moves the stages: 45,000 tokens are the second stage of a threshold of
@@ -210,6 +215,37 @@ func TestPlanCarriesItsPrice(t *testing.T) {
 	}
 	if got := s.PlanPrune(nil, 120_900, 200_000); got != nil {
 		t.Errorf("pruned nothing: %+v", got)
+	}
+}
+
+// The results of one piece are pruned one by one: the last two are two results, not two pieces.
+func TestPlanCountsEveryResult(t *testing.T) {
+	pieces := []compact.PieceInfo{
+		{Index: 4, Tokens: 30_000},
+		{Index: 5, Tokens: 61_250, Results: []compact.ResultInfo{
+			{Tool: "read", Path: "/workspace/src/a.go", Tokens: 60_000, Lines: 900},
+			{Tool: "edit", Path: "/workspace/src/b.go", Tokens: 1_000, Keep: true},
+			{Tool: "grep", Pattern: "seed", Tokens: 150}, // too small; 100 tokens of the piece belong to no result
+		}},
+		{Index: 6, Tokens: 20_000},
+		{Index: 7, Tokens: 9_300, Results: []compact.ResultInfo{
+			{Tool: "bash", Command: "make test", Tokens: 9_000}, {Tool: "bash", Command: "make lint", Tokens: 300},
+		}},
+	}
+	s := newSaver(Config{WorkDir: "/workspace"})
+	plan := s.Plan(pieces, 120_900, 200_000) // the second stage, which keeps 10,000 recent tokens
+	const note = "[pruned by token saving] This earlier read result of src/a.go (900 lines, about 60000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it."
+	if len(plan.Edits) != 1 || !isEdit(plan.Edits[0], 5, note, "", "") {
+		t.Fatalf("edits %+v", plan.Edits)
+	}
+	cost := s.count(note)
+	if plan.FreedTokens != 60_000-cost || plan.CacheWriteTokens != 1_000+150+20_000+9_300+cost {
+		t.Errorf("freed %d, cached again %d", plan.FreedTokens, plan.CacheWriteTokens)
+	}
+	// A piece whose results are known to be none has nothing to replace, whatever ToolResult says.
+	pieces[1].Results, pieces[1].ToolResult = []compact.ResultInfo{}, true
+	if got := s.PlanPrune(pieces, 120_900, 200_000); got != nil {
+		t.Errorf("pruned a piece without results: %+v", got)
 	}
 }
 

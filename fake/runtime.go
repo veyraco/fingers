@@ -14,17 +14,13 @@ const answered = "/answer"
 // core.Runtime, so this is how late a cancel can be noticed.
 const waitSlice = 250 * time.Millisecond
 
-// reach passes a named point. A runtime with the method PointErr can make the call fail there (FG30).
+// reach passes a named point. A runtime that is a core.FailPoint can make the call fail there (FG30).
 func reach(ctx context.Context, rt core.Runtime, point string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if failing, ok := rt.(interface{ PointErr(name string) error }); ok {
-		if err := failing.PointErr(point); err != nil {
-			return err
-		}
-	} else {
-		rt.Point(point)
+	if err := core.PointErr(rt, point); err != nil {
+		return err
 	}
 	return ctx.Err()
 }

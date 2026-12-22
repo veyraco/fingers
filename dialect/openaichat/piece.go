@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/dialect/texts"
 )
 
 // The frames of the messages. In a message of a person, of a tool or of the system the content is the last member, and
@@ -75,7 +76,7 @@ func (Family) EncodePiece(b dialect.Block) ([]byte, error) {
 func appendUser(dst []byte, b dialect.Block) ([]byte, error) {
 	if len(b.Content) == 0 {
 		dst = append(dst, userHead...)
-		dst = appendString(dst, stripLoneSurrogates(b.Text))
+		dst = appendString(dst, dialect.StripLoneSurrogates(b.Text))
 		return append(dst, '}'), nil
 	}
 	before := len(dst)
@@ -84,7 +85,7 @@ func appendUser(dst []byte, b dialect.Block) ([]byte, error) {
 	for _, part := range b.Content {
 		var text []byte
 		if part.Kind == dialect.ContentText {
-			if text = stripLoneSurrogates(part.Text); len(text) == 0 {
+			if text = dialect.StripLoneSurrogates(part.Text); len(text) == 0 {
 				continue
 			}
 		}
@@ -129,7 +130,7 @@ func appendAnswer(dst []byte, parts []dialect.AnswerPart) ([]byte, error) {
 		switch p.Kind {
 		case dialect.AnswerText:
 			if !blank(p.Text) {
-				text = append(text, stripLoneSurrogates(p.Text)...)
+				text = append(text, dialect.StripLoneSurrogates(p.Text)...)
 			}
 		case dialect.AnswerReasoning:
 			if details == nil && areDetails(p.Opaque) {
@@ -143,7 +144,7 @@ func appendAnswer(dst []byte, parts []dialect.AnswerPart) ([]byte, error) {
 			} else {
 				thought = append(thought, '\n')
 			}
-			thought = append(thought, stripLoneSurrogates(p.Text)...)
+			thought = append(thought, dialect.StripLoneSurrogates(p.Text)...)
 		case dialect.AnswerToolCall:
 			calls++
 		default:
@@ -211,11 +212,11 @@ func appendResults(dst []byte, results []dialect.CallResult) ([]byte, error) {
 		own := len(images)
 		if len(r.Content) > 0 {
 			text = nil
-			texts := 0
+			lines := 0
 			for _, part := range r.Content {
 				switch part.Kind {
 				case dialect.ContentText:
-					if texts++; texts > 1 {
+					if lines++; lines > 1 {
 						text = append(text, '\n')
 					}
 					text = append(text, part.Text...)
@@ -234,11 +235,11 @@ func appendResults(dst []byte, results []dialect.CallResult) ([]byte, error) {
 		dst = append(dst, contentHead...)
 		switch {
 		case !blank(text):
-			dst = appendString(dst, stripLoneSurrogates(text))
+			dst = appendString(dst, dialect.StripLoneSurrogates(text))
 		case len(images) > own:
-			dst = dialect.AppendJSONString(dst, seeImage)
+			dst = dialect.AppendJSONString(dst, texts.Get("see_attached_image.txt"))
 		default:
-			dst = dialect.AppendJSONString(dst, noToolOutput)
+			dst = dialect.AppendJSONString(dst, texts.Get("no_tool_output.txt"))
 		}
 		dst = append(dst, '}')
 	}
@@ -246,7 +247,7 @@ func appendResults(dst []byte, results []dialect.CallResult) ([]byte, error) {
 		return dst, nil
 	}
 	dst = append(dst, messageBreak+userHead+"["+textPart...)
-	dst = append(dialect.AppendJSONString(dst, attached), '}')
+	dst = append(dialect.AppendJSONString(dst, texts.Get("attached_images.txt")), '}')
 	for _, image := range images {
 		var err error
 		if dst, err = appendImage(append(dst, ','), image); err != nil {
@@ -265,7 +266,7 @@ func appendSystem(dst []byte, b dialect.Block) ([]byte, error) {
 	if len(b.System.ToolsAdded)+len(b.System.ToolsRemoved) > 0 {
 		return nil, fmt.Errorf("%w: a change of tools needs a new prefix", ErrRequest)
 	}
-	text := stripLoneSurrogates(b.Text)
+	text := dialect.StripLoneSurrogates(b.Text)
 	if len(text) == 0 {
 		return dst, nil
 	}

@@ -153,6 +153,7 @@ func checkRecord(m dialect.ModelRecord) error {
 		known("MaxTokensField", s.MaxTokensField, maxCompletionTokens, maxTokens),
 		known("ReasoningField", s.ReasoningField, fieldReasoningContent, fieldReasoning, fieldReasoningText),
 		known("UsageInStream", s.UsageInStream, dialect.UsageEveryChunk, dialect.UsageLastChunk, dialect.UsageOnRequest),
+		known("SessionHeaders", s.SessionHeaders, AffinityOpenAI, AffinityNoSession, AffinityOpenRouter),
 	)
 }
 
@@ -173,7 +174,7 @@ func markFor(life time.Duration, m dialect.ModelRecord) string {
 func joinParts(parts []dialect.StablePart) []byte {
 	var texts [][]byte
 	for _, p := range parts {
-		if text := stripLoneSurrogates(p.Text); len(text) > 0 {
+		if text := dialect.StripLoneSurrogates(p.Text); len(text) > 0 {
 			texts = append(texts, text)
 		}
 	}

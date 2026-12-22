@@ -102,13 +102,19 @@ func TestStreamsOfTheCorpusAtEveryCut(t *testing.T) {
 	stops := map[string]dialect.StopReason{
 		"stop": dialect.StopEnd, "length": dialect.StopMaxOutput, "toolUse": dialect.StopToolCalls,
 	}
-	deviations := 0
+	// The one deviation that each file of engine/ is there for.
+	deviations := map[string]string{
+		"openai-broken-in-tool-call":       "DV-17",
+		"openai-output-limit-in-tool-call": "DV-17",
+		"openai-reasoning-details":         "DV-30",
+	}
+	used := 0
 	for _, path := range streamPaths(t) {
 		var f streamFile
 		load(t, path, &f)
 		if strings.Contains(path, "/engine/") {
-			deviations++
-			if f.Deviation != "DV-17" || f.Name+".json" != filepath.Base(path) {
+			used++
+			if f.Deviation == "" || f.Deviation != deviations[f.Name] || f.Name+".json" != filepath.Base(path) {
 				t.Errorf("%s: deviation %q, name %q", path, f.Deviation, f.Name)
 			}
 			var recorded streamFile
@@ -120,8 +126,7 @@ func TestStreamsOfTheCorpusAtEveryCut(t *testing.T) {
 		t.Run(f.Name, func(t *testing.T) {
 			var want []string
 			calls := map[int]int{}
-			// DV-33 (docs/notes/proposal-FX-13-3.md): the legacy code ends such an answer with an error, the engine with
-			// StopRefused.
+			// DV-33: the legacy code ends such an answer with an error, the engine with StopRefused.
 			refused := f.Expect.Message.RawStopReason == "content_filter"
 			for _, e := range f.Expect.Events {
 				switch e.Type {
@@ -184,8 +189,8 @@ func TestStreamsOfTheCorpusAtEveryCut(t *testing.T) {
 			}
 		})
 	}
-	if deviations != 2 {
-		t.Errorf("%d files of engine/ were used, want 2", deviations)
+	if used != len(deviations) {
+		t.Errorf("%d files of engine/ were used, want %d", used, len(deviations))
 	}
 }
 
@@ -292,6 +297,17 @@ func TestReader(t *testing.T) {
 			opaque: []string{
 				`[{"type":"reasoning.summary","summary":"a\"b","index":0,"id":"s"},{"type":"reasoning.encrypted","data":"x","id":"e"},{"type":"reasoning.encrypted","data":"y"}]`,
 			},
+		},
+		"a signature behind its text completes the entry": { // DV-30
+			stream: chunkOf(`"reasoning_details":[{"type":"reasoning.text","text":"a","index":0},{"type":"reasoning.text","text":null,"index":7,"id":"i","signature":"s"}]`, "", "") +
+				chunkOf(`"reasoning_details":[{"type":"reasoning.text","signature":"late"},{"type":"reasoning.text","text":"b"}]`, "stop", ""),
+			want:   []string{"stop 1"},
+			opaque: []string{`[{"type":"reasoning.text","text":"ab","index":0,"id":"i","signature":"s"}]`},
+		},
+		"a signature without a text before it is dropped": { // DV-30
+			stream: chunkOf(`"reasoning_details":[{"type":"reasoning.text","signature":"s"},{"type":"reasoning.summary","summary":"a"},{"type":"reasoning.text","signature":"s"},{"type":"reasoning.summary"}]`, "stop", ""),
+			want:   []string{"stop 1"},
+			opaque: []string{`[{"type":"reasoning.summary","summary":"a"}]`},
 		},
 		"the end of the stream is not the end of the answer": {
 			stream: chunkOf(`"content":"a"`, "", "") + "data: [DONE]\n\n",
@@ -477,4 +493,17 @@ func FuzzReader(f *testing.F) {
 	f.Fuzz(func(t *testing.T, stream []byte, a, b uint16) {
 		checkReading(t, stream, []int{int(min(a, b)), int(max(a, b))})
 	})
+}
+
+// A list that an older session stored goes back only when every entry of it is whole (DV-30 is about the stream alone).
+func TestAStoredEntryWithoutItsTextIsRefused(t *testing.T) {
+	const whole = `{"type":"reasoning.text","text":"a","signature":"s"}`
+	if !areDetails([]byte("[" + whole + "]")) {
+		t.Error("a whole entry is refused")
+	}
+	for _, bare := range []string{`{"type":"reasoning.text","signature":"s"}`, `{"type":"reasoning.text","text":null,"signature":"s"}`} {
+		if areDetails([]byte("["+whole+","+bare+"]")) || areDetails([]byte("["+bare+"]")) {
+			t.Errorf("%s is taken", bare)
+		}
+	}
 }

@@ -63,7 +63,7 @@ func appendDefinition(dst []byte, t dialect.ToolDef, eager, strict bool) ([]byte
 	dst = append(dst, `{"name":`...)
 	dst = dialect.AppendJSONString(dst, t.Name)
 	dst = append(dst, `,"description":`...)
-	dst = appendString(dst, stripLoneSurrogates([]byte(t.Description)))
+	dst = appendString(dst, dialect.StripLoneSurrogates([]byte(t.Description)))
 	if eager {
 		dst = append(dst, `,"eager_input_streaming":true`...)
 	}

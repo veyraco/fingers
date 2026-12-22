@@ -34,13 +34,13 @@ const (
 )
 
 // PrunePlan is a batch of prunings with its price (FG26). The provider's cache holds up to the
-// first replaced piece only, so everything behind it is written to the cache once more.
+// first replaced result only, so everything behind it is written to the cache once more.
 type PrunePlan struct {
 	Edits []compact.PruneEdit
 	// FreedTokens is what the context loses: the results less their notes.
 	FreedTokens int
-	// CacheWriteTokens is what the provider caches again: all pieces from the first replaced
-	// one on, with the notes in place.
+	// CacheWriteTokens is what the provider caches again: everything from the first replaced
+	// result on, with the notes in place.
 	CacheWriteTokens int
 }
 
@@ -48,47 +48,64 @@ type PrunePlan struct {
 // window that of the model, in tokens.
 //
 // There are two stages, at 50% and at 75% of the compaction threshold. Both leave the newest
-// pieces and the last two results alone, and both wait until a batch is worth it, because every
+// tokens and the last two results alone, and both wait until a batch is worth it, because every
 // batch breaks the provider's cache from its first edit on. The first stage also waits until
 // the batch frees twice what it makes the provider cache again; the second does not, because
 // it is there to avoid the compaction.
 //
 // When something is pruned, the reads are forgotten: the text a note would point at may be gone.
 func (s *Saver) Plan(pieces []compact.PieceInfo, used, window int) PrunePlan {
-	results := make([]pruneItem, len(pieces))
-	for i, p := range pieces {
-		results[i] = pruneItem{tokens: p.Tokens, prunable: p.ToolResult, result: p.ToolResult}
-	}
-	b := s.planBatch(results, used, policy.Threshold(window, s.cfg.CompactAt), s.cfg.KeepRecentTokens)
+	items := pruneItems(pieces)
+	b := s.planBatch(items, used, policy.Threshold(window, s.cfg.CompactAt), s.cfg.KeepRecentTokens)
 	if len(b.notes) == 0 {
 		return PrunePlan{}
 	}
 	s.ContextRebuilt()
 	plan := PrunePlan{FreedTokens: b.freed, CacheWriteTokens: b.rewritten}
+	last := -1 // the piece of the edit before
 	for _, n := range b.notes {
-		plan.Edits = append(plan.Edits, compact.PruneEdit{Index: pieces[n.item].Index, Reference: n.text})
+		item := items[n.item]
+		piece := pieces[item.piece]
+		if item.piece != last {
+			last = item.piece
+			plan.Edits = append(plan.Edits, compact.PruneEdit{
+				Index: piece.Index, References: make([]string, max(1, len(piece.Results))),
+			})
+		}
+		plan.Edits[len(plan.Edits)-1].References[item.place] = n.text
 	}
 	return plan
 }
 
-// pruneItem is one piece of the transcript as pruning sees it.
+// pruneItem is a part of the transcript as pruning sees it: one tool result, or a piece that is
+// none. Its Keep is set for everything that may not be replaced.
 type pruneItem struct {
-	tokens   int
-	result   bool // it is a tool result, and counts among the last ones
-	prunable bool // it may be replaced
-	about    resultFacts
+	compact.ResultInfo
+	result       bool // it is a tool result, and counts among the last ones
+	piece, place int  // the piece it stands in, and its place among the results of that piece
 }
 
-// resultFacts is what a note can say about the result it stands for. compact.PieceInfo does not
-// carry these facts yet (docs/notes/proposal-FX-20-1.md); a note then names only the size.
-type resultFacts struct {
-	tool    string
-	path    string // what the call was about: one of path, command and pattern
-	command string
-	pattern string
-	lines   int
-	images  int
-	failed  bool
+// pruneItems takes the pieces apart into their results. Tokens of a piece that none of its
+// results accounts for stay in front of them.
+func pruneItems(pieces []compact.PieceInfo) []pruneItem {
+	items := make([]pruneItem, 0, len(pieces))
+	for i, p := range pieces {
+		if p.Results == nil {
+			items = append(items, pruneItem{compact.ResultInfo{Tokens: p.Tokens, Keep: !p.ToolResult}, p.ToolResult, i, 0})
+			continue
+		}
+		rest := p.Tokens
+		for _, r := range p.Results {
+			rest -= r.Tokens
+		}
+		if rest > 0 {
+			items = append(items, pruneItem{compact.ResultInfo{Tokens: rest, Keep: true}, false, i, 0})
+		}
+		for j, r := range p.Results {
+			items = append(items, pruneItem{r, true, i, j})
+		}
+	}
+	return items
 }
 
 // pruneBatch is the prunings of one time.
@@ -121,7 +138,7 @@ func (s *Saver) planBatch(items []pruneItem, used, threshold, keepRecent int) pr
 	old, sum := len(items), 0
 	for old > 0 && sum < keep {
 		old--
-		sum += items[old].tokens
+		sum += items[old].Tokens
 	}
 	// The last results stay as well, also where they stand further back.
 	last, seen := len(items), 0
@@ -134,11 +151,11 @@ func (s *Saver) planBatch(items []pruneItem, used, threshold, keepRecent int) pr
 
 	var b pruneBatch
 	for i := range min(old, last) {
-		if !items[i].prunable || items[i].tokens < pruneMinResult {
+		if items[i].Keep || items[i].Tokens < pruneMinResult {
 			continue
 		}
-		text := items[i].about.note(items[i].tokens, s.cfg.WorkDir)
-		if saved := items[i].tokens - s.count(text); saved > 0 {
+		text := noteOf(&items[i].ResultInfo, s.cfg.WorkDir)
+		if saved := items[i].Tokens - s.count(text); saved > 0 {
 			b.notes = append(b.notes, pruneNote{i, text, saved})
 			b.freed += saved
 		}
@@ -147,7 +164,7 @@ func (s *Saver) planBatch(items []pruneItem, used, threshold, keepRecent int) pr
 		return pruneBatch{}
 	}
 	for _, item := range items[b.notes[0].item:] {
-		b.rewritten += item.tokens
+		b.rewritten += item.Tokens
 	}
 	b.rewritten -= b.freed
 	if !hard && b.freed < pruneRewriteFactor*b.rewritten {
@@ -156,32 +173,32 @@ func (s *Saver) planBatch(items []pruneItem, used, threshold, keepRecent int) pr
 	return b
 }
 
-// note returns the note that stands for a pruned result.
-func (r *resultFacts) note(tokens int, workDir string) string {
+// noteOf returns the note that stands for a pruned result.
+func noteOf(r *compact.ResultInfo, workDir string) string {
 	const most = 80 // characters of a command or a pattern
 	subject := ""
 	switch {
-	case r.path != "":
-		subject = " of " + displayPath(r.path, workDir)
-	case r.command != "":
-		subject = " of `" + shorten(r.command, most) + "`"
-	case r.pattern != "":
-		subject = " for `" + shorten(r.pattern, most) + "`"
+	case r.Path != "":
+		subject = " of " + displayPath(r.Path, workDir)
+	case r.Command != "":
+		subject = " of `" + shorten(r.Command, most) + "`"
+	case r.Pattern != "":
+		subject = " for `" + shorten(r.Pattern, most) + "`"
 	}
 	var size strings.Builder
-	if r.lines > 0 {
-		size.WriteString(plural(r.lines, "line") + ", ")
+	if r.Lines > 0 {
+		size.WriteString(plural(r.Lines, "line") + ", ")
 	}
-	if r.images > 0 {
-		size.WriteString(plural(r.images, "image") + ", ")
+	if r.Images > 0 {
+		size.WriteString(plural(r.Images, "image") + ", ")
 	}
-	tool, kind := r.tool, "result"
+	tool, kind := r.Tool, "result"
 	if tool == "" {
 		tool = "tool"
 	}
-	if r.failed {
+	if r.Failed {
 		kind = "error"
 	}
 	return fill(textPrunedResult, "tool", tool, "kind", kind, "subject", subject,
-		"size", size.String(), "tokens", strconv.Itoa(tokens))
+		"size", size.String(), "tokens", strconv.Itoa(r.Tokens))
 }

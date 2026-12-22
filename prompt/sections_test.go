@@ -307,6 +307,21 @@ func TestLimitNotice(t *testing.T) {
 	}
 }
 
+func TestNoticesAreTheirFiles(t *testing.T) {
+	for file, b := range map[string]dialect.Block{
+		"memory_late.txt":      MemoryLate(),
+		"sandbox_replaced.txt": SandboxReplaced(),
+	} {
+		want, err := os.ReadFile("../conformance/texts/engine/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b.Kind != dialect.BlockNotice || !bytes.Equal(b.Text, want) {
+			t.Errorf("%s: the notice is %+v", file, b)
+		}
+	}
+}
+
 func TestReplayGivesTheStateNow(t *testing.T) {
 	section := func(name, text string) dialect.PromptSection {
 		return dialect.PromptSection{Name: name, Text: []byte(text), Removed: text == ""}

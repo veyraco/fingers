@@ -359,6 +359,16 @@ func LimitNotice(limit Limit, percent int) dialect.Block {
 	}
 }
 
+// MemoryLate returns the block for a run that started without its memory core, because it did not arrive in time (FG25).
+func MemoryLate() dialect.Block { return notice("engine/memory_late.txt") }
+
+// SandboxReplaced returns the block for a run whose sandbox was replaced by a new one (GR649).
+func SandboxReplaced() dialect.Block { return notice("engine/sandbox_replaced.txt") }
+
+func notice(text string) dialect.Block {
+	return dialect.Block{Kind: dialect.BlockNotice, Text: []byte(texts.Get(text))}
+}
+
 // fill returns a text of conformance/texts with its placeholders filled, given as name and value in turn. A value is not
 // read again: one that holds {{name}} stays as it is.
 func fill(text string, values ...string) string {

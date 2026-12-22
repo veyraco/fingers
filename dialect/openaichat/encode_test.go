@@ -363,6 +363,9 @@ func TestEncodePrefixRefuses(t *testing.T) {
 		"a place for the usage": func(_ *dialect.StableParts, _ *[]dialect.ToolDef, m *dialect.ModelRecord) {
 			m.Switches.UsageInStream = "new"
 		},
+		"a form of the session headers": func(_ *dialect.StableParts, _ *[]dialect.ToolDef, m *dialect.ModelRecord) {
+			m.Switches.SessionHeaders = "new"
+		},
 		"too many tools": func(_ *dialect.StableParts, _ *[]dialect.ToolDef, m *dialect.ModelRecord) {
 			m.ToolsPerRequest = 1
 		},
@@ -445,6 +448,7 @@ func TestEncodePiece(t *testing.T) {
 		"empty reasoning":                {answer(thought("", "reasoning"), said("a")), `{"role":"assistant","content":"a"}`},
 		"unknown reasoning":              {answer(thought("t", "sig/+="), said("a")), `{"role":"assistant","content":"a"}`},
 		"reasoning details":              {answer(thought("t", `[ `+seal+` ]`), said("a")), `{"role":"assistant","content":"a","reasoning_details":[` + seal + `]}`},
+		"a signature without its text":   {answer(thought("t", `[{"type":"reasoning.text","signature":"s"}]`), said("a")), `{"role":"assistant","content":"a"}`},
 		"details of a kind nobody knows": {answer(thought("t", `[{"type":"new"}]`), said("a")), `{"role":"assistant","content":"a"}`},
 		"sealed calls": {
 			answer(dialect.AnswerPart{
@@ -663,42 +667,34 @@ func TestAssembleCopiesNothing(t *testing.T) {
 	}
 }
 
-func TestLimitOutput(t *testing.T) {
-	const window, most = 200_000, 64_000
+func TestAffinityHeaders(t *testing.T) {
 	for _, c := range []struct {
-		window, most uint32
-		input        uint64
-		want, limit  uint32
+		form, session string
+		want          []string
 	}{
-		{window, most, 1000, 0, most},
-		{window, most, 1000, 500, 500},
-		{window, most, 1000, 99_000, most},
-		{window, most, 120_000, 0, 62_000}, // 15% of the input stay free
-		{window, most, 150_000, 0, 32_768}, // the share gives way to an output of this size
-		{window, most, 180_000, 0, 15_904}, // 4,096 tokens stay free
-		{window, most, 199_999, 0, 1},      // never less than 1: the provider says that it is too long
-		{window, most, 1 << 40, 0, 1},      // also far behind the window
-		{0, most, 150_000, 70_000, most},   // no window is known
-		{window, 0, 1000, 0, 0},            // no size is known
-		{window, 0, 180_000, 30_000, 15_904},
+		{"", "s", nil},
+		{AffinityOpenAI, "", nil},
+		{AffinityOpenAI, "s", []string{"session_id", "x-client-request-id", "x-session-affinity"}},
+		{AffinityNoSession, "s", []string{"x-client-request-id", "x-session-affinity"}},
+		{AffinityOpenRouter, "s", []string{"x-session-id"}},
 	} {
-		m := dialect.ModelRecord{Window: c.window, MaxOutput: c.most}
-		if got := LimitOutput(m, c.input, c.want); got != c.limit {
-			t.Errorf("window %d, largest output %d, input %d, wanted %d: got %d, want %d",
-				c.window, c.most, c.input, c.want, got, c.limit)
+		m := plainRecord()
+		m.Switches.SessionHeaders = c.form
+		if _, err := (Family{}).EncodePrefix(stableParts(), nil, m); err != nil {
+			t.Errorf("the form %q is refused: %v", c.form, err)
+		}
+		var names []string
+		err := AffinityHeaders(c.form, c.session, func(name, value string) {
+			if names = append(names, name); value != c.session {
+				t.Errorf("the form %q: the header %q is %q", c.form, name, value)
+			}
+		})
+		if err != nil || !slices.Equal(names, c.want) {
+			t.Errorf("the form %q with the session %q gives %q, %v, want %q", c.form, c.session, names, err, c.want)
 		}
 	}
-}
-
-func TestAffinityHeaders(t *testing.T) {
-	set := func(name, _ string) { t.Errorf("the header %q", name) }
-	if err := AffinityHeaders("", "s", set); err != nil {
-		t.Error(err)
-	}
-	if err := AffinityHeaders(AffinityOpenAI, "", set); err != nil {
-		t.Error(err)
-	}
-	if err := AffinityHeaders("new", "s", set); !errors.Is(err, ErrRequest) {
+	none := func(name, _ string) { t.Errorf("the header %q", name) }
+	if err := AffinityHeaders("new", "s", none); !errors.Is(err, ErrRequest) {
 		t.Errorf("the error is %v", err)
 	}
 }

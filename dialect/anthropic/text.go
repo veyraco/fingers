@@ -5,15 +5,10 @@ import (
 	_ "embed" // for the two files below
 	"strings"
 	"unicode"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/veyraco/fingers/dialect"
 )
-
-// seeImage stands before the images of a tool result without a text. It is written in convertContentBlocks of
-// legacy/ts/packages/ai/src/api/anthropic-messages.ts; conformance/texts does not hold it, the recorded request bodies do.
-const seeImage = "(see attached image)"
 
 // How a later system message names the section it changes. The files are copies of those in conformance/texts/prompt/,
 // because an embedded file cannot lie outside its module; a test compares them. dialect/texts holds no copy yet.
@@ -36,45 +31,10 @@ func fill(text string, pairs ...string) string {
 // appendString appends text as a JSON string.
 func appendString(dst, text []byte) []byte { return dialect.AppendJSONString(dst, string(text)) }
 
-// stripLoneSurrogates returns text without the halves of surrogate pairs that have no other half, and text itself when
-// it holds none. The provider refuses a request with such a half. In a Go string a half stands as the three bytes that
-// dialect.AppendJSONString describes.
-//
-// The family openai_chat has the same function with the same table test.
-func stripLoneSurrogates(text []byte) []byte {
-	var out []byte
-	kept := 0 // text[:kept] is in out, or was a half
-	for i := 0; ; {
-		n := bytes.IndexByte(text[i:], 0xED) // the first byte of every half
-		if n < 0 {
-			break
-		}
-		i += n
-		half, ok := surrogate(text[i:])
-		if !ok {
-			i++
-			continue
-		}
-		if second, ok := surrogate(text[i+3:]); ok && utf16.DecodeRune(half, second) != utf8.RuneError {
-			i += 6
-			continue
-		}
-		out = append(out, text[kept:i]...)
-		i += 3
-		kept = i
-	}
-	if kept == 0 {
-		return text
-	}
-	return append(out, text[kept:]...)
-}
-
-// surrogate reads half of a surrogate pair from the start of text.
-func surrogate(text []byte) (rune, bool) {
-	if len(text) < 3 || text[0] != 0xED || text[1]&0xE0 != 0xA0 || text[2]&0xC0 != 0x80 {
-		return 0, false
-	}
-	return 0xD000 | rune(text[1]&0x3F)<<6 | rune(text[2]&0x3F), true
+// surrogate reports whether text begins with half of a surrogate pair, which stands in three bytes. callID counts it as
+// one character.
+func surrogate(text string) bool {
+	return len(text) >= 3 && text[0] == 0xED && text[1]&0xE0 == 0xA0 && text[2]&0xC0 == 0x80
 }
 
 // blank reports whether text holds nothing but white space, by the rule of trim in JavaScript.
@@ -103,7 +63,7 @@ func callID(id string) string {
 			i++
 		default:
 			r, size := utf8.DecodeRuneInString(id[i:])
-			if _, half := surrogate([]byte(id[i:min(len(id), i+3)])); half {
+			if surrogate(id[i:]) {
 				size = 3
 			}
 			if r > 0xFFFF && len(out)+1 < maxCallID {
