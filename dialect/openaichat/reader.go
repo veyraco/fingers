@@ -169,12 +169,12 @@ func (r *reader) chunk(choices, usage []byte) {
 // delta reads what a chunk adds to the answer. Reasoning comes before text, because some proxies put both into one
 // chunk. Of several fields with reasoning only one is read: they hold the same text.
 func (r *reader) delta(raw []byte) {
-	if len(raw) == 0 || raw[0] != '{' {
-		return
-	}
 	var thought, details, content, refusal, calls []byte
 	field := ""
 	c := cursor{b: raw}
+	if !c.open('{') {
+		return
+	}
 	for {
 		name, ok := c.key()
 		if !ok {
@@ -252,13 +252,13 @@ func (r *reader) before(a, b string) bool {
 
 // call reads one entry of tool_calls: the start of a call or the next piece of one.
 func (r *reader) call(raw []byte) {
-	if len(raw) == 0 || raw[0] != '{' {
-		return
-	}
 	number := -1
 	var id, name, arguments []byte
 	written := false // the arguments are an object and not a string
 	c := cursor{b: raw}
+	if !c.open('{') {
+		return
+	}
 	for {
 		key, ok := c.key()
 		if !ok {
@@ -365,15 +365,15 @@ func (r *reader) start(at int) {
 
 // count reads the usage of a chunk. The numbers are totals: they replace the ones before.
 func (r *reader) count(raw []byte) {
-	if len(raw) == 0 || raw[0] != '{' {
-		return
-	}
 	var input, output, reasoning, written uint64
 	var cached [3]struct {
 		n  uint64
 		ok bool
 	}
 	c := cursor{b: raw}
+	if !c.open('{') {
+		return
+	}
 	for {
 		name, ok := c.key()
 		if !ok {
