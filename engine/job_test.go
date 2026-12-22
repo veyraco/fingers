@@ -545,7 +545,7 @@ func TestLargeResults(t *testing.T) {
 	large := looks(0)
 	large.Limit.MaxResultBytes = 900 << 10
 	large.Do = func(arguments []byte) port.ToolResult { // nothing that a compression makes small
-		random, body := rand.New(rand.NewPCG(uint64(len(arguments)), 1)), make([]byte, 800<<10)
+		random, body := rand.New(rand.NewChaCha8(sha256.Sum256(arguments))), make([]byte, 800<<10)
 		for i := range body {
 			body[i] = byte(' ' + 3 + random.IntN(56)) // no quote, and nothing that JSON writes in another way
 		}
@@ -633,16 +633,15 @@ func TestJournalUnavailable(t *testing.T) {
 	play(t, 2, 10*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
 		r.add("a", 1, Hooks{})
 		j := r.place(nil)
-		slow := r.says("set>a")
-		slow.Wait = 2 * time.Second
-		check(r.script.Add(slow, r.says("set>a"), r.says(allDone)))
-		r.when("model", time.Second, func() { r.w.OnPoint("store", "journal.append.before", kernel.Fail()) })
+		check(r.script.Add(r.says("set>a"), r.says("set>a"), r.says(allDone)))
+		for n := 2; n < 24; n++ { // the first entry is written, and then none for more than half a minute
+			r.w.OnPoint("a", "engine/journal", kernel.Fail().OnlyNth(n))
+		}
 		r.when("park journal_unavailable", time.Minute, func() {
 			j.parked(core.ParkJournalUnavailable)
 			if r.count("call") != 0 {
 				t.Error("a call ran without its record")
 			}
-			r.w.OnPoint("store", "journal.append.before", kernel.Delay(0))
 			j.resume()
 		})
 		return func() {

@@ -1,22 +1,273 @@
 # One turn
 
-**Status: contract only.** The types a turn is written with exist; nothing runs one yet.
+**Status: the loop is built (`engine`).** What it leaves to packages of their own is not there yet: the proof step,
+another attempt and closing the journal (`engine.Lifecycle`), taking a run over from another copy (`Recovery`),
+compaction (`ContextControl`), the sandbox (`SandboxSession`) and the loop of a provider's SDK (`ExternalLoopServer`).
+Until they are, the engine does the least that is right and parks a run that needs more, with a note that names the
+part.
 
-A run is one attempt of a job order (FG9). It works in turns: one model call and the tool calls the model
-asked for. Decisions: FG17 to FG27, FG31, FG33, RC19.
+A run is one attempt of a job order (FG9). It works in turns: one model call and the tool calls the model asked for.
+Decisions: FG1, FG7, FG17 to FG27, FG31, FG33, FG41 to FG48, FG53, FG54, RC19, RC70, RC74, RC87, S-072, S-101.
 
-| Step | Work | Contract |
+## Who does the work
+
+- **One run, one task.** An actor (`engine/actor.go`) has one task, and only this task writes for the run (FG7). Other
+  tasks leave messages in its mailbox, ring its bell, or halt it. They change nothing else.
+- **Two layers.** `loop` decides what comes after what and calls no port. `host` is what it leaves to whoever runs it:
+  the actor of a job, or in the tests the player of the recorded scenarios. So the scenarios test the code that jobs
+  run.
+- **Tool calls** go through `toolcall.Run`, once for the calls of an answer. It plans them, writes their change rows,
+  starts them in the right order and cuts their results. The loop stands around each call: it tells the events, asks
+  the hook, waits for the tool and gives it up.
+- **No lock is held while something waits**, and no port is called under one.
+
+## The state machine
+
+`phase` in `engine/loop.go`. A move that is not in this table is a fault of the engine; it ends the attempt, never the
+process. `TestPhases` states the same table.
+
+```mermaid
+stateDiagram-v2
+    [*] --> start
+    start --> check: a new run, or one whose last turn is complete
+    start --> answer: calls of the last answer have no result
+    check --> build
+    build --> send
+    send --> send: the step failed, next try
+    send --> read
+    read --> send: broke before its first part, or the conversation is too long
+    read --> answer
+    answer --> tools: a call may start
+    answer --> results: no call starts
+    tools --> results
+    results --> answer: a person said yes while the run kept its place
+    results --> check: next turn
+    results --> done: the model asks for nothing
+    done --> check: not done yet
+    done --> over
+```
+
+Every phase can also go to `over`: a stop, a lost shard, a limit, a reason to park and an error end the loop from
+anywhere. What happens then is in "How a stretch of a run ends". At each move the loop reaches the point
+`engine/<phase>`, where the simulator can stop it.
+
+| Step | Phase | Work |
 | --- | --- | --- |
-| 1 Check | Stop and steer messages, the lease, taken-away rights, emergency stop, limits, repeated calls. From memory only | `journal.Signals`, `core.Clock`, `port.Access`, `port.Definitions` |
-| 2 Build | The fixed prefix and the finished message pieces are put in line. Nothing is encoded again | `dialect.Family` |
-| 3 Send | One model step | `port.ModelStepper` |
-| 4 Read | The stream becomes neutral events. A broken answer is thrown away; half a tool call never runs | `dialect.StreamReader`, `port.StepStream` |
-| 5 Record | The answer goes into the journal and, at the same moment, one row for every changing call into the run store | `journal.Store`, `runstate.Store.PlanChanges` |
-| 6 Tools | Reading calls run together; changing calls run one after another in the model's order | `port.ToolGateway` |
-| 7 Record | The results go into the journal | `journal.Store` |
+| 1 Check | `check` | In this order: the shard and the proof of the lease; a hand-over; emergency stop; rights that were taken away; limits; messages of people. From memory only, except the entry for a message that arrived |
+| 2 Build | `build` | The messages of the turn are encoded, each once, and added to the pieces. `ContextControl.BeforeStep` may compact. Nothing that was sent before is encoded again |
+| 3 Send | `send` | One `port.ModelStepper.Step`, after another look at the lease |
+| 4 Read | `read` | The stream becomes neutral events. Half a tool call never runs |
+| 5 Record | `answer` | Journal write 1, and at the same moment one row in the run store for every changing call |
+| 6 Tools | `tools` | Neighbouring reading calls run together, at most 10; a changing call runs alone, in the model's order (DV-01) |
+| 7 Record | `results` | Journal write 2, then the step records and the entries for the people who read the task |
+
+A turn makes two journal writes however many calls it has. A changing call adds two writes of the run store: its plan,
+and what became of it. Taking the place, giving it back and closing the run are written once each.
 
 ## The order of the prompt
 
 Tools; the stable parts in the order of `dialect.StableKind`, with a cache mark after the shared ones; the memory
 core, with a second mark; then the order, the messages, and a mark that moves with the end (FG17). Everything up to
 the second mark is fixed for the whole run. A change is a new message at the end, never an edit.
+
+Behind the memory core the blocks stand in this order, and a run that is read back from its journal has the same bytes
+(`TestHistory`, and `TestJobOfTwentyTurns` for whole requests):
+
+1. The notice that memory was late, if it was; then the order.
+2. For every turn: the messages of people that came since the last one, as they arrived; then the notices of the
+   engine; then the answer; then its results in the order of the calls; then notices that came with the results.
+
+The journal has them in the same order. A notice is in the `answer` or the `results` entry that follows it, a message
+of a person in a `steer` entry in front of the answer, and the notice about memory is the field `memory_late` of the
+first entry. The engine keeps no decoded message: once a block is encoded only its piece stays, and whoever needs the
+conversation reads the journal (`Run.Transcript`).
+
+## Step 1: what is checked
+
+| Check | When it says no |
+| --- | --- |
+| The copy holds the shard under the epoch of the run (`LeaseView.Fence`) | The run stops here and writes nothing more |
+| The lease can be proved (`LeaseView.Valid`) | The run waits, and looks again every 250 ms. The same before every model step and every tool call |
+| The shard goes to another copy | The run leaves without a further entry; the next holder begins the next turn |
+| Emergency stop, rights (`Definitions.Stopped`, `Access.StillAllowed`) | The run parks with the reason |
+| Limits | The attempt ends, see below |
+
+### Limits
+
+The numbers are in [limits-and-clock.md](limits-and-clock.md). They are looked at once per turn, at its start, so a
+run ends after a whole turn and never inside one (FG45).
+
+- **Turns** are counted by the number of the turn, which goes on over parking and over a change of the copy.
+- **Held time** is that of the order over all its attempts, and that of this run. It is measured on the steady clock
+  from the moment the run got its place, and closed intervals are added from the run store. Tools that run together
+  count once, because the place is what counts.
+- **Tokens, money and credits** come with every answer from the model service, which keeps the books
+  (`port.LimitUse`).
+- At 80% of a limit the model gets one notice about it, once for the whole run. A run that is read back knows from the
+  journal which ones it had.
+- **The same call with the same result** is counted by `toolcall`: a warning at the 3rd, and at the 5th the attempt
+  ends.
+
+## Steps 3 and 4: the answer
+
+`again` in `engine/step.go` decides about a step that failed. An answer counts as begun when its first text, reasoning
+or tool call has arrived.
+
+| What happened | What the engine does |
+| --- | --- |
+| Busy, a fault of the connection or of the provider, before the answer began | Asks again after a wait: `ContextControl.OnModelError` names it, the provider's own wait is the least. All waits of a step together last at most 5 minutes; then the next model of the run's manifest; after the last one the run parks |
+| The provider is switched off, or the route moved | The next model of the manifest at once |
+| The connection was removed | Parks |
+| The limits cannot be asked | Tries as above, then parks |
+| A limit is reached | The attempt ends with that limit |
+| The conversation is too long: an error, `StopWindow`, or a finished answer that shows it (GR672) | Once in a turn: `OnModelError` compacts and the step is asked again. The second time the attempt ends |
+| A refused request, or a final fault of the stream | The attempt ends |
+| The stream broke after the answer began | The attempt ends; the answer is not kept, and none of its calls runs (DV-09) |
+| The answer is larger than a journal entry can be | The same |
+
+Why an answer ended decides about its calls (GR645, GR670):
+
+| Stop reason | Its calls |
+| --- | --- |
+| `StopToolCalls`, `StopEnd` | Run |
+| `StopMaxOutput`, `StopTimeLimit` | Do not run. Each gets the result `loop/output_limit_skipped.txt`. When a call was cut in the middle, it is dropped and the model gets `engine/output_limit_notice.txt` once |
+| `StopRefused`, `StopOther` | Are dropped; the text stays |
+| `StopWindow` | None of the answer is kept |
+
+## Steps 5 to 7: calls and their results
+
+1. **Nothing runs before write 1 and the rows are there** (FG31). Both are started at the same moment and both are
+   awaited.
+2. **Before each call** the lease is looked at, then the hook `CallHook.Before` is asked. Its refusal becomes the
+   result: its own text, or `loop/blocked.txt`. A lost lease is an error and no refusal. Arguments are never changed
+   (DV-22).
+3. **The tool gets a task of its own.** The run waits for its answer, for the time limit of the tool and 30 s more, or
+   until 2 s after a stop. What a tool says later is dropped. A reading call that says nothing in time gets
+   `engine/tool_timeout.txt`; for a changing call its owner is asked, as after every lost answer (FG59).
+4. **What `toolcall.Run` returns is what the model reads**, and it is journaled word for word. When the sealed entry
+   of a turn is larger than 1 MiB, its largest results move into objects until it fits, the largest first:
+   `org/<organization>/runs/<run>/results/<turn>-<call>`. The object is the body, byte for byte. When the result has
+   text and images, the key ends with `.parts` and the object is a `veyra.fingers.journal.v1.ContentParts` message.
+   The request still has the whole result.
+5. **Images** are stored once per run under `org/<organization>/runs/<run>/images/<SHA-256 in hex>`; the journal has
+   the key and the request has the bytes (DV-16).
+
+### A call that needs a person
+
+`toolcall.Run` stops in front of it. The results so far are written first. Then the run keeps its place and waits for
+at most 3 minutes, and at most a tenth of the held time it has left (S-101). `Engine.Approve` brings the yes; it
+counts only for the call that the run asks about at this moment. After a yes the same turn goes on with the calls that
+have no result, under the same numbers. Without one the run parks, and a later yes comes with `Lifecycle.Resume`
+through `Run.Approve`.
+
+One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets one call pass (GR667).
+
+## Stop and steer
+
+Signals of people are rows beside the journal ([journal.md](journal.md)). The engine lists them only when there is
+one: when it is woken with `WakeSignal`, when the sweep sees that the row of the run counts more signals than were
+read, and once when a run is taken up.
+
+- **A steer message** waits for the end of the turn. Its `steer` entry is written, then the row says that it was
+  applied, then the model reads it.
+- **A stop** takes effect when it is read (FG54). The model step ends. No further tool call starts. A tool that runs
+  has 2 s to answer; an answer in this time is its result, also when the change was made (DV-67). Every other call
+  gets `loop/aborted.txt`. The transcript is then complete: answer, results, `steer` entry with the stop, `close`.
+- **What became of a call that a stop cut off** is asked from its owner under its key, and the row says so: made,
+  refused, or unknown. It never becomes "not made" only because of the stop.
+- After a stop no waiting message is taken any more (DV-02), and no hook other than `Release` and `Lifecycle.Fail` is
+  called.
+- **A parked run** has no task. A signal gives it a short one, without a place: a stop closes it, a steer message
+  stays where it is until the run is resumed.
+
+## How a stretch of a run ends
+
+A stretch is the time one copy works on a run without a break.
+
+| Why | What is written |
+| --- | --- |
+| The model is done | `Lifecycle.Finish` decides: more work, waiting, or the end |
+| A limit | `Lifecycle.Fail` with the limit |
+| A stop | The `steer` entry with the stop, then `Lifecycle.Fail` |
+| An error, or a panic in the run's task, in a hook or in a tool | `Lifecycle.Fail` with the error, which never reaches the model or a person. Other runs of the copy do not notice (DV-10) |
+| A reason to park | `Lifecycle.Park`: the `park` entry, then the row |
+| The journal cannot be written or read for 30 s, or what it says cannot be read | The row is parked with `journal_unavailable`, without an entry. The run stops before its next change |
+| The shard is lost | Nothing |
+
+Before the first six the sandbox is given back. When the run store cannot be written, the write is tried again for as
+long as the copy holds the shard: a run whose rows are not written must not go on.
+
+## Shards come and go
+
+`Engine` implements `shard.Owner`; [ownership.md](ownership.md) states the rules.
+
+- **`Adopt`** returns at once. A task lists the runs of the shard (from then on `Load` counts them), hands the grant
+  to `Recovery.Adopt`, and then starts the runs that have their place and wait. After an error it calls
+  `Recovery.Adopt` again.
+- **`Recovery`** gets the runs in progress from `Engine.LeftOver` and gives each to `Engine.TakeOver`, or ends it.
+- **While a copy leaves**, its runs go on, new turns included, until `Lose` is called for their shard. `Drain` only
+  stops new runs.
+- **`Lose`** ends each run at the end of its turn while the copy still holds the shard, and before its next write when
+  it does not. It returns when no task of the shard is left that could write. A takeover it finds in progress comes to
+  its end.
+- **`Suspend`** starts no run. Runs that are here ask the lease themselves.
+
+A run that goes on after its turn ended has no loss: the next holder writes an `open` entry and begins the next turn.
+When calls of the last answer have no result, it goes on in the same turn, with the same numbers. Before that it
+settles every change row of the run that has no result (`reconcile` in `engine/actor.go`), and it gives a turn whose
+answer was never written another number, because its keys may be used.
+
+Memory: when a copy uses more than 70% of its limit, a run that has waited for 60 s gives up its pieces, and reads the
+journal again before it goes on (FG55).
+
+## Live frames
+
+While somebody watches a run (`port.LiveFrames.Watched`), the text of an answer is sent in frames of 50 ms. Nothing of
+it is stored, and it may be lost (FG24). A frame is one JSON object:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `v` | number | 1 |
+| `turn` | number | The turn, from 1 |
+| `seq` | number | Rises by one with every frame of a stretch, from 1. Two frames can arrive in the wrong order; a number that is lower than before with `state` `turn` begins another stretch |
+| `state` | string, left out when empty | `turn`: a turn began. `thinking`: the model reasons; the reasoning is not shown. `tool`, `tool_end`: a call began, ended. `end`: the run stopped working here |
+| `tool` | string, left out when empty | With `tool` and `tool_end`: the name of the tool |
+| `text` | string, left out when empty | The next text of the answer. Such a frame has no `state` |
+
+```json
+{"v":1,"turn":2,"seq":7,"state":"tool","tool":"read"}
+{"v":1,"turn":3,"seq":10,"text":"The numbers agree"}
+```
+
+A run that another copy takes sends no `end`. A step that is asked again shows its text again from the start, behind
+the text that was thrown away; only an answer that is too long does that.
+
+## Records
+
+- `port.StepRecord`: one per answer and one per result.
+- `port.TimingRecord`: one per turn, with the time of the model, of the tools and of the place. A turn in which the
+  run left its place has one for each stretch.
+- `port.UpdateEntry`: for every call that changes something named, one entry when it starts and one with its result,
+  and one when it needs a person. After 100 changes one entry per stretch counts the rest (RC87). A run that is no
+  real work writes none, and no entry tells how long something took.
+
+## The rules a test checks
+
+| Rule | Test in `engine/` |
+| --- | --- |
+| A turn moves only as the table says | `TestPhases`; `enter` checks it in every other test |
+| Every recorded scenario gives the recorded events, messages and requests | `TestScenarios` |
+| An order runs from its place to its close; the journal, the rows and the requests agree | `TestJobOfTwentyTurns` |
+| Six changing calls in six turns make at most 14 state writes (FG28) | `TestSixChangesAreFourteenWrites` |
+| No tool starts before write 1 and its row; no model step and no tool starts without a proved lease | Every test on the rig: `ordered` and the guards in `rig_test.go` |
+| After a stop no tool starts; the run is closed | `TestStopBeforeTheNextTool`, `TestSignalsOfParkedRun` |
+| An answer of a tool within 2 s of a stop counts; a later one does not, and the row tells what happened | `TestAnswerAfterStop` |
+| A broken answer runs no call; one that broke before its first part is asked again | `TestBrokenStream` |
+| One notice at 80%; the end after a whole turn | `TestLimits`, `TestRepeatedCall` |
+| Tools that run together count once; a parked run holds no time | `TestHeldTime` |
+| The wait for a person is at most 3 minutes and at most a tenth of what is left | `TestApproval` |
+| Eval, playground and trial runs write no entry and make no real change | `TestNoRealWork` |
+| Any schedule of kills, freezes and hand-overs gives the same final state, each change once | `TestAnotherCopyGoesOn` |
+| A panic ends one run | `TestPanicEndsOneRun` |
+| A result too large for an entry becomes an object, and the request has it whole after a resume | `TestLargeResults` |
+| A run that waited under memory pressure sends the same bytes as before | `TestConversationIsDropped` |

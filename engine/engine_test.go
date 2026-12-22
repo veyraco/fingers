@@ -48,7 +48,7 @@ func TestPhases(t *testing.T) {
 	}
 }
 
-// An answer without an error can still say that the conversation did not fit (FG26, GR645).
+// An answer without an error can still say that the conversation did not fit (FG26, GR672).
 func TestFinishedAnswers(t *testing.T) {
 	data := must(os.ReadFile("../conformance/dialect/errors.json"))
 	var file struct {
