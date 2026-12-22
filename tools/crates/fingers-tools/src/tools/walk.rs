@@ -26,7 +26,7 @@ pub(super) struct WalkOptions {
 ///
 /// Invariants of the walk:
 ///
-/// - It follows no link and enters no closed folder.
+/// - It follows no link, and leaves out every closed file and folder.
 /// - It honours the ignore files like `rg` and `fd`, those of the folders above `root` included. It does not read the
 ///   settings of Git in the home of the user: what a search finds depends on the project alone.
 /// - The entries come sorted by name, folder by folder. Two equal searches give the same answer, and the part of a
@@ -51,9 +51,8 @@ pub(super) fn walk(site: &Site<'_>, root: &Path, options: WalkOptions) -> Result
         .sort_by_file_name(|a, b| a.cmp(b))
         .filter_entry(move |entry| {
             let path = entry.path();
-            !is_folder(entry)
-                || (!closed.iter().any(|closed| path.starts_with(closed))
-                    && no_ignore_file(path, &names).is_none())
+            !closed.iter().any(|closed| path.starts_with(closed))
+                && (!is_folder(entry) || no_ignore_file(path, &names).is_none())
         });
     Ok(builder.build())
 }

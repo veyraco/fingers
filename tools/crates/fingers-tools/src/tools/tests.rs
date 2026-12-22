@@ -112,11 +112,17 @@ fn a_link_to_nothing_makes_no_file_at_its_target() {
     let scratch = Scratch::new();
     scratch.link("inside", "absent.txt");
     scratch.link("outside", scratch.outside().join("absent.txt"));
-    for path in ["inside", "outside"] {
-        error_of(scratch.run("write", json!({"path": path, "content": "x"})));
+    scratch.link("folder", scratch.outside().join("absent"));
+    for path in ["inside", "outside", "folder", "folder/new.txt"] {
+        for (tool, args) in calls_at(path) {
+            if ["write", "edit"].contains(&tool) {
+                error_of(scratch.run(tool, args));
+            }
+        }
     }
     assert!(!scratch.workspace().join("absent.txt").exists());
     assert!(!scratch.outside().join("absent.txt").exists());
+    assert!(!scratch.outside().join("absent").exists());
 }
 
 #[test]
@@ -125,8 +131,15 @@ fn a_closed_folder_is_closed_for_every_tool() {
     scratch.file("a.txt", "a");
     scratch.file("closed/a.txt", "a");
     scratch.file("real/a.txt", "a");
+    scratch.file("open/a.txt", "a");
     scratch.link("named", "real");
-    let closed = ["closed".into(), scratch.workspace().join("named"), "later".into()];
+    let closed = [
+        "closed".into(),
+        scratch.workspace().join("named"),
+        "later".into(),
+        // One file can be closed too.
+        "open/a.txt".into(),
+    ];
     let policy = PathPolicy::from_disk(&scratch.workspace(), &closed).unwrap();
     let run = |tool, args| scratch.run_with(&scratch.request(tool, args), &policy, &CancelToken::new());
     for path in [
@@ -135,6 +148,7 @@ fn a_closed_folder_is_closed_for_every_tool() {
         "named/a.txt",
         "real/a.txt",
         "later/a.txt",
+        "open/a.txt",
     ] {
         for (tool, args) in calls_at(path) {
             assert_eq!(error_of(run(tool, args)), PROTECTED, "{tool} {path}");
@@ -226,6 +240,20 @@ fn edits_of_one_file_at_the_same_time_all_stay() {
     });
     let expected = lines.concat().replace('<', "[").replace('>', "]");
     assert_eq!(fs::read_to_string(file).unwrap(), expected);
+}
+
+#[test]
+fn an_edit_of_a_file_that_is_not_utf8_changes_nothing() {
+    let scratch = Scratch::new();
+    let content = b"a\xff\nb\n";
+    let file = scratch.file("a.txt", content);
+    let edit = json!({"oldText": "b", "newText": "c"});
+    let answer = scratch.run("edit", json!({"path": "a.txt", "edits": [edit]}));
+    assert_eq!(
+        error_of(answer),
+        "Could not edit file: a.txt. The file is not valid UTF-8 text. The file was not changed."
+    );
+    assert_eq!(fs::read(file).unwrap(), content);
 }
 
 #[test]

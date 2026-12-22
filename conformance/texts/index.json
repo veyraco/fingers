@@ -2377,6 +2377,17 @@
    "note": "DV-21: the error result of a call whose arguments are above a cap. The call is not run.",
    "bytes": 139,
    "sha256": "6b7d94255d453468bcaf070b152e4ed34584c28164332ba36fcefd6b133d1dd5"
+  },
+  {
+   "file": "engine/tool_timeout.txt",
+   "source": null,
+   "decision": "GR663",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "DV-20: the whole result of read, write, edit, ls, grep or find when its time limit ended the call. No file was changed.",
+   "bytes": 53,
+   "sha256": "b7e1a0bbaf91d70e311b9114bf26a0d4baed91c39ad627d8569c146cdab46267"
   }
  ]
 }

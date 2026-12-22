@@ -1,26 +1,24 @@
 # Proposal FX-23-1: the texts that no recorded answer has
 
-**Status: proposed.** Contract files touched: new files under `conformance/texts/tools/`, and the broken
-`conformance/texts/tools/write/success.txt`. The code of FX-23 already says these texts; nothing in this pull request
-changes the folder.
+**Status: proposed, except the text for the time limit of a file tool, which is ruled (GR663).** Contract file still to
+be touched: the broken `conformance/texts/tools/write/success.txt`. The code of FX-23 already says these texts.
 
 The old tools had no limit of time except for `bash`, never kept a result by id, and called other programs. So some
 answers of the port have no text to copy. Each one stands in one constant and is easy to change.
 
 ## The time limit of a tool other than `bash`
 
-`limits.timeoutMs` applies to every tool (GR618). The suggested text:
+**Ruled (GR663).** `limits.timeoutMs` applies to every tool (GR618). The text is
+`conformance/texts/engine/tool_timeout.txt`, and `fingers-tools/src/tools/stop.rs` reads it from there:
 
 ```text
 Operation timed out after {{timeout_seconds}} seconds
 ```
 
-It follows the two texts that exist: `Operation aborted` for a cancelled file tool, and
-`Command timed out after {{timeout_seconds}} seconds` for `bash`. The number is the limit in seconds, written like the
-one of `bash`, for example `120` or `0.5`.
-
-- Where: `OUT_OF_TIME` in `tools/crates/fingers-tools/src/tools/stop.rs`.
-- Suggested file: `conformance/texts/tools/common/timeout.txt`.
+- The number is the limit in seconds, written like the one of `bash`, for example `120` or `0.5`.
+- It is the whole answer. What was found before is not shown.
+- For `write` and `edit` the limit counts only until the file is replaced, so the text always means that no file was
+  changed. `tools/PROTOCOL.md` says it too.
 - When a call is cancelled and late at once, it says `Operation aborted`.
 
 ## The other texts

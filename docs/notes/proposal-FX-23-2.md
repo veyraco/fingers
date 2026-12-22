@@ -38,7 +38,10 @@ the entries.
   variables of the session and without `BASH_ENV` and `ENV`.
 - Engine: a command gets `HOME`, `LANG`, `LANGUAGE`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `TMPDIR`, `TZ`, `USER` and
   every variable that begins with `LC_`, as the host has them, and `PWD` with its working folder. Nothing else.
-- Reason: the environment of the host can hold keys, and a command is written by a model.
+- Reason: the environment of the host can hold keys, and a command is written by a model. The list alone is not enough:
+  on Linux a command of the same user can read `/proc/$PPID/environ`. So `fingers-toolhost` makes itself not dumpable
+  when it starts, and the kernel then refuses that. **It does not help when the host runs as root, so the host must not
+  be started with secrets in its environment.**
 - Corpus: no vector depends on another variable.
 
 ## DV-65
@@ -49,8 +52,8 @@ the entries.
   Git settings of the user name, and `fd` its own ignore file in the home folder. Both searched with several threads,
   so the order of the files, and which results a limit cut off, changed from call to call.
 - Engine: neither file is read. One thread goes through the folders in the order of their names, so equal searches give
-  equal answers. A folder that is closed with `--protect` is left out, and so is a folder whose ignore file is a pipe or
-  a device.
+  equal answers. A file or folder that is closed with `--protect` is left out, and so is a folder whose ignore file is
+  a pipe or a device.
 - Unchanged: `.gitignore`, `.git/info/exclude`, `.ignore`, `.rgignore` and `.fdignore` count as before, those of the
   folders above included.
 - Corpus: the vectors with `order` allow any order of the files, so they hold for both.

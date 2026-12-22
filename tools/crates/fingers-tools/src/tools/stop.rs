@@ -8,12 +8,6 @@ use crate::edit::EditError;
 use crate::policy::Refusal;
 use crate::text::{OffsetAfterEnd, ScriptNumber, fill, frozen};
 
-/// What a tool other than `bash` answers when its time is over.
-///
-/// No frozen text holds this, because the old tools had no limit of time. `docs/notes/proposal-FX-23-1.md` proposes
-/// it; when another wording is ruled, this is the one place to change.
-const OUT_OF_TIME: &str = "Operation timed out after {{timeout_seconds}} seconds";
-
 /// Tells a tool when to stop: its call was cancelled, or the time its caller gave it is over.
 #[derive(Debug)]
 pub(super) struct Stop<'a> {
@@ -54,9 +48,10 @@ impl<'a> Stop<'a> {
     }
 }
 
+/// What a tool other than `bash` answers when its time is over. It always means that no file was changed.
 fn out_of_time(limit: &Duration) -> String {
     fill(
-        OUT_OF_TIME,
+        include_str!("../../../../../conformance/texts/engine/tool_timeout.txt"),
         &[("timeout_seconds", &ScriptNumber(limit.as_secs_f64()))],
     )
 }

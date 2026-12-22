@@ -13,6 +13,11 @@ use crate::edit::apply_edits;
 use crate::protocol::{Details, ToolOutput};
 use crate::text::{fill, frozen};
 
+/// The answer for a file that is not UTF-8. As text it would lose every such byte, also far from the edit.
+/// `docs/notes/proposal-FX-23-4.md` proposes the text and the refusal.
+const NOT_UTF8: &str =
+    "Could not edit file: {{path}}. The file is not valid UTF-8 text. The file was not changed.";
+
 pub(super) fn run(args: &EditArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Failure> {
     let path = site.file(args.path)?;
     // From reading to writing nobody else may change the file, or the other change would be lost.
@@ -21,7 +26,9 @@ pub(super) fn run(args: &EditArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
         open(&path.real, OFlags::RDWR).map_err(|error| Failure::Told(not_opened(&error, args.path)))?;
     let mut original = Vec::new();
     read_pieces(&mut file, &site.stop, |piece| original.extend_from_slice(piece))?;
-    let edited = apply_edits(&String::from_utf8_lossy(&original), &args.edits, args.path)?;
+    let text =
+        std::str::from_utf8(&original).map_err(|_| Failure::Told(fill(NOT_UTF8, &[("path", &args.path)])))?;
+    let edited = apply_edits(text, &args.edits, args.path)?;
     site.stop.check()?;
     let content = edited.content.as_bytes();
     replace_content(&mut file, content).map_err(|error| told(&error, "write", None))?;

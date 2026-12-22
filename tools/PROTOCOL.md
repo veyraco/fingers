@@ -40,7 +40,7 @@ Every request has `v`, the version (1), and `op`.
 | `searchForm` | `grouped` or `lines`, optional | How `grep` writes its matches: the path of a file once with its lines below it, or the path in front of every line. A missing field means `grouped`. The other tools do not read it |
 | `limits.maxBytes` | integer, 1 to 262,144 | The largest size of the shown output. The notes a tool adds, such as `[Showing lines …]`, come on top |
 | `limits.maxLines` | integer, 1 to 2³²−1 | The largest number of shown lines, for `read` and `bash`. The other tools limit the number of results through `args` |
-| `limits.timeoutMs` | integer, 1 to 2³²−1 | The time after which the host stops the call. A shorter `timeout` in the arguments of `bash` wins |
+| `limits.timeoutMs` | integer, 1 to 2³²−1 | The time after which the host stops the call. A shorter `timeout` in the arguments of `bash` wins. A `write` or `edit` that has begun to replace its file is not stopped any more: it finishes and answers with its real result |
 | `limits.maxImageBytes` | integer, 1 to 4,500,000 | The largest picture `read` returns, in bytes before base64. For a larger one the answer is only a text that says so |
 
 The limits have no defaults: the client always sends all four limits. The usual values are 51200, 2000, 120000 and

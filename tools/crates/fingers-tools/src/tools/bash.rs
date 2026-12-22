@@ -6,8 +6,9 @@
 //!   command started in it goes on. A program that leaves the group with `setsid` escapes; the sandbox ends it.
 //! - The shell is not waited for before the group is dead. Until then the system keeps its process number, so the kill
 //!   can never hit a group that is not ours.
-//! - The command sees only the variables of [`PASSED_VARIABLES`]. The keys and tokens in the environment of the host
-//!   stay there.
+//! - The command gets only the variables of [`PASSED_VARIABLES`]. That alone does not hide the environment of the host:
+//!   on Linux a command of the same user can read it below `/proc`. `fingers-toolhost` closes that way when it starts;
+//!   another host has to do the same. Nothing hides it from root, so no host may be started with secrets in it.
 //! - The memory does not grow with the output. From the moment an answer cannot show all of it, the complete output
 //!   goes to a file.
 

@@ -26,6 +26,10 @@ Serves toolhost.v1 on standard input and output for the current folder.
   --protect <path>  a folder that no file tool may touch, absolute or relative to the current folder";
 
 fn main() -> ExitCode {
+    if let Err(error) = hide_from_commands() {
+        eprintln!("fingers-toolhost: {error}");
+        return ExitCode::FAILURE;
+    }
     let Some(protected) = protected(env::args_os().skip(1)) else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
@@ -37,6 +41,22 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Closes the files of this process below `/proc`, such as its environment, to the commands it will run. They have the
+/// same user, so Linux would let them read these files.
+///
+/// It does not help against root. So this program must not be started with secrets in its environment.
+#[cfg(target_os = "linux")]
+fn hide_from_commands() -> io::Result<()> {
+    use rustix::process::{DumpableBehavior, set_dumpable_behavior};
+    Ok(set_dumpable_behavior(DumpableBehavior::NotDumpable)?)
+}
+
+/// Other systems have no `/proc`. Fingers runs commands of others only on Linux.
+#[cfg(not(target_os = "linux"))]
+fn hide_from_commands() -> io::Result<()> {
+    Ok(())
 }
 
 /// The closed folders of the command line, or `None` when it has anything else.
@@ -115,6 +135,37 @@ mod tests {
         let answer: serde_json::Value = serde_json::from_slice(last).unwrap();
         assert_eq!(answer["text"], "on\n\n\nCommand aborted");
         assert_eq!(answer["details"]["exitCode"], 137);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_command_cannot_read_the_environment_of_the_host() {
+        use fingers_tools::protocol::Request;
+        use fingers_tools::{CancelToken, Sink};
+
+        struct NoSink;
+        impl Sink for NoSink {
+            fn update(&mut self, _: &[u8]) {}
+        }
+        // Nothing is hidden from root.
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        hide_from_commands().unwrap();
+        let workspace = env::current_dir().unwrap();
+        let file = "/proc/$PPID/environ";
+        let exec = serde_json::json!({
+            "v": 1, "op": "exec", "id": "a", "tool": "bash",
+            "args": {"command": format!("test -e {file} && ! cat {file} >/dev/null 2>&1 && echo closed")},
+            "cwd": workspace,
+            "limits": {"maxBytes": 51200, "maxLines": 2000, "timeoutMs": 120_000, "maxImageBytes": 3_750_000},
+        });
+        let Request::Exec(request) = Request::from_line(exec.to_string().as_bytes()).unwrap() else {
+            panic!("not a call");
+        };
+        let policy = PathPolicy::from_disk(&workspace, &[]).unwrap();
+        let answer = fingers_tools::run(&request, &policy, &CancelToken::new(), &mut NoSink);
+        assert_eq!(answer.text, "closed\n");
     }
 
     #[test]
