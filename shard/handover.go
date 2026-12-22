@@ -22,10 +22,14 @@ const (
 // shard is given away when Owner.Lose returns, which is at the end of a turn. Until then its
 // lease is renewed and its runs go on.
 //
-// Drain returns nil when nothing is left. When ctx is done or HandOverLimit has passed, the
-// copy stops at once: Valid and Fence say no, the lease is not renewed again, and the error
-// wraps ErrNotHandedOver and the cause. In both cases the Keeper has ended, and a further
-// call returns the same result.
+// Drain returns nil when nothing is left. After a claim whose answer was lost it first waits
+// until that claim can no longer be carried out, about one lease length, and gives back what
+// the claim took.
+//
+// When ctx is done or HandOverLimit has passed, the copy stops at once: Valid and Fence say
+// no, the lease is not renewed again, no further shard is released, and the error wraps
+// ErrNotHandedOver and the cause. In both cases the Keeper has ended, and a further call
+// returns the same result.
 func (k *Keeper) Drain(ctx context.Context) error {
 	k.mu.Lock()
 	if !k.started {
@@ -100,6 +104,9 @@ func (k *Keeper) staying() []core.RunShard {
 
 // give hands one shard over. The order is what keeps it safe: first the actors end, then the
 // copy gives up the fence, and only then may the store give the shard to somebody else.
+//
+// When the Keeper was closed before the actors ended, they may have stopped in the middle of
+// a turn. The shard is not released then: a free shard needs no takeover, and this one does.
 func (k *Keeper) give(s core.RunShard) {
 	f, held := k.Fence(s)
 	if !held {
@@ -110,22 +117,30 @@ func (k *Keeper) give(s core.RunShard) {
 		k.owner.Lose(s)
 		k.mu.Lock()
 		delete(k.held, s)
+		closed := k.closed
 		k.mu.Unlock()
+		if closed {
+			return
+		}
 		k.release(s, f.Epoch)
 		k.post(func() { k.left(s) })
 	})
 }
 
 // release gives a shard back to the store. A release whose answer was lost is made again:
-// ErrFenced then says that the shard is no longer ours, which is what was wanted.
+// ErrFenced then says that the shard is no longer ours, which is what was wanted. It is not
+// made again once the Keeper has ended.
 func (k *Keeper) release(s core.RunShard, epoch core.Epoch) {
 	f := core.Fence{Shard: s, Copy: k.self, Epoch: epoch}
 	for {
 		err := k.bounded(func(ctx context.Context) error { return k.st.ReleaseShard(ctx, f) })
-		if err == nil || errors.Is(err, runstate.ErrFenced) || k.isClosed() {
+		if err == nil || errors.Is(err, runstate.ErrFenced) {
 			return
 		}
 		k.rt.Sleep(releasePause)
+		if k.isClosed() {
+			return
+		}
 	}
 }
 

@@ -267,6 +267,7 @@ type engine struct {
 	change func() time.Duration // how long a change takes; nil: 300 ms
 
 	runs     int
+	perShard int // runs that come with every adopted shard
 	memory   float64
 	draining bool
 
@@ -366,7 +367,9 @@ func (e *engine) Resume() {
 	e.suspended = false
 }
 
-func (e *engine) Load() (int, float64, bool) { return e.runs, e.memory, e.draining }
+func (e *engine) Load() (int, float64, bool) {
+	return e.runs + e.perShard*len(e.actors), e.memory, e.draining
+}
 
 // all returns the events of one kind.
 func (e *engine) all(what string) []event {

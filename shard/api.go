@@ -67,7 +67,8 @@ type Owner interface {
 	// Resume ends a Suspend. An owner begins suspended, so the first call is a Resume.
 	Resume()
 	// Load returns the runs the copy holds, the used share of its memory limit, and
-	// whether it takes no new work.
+	// whether it takes no new work. The runs of an adopted shard count as soon as the owner
+	// has listed them: the Keeper judges by this number how many more shards it may claim.
 	Load() (runs int, memoryFraction float64, draining bool)
 }
 

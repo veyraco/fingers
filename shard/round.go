@@ -16,6 +16,14 @@ import (
 // A run in a shard that moves pauses until the next holder has claimed it.
 const movedAtOnce = 16
 
+// firstClaim is how many shards a copy that holds nothing claims in one round. After that a
+// round claims at most as many as the copy has.
+const firstClaim = 16
+
+// handOverPause is the time between two rounds while another copy hands its shards over. A
+// round that finds nothing free writes nothing.
+const handOverPause = 500 * time.Millisecond
+
 // round is one visit to the shards at the store: a check of what the copy holds, a claim,
 // or both. One runs at a time, so a check never sees half a claim.
 type round struct {
@@ -47,12 +55,14 @@ type split struct {
 	share int       // how many shards one copy should hold
 	want  int       // how many this copy may claim now
 	next  time.Time // when the lease of a copy that has missed renewals ends, if that is before the next renewal
+	soon  bool      // another copy hands its shards over, and this one may claim some of them
 }
 
 // mayStartRound reports whether a round could start if it were due. A copy that has no proof
-// of its lease only checks; one that hands its shards over does not claim.
+// of its lease only checks. One that hands its shards over does not claim, and checks only
+// while a claim may have been carried out without its knowing.
 func (k *Keeper) mayStartRound() bool {
-	return k.round == nil && (k.unproven || k.active && !k.draining)
+	return k.round == nil && (k.unproven || k.active && (!k.draining || k.doubt))
 }
 
 // startRound begins a round and leaves it to a task.
@@ -61,7 +71,7 @@ func (k *Keeper) startRound(now time.Duration) {
 		lapses: k.lapses,
 		began:  now,
 		check:  k.unproven || k.doubt,
-		claim:  !k.unproven,
+		claim:  !k.unproven && !k.draining,
 		now:    k.storeNow(now),
 		load:   k.load(),
 		held:   len(k.heldShards()) + len(k.waiting),
@@ -134,7 +144,7 @@ func (k *Keeper) checkShards() (shards int, mine map[core.RunShard]core.Epoch, o
 // only. That a shard has one holder follows from the claim at the store.
 func (c Config) split(self core.CopyID, shards, held int, own load, leases []runstate.Lease, now time.Time) split {
 	var out split
-	taking := 0
+	taking, leaving := 0, false
 	if c.takes(own) {
 		taking++
 	}
@@ -145,6 +155,7 @@ func (c Config) split(self core.CopyID, shards, held int, own load, leases []run
 		if l.Until.Sub(now) < c.Renew && (out.next.IsZero() || l.Until.Before(out.next)) {
 			out.next = l.Until
 		}
+		leaving = leaving || l.Draining
 		if c.takes(load{runs: int(l.RunsHeld), memory: float64(l.MemoryFraction), draining: l.Draining}) {
 			taking++
 		}
@@ -156,7 +167,9 @@ func (c Config) split(self core.CopyID, shards, held int, own load, leases []run
 	if !c.takes(own) {
 		return out
 	}
-	out.want = max(out.share-held, 0)
+	// The store does not say how many runs a free shard has. So a round at most doubles what
+	// the copy holds: the owner reports the runs of these shards before many more are taken.
+	out.want = min(max(out.share-held, 0), max(held, firstClaim))
 	if held > 0 && own.runs > 0 {
 		// A new shard probably brings as many runs as one of those the copy has. One is
 		// always allowed: otherwise a shard could stay without a holder while every copy
@@ -164,6 +177,7 @@ func (c Config) split(self core.CopyID, shards, held int, own load, leases []run
 		room := (c.PlanRuns - own.runs) * held / own.runs
 		out.want = min(out.want, max(room, 1))
 	}
+	out.soon = leaving && out.want > 0
 	return out
 }
 
@@ -187,7 +201,7 @@ func (k *Keeper) visited(r *round) {
 		if !r.lost && r.began >= k.doubtUntil {
 			k.doubt = false
 		}
-		if !r.claim {
+		if !r.claim && !k.draining {
 			k.roundAt = now
 		}
 	}
@@ -196,6 +210,10 @@ func (k *Keeper) visited(r *round) {
 		// The lease of another copy ends before our next renewal. A round at that moment
 		// keeps the takeover short.
 		k.roundAt = min(k.roundAt, now+r.split.next.Sub(k.storeNow(now))+time.Millisecond)
+	}
+	if r.split.soon {
+		// A shard that is released next should not wait for our next renewal.
+		k.roundAt = min(k.roundAt, now+handOverPause)
 	}
 	if r.split.share > 0 && !k.draining {
 		k.evenOut(r.split.share)

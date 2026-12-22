@@ -76,11 +76,15 @@ may have more.
   works this out from the same leases. It is about load only; that a shard has one holder comes from the claim.
 - **Claim.** A copy that takes new shards claims up to its share, free ones and those of dead copies. It also stops at
   the number of shards that would probably fill its plan of runs, judged by the shards it has, but always claims at
-  least one. A copy without room claims nothing, and never drops what it has.
+  least one. The store does not say how many runs a free shard has, so one round claims at most as many shards as the
+  copy holds, and a few when it holds fewer. The first copy after a restart therefore learns from `Owner.Load` what its
+  shards bring before it takes many. A copy without room claims nothing, and never drops what it has.
 - **Speed.** When a lease of another copy ends before the next renewal, a round falls on that moment. So the shards of
-  a dead copy are claimed right after its lease is over.
+  a dead copy are claimed right after its lease is over. While another copy's lease says that it is leaving, a copy
+  with room makes a round every half second, so that a released shard does not wait for the next renewal.
 - **Even out.** A copy above its share gives some away, a few at a time, in planned hand-overs. A copy that joins an
-  installation gets its part in this way.
+  installation gets its part in this way. The even share, and at most 16 shards leaving at a time, are provisional, to
+  be measured.
 - **A claim whose answer was lost** may have been carried out. The copy reads the holders of all shards until one lease
   length has passed, and adopts what it finds. Such a grant has no `TakenAt`, because the store does not say who held
   the shard before.
@@ -92,12 +96,14 @@ may have more.
 ## Giving a shard away
 
 The order is fixed: the actors end their turn, the copy drops the fence, the store releases the shard. A release without
-an answer is made again; `ErrFenced` then says that it was done.
+an answer is made again; `ErrFenced` then says that it was done. When the keeper has ended before the actors have, the
+shard is not released.
 
 `Keeper.Drain` does this for all shards at once and goes on renewing until the last one is gone. Its lease says that the
-copy is leaving, so the others claim its shards. When the time of the hand-over is over, or the caller gives up, the copy
-stops at once and releases nothing more: an actor may still be in the middle of a change. Its lease runs out, and the
-shards that are left are taken over as after a crash.
+copy is leaving, so the others claim its shards. After a claim whose answer was lost it goes on reading the holders
+until one lease length has passed, and gives back what it finds; only then is nothing left. When the time of the
+hand-over is over, or the caller gives up, the copy stops at once and releases nothing more: an actor may still be in
+the middle of a change. Its lease runs out, and the shards that are left are taken over as after a crash.
 
 ## What the engine promises the keeper
 
@@ -105,6 +111,7 @@ shards that are left are taken over as after a crash.
 
 - `Adopt`, `Suspend`, `Resume` and `Load` return at once. While one of them blocks, no renewal goes out, and the copy
   stops. That is wanted: an engine that hangs loses its shards.
+- `Load` counts the runs of an adopted shard as soon as they are listed. The next claim is judged by that number.
 - `Lose` returns when no actor of the shard will write again. While `Fence` still answers, the actors end their turn
   first; when it no longer does, they stop before their next write. The answer can change while `Lose` runs.
 - `Lose` does not cut a takeover short: the intervals that a dead copy left open are closed before it returns. After the

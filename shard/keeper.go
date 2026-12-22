@@ -239,7 +239,7 @@ func (k *Keeper) step(now time.Duration) bool {
 	}
 	if k.draining {
 		k.giveAll()
-		if k.round == nil && len(k.leaving) == 0 && len(k.waiting) == 0 && len(k.heldShards()) == 0 {
+		if k.round == nil && !k.doubt && len(k.leaving) == 0 && len(k.waiting) == 0 && len(k.heldShards()) == 0 {
 			k.close(nil)
 			k.follow(now)
 			return false

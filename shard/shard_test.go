@@ -3,6 +3,7 @@ package shard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -175,16 +176,16 @@ func TestAnIdleCopyWritesOneRenewalEveryThreeSeconds(t *testing.T) {
 	a.k.Start()
 	r.run(t, 60*time.Second)
 
-	// 21 renewals at 0, 3, ... 60 s for 100 shards and 1,000 runs. One check at the start and one
-	// claim that took everything; after that there is nothing to claim.
-	want := map[string]int{"RenewLease": 21, "ClaimShards": 1, "HolderOf": 101}
+	// 21 renewals at 0, 3, ... 60 s for 100 shards and 1,000 runs. One check at the start, and claims
+	// of 16, 16, 32 and 36 shards; after that there is nothing to claim.
+	want := map[string]int{"RenewLease": 21, "ClaimShards": 4, "HolderOf": 101}
 	for method, n := range want {
 		if a.line.calls[method] != n {
 			t.Errorf("%d calls of %s, want %d", a.line.calls[method], method, n)
 		}
 	}
-	if n := r.db.Writes().Copy; n != 22 {
-		t.Errorf("the copy wrote %d times, want 22", n)
+	if n := r.db.Writes().Copy; n != 25 {
+		t.Errorf("the copy wrote %d times, want 25", n)
 	}
 	if n := len(r.shardsOf(a)); n != 100 {
 		t.Errorf("the copy holds %d shards, want 100", n)
@@ -324,6 +325,10 @@ func TestDrainHandsOverAtTheEndOfAChange(t *testing.T) {
 		if ev.previous != nil || !ev.grant.Previous.IsZero() || ev.grant.Epoch != 2 {
 			t.Errorf("shard %d came with %+v and %+v, want a free shard at epoch 2", ev.shard, ev.grant, ev.previous)
 		}
+		// b renews at 22 s and sees that a leaves. The shards are released before Drain returns.
+		if last := at + done.took + handOverPause; ev.at > last {
+			t.Errorf("shard %d was taken at %s, want at most %s after its release, so by %s", ev.shard, ev.at, handOverPause, last)
+		}
 	}
 	if n := b.k.Snapshot().TakeoverCount; n != 0 {
 		t.Errorf("a planned hand-over was counted as %d takeovers", n)
@@ -342,19 +347,24 @@ func (r *rig) again(t *testing.T, m *member) {
 
 func TestDrainThatRunsOutOfTimeStopsTheCopy(t *testing.T) {
 	const at = 10 * time.Second
+	// The change ends while the lease of the copy still runs, so its actor stops and Lose returns.
+	const soon = 3 * time.Second
 	for _, tc := range []struct {
 		name  string
 		after time.Duration // when the caller gives up; zero: never
 		cause error
 		took  time.Duration
+		ends  time.Duration // when the change ends, counted from the end of Drain
 	}{
-		{"the limit", 0, ErrTime, HandOverLimit},
-		{"the caller gives up", 4 * time.Second, context.Canceled, 4 * time.Second},
+		{"the limit", 0, ErrTime, HandOverLimit, time.Hour},
+		{"the limit, and the change ends", 0, ErrTime, HandOverLimit, soon},
+		{"the caller gives up", 4 * time.Second, context.Canceled, 4 * time.Second, time.Hour},
+		{"the caller gives up, and the change ends", 4 * time.Second, context.Canceled, 4 * time.Second, soon},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(kernel.New(8), 1)
 			a, b := r.add("a", idA, Config{}), r.add("b", idB, Config{})
-			a.owner.change = func() time.Duration { return time.Hour }
+			a.owner.change = func() time.Duration { return at + tc.took + tc.ends - r.w.Now() }
 			a.k.Start()
 			r.at(5*time.Second, b.k.Start)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -378,12 +388,84 @@ func TestDrainThatRunsOutOfTimeStopsTheCopy(t *testing.T) {
 			if done.took < tc.took || done.took > tc.took+2*drainPause {
 				t.Errorf("Drain took %s, want %s", done.took, tc.took)
 			}
+			if ended := len(a.owner.actors) == 0; ended != (tc.ends == soon) {
+				t.Errorf("Lose returned: %t", ended)
+			}
 			// The shard was never released, so b learns that this was not a planned hand-over.
+			if n := a.line.calls["ReleaseShard"]; n != 0 {
+				t.Errorf("%d releases after Drain gave up", n)
+			}
 			took := b.owner.all("adopt")
 			if len(took) != 1 || took[0].previous == nil || took[0].previous.Copy != idA || !took[0].previous.Draining {
 				t.Errorf("b adopted %+v, want the shard with a's lease", took)
 			}
 		})
+	}
+}
+
+func TestAReleaseIsNotRepeatedAfterDrainGaveUp(t *testing.T) {
+	const at, gaveUp = 10 * time.Second, 13500 * time.Millisecond
+	r := newRig(kernel.New(16), 1)
+	a := r.add("a", idA, Config{})
+	a.line.fail = func(method string, _ int) breakage {
+		if method == "ReleaseShard" {
+			return requestLost
+		}
+		return works
+	}
+	a.k.Start()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var done ending
+	r.at(at, func() { a.drain(ctx, &done) })
+	r.at(gaveUp, cancel)
+	tried := 0
+	r.at(gaveUp+2*drainPause, func() { tried = a.line.calls["ReleaseShard"] })
+	r.run(t, 30*time.Second)
+
+	if !errors.Is(done.err, ErrNotHandedOver) || tried < 2 {
+		t.Fatalf("Drain: %+v after %d releases, want several and no success", done, tried)
+	}
+	if n := a.line.calls["ReleaseShard"]; n != tried {
+		t.Errorf("%d more releases after Drain gave up", n-tried)
+	}
+}
+
+// The answer to the claim of 0 s is lost, and the copy leaves before it has looked again.
+func TestDrainGivesBackAClaimWhoseAnswerWasLost(t *testing.T) {
+	r := newRig(kernel.New(17), 3)
+	a := r.add("a", idA, Config{})
+	a.line.fail = func(method string, n int) breakage {
+		if method == "ClaimShards" && n == 1 {
+			return answerLost
+		}
+		return works
+	}
+	a.k.Start()
+	var done ending
+	r.at(time.Second, func() { a.drain(context.Background(), &done) })
+	r.w.Check("nothing left", func() error {
+		if !done.returned || done.err != nil {
+			return nil
+		}
+		for _, row := range r.db.Shards() {
+			if row.Holder == idA {
+				return errors.New("Drain returned nil while the store still names the copy as a holder")
+			}
+		}
+		return nil
+	})
+	r.run(t, 30*time.Second)
+
+	// Until 10 s the claim could still have been on its way.
+	if !done.returned || done.err != nil || done.took < 9*time.Second || done.took > 9*time.Second+defaultRenew+2*drainPause {
+		t.Errorf("Drain: %+v, want nil once one lease length had passed since the claim", done)
+	}
+	if got, gave := len(a.owner.all("adopt")), len(a.owner.all("lose")); got != 3 || gave != 3 {
+		t.Errorf("%d shards were found and %d given back, want 3 and 3", got, gave)
+	}
+	if n := a.line.calls["ClaimShards"]; n != 1 {
+		t.Errorf("%d claims, want none after the hand-over began", n)
 	}
 }
 
@@ -485,6 +567,26 @@ func TestACopyWithoutRoomClaimsNothing(t *testing.T) {
 	r.run(t, 55*time.Second)
 }
 
+// After a restart of the whole installation the first copy finds every shard free, with 15,000
+// runs in them.
+func TestTheFirstCopyDoesNotTakeEveryRun(t *testing.T) {
+	const perShard = 150
+	r := newRig(kernel.New(18), 100)
+	a := r.add("a", idA, Config{})
+	a.owner.perShard = perShard
+	a.k.Start()
+	r.w.Check("the plan of runs", func() error {
+		if runs := perShard * a.k.Snapshot().Held; runs > defaultPlanRuns+perShard {
+			return fmt.Errorf("the copy has %d runs", runs)
+		}
+		return nil
+	})
+	r.run(t, 60*time.Second)
+	if runs := perShard * a.k.Snapshot().Held; runs < defaultPlanRuns {
+		t.Errorf("the copy stopped at %d runs", runs)
+	}
+}
+
 func TestSplit(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	other := func(n byte, left time.Duration, l load) runstate.Lease {
@@ -499,14 +601,21 @@ func TestSplit(t *testing.T) {
 		leases []runstate.Lease
 		want   split
 	}{
-		{"alone", 0, load{}, nil, split{share: 100, want: 100}},
-		{"its own lease does not count twice", 0, load{}, []runstate.Lease{other(0xa, fresh, load{})}, split{share: 100, want: 100}},
-		{"three copies", 10, load{}, []runstate.Lease{other(1, fresh, load{}), other(2, fresh, load{})}, split{share: 34, want: 24}},
+		{"nothing held yet", 0, load{}, nil, split{share: 100, want: 16}},
+		{"nothing held yet, a small share", 0, load{}, slices.Repeat([]runstate.Lease{other(1, fresh, load{})}, 9), split{share: 10, want: 10}},
+		{"nothing held, but runs", 0, load{runs: 10}, nil, split{share: 100, want: 16}},
+		{"few shards without runs", 10, load{}, nil, split{share: 100, want: 16}},
+		{"more shards without runs", 30, load{}, nil, split{share: 100, want: 30}},
+		{"few runs reported yet", 30, load{runs: 3}, nil, split{share: 100, want: 30}},
+		{"its own lease does not count twice", 50, load{}, []runstate.Lease{other(0xa, fresh, load{})}, split{share: 100, want: 50}},
+		{"three copies", 20, load{}, []runstate.Lease{other(1, fresh, load{}), other(2, fresh, load{})}, split{share: 34, want: 14}},
 		{"more than its part", 50, load{}, []runstate.Lease{other(1, fresh, load{}), other(2, fresh, load{})}, split{share: 34}},
 		{"a dead copy does not count", 50, load{}, []runstate.Lease{other(1, 0, load{})}, split{share: 100, want: 50}},
 		{"nor does a full one", 50, load{}, []runstate.Lease{other(1, fresh, load{runs: 5000})}, split{share: 100, want: 50}},
 		{"nor one with little memory", 50, load{}, []runstate.Lease{other(1, fresh, load{memory: 0.71})}, split{share: 100, want: 50}},
-		{"nor one that leaves", 50, load{}, []runstate.Lease{other(1, fresh, load{draining: true})}, split{share: 100, want: 50}},
+		{"nor one that leaves", 50, load{}, []runstate.Lease{other(1, fresh, load{draining: true})}, split{share: 100, want: 50, soon: true}},
+		{"one that leaves, and no room", 50, load{runs: 5000}, []runstate.Lease{other(1, fresh, load{draining: true})}, split{share: 100}},
+		{"one that left and is dead", 50, load{}, []runstate.Lease{other(1, 0, load{draining: true})}, split{share: 100, want: 50}},
 		{"exactly at the ceiling still counts", 50, load{memory: 0.70}, []runstate.Lease{other(1, fresh, load{memory: 0.70})}, split{share: 50}},
 		{"a lease about to end", 50, load{}, []runstate.Lease{other(1, fresh, load{}), other(2, 2*time.Second, load{}), other(3, time.Second, load{})},
 			split{share: 25, next: now.Add(time.Second)}},
