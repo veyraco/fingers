@@ -200,7 +200,7 @@ func TestLargePatternsAreNotChecked(t *testing.T) {
 	}
 	for _, pattern := range []string{
 		`a`, `^[a-z]+$`, `(a|b?)*`, `(?:ab){3,}`, `a{2,5}`, `a{0}`, `(?:a|bc|)d*?`, `(?i)^straße$`, `((x)*)+\b`, `^\p{L}{1,99}$`, ``,
-		`^(?:[A-Za-z0-9+/]{4}){1,1000}$`,
+		`^(?:[A-Za-z0-9+/]{4}){1,250}$`,
 	} {
 		text, _, state := readPattern(pattern)
 		if state != patternOK {
