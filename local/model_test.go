@@ -155,7 +155,9 @@ func TestStep(t *testing.T) {
 func TestAnthropicStep(t *testing.T) {
 	t.Setenv("FX24_TEST_KEY", testKey)
 	s := &stub{answer: says(200, "")}
-	m := newModelStepper(map[string]Connection{"small": connection(dialect.AnthropicMessages)}, s)
+	c := connection(dialect.AnthropicMessages)
+	c.Record.Switches.CacheKey = true
+	m := newModelStepper(map[string]Connection{"small": c}, s)
 	st, err := m.Step(t.Context(), stepRequest(t, anthropic.Family{}))
 	if err != nil {
 		t.Fatal(err)
@@ -308,6 +310,7 @@ func TestEndOfAStep(t *testing.T) {
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
+		req.Deadline = time.Now().Add(time.Minute)
 		if _, err := m.Step(ctx, req); !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("the end of the caller: %v", err)
 		}
