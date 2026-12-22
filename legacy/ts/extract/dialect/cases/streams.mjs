@@ -391,7 +391,7 @@ export const STREAMS = [
 	{
 		name: "anthropic-content-in-block-start",
 		family: "anthropic_messages",
-		about: "A proxy puts the first text, thinking and arguments into content_block_start",
+		about: "A proxy puts the first text, thinking and arguments into content_block_start; the legacy code loses the arguments",
 		source: [SSE_TEST],
 		stream: [
 			messageStart(),

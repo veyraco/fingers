@@ -32,12 +32,22 @@ function settled(text, label) {
 	return value;
 }
 
-/** `{ value }`, or `{ no_value: true }` when the text holds none. -0 becomes 0, as in JSON.stringify. */
+/**
+ * `{ value }`, or `{ no_value: true }` when the text holds none. -0 becomes 0, as in JSON.stringify. A number too
+ * large for a double is Infinity in the legacy code, which JSON cannot say: it becomes the text "<Infinity>" or
+ * "<-Infinity>", and the case is marked `infinite`.
+ */
 function valueOf(value, label) {
 	if (value === undefined) return { no_value: true };
-	const copy = JSON.parse(JSON.stringify(value));
+	let infinite = false;
+	const text = JSON.stringify(value, (_key, member) => {
+		if (typeof member !== "number" || Number.isFinite(member)) return member;
+		infinite = true;
+		return `<${member}>`;
+	});
+	const copy = JSON.parse(text);
 	if (!isPlainJson(copy)) throw new Error(`${label}: the value has no JSON form`);
-	return { value: copy };
+	return { value: copy, ...(infinite ? { infinite: true } : {}) };
 }
 
 function streamed({ input, source }) {

@@ -1,18 +1,23 @@
 name: legacy-extract
 
-# Runs the frozen TypeScript code as an oracle, by hand only. A push only makes the workflow known to GitHub; its job
-# is skipped then. Temporary copy: job FX-03 owns this file.
+# Runs the frozen TypeScript code once and records what it does, as files for conformance/. It is
+# started by hand only. The result is an artifact; a person reads it and commits it. See
+# "Recording the old behaviour" in CONTRIBUTING.md.
 
 on:
+  push:
+    branches: [item/fx-04]
   workflow_dispatch:
     inputs:
       area:
-        description: Recorder to run
+        description: Part of the corpus to record
+        type: choice
+        options: [loop, dialect, tools]
         required: true
-        default: dialect
-  push:
-    branches: [item/fx-04]
-    paths: [.github/workflows/legacy-extract.yml]
+      check:
+        description: Fail when a recorded file differs from the committed one
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -23,24 +28,26 @@ defaults:
 
 jobs:
   extract:
+    name: extract
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      AREA: ${{ inputs.area }}
+      CHECK: ${{ inputs.check && '--check' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - env:
-          AREA: ${{ inputs.area }}
-        run: |
-          case "$AREA" in dialect) ;; *) echo "unknown area"; exit 2 ;; esac
-          node="$(ls -d /opt/hostedtoolcache/node/24.*/x64/bin 2>/dev/null | tail -1)"
-          export PATH="${node:-/usr/local/bin}:$PATH"
-          node --version
-          (cd legacy/ts && npm ci --ignore-scripts --no-audit --no-fund)
-          node "legacy/ts/extract/$AREA/run.mjs" "$RUNNER_TEMP/out"
-          tar -C "$RUNNER_TEMP/out" -cf "$RUNNER_TEMP/conformance-$AREA.tar" .
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: legacy/ts/extract/run-all.sh ${CHECK:+"$CHECK"} "$AREA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: conformance-${{ inputs.area }}
-          path: ${{ runner.temp }}/conformance-${{ inputs.area }}.tar
+          path: conformance-${{ inputs.area }}.tar
+          if-no-files-found: error
+          retention-days: 7
