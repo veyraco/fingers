@@ -32,6 +32,7 @@ The full-screen terminal interface, the extension API and most of the model prov
 | `ci/` | The scripts that CI runs |
 | `conformance/` | What the old code does, recorded as files that the new code is tested against |
 | `docs/built/` | One page for each finished piece of work |
+| `tools/` | The Rust workspace of the tools; [`PROTOCOL.md`](tools/PROTOCOL.md) describes how a client talks to the tool host. The tools themselves are not written yet |
 | `legacy/ts/` | The frozen TypeScript tree |
 
 ## Origin

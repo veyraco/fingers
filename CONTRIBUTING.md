@@ -43,6 +43,9 @@ never the text itself.
 | --- | --- | --- |
 | `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index and the frozen source |
 | `test` | `ci/test.sh` | The Go tests pass. Today they check the recorded files under `conformance/` against their formats |
+| `tools` | `ci/tools.sh` | The Rust workspace under `tools/` is formatted, has no clippy warning, uses only permissively licensed crates without known vulnerabilities, passes its tests and builds for `x86_64-unknown-linux-gnu`. It succeeds at once when nothing it depends on changed |
+
+When a change to a `Cargo.toml` makes `tools/Cargo.lock` stale, the job `tools` fails and prints the right content.
 
 Rules for workflows:
 

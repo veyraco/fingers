@@ -1,0 +1,19 @@
+[package]
+name = "fingers-toolhost"
+description = "Serves the tools of Veyra Fingers over toolhost.v1 on standard input and output"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+fingers-tools.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
