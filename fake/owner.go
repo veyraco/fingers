@@ -81,6 +81,9 @@ type ownerCall struct {
 	tool   *Tool
 	target string
 	args   []byte
+	// standIn marks a call of a run that never writes for real (RC73): its key is kept like any other, the tool does
+	// not run and nothing changes.
+	standIn bool
 }
 
 // NewOwner returns an owner that runs on rt, the runtime of its own machine. A window of zero is OwnerWindow.
@@ -143,6 +146,9 @@ func (o *Owner) arrive(c ownerCall) (port.ToolResult, core.Queue) {
 
 	row = &keyRow{state: keyTaken, digest: c.digest, at: o.rt.Steady()}
 	o.keys[c.key] = row
+	if c.standIn {
+		return o.finish(c, row), nil // nothing goes outside and nothing takes time
+	}
 	outside := c.tool.Scope == core.ScopeOutside
 	if outside {
 		row.state = keySent
@@ -176,9 +182,13 @@ func (o *Owner) join(row *keyRow) core.Queue {
 // finish makes the change, unless the key was closed in the meantime, and tells everyone who waits.
 func (o *Owner) finish(c ownerCall, row *keyRow) port.ToolResult {
 	var first port.ToolResult
-	if row.state == keyClosed {
+	switch {
+	case row.state == keyClosed:
 		first = refusal(port.ToolKeyClosed, "the key of this call was closed before the change was made")
-	} else {
+	case c.standIn:
+		first = port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: []byte("ok")}
+		row.state, row.result = keyDone, first
+	default:
 		first = c.tool.answer(c.args)
 		if first.Status == port.ToolOK {
 			o.change(c)

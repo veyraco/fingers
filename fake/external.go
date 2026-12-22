@@ -16,10 +16,11 @@ import (
 // ErrLoopRuns is what Start returns when the loop of the run is running already.
 var ErrLoopRuns = errors.New("fake: the external loop of this run is running")
 
-// How often, and after what pause, the worker repeats a request that got no answer.
+// For how long, and after what pause, the worker repeats a request that got no answer. A takeover is over long before:
+// the lease of an engine copy lasts 10 seconds (docs/architecture/limits-and-clock.md).
 const (
-	externalTries = 5
-	externalPause = time.Second
+	externalPatience = time.Minute
+	externalPause    = time.Second
 )
 
 // EngineDoor is what the worker of an external loop calls on the engine: the three external operations of
@@ -86,8 +87,8 @@ type ExternalCall struct {
 }
 
 // External is the worker that runs the loop of a vendor's SDK outside the engine (FG8, RC82). The loop is a script.
-// It goes on when the engine copy that started it dies, repeats a request that got no answer, mirrors its session
-// one turn at a time, and starts a resumed session after the last turn that was mirrored.
+// It goes on when the engine copy that started it dies, repeats a request that got no answer until the next holder
+// serves it, mirrors its session one turn at a time, and starts a resumed session after the last turn that was mirrored.
 type External struct {
 	rt core.Runtime
 
@@ -100,8 +101,8 @@ type External struct {
 }
 
 type externalLoop struct {
-	ctx    context.Context // cancelled by Stop
-	cancel context.CancelFunc
+	ctx    context.Context    // cancelled by Stop
+	cancel context.CancelFunc // what Stop calls: ends the loop, and once that is over the repeats of its report
 	over   bool
 }
 
@@ -194,9 +195,15 @@ func (x *External) start(rc port.RunContext, in port.ExternalStart) error {
 	x.starts = append(x.starts, in)
 	x.rt.Go("external loop", func() {
 		end := x.play(loop.ctx, rc, in, script)
+		// The report has a context of its own: a loop that was stopped says so too. A Stop that comes from now on
+		// ends the repeats of the report.
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		x.mu.Lock()
 		loop.cancel()
-		// The report has its own context: a stopped loop says so too.
-		_ = x.repeat(context.Background(), func(ctx context.Context, door EngineDoor) error { return door.End(ctx, rc, end) })
+		loop.cancel = cancel
+		x.mu.Unlock()
+		_ = x.repeat(ctx, func(ctx context.Context, door EngineDoor) error { return door.End(ctx, rc, end) })
 		x.mu.Lock()
 		defer x.mu.Unlock()
 		loop.over = true
@@ -287,14 +294,16 @@ func (x *External) call(ctx context.Context, rc port.RunContext, in port.Externa
 	return stop, nil
 }
 
-// repeat makes one request to whoever serves the run now, and makes it again when it got no answer.
+// repeat makes one request to whoever serves the run now, and makes it again when it got no answer, until its patience
+// or its context ends.
 func (x *External) repeat(ctx context.Context, request func(ctx context.Context, door EngineDoor) error) error {
-	for try := 1; ; try++ {
+	until := x.rt.Steady() + externalPatience
+	for {
 		x.mu.Lock()
 		door := x.door
 		x.mu.Unlock()
 		err := request(ctx, door)
-		if err == nil || try == externalTries || ctx.Err() != nil {
+		if err == nil || ctx.Err() != nil || x.rt.Steady() >= until {
 			return err
 		}
 		if err := pause(ctx, x.rt, externalPause); err != nil {

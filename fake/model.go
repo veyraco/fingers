@@ -96,7 +96,7 @@ func (s scriptedStepper) Step(ctx context.Context, req port.StepRequest) (port.S
 		if err != nil {
 			return nil, port.ErrBadRequest{Detail: err.Error()}
 		}
-		return newStream(ctx, s.rt, t, a.Wait > 0 || a.Gap > 0, s.m.limits), nil
+		return newStream(ctx, s.rt, t, a.Wait > 0 || a.Gap > 0, s.m.limits, req.Org), nil
 	})
 }
 
@@ -109,7 +109,7 @@ func (m *Scripted) take(req port.StepRequest) (Answer, error) {
 		return Answer{}, err
 	}
 	if m.limits != nil {
-		if err := m.limits.refuse(); err != nil {
+		if err := m.limits.refuse(req.Org); err != nil {
 			return Answer{}, err
 		}
 	}
@@ -219,7 +219,7 @@ func (s recordedStepper) Step(ctx context.Context, req port.StepRequest) (port.S
 		if err != nil {
 			return nil, err
 		}
-		return newStream(ctx, s.rt, r.tape, s.m.pace == RealTime, s.m.limits), nil
+		return newStream(ctx, s.rt, r.tape, s.m.pace == RealTime, s.m.limits, req.Org), nil
 	})
 }
 
@@ -228,7 +228,7 @@ func (m *Recorded) take(req port.StepRequest) (*Recording, error) {
 		return nil, err
 	}
 	if m.limits != nil {
-		if err := m.limits.refuse(); err != nil {
+		if err := m.limits.refuse(req.Org); err != nil {
 			return nil, err
 		}
 	}

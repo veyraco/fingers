@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"time"
 	"unicode/utf8"
 
@@ -117,6 +118,14 @@ func ParseRecording(data []byte) (*Recording, error) {
 	return r, nil
 }
 
+// micros returns a time of the file. One that no time.Duration can hold is refused.
+func micros(us int64) (time.Duration, error) {
+	if us > math.MaxInt64/int64(time.Microsecond) {
+		return 0, fmt.Errorf("the time of %d microseconds is too long", us)
+	}
+	return time.Duration(us) * time.Microsecond, nil
+}
+
 func parseRecording(data []byte) (*Recording, error) {
 	var file recordingFile
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -144,12 +153,20 @@ func parseRecording(data []byte) (*Recording, error) {
 				return nil, fmt.Errorf("piece %d: %w", i+1, err)
 			}
 		}
-		t.add(time.Duration(p.Micros)*time.Microsecond, content)
+		at, err := micros(p.Micros)
+		if err != nil {
+			return nil, fmt.Errorf("piece %d: %w", i+1, err)
+		}
+		t.add(at, content)
 	}
 	if file.End.Micros < last {
 		return nil, errors.New("it ends before its last piece")
 	}
-	t.endAt = time.Duration(file.End.Micros) * time.Microsecond
+	end, err := micros(file.End.Micros)
+	if err != nil {
+		return nil, fmt.Errorf("the end: %w", err)
+	}
+	t.endAt = end
 	if err := t.finish(file.End.How, file.Usage != nil); err != nil {
 		return nil, err
 	}
@@ -230,7 +247,8 @@ func (r *Recording) Marshal(about string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// Record makes a recording from a written answer, with the answer's own times.
+// Record makes a recording from a written answer, with the answer's own times to the microsecond. It holds only what the
+// file format can hold: an answer that breaks has no usage, and one that breaks before its first byte is refused.
 func Record(name, family string, a Answer) (*Recording, error) {
 	if err := a.check(); err != nil {
 		return nil, err
@@ -243,8 +261,15 @@ func Record(name, family string, a Answer) (*Recording, error) {
 		return nil, err
 	}
 	if t.fail != nil {
-		t.fail = ErrStreamBroke
+		if len(t.data) == 0 {
+			return nil, errors.New("fake: an answer that breaks before its first byte has no stream to record")
+		}
+		t.fail, t.usage = ErrStreamBroke, port.Usage{}
 	}
+	for i := range t.pieces {
+		t.pieces[i].at = t.pieces[i].at.Round(time.Microsecond)
+	}
+	t.endAt = t.endAt.Round(time.Microsecond)
 	return &Recording{Name: name, Family: family, tape: t}, nil
 }
 

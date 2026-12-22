@@ -56,8 +56,8 @@ type stream struct {
 	begun  time.Duration
 	wake   core.Queue // nil without timing: such a stream never waits
 	meter  *Limits
+	org    core.OrgID // whose limits the step counts against
 	closed atomic.Bool
-	count  atomic.Bool // the step is in the meter
 
 	at    int   // bytes read
 	next  int   // the first piece that has not arrived
@@ -68,8 +68,14 @@ type stream struct {
 
 var _ port.StepStream = (*stream)(nil)
 
-func newStream(ctx context.Context, rt core.Runtime, t *tape, timed bool, meter *Limits) *stream {
-	s := &stream{ctx: ctx, rt: rt, tape: t, meter: meter}
+// newStream begins the answer to a step that the model took, and counts the step against the limits of its organization.
+// It is counted here, with all of its answer, because the other side has been asked for all of it: a step whose answer
+// is lost, that breaks, that is closed, or whose engine copy dies was still made (K7).
+func newStream(ctx context.Context, rt core.Runtime, t *tape, timed bool, meter *Limits, org core.OrgID) *stream {
+	s := &stream{ctx: ctx, rt: rt, tape: t, meter: meter, org: org}
+	if meter != nil {
+		meter.add(org, t.usage)
+	}
 	if timed {
 		s.begun = rt.Steady()
 		s.wake = rt.NewQueue(1)
@@ -94,7 +100,6 @@ func (s *stream) Read(p []byte) (int, error) {
 				err = ErrStreamClosed
 			}
 			s.err = err
-			s.settle()
 			return 0, err
 		}
 	}
@@ -121,20 +126,11 @@ func (s *stream) arrive() error {
 	if t.fail != nil {
 		return t.fail
 	}
-	s.settle()
 	s.usage = t.usage
 	if s.meter != nil {
-		s.usage.Limits = s.meter.Snapshot()
+		s.usage.Limits = s.meter.Snapshot(s.org)
 	}
 	return io.EOF
-}
-
-// settle counts the step against the limits, once, however it ends: a step that was cancelled or that broke was
-// still made (K7). It counts all of the answer then, because the other side had asked for all of it.
-func (s *stream) settle() {
-	if s.meter != nil && !s.count.Swap(true) {
-		s.meter.add(s.tape.usage)
-	}
 }
 
 // until waits for a moment of the tape and passes the point there.
@@ -172,6 +168,5 @@ func (s *stream) Close() error {
 	if s.wake != nil {
 		s.wake.Put(struct{}{})
 	}
-	s.settle()
 	return nil
 }

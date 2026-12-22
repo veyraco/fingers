@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -19,7 +20,8 @@ type door struct {
 	stopAt  int // the call after which the loop must end; 0 = none
 	batches []MirrorBatch
 	ends    []ExternalEnd
-	down    int // so many requests get no answer
+	down    int // so many tool calls and mirror batches get no answer
+	endDown int // so many reports of the end get no answer
 }
 
 func (d *door) lost() error {
@@ -54,6 +56,10 @@ func (d *door) Mirror(_ context.Context, _ port.RunContext, batch MirrorBatch) (
 }
 
 func (d *door) End(_ context.Context, _ port.RunContext, end ExternalEnd) error {
+	if d.endDown > 0 {
+		d.endDown--
+		return errors.New("no answer")
+	}
 	d.ends = append(d.ends, end)
 	return nil
 }
@@ -101,6 +107,57 @@ func TestExternalLoopCallsBack(t *testing.T) {
 	}
 	if len(d.batches) != 3 || d.batches[2].Sequence != 3 {
 		t.Errorf("mirrored %+v", d.batches)
+	}
+}
+
+// The engine copy dies and the next holder serves the run 15 seconds later, after the lease of 10 seconds. The loop
+// goes on where it was, and its last word arrives.
+func TestExternalLoopOutlivesATakeover(t *testing.T) {
+	for name, silence := range map[string]func(d *door){
+		"during a call":  func(d *door) { d.down = math.MaxInt },
+		"during the end": func(d *door) { d.endDown = math.MaxInt },
+	} {
+		b, first, in := externalBench(t, seedTurns()...)
+		silence(first)
+		next := &door{results: first.results} // what the first holder recorded is there for the next one
+		b.play(func() {
+			if err := b.ports.External.Start(t.Context(), b.rc, in); err != nil {
+				t.Fatal(err)
+			}
+			b.copy.Sleep(3*time.Second + 15*time.Second) // the script takes three
+			b.host.External.Serve(next)
+		})
+		if want := []ExternalEnd{{ExternalFinished, "Nine seeds.", 3}}; !slices.Equal(next.ends, want) || len(first.ends) != 0 {
+			t.Errorf("%s: the loop ended with %+v at the first holder and %+v at the next", name, first.ends, next.ends)
+		}
+		if n := first.calls + next.calls; n != 2 {
+			t.Errorf("%s: %d calls were made", name, n)
+		}
+	}
+}
+
+func TestStopEndsTheRepeatsOfTheReport(t *testing.T) {
+	b, d, in := externalBench(t, seedTurns()...)
+	d.endDown = math.MaxInt
+	b.play(func() {
+		if err := b.ports.External.Start(t.Context(), b.rc, in); err != nil {
+			t.Fatal(err)
+		}
+		b.copy.Sleep(10 * time.Second)
+		if err := b.ports.External.Start(t.Context(), b.rc, in); !errors.Is(err, ErrLoopRuns) {
+			t.Errorf("a start before the end was reported: %v", err)
+		}
+		if err := b.ports.External.Stop(t.Context(), b.rc); err != nil {
+			t.Fatal(err)
+		}
+		b.copy.Sleep(time.Second)
+		d.endDown = 0
+		if err := b.ports.External.Start(t.Context(), b.rc, in); err != nil {
+			t.Errorf("a start after the stop: %v", err)
+		}
+	})
+	if len(d.ends) != 1 {
+		t.Errorf("the ends are %+v", d.ends)
 	}
 }
 

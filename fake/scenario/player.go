@@ -75,6 +75,7 @@ type Player struct {
 	running    int           // tools
 	until      time.Duration // the last moment at which something that a tool started happens
 	ran        map[core.ToolKey]*call
+	closed     map[core.ToolKey]bool // keys that CloseKey refused for ever
 	never      []core.Queue
 	playedOnce bool
 }
@@ -87,7 +88,7 @@ func New(rt core.Runtime, s *Scenario) (*Player, error) {
 	}
 	return &Player{
 		rt: rt, s: s, script: script, applied: make([]bool, len(s.Inputs)), fired: make([]bool, len(s.Hooks)), update: -1,
-		ran: map[core.ToolKey]*call{},
+		ran: map[core.ToolKey]*call{}, closed: map[core.ToolKey]bool{},
 	}, nil
 }
 

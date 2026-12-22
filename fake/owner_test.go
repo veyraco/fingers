@@ -110,6 +110,34 @@ func TestOwnerRule(t *testing.T) {
 	})
 }
 
+// A run that never writes for real gets a stand-in, and its keys follow the same rules (RC73).
+func TestStandInKeepsTheOwnerRule(t *testing.T) {
+	inside, changed := changing("records__set", core.ScopeInside, 0)
+	outside, sent := changing("post__send", core.ScopeOutside, 0)
+	b := newBench(t, inside, outside)
+	b.rc.OrderKind = core.OrderKindTrial
+	b.host.Owner.Silence("post__send", SilentChanged)
+	b.play(func() {
+		for i, tool := range []string{"records__set", "post__send"} {
+			first, second := b.plan(tool, `{"id":"a"}`), b.plan(tool, `{"id":"b"}`)
+			key, unseen := b.key(core.Turn(i+1), 1), b.key(core.Turn(i+1), 2)
+			b.want("first call", b.execute(first, key), port.ToolOK, "ok", key, 0)
+			b.want("repeated call", b.execute(first, key), port.ToolReplayed, "ok", key, 0)
+			b.want("other call under the key", b.execute(second, key), port.ToolDigestMismatch, "", key, 0)
+			if out := b.closeKey(tool, key); out.State != port.CloseDone || string(out.Result.Body) != "ok" {
+				t.Errorf("%s: closing a done key: %+v", tool, out)
+			}
+			if out := b.closeKey(tool, unseen); out.State != port.CloseRefused {
+				t.Errorf("%s: closing an unseen key: %+v", tool, out)
+			}
+			b.want("late call", b.execute(first, unseen), port.ToolKeyClosed, "", unseen, 0)
+		}
+	})
+	if n := len(b.host.Tools.StandIns()); n != 2 || *changed+*sent != 0 || len(b.host.Owner.Changes()) != 0 {
+		t.Errorf("%d stand-ins, the tools ran %d times, %d changes", n, *changed+*sent, len(b.host.Owner.Changes()))
+	}
+}
+
 func TestFirstResultIsKeptWhenItIsAnError(t *testing.T) {
 	tool, runs := changing("records__set", core.ScopeInside, 0)
 	tool.Do = func([]byte) port.ToolResult {

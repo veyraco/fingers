@@ -138,7 +138,8 @@ func (g *Tools) Reads() []Use {
 	return slices.Clone(g.reads)
 }
 
-// StandIns returns the changing calls of runs that never write for real, which a stand-in answered (RC73).
+// StandIns returns the changing calls of runs that never write for real, which a stand-in answered (RC73). Their keys
+// follow the owner rules like those of any other call, so each key is here once.
 func (g *Tools) StandIns() []Use {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -195,7 +196,11 @@ func (c toolGateway) CloseKey(ctx context.Context, rc port.RunContext, tool stri
 		if err := checkKey(rc, key); err != nil {
 			return port.CloseOutcome{}, err
 		}
-		if t := c.g.find(tool); t == nil || !t.Effect.Changes() {
+		t := c.g.find(tool)
+		if t != nil && t.Sandbox {
+			return port.CloseOutcome{}, fmt.Errorf("%w: %s is a sandbox tool and its key belongs to the SandboxBroker", ErrBadPlan, tool)
+		}
+		if t == nil || !t.Effect.Changes() {
 			return port.CloseOutcome{}, fmt.Errorf("fake: %q is no changing tool, so no owner has a key for it", tool)
 		}
 		return c.g.owner.close(key), nil
@@ -215,8 +220,7 @@ func (c toolGateway) Execute(ctx context.Context, rc port.RunContext, p port.Too
 			return cut(port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: c.g.search(rc, p.Canonical)}, p.MaxBytes), nil
 		}
 		t := c.g.find(p.Tool)
-		switch {
-		case !t.Effect.Changes():
+		if !t.Effect.Changes() {
 			c.g.note(&c.g.reads, key, p)
 			if t.Takes > 0 {
 				if err := pause(ctx, c.rt, t.Takes); err != nil {
@@ -224,11 +228,12 @@ func (c toolGateway) Execute(ctx context.Context, rc port.RunContext, p port.Too
 				}
 			}
 			return cut(t.answer(p.Canonical), p.MaxBytes), nil
-		case !rc.WritesForReal():
-			c.g.note(&c.g.standIns, key, p)
-			return port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: []byte("ok")}, nil
 		}
-		result, err := c.g.owner.execute(ctx, ownerCall{key: key, digest: p.Digest, tool: t, target: p.Target, args: p.Canonical})
+		call := ownerCall{key: key, digest: p.Digest, tool: t, target: p.Target, args: p.Canonical, standIn: !rc.WritesForReal()}
+		result, err := c.g.owner.execute(ctx, call)
+		if call.standIn && result.Status == port.ToolOK { // the first call under the key, and no other
+			c.g.note(&c.g.standIns, key, p)
+		}
 		return cut(result, p.MaxBytes), err
 	})
 }

@@ -118,6 +118,12 @@ type call struct {
 	id     string
 	digest core.Digest
 	result *port.ToolResult // nil while the tool runs
+	hung   core.Queue       // set while a tool that never comes back runs
+}
+
+// keyClosed is the result of a call whose key was closed before it was done.
+func keyClosed() port.ToolResult {
+	return port.ToolResult{Status: port.ToolKeyClosed, Label: port.LabelInside, Body: []byte("the key of this call was closed")}
 }
 
 type toolGateway struct{ p *Player }
@@ -187,12 +193,7 @@ func (g toolGateway) Execute(_ context.Context, rc port.RunContext, plan port.To
 		p.later(ms(u.AfterMs))
 		p.rt.After(ms(u.AfterMs), func() { p.loop.Progress(c.id, u.Text) })
 	}
-	if script.Never {
-		q := p.rt.NewQueue(1)
-		p.mu.Lock()
-		p.never = append(p.never, q)
-		p.mu.Unlock()
-		q.Take(-1)
+	if script.Never && !p.hang(c, key) {
 		return port.ToolResult{}, errors.New("scenario: the play is over")
 	}
 	if script.AfterMs > 0 {
@@ -214,8 +215,29 @@ func (g toolGateway) Execute(_ context.Context, rc port.RunContext, plan port.To
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.running--
+	if p.closed[key] {
+		return keyClosed(), nil
+	}
 	c.result = &result
 	return result, nil
+}
+
+// hang waits for ever, as a tool does that never comes back. It ends when the key of the call is closed, and with
+// false when the play is over.
+func (p *Player) hang(c *call, key core.ToolKey) (closed bool) {
+	q := p.rt.NewQueue(1)
+	p.mu.Lock()
+	c.hung = q
+	p.never = append(p.never, q)
+	closed = p.closed[key]
+	p.mu.Unlock()
+	if closed {
+		return true
+	}
+	q.Take(-1)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.closed[key]
 }
 
 // Data is what a result of the scenario holds beside its text: the JSON in port.ToolResult.Details.
@@ -225,13 +247,18 @@ type Data struct {
 	Usage      any `json:"usage,omitempty"`
 }
 
-// begin finds the call that a key means and notes that it runs. A call that ran before is returned with its result.
+// begin finds the call that a key means and notes that it runs. A call that ran before is returned with its result, and
+// one whose key was closed with the refusal.
 func (p *Player) begin(rc port.RunContext, plan port.ToolPlan, key core.ToolKey) (*call, ToolResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if key.Org != rc.Org || key.Run != rc.Run || key.Call == 0 {
 		p.fault("%s is no key of run %s", key, rc.Run)
 		return nil, ToolResult{}, errors.New("scenario: this is no key of the run")
+	}
+	if p.closed[key] {
+		refused := keyClosed()
+		return &call{result: &refused}, ToolResult{}, nil
 	}
 	if known := p.ran[key]; known != nil {
 		if known.digest != plan.Digest || known.result == nil {
@@ -285,16 +312,19 @@ func (p *Player) later(d time.Duration) {
 	p.until = max(p.until, p.rt.Steady()+d)
 }
 
-// CloseKey answers like an owner that does what docs/architecture/tools-and-changes.md asks for.
+// CloseKey answers like an owner that does what docs/architecture/tools-and-changes.md asks for. A key that is not done
+// is refused for ever from then on, also one never seen. The answer is never Unknown: every tool of a scenario works
+// inside.
 func (g toolGateway) CloseKey(_ context.Context, _ port.RunContext, _ string, key core.ToolKey) (port.CloseOutcome, error) {
 	g.p.mu.Lock()
 	defer g.p.mu.Unlock()
-	switch c := g.p.ran[key]; {
-	case c == nil:
-		return port.CloseOutcome{State: port.CloseRefused}, nil
-	case c.result == nil:
-		return port.CloseOutcome{State: port.CloseUnknown}, nil
-	default:
+	c := g.p.ran[key]
+	if c != nil && c.result != nil {
 		return port.CloseOutcome{State: port.CloseDone, Result: *c.result}, nil
 	}
+	g.p.closed[key] = true
+	if c != nil && c.hung != nil {
+		c.hung.Put(nil)
+	}
+	return port.CloseOutcome{State: port.CloseRefused}, nil
 }

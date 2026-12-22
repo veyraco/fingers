@@ -247,11 +247,12 @@ func TestLimitsCrossTheNoticeAndTheStop(t *testing.T) {
 		stop  float64
 		steps int
 	}{{1.2, 6}, {1, 5}} {
+		b := newBench(t)
 		limits := NewLimits()
-		if err := limits.Set(port.LimitTokens, 1000, 1, c.stop); err != nil {
+		if err := limits.Set(b.org, port.LimitTokens, 1000, 1, c.stop); err != nil {
 			t.Fatal(err)
 		}
-		if err := limits.Set(port.LimitMoney, 1000, 0.5, 1.2); err != nil {
+		if err := limits.Set(b.org, port.LimitMoney, 1000, 0.5, 1.2); err != nil {
 			t.Fatal(err)
 		}
 		answer := Answer{Parts: []Part{Text("ok")}, Usage: port.Usage{Input: 100, CachedInput: 60, CacheWrite: 10, Output: 30}}
@@ -259,7 +260,6 @@ func TestLimitsCrossTheNoticeAndTheStop(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b := newBench(t)
 		b.play(func() {
 			stepper := model.Connect(b.copy)
 			for i := 1; ; i++ {
@@ -291,15 +291,15 @@ func TestLimitsCrossTheNoticeAndTheStop(t *testing.T) {
 
 // A step that is given up is still counted, once.
 func TestClosedStepIsCounted(t *testing.T) {
+	b := newBench(t)
 	limits := NewLimits()
-	if err := limits.Set(port.LimitTokens, 100, 1, 1.2); err != nil {
+	if err := limits.Set(b.org, port.LimitTokens, 100, 1, 1.2); err != nil {
 		t.Fatal(err)
 	}
 	model, err := NewScripted(limits, Answer{Parts: []Part{Text("a"), Text("b")}, Usage: port.Usage{Output: 50}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := newBench(t)
 	b.play(func() {
 		s, err := model.Connect(b.copy).Step(t.Context(), b.step(dialect.OpenAIChat))
 		if err != nil {
@@ -313,13 +313,118 @@ func TestClosedStepIsCounted(t *testing.T) {
 				t.Errorf("a read after Close: %v", err)
 			}
 		}
-		if used := limits.Snapshot().Tokens.Used; used != 0.5 {
+		if used := limits.Snapshot(b.org).Tokens.Used; used != 0.5 {
 			t.Errorf("%g of the limit is used", used)
 		}
 		if _, ok := s.Usage(); ok {
 			t.Error("a closed stream has a usage")
 		}
 	})
+}
+
+// limitedModels returns both kinds of models with the same Limits. Each of their answers costs 250 tokens.
+func limitedModels(t *testing.T, limits *Limits) map[string]Model {
+	t.Helper()
+	answer := Answer{Parts: []Part{Text("a"), Text("b")}, Usage: port.Usage{Output: 250}}
+	scripted, err := NewScripted(limits, slices.Repeat([]Answer{answer}, 2)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recording, err := Record("counted", dialect.OpenAIChat, answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := NewRecorded(NoDelay, limits, recording)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]Model{"scripted": scripted, "recorded": recorded}
+}
+
+// A step counts for the organization it names. One that has reached its stop point does not stop another.
+func TestLimitsBelongToOneOrganization(t *testing.T) {
+	other := core.OrgID{15: 8}
+	for _, kind := range []string{"scripted", "recorded"} {
+		b := newBench(t)
+		limits := NewLimits()
+		for _, org := range []core.OrgID{b.org, other} {
+			if err := limits.Set(org, port.LimitTokens, 1000, 1, 1.2); err != nil {
+				t.Fatal(err)
+			}
+		}
+		limits.Use(b.org, port.LimitTokens, 1000)
+		b.play(func() {
+			stepper := limitedModels(t, limits)[kind].Connect(b.copy)
+			for _, c := range []struct {
+				org  core.OrgID
+				used float32
+			}{{b.org, 1.25}, {other, 0.25}} {
+				req := b.step(dialect.OpenAIChat)
+				req.Org = c.org
+				s, err := stepper.Step(t.Context(), req)
+				if err != nil {
+					t.Fatalf("%s, organization %s: %v", kind, c.org, err)
+				}
+				if _, err := drain(b.copy, s); err != nil {
+					t.Fatal(err)
+				}
+				if u, _ := s.Usage(); u.Limits.Tokens.Used != c.used {
+					t.Errorf("%s, organization %s: %g is used, want %g", kind, c.org, u.Limits.Tokens.Used, c.used)
+				}
+			}
+			if _, err := stepper.Step(t.Context(), b.step(dialect.OpenAIChat)); err != (port.ErrLimitReached{Which: port.LimitTokens}) {
+				t.Errorf("%s: a step past the stop point: %v", kind, err)
+			}
+		})
+	}
+}
+
+// A step that the model took is counted once, whatever becomes of its answer (K7).
+func TestStepIsCountedWhenTheModelTakesIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		point string
+		nth   int
+		kill  bool // the engine copy dies there; else the point fails
+		used  float32
+	}{
+		"the request is lost":             {pointStep, 1, false, 0},
+		"the answer is lost":              {pointStep + answered, 1, false, 0.25},
+		"the copy dies before the answer": {pointStep + answered, 1, true, 0.25},
+		"the stream breaks":               {pointRead, 2, false, 0.25},
+		"the copy dies in the stream":     {pointRead, 2, true, 0.25},
+		"the whole answer arrives":        {"", 1, false, 0.25},
+	} {
+		for _, kind := range []string{"scripted", "recorded"} {
+			b := newBench(t)
+			limits := NewLimits()
+			if err := limits.Set(b.org, port.LimitTokens, 1000, 1, 1.2); err != nil {
+				t.Fatal(err)
+			}
+			passed := 0
+			b.w.OnPoint = func(_, point string) error {
+				if point != c.point {
+					return nil
+				}
+				if passed++; passed != c.nth {
+					return nil
+				}
+				if c.kill {
+					b.copy.Kill()
+					return nil
+				}
+				return errors.New("the network failed")
+			}
+			stepper := limitedModels(t, limits)[kind].Connect(b.copy)
+			ended := b.w.Run(b.copy, func() {
+				if s, err := stepper.Step(t.Context(), b.step(dialect.OpenAIChat)); err == nil {
+					_, _ = drain(b.copy, s)
+				}
+			})
+			if used := limits.Snapshot(b.org).Tokens.Used; used != c.used || ended == c.kill {
+				t.Errorf("%s, %s: %g of the limit is used, want %g; the copy came to its end: %t", name, kind, used, c.used, ended)
+			}
+		}
+	}
 }
 
 func readRecording(t *testing.T, path string) *Recording {
@@ -443,6 +548,39 @@ func TestCorpusStreamsPlay(t *testing.T) {
 	}
 }
 
+// What Record makes is what its file holds: also for an answer that breaks, and for times below a microsecond.
+func TestRecordSurvivesTheFile(t *testing.T) {
+	whole := Answer{
+		Parts: []Part{Text("a"), Text("b"), Text("c")}, Usage: port.Usage{Input: 10, CachedInput: 5, Output: 3},
+		Wait: 1500 * time.Nanosecond, Gap: 700 * time.Nanosecond,
+	}
+	failed, broken := whole, whole
+	failed.Failure = "overloaded"
+	broken.Break = port.ErrProviderDown{Started: true}
+	for name, answer := range map[string]Answer{"whole": whole, "with an error": failed, "broken": broken} {
+		for _, family := range families {
+			first, err := Record("r", family, answer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file, err := first.Marshal("an answer")
+			if err != nil {
+				t.Fatal(err)
+			}
+			second, err := ParseRecording(file)
+			if err != nil {
+				t.Fatalf("%s, %s: %v", name, family, err)
+			}
+			if !reflect.DeepEqual(first, second) {
+				t.Errorf("%s, %s: the file changed the stream from %+v to %+v", name, family, first.tape, second.tape)
+			}
+		}
+	}
+	if _, err := Record("r", dialect.OpenAIChat, Answer{Break: ErrStreamBroke}); err == nil {
+		t.Error("an answer without a byte was recorded")
+	}
+}
+
 func TestRecordingsThatAreRefused(t *testing.T) {
 	const usage = `"usage":{"input":1,"cached_input":0,"cache_write":0,"output":1}`
 	for name, body := range map[string]string{
@@ -452,6 +590,8 @@ func TestRecordingsThatAreRefused(t *testing.T) {
 		"no usage":           `"pieces":[{"us":2,"text":"a"}],"end":{"us":2,"how":"closed"}`,
 		"a counted loss":     `"pieces":[{"us":2,"text":"a"}],"end":{"us":2,"how":"reset"},` + usage,
 		"no end":             `"pieces":[{"us":0,"text":"a"}],` + usage,
+		"an endless piece":   `"pieces":[{"us":9223372036854776,"text":"a"}],"end":{"us":9223372036854776,"how":"closed"},` + usage,
+		"an endless stream":  `"pieces":[{"us":2,"text":"a"}],"end":{"us":9223372036854776,"how":"closed"},` + usage,
 		"an unknown field":   `"speed":1,"pieces":[{"us":2,"text":"a"}],"end":{"us":2,"how":"closed"},` + usage,
 	} {
 		file := `{"format":"fingers.recording.v1","name":"n","family":"openai_chat","about":"",` + body + `}`

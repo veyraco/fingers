@@ -161,6 +161,18 @@ func TestExecuteRefusesWhatPlanDidNotDecide(t *testing.T) {
 	})
 }
 
+// The gateway knows nothing about a call in a sandbox, so it must not say that the call never ran.
+func TestCloseKeyRefusesSandboxTools(t *testing.T) {
+	b := newBench(t)
+	b.play(func() {
+		for _, tool := range []string{"bash", "write", "edit"} {
+			if out, err := b.ports.Tools.CloseKey(t.Context(), b.rc, tool, b.key(1, 1)); !errors.Is(err, ErrBadPlan) || out.State != 0 {
+				t.Errorf("closing a key of %s: %+v, %v", tool, out, err)
+			}
+		}
+	})
+}
+
 // Runs that are not for real change nothing and leave nothing on a task (RC73, S-047).
 func TestRunsThatNeverWriteForReal(t *testing.T) {
 	b := newBench(t)

@@ -214,9 +214,62 @@ func TestPlayedCallRunsOnce(t *testing.T) {
 		if closed, err = p.Tools().CloseKey(t.Context(), loop.rc, ran.Name, key); err != nil || closed.State != port.CloseRefused {
 			t.Errorf("closing an unseen key: %+v, %v", closed, err)
 		}
+		late, err := p.Tools().Execute(t.Context(), loop.rc, plan, key)
+		if err != nil || late.Status != port.ToolKeyClosed {
+			t.Errorf("a call under a closed key ended with %+v, %v", late, err)
+		}
 	})
 	if len(p.out.Executions) != 1 {
 		t.Errorf("%d executions", len(p.out.Executions))
+	}
+}
+
+// Closing the key of a call that runs refuses it, also when its tool would never come back.
+func TestKeyIsClosedWhileTheCallRuns(t *testing.T) {
+	w := virtual.New()
+	c := w.Copy("engine")
+	p, err := New(c, &Scenario{
+		Tools: []Tool{{Name: "post", Effect: "not_repeatable"}},
+		Model: []Turn{{Turn: 1, Events: []Piece{{T: PieceCall, ID: "c1", Name: "post"}, {T: PieceCall, ID: "c2", Name: "post"}}}},
+		ToolResults: map[string]ToolResult{
+			"c1": {Text: "sent", AfterMs: 3000}, "c2": {Never: true},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.asked = 1
+	rc, tools, ended := testRun(), p.Tools(), 0
+	key := func(call uint16) core.ToolKey {
+		return core.ToolKey{Org: rc.Org, Run: rc.Run, Epoch: 1, Turn: 1, Call: call}
+	}
+	if !w.Run(c, func() {
+		plan, err := tools.Plan(t.Context(), rc, port.ToolCall{Tool: "post", Arguments: []byte(`{}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		execute := func(call uint16) {
+			if r, err := tools.Execute(t.Context(), rc, plan, key(call)); err != nil || r.Status != port.ToolKeyClosed {
+				t.Errorf("call %d ended with %+v, %v", call, r, err)
+			}
+			ended++
+		}
+		for call := uint16(1); call <= 2; call++ {
+			c.Go("call", func() { execute(call) })
+		}
+		c.Sleep(time.Second)
+		for call := uint16(1); call <= 2; call++ {
+			if out, err := tools.CloseKey(t.Context(), rc, "post", key(call)); err != nil || out.State != port.CloseRefused {
+				t.Errorf("closing call %d: %+v, %v", call, out, err)
+			}
+		}
+		c.Sleep(5 * time.Second)
+		execute(1)
+	}) {
+		t.Fatal("the test never ended")
+	}
+	if ended != 3 || p.running != 0 || len(p.out.Executions) != 2 || len(p.faults) != 0 {
+		t.Errorf("%d calls ended, %d still run, %d executions, faults %v", ended, p.running, len(p.out.Executions), p.faults)
 	}
 }
 
