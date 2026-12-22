@@ -12,8 +12,10 @@ larger change, so that we can agree on the approach.
   no network.
 - `LICENSE` stays word for word. Ported code keeps the notices of the code it comes from.
 - Port behaviour, not structure: read your row of [docs/port/MAP.md](docs/port/MAP.md) first. A text the model
-  sees comes from `conformance/texts/`, never from a string in the code. An intended difference from the
-  legacy result needs an entry in [conformance/DEVIATIONS.md](conformance/DEVIATIONS.md).
+  sees that the legacy tree fixes comes from `conformance/texts/` (token-saving notes: data files in
+  `ee/saving`); a new text is defined with its deviation entry and lives as a data file or constant of the
+  package that owns it. An intended difference from the legacy result needs an entry in
+  [conformance/DEVIATIONS.md](conformance/DEVIATIONS.md).
 
 ## What must never be committed
 

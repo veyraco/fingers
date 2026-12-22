@@ -146,6 +146,8 @@ Related files:
 - **The edit tool matches against the original file**, so the order of edits in a call does not matter.
 - **The line count of `read`** is the count of a split at line feeds: a file that ends with a line feed has
   one more (empty) line.
+- **Sizes round ties upward** (`ca/core/tools/truncate.ts` 61-69): one decimal place, and an exact tie goes up.
+  1,280 bytes is `1.3KB`. Go's `%.1f` and Rust's `{:.1}` round a tie to even and would write `1.2KB`.
 
 ### 4.3 Constants
 
@@ -155,14 +157,14 @@ Each value is a default that the port keeps. "Home" is where it lives after the 
 | --- | --- | --- | --- |
 | Output lines kept | 2,000 | `ca/core/tools/truncate.ts` 11 | `fingers-tools` |
 | Output bytes kept | 50 KiB (51,200) | `ca/core/tools/truncate.ts` 12 | `fingers-tools` |
-| Characters of a search line | 500 | `ca/core/tools/truncate.ts` 13 | `fingers-tools` |
+| Length of a search line | 500 UTF-16 code units, a surrogate pair is never split (a cut that would split one keeps one unit less) | `ca/core/tools/truncate.ts` 13, 279-285 | `fingers-tools` |
 | Default limits: grep, find, ls | 100, 1,000, 500 | `ca/core/tools/grep.ts` 45, `find.ts` 42, `ls.ts` 22 | `fingers-tools` |
 | Structured shell output | 1 MiB | `ca/core/tools/bash.ts` 23 | `fingers-tools` |
 | Longest shell timeout | 2,147,483.647 s | `ca/core/tools/bash.ts` 21-24 | `fingers-tools` |
 | Context lines of an edit diff | 4 | `ca/core/tools/edit-diff.ts` 409 | `fingers-tools` |
 | Compaction reserve | 16,384 tokens | `ca/core/settings-defaults.ts` 10 | `engine/compact/policy` (DV-08) |
 | Tokens kept after a compaction | 20,000 | `ca/core/settings-defaults.ts` 11 | `engine/compact/policy` |
-| Tool result in the text to summarize | 2,000 characters | `ca/core/compaction/utils.ts` 95 | `engine/compact/policy` |
+| Tool result in the text to summarize | 2,000 UTF-16 code units, a surrogate pair is never split (a cut that would split one keeps one unit less) | `ca/core/compaction/utils.ts` 95, 101-104 | `engine/compact/policy` |
 | Estimate without usage | characters / 4 (compaction), characters / 3.5 and 4,800 characters per image (requests) | `ca/core/compaction/compaction.ts` 276, 311; `ai/utils/estimate.ts` 15-16 | `core.TokenCounter` default, then calibrated (FG21) |
 | Pruning stages | 50% and 75% of the limit | `ee/src/token-saving/context.ts` 38-41 | `ee/saving` |
 | Pruning: keep share, smallest result, last results kept | 40%, 200 tokens, 2 | `ee/src/token-saving/context.ts` 44, 47, 49 | `ee/saving` |
@@ -245,13 +247,16 @@ Settled by this job. It binds `dialect`, `journal`, `session`, `prompt` and the 
    | hash | SHA-256 of the image bytes |
    | locator | where the host keeps the bytes; the default locator is the hash itself |
 
-   The bytes are stored once per run, keyed by the hash. Two blocks with the same bytes share them.
+   The bytes are stored once per run, keyed by the run and the hash. Two blocks of one run with the same bytes
+   share them. The store key always includes the run; bytes are never shared between runs or organizations by
+   hash alone.
 2. **A request is unchanged.** At the place of the block the family writes what the legacy adapter writes:
    the standard base64 text of the bytes, with padding and without line breaks, in the provider's image
    form. The text is the same in every turn, so the cached prefix holds. The engine writes it from the
    stored bytes at request time and does not keep it between requests.
-3. **The engine does not look inside an image.** Media type, size and hash come from whoever produced the
-   image: the tool host for `read`, the caller for a person's message.
+3. **The engine does not look inside an image.** The media type comes from the producer: the tool host for
+   `read`, the caller for a person's message. Size and SHA-256 are computed by the component that stores the
+   bytes, and a mismatch with a stated hash is an error.
 4. **A model without image input** gets the placeholder texts of section 4.2 instead, as legacy.
 5. **Session files keep the legacy inline form** (`{"type":"image","data":"<base64>","mimeType":"..."}`),
    read and written byte for byte. `session.FromRunRecord` writes the inline form; reading a session into a
