@@ -226,6 +226,13 @@ func TestHostileSchemasEnd(t *testing.T) {
 		if len(errs) > maxErrors {
 			t.Errorf("%s gave %d errors", c.schema, len(errs))
 		}
+		size := 0
+		for _, e := range errs {
+			size += len(e.Path) + len(e.Message)
+		}
+		if size > maxErrorBytes {
+			t.Errorf("%s gave %d bytes of errors", c.schema, size)
+		}
 		if err != nil && !errors.Is(err, ErrTooMuchWork) {
 			t.Errorf("%s: %v", c.schema, err)
 		}
@@ -235,6 +242,22 @@ func TestHostileSchemasEnd(t *testing.T) {
 	_, _, err := compiled(t, []byte(`{"items":{"anyOf":[`+branches+`]}}`)).Check(parsed(t, []byte(wide)))
 	if !errors.Is(err, ErrTooMuchWork) {
 		t.Errorf("a schema with 4,001 branches for 20,001 values gave %v", err)
+	}
+	// Few errors with long messages: a scalar is explained again for each reference, and the list of each branch is
+	// remembered. Only the number of bytes ends these; without it they would keep 32 MB and 40 MB of messages.
+	for _, c := range []struct{ literal, refs, branches int }{{8_000, 100, 40}, {40_000, 100, 10}} {
+		var named, union strings.Builder
+		for i := range c.branches {
+			fmt.Fprintf(&named, `,"r%d":{"properties":{"a":{"$ref":"#/$defs/m"}}}`, i)
+			fmt.Fprintf(&union, `,{"$ref":"#/$defs/r%d"}`, i)
+		}
+		src := `{"$defs":{"b":{"const":"` + strings.Repeat("x", c.literal) + `"},"m":{"allOf":[` +
+			strings.Repeat(`{"$ref":"#/$defs/b"},`, c.refs-1) + `{"$ref":"#/$defs/b"}]}` + named.String() + `},"anyOf":[` +
+			union.String()[1:] + `]}`
+		_, _, err := compiled(t, []byte(src)).Check(parsed(t, []byte(`{"a":1}`)))
+		if !errors.Is(err, ErrTooMuchWork) {
+			t.Errorf("%d branches of %d errors with %d characters each gave %v", c.branches, c.refs, c.literal, err)
+		}
 	}
 }
 

@@ -14,7 +14,8 @@ import (
 // values) need far fewer against any schema people write; a schema built to explode stops here (GR615).
 const maxSteps = 5_000_000
 
-// ErrTooMuchWork means a check was given up because schema and value together would take too long (GR615).
+// ErrTooMuchWork means a check was given up because schema and value together would take too long, or
+// their errors too much memory (GR615).
 var ErrTooMuchWork = errors.New("the arguments take too long to check against the schema of the tool")
 
 // ErrBadSchema means a schema holds something that is no schema at a place the value reached (GR615).
@@ -289,6 +290,7 @@ type checker struct {
 
 	explained  map[pair]explanation
 	explaining map[pair]bool // the references being explained
+	errorBytes int           // the bytes of all errors collected so far, copies included
 }
 
 // pair is a schema node and a value. Two equal scalars are one value, a container is itself.

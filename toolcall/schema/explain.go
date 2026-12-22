@@ -39,13 +39,23 @@ func (w *walk) push(path, keyword, message string) {
 // maxErrors is how many errors one list holds. The value is not explained any further once a list is full.
 const maxErrors = 1000
 
+// maxErrorBytes is how many bytes of paths and messages one check may collect, copies included. A message repeats a
+// literal of the schema, which can be long, so counting the errors alone does not bound the memory.
+const maxErrorBytes = 16 << 20
+
 func (w *walk) full() bool { return len(w.errs) >= maxErrors }
 
 // add takes over errors until the list is full. Each one counts as a step, because the errors of a reference are copied
-// into every branch that names it: the limit bounds one list, the steps bound all lists of a check together.
+// into every branch that names it: the limit bounds one list, the steps bound all lists of a check together. The bytes
+// of each one count too, and the check ends with ErrTooMuchWork above maxErrorBytes; that bounds the lists that are
+// remembered for references and the text that Message joins.
 func (w *walk) add(errs ...Error) {
 	for _, err := range errs {
 		if w.full() || !w.c.step() {
+			return
+		}
+		if w.c.errorBytes += len(err.Path) + len(err.Message); w.c.errorBytes > maxErrorBytes {
+			w.c.err = ErrTooMuchWork
 			return
 		}
 		w.errs = append(w.errs, err)

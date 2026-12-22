@@ -11,7 +11,8 @@
 //     arguments in the transcript stay what the model wrote (DV-22).
 //   - Work is bounded. Neither a schema nor a value can make a check run for ever or use up the stack: nesting ends
 //     at 512 levels, a reference that leads back to itself with the same value is cut, results behind references are
-//     remembered within one check, and one check has a number of steps after which it gives up with ErrTooMuchWork.
+//     remembered within one check, and one check has a number of steps, and of bytes for its errors, after which it
+//     gives up with ErrTooMuchWork.
 //   - Patterns are matched with Go's regexp only, whose time is linear in the text. A pattern it cannot express (look
 //     around, back references) is not checked here; the tool's owner checks its arguments again.
 //

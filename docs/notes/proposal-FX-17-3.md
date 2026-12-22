@@ -1,7 +1,7 @@
 # Proposal FX-17-3: `Deps.Approve`
 
 For the owner of the `toolcall` API in section 3.5.8 of the specification. The code is in `toolcall/toolcall.go`
-(reviewer's proposal, recorder to confirm).
+(ruled: accepted as written).
 
 ## Why the API needs it
 
