@@ -14,6 +14,7 @@ import (
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/fake"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
@@ -156,6 +157,42 @@ func TestStopBeforeTheNextTool(t *testing.T) {
 			}
 			if s := m.e.Stats(); s.StopsApplied != 1 || s.LongestStop > 3*time.Second {
 				t.Errorf("%d stops, the longest took %v", s.StopsApplied, s.LongestStop)
+			}
+		}
+	})
+}
+
+// counting is a context hook that does nothing and counts how often it is asked.
+type counting struct{ asked int }
+
+func (c *counting) BeforeStep(context.Context, Run) error {
+	c.asked++
+	return nil
+}
+
+func (c *counting) OnModelError(context.Context, Run, error, int) (time.Duration, bool) {
+	c.asked++
+	return 0, true
+}
+
+// After a stop no compaction starts, not even for an answer that was cut because the window was full (DV-02).
+func TestNoCompactionAfterStop(t *testing.T) {
+	play(t, 3, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+		hook := &counting{}
+		r.add("a", 1, Hooks{Context: hook})
+		j := r.place(nil)
+		full := r.says("look>a")
+		full.Stop = dialect.StopMaxOutput
+		check(r.script.Add(full))
+		r.w.OnPoint("a", "engine/answer", kernel.Delay(2*time.Second)) // the answer is read, and nothing is written yet
+		r.when("model", time.Second, func() {
+			j.send(journal.SignalStop, 1, "")
+			j.wake(WakeSignal)
+		})
+		return func() {
+			j.ended(core.OutcomeStopped)
+			if got := j.kinds(); got != "open answer results steer close" || hook.asked != 1 {
+				t.Errorf("the journal is %s, and the hook was asked %d times, want once before the request", got, hook.asked)
 			}
 		}
 	})

@@ -179,8 +179,9 @@ read, and once when a run is taken up.
   `close`.
 - **What became of a call that a stop cut off** is asked from its owner under its key, and the row says so: made,
   refused, or unknown. It never becomes "not made" only because of the stop.
-- After a stop no waiting message is taken any more (DV-02), and no hook other than `Release` and `Lifecycle.Fail` is
-  called.
+- After a stop no waiting message is taken any more (DV-02), and nothing is prepared for another turn: no compaction,
+  no request. Of the hooks only `SandboxSession.Flags`, `SandboxSession.Release` and `Lifecycle.Fail` are still
+  called, and `CallHook.After` for an answer that counts.
 - **A parked run** has no task. A signal gives it a short one, without a place: a stop closes it, a steer message
   stays where it is until the run is resumed.
 
@@ -268,7 +269,7 @@ the text that was thrown away; only an answer that is too long does that.
 | An order runs from its place to its close; the journal, the rows and the requests agree | `TestJobOfTwentyTurns` |
 | A run with six changing calls stays below the state writes that FG28 allows | `TestSixChangesAreFourteenWrites` |
 | No tool starts before write 1 and its row; no model step and no tool starts without a proved lease | Every test on the rig: `ordered` and the guards in `rig_test.go` |
-| After a stop no tool starts; the run is closed | `TestStopBeforeTheNextTool`, `TestSignalsOfParkedRun` |
+| After a stop no tool and no compaction starts; the run is closed | `TestStopBeforeTheNextTool`, `TestNoCompactionAfterStop`, `TestSignalsOfParkedRun` |
 | An answer of a tool within the grace after a stop counts; a later one does not, and the row tells what happened | `TestAnswerAfterStop` |
 | A broken answer runs no call; one that broke before its first part is asked again | `TestBrokenStream` |
 | One notice near a limit; the end after a whole turn | `TestLimits`, `TestRepeatedCall` |

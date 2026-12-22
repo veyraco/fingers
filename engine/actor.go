@@ -163,9 +163,6 @@ func (a *actor) play() (Verdict, error) {
 		return a.visit()
 	}
 	if err := a.begin(); err != nil {
-		if errors.Is(err, errOldRow) {
-			return Continue, nil
-		}
 		return Ended, err
 	}
 	if a.rc.Loop == core.LoopSDK {
