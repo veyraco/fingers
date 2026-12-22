@@ -44,6 +44,12 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 			}
 			refusal, endRun, err := b.d.Check(ctx, it.Planned)
 			if err != nil {
+				// A check that failed because the stop ended the context is the stop. While the context lives it is an
+				// error, also after a stop: a lost lease must reach the caller (GR664).
+				if ctx.Err() != nil && b.stopped() {
+					b.stop(group)
+					return nil
+				}
 				return err
 			}
 			if b.stopped() { // the stop wins over a refusal that comes with it (GR664)

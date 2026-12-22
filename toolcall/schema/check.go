@@ -303,7 +303,8 @@ func (c *checker) stringKeyword(keyword string, arg Value, s string) bool {
 		matched, checked := c.match(source, s)
 		return matched || !checked
 	case keyword == "format" && source == "regex" && len(s) <= maxPatternSource:
-		return c.work(matchWork(s, len(s))) && isPattern(s)
+		// The text is read as a pattern, not matched against one: its length counts twice.
+		return c.work(1+len(s)*len(s)/textPiece) && isPattern(s)
 	case !c.read(s):
 		return false
 	}

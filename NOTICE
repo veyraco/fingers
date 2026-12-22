@@ -24,6 +24,10 @@ Third-party notices inside the frozen TypeScript tree
   legacy/ts/packages/schema/THIRD_PARTY_NOTICES/
   legacy/ts/packages/schema/test/fixtures/json-schema-test-suite/LICENSE
 
+Third-party notices inside the Go packages
+
+  toolcall/schema/THIRD_PARTY_NOTICES/typebox-LICENSE
+
 Third-party code in the Rust tools
 
   tools/crates/fingers-tools/src/edit/line_diff.rs

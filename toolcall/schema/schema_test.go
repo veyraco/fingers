@@ -314,6 +314,26 @@ func TestLargePatternsAreNotChecked(t *testing.T) {
 	}
 }
 
+// A match counts with the size of the pattern also when the text is empty: Go goes through the start of every alternative
+// before the first character.
+func TestAMatchCountsTheSizeOfItsPattern(t *testing.T) {
+	for _, c := range []struct{ bytes, instructions, want int }{
+		{0, 0, 1}, {0, 1_000, 1}, {0, 10_000, 10}, {3, 1_024, 5}, {1_024, 9_000, 9_009},
+	} {
+		if got := matchWork(strings.Repeat("a", c.bytes), c.instructions); got != c.want {
+			t.Errorf("%d bytes and %d instructions count as %d visits, want %d", c.bytes, c.instructions, got, c.want)
+		}
+	}
+	const large = `(?:abcdefgh){1000}`
+	c := (&Schema{}).checker()
+	if matched, checked := c.match(large, ""); matched || !checked {
+		t.Fatalf("matched %v, checked %v", matched, checked)
+	}
+	if want := 1 + c.patterns[large].instructions/textPiece; c.steps != want || want < 8 {
+		t.Errorf("an empty text against a large pattern counts as %d visits, want %d", c.steps, want)
+	}
+}
+
 func TestCompileRefuses(t *testing.T) {
 	for _, src := range []string{"", "1", `"a"`, "[]", "null", "{"} {
 		if _, err := Compile([]byte(src)); !errors.Is(err, ErrBadSchema) {

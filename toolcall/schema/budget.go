@@ -111,9 +111,9 @@ func (c *checker) work(n int) bool {
 func textWork(s string) int { return max(1, (len(s)+textPiece-1)/textPiece) }
 
 // matchWork is how many visits a match of a text against a pattern counts as: Go's time grows with the length of the text
-// times the instructions of the pattern. The format "regex" reads the text itself as a pattern, and there the length of
-// the text stands in for the instructions.
-func matchWork(s string, instructions int) int { return 1 + len(s)*instructions/textPiece }
+// times the instructions of the pattern. The text counts with one byte more than it has, because Go goes through the start
+// of every alternative before the first character, also when there is none.
+func matchWork(s string, instructions int) int { return 1 + (len(s)+1)*instructions/textPiece }
 
 // read counts the reading of v when it is a text; no other scalar is long. It returns false when the check has to end.
 func (c *checker) read(v Value) bool {

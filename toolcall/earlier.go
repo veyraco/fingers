@@ -149,7 +149,7 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 			it.result.Status = port.ToolReplayed
 		}
 		if it.similar {
-			addText(it.result, fill(earlierChange, "name", it.Plan.Tool, "target", it.Plan.Target))
+			addText(it.result, render("engine/earlier_change.txt", "name", it.Plan.Tool, "target", it.Plan.Target))
 			b.d.earlier.note(changed{it.Plan.Tool, it.Plan.Target})
 		}
 		b.d.earlier.spend(row.Key, core.ChangeDone)

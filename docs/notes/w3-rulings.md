@@ -20,9 +20,9 @@ text to read.
 | GR648 | The entry DV-36 | FX-45 |
 | GR649 | `engine/memory_late.txt` and `engine/sandbox_replaced.txt`; `prompt.MemoryLate` and `prompt.SandboxReplaced`. The notices are sent later | FX-45; later FX-22, FX-28 |
 | GR650 | The entry DV-54; `docs/architecture/model-step.md`, "When the system text or the tools change". The new prefix after a change of tools comes later | FX-45; later FX-22, FX-31 |
-| GR651 | Nothing yet: a text for a call whose earlier change is not settled | Later FX-46 |
-| GR652 | Nothing | - |
-| GR653 | Nothing yet: the entries DV-38, DV-39 and DV-40 | Later FX-46 |
+| GR651 | `engine/earlier_change.txt`, which `toolcall` reads with `texts.Get`; the map, section 4.5 | FX-46 |
+| GR652 | Nothing. The state of the proposal in [README.md](README.md) | FX-46 |
+| GR653 | The entries DV-38, DV-39 and DV-40; their rows in the map | FX-46 |
 | GR654 | The entry DV-42; the number in `limits-and-clock.md` | FX-45 |
 | GR655 | The map row `fingers-tools` `text`: terminal codes stay in the output | FX-45 |
 | GR656 | `NOTICE`, "Third-party code in the Rust tools" | FX-45 |
@@ -33,11 +33,11 @@ text to read.
 | GR661 | `ci/check-public.sh` knows `ee/LICENSE`. The comparison changes when the frozen tree is removed | FX-20; later FX-36 |
 | GR662 | `dialect.StripLoneSurrogates`, `dialect.Classify` and `dialect.LimitOutput`; the families lose their copies | FX-45 |
 | GR663 | `engine/tool_timeout.txt` and the time limit of the file tools; `tools/PROTOCOL.md`, the row `limits.timeoutMs`. The entry DV-20 and the map, section 4.5 | FX-23, FX-45 |
-| GR664 | Nothing yet: a stop wins over a refusal; the entry DV-01 and `docs/architecture/tools-and-changes.md` | Later FX-17, FX-46 |
+| GR664 | `toolcall/schedule.go`: a stop wins over a refusal, and over a check that failed in a context that has ended; the entry DV-01; `docs/architecture/tools-and-changes.md`. The scenario comes later | FX-17, FX-46; later FX-22 |
 | GR665 | Three texts in `conformance/texts/dialect/` and `dialect/texts/`, which both families read; the map, section 4.5 | FX-45 |
-| GR666 | The race detector runs on `fake` (`ci/test.sh`); the exception for `session/texts.go` in the README of the texts and in the map; `ARCHITECTURE.md`; the numbers of the jobs in `limits-and-clock.md`; the ids of `conformance/DEVIATIONS.md` that stay unused | FX-45; later FX-46 |
-| GR667 | Nothing yet: `toolcall.Deps.Approve` | Later FX-17 |
-| GR668 | Nothing yet: a result above the size of a journal entry | Later FX-22, FX-46 |
+| GR666 | The race detector runs on `fake` (`ci/test.sh`); the exception for `session/texts.go` in the README of the texts and in the map; `ARCHITECTURE.md`; the numbers of the jobs in `limits-and-clock.md`; the ids of `conformance/DEVIATIONS.md` that stay unused | FX-45, FX-46 |
+| GR667 | `toolcall.Deps.Approve`. The duties of its caller come later | FX-17; later FX-22 |
+| GR668 | `toolcall` cuts the body of a result to the size of a journal entry; the row `journal.MaxEntryBytes` in `limits-and-clock.md`. The object store comes later | FX-17, FX-46; later FX-22 |
 | GR669 | Ended by GR662 | FX-45 |
 | GR670 | Nothing yet: an answer that was cut runs no call | Later FX-22 |
 | GR671 | Nothing yet: going on after an approval | Later FX-22 |
