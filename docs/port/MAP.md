@@ -29,21 +29,23 @@ Related files:
 
 | Job | Rows of section 3 |
 | --- | --- |
+| FX-08 Module layout guard and repository hygiene | none; it built the Go package `conformance/texts`, through which the root module reads every text (section 4.5) |
+| FX-09 Rulings into the map, the deviations and the texts | none; it wrote section 3.7, closed the points of section 8 and added `conformance/texts/engine/` |
 | FX-10 Journal core | `journal` |
 | FX-11 Run state rules and memory twin | `runstate` |
 | FX-12 Simulator kernel | `sim/kernel` |
-| FX-13 Family `openai_chat` | `dialect/openaichat`, `dialect/sse`, `dialect` |
-| FX-14 Family `anthropic_messages` | `dialect/anthropic`, `dialect` |
+| FX-13 Family `openai_chat` | `dialect/openaichat`, error classes; section 3.7 |
+| FX-14 Family `anthropic_messages` | `dialect/anthropic`, error classes; section 3.7 |
 | FX-15 Fakes and recorded model | `fake` |
-| FX-16 Prompt builder | `prompt` |
+| FX-16 Prompt builder | `prompt`; section 3.7 |
 | FX-17 Tool call planning, validation | `toolcall`, `toolcall/schema` |
 | FX-18 Tools, pure parts | `fingers-tools` (text, edit, search_format, policy) |
 | FX-19 Session codec | `session` |
 | FX-20 Context policy | `engine/compact/policy`, `ee/saving` |
 | FX-21 Shard ownership | `shard` |
-| FX-22 Run actor and the turn | `engine` |
+| FX-22 Run actor and the turn | `engine`; section 3.7 |
 | FX-23 Tools on disk and the tool host | `fingers-tools` (read, write, edit, ls, grep, find, bash), `fingers-toolhost` |
-| FX-24 Local adapters | `local` |
+| FX-24 Local adapters | `local`; section 3.7 |
 | FX-25 Life cycle | `engine/lifecycle` |
 | FX-26 Recovery | `engine/recovery` |
 | FX-27 Context control and token saving | `engine/compact` |
@@ -51,6 +53,8 @@ Related files:
 | FX-29 External loop | `engine/external` |
 | FX-30 Server and `fingers-dev` | `server`, `cmd/fingers-dev`, `cmd/fingers-sim` |
 | FX-31 Command line and managed RPC | `rpc`, `cmd/fingers` |
+| FX-38 `toolhost.v1` amendments | `fingers-toolhost` (the protocol: `tools/PROTOCOL.md`) |
+| FX-39 `dialect`: the parts both families share | `dialect/sse`, `dialect` (`fit.go`, `jsonstring.go`), `dialect/texts`, `dialect/stepwire` (the two bounds of its options) |
 
 ## 3. Packages and crates
 
@@ -62,27 +66,30 @@ Related files:
 | `port` | `agent/types.ts` 193-345 (the loop's hooks and injected functions) show *where* the legacy loop asks its host for something | nothing as a signature | New interfaces. The legacy hooks are in-process functions; the ports are calls to services |
 | `proto/`, `gen/` | none | nothing | New |
 | `dialect` (`api.go`) | `ai/types.ts` 425-668: roles `system`, `user`, `assistant`, `toolResult`; content `text` (with signature), `thinking` (with signature, `redacted`), `toolCall`, `image` | The vocabulary: every legacy role and content kind has a block kind; signatures are opaque bytes that are never re-encoded; tool names keep the legacy form, `mcp__<server>__<tool>` included | DV-16: the image block is a reference (section 7) |
-| `dialect/stepwire` | none | nothing | New |
+| `dialect/stepwire` | none | nothing | New (section 3.7). The value of the options header has a largest size (`docs/architecture/limits-and-clock.md`), and an option string that is not valid UTF-8 is refused, not sent with a replacement character |
 
 ### 3.2 Request families
 
 | Package | Legacy sources | Exact | Changed or new |
 | --- | --- | --- | --- |
-| `dialect/openaichat` | `ai/api/openai-completions.ts` (1,784), `ai/providers/compat-schema.ts` (721), `ai/api/transform-messages.ts` (256), `ai/utils/transcript.ts` (263), `ai/utils/sanitize-unicode.ts` | Request bodies for the conversations of `conformance/dialect/` (JSON-equal after the listed transport fields are removed), under the compatibility flags `thinkingFormat`, `promptCacheKeyMode`, `maxTokensField`, `supportsStrictMode`, `sendSessionAffinityHeaders` only; history repair (section 4.2); the texts of `conformance/texts/dialect/` | The legacy adapter builds the body through a vendor SDK each turn; the family writes bytes itself and fixes key order. A system or tool change is appended, never folded into the first message. Surrogate cleanup runs once per piece. Cache key and session affinity are on from the connection record (TS8). Other flags and the other 42 providers: dropped (section 6) |
-| `dialect/anthropic` | `ai/api/anthropic-messages.ts` (2,019), `ai/api/transform-messages.ts`, `ai/utils/transcript.ts` | Request bodies of `conformance/dialect/`; cache mark placement (system prompt, last tool, newest message, previous turn; at most 4); thinking-signature replay; the deferred placeholder tool (`conformance/texts/dialect/deferred_placeholder_*.txt`); error results with images split as `image_after_results.txt` and `image_error_caption.txt` | As above. Subscription sign-in mode, message threads, federation and server-side fallback models: dropped |
-| `dialect/sse` | `ai/api/anthropic-messages.ts` 637-806 (own stream parser), the stream handling of `ai/api/openai-completions.ts`, `ai/utils/streaming-json.ts` (559), `ai/utils/json-parse.ts` (149) | Every recorded stream of `conformance/dialect/` gives the recorded events when it is cut at every byte; the partial tool-argument results of `conformance/json/` | The events are the engine's neutral events, not the legacy `AssistantMessageEvent` objects |
-| Error classes (in `dialect`) | `ai/utils/overflow.ts` (195), `ai/utils/retry.ts` 1-157 (patterns) | The table "error text to class" of `conformance/dialect/` | DV-09: when a call is repeated |
+| `dialect/openaichat` | `ai/api/openai-completions.ts` (1,784), `ai/providers/compat-schema.ts` (721), `ai/api/transform-messages.ts` (256), `ai/utils/transcript.ts` (263), `ai/utils/sanitize-unicode.ts` | Request bodies for the conversations of `conformance/dialect/` (JSON-equal after the listed transport fields are removed), under the compatibility flags `thinkingFormat`, `promptCacheKeyMode`, `maxTokensField`, `supportsStrictMode`, `sendSessionAffinityHeaders` only; history repair (section 4.2) through `dialect.Fit`, with tool-call ids made valid in `EncodePiece`; the texts of `conformance/texts/dialect/`, read from `dialect/texts`; the argument schemas in the key order of the recorded bodies, an empty `required` included; every recorded stream of the family in `conformance/dialect/streams/` gives the recorded events when it is cut at every byte; where `conformance/dialect/engine/<stream name>.json` exists, that file holds the expected events (DV-17, DV-18) | **The model step, section 3.7.** The legacy adapter builds the body through a vendor SDK each turn; the family writes bytes itself, through `dialect.AppendJSONString` for every string, and fixes key order. A system or tool change is appended, never folded into the first message. Surrogate cleanup runs once per piece. Cache key and session affinity are on from the connection record (TS8). DV-17 in its reader. Other flags and the other 42 providers: dropped (section 6) |
+| `dialect/anthropic` | `ai/api/anthropic-messages.ts` (2,019), `ai/api/transform-messages.ts`, `ai/utils/transcript.ts` | Request bodies of `conformance/dialect/`; cache mark placement (system prompt, last tool, newest message, previous turn; at most 4); thinking-signature replay; the deferred placeholder tool (`conformance/texts/dialect/deferred_placeholder_*.txt`); error results with images split as `image_after_results.txt` and `image_error_caption.txt`; every recorded stream of the family in `conformance/dialect/streams/` gives the recorded events when it is cut at every byte; where `conformance/dialect/engine/<stream name>.json` exists, that file holds the expected events (DV-17, DV-18) | As above, and section 3.7. DV-17, DV-18 in its reader. Subscription sign-in mode, message threads, federation and server-side fallback models: dropped |
+| `dialect/sse` | `ai/api/anthropic-messages.ts` 637-806 (own stream parser), the stream handling of `ai/api/openai-completions.ts` | Every recorded stream of `conformance/dialect/streams/` gives the same server-sent events when it is fed cut at every byte as when it is fed whole | New: one splitter of server-sent events for both families, and nothing else. DV-18: a line ends with LF, CR LF or CR, and a CR at the end of a piece waits for the next piece. It reads no arguments: a reader hands on the pieces of the arguments as they came. The engine's neutral events are made by the reader of each family, not here, and are not the legacy `AssistantMessageEvent` objects |
+| `dialect` (`fit.go`) | `ai/api/transform-messages.ts` 91-256 | History repair (section 4.2), as four rules of `dialect.Fit`: reasoning of another model is dropped; an image for a model without image input becomes its placeholder text, one per run of images; a tool call without a result gets `no_result.txt` as an error; a system change between a call and its results moves behind the results | New: one function for both families, run by the caller (`prompt`) before `EncodePiece`. It returns its input slice when nothing changes. A failed answer never reaches it: the engine throws it away and the session projection leaves it out. Making tool-call ids valid stays in each family |
+| `dialect` (`jsonstring.go`) | none as a file: the bytes that JavaScript's `JSON.stringify` writes for a string | Every string in the request bodies of `conformance/dialect/`, and the values of `loop/validation_failed.txt` and `compaction/serialize_argument.txt`: no escaping of `<`, `>`, `&`; U+2028 and U+2029 raw; control characters as the short escapes or `\u00XX` in lower case; a lone surrogate as a lower-case `\udXXX` escape | New: `dialect.AppendJSONString`, the one writer. No package writes bytes that a corpus compares with Go's `encoding/json` |
+| `dialect/texts` | `conformance/texts/dialect/` | Copies of its seven files, byte for byte; a test of the package compares them with the folder | New: `dialect` is a module without a requirement and cannot read a file outside itself |
+| Error classes (in `dialect`) | `ai/utils/overflow.ts` (195), `ai/utils/retry.ts` 1-157 (patterns) | The table "error text to class" of `conformance/dialect/` | DV-09: the families and the reader classify an error and never repeat a call; only `engine` does (section 3.7) |
 
 ### 3.3 Prompt, tools, loop
 
 | Package | Legacy sources | Exact | Changed or new |
 | --- | --- | --- | --- |
-| `prompt` | `ca/core/system-prompt.ts` (228), `ca/core/skills.ts` 358-397, `ai/utils/text.ts` 15-40, `ai/utils/transcript.ts`, `agent/agent-loop.ts` 335-400 (tool declaration changes) | Section texts and order (`conformance/prompt/`, `conformance/texts/prompt/`, FG17); section patches arrive as later messages; tool order is stable; old messages are never rewritten | DV-07: two part lists (server, command line). New: the fixed prefix built once, pieces encoded once, cache marks, tool loading forms (FG20, RC91) |
-| `toolcall` | `agent/agent-loop.ts` 480-780 (batch, prepare, execute, finish), `agent/types.ts` 58-160, 424-511 | Results in call order; an answer cut by the output limit runs no call and each call gets `loop/output_limit_skipped.txt`; unknown tool gives `loop/tool_not_found.txt`; a blocked call gives its reason or `loop/blocked.txt`; a batch ends the run only when every result says `terminate` | DV-01, DV-03, DV-15. New: keys, digests, the change-row flow, the match of a second attempt |
-| `toolcall/schema` | `schema/coerce.ts` (590), `schema/checks.ts`, `schema/explain.ts`, `ai/utils/validation.ts` (69), `ai/utils/json-parse.ts`, `ai/utils/streaming-json.ts` | The coercion and validation tables of `conformance/schema/` (a number sent as text, one value for an array, `null` for a left-out optional property); the error line `loop/validation_error_line.txt`; `loop/invalid_arguments.txt`. Arguments are validated on a copy; a change made by the before-call hook is not validated again | DV-05. A `pattern` of a tool's schema is matched with Go's `regexp` only |
-| `engine` | `agent/agent-loop.ts` (952), `agent/agent.ts` (623), `agent/types.ts` (551) | Event order and transcript of `conformance/loop/`: start, turn start, message pairs, tool events, results in call order, turn end, end; steering is read at the start, after each turn and once more after the next turn was prepared; follow-ups only when the run would stop; an `error` or `aborted` answer ends the run and leaves the queues; "Operation aborted" results keep the transcript complete (`loop/aborted.txt`) | DV-01 to DV-04, DV-09 to DV-13. A message is held once as its encoded piece; messages have ids, object identity is never used |
+| `prompt` | `ca/core/system-prompt.ts` (228), `ca/core/skills.ts` 358-397, `ai/utils/text.ts` 15-40, `ai/utils/transcript.ts`, `agent/agent-loop.ts` 335-400 (tool declaration changes) | Section texts and order (`conformance/prompt/`, `conformance/texts/prompt/`, FG17); section patches arrive as later messages; tool order is stable; old messages are never rewritten | DV-07: two part lists (server, command line). The caller of `dialect.Fit`, also when the model of a run changes and the pieces are built again from the journal. New: the fixed prefix built once, pieces encoded once, cache marks, tool loading forms (FG20, RC91) |
+| `toolcall` | `agent/agent-loop.ts` 480-780 (batch, prepare, execute, finish), `agent/types.ts` 58-160, 424-511, `ca/core/tools/edit.ts` 98-129 (the repair of the `edit` arguments) | Results in call order; an answer cut by the output limit runs no call and each call gets `loop/output_limit_skipped.txt`; unknown tool gives `loop/tool_not_found.txt`; a blocked call gives its reason or `loop/blocked.txt`; a batch ends the run only when every result says `terminate`; the three odd forms of the `edit` arguments are repaired as legacy: `edits` sent as a JSON string, one edit object in place of the list, `oldText` and `newText` at the top level | DV-01, DV-03, DV-15, DV-21, DV-22. **Planning** of every call of an answer, in call order, before journal write 1: repair, coercion, validation, the argument caps (DV-21), the plan of the tool's owner, the key and the digest. The repair is one table "tool name to repair function", applied before coercion and validation; today it has the one entry `edit`; tools of the tool gateway have none. The repaired arguments are what is validated, digested, journaled and sent. **The schedule** of the groups runs inside `Deps.Run`, one call of `Run` per answer; the check before the start of each group is the field `Deps.Check`, which the engine supplies and which cannot change arguments. The texts of DV-03, DV-15 and DV-21 come from `conformance/texts/engine/`. New: keys, digests, the change-row flow, the match of a second attempt |
+| `toolcall/schema` | `schema/coerce.ts` (590), `schema/checks.ts`, `schema/explain.ts`, `ai/utils/validation.ts` (69), `ai/utils/json-parse.ts` (149), `ai/utils/streaming-json.ts` (559) | The coercion and validation tables of `conformance/schema/` (a number sent as text, one value for an array, `null` for a left-out optional property); the partial tool-argument results of `conformance/json/`; the error line `loop/validation_error_line.txt`; `loop/invalid_arguments.txt`. Arguments are validated on a copy; a before-call check never changes arguments (DV-22) | DV-05. The incremental parser of tool arguments lives here: it gets the pieces of the arguments as the reader handed them on. The arguments in `loop/validation_failed.txt` are written with `dialect.AppendJSONString`. A `pattern` of a tool's schema is matched with Go's `regexp` only |
+| `engine` | `agent/agent-loop.ts` (952), `agent/agent.ts` (623), `agent/types.ts` (551) | Event order and transcript of `conformance/loop/`: start, turn start, message pairs, tool events, results in call order, turn end, end; steering is read at the start, after each turn and once more after the next turn was prepared; follow-ups only when the run would stop; an `error` or `aborted` answer ends the run and leaves the queues; "Operation aborted" results keep the transcript complete (`loop/aborted.txt`) | DV-01 to DV-04, DV-09 to DV-13, DV-17. The only place that repeats a model call (section 3.7). It supplies `toolcall.Deps.Check` (the lease, then the before-call hook) and builds no schedule of its own. A message is held once as its encoded piece; messages have ids, object identity is never used |
 | `engine/lifecycle`, `engine/recovery`, `engine/sandbox`, `engine/external` | none (the legacy run lives in memory: `agent/agent.ts` 195-236) | nothing | New |
-| `engine/compact`, `engine/compact/policy` | `ca/core/compaction/compaction.ts` (1,104), `ca/core/compaction/utils.ts` (164), `ca/core/messages.ts` 11-17, 176-183, `ca/core/agent-session.ts` 877, 939, 3175 (where it starts) | Cut points for a given threshold; keep the last 20,000 tokens; reserve 16,384; a tool result is cut to 2,000 characters in the text to summarize; one summary call, two when the cut falls inside a turn; the summary prompts and frames (`conformance/texts/compaction/`); the file lists appended to a summary; one compact-and-retry per user message after an overflow | DV-08, DV-02. TS5: the summary may continue the cached prefix. The estimate is calibrated from reported usage (FG21, TS9); legacy: reported usage plus characters divided by 4 (`compaction.ts` 298-344) |
+| `engine/compact`, `engine/compact/policy` | `ca/core/compaction/compaction.ts` (1,104), `ca/core/compaction/utils.ts` (164), `ca/core/messages.ts` 11-17, 176-183, `ca/core/agent-session.ts` 877, 939, 3175 (where it starts) | Cut points for a given threshold; keep the last 20,000 tokens; reserve 16,384; a tool result is cut to 2,000 characters in the text to summarize; one summary call, two when the cut falls inside a turn; the summary prompts and frames (`conformance/texts/compaction/`); the file lists appended to a summary; one compact-and-retry per user message after an overflow | DV-08, DV-02, DV-19. The reserve is the smaller of 16,384 tokens and a quarter of the window (DV-08). TS5: the summary may continue the cached prefix. The estimate is calibrated from reported usage (FG21, TS9), with one learned counter per organization (DV-19); legacy: reported usage plus characters divided by 4 (`compaction.ts` 298-344). The arguments in `compaction/serialize_argument.txt` are written with `dialect.AppendJSONString` |
 | `ee/saving` | `ee/src/token-saving/context.ts` (186), `read-cache.ts` (103), `trim.ts` (113), `routing.ts` (97), `text.ts`, `index.ts` | Pruning stages at 50% and 75% of the limit; keep share 40%; results under 200 tokens and the last 2 results are never pruned; a batch must free `max(1000, 5% of the limit)` tokens and, in stage 1, 2 times what must be cached again; read cache: the second identical read gives the note, the third the body; trimming from 60 lines, last 20 lines and at most 30 error lines kept; the note texts (section 4.4); `conformance/context/` | The legacy read cache and trimmer read the local disk. Here the content hash comes from the tool host's result and the full output is a reference. Trimming applies to every tool, not only to the shell. Under the `ee` licence |
 
 ### 3.4 Storage and state
@@ -98,7 +105,7 @@ Related files:
 | Package | Legacy sources | Exact | Changed or new |
 | --- | --- | --- | --- |
 | `rpc` | `ca/modes/rpc/managed/` (14 files; `managed-rpc-server.ts` 1,852, `contract-schemas.ts` 3,174, `approvals.ts` 340, `checkpoints.ts` 195, `path-policy.ts` 110), `packages/coding-agent/docs/rpc-managed.md`, `ca/modes/rpc/jsonl.ts` | Protocol `veyra.fingers.rpc.v1`: the messages of `contract-schemas.ts`; the golden transcripts of `conformance/rpc/` (approval rules, checkpoint fork, cost limit, model error, relay of memory and telemetry as far as kept); the denial texts `conformance/texts/loop/denied*.txt` | DV-14. Process exits only in `cmd/` |
-| `local` | `ca/core/sdk.ts`, `ca/core/model-registry.ts` (how a model and its key are found), `ai/env-api-keys.ts` | A connection names an environment variable; the key is read per call | New. No sign-in flows, no key chain, no model catalogue |
+| `local` | `ca/core/sdk.ts`, `ca/core/model-registry.ts` (how a model and its key are found), `ai/env-api-keys.ts` | A connection names an environment variable; the key is read per call | New. `NewModelStepper` makes one attempt per call and returns the typed error; it never repeats a call (section 3.7). No sign-in flows, no key chain, no model catalogue |
 | `cmd/fingers` | `ca/modes/print-mode.ts` (184), `ca/modes/json-event.ts` (61), `ca/modes/rpc/managed/`, `ca/core/resource-loader.ts` (loading of `AGENTS.md` and `SKILL.md` as text) | `run --json` emits the event order of the loop corpus; `rpc --managed`; session files | New small command line: `run`, `rpc --managed`, `chat`, `session show`, `session export`. Settings come from flags and one file. Everything else of the legacy command line: dropped (section 6) |
 | `cmd/fingers-dev`, `cmd/fingers-sim`, `server` | none | nothing | New |
 | `fake` | `ai/providers/faux.ts` (732): the scripted provider | The meaning of a scripted answer (text, tool call, stop reason, error) as the scenarios of `conformance/loop/` use it | New: a player for scenario files; in-memory ports |
@@ -109,13 +116,31 @@ Related files:
 | Crate, module | Legacy sources | Exact | Changed or new |
 | --- | --- | --- | --- |
 | `fingers-tools` `text` | `ca/core/tools/truncate.ts` (302), `output-accumulator.ts` (260), `ca/core/bash-executor.ts` | Head and tail truncation at 2,000 lines or 50 KiB (51,200 bytes), whichever comes first; a first line above the byte limit; the partial last line of a tail; the size texts; the rolling tail; never a split UTF-8 sequence | One implementation in place of three legacy copies of output capture. ANSI sequences are removed (TS7) |
-| `fingers-tools` `edit` | `ca/core/tools/edit.ts` (221), `edit-diff.ts` (732) | Matching: exact first, then the fuzzy form (`edit-diff.ts` 71-98: NFKC, trailing white space of each line removed, typographic quotes, dashes and spaces made ASCII); every edit matches the original file, not the result of an earlier edit; unique and non-overlapping; a byte order mark and the line endings of untouched lines are kept; the old single-edit arguments `oldText`, `newText` at the top level are accepted (`edit.ts` 98-129); diff text with 4 context lines; all texts of `conformance/texts/tools/edit/` | nothing |
-| `fingers-tools` `search_format` | `ca/core/tools/grep.ts` 220-317, `find.ts` 146-170, 321-343, `ls.ts` 108-161 | Line forms, limits (100 matches, 1,000 results, 500 entries; a limit below 1 counts as 1), lines cut at 500 characters, notices and their frame, the byte limit, the empty results | DV-06 (both forms are implemented) |
+| `fingers-tools` `edit` | `ca/core/tools/edit.ts` (221), `edit-diff.ts` (732) | Matching: exact first, then the fuzzy form (`edit-diff.ts` 71-98: NFKC, trailing white space of each line removed, typographic quotes, dashes and spaces made ASCII); every edit matches the original file, not the result of an earlier edit; unique and non-overlapping; a byte order mark and the line endings of untouched lines are kept; diff text with 4 context lines; all texts of `conformance/texts/tools/edit/` | The crate accepts the canonical arguments only: `{path, edits: [{oldText, newText}]}`. The odd forms that the legacy tool accepted (`edit.ts` 98-129) are repaired before validation by `toolcall` (section 3.3), so the tool host never sees them (`tools/PROTOCOL.md`: the client has already checked and repaired the arguments). The diff and the first changed line go into `details` of the answer |
+| `fingers-tools` `search_format` | `ca/core/tools/grep.ts` 220-317, `find.ts` 146-170, 321-343, `ls.ts` 108-161 | Line forms, limits (100 matches, 1,000 results, 500 entries; a limit below 1 counts as 1), lines cut at 500 characters, notices and their frame, the byte limit, the empty results | DV-06: both forms are implemented; the request field `searchForm` chooses, and an absent field means grouped |
 | `fingers-tools` `policy` | `ca/modes/rpc/managed/path-policy.ts` (110), `ca/core/tools/path-utils.ts` (118) | The allow rules and the two refusal texts; a path is checked logically and after links are resolved | Check and use are one step: a file is opened relative to a directory handle, with no second lookup by name |
-| `fingers-tools` `read`, `write`, `ls` | `ca/core/tools/read.ts` (363), `write.ts` (96), `ls.ts` (175) | Arguments, output text and notes (`conformance/tools/`, `conformance/texts/tools/`); `read` counts lines as a split at line feeds; an offset beyond the end is an error; `write` creates parent folders; `ls` sorts without case, marks folders with `/`, lists dot files | `read` of a window does not load the whole file. Images: section 7 |
+| `fingers-tools` `read`, `write`, `ls` | `ca/core/tools/read.ts` (363), `write.ts` (96), `ls.ts` (175) | Arguments, output text and notes (`conformance/tools/`, `conformance/texts/tools/`); `read` counts lines as a split at line feeds; an offset beyond the end is an error; `write` creates parent folders; `ls` sorts without case, marks folders with `/`, lists dot files | `read` of a window does not load the whole file. Images: section 7. DV-20: the caller's time limit |
 | `fingers-tools` `grep`, `find` | `ca/core/tools/grep.ts` (337), `find.ts` (368) | The results that `rg` and `fd` give today with the legacy arguments: hidden files searched, ignore files honoured, no user configuration, a leading `./` of a glob dropped, literal and case options, context lines | The search runs in the process with the search libraries; no child process. The legacy errors about a missing or failing `rg` or `fd` do not exist |
-| `fingers-tools` `bash` | `ca/core/tools/bash.ts` (476), `output-accumulator.ts` | Output capture and notes; the status texts; a non-zero exit code is an error result with the output; `(no output)`; a timeout in seconds, checked as legacy | The child's environment is an allow list. The whole process group is ended. Results are stored per id. `powershell.ts` and Windows paths: dropped |
-| `fingers-toolhost` | none | nothing | New: `toolhost.v1` |
+| `fingers-tools` `bash` | `ca/core/tools/bash.ts` (476), `output-accumulator.ts` | Output capture and notes; the status texts; a non-zero exit code is an error result with the output; `(no output)`; a timeout in seconds, checked as legacy | DV-20: the caller always sends an upper time limit, the smaller of it and the model's `timeout` wins, and a call that the caller's limit ends gets the legacy timeout text with that limit in seconds. The child's environment is an allow list. The whole process group is ended. Results are stored per id. `powershell.ts` and Windows paths: dropped |
+| `fingers-toolhost` | none | nothing | New: `toolhost.v1` (`tools/PROTOCOL.md`). The `id` of a call is the text form of the engine's tool key |
+
+### 3.7 The model step
+
+How a model call is built and sent differs from the legacy shape in five ways. The rows of `dialect/openaichat`,
+`dialect/anthropic`, `prompt`, `engine` and `local` follow this section. A port of the legacy shape (one body
+per turn, a retry inside the adapter) is a fault.
+
+| # | The legacy code does | The port does |
+| --- | --- | --- |
+| 1 | The adapter builds one request body per turn, with the options inside it (`ai/api/openai-completions.ts`, `ai/api/anthropic-messages.ts`) | `EncodePrefix` once per manifest and `EncodePiece` once per block turn the content into finished bytes. `Assemble` returns the named sections (`tools`, `system` where the family has one, `messages`) and writes no option. `Frame` writes the body around the sections at the last hop and only concatenates |
+| 2 | Model id, largest output, thinking, sampling and cache key are fields of that body | They travel in headers of `dialect/stepwire` (`Veyra-Options`, `Veyra-Max-Output`), never in a section. No hop before the last one reads the content |
+| 3 | A failed call is repeated by the retry helper around the adapter (`ai/utils/retry.ts` 158-289) | Retry lives in `engine` only (DV-09). `local.NewModelStepper` makes one attempt per call and returns the typed error. The families and the reader classify an error; they never repeat a call |
+| 4 | The answer ends with the provider's stop reason, and a half tool call is ended like a whole one | The reader reports why an answer ended: end of turn, tool calls, largest output, the provider's time limit, refused. A tool call that the answer did not finish is dropped (DV-17) |
+| 5 | The adapter learns from the role of a message what it is | A family gets no role hint. What a block is stands in `Block.Kind` and `Block.Author` |
+
+Before a block is encoded, `dialect.Fit` makes it fit the model (section 3.2). When the model of a run changes,
+the pieces are built again from the journal through `Fit`; the prefix is built again then anyway. The lifetime
+of a cache mark is fixed when the prefix is built and changes only when the prefix is built again.
 
 ## 4. What is carried over exactly
 
@@ -137,7 +162,9 @@ Related files:
 - **History repair** (`ai/api/transform-messages.ts` 91-256): reasoning of another model is dropped; tool-call
   ids are made valid for the target; failed turns are skipped; a tool call without a result gets the result
   `conformance/texts/dialect/no_result.txt` as an error, per request, and a system message that falls between
-  a call and its results is sent after the results.
+  a call and its results is sent after the results. In the port: `dialect.Fit` for all of it except two
+  points. The ids are made valid by each family's `EncodePiece`. A failed turn never becomes a block: the
+  engine throws a failed answer away, and `session` leaves a failed turn out when it reads an old session.
 - **Images for a model without image input** are replaced by `image_omitted_user.txt` or
   `image_omitted_tool.txt`; a run of images gives one placeholder.
 - **Arguments are coerced before validation**, and the tool gets the coerced copy.
@@ -160,12 +187,12 @@ Each value is a default that the port keeps. "Home" is where it lives after the 
 | Length of a search line | 500 UTF-16 code units, a surrogate pair is never split (a cut that would split one keeps one unit less) | `ca/core/tools/truncate.ts` 13, 279-285 | `fingers-tools` |
 | Default limits: grep, find, ls | 100, 1,000, 500 | `ca/core/tools/grep.ts` 45, `find.ts` 42, `ls.ts` 22 | `fingers-tools` |
 | Structured shell output | 1 MiB | `ca/core/tools/bash.ts` 23 | `fingers-tools` |
-| Longest shell timeout | 2,147,483.647 s | `ca/core/tools/bash.ts` 21-24 | `fingers-tools` |
+| Longest shell timeout | 2,147,483.647 s | `ca/core/tools/bash.ts` 21-24 | `fingers-tools`; the command line sends it as the caller's limit, 2,147,483,647 ms (DV-20) |
 | Context lines of an edit diff | 4 | `ca/core/tools/edit-diff.ts` 409 | `fingers-tools` |
-| Compaction reserve | 16,384 tokens | `ca/core/settings-defaults.ts` 10 | `engine/compact/policy` (DV-08) |
+| Compaction reserve | 16,384 tokens | `ca/core/settings-defaults.ts` 10 | `engine/compact/policy` (DV-08: at most a quarter of the window) |
 | Tokens kept after a compaction | 20,000 | `ca/core/settings-defaults.ts` 11 | `engine/compact/policy` |
 | Tool result in the text to summarize | 2,000 UTF-16 code units, a surrogate pair is never split (a cut that would split one keeps one unit less) | `ca/core/compaction/utils.ts` 95, 101-104 | `engine/compact/policy` |
-| Estimate without usage | characters / 4 (compaction), characters / 3.5 and 4,800 characters per image (requests) | `ca/core/compaction/compaction.ts` 276, 311; `ai/utils/estimate.ts` 15-16 | `core.TokenCounter` default, then calibrated (FG21) |
+| Estimate without usage | characters / 4 (compaction), characters / 3.5 and 4,800 characters per image (requests) | `ca/core/compaction/compaction.ts` 276, 311; `ai/utils/estimate.ts` 15-16 | Not carried as numbers (DV-19). `core.TokenCounter`: bytes divided by a factor that starts at 4.0 bytes per token and is learned from reported usage (FG21), one `core.LearnedCounter` per organization; an image counts as 1,400 tokens until usage is reported (`engine/compact/policy`). The division by 3.5 is dropped. `conformance/context/estimates.json` keeps the legacy estimate (UTF-16 code units / 4); the test of the structure uses a test counter that counts that way |
 | Pruning stages | 50% and 75% of the limit | `ee/src/token-saving/context.ts` 38-41 | `ee/saving` |
 | Pruning: keep share, smallest result, last results kept | 40%, 200 tokens, 2 | `ee/src/token-saving/context.ts` 44, 47, 49 | `ee/saving` |
 | Pruning: rewrite factor | 2 | `ee/src/token-saving/context.ts` 61 | `ee/saving` |
@@ -192,6 +219,17 @@ files in that folder, byte for byte, by the job that ports the code (FX-20):
 | Note for a repeated read of an unchanged file | `ee/src/token-saving/read-cache.ts` 35-37 |
 | Note of a trimmed shell output | `ee/src/token-saving/trim.ts` 99 |
 
+### 4.5 Texts and corpus files in code
+
+- Go packages of the root module read a text with `texts.Get("<path>")` of the package `conformance/texts`,
+  which embeds the whole folder. No package embeds a text file itself or repeats a text as a string.
+- The module `dialect` reads the copies in `dialect/texts`. `dialect.FitTexts` is filled by the caller.
+- Rust includes a text with `include_str!` and a path relative to the source file.
+- Tests read corpus files by a relative path from their package folder. No corpus file is part of a binary.
+- A text with no legacy source is a data file under `conformance/texts/engine/`, listed in the index with its
+  decision code: the two error texts of DV-15, the warning and the notice of DV-03, the notice of DV-17, the
+  error text of DV-21.
+
 ## 5. What changes on purpose
 
 The list is [`conformance/DEVIATIONS.md`](../../conformance/DEVIATIONS.md). In one line each:
@@ -206,11 +244,17 @@ The list is [`conformance/DEVIATIONS.md`](../../conformance/DEVIATIONS.md). In o
 | DV-06 | Search results grouped by file | `fingers-tools` |
 | DV-07 | Server prompt without documentation pointers and environment hint | `prompt` |
 | DV-08 | Compaction threshold from the model record | `engine/compact` |
-| DV-09 | Retry only before the first part of an answer | `engine`, `local` |
+| DV-09 | Retry only before the first part of an answer | `engine` (repeats); `dialect`, `local` (classify only) |
 | DV-10 to DV-13 | The legacy faults F1, F2, F4, F5 are not ported (F3 is DV-02) | `engine` |
 | DV-14 | The sub-agent transcript of managed RPC is not replayed | `rpc` |
 | DV-15 | Errors from outside a tool reach the model as fixed texts | `toolcall` |
-| DV-16 | Images stored once and referenced | `dialect`, `journal`, `session` |
+| DV-16 | Images stored once per run and referenced | `dialect`, `journal`, `session` |
+| DV-17 | A tool call that the answer did not finish is never handed on | `dialect/openaichat`, `dialect/anthropic`, `engine` |
+| DV-18 | Two faults of the legacy stream reader are not ported | `dialect/sse`, `dialect/anthropic` |
+| DV-19 | Token estimate: bytes with a learned factor, per organization and model | `engine/compact/policy`, `engine` |
+| DV-20 | A tool call always has an upper time limit | `fingers-tools`, `fingers-toolhost`, `engine/sandbox`, `local` |
+| DV-21 | The arguments of a tool call have a largest size | `toolcall` |
+| DV-22 | A before-call check never changes the arguments | `toolcall`, `engine` |
 
 ## 6. What is dropped
 
@@ -262,18 +306,22 @@ Settled by this job. It binds `dialect`, `journal`, `session`, `prompt` and the 
    read and written byte for byte. `session.FromRunRecord` writes the inline form; reading a session into a
    run stores the bytes and writes the reference.
 6. **`read` of an image** returns the note `tools/read/image_note.txt` and the image. The legacy tool resizes
-   large images and adds hints to the note; the port does not resize. An image above the size the tool host
-   allows gives the text result `tools/read/image_note_failed.txt` with the reason as message.
+   large images and adds hints to the note; the port does not resize. The largest image is the limit
+   `limits.maxImageBytes` that the caller sends with every call (`tools/PROTOCOL.md`). An image above it
+   gives the text result `tools/read/image_note_failed.txt` with the reason as message. The image goes to
+   the run's store by reference (point 1), never into a journal entry.
 7. **Old images are not removed by rule.** Whether token saving may replace an old image by a one-line
    reference is a lever of the saver, decided by measurement, not here.
 
 ## 8. Open points
 
-| Id | Point | In force until settled |
-| --- | --- | --- |
-| O-1 | DV-04 has no decision code | DV-04 as written |
-| O-2 | The `docs` section names features the Go command line does not have (extensions, themes, the terminal UI) | The command-line part list keeps the section only when the three paths are configured; no default paths are set |
-| O-3 | How a caller chooses the search form (DV-06) and whether the host may set an upper time limit for `bash` when the call gives none are fields of the tool host protocol | Proposal to `tools/PROTOCOL.md`; until then the grouped form is the default and a call without a timeout has none |
-| O-4 | The order of keys inside the argument schemas as sent | Fixed by the request bodies of `conformance/dialect/`, not by `conformance/texts/` |
-| O-5 | The two fixed error texts of DV-15 and the warning and notice texts of DV-03 are new wording | DV-15 as written; DV-03 texts by the owning job |
-| O-6 | Largest image the tool host returns from `read` | Set by the tool host's limits; no legacy value |
+None is open. Every point that this map raised is closed; the table keeps what was settled.
+
+| Id | Point | State | Settled as |
+| --- | --- | --- | --- |
+| O-1 | DV-04 had no decision code | closed, GR616 | DV-04 as written; its decision is GR616 |
+| O-2 | The `docs` section names features the Go command line does not have (extensions, themes, the terminal UI) | closed, GR620 | The command-line part list keeps the section only when the three paths are configured; no default paths are set. The server list never has it (DV-07) |
+| O-3 | How a caller chooses the search form (DV-06), and whether the host may set an upper time limit for `bash` when the call gives none | closed, GR618 | The request field `searchForm` of `toolhost.v1`: `grouped` or `lines`, absent means grouped; the engine and the command line leave it out. Every call has an upper time limit that the caller sets, and for `bash` the smaller of it and the model's `timeout` wins (DV-20) |
+| O-4 | The order of keys inside the argument schemas as sent | closed, GR620 | Fixed by the request bodies of `conformance/dialect/`: the families write the schema bytes in the order of the recorded bodies, an empty `required` included. `conformance/texts/tools/*/schema.json` fixes the content |
+| O-5 | The two fixed error texts of DV-15 and the warning and notice texts of DV-03 were new wording | closed, GR619 | Data files under `conformance/texts/engine/`, listed in the index with their decision code (section 4.5) |
+| O-6 | Largest image the tool host returns from `read` | closed, GR620 | The limit `limits.maxImageBytes`, which the caller always sends; the default and the bound are in `docs/architecture/limits-and-clock.md`. A larger file gives `tools/read/image_note_failed.txt` |

@@ -11,6 +11,11 @@ one string literal (or several, joined) of the frozen TypeScript tree, named by 
 This script reads the literal as source text, decodes its escapes and writes the bytes. It runs
 no TypeScript. README.md beside this file describes the format.
 
+A text that the legacy tree does not have (the folder engine/) has an entry with "source": null
+and a decision code. Its file is its only source: --check compares the file with the size and
+SHA-256 of the index and proves that every placeholder in it is described; --write never
+rewrites the file, it only computes the two fields.
+
 When the frozen tree is removed from the repository, --check still proves that every file has
 the bytes index.json records.
 
@@ -20,6 +25,7 @@ Standard library only.
 import hashlib
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,8 +45,41 @@ SIMPLE_ESCAPES = {
 }
 
 
+# The fields of an entry that name a place in the legacy tree. An entry without a source has none.
+LEGACY_FIELDS = ("line", "endLine", "after", "parts", "join", "placeholders", "kind")
+
+PLACEHOLDER = re.compile(r"\{\{([a-z0-9_]+)\}\}")
+
+
 class Problem(Exception):
     pass
+
+
+def new_text_problems(entry, data, placeholder_names):
+    """A text without a legacy source: the entry names the decision that fixed the wording and no
+    place in the legacy tree, the file lies in engine/, and every {{name}} in it is described."""
+    problems = []
+    decision = entry.get("decision")
+    if not isinstance(decision, str) or not decision:
+        problems.append("has no legacy source and names no decision")
+    if not entry["file"].startswith("engine/"):
+        problems.append("has no legacy source and is not under engine/")
+    for field in LEGACY_FIELDS:
+        if field in entry:
+            problems.append("has no legacy source, so it cannot have the field %s" % field)
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return problems + ["is not UTF-8"]
+    for used in sorted(set(PLACEHOLDER.findall(text))):
+        if used not in placeholder_names:
+            problems.append("placeholder %s is not described" % used)
+    rest = PLACEHOLDER.sub("", text)
+    if "{{" in rest or "}}" in rest:
+        problems.append("the text itself holds '{{' or '}}'")
+    if "\r" in text or text.startswith("\ufeff"):
+        problems.append("holds a carriage return or a byte order mark")
+    return problems
 
 
 def read_expression(text, pos):
@@ -216,7 +255,15 @@ def main():
         seen.add(name)
         target = os.path.join(HERE, name)
         try:
-            if entry.get("kind") == "schema":
+            if entry.get("source") is None:
+                with open(target, "rb") as f:
+                    data = f.read()
+                problems += [
+                    "%s: %s" % (name, p) for p in new_text_problems(entry, data, placeholder_names)
+                ]
+            elif "decision" in entry:
+                raise Problem("has a legacy source, so it cannot have the field decision")
+            elif entry.get("kind") == "schema":
                 with open(target, "rb") as f:
                     data = f.read()
                 problems += ["%s: %s" % (name, p) for p in schema_problems(entry, legacy_root)]

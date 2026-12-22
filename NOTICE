@@ -15,6 +15,9 @@ Licences
   LICENSE                 MIT. Covers every file except those under an "ee/" directory.
   legacy/ts/ee/LICENSE    Veyra Fingers Enterprise License. Covers the files under legacy/ts/ee/, which
                           was the directory "ee/" until the TypeScript tree moved to legacy/ts/.
+  ee/LICENSE              The same licence text, byte for byte. Covers the files under the directory "ee/"
+                          at the root, from the first file there on. The file is added together with that
+                          first file; until then the directory does not exist.
 
 Third-party notices inside the frozen TypeScript tree
 

@@ -56,13 +56,13 @@
  "runtime": {
   "after_seconds": "Seconds after which the shell itself exited: milliseconds divided by 100, rounded, divided by 10, in JavaScript's number-to-text form: 3 or 3.2, never 3.0.",
   "arguments": "The arguments of one tool call: each as serialize_argument.txt, joined by a comma and a space. compaction/serialize_tool_call.txt lists them in received order (names that are whole numbers first, ascending).",
-  "arguments_json": "The received arguments, before coercion, as JSON with an indent of two spaces, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form.",
-  "bytes": "A byte count as a decimal number.",
+  "arguments_json": "The received arguments, before coercion, as JSON with an indent of two spaces, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form. U+2028 and U+2029 are written raw, a lone surrogate as a lower-case \\udXXX escape.",
+  "bytes": "A byte count as a decimal number. In engine/arguments_too_large.txt: the size of the repaired and coerced arguments of the call, the bytes that would be handed to core.CanonicalJSON.",
   "code": "The error code of the operating system, for example ENOENT.",
   "command": "The shell command as the person typed it.",
   "content": "The text the frame wraps, unchanged.",
   "conversation": "The serialized conversation: the serialize_* texts joined by an empty line.",
-  "count": "A count as a decimal number. In compaction/truncated_marker.txt: the number of UTF-16 code units removed, computed as the length of the text minus the limit (2,000), also when the cut keeps one unit less to spare a surrogate pair.",
+  "count": "A count as a decimal number. In compaction/truncated_marker.txt: the number of UTF-16 code units removed, computed as the length of the text minus the limit (2,000), also when the cut keeps one unit less to spare a surrogate pair. In engine/repeat_warning.txt: the number of this call in the row of calls to the same tool with the same arguments and the same result, counted from 1 (3 by default, the first call that carries the warning).",
   "cwd": "The working directory of the call.",
   "docs_path": "Path of the documentation folder of the installed command line.",
   "double_limit": "Twice the limit in force, as a decimal number.",
@@ -80,7 +80,7 @@
   "index": "Index of the edit in the call, counted from 0.",
   "key": "Name of one argument.",
   "kib_1dp": "The size in units of 1,024 bytes with one decimal place; an exact tie rounds up (1.25 gives 1.3).",
-  "limit": "The limit in force, as a decimal number.",
+  "limit": "The limit in force, as a decimal number. In engine/arguments_too_large.txt: the largest size of the arguments of one call in bytes (524288 by default). In engine/limit_notice.txt it is not a number but the name of the limit: turn, time, token or budget.",
   "line_number": "The line number in the file, counted from 1.",
   "line_size": "The size of the line, formatted as the size_* texts.",
   "message": "The message of the underlying error.",
@@ -92,6 +92,7 @@
   "offset": "The offset the call asked for.",
   "output": "The captured output.",
   "path": "The path as the call gave it, not resolved.",
+  "percent": "The share of the limit at which the notice is sent, as a whole number without a sign: the configured share (80 by default), not the measured use, so the text of one limit has one form.",
   "previous_summary": "The summary written by the compaction before this one.",
   "prompt": "The prompt text the frame extends.",
   "readme_path": "Path of the main documentation file of the installed command line.",
@@ -107,6 +108,7 @@
   "skill_path_xml": "The path of the skill file with & < > \" ' written as XML entities.",
   "snippet": "The snippet.txt of the tool.",
   "start_line": "Number of the first line shown, counted from 1.",
+  "stop": "The number of the call, in the same row of equal calls, at which the run stops, as a decimal number (5 by default).",
   "text": "The line without its line ending, cut as line_truncated.txt when it is longer than grep_max_line_chars.",
   "timeout_seconds": "The timeout in seconds after coercion to a number, in JavaScript's number-to-text form: 5.0 gives 5, 1e3 gives 1000, 0.5 gives 0.5.",
   "tool_call_id": "The id of the tool call.",
@@ -117,7 +119,7 @@
   "turn_prefix_prompt": "The text of turn_prefix.txt.",
   "turn_prefix_summary": "The summary of the first part of the split turn.",
   "update_instructions": "The text of update_instructions.txt.",
-  "value_json": "The value of one argument as compact JSON, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form."
+  "value_json": "The value of one argument as compact JSON, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form. U+2028 and U+2029 are written raw, a lone surrogate as a lower-case \\udXXX escape."
  },
  "texts": [
   {
@@ -2308,6 +2310,73 @@
    "endLine": 224,
    "bytes": 55,
    "sha256": "dd574e4c9eb8e0d706d13cf5272c6fd405a3d3ecd445d0742866d173a97e7cdf"
+  },
+  {
+   "file": "engine/tool_service_failed.txt",
+   "source": null,
+   "decision": "GR619",
+   "users": [
+    "toolcall"
+   ],
+   "note": "DV-15: the result of a call whose owner did not answer, or whose connection failed.",
+   "bytes": 54,
+   "sha256": "967ce930c39e01dcb8b0036af02997a5ea1d4531008c7607793593e63d35f4d9"
+  },
+  {
+   "file": "engine/tool_internal_error.txt",
+   "source": null,
+   "decision": "GR619",
+   "users": [
+    "toolcall"
+   ],
+   "note": "DV-15: the result of a call that failed for any other reason outside the tool.",
+   "bytes": 37,
+   "sha256": "9b1e68b7065cf0dbbf9c5b9a16fda7c7f14b050dad8e5fa56dd784f734763b53"
+  },
+  {
+   "file": "engine/repeat_warning.txt",
+   "source": null,
+   "decision": "GR619",
+   "users": [
+    "toolcall",
+    "engine"
+   ],
+   "note": "DV-03: appended to the result of the repeated call after two line feeds.",
+   "bytes": 152,
+   "sha256": "bbbeb646ee25508e5113f0b18a458ab3cd152e696c7c474473cacfd0b38ebac0"
+  },
+  {
+   "file": "engine/limit_notice.txt",
+   "source": null,
+   "decision": "GR619",
+   "users": [
+    "engine"
+   ],
+   "note": "DV-03: one message per limit, when the run reaches the share.",
+   "bytes": 126,
+   "sha256": "bad23d15b7234672cd1ace9715fa8663535e8f7f31601e320f4d5cb172475b91"
+  },
+  {
+   "file": "engine/output_limit_notice.txt",
+   "source": null,
+   "decision": "GR619",
+   "users": [
+    "engine"
+   ],
+   "note": "DV-17: one message after an answer that ended at a limit inside a tool call.",
+   "bytes": 126,
+   "sha256": "2e4568054b5aee6e26ab61b6b22d0b12b9adc393875645de68d08dbe77163963"
+  },
+  {
+   "file": "engine/arguments_too_large.txt",
+   "source": null,
+   "decision": "GR619",
+   "users": [
+    "toolcall"
+   ],
+   "note": "DV-21: the error result of a call whose arguments are above a cap. The call is not run.",
+   "bytes": 139,
+   "sha256": "6b7d94255d453468bcaf070b152e4ed34584c28164332ba36fcefd6b133d1dd5"
   }
  ]
 }

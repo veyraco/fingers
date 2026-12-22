@@ -1,7 +1,8 @@
 # Tools and changes
 
 **Status: contract only.** The tool key, the digest, canonical JSON and `port.ToolGateway` exist; planning and running
-calls does not. Decisions: FG20, FG22, FG23, FG32, FG33, FG47, FG51, FG58, FG59, RC19, RC26, RC91, X1.
+calls does not. Decisions: FG20, FG22, FG23, FG32, FG33, FG47, FG51, FG58, FG59, RC19, RC26, RC91, X1, GR612, GR615,
+GR625.
 
 The engine names no tool in its code. It learns the tools of a run from `port.ToolGateway`. A tool name is what the
 model wrote; a tool of another tool server is called `mcp__<server>__<tool>`.
@@ -11,6 +12,67 @@ model wrote; a tool of another tool server is called `mcp__<server>__<tool>`.
 A tool declares what it means to repeat a call (`core.EffectKind`): it only reads; it may be repeated; it may be
 repeated with a key; it must not be repeated. Reading calls of a turn run together, changing calls one after another
 in the model's order.
+
+## From an answer to its results
+
+The package `toolcall` turns the tool calls of one answer into results, in two steps. The numbers are in
+[limits-and-clock.md](limits-and-clock.md).
+
+### 1. Planning
+
+Every call of the answer is planned, in call order, from memory, **before the answer is written to the journal** and
+so before any call starts. For each call, in this order:
+
+1. **Repair.** One table maps a tool name to a repair function. Today it has one entry, `edit`, for the three odd forms
+   that models send: `edits` as a JSON string, one edit object in place of the list, and `oldText` and `newText` at
+   the top level. Tools of the tool gateway have no repair.
+2. **Coercion and validation** against the schema of the tool.
+3. **The size caps**: the arguments of one call have a largest size in bytes and a largest number of JSON values, both
+   measured on the repaired and coerced arguments, the bytes that would be handed to `core.CanonicalJSON`.
+4. **The plan of the tool's owner**, the key and the digest.
+
+Repair comes before validation, because validation would refuse the odd forms. The repaired arguments are what is
+validated, digested, journaled and sent; the tool host gets the one canonical form and repairs nothing. The digest
+must come from one form, or a second attempt would not match the first.
+
+A call that fails in planning gets its error result in its place in the call order. It gets no row and is never
+started. The single journal write then holds every call of the answer with its key and digest, and the rows of all
+changing calls are written at that moment. Everything about a takeover rests on that one write, which is why planning
+cannot wait for the result of an earlier call.
+
+### 2. Groups, and the check before the start
+
+The planned calls are split, in call order, into groups: a group is a maximal run of consecutive reading calls, or
+one changing call. Groups run one after the other. Inside a group of reading calls a bounded number run at the same
+time. A changing call starts after every earlier call of the answer has its result.
+
+The whole schedule runs inside `toolcall.Deps.Run`, one call of `Run` per answer. The engine builds no schedule of its
+own. It supplies one function, the field `Deps.Check`: the lease first, then the before-call hook.
+
+When the turn of a group has come, and before any call of that group starts:
+
+1. `Run` asks whether the run was stopped, before each check and once more before the first call of the group starts.
+   After a stop no further call is checked and no further call starts.
+2. `Run` calls `Check` once for each call of the group, in call order.
+3. For a call that `Check` allowed, the approval rule follows. `Check` comes before approval: a call that a hook
+   refuses must never ask a person first, and a copy that lost its lease must not ask at all.
+
+What `Check` can say:
+
+- **Allowed.** The call may start.
+- **Refused, with a text.** The call is not started. Its result is an error result with exactly that text, in its
+  place in the call order; the refusal may also ask that the run ends. When it is a changing call, its row is settled
+  as refused (`core.ChangeRefused`). The other calls of the group run.
+- **An error.** That is not a result for the model. `Run` starts no further call, waits for the calls that already
+  run, and returns the error. The rows of changing calls that were not started stay as planned, and the takeover rule
+  settles them. A lost lease is reported this way.
+- A missing `Check` allows every call.
+
+**A before-call check never changes arguments.** `Check` gets the planned call and returns a verdict only. The digest
+of the call is already recorded when the check runs, so a hook may refuse a call and may not rewrite it. This holds
+for every call, reading or changing (deviation entry DV-22).
+
+Results are recorded in call order, whatever order the calls finished in.
 
 ## Key, digest, row
 

@@ -1,0 +1,1 @@
+Tool call "{{name}}" was not executed: its arguments are too large ({{bytes}} bytes; the limit is {{limit}} bytes). Send smaller arguments.

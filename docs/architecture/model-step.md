@@ -1,7 +1,8 @@
 # The model step
 
 **Status: contract only.** `dialect/api.go`, `dialect/stepwire` and `port.ModelStepper` exist; no request family does.
-Decisions: FG7, FG17 to FG19, FG21, FG26, FG31, FG46, FG60, K7, NR13, RC29, RC74, GR76, FP2.
+Decisions: FG7, FG17 to FG19, FG21, FG26, FG31, FG46, FG60, K7, NR13, RC29, RC74, GR76, FP2, GR605, GR607, GR614,
+GR621.
 
 A model step is one call of `port.ModelStepper`. Between the engine and the provider there may be several hops. Only
 the last one holds the key of the provider and makes the count of record.
@@ -37,6 +38,18 @@ error codes. Every side compiles against it, so there is one definition of each.
 | `Veyra-Usage` (trailer) | Token counts and limits, as JSON |
 | `Veyra-Error` (header, or trailer after the first byte) | The error, as JSON |
 
+### `Veyra-Options`
+
+`Veyra-Options` (`stepwire.HeaderOptions`) carries every call option except the largest output: thinking, sampling,
+the cache key and the other fields of `dialect.StepOptions`, as one JSON object in ASCII. It is the value of
+`port.StepRequest.Options`. One typed header keeps every hop on one codec, and no hop has to read the content to find
+an option. It is parsed once per step, at the last hop. Two bounds hold when the header is written:
+
+1. **Size.** The encoded value has a largest size ([limits-and-clock.md](limits-and-clock.md)). A larger one is not
+   sent: writing the headers fails with `ErrBadStep`.
+2. **Valid text.** An option string that is not valid UTF-8 fails with `ErrBadStep` too. It is never sent with a
+   replacement character in place of the bad bytes: a changed cache key would split a cache without a sign.
+
 ## Request families
 
 A family is one wire format of model providers: `openai_chat` or `anthropic_messages`. The module `dialect` has no
@@ -45,14 +58,51 @@ bytes on every machine and in every release, because one changed byte empties th
 
 - `EncodePrefix` turns the stable parts into fixed bytes, once per manifest.
 - `EncodePiece` turns one neutral block into one finished piece of JSON.
-- `Assemble` puts prefix and pieces in line. It copies nothing.
+- `Assemble` puts prefix and pieces in line. It copies nothing and writes no option.
 - `Frame` writes the request body around the sections.
 - `NewReader` gives the reader of the answer.
 
-Differences between providers of one family are data (`dialect.Switches`), never a branch on a name.
+Differences between providers of one family are data (`dialect.Switches`), never a branch on a name. A family gets
+no hint about the role of a block: what a block is stands in `Block.Kind` and `Block.Author`. The lifetime of a cache
+mark is fixed when the prefix is built and changes only when the prefix is built again.
+
+Every string that a family writes goes through `dialect.AppendJSONString`, which writes it as the recorded request
+bodies have it. Both families read a stream with the splitter `dialect/sse`, which cuts server-sent events and reads
+nothing inside them.
+
+## Making blocks fit the model: `dialect.Fit`
+
+`EncodePiece` gets no model record: a piece is encoded once and stays valid. What depends on the model is done
+before, by one function for both families:
+
+```go
+func Fit(blocks []Block, m ModelRecord, t FitTexts) []Block
+```
+
+`Fit` returns the blocks as the model of `m` may receive them. It has four rules:
+
+1. Reasoning that another model wrote is dropped.
+2. An image for a model without image input becomes its placeholder text, one per run of images
+   (`FitTexts.ImageOmittedUser`, `FitTexts.ImageOmittedTool`).
+3. A tool call without a result gets the result `FitTexts.NoResult`, as an error.
+4. A system change that falls between a call and its results moves behind the results.
+
+Invariants, each one a test:
+
+- `Fit` never changes its input.
+- When no rule applies, it returns the input slice itself, with no copy.
+- It has no rule for a failed answer, and needs none: a failed or broken answer never becomes a block. The engine
+  throws it away, and the session projection leaves a failed turn out when it reads an old session.
+
+The caller fills `FitTexts` from the text files; `dialect` reads its own copies in `dialect/texts`. The caller is the
+prompt builder, when it builds pieces or builds them again. When the model of a run changes, the pieces are built
+again from the journal through `Fit`; the prefix is built again then anyway. Making the ids of tool calls valid for a
+provider is not a rule of `Fit`: it stays inside each family's `EncodePiece`.
 
 ## Why an answer ended
 
 The reader says it: end of turn, tool calls, largest output, the provider's time limit, refused, and so on
-(`dialect.StopReason`). An answer cut by a limit is complete as text. A tool call it did not finish is dropped, and the
-model is told to go on in smaller steps; the same request is not sent again. An answer that broke is thrown away.
+(`dialect.StopReason`). An answer cut by a limit is complete as text. A tool call it did not finish is dropped: the
+reader reports no end of such a call, and no part of it reaches a tool. The complete calls of that answer are not run
+either, and the model is told once to go on in smaller steps; the same request is not sent again. An answer that broke
+is thrown away. The deviation entries DV-17 and DV-18 say how this differs from the code Fingers is ported from.
