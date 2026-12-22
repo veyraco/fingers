@@ -1,8 +1,9 @@
 # The failure model
 
-**Status: the simulator kernel is built (`sim/kernel`); the engine it will prove is not.** The table says what the
-engine must do. The kernel finds a planted bug in a toy lease and replays it from its seed; the scenarios of the real
-engine come with the engine. Decisions: FG25, FG29 to FG31, FG33, FG57 to FG59, RC74, RC113, AD21.
+**Status: the simulator kernel (`sim/kernel`) and the turn loop (`engine`) are built; recovery and the sandbox are not.**
+The table says what the engine must do. The kernel finds a planted bug in a toy lease and replays it from its seed; the
+tests of `engine` run in it, and the scenarios of the whole engine come with recovery. Decisions: FG25, FG29 to FG31,
+FG33, FG57 to FG59, RC74, RC113, AD21.
 
 | Failure | What happens | Lost |
 | --- | --- | --- |
@@ -252,4 +253,4 @@ if r := kernel.Explore(Example(), kernel.Seeds(1, 2000), 0); !r.OK() {
   orders of a small scenario.
 - It has no model of a network or a store: a scenario builds those from tasks, queues, `Sleep` and points.
 - A failing seed is not made smaller: the trace is as long as the run.
-- The checkers of the four invariants above and the scenarios of the engine are not written; they need the engine.
+- The checkers of the four invariants above and the scenarios of the whole engine are not written; they need recovery.

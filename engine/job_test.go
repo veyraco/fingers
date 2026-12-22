@@ -812,10 +812,7 @@ func TestTooLong(t *testing.T) {
 }
 
 // boxed is a sandbox that notes what is asked of it.
-type boxed struct {
-	noSandbox
-	log []string
-}
+type boxed struct{ log []string }
 
 func (b *boxed) Exec(_ context.Context, _ Run, p port.ToolPlan, _ core.ToolKey) (port.ToolResult, error) {
 	b.log = append(b.log, p.Tool)
