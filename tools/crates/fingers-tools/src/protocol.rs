@@ -9,7 +9,8 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::str::FromStr;
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 /// The version every request carries in `v`.
@@ -18,10 +19,26 @@ pub const VERSION: u32 = 1;
 /// The longest request line in bytes, without its line feed. A host refuses a longer one and does not store it.
 pub const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 
+/// The longest answer line in bytes, without its line feed. A client treats a longer one as a damaged stream.
+///
+/// The host does not have to count: the ranges of [`Limits`], [`MAX_DIFF_BYTES`] and the rule that a picture and a
+/// diff never stand in one answer keep every answer below it.
+pub const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
+
+/// The upper end of `limits.maxBytes`.
+pub const MAX_SHOWN_BYTES: u32 = 256 * 1024;
+
+/// The upper end of `limits.maxImageBytes`: 6,000,000 characters of base64.
+pub const MAX_IMAGE_BYTES: u32 = 4_500_000;
+
+/// The largest diff of `edit` in bytes. A longer one is cut at a line end.
+pub const MAX_DIFF_BYTES: usize = 256 * 1024;
+
 /// The largest number of raw bytes in one `update`.
 pub const MAX_UPDATE_BYTES: usize = 32 * 1024;
 
 /// The longest reason in a fault, in bytes. An error message can repeat text of the client, up to a whole line.
+/// JSON may write one byte as six, and the line of a fault still stays below the 4 KiB of the protocol.
 const MAX_REASON_BYTES: usize = 512;
 
 /// The name of one call: the text form of the engine's tool key, or an id a local client made up.
@@ -68,16 +85,118 @@ impl fmt::Display for CallId {
 #[error("an id has 1 to {} visible ASCII characters", CallId::MAX_BYTES)]
 pub struct InvalidCallId;
 
+/// The arguments of a call: their text as it stood in the request, and the object read from it.
+///
+/// Invariants:
+///
+/// - The object is what the text says. Both are private and never change, so they cannot disagree.
+/// - The text is that of the request, byte for byte. A client sends canonical JSON (RFC 8785), so equal arguments
+///   are equal bytes, and a host recognises a repeated call by them. Two `Args` are equal when their texts are.
+/// - Of a name that occurs twice the last value counts. A client must not send one, and nothing looks for it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(try_from = "Box<RawValue>")]
+pub struct Args {
+    text: Box<RawValue>,
+    fields: Map<String, Value>,
+}
+
+impl Args {
+    /// The text of the arguments as the client wrote it.
+    pub fn text(&self) -> &str {
+        self.text.get()
+    }
+
+    /// The arguments by name.
+    pub fn fields(&self) -> &Map<String, Value> {
+        &self.fields
+    }
+}
+
+impl TryFrom<Box<RawValue>> for Args {
+    type Error = serde_json::Error;
+
+    fn try_from(text: Box<RawValue>) -> serde_json::Result<Self> {
+        let fields = serde_json::from_str(text.get())?;
+        Ok(Self { text, fields })
+    }
+}
+
+impl Serialize for Args {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.text.serialize(serializer)
+    }
+}
+
+impl PartialEq for Args {
+    fn eq(&self, other: &Self) -> bool {
+        self.text() == other.text()
+    }
+}
+
+impl Eq for Args {}
+
+/// A size in bytes from 1 to `MAX`. The upper end is a part of the type, because it is what makes every answer
+/// fit into [`MAX_ANSWER_BYTES`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
+pub struct SizeLimit<const MAX: u32>(u32);
+
+impl<const MAX: u32> SizeLimit<MAX> {
+    /// The number of bytes.
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl<const MAX: u32> TryFrom<u32> for SizeLimit<MAX> {
+    type Error = InvalidSizeLimit;
+
+    fn try_from(value: u32) -> Result<Self, InvalidSizeLimit> {
+        if (1..=MAX).contains(&value) {
+            Ok(Self(value))
+        } else {
+            Err(InvalidSizeLimit { value, max: MAX })
+        }
+    }
+}
+
+impl<const MAX: u32> From<SizeLimit<MAX>> for u32 {
+    fn from(limit: SizeLimit<MAX>) -> Self {
+        limit.0
+    }
+}
+
+/// The number is no [`SizeLimit`] of this range.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the size limit {value} is not from 1 to {max}")]
+pub struct InvalidSizeLimit {
+    value: u32,
+    max: u32,
+}
+
 /// How much a call may return and how long it may take. No limit can be left out or be zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Limits {
     /// The largest size of the shown output in bytes. Notes the tool adds come on top.
-    pub max_bytes: NonZeroU32,
+    pub max_bytes: SizeLimit<MAX_SHOWN_BYTES>,
     /// The largest number of shown lines, for `read` and `bash`. The other tools count results, not lines.
     pub max_lines: NonZeroU32,
     /// The time after which the host stops the call, in milliseconds.
     pub timeout_ms: NonZeroU32,
+    /// The largest picture `read` returns, in bytes before base64. For a larger one it returns only text.
+    pub max_image_bytes: SizeLimit<MAX_IMAGE_BYTES>,
+}
+
+/// How `grep` writes what it found. The other tools do not read it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchForm {
+    /// The path of a file once, with its lines below it. A request that names no form means this one.
+    #[default]
+    Grouped,
+    /// The path in front of every line.
+    Lines,
 }
 
 /// One tool call: the content of an `exec` message.
@@ -88,11 +207,16 @@ pub struct ToolRequest {
     /// The name of the tool. [`ToolRequest::call`] checks it together with the arguments.
     pub tool: String,
     /// The arguments as the engine planned them.
-    pub args: Map<String, Value>,
-    /// The working folder, absolute, inside the workspace of the host.
+    pub args: Args,
+    /// The working folder, inside the workspace of the host.
+    ///
+    /// It must be absolute, but reading a request does not check that: a call with a relative folder is well formed
+    /// and cannot run, so its answer is an error under its id and not a fault.
     pub cwd: PathBuf,
     /// The limits of this call.
     pub limits: Limits,
+    /// The form of the answer of `grep`.
+    pub search_form: SearchForm,
 }
 
 /// A message from the client to the host.
@@ -121,8 +245,9 @@ impl Request {
     }
 }
 
-/// The fields of all requests together. A flat struct reads a large argument once, without the buffer that a
-/// tagged enum needs, and it rejects a field that occurs twice. `null` is an error too, see [`present`].
+/// The fields of all requests together. A flat struct has no need of the buffer of a tagged enum, in which the text
+/// of the arguments would be lost, and it rejects a field that occurs twice. `null` is an error too, see
+/// [`present`].
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RequestFields {
@@ -136,13 +261,16 @@ struct RequestFields {
     tool: Option<String>,
     #[serde(default, deserialize_with = "present")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    args: Option<Map<String, Value>>,
+    args: Option<Args>,
     #[serde(default, deserialize_with = "present")]
     #[serde(skip_serializing_if = "Option::is_none")]
     cwd: Option<PathBuf>,
     #[serde(default, deserialize_with = "present")]
     #[serde(skip_serializing_if = "Option::is_none")]
     limits: Option<Limits>,
+    #[serde(rename = "searchForm", default, deserialize_with = "present")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search_form: Option<SearchForm>,
 }
 
 /// Reads a field that is in the message. Without this an `Option` would read `null` as an absent field.
@@ -165,8 +293,6 @@ enum RequestError {
     Version(u32),
     #[error("exec needs id, tool, args, cwd and limits")]
     Exec,
-    #[error("cwd is not an absolute path")]
-    Cwd,
     #[error("cancel needs an id and nothing else")]
     Cancel,
     #[error("close takes no other field")]
@@ -185,25 +311,24 @@ impl TryFrom<RequestFields> for Request {
             args,
             cwd,
             limits,
+            search_form,
         } = fields;
         if v != VERSION {
             return Err(RequestError::Version(v));
         }
-        match (op, id, tool, args, cwd, limits) {
-            (Op::Exec, Some(id), Some(tool), Some(args), Some(cwd), Some(limits)) => {
-                if !cwd.is_absolute() {
-                    return Err(RequestError::Cwd);
-                }
+        match (op, id, tool, args, cwd, limits, search_form) {
+            (Op::Exec, Some(id), Some(tool), Some(args), Some(cwd), Some(limits), search_form) => {
                 Ok(Self::Exec(ToolRequest {
                     id,
                     tool,
                     args,
                     cwd,
                     limits,
+                    search_form: search_form.unwrap_or_default(),
                 }))
             }
-            (Op::Cancel, Some(id), None, None, None, None) => Ok(Self::Cancel { id }),
-            (Op::Close, None, None, None, None, None) => Ok(Self::Close),
+            (Op::Cancel, Some(id), None, None, None, None, None) => Ok(Self::Cancel { id }),
+            (Op::Close, None, None, None, None, None, None) => Ok(Self::Close),
             (Op::Exec, ..) => Err(RequestError::Exec),
             (Op::Cancel, ..) => Err(RequestError::Cancel),
             (Op::Close, ..) => Err(RequestError::Close),
@@ -221,6 +346,7 @@ impl From<Request> for RequestFields {
             args: None,
             cwd: None,
             limits: None,
+            search_form: None,
         };
         match request {
             Request::Exec(call) => Self {
@@ -230,6 +356,8 @@ impl From<Request> for RequestFields {
                 args: Some(call.args),
                 cwd: Some(call.cwd),
                 limits: Some(call.limits),
+                // The default is written as an absent field, the way the engine sends it.
+                search_form: Some(call.search_form).filter(|form| *form != SearchForm::default()),
                 ..empty
             },
             Request::Cancel { id } => Self {
@@ -314,6 +442,10 @@ pub struct ToolOutput {
     pub truncated: bool,
     /// A file on the machine of the host with the complete output, or empty when there is none.
     pub full: String,
+    /// The picture of `read`: at most one, and at most `limits.maxImageBytes` large. Every other answer has none,
+    /// and then the field is absent on the wire.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<Image>,
     /// Facts for the program that made the call. The model does not see them.
     pub details: Details,
 }
@@ -335,13 +467,25 @@ impl ToolOutput {
             text,
             truncated: false,
             full: String::new(),
+            images: Vec::new(),
             details: Details::default(),
         }
     }
 }
 
+/// A picture for the model.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Image {
+    /// The media type, for example `image/png`.
+    pub media_type: String,
+    /// The bytes of the picture; base64 on the wire.
+    #[serde(with = "base64_text")]
+    pub data: Vec<u8>,
+}
+
 /// Facts about a result. A fact that a tool does not have is absent; it is never sent as zero.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Details {
     /// The hash of the whole file: as `read` found it, or as `edit` or `write` left it. It covers every byte of
@@ -354,6 +498,15 @@ pub struct Details {
     /// The exit code of the command of `bash`; 128 plus the signal number when a signal ended it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
+    /// What `edit` changed, with 4 lines of context, at most [`MAX_DIFF_BYTES`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
+    /// `diff` was cut at a line end. Absent on the wire when it was not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub diff_truncated: bool,
+    /// The first line `edit` changed, counted from 1 in the new file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_changed_line: Option<u64>,
 }
 
 /// A SHA-256 hash; 64 lower-case hexadecimal digits on the wire.
@@ -456,19 +609,25 @@ pub(crate) mod tests {
 
     use super::*;
 
+    /// Arguments whose text is `value` without spaces.
+    pub(crate) fn args(value: Value) -> Args {
+        serde_json::from_value(value).unwrap()
+    }
+
     /// A valid request without arguments.
     pub(crate) fn request(id: &str) -> ToolRequest {
-        let limit = |value| NonZeroU32::new(value).unwrap();
         ToolRequest {
             id: CallId::try_from(id.to_owned()).unwrap(),
             tool: "ls".to_owned(),
-            args: Map::new(),
+            args: args(json!({})),
             cwd: "/workspace".into(),
             limits: Limits {
-                max_bytes: limit(51_200),
-                max_lines: limit(2_000),
-                timeout_ms: limit(120_000),
+                max_bytes: SizeLimit::try_from(51_200).unwrap(),
+                max_lines: NonZeroU32::new(2_000).unwrap(),
+                timeout_ms: NonZeroU32::new(120_000).unwrap(),
+                max_image_bytes: SizeLimit::try_from(3_750_000).unwrap(),
             },
+            search_form: SearchForm::Grouped,
         }
     }
 
@@ -498,26 +657,33 @@ pub(crate) mod tests {
 
     fn any_request() -> impl Strategy<Value = Request> {
         let limit = || (1..=u32::MAX).prop_map(|value| NonZeroU32::new(value).unwrap());
-        let limits = (limit(), limit(), limit()).prop_map(|(max_bytes, max_lines, timeout_ms)| Limits {
-            max_bytes,
-            max_lines,
-            timeout_ms,
-        });
+        let max_bytes = (1..=MAX_SHOWN_BYTES).prop_map(|value| SizeLimit::try_from(value).unwrap());
+        let max_image_bytes = (1..=MAX_IMAGE_BYTES).prop_map(|value| SizeLimit::try_from(value).unwrap());
+        let limits = (max_bytes, limit(), limit(), max_image_bytes).prop_map(
+            |(max_bytes, max_lines, timeout_ms, max_image_bytes)| Limits {
+                max_bytes,
+                max_lines,
+                timeout_ms,
+                max_image_bytes,
+            },
+        );
+        let search_form = prop_oneof![Just(SearchForm::Grouped), Just(SearchForm::Lines)];
         let exec = (
             call_id(),
             text(),
             btree_map(text(), json_value(), 0..4),
             text(),
             limits,
+            search_form,
         )
-            .prop_map(|(id, tool, args, folder, limits)| {
-                let cwd = PathBuf::from(format!("/{folder}"));
+            .prop_map(|(id, tool, fields, cwd, limits, search_form)| {
                 Request::Exec(ToolRequest {
                     id,
                     tool,
-                    args: args.into_iter().collect(),
-                    cwd,
+                    args: args(Value::Object(fields.into_iter().collect())),
+                    cwd: cwd.into(),
                     limits,
+                    search_form,
                 })
             });
         prop_oneof![4 => exec, 1 => call_id().prop_map(|id| Request::Cancel { id }), 1 => Just(Request::Close)]
@@ -529,19 +695,29 @@ pub(crate) mod tests {
             option::of(any::<[u8; 32]>()),
             option::of(any::<u64>()),
             option::of(any::<i32>()),
+            option::of(text()),
+            any::<bool>(),
+            option::of(any::<u64>()),
         )
-            .prop_map(|(hash, bytes, exit_code)| Details {
-                content_hash: hash.map(ContentHash),
-                bytes,
-                exit_code,
-            });
+            .prop_map(
+                |(hash, bytes, exit_code, diff, diff_truncated, first_changed_line)| Details {
+                    content_hash: hash.map(ContentHash),
+                    bytes,
+                    exit_code,
+                    diff,
+                    diff_truncated,
+                    first_changed_line,
+                },
+            );
+        let image = (text(), any::<Vec<u8>>()).prop_map(|(media_type, data)| Image { media_type, data });
         let status = prop_oneof![Just(Status::Ok), Just(Status::Error)];
-        let output = (status, text(), any::<bool>(), text(), details).prop_map(
-            |(status, text, truncated, full, details)| ToolOutput {
+        let output = (status, text(), any::<bool>(), text(), vec(image, 0..3), details).prop_map(
+            |(status, text, truncated, full, images, details)| ToolOutput {
                 status,
                 text,
                 truncated,
                 full,
+                images,
                 details,
             },
         );
@@ -574,7 +750,26 @@ pub(crate) mod tests {
 
     fn exec() -> Value {
         json!({"v": 1, "op": "exec", "id": "c1", "tool": "ls", "args": {}, "cwd": "/workspace",
-               "limits": {"maxBytes": 51200, "maxLines": 2000, "timeoutMs": 120000}})
+               "limits": {"maxBytes": 51200, "maxLines": 2000, "timeoutMs": 120000, "maxImageBytes": 3_750_000}})
+    }
+
+    fn exec_with(field: &str, value: Value) -> Value {
+        let mut message = exec();
+        message[field] = value;
+        message
+    }
+
+    fn exec_with_limit(name: &str, value: Value) -> Value {
+        let mut message = exec();
+        message["limits"][name] = value;
+        message
+    }
+
+    fn read_call(message: &Value) -> ToolRequest {
+        match Request::from_line(message.to_string().as_bytes()).unwrap() {
+            Request::Exec(call) => call,
+            other => panic!("not a call: {other:?}"),
+        }
     }
 
     #[test]
@@ -588,31 +783,16 @@ pub(crate) mod tests {
 
     #[test]
     fn a_request_that_is_not_fully_understood_is_refused() {
-        let broken = |field: &str, value: Value| {
-            let mut message = exec();
-            message[field] = value;
-            reason(message)
-        };
+        let broken = |field: &str, value: Value| reason(exec_with(field, value));
         assert!(broken("v", json!(2)).starts_with("version 2 is not supported"));
         assert!(broken("op", json!("run")).starts_with("unknown variant `run`"));
         assert!(broken("shell", json!("sh")).starts_with("unknown field `shell`"));
         assert!(broken("args", json!([])).starts_with("invalid type"));
-        assert!(broken("cwd", json!("src")).starts_with("cwd is not an absolute path"));
-        for field in ["id", "tool", "args", "cwd", "limits"] {
+        assert!(broken("searchForm", json!("files")).starts_with("unknown variant `files`"));
+        for field in ["id", "tool", "args", "cwd", "limits", "searchForm"] {
             assert!(
                 broken(field, Value::Null).starts_with("invalid type: null"),
                 "{field}"
-            );
-        }
-        let limits = [
-            json!({"maxBytes": 0, "maxLines": 1, "timeoutMs": 1}),
-            json!({"maxBytes": 1, "maxLines": 1}),
-            json!({"maxBytes": 1, "maxLines": 1, "timeoutMs": 1, "maxFiles": 1}),
-        ];
-        for value in limits {
-            assert!(
-                Request::from_line(exec_with_limits(&value).as_bytes()).is_err(),
-                "{value}"
             );
         }
         assert!(reason(json!({"op": "close"})).starts_with("missing field `v`"));
@@ -624,15 +804,78 @@ pub(crate) mod tests {
         assert!(
             reason(json!({"v": 1, "op": "cancel", "id": "c1", "tool": null})).starts_with("invalid type")
         );
+        assert!(
+            reason(json!({"v": 1, "op": "cancel", "id": "c1", "searchForm": "lines"}))
+                .starts_with("cancel needs")
+        );
         assert!(reason(json!({"v": 1, "op": "close", "id": null})).starts_with("invalid type"));
         let twice = br#"{"v":1,"op":"cancel","id":"c1","id":"c2"}"#;
         assert!(Request::from_line(twice).is_err());
     }
 
-    fn exec_with_limits(limits: &Value) -> String {
-        let mut message = exec();
-        message["limits"] = limits.clone();
-        message.to_string()
+    #[test]
+    fn a_call_sends_all_four_limits_and_each_one_is_in_its_range() {
+        let unlimited = u64::from(u32::MAX);
+        for (name, largest) in [
+            ("maxBytes", 262_144),
+            ("maxLines", unlimited),
+            ("timeoutMs", unlimited),
+            ("maxImageBytes", 4_500_000),
+        ] {
+            for value in [1, largest] {
+                let limits = read_call(&exec_with_limit(name, json!(value))).limits;
+                assert_eq!(serde_json::to_value(limits).unwrap()[name], json!(value));
+            }
+            for value in [json!(0), json!(largest + 1), json!(-1), json!(1.5), Value::Null] {
+                let message = exec_with_limit(name, value).to_string();
+                assert!(Request::from_line(message.as_bytes()).is_err(), "{message}");
+            }
+            let mut message = exec();
+            message["limits"].as_object_mut().unwrap().remove(name);
+            assert!(reason(message).starts_with(&format!("missing field `{name}`")));
+        }
+        let over = |name, value| reason(exec_with_limit(name, json!(value)));
+        assert!(over("maxBytes", 262_145).starts_with("the size limit 262145 is not from 1 to 262144"));
+        assert!(
+            over("maxImageBytes", 4_500_001).starts_with("the size limit 4500001 is not from 1 to 4500000")
+        );
+        assert!(over("maxFiles", 1).starts_with("unknown field `maxFiles`"));
+    }
+
+    #[test]
+    fn a_search_form_that_is_not_named_is_the_grouped_one() {
+        assert_eq!(read_call(&exec()).search_form, SearchForm::Grouped);
+        for (name, form) in [("grouped", SearchForm::Grouped), ("lines", SearchForm::Lines)] {
+            assert_eq!(read_call(&exec_with("searchForm", json!(name))).search_form, form);
+        }
+        let written = serde_json::to_value(Request::Exec(request("c1"))).unwrap();
+        assert_eq!(written, exec());
+    }
+
+    #[test]
+    fn a_relative_folder_is_a_request_like_any_other() {
+        assert_eq!(
+            read_call(&exec_with("cwd", json!("src"))).cwd,
+            PathBuf::from("src")
+        );
+    }
+
+    #[test]
+    fn the_text_of_the_arguments_is_kept_byte_for_byte() {
+        // Spaces, the order of the names, the form of numbers and escapes, and a name that occurs twice.
+        let text = r#"{ "b":1.0,"b" : 2.50e0,  "a":"\u0041\/é", "A":[ ] }"#;
+        let line = exec()
+            .to_string()
+            .replace(r#""args":{}"#, &format!(r#""args":  {text} "#));
+        let Request::Exec(call) = Request::from_line(line.as_bytes()).unwrap() else {
+            panic!("not a call")
+        };
+        assert_eq!(call.args.text(), text);
+        let fields = Value::Object(call.args.fields().clone());
+        assert_eq!(fields, json!({"A": [], "a": "A/\u{e9}", "b": 2.5}));
+        assert_ne!(call.args, args(fields));
+        let written = serde_json::to_string(&Request::Exec(call)).unwrap();
+        assert!(written.contains(&format!(r#""args":{text},"#)), "{written}");
     }
 
     #[test]
@@ -643,6 +886,7 @@ pub(crate) mod tests {
             u32::MAX,
             u16::MAX
         );
+        assert_eq!(key.len(), 104);
         for id in ["1", key.as_str(), "~".repeat(128).as_str()] {
             assert_eq!(CallId::try_from(id.to_owned()).unwrap().as_str(), id);
         }
@@ -685,7 +929,71 @@ pub(crate) mod tests {
             serde_json::to_value(output.details).unwrap(),
             json!({"exitCode": 0})
         );
+        assert!(output.images.is_empty());
         assert_eq!(serde_json::to_value(Details::default()).unwrap(), json!({}));
+    }
+
+    #[test]
+    fn a_picture_and_a_diff_have_the_names_of_the_document() {
+        let output = ToolOutput {
+            images: vec![Image {
+                media_type: "image/png".to_owned(),
+                data: vec![0, 255],
+            }],
+            details: Details {
+                diff: Some("+1 a".to_owned()),
+                diff_truncated: true,
+                first_changed_line: Some(1),
+                ..Details::default()
+            },
+            ..ToolOutput::ok("a")
+        };
+        assert_eq!(
+            serde_json::to_value(output).unwrap(),
+            json!({"status": "ok", "text": "a", "truncated": false, "full": "",
+                   "images": [{"mediaType": "image/png", "data": "AP8="}],
+                   "details": {"diff": "+1 a", "diffTruncated": true, "firstChangedLine": 1}})
+        );
+    }
+
+    #[test]
+    fn the_largest_answers_fit_in_one_line() {
+        // JSON writes this character as six bytes. The other fields and the notes of a tool get 64 KiB.
+        let worst = |bytes: usize| "\u{1}".repeat(bytes);
+        let shown = worst(MAX_SHOWN_BYTES as usize) + &"n".repeat(60 * 1024);
+        let picture = ToolOutput {
+            images: vec![Image {
+                media_type: "image/webp".to_owned(),
+                data: vec![0; MAX_IMAGE_BYTES as usize],
+            }],
+            ..ToolOutput::ok(shown.clone())
+        };
+        let diff = ToolOutput {
+            details: Details {
+                diff: Some(worst(MAX_DIFF_BYTES)),
+                diff_truncated: true,
+                ..Details::default()
+            },
+            ..ToolOutput::ok(shown)
+        };
+        for output in [picture, diff] {
+            let id = Some(request(&"~".repeat(CallId::MAX_BYTES)).id);
+            let mut line = Vec::new();
+            Response::Result { id, output }.write_line(&mut line).unwrap();
+            assert!(line.len() <= MAX_ANSWER_BYTES, "{} bytes", line.len());
+        }
+    }
+
+    #[test]
+    fn a_fault_is_short_even_when_json_writes_every_byte_as_six() {
+        let fault = Response::fault("\u{1}".repeat(MAX_REQUEST_BYTES / 6));
+        let mut line = Vec::new();
+        fault.write_line(&mut line).unwrap();
+        assert!(line.len() <= 4 * 1024, "{} bytes", line.len());
+        let Response::Result { output, .. } = fault else {
+            panic!("not a result")
+        };
+        assert!(output.text.len() <= 1024, "{} bytes", output.text.len());
     }
 
     #[test]

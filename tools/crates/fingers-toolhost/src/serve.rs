@@ -6,7 +6,7 @@
 use std::io::{self, BufRead, Read, Write};
 
 use fingers_tools::protocol::{CallId, MAX_REQUEST_BYTES, MAX_UPDATE_BYTES, Request, Response};
-use fingers_tools::{CancelToken, PathPolicy, Sink, ToolRequest, run};
+use fingers_tools::{CancelToken, PathPolicy, Sink, ToolOutput, ToolRequest, run};
 
 /// Serves requests until `close` or the end of the input.
 ///
@@ -47,14 +47,21 @@ pub(crate) fn serve(
     }
 }
 
-/// Runs one call and sends its updates and its result.
+/// The answer of a call whose working folder is relative. The folder of the host's process never completes it.
+const RELATIVE_CWD: &str = "cwd is not an absolute path";
+
+/// Runs one call and sends its updates and its result. A call with a relative working folder does not run.
 fn execute(call: &ToolRequest, policy: &PathPolicy, answers: &mut Answers<'_, impl Write>) -> io::Result<()> {
     let mut updates = Updates {
         id: &call.id,
         answers,
         failed: None,
     };
-    let output = run(call, policy, &CancelToken::new(), &mut updates);
+    let output = if call.cwd.is_absolute() {
+        run(call, policy, &CancelToken::new(), &mut updates)
+    } else {
+        ToolOutput::error(RELATIVE_CWD)
+    };
     if let Some(error) = updates.failed {
         return Err(error);
     }
@@ -169,7 +176,7 @@ mod tests {
     }
 
     fn exec(id: &str, tool: &str) -> String {
-        let limits = r#"{"maxBytes":51200,"maxLines":2000,"timeoutMs":120000}"#;
+        let limits = r#"{"maxBytes":51200,"maxLines":2000,"timeoutMs":120000,"maxImageBytes":3750000}"#;
         format!(
             r#"{{"v":1,"op":"exec","id":"{id}","tool":"{tool}","args":{{}},"cwd":"/workspace","limits":{limits}}}"#
         )
@@ -183,6 +190,22 @@ mod tests {
     fn every_tool_answers_that_it_is_not_implemented() {
         let input: String = TOOL_NAMES.iter().map(|tool| exec(tool, tool) + "\n").collect();
         assert_eq!(answers(&input), TOOL_NAMES.map(not_implemented));
+    }
+
+    #[test]
+    fn a_relative_folder_is_an_error_under_the_id_of_the_call_and_no_fault() {
+        let relative = |id, folder| exec(id, "ls").replace("/workspace", folder);
+        let input = format!(
+            "{}\n{}\n{}\n",
+            relative("a", "src"),
+            relative("b", ""),
+            exec("c", "ls")
+        );
+        let refused = |id: &str| (id.to_owned(), RELATIVE_CWD.to_owned());
+        assert_eq!(
+            answers(&input),
+            [refused("a"), refused("b"), not_implemented("c")]
+        );
     }
 
     #[test]
