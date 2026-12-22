@@ -1,9 +1,9 @@
 # Ownership and takeover
 
-**Status: the rules and the store in memory are built; the lease loop and the takeover are not.**
-`runstate/rules.go` holds the rules, `runstate/mem` a store in memory that follows them, `runstate/api.go` the interface.
-A platform brings its own store on a transactional database. Decisions: FG11, FG15, FG28 to FG30, FG33, FG41, FG42,
-FG45, FG48, FG50, FG58, FG59, FP5, RC80.
+**Status: the rules, the store in memory and the lease loop are built; the engine behind the loop and the takeover of a
+run are not.** `runstate/rules.go` holds the rules, `runstate/mem` a store in memory that follows them,
+`runstate/api.go` the interface, `shard` the lease loop. A platform brings its own store on a transactional database.
+Decisions: FG11, FG15, FG28 to FG30, FG33, FG41, FG42, FG45, FG48, FG50, FG55, FG58, FG59, FP5, RC5, RC8, RC23, RC80.
 
 ## Shards
 
@@ -37,6 +37,100 @@ is over: until somebody else has claimed the shard, no second writer exists.
 The fence protects a run only when the store keeps every claim it has confirmed. A database that fails over to a copy
 which lacks the last claim gives the same epoch twice. Keeping confirmed writes through a failover is the duty of
 whoever runs the database.
+
+## The proof of a lease
+
+`shard.Keeper` holds the lease of one engine copy. Its numbers are in [limits-and-clock.md](limits-and-clock.md): the
+pause between two renewals (`Renew`), the time a renewal counts (`StopAfter`), the length of the lease (`Lease`).
+
+- **One statement per copy.** A copy sends one renewal every `Renew`, whatever the number of its shards and runs. Each
+  goes out in a task of its own, so one that hangs does not hold up the next. After a pause the copy does not catch up.
+- **A renewal counts from the moment before it was sent**, on the copy's steady clock, for `StopAfter`. How long the
+  message was under way does not matter. Of several confirmed renewals the one sent last counts.
+- **Only a confirmed renewal extends the proof.** Without one, `Keeper.Valid` is false `StopAfter` after the last. It
+  reads the clock on every call, so it is right in the first step after a sleep. `Owner.Suspend` tells the engine too.
+- **A lapse is seen on the store's clock.** When the store's time in an answer is not before the end of the lease that
+  the last confirmed renewal gave, there may have been a time without a lease. Then nothing is proven: `Valid` stays
+  false until the copy has read the holder of every shard. A shard that is no longer its own is lost; the others go on
+  under their epochs.
+
+`Fence` says whether the copy holds a shard, and `Valid` whether it may start something. An actor asks both before every
+model call and every change.
+
+The time limit is not what makes this safe. A copy that is stopped between the question and its write still writes late,
+and the fence of the store and the closed keys of the owners are what refuse it. The limit keeps this rare: two copies
+never believe at the same time that they hold a shard, as long as
+
+> (1 + how much faster than true time the store's clock runs) / (1 - how much slower the copy's steady clock runs)
+> is less than `Lease` / `StopAfter`.
+
+With the default numbers that is 10/7: clocks may be wrong by 17% each, in the worst direction.
+
+## Which shards a copy holds
+
+After every confirmed renewal the copy makes one round at the store: it reads the leases, and it claims shards when it
+may have more.
+
+- **Share.** The shards are divided evenly, rounded up, between the copies that take new ones: those whose lease is not
+  over, that are not leaving, that have fewer runs than planned and are not above the memory ceiling (FG48). Every copy
+  works this out from the same leases. It is about load only; that a shard has one holder comes from the claim.
+- **Claim.** A copy that takes new shards claims up to its share, free ones and those of dead copies. It also stops at
+  the number of shards that would probably fill its plan of runs, judged by the shards it has, but always claims at
+  least one. The store does not say how many runs a free shard has, so one round claims at most as many shards as the
+  copy holds, and a few when it holds fewer. The first copy after a restart therefore learns from `Owner.Load` what its
+  shards bring before it takes many. A copy without room claims nothing, and never drops what it has.
+- **Speed.** When a lease of another copy ends before the next renewal, a round falls on that moment. So the shards of
+  a dead copy are claimed right after its lease is over. While another copy's lease says that it is leaving, a copy
+  with room makes a round every half second, so that a released shard does not wait for the next renewal.
+- **Even out.** A copy above its share gives some away, a few at a time, in planned hand-overs. A copy that joins an
+  installation gets its part in this way. The even share, and at most 16 shards leaving at a time, are provisional, to
+  be measured.
+- **A claim whose answer was lost** may have been carried out. The copy reads the holders of all shards until one lease
+  length has passed, and adopts what it finds. Such a grant has no `TakenAt`, because the store does not say who held
+  the shard before.
+- **A claim whose answer came late** is adopted only while the lease is proven. After a lapse it counts only for the
+  shards that the store still gives to this copy at that epoch.
+- **An id is used by one process.** A fence cannot tell two processes with the same copy id apart. When a copy finds at
+  its first look that it holds shards already, it gives them back and claims them again, so that the epoch rises.
+
+## Giving a shard away
+
+The order is fixed: the actors end their turn, the copy drops the fence, the store releases the shard. A release without
+an answer is made again; `ErrFenced` then says that it was done. When the keeper has ended before the actors have, the
+shard is not released.
+
+`Keeper.Drain` does this for all shards at once and goes on renewing until the last one is gone. Its lease says that the
+copy is leaving, so the others claim its shards. After a claim whose answer was lost it goes on reading the holders
+until one lease length has passed, and gives back what it finds; only then is nothing left. When the time of the
+hand-over is over, or the caller gives up, the copy stops at once and releases nothing more: an actor may still be in
+the middle of a change. Its lease runs out, and the shards that are left are taken over as after a crash.
+
+## What the engine promises the keeper
+
+`shard.Owner` is the engine as the keeper sees it.
+
+- `Adopt`, `Suspend`, `Resume` and `Load` return at once. While one of them blocks, no renewal goes out, and the copy
+  stops. That is wanted: an engine that hangs loses its shards.
+- `Load` counts the runs of an adopted shard as soon as they are listed. The next claim is judged by that number.
+- `Lose` returns when no actor of the shard will write again. While `Fence` still answers, the actors end their turn
+  first; when it no longer does, they stop before their next write. The answer can change while `Lose` runs.
+- `Lose` does not cut a takeover short: the intervals that a dead copy left open are closed before it returns. After the
+  release nobody could tell when that copy died.
+
+## The rules a test checks
+
+A copy *acts* for a shard when `Valid` is true and `Fence` answers for it.
+
+1. At no moment of true time do two copies act for one shard.
+2. A copy that acts for a shard holds it at the store under the epoch of its fence.
+3. No copy acts `StopAfter` or longer after it sent its last confirmed renewal, on its steady clock.
+4. A copy sends at most one renewal per `Renew`, and one more when a hand-over begins.
+5. `Adopt` is called only while the copy acts for the shard, and not before an earlier `Lose` of it has returned.
+   `Suspend` and `Resume` take turns, beginning with `Resume`.
+6. When faults end, every shard gets a copy that acts for it, and no copy keeps more than its share.
+
+`shard/lease_test.go` checks them after every step of the simulator, over 2,000 seeds with late messages, broken lines,
+frozen, killed and leaving copies, clocks that are ten percent off, and a change of the store's primary.
 
 ## The statements
 
@@ -117,6 +211,10 @@ placed or running has exactly one open interval, any other run has none.
   although an earlier copy began it.
 
 ## Takeover
+
+`Owner.Adopt` starts it. It gets the grant and the lease of the copy that held the shard, as it was when the shard was
+taken. `Lease.RenewedAt` is that copy's last renewal. A free shard comes without a lease and needs no takeover. A grant
+without a `TakenAt` is treated as one: the open interval of each run names the copy that began it.
 
 The next holder reads the journal of each run, closes the open tool keys at their owners, and asks the model again
 where an answer was lost. The held time of the dead copy ends at its last sign of life; the next interval begins with
