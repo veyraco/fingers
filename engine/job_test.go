@@ -95,6 +95,23 @@ func TestJobOfTwentyTurns(t *testing.T) {
 	})
 }
 
+// A sweep can meet a run that ended after its row was read. It leaves the run alone.
+func TestOldRow(t *testing.T) {
+	play(t, 3, time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+		m := r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		old := j.row()
+		check(r.script.Add(r.says("set>a"), r.says(allDone)))
+		r.when("journal close", time.Second, func() { m.e.take(m.e.shard(old.RunShard), old) })
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if s := m.e.Stats(); j.kinds() != "open answer results answer close" || s.Started != 1 || s.Ended != 1 || s.Lost != 0 {
+				t.Errorf("the journal is %s, and the engine counted %+v", j.kinds(), s)
+			}
+		}
+	})
+}
+
 // The writes of a run are few (FG28): one step for the place, two for each change, one for the end.
 func TestSixChangesAreFourteenWrites(t *testing.T) {
 	play(t, 3, 2*time.Minute, []fake.Tool{looks(0), sets(0)}, func(r *rig) func() {

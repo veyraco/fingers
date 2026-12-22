@@ -163,6 +163,9 @@ func (a *actor) play() (Verdict, error) {
 		return a.visit()
 	}
 	if err := a.begin(); err != nil {
+		if errors.Is(err, errOldRow) {
+			return Continue, nil
+		}
 		return Ended, err
 	}
 	if a.rc.Loop == core.LoopSDK {
@@ -229,11 +232,17 @@ func (a *actor) stopDone() {
 	})
 }
 
+// errOldRow means that the row of the run was read before the run parked or ended, so there is nothing to do.
+var errOldRow = errors.New("engine: the run has parked or ended")
+
 // begin takes the run up: a new one, one that was parked, or one that recovery hands over.
 func (a *actor) begin() error {
 	ctx, before := a.halt.write, a.row.State
 	row, err := a.state.BeginRun(ctx, a.fence, a.ref.Org, a.ref.Run)
-	if err != nil {
+	switch {
+	case errors.Is(err, runstate.ErrState):
+		return errOldRow
+	case err != nil:
 		return err
 	}
 	a.row = row
@@ -535,6 +544,9 @@ func (a *actor) visit() (Verdict, error) {
 	p, err := history(entries, a.get)
 	if err != nil {
 		return Ended, unavailable(err)
+	}
+	if p.ended == journal.KindClose { // the row was read before the run ended
+		return Continue, nil
 	}
 	a.totals = p.totals
 	if err := a.catchUp(a.halt.write, entries, p.stopped); err != nil {
