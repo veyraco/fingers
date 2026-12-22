@@ -1,0 +1,1 @@
+[pruned by token saving] This earlier {{tool}} {{kind}}{{subject}} ({{size}}about {{tokens}} tokens) was taken out of the context to save tokens. Run the tool again if you still need it.

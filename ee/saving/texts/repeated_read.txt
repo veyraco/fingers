@@ -1,0 +1,1 @@
+[from cache, read once] {{path}} has not changed since your earlier read of it in this conversation, so its text is not sent again: use that earlier read result. Read it once more to get the text here.

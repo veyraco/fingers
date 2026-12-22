@@ -1,0 +1,1 @@
+[output trimmed to {{kept}} of {{total}} lines by token saving: {{errors}}{{more}} and the last {{tail}} lines kept. Full output: {{full}}]
