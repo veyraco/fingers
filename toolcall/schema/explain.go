@@ -1,10 +1,8 @@
 package schema
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 )
 
 // explanation is what a reference had to say about an object or an array at a path.
@@ -96,16 +94,16 @@ func (w *walk) schema(schema, v Value, path string) {
 	}
 	start := len(w.errs)
 	if arg, ok := node.Get("type"); ok && !w.c.hasType(arg, v) {
-		w.push(path, "type", "expected "+typeList(arg)+", got "+typeName(v))
+		w.push(path, "type", "expected "+w.c.typeList(arg)+", got "+typeName(v))
 		return
 	}
 	if isList(node, "enum") {
 		if arg, _ := node.Get("enum"); !w.c.keyword(node, "enum", arg, v, nil) {
-			w.push(path, "enum", "expected one of "+listValues(listOf(node, "enum")))
+			w.push(path, "enum", "expected one of "+w.c.listValues(listOf(node, "enum")))
 		}
 	}
 	if literal, ok := node.Get("const"); ok && !w.c.equal(literal, v) {
-		w.push(path, "const", "expected "+text(literal))
+		w.push(path, "const", "expected "+w.c.text(literal))
 	}
 	switch v := v.(type) {
 	case string:
@@ -375,7 +373,7 @@ func (w *walk) union(node *Object, keyword string, v Value, path string) {
 			if i := slices.IndexFunc(values, func(value Value) bool { return w.c.equal(value, given) }); present && i >= 0 {
 				w.schema(branches[i], v, path)
 			} else {
-				w.push(pointer(path, tag), keyword, "expected one of "+listValues(values))
+				w.push(pointer(path, tag), keyword, "expected one of "+w.c.listValues(values))
 			}
 			return
 		}
@@ -520,28 +518,33 @@ func (w *walk) unevaluated(node *Object, v Value, path string) {
 const listedValues = 20
 
 // listValues returns the first values of a list as JSON, then how many more there are.
-func listValues(values []Value) string {
-	if len(values) <= listedValues {
-		return text(&Array{items: values})
-	}
-	listed := text(&Array{items: values[:listedValues]})
-	return fmt.Sprintf("%s, ... and %d more]", listed[:len(listed)-1], len(values)-listedValues)
+func (c *checker) listValues(values []Value) string {
+	return c.message(func(w *writer) bool {
+		if len(values) <= listedValues {
+			return w.raw("[") && w.list(values) && w.raw("]")
+		}
+		return w.raw("[") && w.list(values[:listedValues]) &&
+			w.raw(", ... and "+strconv.Itoa(len(values)-listedValues)+" more]")
+	})
 }
 
-func typeList(arg Value) string {
+// typeList returns the names of a type keyword for a message.
+func (c *checker) typeList(arg Value) string {
 	names, ok := arg.(*Array)
 	if !ok {
 		names = NewArray(arg)
 	}
-	words := make([]string, len(names.items))
-	for i, name := range names.items {
-		if s, ok := name.(string); ok {
-			words[i] = s
-		} else {
-			words[i] = text(name)
+	return c.message(func(w *writer) bool {
+		for i, name := range names.items {
+			if i > 0 && !w.raw(" or ") {
+				return false
+			}
+			if s, ok := name.(string); ok && !w.raw(s) || !ok && !w.value(name) {
+				return false
+			}
 		}
-	}
-	return strings.Join(words, " or ")
+		return true
+	})
 }
 
 func typeName(v Value) string {

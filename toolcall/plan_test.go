@@ -35,7 +35,7 @@ func TestRepairOfTheEditArguments(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := schema.Append(nil, repair("edit", args))
+		out, _, err := schema.Append(nil, repair("edit", args), 1<<20)
 		if err != nil || string(out) != want {
 			t.Errorf("%s became %s (%v), want %s", src, out, err, want)
 		}
@@ -122,7 +122,7 @@ func TestArgumentCaps(t *testing.T) {
 		call(4, "bare", `{"a":[1,2,3]}`),
 	)
 	wantOutcome(t, out, err, Continue, 0, "c1:ok | "+
-		`c2:!Tool call "bare" was not executed: its arguments are too large (41 bytes; the limit is 40 bytes). Send smaller arguments.`+
+		`c2:!Tool call "bare" was not executed: its arguments are too large (more than 40 bytes; the limit is 40 bytes). Send smaller arguments.`+
 		` | c3:ok | `+
 		`c4:!Tool call "bare" was not executed: its arguments are too large (13 bytes; the limit is 40 bytes). Send smaller arguments.`)
 	if l := (Limits{}).withDefaults(); l != (Limits{10, 3, 5, 524288, 65536}) {

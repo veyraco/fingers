@@ -1,9 +1,6 @@
 package schema
 
-import (
-	"slices"
-	"strings"
-)
+import "slices"
 
 // marks records what a schema looked at, for unevaluatedProperties and unevaluatedItems.
 type marks struct {
@@ -300,7 +297,14 @@ func codePoints(s string) int {
 }
 
 func (c *checker) stringKeyword(keyword string, arg Value, s string) bool {
-	if !c.read(s) {
+	source, _ := arg.(string)
+	switch {
+	case keyword == "pattern" && source != "":
+		matched, checked := c.match(source, s)
+		return matched || !checked
+	case keyword == "format" && source == "regex" && len(s) <= maxPatternSource:
+		return c.work(matchWork(s, len(s))) && isPattern(s)
+	case !c.read(s):
 		return false
 	}
 	switch arg := arg.(type) {
@@ -312,15 +316,21 @@ func (c *checker) stringKeyword(keyword string, arg Value, s string) bool {
 			return float64(len(s)) <= arg || float64(codePoints(s)) <= arg
 		}
 	case string:
-		switch keyword {
-		case "pattern":
-			re := c.pattern(arg)
-			return re == nil || re.MatchString(s)
-		case "format":
+		if keyword == "format" {
 			return hasFormat(arg, s)
 		}
 	}
 	return true
+}
+
+// match reports whether s matches a pattern. checked is false when the pattern is not checked and when the check has to
+// end.
+func (c *checker) match(source, s string) (matched, checked bool) {
+	p := c.pattern(source)
+	if !c.work(matchWork(s, p.instructions)) || p.re == nil {
+		return false, false
+	}
+	return p.re.MatchString(s), true
 }
 
 func numberKeyword(keyword string, limit, f float64) bool {
@@ -339,19 +349,20 @@ func numberKeyword(keyword string, limit, f float64) bool {
 
 // matches calls apply with each schema of patternProperties that applies to a name, until apply returns false. It reports
 // whether there was one, and whether a pattern stands there that is not checked: the name may then be meant by it, so it
-// does not count as unknown. That is so too when the check has to end. Each pattern reads the name once.
+// does not count as unknown. That is so too when the check has to end.
 func (c *checker) matches(patterns *Object, name string, apply func(schema Value) bool) (found, unsure bool) {
 	if patterns == nil {
 		return false, false
 	}
 	for i, source := range patterns.names {
-		if !c.read(name) {
+		matched, checked := c.match(source, name)
+		if c.err != nil {
 			return found, true
 		}
-		switch re := c.pattern(source); {
-		case re == nil:
+		switch {
+		case !checked:
 			unsure = true
-		case re.MatchString(name):
+		case matched:
 			found = true
 			if !apply(patterns.values[i]) {
 				return found, unsure
@@ -564,7 +575,10 @@ func (c *checker) unique(items []Value) bool {
 	}
 	seen := make(map[string]bool, len(items))
 	for _, item := range items {
-		key := string(c.appendSorted(nil, item))
+		key, ok := c.sameText(item)
+		if !ok {
+			return false
+		}
 		held += len(key)
 		if !c.take(len(key)) || seen[key] {
 			return false
@@ -612,41 +626,6 @@ func (c *checker) equal(a, b Value) bool {
 		return true
 	}
 	return a == b
-}
-
-// appendSorted appends a text that two values share exactly when they are equal. Each value in it counts as a visit.
-// When the check has to end the text is not complete.
-func (c *checker) appendSorted(dst []byte, v Value) []byte {
-	if !c.step() || !c.read(v) {
-		return dst
-	}
-	switch v := v.(type) {
-	case *Array:
-		dst = append(dst, '[')
-		for _, item := range v.items {
-			dst = append(c.appendSorted(dst, item), ',')
-		}
-		return append(dst, ']')
-	case *Object:
-		if !c.readNames(v) {
-			return dst
-		}
-		order := make([]int, len(v.names))
-		for i := range order {
-			order[i] = i
-		}
-		slices.SortFunc(order, func(a, b int) int { return strings.Compare(v.names[a], v.names[b]) })
-		dst = append(dst, '{')
-		for _, i := range order {
-			dst, _ = appendValue(dst, v.names[i])
-			dst = append(c.appendSorted(append(dst, ':'), v.values[i]), ',')
-		}
-		return append(dst, '}')
-	case float64:
-		return append(dst, formatNumber(v)...) // an infinite number is no null
-	}
-	dst, _ = appendValue(dst, v)
-	return dst
 }
 
 // unevaluated checks unevaluatedProperties and unevaluatedItems of a node against what its other keywords looked at.

@@ -24,11 +24,17 @@ func numberOf(s string) (f float64, ok bool) {
 		return 0, true
 	}
 	if len(s) > 2 && s[0] == '0' {
-		if base := map[byte]int{'x': 16, 'X': 16, 'o': 8, 'O': 8, 'b': 2, 'B': 2}[s[1]]; base != 0 {
+		if bits := map[byte]int{'x': 4, 'X': 4, 'o': 3, 'O': 3, 'b': 1, 'B': 1}[s[1]]; bits != 0 {
+			base := 1 << bits
 			for i := 2; i < len(s); i++ {
 				if d := hexDigit(s[i]); d < 0 || int(d) >= base {
 					return 0, false
 				}
+			}
+			// The conversion takes time that grows with the square of the length. With more than 256 significant hexadecimal
+			// digits, or as many bits in another base, the number is 2^1024 or more, which no double can hold.
+			if significant := strings.TrimLeft(s[2:], "0"); bits*(len(significant)-1) >= 1024 {
+				return 0, false
 			}
 			n, valid := new(big.Int).SetString(s[2:], base)
 			if !valid {

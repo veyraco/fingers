@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/port"
@@ -155,12 +156,15 @@ func validate(definition *port.ToolDef, args *schema.Object, limit int) (*schema
 // canonical returns the one form of the arguments that is digested, journaled and sent, unless they are above a cap
 // (DV-21) or have no such form.
 func (b *batch) canonical(tool string, args *schema.Object) ([]byte, *port.ToolResult) {
-	encoded, err := schema.Append(nil, args)
-	if err != nil {
+	limit := b.limits.ArgumentBytes
+	encoded, values, err := schema.Append(nil, args, limit)
+	switch {
+	case errors.Is(err, schema.ErrTooLong): // nobody knows how long, because the text was not written to its end
+		return nil, tooLarge(tool, "more than "+strconv.Itoa(limit), limit)
+	case err != nil:
 		return nil, badArguments(tool, err)
-	}
-	if len(encoded) > b.limits.ArgumentBytes || schema.Count(args) > b.limits.ArgumentValues {
-		return nil, tooLarge(tool, len(encoded), b.limits.ArgumentBytes)
+	case values > b.limits.ArgumentValues:
+		return nil, tooLarge(tool, strconv.Itoa(len(encoded)), limit)
 	}
 	canonical, err := core.CanonicalJSON(encoded)
 	if err != nil {

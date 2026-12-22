@@ -26,31 +26,32 @@ const (
 	instructionBytes = 80
 )
 
-// readPattern returns the Go form of an ECMAScript regular expression and how many bytes it takes when it is compiled.
-// There is none when the state is not patternOK: Go has no look around and no back references, and repeats at most 1000
-// times.
+// readPattern returns the Go form of an ECMAScript regular expression, how many bytes it takes when it is compiled, and
+// how many instructions it becomes. There is none when the state is not patternOK: Go has no look around and no back
+// references, and repeats at most 1000 times.
 //
 // The form begins with an empty group. For a pattern that begins with ^ Go would otherwise keep a second program, in
 // which every instruction has a list of the characters that may follow. Its size cannot be told from the pattern: a
 // class of 5 KB that repeats 500 times is there 500 times.
-func readPattern(source string) (text string, bytes, state int) {
+func readPattern(source string) (text string, bytes, instructions, state int) {
 	if len(source) > maxPatternSource {
-		return "", 0, patternUnsupported
+		return "", 0, 0, patternUnsupported
 	}
 	if text, state = translatePattern(source); state != patternOK {
-		return "", 0, state
+		return "", 0, 0, state
 	}
 	tree, err := syntax.Parse(text, syntax.Perl)
 	if err != nil {
-		return "", 0, patternInvalid
+		return "", 0, 0, patternInvalid
 	}
 	var size patternSize
-	instructions := size.add(tree)
+	instructions = size.add(tree)
 	if instructions > maxPatternInstructions {
-		return "", 0, patternUnsupported
+		return "", 0, 0, patternUnsupported
 	}
 	text = "(?:)(?:" + text + ")"
-	return text, len(text)*textBytes + size.nodes*nodeBytes + size.runes*runeBytes + instructions*instructionBytes, patternOK
+	bytes = len(text)*textBytes + size.nodes*nodeBytes + size.runes*runeBytes + instructions*instructionBytes
+	return text, bytes, instructions, patternOK
 }
 
 // patternSize adds up what the parsed form of a pattern holds.
@@ -92,7 +93,7 @@ func (p *patternSize) add(re *syntax.Regexp) int {
 // isPattern reports whether source can be an ECMAScript regular expression. One that only Go cannot express, or that is
 // too large to read, is one.
 func isPattern(source string) bool {
-	_, _, state := readPattern(source)
+	_, _, _, state := readPattern(source)
 	return state != patternInvalid
 }
 

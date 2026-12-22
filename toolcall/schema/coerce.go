@@ -218,8 +218,9 @@ func (c *checker) convert(schema, v Value) Value {
 // already under way leaves the value as it is. Results are remembered: a recursive union whose branches all convert
 // the same children would otherwise convert them once for each branch, exponentially in the depth.
 //
-// A scalar only ever becomes lists of one item inside each other. Equal scalars are one pair, so they share these lists,
-// but the text of the coerced value holds them once for each use. Each use therefore counts them again.
+// A container stands at one place of the value, so its result does too. Equal scalars are one pair but stand at many
+// places, and a scalar only ever becomes lists of one item inside each other. Each use after the first therefore makes
+// and counts lists of its own, so that no container stands at two places of the coerced value.
 func (c *checker) reenter(node *Object, v Value, remember bool) Value {
 	at := pair{node, v}
 	if !c.read(v) {
@@ -235,12 +236,18 @@ func (c *checker) reenter(node *Object, v Value, remember bool) Value {
 			case *Array, *Object:
 				return done
 			}
-			for a, ok := done.(*Array); ok; a, ok = a.items[0].(*Array) {
+			n, inner := 0, done
+			for a, ok := inner.(*Array); ok; a, ok = inner.(*Array) {
 				if !c.take(madeBytes + valueBytes) {
 					return v
 				}
+				inner = a.items[0]
+				n++
 			}
-			return done
+			for range n {
+				inner = NewArray(inner)
+			}
+			return inner
 		}
 	}
 	if c.converting == nil {
@@ -356,7 +363,7 @@ func convertScalar(kind string, v Value) (Value, bool) {
 		if isText {
 			return s, true
 		}
-		return text(v), true
+		return scalarText(v), true
 	case "number":
 		switch v := v.(type) {
 		case nil:
@@ -498,7 +505,7 @@ func coerceScalar(kind string, v Value) Value {
 		case nil:
 			return ""
 		case float64, bool:
-			return numberOrBool(v)
+			return scalarText(v)
 		}
 	case "null":
 		if v == "" || v == 0.0 || v == false {
@@ -506,12 +513,4 @@ func coerceScalar(kind string, v Value) Value {
 		}
 	}
 	return v
-}
-
-// numberOrBool returns a number or a boolean as JavaScript's String() does.
-func numberOrBool(v Value) string {
-	if f, ok := v.(float64); ok {
-		return formatNumber(f)
-	}
-	return text(v)
 }

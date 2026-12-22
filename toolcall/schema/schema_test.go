@@ -3,6 +3,7 @@ package schema
 import (
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"regexp/syntax"
 	"runtime/debug"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
 )
 
 func TestParseRefusesWhatIsNoJSON(t *testing.T) {
@@ -42,15 +44,101 @@ func TestMembersHaveTheOrderOfJavaScript(t *testing.T) {
 	}
 }
 
-func TestAppendRefusesInfinity(t *testing.T) {
-	if _, err := Append(nil, parsed(t, []byte(`{"a":[1e999]}`))); !errors.Is(err, ErrInfinite) {
-		t.Errorf("got %v", err)
+func TestAppend(t *testing.T) {
+	if _, _, err := Append(nil, parsed(t, []byte(`{"a":[1e999]}`)), 100); !errors.Is(err, ErrInfinite) {
+		t.Errorf("an infinite number gave %v", err)
+	}
+	const src = `{"a":[1,"x",null,"\n\u0001é"],"b":{},"c":[true,-0.5]}`
+	v := parsed(t, []byte(src))
+	out, n, err := Append([]byte("> "), v, len(src))
+	if string(out) != "> "+src || n != 10 || err != nil {
+		t.Errorf("got %s with %d values and %v, want %s with 10", out, n, err, src)
+	}
+	// Whatever does not fit any more, a mark, a name, a text or a number, ends it.
+	for limit := range len(src) {
+		if out, _, err := Append(nil, v, limit); !errors.Is(err, ErrTooLong) {
+			t.Fatalf("a limit of %d bytes gave %s and %v", limit, out, err)
+		}
 	}
 }
 
-func TestCount(t *testing.T) {
-	if n := Count(parsed(t, []byte(`{"a":[1,"x",null],"b":{}}`))); n != 6 {
-		t.Errorf("counted %d values, want 6", n)
+// The length of a text is known before it is written.
+func TestQuotedLength(t *testing.T) {
+	parts := []string{
+		"a", "é", "€", "😀", `"`, `\`, "\n", "\t", "\b", "\x01", "\x7f", "\u2028", "\uFFFD",
+		"\xff", "\xc3", "\xed", "\xa0", "\xed\xa0\xbd", "\xed\xb8\x80", // no UTF-8: single bytes, and the two halves of a pair
+	}
+	rng := rand.New(rand.NewPCG(3, 17))
+	for range 5_000 {
+		s := ""
+		for range rng.IntN(8) {
+			s += parts[rng.IntN(len(parts))]
+		}
+		if got, want := quotedLength(s), len(dialect.AppendJSONString(nil, s)); got != want {
+			t.Fatalf("%q takes %d bytes, counted %d", s, want, got)
+		}
+	}
+}
+
+// A value whose containers stand at many places has a text of 2^60 parts. The checker makes no such value, and this wall
+// does not rely on that: every text of a value ends at its limit. The test hangs or dies when one does not.
+func TestSharedContainersEndAtTheLimit(t *testing.T) {
+	leaf := strings.Repeat("x", 1_000)
+	for name, wrap := range map[string]func(v Value) Value{
+		"lists":   func(v Value) Value { return NewArray(v, v) },
+		"objects": func(v Value) Value { return NewObject([]string{"b", "a"}, []Value{v, v}) },
+	} {
+		var shared Value = leaf
+		for range 60 {
+			shared = wrap(shared)
+		}
+		const limit = 512 << 10
+		if out, _, err := Append(nil, shared, limit); out != nil || !errors.Is(err, ErrTooLong) {
+			t.Errorf("%s: %d bytes and %v", name, len(out), err)
+		}
+		w := writer{room: limit}
+		if w.value(shared) || len(w.text) > limit || len(w.text) < limit-2*len(leaf) {
+			t.Errorf("%s: the writer stopped after %d bytes", name, len(w.text))
+		}
+		for use, run := range map[string]func(c *checker){
+			"uniqueItems":     func(c *checker) { c.unique(append(parsed(t, []byte(`[`+numbers(20)+`]`)).(*Array).items, shared)) },
+			"a message":       func(c *checker) { c.text(shared) },
+			"a list of enum":  func(c *checker) { c.listValues([]Value{1.0, shared}) },
+			"a list of types": func(c *checker) { c.typeList(NewArray("string", shared)) },
+		} {
+			c := (&Schema{}).checker()
+			c.kept.used = maxCheckBytes - limit // what is left of the budget is the limit
+			run(c)
+			if !errors.Is(c.err, ErrTooMuchWork) || c.steps > 10_000 {
+				t.Errorf("%s in %s gave %v after %d steps", name, use, c.err, c.steps)
+			}
+		}
+	}
+}
+
+// Long numbers in another base are refused by their length. The longest ones that a double can hold are read.
+func TestNumbersOfOtherBases(t *testing.T) {
+	zeros := func(n int) string { return strings.Repeat("0", n) }
+	for _, c := range []struct {
+		text string
+		want float64
+		ok   bool
+	}{
+		{"0x" + zeros(1_000) + "1f", 31, true},
+		{"0x" + zeros(300), 0, true},
+		{"0x" + strings.Repeat("f", 13) + "8" + zeros(242), math.MaxFloat64, true}, // 256 digits
+		{"0x" + strings.Repeat("f", 256), 0, false},
+		{"0x1" + zeros(256), 0, false}, // 2^1024
+		{"0o1" + zeros(341), math.Ldexp(1, 1023), true},
+		{"0o2" + zeros(341), 0, false},
+		{"0o1" + zeros(342), 0, false},
+		{"0b1" + zeros(1023), math.Ldexp(1, 1023), true},
+		{"0b1" + zeros(1024), 0, false},
+		{"0x" + strings.Repeat("f", 1<<20), 0, false},
+	} {
+		if got, ok := numberOf(c.text); ok != c.ok || ok && got != c.want {
+			t.Errorf("%.20s... with %d characters is %v (%v), want %v (%v)", c.text, len(c.text), got, ok, c.want, c.ok)
+		}
 	}
 }
 
@@ -170,7 +258,7 @@ func TestPatternsReadAsInECMAScript(t *testing.T) {
 		{`^(?<year>\d{4})$`, "2026", "26"},
 		{`^\p{Script=Greek}\p{L}$`, "\u03b1a", "aa"},
 	} {
-		re := (&Schema{}).checker().pattern(c.pattern)
+		re := (&Schema{}).checker().pattern(c.pattern).re
 		if re == nil {
 			t.Errorf("%s has no form in Go", c.pattern)
 			continue
@@ -180,7 +268,7 @@ func TestPatternsReadAsInECMAScript(t *testing.T) {
 		}
 	}
 	for _, pattern := range []string{`(?=a)`, `(?<!a)b`, `(a)\1`, `\k<a>`, `a{2000}`, `(`, `\`} {
-		if (&Schema{}).checker().pattern(pattern) != nil {
+		if (&Schema{}).checker().pattern(pattern).re != nil {
 			t.Errorf("%s has a form in Go", pattern)
 		}
 	}
@@ -191,7 +279,7 @@ func TestPatternsReadAsInECMAScript(t *testing.T) {
 func TestLargePatternsAreNotChecked(t *testing.T) {
 	for _, pattern := range []string{`(?:` + strings.Repeat("a", 3_000) + `){1000}`, strings.Repeat(`\p{L}`, maxPatternSource/5+1)} {
 		c := (&Schema{}).checker()
-		if c.pattern(pattern) != nil || c.err != nil {
+		if c.pattern(pattern).re != nil || c.err != nil {
 			t.Errorf("%.20q was compiled, or gave %v", pattern, c.err)
 		}
 		if !hasFormat("regex", pattern) {
@@ -202,7 +290,7 @@ func TestLargePatternsAreNotChecked(t *testing.T) {
 		`a`, `^[a-z]+$`, `(a|b?)*`, `(?:ab){3,}`, `a{2,5}`, `a{0}`, `(?:a|bc|)d*?`, `(?i)^straße$`, `((x)*)+\b`, `^\p{L}{1,99}$`, ``,
 		`^(?:[A-Za-z0-9+/]{4}){1,250}$`,
 	} {
-		text, _, state := readPattern(pattern)
+		text, _, _, state := readPattern(pattern)
 		if state != patternOK {
 			t.Errorf("%s was not read", pattern)
 			continue
@@ -378,8 +466,13 @@ func TestHostileSchemasAreCounted(t *testing.T) {
 		{"uniqueItems behind doubled references", `{` + doubled(13, `{"items":true,"uniqueItems":true}`) + `,"unevaluatedItems":false}`,
 			`[` + numbers(1_000) + `]`},
 		{"names held by a chain of references", `{"$ref":"#/$defs/c0","$defs":{` + chain.String() + `"c150":true}}`, object(8_000)},
-		// Equal scalars share the 2,000 lists they become, but in the text these stand once for each item (3 GB as counted).
+		// Equal scalars are one pair, but each of them becomes 2,000 lists of its own (3 GB as counted).
 		{"lists that one conversion made", `{"properties":{"a":{"items":{"$ref":"#/$defs/r0"}}},"$defs":{` + lists.String()[1:] + `}}`,
+			`{"a":["x"` + strings.Repeat(`,"x"`, 19_999) + `]}`},
+		// The first branch makes a list of each scalar. If these were one list, the second would convert it only once, and
+		// each other item would get the 2,000 lists around it without a count.
+		{"lists around lists that one conversion made", `{"properties":{"a":{"allOf":[{"items":{"$ref":"#/$defs/one"}},` +
+			`{"items":{"$ref":"#/$defs/r0"}}]}},"$defs":{"one":{"type":"array"}` + lists.String() + `}}`,
 			`{"a":["x"` + strings.Repeat(`,"x"`, 19_999) + `]}`},
 		{"many patterns", `{"patternProperties":{` + patterns.String()[1:] + `}}`, `{"x":1}`},
 	} {
@@ -409,6 +502,7 @@ func TestLongWorkIsCounted(t *testing.T) {
 		names[i] = fmt.Sprintf(`"m%d"`, i)
 	}
 	list := strings.Join(names, ",")
+	const large = `(?:abcdefgh){1000}`
 	validate := func(s *Schema, v Value) error { _, err := s.Validate(v); return err }
 	coerce := func(s *Schema, v Value) error { _, err := s.Coerce(v); return err }
 	for _, c := range []struct {
@@ -425,6 +519,13 @@ func TestLongWorkIsCounted(t *testing.T) {
 		{"a long list of types", `{"items":{"type":["null"` + strings.Repeat(`,"null"`, 30_000) + `,"number"]}}`, `[` + numbers(200) + `]`, validate},
 		{"a long text for many patterns", `{"allOf":[{"not":{"pattern":"b"}}` + strings.Repeat(`,{"not":{"pattern":"b"}}`, 9_000) + `]}`,
 			`"` + strings.Repeat("a", 1<<20) + `"`, validate},
+		// A match of 1 KiB with 9,000 instructions counts as 9,000 visits.
+		{"a large pattern for a text", `{"allOf":[true` + strings.Repeat(`,{"not":{"pattern":"`+large+`"}}`, 600) + `]}`,
+			`"` + strings.Repeat("b", 1<<10) + `"`, validate},
+		{"a large pattern for names", `{"patternProperties":{"` + large + `":true}}`,
+			`{` + strings.ReplaceAll(strings.Join(names[:600], ","), `",`, strings.Repeat("b", 1<<10)+`":0,`) + `:0}`, validate},
+		{"a text that is read as a pattern", `{"allOf":[true` + strings.Repeat(`,{"format":"regex"}`, 100) + `]}`,
+			`"` + strings.Repeat("a", maxPatternSource) + `"`, validate},
 	} {
 		if len(c.schema) >= maxSchemaBytes {
 			t.Fatalf("%s: the schema has %d bytes", c.name, len(c.schema))
@@ -445,6 +546,12 @@ func TestLongWorkIsCounted(t *testing.T) {
 		{"a text of 400 KB", `{"type":"string","minLength":1,"maxLength":500000,"pattern":"^[a-z ]"}`, `"` + strings.Repeat("some text ", 40_000) + `"`},
 		{"20,000 names with a pattern", `{"propertyNames":{"pattern":"^m[0-9]"},"additionalProperties":{"type":"number"}}`,
 			`{` + strings.ReplaceAll(list, `",`, `":0,`) + `:0}`},
+		{"300 texts for a pattern of 2,500 instructions", `{"items":{"type":"string","pattern":"^(?:[A-Za-z0-9+/]{4}){1,250}$"}}`,
+			`["` + strings.Repeat("QUJD", 250) + `"` + strings.Repeat(`,"`+strings.Repeat("QUJD", 250)+`"`, 299) + `]`},
+		{"65,000 texts for a short pattern", `{"items":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}}`,
+			`["2026-01-01"` + strings.Repeat(`,"2026-01-01"`, 64_999) + `]`},
+		{"5,000 patterns", `{"items":{"type":"string","format":"regex"}}`, `["^[a-z]+(-[a-z]+)*$"` + strings.Repeat(`,"^[a-z]+(-[a-z]+)*$"`, 4_999) + `]`},
+		{"a text of 400 KB that is too long to be read as a pattern", `{"format":"regex"}`, `"` + strings.Repeat("some text ", 40_000) + `"`},
 		{"65,000 unique items", `{"uniqueItems":true,"items":{"type":"number"}}`, `[` + numbers(65_000) + `]`},
 	} {
 		if _, errs, err := compiled(t, []byte(c.schema)).Check(parsed(t, []byte(c.value))); err != nil || len(errs) > 0 {
@@ -510,7 +617,7 @@ func TestManyValuesAreCoerced(t *testing.T) {
 	if last := v.(*Array).items[n-1]; last != float64(n-1) {
 		t.Errorf("the last value is %v", last)
 	}
-	// Equal scalars share the list that a reference makes of them. Each use of it counts.
+	// Equal scalars are converted once by a reference, but each of them becomes a list of its own.
 	v, errs, err = compiled(t, []byte(`{"items":{"$ref":"#/$defs/l"},"$defs":{"l":{"type":"array","items":{"type":"string"}}}}`)).
 		Check(parsed(t, []byte(`["x"`+strings.Repeat(`,"x"`, n-1)+`]`)))
 	if err != nil || len(errs) > 0 {
@@ -518,6 +625,13 @@ func TestManyValuesAreCoerced(t *testing.T) {
 	}
 	if got := strings.Count(text(v), `["x"]`); got != n {
 		t.Errorf("%d of %d scalars became a list", got, n)
+	}
+	lists := map[Value]bool{}
+	for _, item := range v.(*Array).items {
+		lists[item] = true
+	}
+	if len(lists) != n {
+		t.Errorf("%d scalars share %d lists", n, len(lists))
 	}
 }
 
@@ -566,7 +680,7 @@ func TestCoercionSettles(t *testing.T) {
 		if twice, _, _ := s.Check(once); !same(once, twice) {
 			t.Fatalf("%s: %s became %s and then %s", src, before, text(once), text(twice))
 		}
-		out, err := Append(nil, once)
+		out, _, err := Append(nil, once, 1<<20)
 		if err != nil {
 			t.Fatal(err)
 		}

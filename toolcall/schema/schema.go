@@ -305,7 +305,7 @@ type checker struct {
 	passed map[pair]bool // results of references for objects and arrays
 	cuts   int           // how often a reference was cut short; a result across a cut is not remembered
 
-	patterns map[string]*regexp.Regexp // nil for a pattern Go cannot express
+	patterns map[string]compiledPattern
 
 	converting map[pair]bool // the pairs being converted through a reference or a wrap
 	convertCut int
@@ -321,26 +321,32 @@ type pair struct {
 	v    Value
 }
 
-// pattern returns the compiled form of a pattern, or nil when Go cannot express it or it is too large. The caller must
-// treat nil as "not checked".
-func (c *checker) pattern(source string) *regexp.Regexp {
+// compiledPattern is a pattern in the form of Go. re is nil when Go cannot express it or it is too large; such a pattern
+// is not checked.
+type compiledPattern struct {
+	re           *regexp.Regexp
+	instructions int
+}
+
+// pattern returns the compiled form of a pattern. It has no re either when the check has to end.
+func (c *checker) pattern(source string) compiledPattern {
 	if !c.work(len(source) / textPiece) { // to find it in the map
-		return nil
+		return compiledPattern{}
 	}
-	if re, ok := c.patterns[source]; ok {
-		return re
+	if p, ok := c.patterns[source]; ok {
+		return p
 	}
-	text, bytes, state := readPattern(source)
+	text, bytes, instructions, state := readPattern(source)
 	if !c.take(patternBytes + bytes) {
-		return nil
+		return compiledPattern{}
 	}
-	var re *regexp.Regexp
+	p := compiledPattern{instructions: instructions}
 	if state == patternOK {
-		re, _ = regexp.Compile(text) // it was parsed already, and nothing else can fail
+		p.re, _ = regexp.Compile(text) // it was parsed already, and nothing else can fail
 	}
 	if c.patterns == nil {
-		c.patterns = map[string]*regexp.Regexp{}
+		c.patterns = map[string]compiledPattern{}
 	}
-	c.patterns[source] = re
-	return re
+	c.patterns[source] = p
+	return p
 }

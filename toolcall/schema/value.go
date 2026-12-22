@@ -1,13 +1,11 @@
 package schema
 
 import (
-	"errors"
 	"math"
 	"slices"
 	"strconv"
 
 	"github.com/veyraco/fingers/core"
-	"github.com/veyraco/fingers/dialect"
 )
 
 // Value is one JSON value (GR615). It holds nil, bool, float64, string, *Array or *Object, and nothing else. Two
@@ -180,82 +178,6 @@ func (o *Object) Without(drop ...string) *Object {
 // replaced returns a copy with the same names and other values.
 func (o *Object) replaced(values []Value) *Object {
 	return &Object{names: o.names, values: values, index: o.index}
-}
-
-// Count returns how many JSON values v is made of: every object, array, string, number, true, false and null is one;
-// the names of members are none (GR612, DV-21).
-func Count(v Value) int {
-	n := 1
-	switch v := v.(type) {
-	case *Array:
-		for _, item := range v.items {
-			n += Count(item)
-		}
-	case *Object:
-		for _, member := range v.values {
-			n += Count(member)
-		}
-	}
-	return n
-}
-
-// ErrInfinite means a number is too large for a double, so that it has no JSON form (DV-21, GR612).
-var ErrInfinite = errors.New("a number is outside the range of a double")
-
-// Append appends v as JSON without white space to dst, with the bytes JSON.stringify writes (GR622). It fails with
-// ErrInfinite when v holds a number that is not finite.
-func Append(dst []byte, v Value) ([]byte, error) {
-	dst, ok := appendValue(dst, v)
-	if !ok {
-		return nil, ErrInfinite
-	}
-	return dst, nil
-}
-
-// appendValue writes null for a number that is not finite, as JavaScript does, and reports it.
-func appendValue(dst []byte, v Value) (_ []byte, finite bool) {
-	finite = true
-	switch v := v.(type) {
-	case bool:
-		return strconv.AppendBool(dst, v), true
-	case float64:
-		if math.IsInf(v, 0) || math.IsNaN(v) {
-			return append(dst, "null"...), false
-		}
-		return append(dst, formatNumber(v)...), true
-	case string:
-		return dialect.AppendJSONString(dst, v), true
-	case *Array:
-		dst = append(dst, '[')
-		for i, item := range v.items {
-			if i > 0 {
-				dst = append(dst, ',')
-			}
-			var ok bool
-			dst, ok = appendValue(dst, item)
-			finite = finite && ok
-		}
-		return append(dst, ']'), finite
-	case *Object:
-		dst = append(dst, '{')
-		for i, name := range v.names {
-			if i > 0 {
-				dst = append(dst, ',')
-			}
-			dst = append(dialect.AppendJSONString(dst, name), ':')
-			var ok bool
-			dst, ok = appendValue(dst, v.values[i])
-			finite = finite && ok
-		}
-		return append(dst, '}'), finite
-	}
-	return append(dst, "null"...), true
-}
-
-// text returns v as JSON for a message.
-func text(v Value) string {
-	out, _ := appendValue(nil, v)
-	return string(out)
 }
 
 // maxSafeInteger is the largest integer up to which a double holds every integer.

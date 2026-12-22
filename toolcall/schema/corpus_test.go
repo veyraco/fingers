@@ -63,8 +63,13 @@ func infinite(v Value) Value {
 // same reports whether two values are the same, the order of their members included.
 func same(a, b Value) bool {
 	c := (&Schema{}).checker()
-	return text(a) == text(b) && string(c.appendSorted(nil, a)) == string(c.appendSorted(nil, b))
+	x, xok := c.sameText(a)
+	y, yok := c.sameText(b)
+	return text(a) == text(b) && xok && yok && x == y
 }
+
+// text returns v as JSON. A number that is not finite is null.
+func text(v Value) string { return (&Schema{}).checker().text(v) }
 
 func compiled(t *testing.T, src []byte) *Schema {
 	t.Helper()

@@ -55,9 +55,9 @@ func serviceFailed(tool string, cause error) *port.ToolResult {
 	return failure(render("engine/tool_service_failed.txt", "name", tool), cause)
 }
 
-func tooLarge(tool string, size, limit int) *port.ToolResult {
+func tooLarge(tool, size string, limit int) *port.ToolResult {
 	return failure(render("engine/arguments_too_large.txt",
-		"name", tool, "bytes", strconv.Itoa(size), "limit", strconv.Itoa(limit)), nil)
+		"name", tool, "bytes", size, "limit", strconv.Itoa(limit)), nil)
 }
 
 // addText puts a text of the engine after the result of a tool, after two line feeds. The bytes of the tool's own result
