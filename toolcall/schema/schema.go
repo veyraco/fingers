@@ -15,7 +15,7 @@ import (
 const maxSteps = 5_000_000
 
 // ErrTooMuchWork means a check was given up because schema and value together would take too long, or
-// their errors too much memory (GR615).
+// the copies of the coercion or the errors too much memory (GR615).
 var ErrTooMuchWork = errors.New("the arguments take too long to check against the schema of the tool")
 
 // ErrBadSchema means a schema holds something that is no schema at a place the value reached (GR615).
@@ -287,6 +287,8 @@ type checker struct {
 	converting []pair // the pairs being converted through a reference or a wrap, as a stack
 	convertCut int
 	converted  map[pair]Value
+	// coercedBytes counts the bytes that coercion copied and remembered so far.
+	coercedBytes int
 
 	explained  map[pair]explanation
 	explaining map[pair]bool // the references being explained

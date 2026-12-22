@@ -43,10 +43,14 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 				return nil
 			}
 			refusal, endRun, err := b.d.Check(ctx, it.Planned)
-			switch {
-			case err != nil:
+			if err != nil {
 				return err
-			case refusal == "":
+			}
+			if b.stopped() { // the stop wins over a refusal that comes with it (GR664)
+				b.stop(group)
+				return nil
+			}
+			if refusal == "" {
 				allowed = append(allowed, it)
 				continue
 			}

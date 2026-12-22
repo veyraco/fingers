@@ -47,7 +47,8 @@ type Deps struct {
 	WriteAnswer func(ctx context.Context, keyed []Planned) error
 	// SandboxExec runs a planned call in the sandbox (port.ToolPlan.Sandbox).
 	SandboxExec func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error)
-	// Stopped reports whether the run was asked to stop. A nil Stopped never does.
+	// Stopped reports whether the run was asked to stop. A nil Stopped never does. A stop that arrives while Check
+	// refuses a call wins: the refusal and its endRun are dropped, and the call has no result (GR664).
 	Stopped func() bool
 	// Check is asked for one planned call when the turn of its group has come, before any call of
 	// that group starts. It returns the text of the call's error result when the call must not

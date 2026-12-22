@@ -259,6 +259,49 @@ func TestHostileSchemasEnd(t *testing.T) {
 			t.Errorf("%d branches of %d errors with %d characters each gave %v", c.branches, c.refs, c.literal, err)
 		}
 	}
+	// Coercion turns one value into a number and back into a text, and each time it copies the container and remembers
+	// the copy. The references double this. Only the number of bytes ends these; without it they would keep 8 million
+	// copied values (131 MB) after a small part of the steps.
+	for _, c := range []struct {
+		doublings, size int
+		object          bool
+	}{{12, 1_000, false}, {14, 250, false}, {8, 16_000, false}, {12, 1_000, true}} {
+		changes, value := `{"prefixItems":[{"type":"%s"}]}`, `["1"`+strings.Repeat(`,0`, c.size-1)+`]`
+		if c.object {
+			var members strings.Builder
+			for i := range c.size - 1 {
+				fmt.Fprintf(&members, `,"m%d":0`, i)
+			}
+			changes, value = `{"properties":{"x":{"type":"%s"}}}`, `{"x":"1"`+members.String()+`}`
+		}
+		var chain strings.Builder
+		for i := range c.doublings {
+			fmt.Fprintf(&chain, `,"p%d":{"allOf":[{"$ref":"#/$defs/p%d"},{"$ref":"#/$defs/p%d"}]}`, i+1, i, i)
+		}
+		src := fmt.Sprintf(`{"properties":{"a":{"$ref":"#/$defs/p%d"}},"$defs":{"n":%s,"s":%s,"p0":{"allOf":[{"$ref":"#/$defs/n"},{"$ref":"#/$defs/s"}]}%s}}`,
+			c.doublings, fmt.Sprintf(changes, "number"), fmt.Sprintf(changes, "string"), chain.String())
+		_, _, err := compiled(t, []byte(src)).Check(parsed(t, []byte(`{"a":`+value+`}`)))
+		if !errors.Is(err, ErrTooMuchWork) {
+			t.Errorf("%d doublings over %d values (object: %v) gave %v", c.doublings, c.size, c.object, err)
+		}
+	}
+}
+
+// As many values as arguments may have, each of them in the wrong type and behind a reference, stay below the limits.
+func TestManyValuesAreCoerced(t *testing.T) {
+	const n = 65_000
+	var list strings.Builder
+	for i := range n {
+		fmt.Fprintf(&list, `,"%d"`, i)
+	}
+	v, errs, err := compiled(t, []byte(`{"items":{"$ref":"#/$defs/n"},"$defs":{"n":{"type":"number"}}}`)).
+		Check(parsed(t, []byte(`[`+list.String()[1:]+`]`)))
+	if err != nil || len(errs) > 0 {
+		t.Fatalf("got %d errors and %v", len(errs), err)
+	}
+	if last := v.(*Array).items[n-1]; last != float64(n-1) {
+		t.Errorf("the last value is %v", last)
+	}
 }
 
 // Coercion settles: the arguments it returns are not changed by a second run when they fit, and what is written as

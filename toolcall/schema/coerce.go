@@ -21,6 +21,48 @@ func (c *checker) coerce(v Value) Value {
 	return c.coerceTypes(c.s.root, c.convert(c.s.root, c.dropNulls(c.s.root, v)))
 }
 
+// maxCoercedBytes is how many bytes one check may copy and remember while it coerces. One changed item copies its whole
+// container, and the result of a reference is remembered, so counting the visits alone does not bound the memory. The
+// largest arguments that are allowed, with every value in the wrong type and behind a reference, use a quarter of it.
+const maxCoercedBytes = 64 << 20
+
+// What coercion counts against maxCoercedBytes, rounded up.
+const (
+	valueBytes      = 16  // one value in the copy of a list
+	memberBytes     = 96  // one member in a new object: its name, its value and its place in the index
+	madeBytes       = 64  // a new scalar with its text, or a new container without its values
+	rememberedBytes = 144 // one entry of checker.converted with a new scalar, and its share of the free places
+)
+
+// keep counts bytes that coercion is about to copy or to remember. It returns false when the check has to end.
+func (c *checker) keep(bytes int) bool {
+	if c.err != nil {
+		return false
+	}
+	if c.coercedBytes += bytes; c.coercedBytes > maxCoercedBytes {
+		c.err = ErrTooMuchWork
+		return false
+	}
+	return true
+}
+
+// put sets the value at place i of a copy of from. changed is that copy, or nil before the first change. When the check
+// has to end nothing is copied.
+func (c *checker) put(changed, from []Value, i int, v Value) []Value {
+	bytes := madeBytes
+	if changed == nil {
+		bytes += valueBytes * len(from)
+	}
+	if !c.keep(bytes) {
+		return changed
+	}
+	if changed == nil {
+		changed = slices.Clone(from)
+	}
+	changed[i] = v
+	return changed
+}
+
 // members returns o with every member mapped by the schemas that apply to it, one after the other. A schema of
 // additionalProperties applies only when it is an object. drop, when it is given, removes a declared member.
 func (c *checker) members(node, o *Object, drop func(name string, schema, v Value) bool, change func(schema, v Value) Value) *Object {
@@ -51,16 +93,13 @@ func (c *checker) members(node, o *Object, drop func(name string, schema, v Valu
 			v = change(additional, v)
 		}
 		if v != o.values[i] {
-			if values == nil {
-				values = slices.Clone(o.values)
-			}
-			values[i] = v
+			values = c.put(values, o.values, i, v)
 		}
 	}
 	if values != nil {
 		o = o.replaced(values)
 	}
-	if dropped != nil {
+	if dropped != nil && c.keep(memberBytes*len(o.names)) {
 		o = o.Without(dropped...)
 	}
 	return o
@@ -83,10 +122,7 @@ func (c *checker) items(node *Object, a *Array, change func(schema, v Value) Val
 			v = change(rest, item)
 		}
 		if v != item {
-			if out == nil {
-				out = slices.Clone(a.items)
-			}
-			out[i] = v
+			out = c.put(out, a.items, i, v)
 		}
 	}
 	if out == nil {
@@ -202,7 +238,7 @@ func (c *checker) reenter(node *Object, v Value, remember bool) Value {
 	c.converting = append(c.converting, at)
 	out := c.convert(node, v)
 	c.converting = c.converting[:len(c.converting)-1]
-	if remember && c.convertCut == cuts {
+	if remember && c.convertCut == cuts && c.keep(rememberedBytes) {
 		if c.converted == nil {
 			c.converted = map[pair]Value{}
 		}
@@ -260,6 +296,9 @@ func (c *checker) convertArray(node *Object, v Value) Value {
 	}
 	if item := objectOf(node, "items"); item != nil {
 		v = c.reenter(item, v, false)
+	}
+	if !c.keep(madeBytes) {
+		return v
 	}
 	return NewArray(v)
 }

@@ -112,6 +112,22 @@ func TestStopDuringTheChecks(t *testing.T) {
 	b.wantTrace("plan c1, plan c2, plan c3, plan c4, write c1 c2 c3 c4, rows c4, check c1, check c2")
 }
 
+// A stop that arrives while a call is refused wins: the call has no result, so nothing asks the run to end, and its row
+// stays as planned (GR664). Earlier refusals stay.
+func TestStopDuringARefusal(t *testing.T) {
+	b := newBench(t, map[string]stub{"set": {effect: keyed}})
+	b.refuse["c1"], b.endRun, b.stopAfter = "no", true, "check c1"
+	out, err := b.run1(nil, call(1, "set", `{}`))
+	wantOutcome(t, out, err, Stopped, 0, "")
+	b.wantTrace("plan c1, write c1, rows c1, check c1")
+
+	b = newBench(t, map[string]stub{"read": {}})
+	b.refuse["c1"], b.refuse["c2"], b.endRun, b.stopAfter = "no", "nor this", true, "check c2"
+	out, err = b.run1(nil, call(1, "read", `{}`), call(2, "read", `{"n":2}`))
+	wantOutcome(t, out, err, Stopped, 1, "c1:!no")
+	b.wantTrace("plan c1, plan c2, write c1 c2, check c1, check c2")
+}
+
 func TestStopAfterTheLastCheck(t *testing.T) {
 	b := newBench(t, map[string]stub{"read": {}})
 	b.stopAfter = "check c2"
