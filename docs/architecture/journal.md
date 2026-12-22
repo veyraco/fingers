@@ -1,8 +1,9 @@
 # The journal
 
-**Status: contract only.** `journal/api.go` and the entry bodies in `proto/veyra/fingers/journal/v1/journal.proto`
-exist. The codec, the sealer, `Fold`, `Pack`, `Unpack` and the in-memory store do not. Decisions: FG27, FG34, FG36,
-FG46, FG52, S-072, FP5, FP6.
+**Status: built, except a durable store.** Package `journal` holds the contract (`api.go`), the codec of the bodies, the
+sealer, the epoch rule, the record of a closed run and the sweeper; `journal/mem` is the store in memory that tests and
+trials use. A platform brings its own durable store. The engine does not use any of it yet. Decisions: FG27, FG34, FG36,
+FG46, FG52, RC85, RC94, S-040, S-072, FP5, FP6.
 
 The journal is the append-only record of a run, and the truth a run is resumed from. The engine is its only writer.
 A turn makes two writes: the model's answer, before any tool that changes something, and the tool results after.
@@ -28,26 +29,127 @@ bytes are stored once per run under their hash.
 Kind 10 carries what a session file holds and no other kind says. Any of the eleven entry types of a session file,
 version 3, fits into it unchanged.
 
+## Reading and writing
+
+| To do this | Use |
+| --- | --- |
+| Make the body of an entry, or read one | `EncodeBody`, `DecodeBody` |
+| Seal a body for its position, or open it | `NewSealer`, then `Seal`, `Open` |
+| Rebuild a run: read, open and apply the epoch rule | `Load` |
+| Find the stop and steer messages that are still to be applied | `Unapplied` |
+| Store the record of a closed run, and read it again | `Pack`, `Unpack` |
+| Drop the journals of closed runs | `Sweeper` |
+
+Three rules for a writer:
+
+1. **One writer, one entry at a time.** The next entry starts when the store has confirmed the one before it. The first
+   entry of a run has the number 1.
+2. **A repeated append sends the same sealed bytes.** Sealing again gives other bytes, because the nonce is random, and a
+   position is written once.
+3. **An entry has a largest size**, `MaxEntryBytes`, measured sealed. A body above it is an error and is never split:
+   the content goes to the object store and the entry carries its reference.
+
 ## The epoch rule
 
 The journal has no transactions. A new holder of a run writes an `open` entry under its higher epoch, and names in it
-the last position it accepted. A reader goes through the entries in the order of epoch and number, and ignores the
-entries of an older epoch beyond the position that a later `open` names. What an old holder writes too late is
-therefore never part of the run.
+the last position it accepted. What an old holder writes after that is never part of the run.
+
+`Fold` applies the rule backwards. It begins at the last entry of the newest epoch and goes to the entry before it; at
+an `open` entry it goes to the position named there. What it does not meet on this way does not count.
+
+```
+stored      1/1 open   1/2   1/3   2/2 open (after 1/1)   3/3 open (after 1/2)   3/4
+the chain   1/1        1/2                                3/3                    3/4
+```
+
+Copy 2 took over after `1/1`, but its `open` entry was slow. Copy 3 read the journal without it, saw `1/2`, and goes on
+from there. Then the slow entry arrives, and a late `1/3` of copy 1. Number 2 now stands under two epochs, so the
+numbers alone cannot tell which one counts; the position in the newest `open` entry does. That is why `Fold` needs the
+bodies of the `open` entries plain. `Load` opens them.
+
+A gap in the chain is an error. The run must not go on, because a confirmed entry is gone.
 
 ## Sealing
 
-A body is its Protobuf message, compressed, then encrypted under the organization's data key. The position and the
-kind are bound into the seal, so a body cannot be moved to another place in any journal.
+A body is its Protobuf message, compressed with zstd, then encrypted with AES-256-GCM under the organization's data key.
+
+| Bytes | Holds |
+| --- | --- |
+| 1 | Format, `1` |
+| 4 | Version of the data key, big-endian |
+| 12 | Nonce, random |
+| the rest | The encrypted zstd frame, then its tag of 16 bytes |
+
+Organization, run, epoch, number and kind are bound into the seal (41 bytes, big-endian, in this order). So a body cannot
+be moved to another place in any journal, and one changed byte is noticed.
+
+- The nonce is never made from the position: two copies may seal different bodies for the same number.
+- The sealer keeps no key and no text between two calls. A key that the key ring has dropped is gone.
+- The text of a steer message is sealed with `SealSignal`. It has no position, so it is bound to the position zero,
+  which no entry has.
+
+`journal/internal/zstd` writes the frames. It is a small part of the format: every zstd decoder reads its frames, and it
+reads only its own. It repeats earlier bytes by reference but does not code the remaining ones, so its frames are
+larger than those of a full encoder.
 
 ## Stop and steer
 
 A message to a running run is stored in the table of signals, and the run row counts it (`SignalSeq`). The holder
 reads the table when it is woken for a signal, when its sweep names the run, and once after a takeover or a resume. It
 writes the `steer` entry and then acknowledges (`runstate.Store.AckSignals`). A lost wake-up therefore delays a stop
-and never loses it.
+and never loses it. A message stays in the table until the journal is dropped; `Unapplied` leaves out those that a
+`steer` entry already names.
 
 ## After the run
 
-`Pack` writes the accepted entries as one record, `runrecord.v1`: JSON lines that carry the position of the entry they
-come from. The record is lossless: `Unpack` gives back every accepted entry.
+1. `Pack` writes the accepted entries as one record, and the caller stores it as an object.
+2. `Store.Close` puts the journal on the work list. It comes second: from then on the journal may be dropped.
+3. `Sweeper` drops the journal and its signals some time later (`KeepClosed`).
+
+`Unpack` gives back every accepted entry with its position, kind, time and body, for a run that is opened again. The
+bodies are sealed anew. A record that is cut off is an error, never a shorter run.
+
+## The record: `runrecord.v1`
+
+JSON lines, one object per line. The first line is the header, with the number of entries. Every other line carries
+`epoch`, `number`, `kind` and `at` of the entry it comes from. An entry gives one or more lines, next to each other.
+
+| Type | Comes from | Holds |
+| --- | --- | --- |
+| `meta` | the header; kinds 1, 3, 6, 7, 8, 10 | What is not conversation: `open`, `results`, `flags`, `sdk`, `park` or `session` |
+| `message` | kinds 1 and 2 | The memory core, the order, and each answer of the model |
+| `tool_call` | kind 2 | One call. The answer marks its place with a part of the type `tool_call`, in the same order |
+| `tool_result` | kind 3 | One result. Kind 3 adds a `meta` line when flags or notices came with the results |
+| `approval` | kind 1 | A run goes on after it had waited for a person. `answers` names the `park` entry |
+| `correction` | kind 4 | One stop (`kind` 1) or steer (`kind` 2) message that was applied |
+| `compaction` | kind 5 | The summary and the facts added by code |
+| `close` | kind 9 | Outcome, evidence and totals |
+
+One run with a line of every type (hashes are shortened here):
+
+```jsonl
+{"type":"meta","record":{"format":"runrecord.v1","organization":"11111111-1111-4111-8111-111111111111","run":"22222222-2222-4222-8222-222222222222","entries":8}}
+{"type":"meta","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","open":{"copy":"33333333-3333-4333-8333-333333333333","reason":1,"attempt":1,"manifest":"0a0b0c0d","interval_segment":1,"start":{}}}
+{"type":"message","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","message":{"role":"system","name":"memory_core","content":[{"type":"text","text":"Reports are in English."}]}}
+{"type":"message","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","message":{"role":"user","name":"order","content":[{"type":"text","text":"Summarise the report."}]}}
+{"type":"message","epoch":1,"number":2,"kind":2,"at":"2026-01-01T00:00:02Z","message":{"role":"assistant","turn":1,"call":"44444444-4444-4444-8444-444444444444","connection":"55555555-5555-4555-8555-555555555555","family":"openai_chat","model":"example-model","content":[{"type":"text","text":"I will read it."},{"type":"tool_call"}],"stop_reason":2,"usage":{"input":1200,"cached_input":1000,"output":40}}}
+{"type":"tool_call","epoch":1,"number":2,"kind":2,"at":"2026-01-01T00:00:02Z","tool_call":{"turn":1,"number":1,"provider_id":"call-1","tool":"read","arguments":"{\"path\":\"report.md\"}","key":"v1:11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222:1:1:1","digest":"0c0d0e0f","effect":1,"scope":1}}
+{"type":"tool_result","epoch":1,"number":3,"kind":3,"at":"2026-01-01T00:00:03Z","tool_result":{"turn":1,"number":1,"status":1,"text":"Sales rose.","label":1}}
+{"type":"meta","epoch":1,"number":3,"kind":3,"at":"2026-01-01T00:00:03Z","results":{"turn":1,"private_read":true}}
+{"type":"correction","epoch":1,"number":4,"kind":4,"at":"2026-01-01T00:00:04Z","correction":{"signal":"66666666-6666-4666-8666-666666666666","kind":2,"text":"Add the costs.","sent_by":"person-1"}}
+{"type":"compaction","epoch":1,"number":5,"kind":5,"at":"2026-01-01T00:00:05Z","compaction":{"through_turn":1,"summary":"The report was read.","open_points":["costs"],"files":["report.md"]}}
+{"type":"meta","epoch":1,"number":6,"kind":8,"at":"2026-01-01T00:00:06Z","park":{"reason":1,"due_at":"2026-01-02T00:00:00Z","interval_segment":1}}
+{"type":"approval","epoch":2,"number":7,"kind":1,"at":"2026-01-01T00:00:07Z","open":{"copy":"33333333-3333-4333-8333-333333333333","reason":2,"last_accepted":{"epoch":1,"number":6},"attempt":1,"manifest":"0a0b0c0d","interval_segment":2},"answers":{"epoch":1,"number":6,"reason":1}}
+{"type":"close","epoch":2,"number":8,"kind":9,"at":"2026-01-01T00:00:08Z","close":{"outcome":1,"evidence":"evidence-1","totals":{"turns":1,"tool_calls":1,"input":1200,"cached_input":1000,"output":40}}}
+```
+
+- **The record is lossless.** `Pack` reads the lines of each entry back. If they do not give every byte of the body, for
+  example because a newer version wrote a field that this one does not know, the first line of the entry also carries
+  the whole body, `body`, in base64. `Unpack` then takes that.
+- A field that is empty or zero is left out. Ids are UUIDs, hashes and digests are hexadecimal, `opaque`, `signature` and
+  the entries of an SDK are base64. Numbers such as `status` or `reason` mean what they mean in the journal.
+- The entries of an SDK are never read. An entry of a session file is kept as the text of its line.
+- What a person decided is not in the journal, only that the run went on; a comment comes as a `correction`. An
+  assessment given after the run is stored by the host, and a record is never written again.
+- A reader refuses a field it does not know. A change of the format is a new version with a converter.
+- The record is plain text. `port.Objects` encrypts it. The caller names the object, and compresses it if it wants to.
