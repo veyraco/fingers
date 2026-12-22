@@ -112,7 +112,7 @@ func TestEveryStoredNumberHasAName(t *testing.T) {
 	for kind, list := range names {
 		seen := make(map[string]bool)
 		for _, name := range list {
-			if strings.HasPrefix(name, "unknown") || name == "" {
+			if strings.HasPrefix(name, "unknown(") || name == "" {
 				t.Errorf("%s: a stored number has no name: %q", kind, name)
 			}
 			if seen[name] {

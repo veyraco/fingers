@@ -20,12 +20,12 @@ const steadySlice = time.Second
 func SystemClock() Clock { return systemClock{} }
 
 // NewRuntime returns the real Runtime: tasks are goroutines, queues are channels and
-// time is the system clock (FG29). Its values are safe for use by any
-// number of tasks.
+// time is the system clock (FG29). Its values are safe for use by any number of tasks.
 func NewRuntime() Runtime { return realRuntime{} }
 
-// EntropySource is implemented by a Runtime that gives its own random bytes. The
-// simulated runtime returns seeded bytes, so that a seed replays the same ids; the real one returns the system's generator.
+// EntropySource is implemented by a Runtime that gives its own random bytes (FG29). The
+// simulated runtime returns seeded bytes, so that a seed replays the same ids; the real one
+// returns the generator of the operating system.
 type EntropySource interface {
 	// Entropy returns the reader random bytes are taken from.
 	Entropy() io.Reader
