@@ -7,7 +7,11 @@
 //!
 //! Strings borrow from the request, so a large file body is not copied to be read.
 
-use serde::Deserialize;
+use std::fmt;
+
+use serde::de::value::SeqAccessDeserializer;
+use serde::de::{SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 
 use crate::protocol::ToolRequest;
 
@@ -58,10 +62,33 @@ pub struct ReadArgs<'a> {
 pub struct EditArgs<'a> {
     /// The file, absolute or relative to the working folder.
     pub path: &'a str,
-    /// The replacements. Each one is matched against the file as it was before the call. A missing list counts as an
-    /// empty one, because the recorded answer to both is the same.
-    #[serde(borrow, default)]
+    /// The replacements. Each one is matched against the file as it was before the call. A missing list, and a text in
+    /// its place, count as an empty list: the recorded answer to all three is the same.
+    #[serde(borrow, default, deserialize_with = "list_or_text")]
     pub edits: Vec<Replacement<'a>>,
+}
+
+/// Reads the list of `edit`. The client has already taken a list out of a text that holds one, so a text here has none.
+fn list_or_text<'de: 'a, 'a, D: Deserializer<'de>>(source: D) -> Result<Vec<Replacement<'a>>, D::Error> {
+    struct ListOrText;
+
+    impl<'de> Visitor<'de> for ListOrText {
+        type Value = Vec<Replacement<'de>>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a list of replacements")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, list: A) -> Result<Self::Value, A::Error> {
+            Vec::deserialize(SeqAccessDeserializer::new(list))
+        }
+
+        fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<Self::Value, E> {
+            Ok(Vec::new())
+        }
+    }
+
+    source.deserialize_any(ListOrText)
 }
 
 /// One replacement of `edit`.
