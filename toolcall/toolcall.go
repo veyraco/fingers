@@ -57,18 +57,20 @@ type Deps struct {
 	Check func(ctx context.Context, p Planned) (refusal string, endRun bool, err error)
 
 	repeats  repeats
-	approved map[core.Digest]bool
+	approved map[core.Digest]int // the yeses that no call has used
 	earlier  earlierChanges
 }
 
-// Approve records that a person approved planned calls of the run, by their digests (U18). The plan of an approved call
-// still says that a person has to be asked, so the caller has to say that it was done before it runs the calls again.
+// Approve records that a person approved planned calls of the run, by their digests (U18). One digest is one yes, and
+// one yes covers one call: it is used up when a call with that digest starts, and the next equal call asks again. The
+// plan of an approved call still says that a person has to be asked, so the caller has to say that it was done before it
+// runs the calls again.
 func (d *Deps) Approve(digests ...core.Digest) {
 	if d.approved == nil {
-		d.approved = map[core.Digest]bool{}
+		d.approved = map[core.Digest]int{}
 	}
 	for _, digest := range digests {
-		d.approved[digest] = true
+		d.approved[digest]++
 	}
 }
 
@@ -195,6 +197,8 @@ type item struct {
 	// earlier is the change of an earlier attempt that stands for this call; similar means its arguments were others.
 	earlier *runstate.ChangeRow
 	similar bool
+	// approved means that a yes is reserved for the call. It is used up when the call starts.
+	approved bool
 }
 
 func (it *item) changes() bool { return it.Plan.Effect.Changes() }

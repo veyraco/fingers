@@ -199,6 +199,11 @@ func TestCompileRefuses(t *testing.T) {
 func TestHostileSchemasEnd(t *testing.T) {
 	deep := strings.Repeat(`{"next":`, 400) + `"leaf"` + strings.Repeat(`}`, 400)
 	wide := `["x"` + strings.Repeat(`,"x"`, 20_000) + `]`
+	// Every level names the next one twice, so its errors would double 40 times.
+	var doubled strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&doubled, `"a%d":{"allOf":[{"$ref":"#/$defs/a%d"},{"$ref":"#/$defs/a%d"}]},`, i, i+1, i+1)
+	}
 	for _, c := range []struct{ schema, value string }{
 		{`{"$ref":"#"}`, `{"a":1}`},
 		{`{"allOf":[{"$ref":"#"}]}`, `1`},
@@ -212,10 +217,14 @@ func TestHostileSchemasEnd(t *testing.T) {
 		{`{"items":{"anyOf":[{"type":"number"},{"type":"boolean"}]}}`, wide},
 		{`{"$defs":{"a":{"anyOf":[{"$ref":"#/$defs/b"},{"$ref":"#/$defs/b"}]},"b":{"anyOf":[{"$ref":"#/$defs/a"},{"$ref":"#/$defs/a"}]}},
 			"$ref":"#/$defs/a"}`, `{"x":1}`},
+		{`{"$ref":"#/$defs/a0","$defs":{` + doubled.String() + `"a40":{"required":["x"]}}}`, `{}`},
 	} {
 		_, errs, err := compiled(t, []byte(c.schema)).Check(parsed(t, []byte(c.value)))
 		if err == nil && len(errs) == 0 {
 			t.Errorf("%s accepts %.40s", c.schema, c.value)
+		}
+		if len(errs) > maxErrors {
+			t.Errorf("%s gave %d errors", c.schema, len(errs))
 		}
 		if err != nil && !errors.Is(err, ErrTooMuchWork) {
 			t.Errorf("%s: %v", c.schema, err)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 )
@@ -215,6 +216,48 @@ func TestApproval(t *testing.T) {
 	}
 }
 
+// One yes covers one call: a second equal call asks again, in the same answer and later.
+func TestOneYesCoversOneCall(t *testing.T) {
+	for name, tool := range map[string]stub{"a change": {effect: keyed, ask: true}, "a reading call": {ask: true}} {
+		b := newBench(t, map[string]stub{"pay": tool})
+		b.deps.Limits.RepeatWarning = 4 // three equal calls are no subject of this test
+		calls := []port.ToolCall{call(1, "pay", `{}`), call(2, "pay", `{}`), call(3, "pay", `{}`)}
+		digest := core.DigestOf("pay", []byte(`{}`))
+		var outs [3]Outcome
+		var errs [3]error
+		b.play(func() {
+			b.deps.Approve(digest)
+			outs[0], errs[0] = b.answer(nil, calls...)
+			outs[1], errs[1] = b.answer(nil, calls[1:]...)
+			b.deps.Approve(digest, digest)
+			outs[2], errs[2] = b.answer(nil, calls[1:]...)
+		})
+		t.Log(name)
+		wantOutcome(t, outs[0], errs[0], NeedApproval, 1, "c1:ok")
+		wantOutcome(t, outs[1], errs[1], NeedApproval, 0, "")
+		wantOutcome(t, outs[2], errs[2], Continue, 0, "c2:ok | c3:ok")
+		if b.count("start") != 3 {
+			t.Error(b.trace())
+		}
+	}
+}
+
+// A call that a stop held back did not use its yes.
+func TestAStopKeepsTheYes(t *testing.T) {
+	b := newBench(t, map[string]stub{"pay": {effect: keyed, ask: true}})
+	b.stopAfter = "check c1"
+	var outs [2]Outcome
+	var errs [2]error
+	b.play(func() {
+		b.deps.Approve(core.DigestOf("pay", []byte(`{}`)))
+		outs[0], errs[0] = b.answer(nil, call(1, "pay", `{}`))
+		b.stopAfter = ""
+		outs[1], errs[1] = b.answer(nil, call(1, "pay", `{}`))
+	})
+	wantOutcome(t, outs[0], errs[0], Stopped, 0, "")
+	wantOutcome(t, outs[1], errs[1], Continue, 0, "c1:ok")
+}
+
 // A call that a hook refuses never asks a person.
 func TestCheckComesBeforeApproval(t *testing.T) {
 	b := newBench(t, map[string]stub{"pay": {effect: keyed, ask: true}})
@@ -401,6 +444,22 @@ func TestLabelsAndFlags(t *testing.T) {
 	}
 	if out.Results[1].Result.Label != port.LabelOutsideContent {
 		t.Error("a result without a label does not count as content from outside")
+	}
+}
+
+// The body of a result is cut to the size of a journal entry when the tool allows more or has no limit.
+func TestAResultIsCutToAJournalEntry(t *testing.T) {
+	for _, limit := range []int{0, 4 * journal.MaxEntryBytes} {
+		b := newBench(t, map[string]stub{"read": {max: limit, do: func(string) (port.ToolResult, error) {
+			return ok(strings.Repeat("x", journal.MaxEntryBytes+1)), nil
+		}}})
+		out, err := b.run1(nil, call(1, "read", `{}`))
+		if err != nil || len(out.Results) != 1 {
+			t.Fatalf("%s %v", out.Verdict, err)
+		}
+		if r := out.Results[0].Result; len(r.Body) != journal.MaxEntryBytes || !r.Truncated {
+			t.Errorf("limit %d: a result of %d bytes, truncated: %v", limit, len(r.Body), r.Truncated)
+		}
 	}
 }
 

@@ -33,7 +33,23 @@ type walk struct {
 }
 
 func (w *walk) push(path, keyword, message string) {
-	w.errs = append(w.errs, Error{Path: path, Keyword: keyword, Message: message})
+	w.add(Error{Path: path, Keyword: keyword, Message: message})
+}
+
+// maxErrors is how many errors one list holds. The value is not explained any further once a list is full.
+const maxErrors = 1000
+
+func (w *walk) full() bool { return len(w.errs) >= maxErrors }
+
+// add takes over errors until the list is full. Each one counts as a step, because the errors of a reference are copied
+// into every branch that names it: the limit bounds one list, the steps bound all lists of a check together.
+func (w *walk) add(errs ...Error) {
+	for _, err := range errs {
+		if w.full() || !w.c.step() {
+			return
+		}
+		w.errs = append(w.errs, err)
+	}
 }
 
 // apart returns the errors of one schema without adding them.
@@ -44,6 +60,9 @@ func (w *walk) apart(schema, v Value, path string) []Error {
 }
 
 func (w *walk) schema(schema, v Value, path string) {
+	if w.full() {
+		return
+	}
 	if schema == false {
 		w.push(path, "false", "no value is allowed here")
 		return
@@ -137,7 +156,7 @@ func (w *walk) reference(node *Object, ref string, v Value, path string) {
 			w.c.explained[at] = known
 		}
 	}
-	w.errs = append(w.errs, known.errs...)
+	w.add(known.errs...)
 }
 
 func (w *walk) text(node *Object, v, path string) {
@@ -323,7 +342,7 @@ func (w *walk) union(node *Object, keyword string, v Value, path string) {
 		w.push(path, keyword, "matches no alternative")
 		return
 	}
-	w.errs = append(w.errs, best...)
+	w.add(best...)
 }
 
 // target returns the node a branch stands for, through one reference, or nil.

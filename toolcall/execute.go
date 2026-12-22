@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 )
 
@@ -26,12 +27,14 @@ func ran(s port.ToolStatus) bool {
 	return s == port.ToolOK || s == port.ToolReplayed || s == port.ToolError
 }
 
-// accept makes the answer of a tool the result of a call. A result without a label counts as content from outside.
+// accept makes the answer of a tool the result of a call. A result without a label counts as content from outside. The
+// body is cut to the limit of the tool, and to the size of a journal entry when that is smaller or the tool has none.
 func (b *batch) accept(it *item, r port.ToolResult) {
 	if r.Label != port.LabelInside {
 		r.Label = port.LabelOutsideContent
 	}
 	cut(&r, it.Plan.MaxBytes)
+	cut(&r, journal.MaxEntryBytes)
 	it.result = &r
 }
 
@@ -57,7 +60,7 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 		if done || err != nil {
 			return err
 		}
-		if b.needsPerson(it) {
+		if b.held(calls) == 0 {
 			b.end(NeedApproval, it.at)
 			return nil
 		}
@@ -77,6 +80,7 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 		it.result = internalError(it.Plan.Tool, errors.New("toolcall: the key of the call is closed"))
 		return nil
 	}
+	b.starts(it)
 	b.d.RT.Point("toolcall/start")
 	r, err := b.send(ctx, it)
 	b.d.RT.Point("toolcall/ended")

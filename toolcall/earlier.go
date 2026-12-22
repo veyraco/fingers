@@ -82,10 +82,34 @@ func (b *batch) match(earlier []runstate.ChangeRow) {
 
 // needsPerson is the approval rule (U18): code decides, from the plan and from what earlier attempts did outside.
 func (b *batch) needsPerson(it *item) bool {
-	if it.earlier != nil || b.d.approved[it.Plan.Digest] {
-		return false
+	return it.earlier == nil && (it.Plan.Approval == port.ApprovalAskPerson || b.repeatsOutside(it))
+}
+
+// held returns the place of the first of these calls that has to wait for a person, or their number when none has to.
+// Each call before it that needs a yes has one of its own reserved.
+func (b *batch) held(calls []*item) int {
+	reserved := map[core.Digest]int{}
+	for i, it := range calls {
+		if !b.needsPerson(it) {
+			continue
+		}
+		digest := it.Plan.Digest
+		if reserved[digest] == b.d.approved[digest] {
+			return i
+		}
+		reserved[digest]++
+		it.approved = true
 	}
-	return it.Plan.Approval == port.ApprovalAskPerson || b.repeatsOutside(it)
+	return len(calls)
+}
+
+// starts uses up the yes that is reserved for a call. It is called when the call starts, so a call that a stop held back
+// keeps its yes.
+func (b *batch) starts(it *item) {
+	if it.approved {
+		b.d.approved[it.Plan.Digest]--
+		it.approved = false
+	}
 }
 
 // repeatsOutside reports whether an earlier attempt already changed the same outside target.

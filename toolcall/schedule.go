@@ -61,11 +61,8 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 	}
 	// A call that needs a person holds back the calls after it: the model wrote them to follow it.
 	var asks *item
-	for i, it := range allowed {
-		if b.needsPerson(it) {
-			allowed, asks = allowed[:i], it
-			break
-		}
+	if i := b.held(allowed); i < len(allowed) {
+		allowed, asks = allowed[:i], allowed[i]
 	}
 	if len(allowed) == 0 && asks == nil {
 		return nil
@@ -117,6 +114,7 @@ func (b *batch) reads(ctx context.Context, calls []*item) error {
 	for next < len(calls) || running > 0 {
 		for b.verdict == Continue && next < len(calls) && running < b.limits.ParallelReads {
 			it := calls[next]
+			b.starts(it)
 			b.d.RT.Go("toolcall/read", func() {
 				b.read(ctx, it)
 				done.Put(it)
