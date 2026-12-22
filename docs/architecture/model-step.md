@@ -1,8 +1,9 @@
 # The model step
 
-**Status: the families exist, the step does not.** `dialect/openaichat` and `dialect/anthropic` build requests and read
-answers, `prompt` calls them, and `dialect/stepwire` and `port.ModelStepper` are the contract of a step. Nothing sends a
-request to a provider yet, and the engine that asks for a step is not built.
+**Status: the families and the direct step exist, the engine does not.** `dialect/openaichat` and `dialect/anthropic`
+build requests and read answers, `prompt` calls them, and `dialect/stepwire` and `port.ModelStepper` are the contract of
+a step. `local.NewModelStepper` sends a step directly to the provider, for the command line and for trials. The engine
+that asks for a step is not built yet.
 Decisions: FG7, FG17 to FG19, FG21, FG26, FG31, FG46, FG60, K7, NR13, RC29, RC74, GR76, FP2, GR605, GR607, GR614,
 GR621, GR642, GR645, GR650, GR662.
 
