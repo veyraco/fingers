@@ -1,0 +1,2 @@
+Read image file [{{mime_type}}]
+{{message}}

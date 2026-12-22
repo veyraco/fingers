@@ -11,6 +11,11 @@ larger change, so that we can agree on the approach.
 - Tests are fast and protect a rule or an invariant of the engine. They use no database, no container and
   no network.
 - `LICENSE` stays word for word. Ported code keeps the notices of the code it comes from.
+- Port behaviour, not structure: read your row of [docs/port/MAP.md](docs/port/MAP.md) first. A text the model
+  sees that the legacy tree fixes comes from `conformance/texts/` (token-saving notes: data files in
+  `ee/saving`); a new text is defined with its deviation entry and lives as a data file or constant of the
+  package that owns it. An intended difference from the legacy result needs an entry in
+  [conformance/DEVIATIONS.md](conformance/DEVIATIONS.md).
 
 ## What must never be committed
 
@@ -36,7 +41,7 @@ never the text itself.
 
 | Check | Script | What it proves |
 | --- | --- | --- |
-| `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, and the tree follows the rules above |
+| `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index and the frozen source |
 
 Rules for workflows:
 

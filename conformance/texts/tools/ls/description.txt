@@ -1,0 +1,1 @@
+List directory contents. Returns entries sorted alphabetically, with '/' suffix for directories. Includes dotfiles. Output is truncated to {{ls_default_limit}} entries or {{max_kib}}KB (whichever is hit first).

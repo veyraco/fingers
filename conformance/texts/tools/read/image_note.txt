@@ -1,0 +1,1 @@
+Read image file [{{mime_type}}]

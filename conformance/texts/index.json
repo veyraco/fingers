@@ -1,0 +1,2313 @@
+{
+ "format": "fingers.texts.v1",
+ "legacyRoot": "legacy/ts",
+ "constants": {
+  "max_lines": {
+   "value": "2000",
+   "source": "packages/coding-agent/src/core/tools/truncate.ts",
+   "line": 11
+  },
+  "max_bytes": {
+   "value": "51200",
+   "source": "packages/coding-agent/src/core/tools/truncate.ts",
+   "line": 12
+  },
+  "max_kib": {
+   "value": "50",
+   "source": "packages/coding-agent/src/core/tools/truncate.ts",
+   "line": 12
+  },
+  "max_size": {
+   "value": "50.0KB",
+   "source": "packages/coding-agent/src/core/tools/truncate.ts",
+   "line": 65
+  },
+  "grep_max_line_chars": {
+   "value": "500",
+   "source": "packages/coding-agent/src/core/tools/truncate.ts",
+   "line": 13
+  },
+  "grep_default_limit": {
+   "value": "100",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 45
+  },
+  "find_default_limit": {
+   "value": "1000",
+   "source": "packages/coding-agent/src/core/tools/find.ts",
+   "line": 42
+  },
+  "ls_default_limit": {
+   "value": "500",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 22
+  },
+  "shell_name": {
+   "value": "bash",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 454
+  },
+  "max_timeout_seconds": {
+   "value": "2147483.647",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 21
+  }
+ },
+ "runtime": {
+  "after_seconds": "Seconds after which the shell itself exited: milliseconds divided by 100, rounded, divided by 10, in JavaScript's number-to-text form: 3 or 3.2, never 3.0.",
+  "arguments": "The arguments of one tool call: each as serialize_argument.txt, joined by a comma and a space. compaction/serialize_tool_call.txt lists them in received order (names that are whole numbers first, ascending).",
+  "arguments_json": "The received arguments, before coercion, as JSON with an indent of two spaces, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form.",
+  "bytes": "A byte count as a decimal number.",
+  "code": "The error code of the operating system, for example ENOENT.",
+  "command": "The shell command as the person typed it.",
+  "content": "The text the frame wraps, unchanged.",
+  "conversation": "The serialized conversation: the serialize_* texts joined by an empty line.",
+  "count": "A count as a decimal number. In compaction/truncated_marker.txt: the number of UTF-16 code units removed, computed as the length of the text minus the limit (2,000), also when the cut keeps one unit less to spare a surrogate pair.",
+  "cwd": "The working directory of the call.",
+  "docs_path": "Path of the documentation folder of the installed command line.",
+  "double_limit": "Twice the limit in force, as a decimal number.",
+  "end_line": "Number of the last line shown, counted from 1.",
+  "error": "The error text of the failed step.",
+  "errors": "One validation_error_line.txt per failing path, joined by a line feed.",
+  "examples_path": "Path of the examples folder of the installed command line.",
+  "exit_code": "The exit code as a decimal number.",
+  "files": "File paths, sorted, one per line.",
+  "first_index": "Index of the earlier of two overlapping edits, counted from 0.",
+  "focus": "The focus text a person gave for the summary.",
+  "full_output_path": "Where the unshortened output can be read.",
+  "head": "The kept beginning of the text, measured in UTF-16 code units; a surrogate pair is never split (a cut that would split one keeps one unit less).",
+  "history_summary": "The summary of the turns before the split turn.",
+  "index": "Index of the edit in the call, counted from 0.",
+  "key": "Name of one argument.",
+  "kib_1dp": "The size in units of 1,024 bytes with one decimal place; an exact tie rounds up (1.25 gives 1.3).",
+  "limit": "The limit in force, as a decimal number.",
+  "line_number": "The line number in the file, counted from 1.",
+  "line_size": "The size of the line, formatted as the size_* texts.",
+  "message": "The message of the underlying error.",
+  "mib_1dp": "The size in units of 1,048,576 bytes with one decimal place; an exact tie rounds up (1.25 gives 1.3).",
+  "mime_type": "The media type of the image, for example image/png.",
+  "name": "A tool name or a section name, as the surrounding text says.",
+  "next_offset": "The offset that continues the read, counted from 1.",
+  "notices": "The notices of the result, joined by a full stop and a space.",
+  "offset": "The offset the call asked for.",
+  "output": "The captured output.",
+  "path": "The path as the call gave it, not resolved.",
+  "previous_summary": "The summary written by the compaction before this one.",
+  "prompt": "The prompt text the frame extends.",
+  "readme_path": "Path of the main documentation file of the installed command line.",
+  "reason": "The reason the host gave, or one of the denied_* texts.",
+  "relative_path": "The path of the file relative to the searched directory, with forward slashes; the file name alone when one file was searched.",
+  "remaining_lines": "Number of lines after the last line shown.",
+  "rule": "One rule text.",
+  "second_index": "Index of the later of two overlapping edits, counted from 0.",
+  "sections": "read_files.txt and modified_files.txt, those that are not empty, joined by an empty line.",
+  "shown_size": "The size of the part shown, formatted as the size_* texts.",
+  "skill_description_xml": "The description of the skill with & < > \" ' written as XML entities.",
+  "skill_name_xml": "The name of the skill with & < > \" ' written as XML entities.",
+  "skill_path_xml": "The path of the skill file with & < > \" ' written as XML entities.",
+  "snippet": "The snippet.txt of the tool.",
+  "start_line": "Number of the first line shown, counted from 1.",
+  "text": "The line without its line ending, cut as line_truncated.txt when it is longer than grep_max_line_chars.",
+  "timeout_seconds": "The timeout in seconds after coercion to a number, in JavaScript's number-to-text form: 5.0 gives 5, 1e3 gives 1000, 0.5 gives 0.5.",
+  "tool_call_id": "The id of the tool call.",
+  "tool_calls": "The tool calls of one answer: each as serialize_tool_call.txt, joined by a semicolon and a space.",
+  "tool_name": "The name of the called tool.",
+  "tools": "One tool_line.txt per visible tool, joined by a line feed, or tools_none.txt.",
+  "total_lines": "Number of lines of the whole output or file.",
+  "turn_prefix_prompt": "The text of turn_prefix.txt.",
+  "turn_prefix_summary": "The summary of the first part of the split turn.",
+  "update_instructions": "The text of update_instructions.txt.",
+  "value_json": "The value of one argument as compact JSON, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form."
+ },
+ "texts": [
+  {
+   "file": "prompt/preamble.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 156,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 156,
+   "bytes": 131,
+   "sha256": "b3290671373991b73e25968e97885c9131ff5ea3c4f0704e13f817e59b0852b5"
+  },
+  {
+   "file": "prompt/tool_line.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 159,
+   "placeholders": {
+    "name": "name",
+    "toolSnippets[name]": "snippet"
+   },
+   "users": [
+    "prompt"
+   ],
+   "endLine": 159,
+   "bytes": 23,
+   "sha256": "c9451deb897a8efe968ee37eeafa5c2c080f9dbee592d21a162f65e8f65c9538"
+  },
+  {
+   "file": "prompt/tools_none.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 159,
+   "after": ".join(\"\\n\") : ",
+   "users": [
+    "prompt"
+   ],
+   "endLine": 159,
+   "bytes": 6,
+   "sha256": "552e423045fcbd949252397b4bee754f0b8f99b1bbbe41edc9b25dbfc81b146a"
+  },
+  {
+   "file": "prompt/tools_section.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 160,
+   "placeholders": {
+    "tools": "tools"
+   },
+   "users": [
+    "prompt"
+   ],
+   "endLine": 160,
+   "bytes": 45,
+   "sha256": "d98c1ecd97203ebb9297e67eeea8946e9422785cc2141ca15ec31d1b2e1bf192"
+  },
+  {
+   "file": "prompt/rule_line.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 124,
+   "placeholders": {
+    "rule": "rule"
+   },
+   "users": [
+    "prompt"
+   ],
+   "endLine": 124,
+   "bytes": 10,
+   "sha256": "1dcb74f988c0d0461f76a90ec21732816fdd6a7848f3a99879159da40b103f57"
+  },
+  {
+   "file": "prompt/rule_bash_file_ops.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 114,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 114,
+   "bytes": 46,
+   "sha256": "c822b12774a61203057dacd8e997052f43f210e276956914e80ee98a4a6b11da"
+  },
+  {
+   "file": "prompt/rule_concise.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 122,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 122,
+   "bytes": 28,
+   "sha256": "c59d51a23042a8cca61ce0dde02c231d1cbbb35e7fb0b3b6bbc6f66e823af08c"
+  },
+  {
+   "file": "prompt/rule_paths.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 123,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 123,
+   "bytes": 47,
+   "sha256": "c3f4f51497e8638775529f3c1aabcff61009b92e1de12011a104116af7f4b9c0"
+  },
+  {
+   "file": "prompt/docs_section.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 162,
+   "placeholders": {
+    "getReadmePath()": "readme_path",
+    "getDocsPath()": "docs_path",
+    "getExamplesPath()": "examples_path"
+   },
+   "users": [
+    "prompt"
+   ],
+   "note": "Command-line profile only. The server profile leaves this section out (DEVIATIONS.md, DV-07).",
+   "endLine": 168,
+   "bytes": 1069,
+   "sha256": "6e0321685da26f2ab0f8537f1681cf99b5bd415d081f7518453bcd3e1242bf2f"
+  },
+  {
+   "file": "prompt/project_context_header.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 81,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 81,
+   "bytes": 45,
+   "sha256": "9c9637b815d6783b4c6996568b4fa706676b650538c2f0e81b2ba6bdc79246b7"
+  },
+  {
+   "file": "prompt/project_instructions.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 83,
+   "placeholders": {
+    "path": "path",
+    "content": "content"
+   },
+   "users": [
+    "prompt"
+   ],
+   "endLine": 83,
+   "bytes": 74,
+   "sha256": "8e68e535fbdf1ba6e8ad34213cfd83e729e39ecbe02a9d842a0681414aabfc1f"
+  },
+  {
+   "file": "prompt/section_wrapper.txt",
+   "source": "packages/coding-agent/src/core/system-prompt.ts",
+   "line": 189,
+   "after": "sections[name] = ",
+   "placeholders": {
+    "name": "name",
+    "content": "content"
+   },
+   "users": [
+    "prompt"
+   ],
+   "endLine": 189,
+   "bytes": 34,
+   "sha256": "9c5d2dc8266794d4420ce72a09d68945dd5a2fab9107fb60ac7d6d925d728862"
+  },
+  {
+   "file": "prompt/skills_intro.txt",
+   "source": "packages/coding-agent/src/core/skills.ts",
+   "line": 366,
+   "users": [
+    "prompt"
+   ],
+   "note": "Begins with two line feeds. The legacy caller trims the joined skills text, so they never reach the model.",
+   "endLine": 366,
+   "bytes": 75,
+   "sha256": "bfd2f86df19ed62e4fc3d1a69e0a3f05d0c385bf85fc6b346fb3e27774d78a21"
+  },
+  {
+   "file": "prompt/skills_use_read.txt",
+   "source": "packages/coding-agent/src/core/skills.ts",
+   "line": 368,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 368,
+   "bytes": 79,
+   "sha256": "3de47773cfbe5595c08b69ac74fa90faf8d30185ddd50e58e875c7e5669899ef"
+  },
+  {
+   "file": "prompt/skills_use_bash.txt",
+   "source": "packages/coding-agent/src/core/skills.ts",
+   "line": 370,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 370,
+   "bytes": 70,
+   "sha256": "79e8ee7d76427921407a3966cd4aeaaba4ba5070e66bedf2cac575eafdf4c563"
+  },
+  {
+   "file": "prompt/skills_use_indirect.txt",
+   "source": "packages/coding-agent/src/core/skills.ts",
+   "line": 371,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 371,
+   "bytes": 58,
+   "sha256": "4e19b7a779e311797c84d191ab19f530806e97a8424d6b474c214c0742501582"
+  },
+  {
+   "file": "prompt/skills_resolve.txt",
+   "source": "packages/coding-agent/src/core/skills.ts",
+   "line": 372,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 372,
+   "bytes": 108,
+   "sha256": "7d8aa6a7641de5d95d4e07615047d418765531ceed91ca8f6f9e9fdbdfcd39ec"
+  },
+  {
+   "file": "prompt/skills_open.txt",
+   "source": "packages/coding-agent/src/core/skills.ts",
+   "line": 374,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 374,
+   "bytes": 18,
+   "sha256": "5384aa87e5d4625f4f0e98176fa6adce89b5731aa69fb10508c90c79b27d1737"
+  },
+  {
+   "file": "prompt/skill_item.txt",
+   "source": "packages/coding-agent/src/core/skills.ts",
+   "line": 378,
+   "parts": [
+    {
+     "line": 378
+    },
+    {
+     "line": 379
+    },
+    {
+     "line": 380
+    },
+    {
+     "line": 381
+    },
+    {
+     "line": 382
+    }
+   ],
+   "join": "\n",
+   "placeholders": {
+    "escapeXml(skill.name)": "skill_name_xml",
+    "escapeXml(skill.description)": "skill_description_xml",
+    "escapeXml(skill.filePath)": "skill_path_xml"
+   },
+   "users": [
+    "prompt"
+   ],
+   "endLine": 382,
+   "bytes": 157,
+   "sha256": "6a0aad07c3ca39a2e1baafcee40f9f5715b73993eedd23eee994b328b2e00864"
+  },
+  {
+   "file": "prompt/skills_close.txt",
+   "source": "packages/coding-agent/src/core/skills.ts",
+   "line": 385,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 385,
+   "bytes": 19,
+   "sha256": "982fe5ccd8689c572d1550de6597f5ba20b17e1d5f2c54e4a8ab572ef0873ea7"
+  },
+  {
+   "file": "prompt/section_removed.txt",
+   "source": "packages/ai/src/utils/text.ts",
+   "line": 35,
+   "placeholders": {
+    "name": "name"
+   },
+   "users": [
+    "prompt",
+    "dialect"
+   ],
+   "endLine": 35,
+   "bytes": 41,
+   "sha256": "5b5d7d40627372ec83abfae2253687b08e824dbff7eebe219e2a3135e0654f36"
+  },
+  {
+   "file": "prompt/section_updated.txt",
+   "source": "packages/ai/src/utils/text.ts",
+   "line": 36,
+   "placeholders": {
+    "name": "name",
+    "value": "content"
+   },
+   "users": [
+    "prompt",
+    "dialect"
+   ],
+   "endLine": 36,
+   "bytes": 54,
+   "sha256": "c8275574ef7341e18306fef52ee474bec912c88265cce52488e684753ad6e1f9"
+  },
+  {
+   "file": "compaction/system.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 162,
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 164,
+   "bytes": 310,
+   "sha256": "c464889dcfa60441e642f291445b49523f263e6fb2725d0c25075543a2ec3f8f"
+  },
+  {
+   "file": "compaction/summarize.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 507,
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 538,
+   "bytes": 879,
+   "sha256": "9b00aa68df1a64279bc36e9093367f638701d48ec82e3d08436f65092a515f9b"
+  },
+  {
+   "file": "compaction/update_instructions.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 540,
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 575,
+   "bytes": 1129,
+   "sha256": "d5dd28a342065b9df9e26d51bdca5b2b90e462e7f54fd6a6e58be2a7e75d10f0"
+  },
+  {
+   "file": "compaction/update.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 577,
+   "placeholders": {
+    "UPDATE_SUMMARIZATION_INSTRUCTIONS": "update_instructions"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 579,
+   "bytes": 151,
+   "sha256": "c0021048114ee934ef8e9bfa334aa29648ed3d93c3ac53c7ab143d0ff41e39b0"
+  },
+  {
+   "file": "compaction/turn_prefix.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 929,
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 942,
+   "bytes": 664,
+   "sha256": "7b0a15be5e0fdcce338ce7c1ef1fdd386faed258cc25d03915a05b05e7a6a183"
+  },
+  {
+   "file": "compaction/focus.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 716,
+   "placeholders": {
+    "basePrompt": "prompt",
+    "customInstructions": "focus"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 716,
+   "bytes": 39,
+   "sha256": "dd5197ea7918731524ab2f7ed44a4c68ea6951f207e1cd429c5dfb9460291ab6"
+  },
+  {
+   "file": "compaction/conversation_frame.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 725,
+   "placeholders": {
+    "conversationText": "conversation"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 725,
+   "bytes": 49,
+   "sha256": "ca0fe4ccd02e645ed2071219ab1de334ca4206d2eaa2ad486fdc8e5d28935f14"
+  },
+  {
+   "file": "compaction/previous_summary_frame.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 727,
+   "placeholders": {
+    "previousSummary": "previous_summary"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 727,
+   "bytes": 61,
+   "sha256": "881a200a430d5c153c969231e7d3507aadf2241c3506b1ac0ba83a24219046f3"
+  },
+  {
+   "file": "compaction/split_turn_summary.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 1018,
+   "placeholders": {
+    "historyText": "history_summary",
+    "turnPrefixResult.text": "turn_prefix_summary"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 1018,
+   "bytes": 81,
+   "sha256": "be3b1f7a427ecab5703430d4a20112b8f8c259049dc235e3bade4217aeaa3dde"
+  },
+  {
+   "file": "compaction/turn_prefix_frame.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 1078,
+   "placeholders": {
+    "conversationText": "conversation",
+    "TURN_PREFIX_SUMMARIZATION_PROMPT": "turn_prefix_prompt"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 1078,
+   "bytes": 70,
+   "sha256": "5b378417d19ac99e259db6b4d0f25fcd8823727c44e490aaa79e7d3b11d47f97"
+  },
+  {
+   "file": "compaction/turn_prefix_focus.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 1080,
+   "placeholders": {
+    "promptText": "prompt",
+    "customInstructions": "focus"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 1080,
+   "bytes": 39,
+   "sha256": "dd5197ea7918731524ab2f7ed44a4c68ea6951f207e1cd429c5dfb9460291ab6"
+  },
+  {
+   "file": "compaction/serialize_user.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 127,
+   "placeholders": {
+    "content": "content"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 127,
+   "bytes": 19,
+   "sha256": "650c9935ab6ea99f40e36171012aa59660ad07c5eb2eb28ec25db8425d7f750e"
+  },
+  {
+   "file": "compaction/serialize_assistant.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 142,
+   "placeholders": {
+    "contentText(msg.content)": "content"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 142,
+   "bytes": 24,
+   "sha256": "5f52bca95da38e339f63f3f89e8834906dd3578f9129a561df1523592348b020"
+  },
+  {
+   "file": "compaction/serialize_tool_calls.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 145,
+   "placeholders": {
+    "toolCalls.join(\"; \")": "tool_calls"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 145,
+   "bytes": 38,
+   "sha256": "b33688b111a620836003f4ce693ea2176a51d6f87a28b1631a87fb44f461f503"
+  },
+  {
+   "file": "compaction/serialize_tool_call.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 137,
+   "placeholders": {
+    "block.name": "name",
+    "argsStr": "arguments"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 137,
+   "bytes": 23,
+   "sha256": "a22dbef3c3d96c9fe0e2fd40080ba170d8af9716693beaa6adfccf926a8eddc9"
+  },
+  {
+   "file": "compaction/serialize_argument.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 135,
+   "placeholders": {
+    "k": "key",
+    "JSON.stringify(v)": "value_json"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 135,
+   "bytes": 22,
+   "sha256": "8b7efae153f868bb375cd704ab463a92aefa4f930506c96e812c8ad293234e73"
+  },
+  {
+   "file": "compaction/serialize_tool_result.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 150,
+   "placeholders": {
+    "truncateForSummary(content, TOOL_RESULT_MAX_CHARS)": "content"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 150,
+   "bytes": 26,
+   "sha256": "a0384d89c813889466a2988b9a126bdb43c717a8e17e01fe59bcde66d86e659d"
+  },
+  {
+   "file": "compaction/truncated_marker.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 104,
+   "placeholders": {
+    "sliceHead(text, maxChars)": "head",
+    "truncatedChars": "count"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 104,
+   "bytes": 51,
+   "sha256": "16898520487e2c4e4d3f429059e6a880a3d3b4cbd73e3206911a3859ac6cb747"
+  },
+  {
+   "file": "compaction/read_files.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 81,
+   "placeholders": {
+    "readFiles.join(\"\\n\")": "files"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 81,
+   "bytes": 36,
+   "sha256": "33981429d435f50fd46b7ab58c1f2f2a81718af70bcc3d5034a732b95b947ccc"
+  },
+  {
+   "file": "compaction/modified_files.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 84,
+   "placeholders": {
+    "modifiedFiles.join(\"\\n\")": "files"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 84,
+   "bytes": 44,
+   "sha256": "f86af38d1b75a8782da816c4fe2cf2223171c4264f7646ce5f6ad22659c9cdc4"
+  },
+  {
+   "file": "compaction/file_lists_frame.txt",
+   "source": "packages/coding-agent/src/core/compaction/utils.ts",
+   "line": 87,
+   "placeholders": {
+    "sections.join(\"\\n\\n\")": "sections"
+   },
+   "users": [
+    "engine/compact"
+   ],
+   "endLine": 87,
+   "bytes": 14,
+   "sha256": "0b54ba78265fe43c750b3646309c89bc0edf14bac94f6223bc12d834528f8ebf"
+  },
+  {
+   "file": "compaction/summary_prefix.txt",
+   "source": "packages/coding-agent/src/core/messages.ts",
+   "line": 11,
+   "users": [
+    "engine/compact",
+    "session"
+   ],
+   "endLine": 14,
+   "bytes": 96,
+   "sha256": "f9e67958bb63d2f538bbf6827b496c6121bc86c56d6a825e46fa72a90e9984a9"
+  },
+  {
+   "file": "compaction/summary_suffix.txt",
+   "source": "packages/coding-agent/src/core/messages.ts",
+   "line": 16,
+   "users": [
+    "engine/compact",
+    "session"
+   ],
+   "endLine": 17,
+   "bytes": 11,
+   "sha256": "7f052d2f136be4fb495d8f286e1213fe42b1c4c5d34d9194667873616085a67a"
+  },
+  {
+   "file": "compaction/branch_summary_prefix.txt",
+   "source": "packages/coding-agent/src/core/messages.ts",
+   "line": 19,
+   "users": [
+    "session"
+   ],
+   "endLine": 22,
+   "bytes": 89,
+   "sha256": "4fb1c2d818e9996a2c58d6330b3306087008000c173cce80bf5583ec7c218466"
+  },
+  {
+   "file": "compaction/branch_summary_suffix.txt",
+   "source": "packages/coding-agent/src/core/messages.ts",
+   "line": 24,
+   "users": [
+    "session"
+   ],
+   "endLine": 24,
+   "bytes": 10,
+   "sha256": "7b6935dd2809d39329dd45e593833189975947c2cfb1fb37dbdb098666738420"
+  },
+  {
+   "file": "compaction/branch_preamble.txt",
+   "source": "packages/coding-agent/src/core/compaction/branch-summarization.ts",
+   "line": 267,
+   "users": [],
+   "note": "Kept for reference. No job of waves 2 to 4 writes branch summaries (docs/port/MAP.md, dropped parts).",
+   "endLine": 270,
+   "bytes": 103,
+   "sha256": "8cec318a8d7b328ea984295f5a59325e2f8736059661b70a1b9e957e69788e16"
+  },
+  {
+   "file": "compaction/branch_summarize.txt",
+   "source": "packages/coding-agent/src/core/compaction/branch-summarization.ts",
+   "line": 272,
+   "users": [],
+   "note": "Kept for reference. No job of waves 2 to 4 writes branch summaries (docs/port/MAP.md, dropped parts).",
+   "endLine": 299,
+   "bytes": 689,
+   "sha256": "76cf34f4204cc5465282460c9a3099301d9c8c0a672eda0e9d48ee7af422cec1"
+  },
+  {
+   "file": "session/bash_ran.txt",
+   "source": "packages/coding-agent/src/core/messages.ts",
+   "line": 83,
+   "placeholders": {
+    "msg.command": "command"
+   },
+   "users": [
+    "session"
+   ],
+   "endLine": 83,
+   "bytes": 18,
+   "sha256": "e0534fe9f68e682e2f0b316ca24410148508b81a14fd8c0ddd7d69ff13233136"
+  },
+  {
+   "file": "session/bash_output.txt",
+   "source": "packages/coding-agent/src/core/messages.ts",
+   "line": 85,
+   "placeholders": {
+    "msg.output": "output"
+   },
+   "users": [
+    "session"
+   ],
+   "endLine": 85,
+   "bytes": 18,
+   "sha256": "7eba5d8bbe3e7e86271e8a1b2706c19258396664646ba96bc84f9b2f0fc920b2"
+  },
+  {
+   "file": "session/bash_no_output.txt",
+   "source": "packages/coding-agent/src/core/messages.ts",
+   "line": 87,
+   "users": [
+    "session"
+   ],
+   "endLine": 87,
+   "bytes": 11,
+   "sha256": "efefc15c24ee8645a3f5f6958389db729c1577eb6b32aeac4caab2a86d90daa3"
+  },
+  {
+   "file": "session/bash_cancelled.txt",
+   "source": "packages/coding-agent/src/core/messages.ts",
+   "line": 90,
+   "users": [
+    "session"
+   ],
+   "endLine": 90,
+   "bytes": 21,
+   "sha256": "f59cb87c31bc5935b687e10c1d2aac5f993e0afa6a88fdb9b93a318a30bcf04f"
+  },
+  {
+   "file": "session/bash_exit_code.txt",
+   "source": "packages/coding-agent/src/core/messages.ts",
+   "line": 92,
+   "placeholders": {
+    "msg.exitCode": "exit_code"
+   },
+   "users": [
+    "session"
+   ],
+   "endLine": 92,
+   "bytes": 40,
+   "sha256": "69ef3a7c75c2357e5d95d7e71ef40b929dfd93962631be86d2e2b30cd6415544"
+  },
+  {
+   "file": "session/bash_truncated.txt",
+   "source": "packages/coding-agent/src/core/messages.ts",
+   "line": 95,
+   "placeholders": {
+    "msg.fullOutputPath": "full_output_path"
+   },
+   "users": [
+    "session"
+   ],
+   "endLine": 95,
+   "bytes": 55,
+   "sha256": "793822e956c14a1e2638f2538c7abc4341c4e06f87d2f77cd5e3b70a2aa117cf"
+  },
+  {
+   "file": "tools/bash/description.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 283,
+   "placeholders": {
+    "config.shellName": "shell_name",
+    "DEFAULT_MAX_LINES": "max_lines",
+    "DEFAULT_MAX_BYTES / 1024": "max_kib"
+   },
+   "users": [
+    "local",
+    "prompt"
+   ],
+   "endLine": 283,
+   "bytes": 276,
+   "sha256": "03377d4329a74f30fc4ffab7760e71d84b3e839270b8020f7e6613c433d2adbe"
+  },
+  {
+   "file": "tools/bash/snippet.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 45,
+   "after": "snippet: ",
+   "users": [
+    "prompt"
+   ],
+   "endLine": 45,
+   "bytes": 44,
+   "sha256": "849d8ed376ae899cc824e25f43bd855946c22f4b1dcfd03ebe0ea50fbbb893d2"
+  },
+  {
+   "file": "tools/bash/guideline_environment.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 46,
+   "users": [
+    "prompt"
+   ],
+   "note": "Used only where the session environment variables are set for the shell (command line).",
+   "endLine": 46,
+   "bytes": 86,
+   "sha256": "875e8c96f259e65b06072bcf3ad26a94f25e9c5b0ea679427050ac17673c6ec8"
+  },
+  {
+   "file": "tools/bash/schema.json",
+   "kind": "schema",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 39,
+   "endLine": 41,
+   "users": [
+    "local",
+    "prompt",
+    "tools/crates/fingers-tools"
+   ],
+   "bytes": 257,
+   "sha256": "c0bf48f7b2eb46ef8ea2609666e3cf92741872b3e2201957f289402ec7b99ea0"
+  },
+  {
+   "file": "tools/bash/no_output.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 366,
+   "after": "emptyText = ",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 366,
+   "bytes": 11,
+   "sha256": "efefc15c24ee8645a3f5f6958389db729c1577eb6b32aeac4caab2a86d90daa3"
+  },
+  {
+   "file": "tools/bash/note_partial_line.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 376,
+   "placeholders": {
+    "formatSize(truncation.outputBytes)": "shown_size",
+    "endLine": "end_line",
+    "lastLineSize": "line_size",
+    "snapshot.fullOutputPath": "full_output_path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 376,
+   "bytes": 111,
+   "sha256": "82264d71cf478d8217037775382aac39c6c84a21781d4d08e1bf970f4bd6a703"
+  },
+  {
+   "file": "tools/bash/note_lines.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 378,
+   "placeholders": {
+    "startLine": "start_line",
+    "endLine": "end_line",
+    "truncation.totalLines": "total_lines",
+    "snapshot.fullOutputPath": "full_output_path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 378,
+   "bytes": 99,
+   "sha256": "da1de2780218b375ba44aa2cb4f6cf4a5f0d13f9dd6bb7f2741ab1de35e5fdbe"
+  },
+  {
+   "file": "tools/bash/note_bytes.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 380,
+   "placeholders": {
+    "startLine": "start_line",
+    "endLine": "end_line",
+    "truncation.totalLines": "total_lines",
+    "snapshot.fullOutputPath": "full_output_path",
+    "formatSize(DEFAULT_MAX_BYTES)": "max_size"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 380,
+   "bytes": 120,
+   "sha256": "8c8513807d6583018d91c9e3a56f8e629bb232c30101c9596e89e5f540f4ffc1"
+  },
+  {
+   "file": "tools/bash/status_aborted.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 403,
+   "after": "appendStatus(text, ",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 403,
+   "bytes": 15,
+   "sha256": "8c4833142f4f3498e0ae032af0c95f99bd7005a88f414662a0ae2c4bdb112a4d"
+  },
+  {
+   "file": "tools/bash/status_timeout.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 407,
+   "placeholders": {
+    "timeoutSecs": "timeout_seconds"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 407,
+   "bytes": 51,
+   "sha256": "f3800a6e39853b348d7b905e97fc63ff8e2f6dcb1f59c9d8585375adeba6918a"
+  },
+  {
+   "file": "tools/bash/status_timeout_shell_exit.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 411,
+   "placeholders": {
+    "err.shellExit.exitCode": "exit_code",
+    "err.shellExit.afterSeconds": "after_seconds"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 411,
+   "bytes": 150,
+   "sha256": "4e1445b70cdc1c46a978132a7ce5b9970582d5e02cc0c22413ffcfb423dc79e3"
+  },
+  {
+   "file": "tools/bash/status_no_exit_code.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 421,
+   "after": "appendStatus(outputText, ",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 421,
+   "bytes": 39,
+   "sha256": "e64f41f5b7f393b4dac1cb30b437b1ab58ddd18e3569702f77673553ec87aa29"
+  },
+  {
+   "file": "tools/bash/status_exit_code.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 436,
+   "after": "appendStatus(outputText, ",
+   "placeholders": {
+    "exitCode": "exit_code"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 436,
+   "bytes": 38,
+   "sha256": "eee61a1f8366aa05b508b7f43fe750a7120ce62cd2a1290ce8950fa18c682d93"
+  },
+  {
+   "file": "tools/bash/error_timeout_invalid.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 29,
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 29,
+   "bytes": 51,
+   "sha256": "4bc28aec4319739af5aa48d1f4186e0ff83a710eea09fab6aa20ae618eb221b5"
+  },
+  {
+   "file": "tools/bash/error_timeout_maximum.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 34,
+   "placeholders": {
+    "MAX_TIMEOUT_SECONDS": "max_timeout_seconds"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 34,
+   "bytes": 59,
+   "sha256": "2628fbc4e634af3a4d508cebbe1a3c5936d99394edef6c3a88c947e18f9ffb5c"
+  },
+  {
+   "file": "tools/bash/error_cwd_missing.txt",
+   "source": "packages/coding-agent/src/core/tools/bash.ts",
+   "line": 121,
+   "placeholders": {
+    "cwd": "cwd",
+    "shellName": "shell_name"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 121,
+   "bytes": 81,
+   "sha256": "319f15081b20f3697043c78567a28c7ab0c4a9341934daaffc5cf01a63971668"
+  },
+  {
+   "file": "tools/read/description.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 239,
+   "placeholders": {
+    "DEFAULT_MAX_LINES": "max_lines",
+    "DEFAULT_MAX_BYTES / 1024": "max_kib"
+   },
+   "users": [
+    "local",
+    "prompt"
+   ],
+   "endLine": 239,
+   "bytes": 321,
+   "sha256": "703da024439ffc0dc0326b8d3f4b38ebcfe4d0380d1103c7c8c3c11d85d11471"
+  },
+  {
+   "file": "tools/read/snippet.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 21,
+   "after": "snippet: ",
+   "users": [
+    "prompt"
+   ],
+   "endLine": 21,
+   "bytes": 18,
+   "sha256": "4b24d940f5836c690daf7c56f5735e35962fdf3de849ad858b3fad72e5468a8b"
+  },
+  {
+   "file": "tools/read/guideline.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 22,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 22,
+   "bytes": 48,
+   "sha256": "9b67a94e6457dc2558f9f082ab8cb1c0601faa88770c654073cca0540b1f0a36"
+  },
+  {
+   "file": "tools/read/schema.json",
+   "kind": "schema",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 14,
+   "endLine": 17,
+   "users": [
+    "local",
+    "prompt",
+    "tools/crates/fingers-tools"
+   ],
+   "bytes": 354,
+   "sha256": "73436f5ed6b54585b2321c1c19c652ca12a8c3c777f6edb806b70d0c216edf98"
+  },
+  {
+   "file": "tools/read/note_line_too_long.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 321,
+   "placeholders": {
+    "startLineDisplay": "start_line",
+    "firstLineSize": "line_size",
+    "path": "path",
+    "DEFAULT_MAX_BYTES": "max_bytes",
+    "formatSize(DEFAULT_MAX_BYTES)": "max_size"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 321,
+   "bytes": 135,
+   "sha256": "9980def05b244f4e2b1cc1c5b743a22d6de54d462a2b6429dc77a47bf0f9ff26"
+  },
+  {
+   "file": "tools/read/note_lines.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 329,
+   "placeholders": {
+    "startLineDisplay": "start_line",
+    "endLineDisplay": "end_line",
+    "totalFileLines": "total_lines",
+    "nextOffset": "next_offset"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 329,
+   "bytes": 105,
+   "sha256": "3777ffa917d5dc4d075a465c4c1fc9736d1c9465a6d8b3bc10eb7dbd31d0ce0d"
+  },
+  {
+   "file": "tools/read/note_bytes.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 331,
+   "placeholders": {
+    "startLineDisplay": "start_line",
+    "endLineDisplay": "end_line",
+    "totalFileLines": "total_lines",
+    "nextOffset": "next_offset",
+    "formatSize(DEFAULT_MAX_BYTES)": "max_size"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 331,
+   "bytes": 126,
+   "sha256": "da0eab8f59e450089699c8c325cb299232a6b2e1db2fa589ab3ce9294aedbdae"
+  },
+  {
+   "file": "tools/read/note_more_lines.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 338,
+   "placeholders": {
+    "truncation.content": "content",
+    "remaining": "remaining_lines",
+    "nextOffset": "next_offset"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 338,
+   "bytes": 94,
+   "sha256": "640b92539b345132507271b9e325a0516ac20804a23c3dcf0001f0ab9c1d6acc"
+  },
+  {
+   "file": "tools/read/error_offset.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 312,
+   "placeholders": {
+    "offset": "offset",
+    "totalFileLines": "total_lines"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 312,
+   "bytes": 69,
+   "sha256": "1b7ad3fd5ac55a94cecb7a788a2779ad652af04ae06534363f3fbd8eabaf8684"
+  },
+  {
+   "file": "tools/read/image_note.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 286,
+   "placeholders": {
+    "processed.mimeType": "mime_type"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 286,
+   "bytes": 31,
+   "sha256": "fd3f44c3dbfdda85c80b1f6f192c6ac90723615440574c4b43d107f8e33e32d1"
+  },
+  {
+   "file": "tools/read/image_note_failed.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 283,
+   "placeholders": {
+    "mimeType": "mime_type",
+    "processed.message": "message"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 283,
+   "bytes": 43,
+   "sha256": "b7b6b5a3c3c4e96566e033858b52760d78d34a79e73f6c8adbdd9d03136df0bc"
+  },
+  {
+   "file": "tools/edit/description.txt",
+   "source": "packages/coding-agent/src/core/tools/edit.ts",
+   "line": 147,
+   "users": [
+    "local",
+    "prompt"
+   ],
+   "endLine": 147,
+   "bytes": 326,
+   "sha256": "c498a85576e187d069e8e8ea4f70f81bddd57829600d385ef61c4359fd634c9e"
+  },
+  {
+   "file": "tools/edit/snippet.txt",
+   "source": "packages/coding-agent/src/core/tools/edit.ts",
+   "line": 41,
+   "after": "snippet: ",
+   "users": [
+    "prompt"
+   ],
+   "endLine": 41,
+   "bytes": 98,
+   "sha256": "d43326dc03ce4709819e76bfbd3ea140a0538887b8e9910822499c454c95eb15"
+  },
+  {
+   "file": "tools/edit/guideline_batch.txt",
+   "source": "packages/coding-agent/src/core/tools/edit.ts",
+   "line": 43,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 43,
+   "bytes": 74,
+   "sha256": "40d710af7a1656678635e6f11cb6cddd64b7b01138ee79e68ee64da6a97f832c"
+  },
+  {
+   "file": "tools/edit/guideline_unique.txt",
+   "source": "packages/coding-agent/src/core/tools/edit.ts",
+   "line": 44,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 44,
+   "bytes": 175,
+   "sha256": "440f4ee2046d4267ccf22458d50ecd82d48e2dd1e4b959244e921422dccc6214"
+  },
+  {
+   "file": "tools/edit/schema.json",
+   "kind": "schema",
+   "source": "packages/coding-agent/src/core/tools/edit.ts",
+   "line": 18,
+   "endLine": 40,
+   "users": [
+    "local",
+    "prompt",
+    "tools/crates/fingers-tools"
+   ],
+   "bytes": 955,
+   "sha256": "75df6446789656c37892111410e3a6afbf337b52db2d9acfb84f7994a526db71"
+  },
+  {
+   "file": "tools/edit/success.txt",
+   "source": "packages/coding-agent/src/core/tools/edit.ts",
+   "line": 208,
+   "placeholders": {
+    "edits.length": "count",
+    "path": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 208,
+   "bytes": 53,
+   "sha256": "9f31730b99352b396aede4fa9ab4d1a74758236e4e65ba1ed631d28c231ae019"
+  },
+  {
+   "file": "tools/edit/error_no_edits.txt",
+   "source": "packages/coding-agent/src/core/tools/edit.ts",
+   "line": 133,
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 133,
+   "bytes": 72,
+   "sha256": "7913beb10400fe2aaa5b8e8d54db70a55cf0ad82d3da44fca15b4d5018622107"
+  },
+  {
+   "file": "tools/edit/error_access.txt",
+   "source": "packages/coding-agent/src/core/tools/edit.ts",
+   "line": 176,
+   "placeholders": {
+    "path": "path",
+    "errorMessage": "error"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 176,
+   "bytes": 41,
+   "sha256": "30029d81a6b3f7851e89b44abf2e05f344a103b73e31da350d40b4e5509537f8"
+  },
+  {
+   "file": "tools/edit/error_code.txt",
+   "source": "packages/coding-agent/src/core/tools/edit.ts",
+   "line": 175,
+   "after": "? ",
+   "placeholders": {
+    "error.code": "code"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 175,
+   "bytes": 20,
+   "sha256": "27d5fc51e2844ae0595872e1d03e510023742fa4621b71a9987bc3344303cdaa"
+  },
+  {
+   "file": "tools/edit/error_not_found_single.txt",
+   "source": "packages/coding-agent/src/core/tools/edit-diff.ts",
+   "line": 299,
+   "placeholders": {
+    "path": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 299,
+   "bytes": 113,
+   "sha256": "6be740c466b92493e576bdaef4a619a36db47a2d1f0bd417893aa27fabf54b21"
+  },
+  {
+   "file": "tools/edit/error_not_found.txt",
+   "source": "packages/coding-agent/src/core/tools/edit-diff.ts",
+   "line": 303,
+   "placeholders": {
+    "path": "path",
+    "editIndex": "index"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 303,
+   "bytes": 114,
+   "sha256": "a4bd9bad4808581c0e9b49f2b3cb2b607264389a3820221a5835fa1f055eb32f"
+  },
+  {
+   "file": "tools/edit/error_duplicate_single.txt",
+   "source": "packages/coding-agent/src/core/tools/edit-diff.ts",
+   "line": 310,
+   "placeholders": {
+    "path": "path",
+    "occurrences": "count"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 310,
+   "bytes": 124,
+   "sha256": "e7767637110ff4abbda263c15be1f061b9da14efa9b730d0282fe923d64c8708"
+  },
+  {
+   "file": "tools/edit/error_duplicate.txt",
+   "source": "packages/coding-agent/src/core/tools/edit-diff.ts",
+   "line": 314,
+   "placeholders": {
+    "path": "path",
+    "occurrences": "count",
+    "editIndex": "index"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 314,
+   "bytes": 136,
+   "sha256": "bb73b7ae543a6af76df577460b17cf612323f4b717bfe2543b568c67fc066aa9"
+  },
+  {
+   "file": "tools/edit/error_empty_single.txt",
+   "source": "packages/coding-agent/src/core/tools/edit-diff.ts",
+   "line": 320,
+   "placeholders": {
+    "path": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 320,
+   "bytes": 38,
+   "sha256": "8414161601de70175d2e1fc7c433be59d395822af9f8b6a40a7ec37baa62c7f2"
+  },
+  {
+   "file": "tools/edit/error_empty.txt",
+   "source": "packages/coding-agent/src/core/tools/edit-diff.ts",
+   "line": 322,
+   "placeholders": {
+    "path": "path",
+    "editIndex": "index"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 322,
+   "bytes": 55,
+   "sha256": "c4b0e8cfaaaa15567f7588fa328754c4ae6b16211139ec3a15ef706d5ed1141b"
+  },
+  {
+   "file": "tools/edit/error_no_change_single.txt",
+   "source": "packages/coding-agent/src/core/tools/edit-diff.ts",
+   "line": 328,
+   "placeholders": {
+    "path": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 328,
+   "bytes": 163,
+   "sha256": "f377cc402bccbd293cb0ee9560dd89ff960776c8d251b49e8fe9650cc638c905"
+  },
+  {
+   "file": "tools/edit/error_no_change.txt",
+   "source": "packages/coding-agent/src/core/tools/edit-diff.ts",
+   "line": 331,
+   "placeholders": {
+    "path": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 331,
+   "bytes": 73,
+   "sha256": "cb7010f97e763c3ba616c5ddb098636162404a33eea9caebcb9212786dfbc266"
+  },
+  {
+   "file": "tools/edit/error_overlap.txt",
+   "source": "packages/coding-agent/src/core/tools/edit-diff.ts",
+   "line": 390,
+   "placeholders": {
+    "previous.editIndex": "first_index",
+    "current.editIndex": "second_index",
+    "path": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 390,
+   "bytes": 124,
+   "sha256": "a15b83db44e4c407f0b703b1cec0cf00a7d4c3788b1911fd9ad19cc725261c79"
+  },
+  {
+   "file": "tools/write/description.txt",
+   "source": "packages/coding-agent/src/core/tools/write.ts",
+   "line": 52,
+   "users": [
+    "local",
+    "prompt"
+   ],
+   "endLine": 52,
+   "bytes": 127,
+   "sha256": "cdb1c46027b22d1f1b923b47bfe297821d9fe589a9f9d92994961948060a4d89"
+  },
+  {
+   "file": "tools/write/snippet.txt",
+   "source": "packages/coding-agent/src/core/tools/write.ts",
+   "line": 16,
+   "after": "snippet: ",
+   "users": [
+    "prompt"
+   ],
+   "endLine": 16,
+   "bytes": 25,
+   "sha256": "b29a2552b08fc6afff15e7d9e6276beeaa33e59f3fa298a999c6e8115b487d7a"
+  },
+  {
+   "file": "tools/write/guideline.txt",
+   "source": "packages/coding-agent/src/core/tools/write.ts",
+   "line": 17,
+   "users": [
+    "prompt"
+   ],
+   "endLine": 17,
+   "bytes": 50,
+   "sha256": "fa74847372950510319d8f60aeb918c7f137617763816058183eb732dba53809"
+  },
+  {
+   "file": "tools/write/schema.json",
+   "kind": "schema",
+   "source": "packages/coding-agent/src/core/tools/write.ts",
+   "line": 10,
+   "endLine": 12,
+   "users": [
+    "local",
+    "prompt",
+    "tools/crates/fingers-tools"
+   ],
+   "bytes": 265,
+   "sha256": "070e355ae8c47eb4b7112a3a78e895d229ec477b6c92a8413e0c7336f329454f"
+  },
+  {
+   "file": "tools/write/success.txt",
+   "source": "packages/coding-agent/src/core/tools/write.ts",
+   "line": 85,
+   "placeholders": {
+    "path": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 85,
+   "bytes": 4,
+   "sha256": "982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1"
+  },
+  {
+   "file": "tools/grep/description.txt",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 90,
+   "placeholders": {
+    "DEFAULT_LIMIT": "grep_default_limit",
+    "DEFAULT_MAX_BYTES / 1024": "max_kib",
+    "GREP_MAX_LINE_LENGTH": "grep_max_line_chars"
+   },
+   "users": [
+    "local",
+    "prompt"
+   ],
+   "endLine": 90,
+   "bytes": 269,
+   "sha256": "df9381e8553c8b6358217e99375c519ff41801fe9c8a2817342a71bdd0551293"
+  },
+  {
+   "file": "tools/grep/snippet.txt",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 40,
+   "after": "snippet: ",
+   "users": [
+    "prompt"
+   ],
+   "endLine": 40,
+   "bytes": 55,
+   "sha256": "24865d1332c234302a153e897f0b4b8ef27dcc2292409fa79db8253245804fb2"
+  },
+  {
+   "file": "tools/grep/schema.json",
+   "kind": "schema",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 20,
+   "endLine": 36,
+   "users": [
+    "local",
+    "prompt",
+    "tools/crates/fingers-tools"
+   ],
+   "bytes": 919,
+   "sha256": "cb4ab6b7cce40a155aa44a5f9376bcca6ebd1afb9364dedd46f022e40d01bb0c"
+  },
+  {
+   "file": "tools/grep/no_matches.txt",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 287,
+   "after": "text: ",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 287,
+   "bytes": 16,
+   "sha256": "4b4d7ac22cee34f92cd16fbe4193b0eb106e185100ea38f72b0190e1affaf933"
+  },
+  {
+   "file": "tools/grep/note_match_limit.txt",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 303,
+   "placeholders": {
+    "effectiveLimit": "limit",
+    "effectiveLimit * 2": "double_limit"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 303,
+   "bytes": 87,
+   "sha256": "821eab918e61ea4d27b3a0e2115ba74dd8f865e5575acc50f33a6b57ebd6b6d4"
+  },
+  {
+   "file": "tools/grep/note_bytes.txt",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 308,
+   "placeholders": {
+    "formatSize(DEFAULT_MAX_BYTES)": "max_size"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 308,
+   "bytes": 26,
+   "sha256": "2a4a19c785a1bf73572c9521ec484da7773295f43daff4df203a93abaa42197a"
+  },
+  {
+   "file": "tools/grep/note_lines_truncated.txt",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 313,
+   "placeholders": {
+    "GREP_MAX_LINE_LENGTH": "grep_max_line_chars"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 313,
+   "bytes": 86,
+   "sha256": "dd2304cbc24002dd721d6a6ba0e603b445be711d320e368d779412495e00bcd0"
+  },
+  {
+   "file": "tools/grep/notices_frame.txt",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 317,
+   "placeholders": {
+    "notices.join(\". \")": "notices"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 317,
+   "bytes": 15,
+   "sha256": "dcc93115b86fc8b78528477d217015d3d447d3505b10f7e5c480901a1168412a"
+  },
+  {
+   "file": "tools/grep/line_match.txt",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 229,
+   "placeholders": {
+    "relativePath": "relative_path",
+    "lineNumber": "line_number",
+    "truncatedText": "text"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "The grouped form of DEVIATIONS.md DV-06 replaces this line form in the engine.",
+   "endLine": 229,
+   "bytes": 43,
+   "sha256": "d8c2c5303d3a5b66b1f1ac5c7d77f0deeca0da9b2352dcd907a9bdd5b0b20c1c"
+  },
+  {
+   "file": "tools/grep/line_context.txt",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 230,
+   "placeholders": {
+    "relativePath": "relative_path",
+    "lineNumber": "line_number",
+    "truncatedText": "text"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "The grouped form of DEVIATIONS.md DV-06 replaces this line form in the engine.",
+   "endLine": 230,
+   "bytes": 43,
+   "sha256": "a0713670e0a32cf22d3cdcbc560c606077b446a288dd2fd5117045eb7d32bd61"
+  },
+  {
+   "file": "tools/grep/line_truncated.txt",
+   "source": "packages/coding-agent/src/core/tools/truncate.ts",
+   "line": 275,
+   "placeholders": {
+    "sliceHead(line, maxChars)": "head"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 275,
+   "bytes": 23,
+   "sha256": "1d5b54b978148dd3b2292fb3e105e67787204ebcf4c8b37f34e106cb6b0b9ff8"
+  },
+  {
+   "file": "tools/grep/error_path.txt",
+   "source": "packages/coding-agent/src/core/tools/grep.ts",
+   "line": 143,
+   "placeholders": {
+    "searchPath": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 143,
+   "bytes": 24,
+   "sha256": "4cd41184cf317ff5c1124c5c4e8635257ce5f567b1d203b8345ff359aad4e47b"
+  },
+  {
+   "file": "tools/find/description.txt",
+   "source": "packages/coding-agent/src/core/tools/find.ts",
+   "line": 79,
+   "placeholders": {
+    "DEFAULT_LIMIT": "find_default_limit",
+    "DEFAULT_MAX_BYTES / 1024": "max_kib"
+   },
+   "users": [
+    "local",
+    "prompt"
+   ],
+   "endLine": 79,
+   "bytes": 213,
+   "sha256": "205d3d04944dd6b26446294a2703234709ca7bfeb9fb69eb9e84f73c239b90f8"
+  },
+  {
+   "file": "tools/find/snippet.txt",
+   "source": "packages/coding-agent/src/core/tools/find.ts",
+   "line": 36,
+   "after": "snippet: ",
+   "users": [
+    "prompt"
+   ],
+   "endLine": 36,
+   "bytes": 48,
+   "sha256": "4fd588c4c5fc43395ddf2bb18165f68c8535e934ac587d26cce9437db96998bc"
+  },
+  {
+   "file": "tools/find/schema.json",
+   "kind": "schema",
+   "source": "packages/coding-agent/src/core/tools/find.ts",
+   "line": 26,
+   "endLine": 32,
+   "users": [
+    "local",
+    "prompt",
+    "tools/crates/fingers-tools"
+   ],
+   "bytes": 470,
+   "sha256": "bac3fe82c7977f1e5b870a4212578ba4dc0175b6b481d900aa9297e73efa6834"
+  },
+  {
+   "file": "tools/find/no_files.txt",
+   "source": "packages/coding-agent/src/core/tools/find.ts",
+   "line": 314,
+   "after": "text: ",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 314,
+   "bytes": 31,
+   "sha256": "1ad54d3d80e10349192ca23095d36a9527c8df539d3425bcccd0654dec5df408"
+  },
+  {
+   "file": "tools/find/note_result_limit.txt",
+   "source": "packages/coding-agent/src/core/tools/find.ts",
+   "line": 333,
+   "placeholders": {
+    "effectiveLimit": "limit",
+    "effectiveLimit * 2": "double_limit"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 333,
+   "bytes": 87,
+   "sha256": "d0ec1163ec20ffd634e5eac3a0583403007271d5cecf2ae7eb6bf4fdc3ba667a"
+  },
+  {
+   "file": "tools/find/note_bytes.txt",
+   "source": "packages/coding-agent/src/core/tools/find.ts",
+   "line": 338,
+   "placeholders": {
+    "formatSize(DEFAULT_MAX_BYTES)": "max_size"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 338,
+   "bytes": 26,
+   "sha256": "2a4a19c785a1bf73572c9521ec484da7773295f43daff4df203a93abaa42197a"
+  },
+  {
+   "file": "tools/find/notices_frame.txt",
+   "source": "packages/coding-agent/src/core/tools/find.ts",
+   "line": 342,
+   "placeholders": {
+    "notices.join(\". \")": "notices"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 342,
+   "bytes": 15,
+   "sha256": "dcc93115b86fc8b78528477d217015d3d447d3505b10f7e5c480901a1168412a"
+  },
+  {
+   "file": "tools/find/error_path.txt",
+   "source": "packages/coding-agent/src/core/tools/find.ts",
+   "line": 120,
+   "placeholders": {
+    "searchPath": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 120,
+   "bytes": 24,
+   "sha256": "4cd41184cf317ff5c1124c5c4e8635257ce5f567b1d203b8345ff359aad4e47b"
+  },
+  {
+   "file": "tools/ls/description.txt",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 61,
+   "placeholders": {
+    "DEFAULT_LIMIT": "ls_default_limit",
+    "DEFAULT_MAX_BYTES / 1024": "max_kib"
+   },
+   "users": [
+    "local",
+    "prompt"
+   ],
+   "endLine": 61,
+   "bytes": 210,
+   "sha256": "e847ae64428d60a348ffc00ec70b591169cfa85cf056e5c353d77202d1efc6b9"
+  },
+  {
+   "file": "tools/ls/snippet.txt",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 16,
+   "after": "snippet: ",
+   "users": [
+    "prompt"
+   ],
+   "endLine": 16,
+   "bytes": 23,
+   "sha256": "005f8b8312283e7693df099b151dd976be5f4ef8106056062fc37d80bf9752d2"
+  },
+  {
+   "file": "tools/ls/schema.json",
+   "kind": "schema",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 10,
+   "endLine": 12,
+   "users": [
+    "local",
+    "prompt",
+    "tools/crates/fingers-tools"
+   ],
+   "bytes": 248,
+   "sha256": "295edea14e83fc97458a617395e64e3201b250c88753644bb79cf74a894ce9a7"
+  },
+  {
+   "file": "tools/ls/empty.txt",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 135,
+   "after": "text: ",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 135,
+   "bytes": 17,
+   "sha256": "9a710d6a34319806ff00f6f6093a2341f856beab01c2bf447d78b8d34fcef60f"
+  },
+  {
+   "file": "tools/ls/note_entry_limit.txt",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 147,
+   "placeholders": {
+    "effectiveLimit": "limit",
+    "effectiveLimit * 2": "double_limit"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 147,
+   "bytes": 68,
+   "sha256": "178e84458c96471d36a2b20101939ad4d1309a40037195230e40ef6e283b1957"
+  },
+  {
+   "file": "tools/ls/note_bytes.txt",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 151,
+   "placeholders": {
+    "formatSize(DEFAULT_MAX_BYTES)": "max_size"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 151,
+   "bytes": 26,
+   "sha256": "2a4a19c785a1bf73572c9521ec484da7773295f43daff4df203a93abaa42197a"
+  },
+  {
+   "file": "tools/ls/notices_frame.txt",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 155,
+   "placeholders": {
+    "notices.join(\". \")": "notices"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 155,
+   "bytes": 15,
+   "sha256": "dcc93115b86fc8b78528477d217015d3d447d3505b10f7e5c480901a1168412a"
+  },
+  {
+   "file": "tools/ls/error_path.txt",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 88,
+   "placeholders": {
+    "dirPath": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 88,
+   "bytes": 24,
+   "sha256": "4cd41184cf317ff5c1124c5c4e8635257ce5f567b1d203b8345ff359aad4e47b"
+  },
+  {
+   "file": "tools/ls/error_not_directory.txt",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 95,
+   "placeholders": {
+    "dirPath": "path"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 95,
+   "bytes": 25,
+   "sha256": "ba4b04eb9c4fa78c8c85634c119764e3f4d29b9e3f796ffe1df059772dfb4d72"
+  },
+  {
+   "file": "tools/ls/error_read.txt",
+   "source": "packages/coding-agent/src/core/tools/ls.ts",
+   "line": 104,
+   "placeholders": {
+    "e.message": "message"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 104,
+   "bytes": 34,
+   "sha256": "b4395c95fff8657592ff19603893379fe48702fc0b08fc5d5cfdbcf77cd0bdca"
+  },
+  {
+   "file": "tools/common/aborted.txt",
+   "source": "packages/coding-agent/src/core/tools/read.ts",
+   "line": 255,
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "The same text in every tool.",
+   "endLine": 255,
+   "bytes": 17,
+   "sha256": "ddf93eae1bc4b2df29687b9bbafe2fa7895da12037358627e54de9c42c3fa57d"
+  },
+  {
+   "file": "tools/common/size_bytes.txt",
+   "source": "packages/coding-agent/src/core/tools/truncate.ts",
+   "line": 63,
+   "placeholders": {
+    "bytes": "bytes"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 63,
+   "bytes": 10,
+   "sha256": "d2399f11b5bf125ffda4afa683fc30f3f6973ac000c041042515b5abf2648fcb"
+  },
+  {
+   "file": "tools/common/size_kb.txt",
+   "source": "packages/coding-agent/src/core/tools/truncate.ts",
+   "line": 65,
+   "placeholders": {
+    "(bytes / 1024).toFixed(1)": "kib_1dp"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 65,
+   "bytes": 13,
+   "sha256": "a3107fb7ccdf73f72f7b549a61209921f3172aefc754e03cb217fd7d15a55ccd"
+  },
+  {
+   "file": "tools/common/size_mb.txt",
+   "source": "packages/coding-agent/src/core/tools/truncate.ts",
+   "line": 67,
+   "placeholders": {
+    "(bytes / (1024 * 1024)).toFixed(1)": "mib_1dp"
+   },
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 67,
+   "bytes": 13,
+   "sha256": "0cb4968523aa2355d089f3578183c10f988ba4273a163e370aa3d2276d199303"
+  },
+  {
+   "file": "tools/common/path_outside_workspace.txt",
+   "source": "packages/coding-agent/src/modes/rpc/managed/path-policy.ts",
+   "line": 106,
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 106,
+   "bytes": 34,
+   "sha256": "e30ac1e0c947e56263ac48fd41bba00ff972523cdee8d2117229bc88198d8973"
+  },
+  {
+   "file": "tools/common/path_protected.txt",
+   "source": "packages/coding-agent/src/modes/rpc/managed/path-policy.ts",
+   "line": 101,
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "endLine": 101,
+   "bytes": 41,
+   "sha256": "f7a23ebe1b48e4a466163ffbf73d752cf823712528406e4a14ed29c5ee3714ce"
+  },
+  {
+   "file": "loop/tool_not_found.txt",
+   "source": "packages/agent/src/agent-loop.ts",
+   "line": 729,
+   "placeholders": {
+    "toolCall.name": "name"
+   },
+   "users": [
+    "toolcall",
+    "engine"
+   ],
+   "endLine": 729,
+   "bytes": 23,
+   "sha256": "a1ff1dca715500b19635712692f66e096ceae852e2fc404e3e6411d19bea2624"
+  },
+  {
+   "file": "loop/output_limit_skipped.txt",
+   "source": "packages/agent/src/agent-loop.ts",
+   "line": 503,
+   "placeholders": {
+    "toolCall.name": "name"
+   },
+   "users": [
+    "toolcall",
+    "engine"
+   ],
+   "endLine": 503,
+   "bytes": 162,
+   "sha256": "b850cdd87cf38ceba53dfc3c89b14fc44ae3b89874a34f1fb49c7e8c2c4456ef"
+  },
+  {
+   "file": "loop/aborted.txt",
+   "source": "packages/agent/src/agent-loop.ts",
+   "line": 626,
+   "users": [
+    "toolcall",
+    "engine"
+   ],
+   "endLine": 626,
+   "bytes": 17,
+   "sha256": "ddf93eae1bc4b2df29687b9bbafe2fa7895da12037358627e54de9c42c3fa57d"
+  },
+  {
+   "file": "loop/blocked.txt",
+   "source": "packages/agent/src/agent-loop.ts",
+   "line": 755,
+   "after": "beforeResult.reason || ",
+   "users": [
+    "toolcall",
+    "engine"
+   ],
+   "endLine": 755,
+   "bytes": 26,
+   "sha256": "18a7d42d08b07fa4968c82b28f814ba08b00fc2a4885499a55a2615357946348"
+  },
+  {
+   "file": "loop/validation_tool_not_found.txt",
+   "source": "packages/ai/src/utils/validation.ts",
+   "line": 40,
+   "placeholders": {
+    "toolCall.name": "name"
+   },
+   "users": [
+    "toolcall",
+    "engine"
+   ],
+   "endLine": 40,
+   "bytes": 25,
+   "sha256": "bd3ccf300f6e50c824870571666969ebd0536039366539c2b94bf6ed48c25c6e"
+  },
+  {
+   "file": "loop/invalid_arguments.txt",
+   "source": "packages/ai/src/utils/validation.ts",
+   "line": 56,
+   "placeholders": {
+    "toolCall.name": "name",
+    "toolCall.argumentsError": "error"
+   },
+   "users": [
+    "toolcall",
+    "engine"
+   ],
+   "endLine": 56,
+   "bytes": 48,
+   "sha256": "9c3b26a82c49f28198386d85b09597aee10c129b222cd1560f5c9b740349a1af"
+  },
+  {
+   "file": "loop/validation_error_line.txt",
+   "source": "packages/ai/src/utils/validation.ts",
+   "line": 64,
+   "placeholders": {
+    "formatValidationPath(error.path)": "path",
+    "error.message": "message"
+   },
+   "users": [
+    "toolcall",
+    "engine"
+   ],
+   "endLine": 64,
+   "bytes": 25,
+   "sha256": "c68d37746e83831cbfb9c85c4ca19e35a58f7d5f2e7eb6621de1597bcaf74125"
+  },
+  {
+   "file": "loop/validation_failed.txt",
+   "source": "packages/ai/src/utils/validation.ts",
+   "line": 66,
+   "placeholders": {
+    "toolCall.name": "name",
+    "errors": "errors",
+    "JSON.stringify(toolCall.arguments, null, 2)": "arguments_json"
+   },
+   "users": [
+    "toolcall",
+    "engine"
+   ],
+   "note": "The engine sends the short form: this text up to and including {{errors}} (DEVIATIONS.md, DV-05).",
+   "endLine": 66,
+   "bytes": 89,
+   "sha256": "5e2d1e7870d2cf53b35ae9005f784c89877762532515cd7f6d4edd0bfd9baabe"
+  },
+  {
+   "file": "loop/denied.txt",
+   "source": "packages/coding-agent/src/modes/rpc/managed/managed-rpc-server.ts",
+   "line": 1069,
+   "placeholders": {
+    "reason": "reason"
+   },
+   "users": [
+    "rpc"
+   ],
+   "endLine": 1069,
+   "bytes": 18,
+   "sha256": "2ee8970d9de2125320466ffbe0ddf56a1736f982c1b71c3fd1911c52de8bdd5e"
+  },
+  {
+   "file": "loop/denied_expired.txt",
+   "source": "packages/coding-agent/src/modes/rpc/managed/managed-rpc-server.ts",
+   "line": 1065,
+   "users": [
+    "rpc"
+   ],
+   "endLine": 1065,
+   "bytes": 28,
+   "sha256": "28519a8ae55cc75d520b7a8ecfc21a9566dc8725793a71af94a87971b68ca1f2"
+  },
+  {
+   "file": "loop/denied_stopped.txt",
+   "source": "packages/coding-agent/src/modes/rpc/managed/managed-rpc-server.ts",
+   "line": 1067,
+   "users": [
+    "rpc"
+   ],
+   "endLine": 1067,
+   "bytes": 19,
+   "sha256": "2c24bf0afa7170b1df17b650ff0fa283c98944c96ac296ebee760f1fcc739778"
+  },
+  {
+   "file": "loop/denied_not_approved.txt",
+   "source": "packages/coding-agent/src/modes/rpc/managed/managed-rpc-server.ts",
+   "line": 1068,
+   "users": [
+    "rpc"
+   ],
+   "endLine": 1068,
+   "bytes": 12,
+   "sha256": "70e7adde284dfc543026dc15b7c1425be66197068bd59adf3862609fc7f701e5"
+  },
+  {
+   "file": "dialect/no_result.txt",
+   "source": "packages/ai/src/api/transform-messages.ts",
+   "line": 196,
+   "after": "text: ",
+   "users": [
+    "dialect"
+   ],
+   "endLine": 196,
+   "bytes": 18,
+   "sha256": "4528dd4018983d8009c482cd01fdb27c44168db3949381a83a1e682678199fdd"
+  },
+  {
+   "file": "dialect/image_omitted_user.txt",
+   "source": "packages/ai/src/api/transform-messages.ts",
+   "line": 12,
+   "users": [
+    "dialect"
+   ],
+   "endLine": 12,
+   "bytes": 46,
+   "sha256": "7877910a00cc5a36ecef2a8ec09b49ac8a66f1f5edda179358734e8143a1b196"
+  },
+  {
+   "file": "dialect/image_omitted_tool.txt",
+   "source": "packages/ai/src/api/transform-messages.ts",
+   "line": 13,
+   "users": [
+    "dialect"
+   ],
+   "endLine": 13,
+   "bytes": 51,
+   "sha256": "7fa65952584b3bacec33921e53a0bfeaa32471764ee0f0250eaeba68ddd93136"
+  },
+  {
+   "file": "dialect/image_after_results.txt",
+   "source": "packages/ai/src/api/transform-messages.ts",
+   "line": 14,
+   "users": [
+    "dialect"
+   ],
+   "endLine": 14,
+   "bytes": 39,
+   "sha256": "641c4b2a83f790b51c80ac1cbd8be5301d385e0603b9e8f2c68991747f24a00c"
+  },
+  {
+   "file": "dialect/image_error_caption.txt",
+   "source": "packages/ai/src/api/transform-messages.ts",
+   "line": 37,
+   "placeholders": {
+    "msg.toolCallId": "tool_call_id",
+    "msg.toolName": "tool_name"
+   },
+   "users": [
+    "dialect"
+   ],
+   "endLine": 37,
+   "bytes": 75,
+   "sha256": "bba51cca56769ee48108c7b7cff6663ee972760bdc27bc34832fe70558ec38d6"
+  },
+  {
+   "file": "dialect/deferred_placeholder_name.txt",
+   "source": "packages/ai/src/api/anthropic-messages.ts",
+   "line": 223,
+   "users": [
+    "dialect"
+   ],
+   "note": "Part of a cached prompt: the old name stays byte for byte.",
+   "endLine": 223,
+   "bytes": 27,
+   "sha256": "d68ac4d93d70c33743c935da2a2ec8f35591c47b451102ecb9d5867c4667f60f"
+  },
+  {
+   "file": "dialect/deferred_placeholder_description.txt",
+   "source": "packages/ai/src/api/anthropic-messages.ts",
+   "line": 224,
+   "users": [
+    "dialect"
+   ],
+   "endLine": 224,
+   "bytes": 55,
+   "sha256": "dd574e4c9eb8e0d706d13cf5272c6fd405a3d3ecd445d0742866d173a97e7cdf"
+  }
+ ]
+}

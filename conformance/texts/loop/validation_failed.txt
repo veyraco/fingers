@@ -1,0 +1,5 @@
+Validation failed for tool "{{name}}":
+{{errors}}
+
+Received arguments:
+{{arguments_json}}

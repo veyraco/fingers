@@ -1,0 +1,3 @@
+{{prompt}}
+
+Additional focus: {{focus}}

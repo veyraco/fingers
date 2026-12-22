@@ -1,0 +1,3 @@
+The messages above are NEW conversation messages to incorporate into the existing summary provided in <previous-summary> tags.
+
+{{update_instructions}}

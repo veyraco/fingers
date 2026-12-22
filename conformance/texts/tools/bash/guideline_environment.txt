@@ -1,0 +1,1 @@
+You can inspect FINGERS_* environment variables for current model and session details.

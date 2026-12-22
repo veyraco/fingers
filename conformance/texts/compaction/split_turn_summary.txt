@@ -1,0 +1,7 @@
+{{history_summary}}
+
+---
+
+**Turn Context (split turn):**
+
+{{turn_prefix_summary}}

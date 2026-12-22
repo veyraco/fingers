@@ -1,0 +1,1 @@
+edits[{{first_index}}] and edits[{{second_index}}] overlap in {{path}}. Merge them into one edit or target disjoint regions.

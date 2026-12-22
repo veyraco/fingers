@@ -1,0 +1,1 @@
+Show file paths clearly when working with files

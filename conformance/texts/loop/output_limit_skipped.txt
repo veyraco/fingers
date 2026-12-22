@@ -1,0 +1,1 @@
+Tool call "{{name}}" was not executed: the response hit the output token limit, so its arguments may be truncated. Re-issue the tool call with complete arguments.
