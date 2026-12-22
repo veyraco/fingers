@@ -14,7 +14,7 @@ Should it be replaced by `github.com/klauspost/compress/zstd`?
 | --- | --- | --- |
 | Requirements of the root module | two | three |
 | Size of an entry | Larger: repeated text is referenced, the remaining bytes are not coded | The usual size of zstd |
-| Code to maintain here | About 500 lines | A few lines |
+| Code to maintain here | About 600 lines | A few lines |
 | Memory for each encoder | One small table | Larger, and to be configured |
 
 The difference in size on real entries was not measured.
