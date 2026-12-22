@@ -174,8 +174,9 @@ func (w *World) Runtime(group string) core.Runtime { return w.group(group).rt }
 // Killed reports whether the group was killed.
 func (w *World) Killed(group string) bool { return w.group(group).killed }
 
-// Check adds an invariant. It runs after every step and after every move of the clock;
-// the first error ends the run. An invariant reads state and changes nothing.
+// Check adds an invariant. It runs after every step and after every move of the clock,
+// also after the last move, to the end of the run; the first error ends the run. An
+// invariant reads state and changes nothing.
 func (w *World) Check(name string, invariant func() error) {
 	w.checks = append(w.checks, check{name: name, fn: invariant})
 }
@@ -207,20 +208,24 @@ func (w *World) Skew(group string, ppm int) {
 // Run runs the World until the true time until, or until no task can ever run again, and
 // returns the first broken invariant as a *Failure with the seed and the tail of the
 // trace. A task that panics, a livelock and a Fail fault on a Point that cannot fail are
-// failures too. Run may be called once.
+// failures too. When the run held, true time stands at until, and the invariants ran at that
+// moment too. An until beyond 2^56 ns (more than two years) is cut to that.
+// Run may be called once.
 func (w *World) Run(until time.Duration) error {
 	if w.ran {
 		return errors.New("kernel: Run was called twice on one World")
 	}
 	w.ran = true
+	until = min(until, horizon) // the clocks are read at until, so it must be safe to scale
 	defer w.dispose()
 	w.runChecks()
 	for w.fail == nil {
 		if len(w.ready) == 0 {
-			if !w.advance(until) {
+			more := w.advance(until)
+			w.runChecks() // also after the last move, to until
+			if !more {
 				break
 			}
-			w.runChecks()
 			continue
 		}
 		w.step()

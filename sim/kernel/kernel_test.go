@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -274,6 +275,114 @@ func TestKilledGroupRunsNoFurtherStep(t *testing.T) {
 	if !deferred {
 		t.Fatal("the task of the killed group was not unwound when the run ended")
 	}
+}
+
+// readyTicks is what the tasks of readyTogether did.
+type readyTicks struct {
+	at      []time.Duration // the true time of every tick
+	atFault int             // ticks so far when the fault happened, or -1 before it
+}
+
+// readyTogether starts eight tasks of the group "copy" that all become ready at 1s and
+// count one tick each, and a task of another group that causes the fault at the same
+// moment. The seed decides how many of the eight are still ready and have not ticked yet
+// when the fault happens.
+func readyTogether(w *World, fault func()) *readyTicks {
+	r := &readyTicks{atFault: -1}
+	rt := w.Runtime("copy")
+	for range 8 {
+		rt.Go("ticker", func() {
+			rt.Sleep(time.Second)
+			r.at = append(r.at, w.Now())
+		})
+	}
+	w.Runtime("faults").After(time.Second, func() {
+		fault()
+		r.atFault = len(r.at)
+	})
+	return r
+}
+
+func TestFreezeHoldsTasksThatAreReady(t *testing.T) {
+	const thawAt = 9 * time.Second
+	held := 0
+	for seed := uint64(1); seed <= 20; seed++ {
+		w := New(seed)
+		r := readyTogether(w, func() { w.Freeze("copy", 8*time.Second) })
+		w.Check("frozen stands still", func() error {
+			if r.atFault >= 0 && w.Now() < thawAt && len(r.at) != r.atFault {
+				return errors.New("a task that was ready ran while its group was frozen")
+			}
+			return nil
+		})
+		mustRun(t, w, 30*time.Second)
+		if r.atFault < 0 || len(r.at) != 8 {
+			t.Fatalf("seed %d: %d of 8 tasks ticked (%d before the freeze)", seed, len(r.at), r.atFault)
+		}
+		for i, at := range r.at {
+			want := time.Second
+			if i >= r.atFault {
+				want = thawAt
+				held++
+			}
+			if at != want {
+				t.Fatalf("seed %d: tick %d fell at %s, want %s", seed, i, at, want)
+			}
+		}
+	}
+	if held == 0 {
+		t.Fatal("no seed froze the group while one of its tasks was ready")
+	}
+}
+
+func TestKillStopsTasksThatAreReady(t *testing.T) {
+	stopped := 0
+	for seed := uint64(1); seed <= 20; seed++ {
+		w := New(seed)
+		r := readyTogether(w, func() { w.Kill("copy") })
+		w.Check("dead stays dead", func() error {
+			if r.atFault >= 0 && len(r.at) != r.atFault {
+				return errors.New("a task that was ready ran after its group was killed")
+			}
+			return nil
+		})
+		mustRun(t, w, 30*time.Second)
+		if r.atFault < 0 {
+			t.Fatalf("seed %d: the group was not killed", seed)
+		}
+		stopped += 8 - len(r.at)
+	}
+	if stopped == 0 {
+		t.Fatal("no seed killed the group while one of its tasks was ready")
+	}
+}
+
+func TestInvariantsRunAtTheEndOfTheRun(t *testing.T) {
+	w := New(41)
+	rt := w.Runtime("copy")
+	rt.Go("holder", func() { rt.Sleep(time.Second) })
+	w.Check("held", func() error {
+		if w.Now() > 30*time.Second {
+			return errors.New("nobody held the lease for 30s")
+		}
+		return nil
+	})
+	var f *Failure
+	if err := w.Run(time.Minute); !errors.As(err, &f) || f.Kind != "invariant" || f.Name != "held" || f.At != time.Minute {
+		t.Fatalf("Run returned %v, want the invariant broken at 1m0s", err)
+	}
+
+	// The invariants read skewed clocks at the end, however far away it is.
+	w = New(41)
+	w.Skew("copy", MaxSkew)
+	rt = w.Runtime("copy")
+	w.Check("clock", func() error {
+		if rt.Steady() < w.Now() {
+			return fmt.Errorf("a clock at twice the rate shows %d after %d", rt.Steady(), w.Now())
+		}
+		return nil
+	})
+	mustRun(t, w, math.MaxInt64)
 }
 
 func TestKillHereStopsTheGroupAtThePoint(t *testing.T) {

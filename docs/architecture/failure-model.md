@@ -91,8 +91,9 @@ w.Runtime("faults").After(40*time.Second, func() { w.Kill("copy-a") })
 ### Invariants
 
 `World.Check(name, func() error)` adds an invariant. Every invariant runs after every step and after every move of
-the clock, in the order they were added; the first error ends the run. An invariant reads state and changes nothing.
-It may read the clocks (`World.Now` for true time, a runtime's `Steady`) and `World.Killed`.
+the clock, also after the last move, to the end of the run, in the order they were added; the first error ends the
+run. An invariant reads state and changes nothing. It may read the clocks (`World.Now` for true time, a runtime's
+`Steady`) and `World.Killed`.
 
 A run fails in four ways, and the `Kind` of the `Failure` names which:
 
@@ -194,7 +195,8 @@ the answer and its use.
 6. **Add the invariants with `w.Check`.** Write each so that it holds at every moment, not only at the end: it runs
    after every step. An invariant on what a copy believes reads the copy's own clock; that is how "a frozen copy
    knows its lease is over" becomes checkable.
-7. **Choose `Until`** so that the fault and the recovery fit, in true time.
+7. **Choose `Until`** so that the fault and the recovery fit, in true time. The longest is 2^56 ns, more than two
+   years; a longer one is cut to that.
 
 ```go
 func Example() kernel.Scenario {
