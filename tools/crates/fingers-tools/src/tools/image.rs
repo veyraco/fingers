@@ -1,6 +1,7 @@
-//! Recognises the pictures that a model can look at, by their first bytes.
+//! Recognises the pictures that a model can look at, by their first bytes, and reads their size.
 //!
-//! The name of a file says nothing here: a text file called `a.png` is read as text.
+//! The name of a file says nothing here: a text file called `a.png` is read as text. No picture is decoded. The size
+//! comes out of the header, and anybody can write that file, so every read is checked against its length.
 
 use std::ops::Range;
 
@@ -9,13 +10,16 @@ use crate::text::{fill, frozen};
 /// How many of the first bytes decide.
 pub(super) const HEAD_BYTES: usize = 4100;
 
-/// What the note says when a picture is larger than the call allows. The old tool said it when it could not make the
-/// picture small enough.
-pub(super) const TOO_LARGE: &str = "[Image omitted: could not be resized below the inline image size limit.]";
+/// What the note says when a picture has too many bytes or pixels, or a size that cannot be read. The old tool said it
+/// when it could not make the picture small enough.
+pub(super) const TOO_LARGE: &str = frozen!("read/image_omitted_size.txt");
 
 /// What the note says for a format that no model takes. The old tool said it when it could not convert the picture.
-pub(super) const NO_INLINE_FORMAT: &str =
-    "[Image omitted: could not be converted to a supported inline image format.]";
+pub(super) const NO_INLINE_FORMAT: &str = frozen!("read/image_omitted_format.txt");
+
+/// The longest side of a picture that is sent, in pixels. The Claude API refuses a larger one, and because a picture
+/// stays in the conversation, it would refuse every later request of the run too (DV-62).
+const MAX_SIDE: u32 = 8_000;
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
@@ -57,6 +61,81 @@ impl Format {
         } else {
             is_bmp(head).then_some(Self::Bmp)
         }
+    }
+}
+
+/// Reports whether both sides of a picture are within the limit. A side of zero and a size that cannot be read are not.
+pub(super) fn is_sendable(format: Format, file: &[u8]) -> bool {
+    let Some(sides) = size(format, file) else {
+        return false;
+    };
+    sides.iter().all(|side| (1..=MAX_SIDE).contains(side))
+}
+
+/// The width and the height of a picture in pixels, as its header says them.
+fn size(format: Format, file: &[u8]) -> Option<[u32; 2]> {
+    match format {
+        Format::Jpeg => jpeg_size(file),
+        // The chunk `IHDR` comes first.
+        Format::Png => Some([big_endian(file, 16)?, big_endian(file, 20)?]),
+        // The logical screen.
+        Format::Gif => Some([little_endian(file, 6..8)?, little_endian(file, 8..10)?]),
+        Format::Webp => webp_size(file),
+        // It is never sent.
+        Format::Bmp => None,
+    }
+}
+
+/// Goes from segment to segment to the first frame header. Every step moves forward, so the search ends.
+fn jpeg_size(file: &[u8]) -> Option<[u32; 2]> {
+    let mut rest = file.strip_prefix(b"\xff\xd8")?;
+    loop {
+        // At least one ff stands before the number of a marker, and any number of them may.
+        rest = rest.strip_prefix(b"\xff")?;
+        let number_at = rest.iter().position(|&byte| byte != 0xff)?;
+        let marker = rest[number_at];
+        rest = &rest[number_at + 1..];
+        match marker {
+            // These have no length.
+            0x01 | 0xd0..=0xd7 => continue,
+            // No marker, or the start, the end or a scan of a picture: no frame header can follow.
+            0x00 | 0xd8..=0xda => return None,
+            _ => {}
+        }
+        // The length counts its own two bytes.
+        let length = big_endian_short(rest, 0)? as usize;
+        let (segment, after) = rest.split_at_checked(length)?;
+        if length < 2 {
+            return None;
+        }
+        // c4, c8 and cc lie between the numbers of the frame headers and are none.
+        if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
+            // After the length comes one byte with the precision, and the height stands before the width.
+            return Some([big_endian_short(segment, 5)?, big_endian_short(segment, 3)?]);
+        }
+        rest = after;
+    }
+}
+
+/// The first chunk says which of the three kinds the file is. Its data begin at byte 20.
+fn webp_size(file: &[u8]) -> Option<[u32; 2]> {
+    match file.get(12..16)? {
+        // Three bytes about the frame and a start code. The two highest bits of a side ask for scaling.
+        b"VP8 " if has(file, 23, b"\x9d\x01\x2a") => {
+            let side = |range| Some(little_endian(file, range)? & 0x3fff);
+            Some([side(26..28)?, side(28..30)?])
+        }
+        // A signature, and then 14 bits for each side less one.
+        b"VP8L" if has(file, 20, b"\x2f") => {
+            let sides = little_endian(file, 21..25)?;
+            Some([(sides & 0x3fff) + 1, ((sides >> 14) & 0x3fff) + 1])
+        }
+        // Four bytes of flags, and then 24 bits for each side less one.
+        b"VP8X" => {
+            let side = |range| Some(little_endian(file, range)? + 1);
+            Some([side(24..27)?, side(27..30)?])
+        }
+        _ => None,
     }
 }
 
@@ -126,6 +205,11 @@ fn big_endian(bytes: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(*number))
 }
 
+fn big_endian_short(bytes: &[u8], at: usize) -> Option<u32> {
+    let number = bytes.get(at..)?.first_chunk::<2>()?;
+    Some(u16::from_be_bytes(*number).into())
+}
+
 fn little_endian(bytes: &[u8], range: Range<usize>) -> Option<u32> {
     let number = bytes.get(range)?;
     Some(
@@ -187,6 +271,120 @@ mod tests {
         }
     }
 
+    /// The start of a WebP file, up to the data of its first chunk.
+    fn webp(chunk: &[u8; 4], data: &[&[u8]]) -> Vec<u8> {
+        [b"RIFF\0\0\0\0WEBP".as_slice(), chunk, &[0; 4], &data.concat()].concat()
+    }
+
+    /// A segment of a JPEG with its marker and its length.
+    fn segment(marker: u8, data: &[u8]) -> Vec<u8> {
+        let length = data.len() as u16 + 2;
+        [[0xff, marker].as_slice(), &length.to_be_bytes(), data].concat()
+    }
+
+    /// The data of a frame header.
+    fn frame(width: u32, height: u32) -> Vec<u8> {
+        let (width, height) = ((width as u16).to_be_bytes(), (height as u16).to_be_bytes());
+        [[8].as_slice(), &height, &width, &[1, 1, 0x11, 0]].concat()
+    }
+
+    /// One picture of each kind. Each file ends with the last byte of the header that says the size.
+    fn pictures(width: u32, height: u32) -> [(&'static str, Format, Vec<u8>); 6] {
+        let [short_width, short_height] = [width, height].map(|side| (side as u16).to_le_bytes());
+        let [less_width, less_height] = [width - 1, height - 1].map(u32::to_le_bytes);
+        let bits = (width - 1) | ((height - 1) << 14);
+        let png = [
+            PNG_SIGNATURE,
+            b"\0\0\0\x0dIHDR",
+            &width.to_be_bytes(),
+            &height.to_be_bytes(),
+        ];
+        let jpeg = [
+            b"\xff\xd8".to_vec(),
+            segment(0xe1, &[0xff; 65_533]),
+            segment(0xc2, &frame(width, height)),
+        ];
+        let lossy = [b"\0\0\0\x9d\x01\x2a".as_slice(), &short_width, &short_height];
+        let gif = [b"GIF89a".as_slice(), &short_width, &short_height];
+        let lossless = [b"\x2f".as_slice(), &bits.to_le_bytes()];
+        let extended = [b"\0\0\0\0".as_slice(), &less_width[..3], &less_height[..3]];
+        [
+            ("png", Format::Png, png.concat()),
+            ("jpeg", Format::Jpeg, jpeg.concat()),
+            ("gif", Format::Gif, gif.concat()),
+            ("webp, lossy", Format::Webp, webp(b"VP8 ", &lossy)),
+            ("webp, lossless", Format::Webp, webp(b"VP8L", &lossless)),
+            ("webp, extended", Format::Webp, webp(b"VP8X", &extended)),
+        ]
+    }
+
+    #[test]
+    fn a_picture_is_sent_up_to_8000_pixels_on_each_side() {
+        for (width, height, is_sent) in [
+            (1, 1, true),
+            (8_000, 1, true),
+            (3, 8_000, true),
+            (8_000, 8_000, true),
+            (8_001, 1, false),
+            (1, 8_001, false),
+        ] {
+            for (kind, format, file) in pictures(width, height) {
+                assert_eq!(size(format, &file), Some([width, height]), "{kind}");
+                assert_eq!(is_sendable(format, &file), is_sent, "{kind} {width} x {height}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_picture_whose_header_is_cut_is_not_sent() {
+        for (kind, format, file) in pictures(5, 7) {
+            for end in 0..file.len() {
+                assert!(!is_sendable(format, &file[..end]), "{kind} with {end} bytes");
+            }
+            assert!(is_sendable(format, &file), "{kind}");
+        }
+    }
+
+    #[test]
+    fn a_picture_without_a_size_is_not_sent() {
+        let gif = |sides: [u8; 4]| [b"GIF89a".as_slice(), &sides].concat();
+        assert!(!is_sendable(Format::Gif, &gif([0, 0, 1, 0])));
+        assert!(!is_sendable(Format::Gif, &gif([1, 0, 0, 0])));
+        // A frame that builds on others has no size, and so has a chunk of another kind.
+        assert!(!is_sendable(Format::Webp, &webp(b"VP8 ", &[&[1; 10]])));
+        assert!(!is_sendable(Format::Webp, &webp(b"VP8L", &[&[0; 5]])));
+        assert!(!is_sendable(Format::Webp, &webp(b"ICCP", &[&[1; 10]])));
+    }
+
+    #[test]
+    fn the_size_of_a_jpeg_is_in_its_first_frame_header() {
+        let size_after = |parts: &[&[u8]]| {
+            let start = [b"\xff\xd8".as_slice(), &parts.concat()].concat();
+            size(Format::Jpeg, &[start, segment(0xc0, &frame(5, 7))].concat())
+        };
+        let found = Some([5, 7]);
+        assert_eq!(size_after(&[]), found);
+        // Filling, markers without a length, and tables whose numbers lie between those of the frame headers.
+        assert_eq!(size_after(&[b"\xff\xff\xff"]), found);
+        assert_eq!(size_after(&[b"\xff\x01\xff\xd0\xff\xff\xd7"]), found);
+        for table in [0xc4, 0xc8, 0xcc, 0xdb, 0xfe] {
+            assert_eq!(size_after(&[&segment(table, &frame(1, 1))]), found, "{table:x}");
+        }
+        // A later frame header does not count.
+        assert_eq!(size_after(&[&segment(0xcf, &frame(9_000, 1))]), Some([9_000, 1]));
+        // A length that is too short, a scan or the end before a frame header, and bytes between two segments.
+        for broken in [
+            &b"\xff\xe0\0\0"[..],
+            b"\xff\xe0\0\x01",
+            b"\xff\xda",
+            b"\xff\xd9",
+            b"\xff\0",
+            b"\0",
+        ] {
+            assert_eq!(size_after(&[broken]), None, "{broken:x?}");
+        }
+    }
+
     proptest! {
         #[test]
         fn no_file_breaks_the_check(
@@ -194,6 +392,21 @@ mod tests {
             rest in any::<Vec<u8>>(),
         ) {
             let _ = Format::of(&[start, &rest].concat());
+        }
+
+        #[test]
+        fn no_file_breaks_the_search_for_its_size(
+            kind in 0..6_usize,
+            kept in any::<prop::sample::Index>(),
+            // Markers are rare among random bytes, so many of these are one.
+            rest in prop::collection::vec(prop_oneof![Just(0xff_u8), Just(0_u8), 0xc0..=0xe1_u8, any::<u8>()], 0..200),
+        ) {
+            let (_, format, file) = pictures(5, 7)[kind].clone();
+            let file = [&file[..kept.index(file.len())], &rest].concat();
+            for format in [format, Format::Jpeg, Format::Png, Format::Gif, Format::Webp, Format::Bmp] {
+                let _ = is_sendable(format, &file);
+            }
+            let _ = is_sendable(Format::Jpeg, &[b"\xff\xd8".as_slice(), &rest].concat());
         }
     }
 }

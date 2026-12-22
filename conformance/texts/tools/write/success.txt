@@ -1,1 +1,1 @@
-text
+Successfully wrote to {{path}}

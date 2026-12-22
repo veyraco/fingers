@@ -1,5 +1,6 @@
 //! What the recorded calls do not show: the limits of a call, and what it may not touch.
 
+use std::cell::Cell;
 use std::fs;
 use std::num::NonZeroU32;
 use std::path::Path;
@@ -19,6 +20,19 @@ use crate::{CancelToken, PathPolicy, Sink};
 const OUTSIDE: &str =
     include_str!("../../../../../conformance/texts/tools/common/path_outside_workspace.txt");
 const PROTECTED: &str = include_str!("../../../../../conformance/texts/tools/common/path_protected.txt");
+
+thread_local! {
+    /// What the test of this thread wants to happen when `write` or `edit` begins to replace its file.
+    static AT_REPLACEMENT: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+}
+
+/// Runs what a test has put into [`AT_REPLACEMENT`]. `write` and `edit` call it directly before the replacement: no test
+/// could hit that moment by waiting.
+pub(super) fn before_replacement() {
+    if let Some(step) = AT_REPLACEMENT.take() {
+        step();
+    }
+}
 
 fn error_of(output: ToolOutput) -> String {
     assert_eq!(output.status, Status::Error, "{}", output.text);
@@ -210,6 +224,25 @@ fn a_cancelled_call_changes_nothing() {
 }
 
 #[test]
+fn a_cancel_after_the_replacement_began_does_not_stop_it() {
+    let scratch = Scratch::new();
+    let edit = json!({"oldText": "old", "newText": "new"});
+    for (tool, args) in [
+        ("write", json!({"path": "a.txt", "content": "new"})),
+        ("edit", json!({"path": "a.txt", "edits": [edit]})),
+    ] {
+        let file = scratch.file("a.txt", "old");
+        let cancel = CancelToken::new();
+        let late = cancel.clone();
+        AT_REPLACEMENT.set(Some(Box::new(move || late.cancel())));
+        let answer = scratch.run_with(&scratch.request(tool, args), &scratch.policy(), &cancel);
+        assert!(cancel.is_cancelled(), "{tool}");
+        assert_eq!(answer.status, Status::Ok, "{tool}: {}", answer.text);
+        assert_eq!(fs::read_to_string(file).unwrap(), "new", "{tool}");
+    }
+}
+
+#[test]
 fn a_tool_stops_when_its_time_is_over() {
     let cancel = CancelToken::new();
     let stop = Stop::new(&cancel, NonZeroU32::new(1_500).unwrap());
@@ -259,7 +292,7 @@ fn an_edit_of_a_file_that_is_not_utf8_changes_nothing() {
 #[test]
 fn a_picture_over_the_limit_is_not_sent() {
     let scratch = Scratch::new();
-    let picture = [b"GIF89a".as_slice(), &[0; 200_000]].concat();
+    let picture = [b"GIF89a\x01\0\x01\0".as_slice(), &[0; 200_000]].concat();
     scratch.file("a.gif", &picture);
     let mut request = scratch.request("read", json!({"path": "a.gif"}));
     let mut read = |max_bytes: u32| {
@@ -278,6 +311,25 @@ fn a_picture_over_the_limit_is_not_sent() {
     );
     // The facts are about the file, whatever the model gets.
     assert_eq!(left_out.details, sent.details);
+}
+
+#[test]
+fn a_picture_with_too_many_pixels_or_without_a_size_is_not_sent() {
+    let scratch = Scratch::new();
+    let read = |width: u16| {
+        let file = [b"GIF89a".as_slice(), &width.to_le_bytes(), &[1, 0]].concat();
+        scratch.file("a.gif", file);
+        scratch.run("read", json!({"path": "a.gif"}))
+    };
+    let sent = read(8_000);
+    assert_eq!((sent.images.len(), sent.truncated), (1, false));
+    for width in [8_001, 0] {
+        let left_out = read(width);
+        assert_eq!(left_out.status, Status::Ok);
+        assert!(left_out.images.is_empty() && left_out.truncated);
+        assert!(left_out.text.ends_with(" size limit.]"), "{}", left_out.text);
+        assert_eq!(left_out.details.bytes, Some(10));
+    }
 }
 
 #[test]

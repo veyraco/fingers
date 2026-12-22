@@ -1263,6 +1263,30 @@
    "sha256": "b7b6b5a3c3c4e96566e033858b52760d78d34a79e73f6c8adbdd9d03136df0bc"
   },
   {
+   "file": "tools/read/image_omitted_format.txt",
+   "source": "packages/coding-agent/src/utils/image-process.ts",
+   "line": 82,
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "The message of image_note_failed.txt for a picture in a format that no model takes (DV-63).",
+   "endLine": 82,
+   "bytes": 75,
+   "sha256": "be5ca1f09de495b37c176bb7ddf8a5045c4a79cfe8c0569f324ee6d7f1902c37"
+  },
+  {
+   "file": "tools/read/image_omitted_size.txt",
+   "source": "packages/coding-agent/src/utils/image-process.ts",
+   "line": 91,
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "The message of image_note_failed.txt for a picture that is too large, or whose size cannot be read (DV-62).",
+   "endLine": 91,
+   "bytes": 72,
+   "sha256": "d698974fb8ad13892c84b56143fb9872e2d9185d4cd0f43ac477af3f36822cba"
+  },
+  {
    "file": "tools/edit/description.txt",
    "source": "packages/coding-agent/src/core/tools/edit.ts",
    "line": 147,
@@ -1564,6 +1588,7 @@
    "file": "tools/write/success.txt",
    "source": "packages/coding-agent/src/core/tools/write.ts",
    "line": 85,
+   "after": "text: ",
    "placeholders": {
     "path": "path"
    },
@@ -1571,8 +1596,8 @@
     "tools/crates/fingers-tools"
    ],
    "endLine": 85,
-   "bytes": 4,
-   "sha256": "982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1"
+   "bytes": 30,
+   "sha256": "bbf4439c8787e9e0ad80ff71a86ec785cd464a18db687ff88e553556be9e905b"
   },
   {
    "file": "tools/grep/description.txt",
@@ -2378,9 +2403,10 @@
    "source": null,
    "decision": "GR619",
    "users": [
-    "toolcall"
+    "toolcall",
+    "tools/crates/fingers-toolhost"
    ],
-   "note": "DV-15: the result of a call that failed for any other reason outside the tool.",
+   "note": "DV-15: the result of a call that failed for any other reason than an error the tool reports, a panic of the tool included.",
    "bytes": 37,
    "sha256": "9b1e68b7065cf0dbbf9c5b9a16fda7c7f14b050dad8e5fa56dd784f734763b53"
   },
@@ -2494,6 +2520,50 @@
    "note": "Put after the result of a change that an earlier attempt of the order made to the same target with other arguments. The call itself is not run.",
    "bytes": 227,
    "sha256": "171c06dd07bf891d508b5255dda9d103d5f83b925bb02e5ea0c63944a3fac492"
+  },
+  {
+   "file": "engine/tool_result_dropped.txt",
+   "source": null,
+   "decision": "GR679",
+   "users": [
+    "tools/crates/fingers-toolhost"
+   ],
+   "note": "The result of a call that is asked for again after the host had to drop its stored result. The call does not run a second time.",
+   "bytes": 75,
+   "sha256": "469ec18c2da271f028dfd5fb7715774060423c0ab6c56dccaa778aeeaeeb35b7"
+  },
+  {
+   "file": "engine/tool_calls_waiting.txt",
+   "source": null,
+   "decision": "GR679",
+   "users": [
+    "tools/crates/fingers-toolhost"
+   ],
+   "note": "The result of a call that came while too many others waited. It has not run and may be sent again.",
+   "bytes": 54,
+   "sha256": "27bfbdaf61d709c4d0051c0ae55975785d5a6dbef7ae05b78d115662502ac77b"
+  },
+  {
+   "file": "engine/output_not_saved.txt",
+   "source": null,
+   "decision": "GR679",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "Stands in the notes of bash in the place of the path, when the complete output could not be written to a file.",
+   "bytes": 18,
+   "sha256": "146c3ee6974f3064c140cba191952b80afee7d200ff4fbc84947c95c8b59f4ed"
+  },
+  {
+   "file": "engine/edit_not_utf8.txt",
+   "source": null,
+   "decision": "GR684",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "DV-66: the whole result of edit for a file that is not UTF-8. The file was not changed.",
+   "bytes": 90,
+   "sha256": "912444e76869499de7f46620d2056d95f0dc68039a5d89edea3050cbf0b62a64"
   }
  ]
 }

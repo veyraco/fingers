@@ -5,7 +5,7 @@ FG40, FG51, S-071, S-101, TL18.
 
 The engine runs no shell and parses no file of a job. Code runs in a sandbox that a broker provides. The tools that
 work there are the Rust library and tool host of this repository, which speak `toolhost.v1`:
-[PROTOCOL.md](../../tools/PROTOCOL.md) is the contract. The messages exist; the tools behind them do not yet.
+[PROTOCOL.md](../../tools/PROTOCOL.md) is the contract. Both exist; the broker's side does not yet.
 
 ## What the broker must do
 

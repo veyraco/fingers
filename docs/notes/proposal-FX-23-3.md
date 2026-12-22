@@ -1,7 +1,7 @@
 # Proposal FX-23-3: `tools/PROTOCOL.md` after the host is built
 
-**Status: proposed.** Contract file touched: `tools/PROTOCOL.md`. No message and no rule changes. The page is frozen from
-the tag `tools-v0.1.0` on, so this is best decided before the tag.
+**Status: accepted (GR683).** Applied by FX-47, in some places with other words. Contract file touched:
+`tools/PROTOCOL.md`. No message and no rule changes. The page is frozen from the tag `tools-v0.1.0` on.
 
 ## What is out of date
 

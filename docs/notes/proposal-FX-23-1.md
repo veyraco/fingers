@@ -1,7 +1,8 @@
 # Proposal FX-23-1: the texts that no recorded answer has
 
-**Status: proposed, except the text for the time limit of a file tool, which is ruled (GR663).** Contract file still to
-be touched: the broken `conformance/texts/tools/write/success.txt`. The code of FX-23 already says these texts.
+**Status: accepted (GR679, GR680).** Applied by FX-47 with changes: the texts are files under `conformance/texts/`, and a
+tool that panicked answers with `engine/tool_internal_error.txt`. `not a regular file` stays in the code. The text for the
+time limit of a file tool was ruled before (GR663). The page below is as it was proposed.
 
 The old tools had no limit of time except for `bash`, never kept a result by id, and called other programs. So some
 answers of the port have no text to copy. Each one stands in one constant and is easy to change.

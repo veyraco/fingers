@@ -7,9 +7,6 @@ and a sandbox runner over its own stream.
 This document is frozen from the tag `tools-v0.1.0` on. A change goes through a proposal in `docs/notes/` first. The
 Rust form of the messages is `fingers_tools::protocol`, and a test reads every example below with it.
 
-**State of today:** `fingers-toolhost` reads every message, and answers every `exec` with the status `error` and
-the text `not implemented`. The rules marked *(FX-23)* are fixed here and are built by that job.
-
 ## Framing
 
 - One JSON object per line, UTF-8, ended by a line feed. No byte order mark, no empty lines.
@@ -40,8 +37,8 @@ Every request has `v`, the version (1), and `op`.
 | `searchForm` | `grouped` or `lines`, optional | How `grep` writes its matches: the path of a file once with its lines below it, or the path in front of every line. A missing field means `grouped`. The other tools do not read it |
 | `limits.maxBytes` | integer, 1 to 262,144 | The largest size of the shown output. The notes a tool adds, such as `[Showing lines …]`, come on top. For `grep` it counts the text in the form that was asked for; in the grouped form the path lines are included |
 | `limits.maxLines` | integer, 1 to 2³²−1 | The largest number of shown lines, for `read` and `bash`. The other tools limit the number of results through `args` |
-| `limits.timeoutMs` | integer, 1 to 2³²−1 | The time after which the host stops the call. A shorter `timeout` in the arguments of `bash` wins. A `write` or `edit` that has begun to replace its file is not stopped any more: it finishes and answers with its real result |
-| `limits.maxImageBytes` | integer, 1 to 4,500,000 | The largest picture `read` returns, in bytes before base64. For a larger one the answer is only a text that says so |
+| `limits.timeoutMs` | integer, 1 to 2³²−1 | The time after which the host stops the call. A shorter `timeout` in the arguments of `bash` wins. A `write` or `edit` that has begun to replace its file is not stopped any more: it finishes and answers with its real result. The time before the host starts the call does not count. |
+| `limits.maxImageBytes` | integer, 1 to 4,500,000 | The largest picture `read` returns, in bytes before base64. For a larger one, one with a side above 8,000 pixels, or one whose size cannot be read, the answer is only a text that says so |
 
 The limits have no defaults: the client always sends all four limits. The usual values are 51200, 2000, 120000 and
 3750000; a call of `bash` often gets a longer `timeoutMs`.
@@ -52,14 +49,17 @@ If it happens, the last value counts.
 ### `cancel`: stop a call
 
 `id` names the call. The message has no answer of its own. A running call is stopped, with every process it
-started, and gets its result (status `error`) within 2 seconds *(FX-23)*. A cancel for a call that is finished or
-unknown does nothing, and it is not remembered for a later `exec`.
+started, and gets its result (status `error`) within 2 seconds. A call that still waits does not run and gets its result
+(status `error`) at once. There is one exception: a `write` or `edit` that has begun to replace its file is not stopped any
+more. It finishes and answers with its real result, status `ok` when the file was replaced, and on a slow disk that can take
+longer. A cancel for a call that is finished or unknown does nothing, and it is not remembered for a later `exec`.
 
 ### `close`: end the host
 
-The host reads nothing more, stops the running calls, answers them, and ends with exit status 0. The end of the
-standard input means the same. For a runner, a lost stream is **not** a `close`: a running command goes on, and a
-client that comes back asks for its result by sending the same `exec` again.
+The host reads nothing more, stops the running and the waiting calls, answers them (with the same exception for a
+`write` or `edit`), and ends with exit status 0. The end of the standard input means the same. For a runner, a lost
+stream is **not** a `close`: a running command goes on, and a client that comes back asks for its result by sending the
+same `exec` again.
 
 ## Answers
 
@@ -101,24 +101,28 @@ A failed call may lack all of them. A picture and a diff never stand in one answ
 ## Order
 
 - Calls are independent. The host may run them side by side and answers each one when it is done, so results come
-  in any order. A host runs at least 10 calls at once *(FX-23)*.
-- For one call, updates come before the result, in the order of the output. Nothing follows the result.
+  in any order. A host runs at least 10 calls at once. Further calls wait. A host may refuse a call when too many
+  wait: the call gets an `error` result and has not run, and the same `id` may be sent again. The sizes of
+  `fingers-toolhost` are in [limits-and-clock.md](../docs/architecture/limits-and-clock.md).
+- For one call, updates come before the result, in the order of the output. Nothing follows the result. A result is
+  never left out, however slowly the client reads.
 - A client that needs one call to see the effect of another waits for the first result. The host keeps no order
   between calls.
 
 ## One id runs once
 
-The engine may lose a result and ask again. Therefore *(FX-23)*:
+The engine may lose a result and ask again. Therefore:
 
 - Every `exec` line gets exactly one result line.
 - The same `id` again, with the same `tool`, `args` and `cwd`, runs nothing. When the call is finished, the host
   sends the stored result. When it still runs, both lines are answered when it ends. New `limits` and another
   `searchForm` are ignored.
+- The result of a cancelled call is stored like any other. A refused call (see Order) is not stored.
 - "The same `args`" means the same bytes. A client sends canonical JSON, so equal values are equal bytes. The host
   keeps the SHA-256 of the text of `args` with the stored result.
 - The same `id` with another `tool`, `args` or `cwd` is a fault, and the first call is not touched.
-- Stored results are limited in number and size. When one had to be dropped, the host answers its id with an
-  error that says so. It never runs the call a second time.
+- Stored results are limited in number and size; the oldest one goes first. When one had to be dropped, the host
+  answers its id with an error that says so. It never runs the call a second time.
 
 ## Faults
 
@@ -138,9 +142,9 @@ A call that is well formed but cannot run, for example an unknown tool, argument
 The workspace and the folders in it that stay closed are set when the host starts. No message can change them.
 For `fingers-toolhost` the workspace is the folder it is started in. The closed folders are given by the command-line
 argument `--protect <path>`, which may be repeated; a path is absolute or relative to the workspace. Without the
-argument no folder is closed *(FX-23)*.
+argument no folder is closed.
 
-A path that leaves the workspace, also through a symbolic link, is refused *(FX-18, FX-23)*. This rule holds for the
+A path that leaves the workspace, also through a symbolic link, is refused. This rule holds for the
 file tools. A command of `bash` can reach whatever the sandbox around the host allows.
 
 ## Examples

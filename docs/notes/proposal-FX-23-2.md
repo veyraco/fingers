@@ -1,6 +1,7 @@
 # Proposal FX-23-2: DV-62 to DV-65, pictures, the environment of a command, and what a search reads
 
-**Status: proposed.** Contract file touched: `conformance/DEVIATIONS.md`. The code of FX-23 already works this way.
+**Status: accepted (GR681, GR682).** Applied by FX-47, and `read` now also checks the pixels of a picture. `--env` is not
+built. Contract file touched: `conformance/DEVIATIONS.md`. The code of FX-23 already works this way.
 Two vectors of `conformance/tools/read.json` name DV-62 and DV-63; nothing in this pull request changes the file with
 the entries.
 

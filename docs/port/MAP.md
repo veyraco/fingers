@@ -232,8 +232,9 @@ files in that folder, byte for byte, by the job that ports the code (FX-20):
 - A text with no legacy source is a data file under `conformance/texts/engine/`, listed in the index with its
   decision code: the two error texts of DV-15, the warning and the notice of DV-03, the notice of DV-17, the
   error text of DV-21, the time limit of a file tool (DV-20, GR663), the notices "memory was late" and "sandbox was
-  replaced" (GR649), the two texts of a session made from a run (DV-46, GR658), and the note on a change of an
-  earlier attempt (`engine/earlier_change.txt`, GR651).
+  replaced" (GR649), the two texts of a session made from a run (DV-46, GR658), the note on a change of an
+  earlier attempt (`engine/earlier_change.txt`, GR651), the three texts of the tools and their host (GR679), and the
+  refusal of `edit` (DV-66, GR684).
 - `dialect/anthropic` also holds copies of `prompt/section_updated.txt` and `prompt/section_removed.txt`; a test
   compares them.
 - `session/texts.go` holds the texts around a session entry cut at their placeholders; `TestTexts` compares them
@@ -282,6 +283,12 @@ The list is [`conformance/DEVIATIONS.md`](../../conformance/DEVIATIONS.md). In o
 | DV-52 | The cut sees only what the model sees | `engine/compact/policy` |
 | DV-53 | An answer without text is no summary | `engine/compact/policy` |
 | DV-54 | A system change for a provider without system messages in a conversation arrives as a notice | `prompt`, `engine` |
+| DV-62 | A picture is sent as it is, or not at all: at most 8,000 pixels on a side | `fingers-tools` |
+| DV-63 | A BMP is not sent | `fingers-tools` |
+| DV-64 | A command sees only a fixed list of variables | `fingers-tools`, `fingers-toolhost` |
+| DV-65 | A search depends on the project alone, and its answer has one order | `fingers-tools` |
+| DV-66 | `edit` refuses a file that is not UTF-8 | `fingers-tools` |
+| DV-67 | A `write` or `edit` that has begun to replace its file is not cancelled | `fingers-tools`, `fingers-toolhost`, `engine` |
 
 ## 6. What is dropped
 
@@ -334,9 +341,10 @@ Settled by this job. It binds `dialect`, `journal`, `session`, `prompt` and the 
    run stores the bytes and writes the reference.
 6. **`read` of an image** returns the note `tools/read/image_note.txt` and the image. The legacy tool resizes
    large images and adds hints to the note; the port does not resize. The largest image is the limit
-   `limits.maxImageBytes` that the caller sends with every call (`tools/PROTOCOL.md`). An image above it
-   gives the text result `tools/read/image_note_failed.txt` with the reason as message. The image goes to
-   the run's store by reference (point 1), never into a journal entry.
+   `limits.maxImageBytes` that the caller sends with every call (`tools/PROTOCOL.md`). An image above it,
+   one with a side above 8,000 pixels, or one whose size cannot be read gives the text result
+   `tools/read/image_note_failed.txt` with the reason as message. The image goes to the run's store by reference
+   (point 1), never into a journal entry.
 7. **Old images are not removed by rule.** Whether token saving may replace an old image by a one-line
    reference is a lever of the saver, decided by measurement, not here.
 

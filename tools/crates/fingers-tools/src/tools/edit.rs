@@ -13,10 +13,8 @@ use crate::edit::apply_edits;
 use crate::protocol::{Details, ToolOutput};
 use crate::text::{fill, frozen};
 
-/// The answer for a file that is not UTF-8. As text it would lose every such byte, also far from the edit.
-/// `docs/notes/proposal-FX-23-4.md` proposes the text and the refusal.
-const NOT_UTF8: &str =
-    "Could not edit file: {{path}}. The file is not valid UTF-8 text. The file was not changed.";
+/// The answer for a file that is not UTF-8 (DV-66). As text it would lose every such byte, also far from the edit.
+const NOT_UTF8: &str = include_str!("../../../../../conformance/texts/engine/edit_not_utf8.txt");
 
 pub(super) fn run(args: &EditArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Failure> {
     let path = site.file(args.path)?;
@@ -29,8 +27,11 @@ pub(super) fn run(args: &EditArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
     let text =
         std::str::from_utf8(&original).map_err(|_| Failure::Told(fill(NOT_UTF8, &[("path", &args.path)])))?;
     let edited = apply_edits(text, &args.edits, args.path)?;
+    // The last question. Once the replacement has begun, nothing stops the call any more (DV-67).
     site.stop.check()?;
     let content = edited.content.as_bytes();
+    #[cfg(test)]
+    super::tests::before_replacement();
     replace_content(&mut file, content).map_err(|error| told(&error, "write", None))?;
     Ok(ToolOutput {
         details: Details {

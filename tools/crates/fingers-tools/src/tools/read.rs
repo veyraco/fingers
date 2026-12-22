@@ -60,7 +60,7 @@ pub(super) fn run(args: &ReadArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
                 ..ToolOutput::ok(shown.text)
             }
         }
-        Kept::Picture(format, Some(data)) => ToolOutput {
+        Kept::Picture(format, Some(data)) if image::is_sendable(format, &data) => ToolOutput {
             images: vec![Image {
                 media_type: format.media_type().to_owned(),
                 data,
@@ -70,7 +70,7 @@ pub(super) fn run(args: &ReadArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
         Kept::Picture(Format::Bmp, None) => {
             ToolOutput::ok(image::note_without(Format::Bmp, image::NO_INLINE_FORMAT))
         }
-        Kept::Picture(format, None) => ToolOutput {
+        Kept::Picture(format, _) => ToolOutput {
             truncated: true,
             ..ToolOutput::ok(image::note_without(format, image::TOO_LARGE))
         },
