@@ -1,0 +1,50 @@
+<p align="center">
+  <img src=".github/marks/fingers-light.svg#gh-light-mode-only" width="72" alt="Veyra Fingers">
+  <img src=".github/marks/fingers-dark.svg#gh-dark-mode-only" width="72" alt="Veyra Fingers">
+</p>
+
+<h1 align="center">Veyra Fingers</h1>
+
+<p align="center">An agent harness: the loop that lets a model work with tools until a job is done.</p>
+
+## Status
+
+Fingers is being rewritten in Go and Rust. **There is nothing to install or run from `main` yet.**
+The TypeScript version that this repository held until now is frozen under
+[`legacy/ts/`](legacy/README.md). It is the reference for the rewrite and gets no more changes.
+
+## What it is becoming
+
+| Part | Language | What it does |
+| --- | --- | --- |
+| Engine | Go | Runs the agent loop: builds the prompt, calls the model, plans tool calls, keeps the journal of a run and recovers it after a crash. |
+| Tools | Rust | `bash`, `read`, `edit`, `write`, `grep`, `find` and `ls`, as a library and a small tool host. They run beside the files, in a process of their own. |
+| `fingers` | Go | A small command line on the same engine: one run, a managed RPC mode for hosts, and a line-based chat. |
+
+The rewrite keeps the behaviour of the TypeScript version where a model or a host can see it: tool
+output, prompts, event order and file formats. Files recorded from the old code will hold it to that.
+The full-screen terminal interface, the extension API and most of the model providers will not be ported.
+
+## Layout
+
+| Path | Content |
+| --- | --- |
+| `ci/` | The scripts that CI runs |
+| `docs/built/` | One page for each finished piece of work |
+| `legacy/ts/` | The frozen TypeScript tree |
+
+## Origin
+
+Fingers is derived from the open-source PI coding agent by Mario Zechner, used under the MIT licence.
+See [NOTICE](NOTICE).
+
+## Licence
+
+MIT, with both copyright lines: see [LICENSE](LICENSE). Files under an `ee/` folder are the exception:
+their source is available to read, but they are not open source. Today that is only `legacy/ts/ee/`,
+under [its own licence](legacy/ts/ee/LICENSE).
+
+## Taking part
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the rules of this repository. Report a vulnerability as
+[SECURITY.md](SECURITY.md) describes, not in a public issue.

@@ -1,182 +1,32 @@
 name: CI
 
+# The checks of every pull request and of every push to main. The work is in the scripts
+# under ci/. Runners are GitHub-hosted because this repository is public: see
+# "Continuous integration" in CONTRIBUTING.md.
+
 on:
-  push:
-    branches: [main]
-    tags: ['v*.*.*']
   pull_request:
+  push:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
-# Integration tests (real models or providers, local model servers, a real browser) are off: only build,
-# typecheck, lint and unit tests run. Set the repository variable VEYRA_RUN_INTEGRATION to 1 to turn them
-# back on (vitest.integration.ts).
-env:
-  VEYRA_RUN_INTEGRATION: ${{ vars.VEYRA_RUN_INTEGRATION || '0' }}
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  check:
-    name: check (node ${{ matrix.node }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [22, 24]
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      # Every workspace package resolves; a dropped or missing package fails here.
-      - name: Dependency tree
-        run: npm ls --all --workspaces --include-workspace-root > /dev/null
-
-      - name: Build
-        run: npm run build
-
-      - name: Check (biome, pinned deps, imports, entry graphs, typecheck, browser smoke)
-        run: npm run check
-
-      - name: Repository script tests
-        run: npm run test:scripts
-
-  test:
-    name: test (${{ matrix.suite }}, node ${{ matrix.node }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [22, 24]
-        suite: [coding-agent, other]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-
-      # fd and ripgrep are used by coding-agent tools tests and tui autocomplete tests.
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fd-find ripgrep
-          sudo ln -s $(which fdfind) /usr/local/bin/fd
-
-      # The real-browser tests start the runner's Google Chrome with its sandbox on, as on a desktop.
-      # Ubuntu 24.04 runners let AppArmor deny unprivileged user namespaces, so Chrome aborts with
-      # "No usable sandbox!". Lift that restriction for this job instead of passing --no-sandbox.
-      - name: Allow the browser sandbox
-        if: matrix.suite == 'coding-agent' && env.VEYRA_RUN_INTEGRATION == '1'
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-
-      # A fresh runner's first Chrome start builds its caches (fonts, disk) and took over 30 s beside the
-      # parallel test workers. Do that once here and print how long it took; the session itself allows
-      # 60 s for a start.
-      - name: Warm the browser
-        if: matrix.suite == 'coding-agent' && env.VEYRA_RUN_INTEGRATION == '1'
-        run: |
-          start=$(date +%s)
-          timeout 120 google-chrome --headless --dump-dom about:blank > /dev/null || echo "first start failed: $?"
-          echo "first browser start: $(( $(date +%s) - start )) s"
-          start=$(date +%s)
-          timeout 120 google-chrome --headless --dump-dom about:blank > /dev/null || echo "second start failed: $?"
-          echo "second browser start: $(( $(date +%s) - start )) s"
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Build
-        run: npm run build
-
-      - name: Test
-        env:
-          SUITE: ${{ matrix.suite }}
-          FINGERS_NO_LOCAL_LLM: '1'
-        run: |
-          if [ "$SUITE" = coding-agent ]; then
-            npm run test --workspace packages/coding-agent
-            exit 0
-          fi
-          # Every other workspace, so new packages are tested without editing this workflow.
-          args=()
-          for dir in packages/*/; do
-            case "$dir" in packages/coding-agent/) continue ;; esac
-            args+=(--workspace "${dir%/}")
-          done
-          npm run test --if-present "${args[@]}"
-
-  # Open core: the MIT core builds, checks and passes its tests with the ee/ folder deleted.
-  core-without-ee:
-    name: core without ee/ (node 24)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fd-find ripgrep
-          sudo ln -s $(which fdfind) /usr/local/bin/fd
-
-      - name: Allow the browser sandbox
-        if: env.VEYRA_RUN_INTEGRATION == '1'
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-
-      - name: Warm the browser
-        if: env.VEYRA_RUN_INTEGRATION == '1'
-        run: |
-          timeout 120 google-chrome --headless --dump-dom about:blank > /dev/null || echo "first start failed: $?"
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Delete ee/
-        run: rm -rf ee
-
-      - name: Build
-        run: |
-          npm run build
-          test ! -e packages/coding-agent/dist/ee
-
-      - name: Check (biome, imports, ee boundary, typecheck)
-        run: npm run check
-
-      - name: Repository script tests
-        run: npm run test:scripts
-
-      - name: Test the coding agent
-        env:
-          FINGERS_NO_LOCAL_LLM: '1'
-        run: |
-          npm run test --workspace packages/coding-agent
-          npm run test:ee
+          persist-credentials: false
+      - run: ci/lint.sh

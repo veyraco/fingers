@@ -1,0 +1,23 @@
+Veyra Fingers
+Copyright (c) 2026 Veyra
+
+Origin
+
+  Fingers is derived from the open-source PI coding agent by Mario Zechner, used under the MIT licence.
+  Copyright (c) 2025 Mario Zechner
+
+  The PI source entered this repository in commit 7dac9cd (2026-11-20). The upstream version was not
+  recorded at that time. The Go and Rust code of this repository is ported from that code: it is a
+  derived work and carries the same LICENSE file, with both copyright lines.
+
+Licences
+
+  LICENSE                 MIT. Covers every file except those under an "ee/" directory.
+  legacy/ts/ee/LICENSE    Veyra Fingers Enterprise License. Covers the files under legacy/ts/ee/, which
+                          was the directory "ee/" until the TypeScript tree moved to legacy/ts/.
+
+Third-party notices inside the frozen TypeScript tree
+
+  legacy/ts/packages/mcp/THIRD_PARTY_NOTICES/
+  legacy/ts/packages/schema/THIRD_PARTY_NOTICES/
+  legacy/ts/packages/schema/test/fixtures/json-schema-test-suite/LICENSE

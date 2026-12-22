@@ -1,0 +1,54 @@
+# Contributing to Fingers
+
+Fingers is being rewritten in Go and Rust, so much of the tree is still missing. Open an issue before a
+larger change, so that we can agree on the approach.
+
+## Rules for every change
+
+- One pull request holds one change.
+- Do not edit files under `legacy/ts/`. The tree is frozen: see [legacy/README.md](legacy/README.md).
+- No TypeScript outside `legacy/ts/`. The engine and the command line are Go, the tools are Rust.
+- Tests are fast and protect a rule or an invariant of the engine. They use no database, no container and
+  no network.
+- `LICENSE` stays word for word. Ported code keeps the notices of the code it comes from.
+
+## What must never be committed
+
+This repository is public, and its history is not rewritten: what is pushed stays readable.
+
+1. Secrets: keys, tokens, passwords, certificates. This includes tests, fixtures, logs and documents. Name
+   an environment variable instead of a value.
+2. Personal data: private e-mail addresses, customer text, real transcripts, real organization or person ids.
+3. Internal addresses: host names, private network addresses, cluster details, runner details, paths of a
+   developer's machine.
+4. Links to, imports of, or paths into private repositories and planning folders.
+5. The business of the platform that runs Fingers: metering, prices, plans, bills, its database schema, and
+   how it admits and orders work. In Fingers, time is "held time" or "active time".
+6. Names of earlier products in new code.
+
+`ci/check-public.sh` finds many of these. It cannot find all of them (a customer's text looks like any other
+text), so read your own diff before you push. The script prints where a finding is and which rule it breaks,
+never the text itself.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on every push to `main`.
+
+| Check | Script | What it proves |
+| --- | --- | --- |
+| `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, and the tree follows the rules above |
+
+Rules for workflows:
+
+- **Every job runs on a GitHub-hosted runner, `runs-on: ubuntu-24.04`.** This repository is public, so anyone
+  can open a pull request from a fork, and its jobs run the code of that fork. Veyra's own runners serve
+  private repositories only; code from a fork must never run on them.
+- Workflows have `permissions: contents: read` and use no secret. They never use a trigger that gives a fork's
+  code the rights of this repository.
+- Actions are pinned to a full commit id, with the version in a comment.
+- A newer push cancels the run it replaces. No job is defined twice.
+
+## Licence of contributions
+
+By contributing you agree that your contribution is licensed under the MIT licence of this repository. Files
+under an `ee/` folder have their own, source-available licence and take no contributions from outside.
