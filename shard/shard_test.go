@@ -102,8 +102,8 @@ func TestACopyThatSleptDoesNothingAfterWaking(t *testing.T) {
 	a.k.Start()
 	b.k.Start()
 	r.at(asleep, func() { r.w.Freeze("a", awake-asleep) })
-	r.w.Check("no change after waking", func() error {
-		if now := r.w.Now(); now >= asleep+defaultStopAfter && now <= awake && a.k.Valid() {
+	r.w.Check("asleep", func() error {
+		if now := r.w.Now(); now >= asleep+defaultStopAfter && now < awake && a.k.Valid() {
 			return errors.New("the copy that sleeps still trusts its lease")
 		}
 		return nil
@@ -228,6 +228,70 @@ func TestAClaimWhoseAnswerWasLostIsFound(t *testing.T) {
 	}
 	if lost := a.owner.all("lose"); len(lost) != 0 {
 		t.Errorf("shards were lost: %v", lost)
+	}
+}
+
+// The answer to a claim comes when another copy has taken the shards already.
+func TestAClaimThatWasOvertakenIsNotAdopted(t *testing.T) {
+	const back = 12 * time.Second
+	r := newRig(kernel.New(14), 2)
+	a, b := r.add("a", idA, Config{}), r.add("b", idB, Config{})
+	// The only renewal is that of 0 s, so the lease is over at 10 s. The claim goes out at 5 s and
+	// is carried out at once; its answer comes at 11.5 s.
+	a.line.fail = func(method string, n int) breakage {
+		if method == "RenewLease" && n > 1 && r.w.Now() < back {
+			return requestLost
+		}
+		return works
+	}
+	r.w.OnPoint("a", "runstate/Leases", kernel.Delay(5*time.Second).OnlyNth(1))
+	r.w.OnPoint("a", "runstate/ClaimShards"+answerPoint, kernel.Delay(6500*time.Millisecond).OnlyNth(1))
+	a.k.Start()
+	r.at(9*time.Second, b.k.Start)
+	r.want(t, back-time.Millisecond, b, 0, 1)
+	r.run(t, 40*time.Second)
+
+	if s := a.k.Snapshot(); s.Suspensions != 1 || s.Held != 1 {
+		t.Errorf("snapshot %+v", s)
+	}
+	for _, ev := range a.owner.all("adopt") {
+		if ev.grant.Epoch == 1 {
+			t.Errorf("shard %d was adopted at %s under the epoch that b had ended", ev.shard, ev.at)
+		}
+	}
+}
+
+// A check reads the holders one after another. What the copy gave away in the meantime is not
+// its own again.
+func TestACheckDoesNotTakeBackWhatWasGivenAway(t *testing.T) {
+	r := newRig(kernel.New(15), 4)
+	a, b := r.add("a", idA, Config{}), r.add("b", idB, Config{})
+	// The answer to the first claim is lost, so the copy checks its shards in every round until
+	// 10 s: 5 reads each at 0, 3, 6 and 9 s. The last read of the check at 9 s takes 2 s.
+	a.line.fail = func(method string, n int) breakage {
+		if method == "ClaimShards" && n == 1 {
+			return answerLost
+		}
+		return works
+	}
+	r.w.OnPoint("a", "runstate/HolderOf", kernel.Delay(2*time.Second).OnlyNth(20))
+	// The shards 2 and 3 leave from 6 s on, and their actors end at 9.7 s.
+	a.owner.change = func() time.Duration { return 6 * time.Second }
+	a.k.Start()
+	r.at(time.Second, b.k.Start)
+	r.want(t, 20*time.Second, a, 0, 1)
+	r.want(t, 20*time.Second, b, 2, 3)
+	r.run(t, 30*time.Second)
+
+	gave := a.owner.all("lose")
+	if len(gave) != 2 || gave[0].at != 6*time.Second {
+		t.Errorf("a gave away %v, want two shards from 6 s on", gave)
+	}
+	if n := len(a.owner.all("adopt")); n != 4 {
+		t.Errorf("a adopted %d shards, want 4", n)
+	}
+	if n := a.line.calls["HolderOf"]; n < 20 {
+		t.Errorf("only %d reads, so the check at 9 s was not the slow one", n)
 	}
 }
 

@@ -3,6 +3,7 @@ package shard
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,8 +35,42 @@ var leasePoints = []string{
 
 const answerPoint = "/answer"
 
+// reached counts what happened in all runs of the scenario together. A scenario in which no
+// shard is ever lost would prove nothing about losing one.
+type reached struct {
+	suspended atomic.Int64 // copies that had to stop
+	lost      atomic.Int64 // shards that were gone after a lapse
+	takeovers atomic.Int64
+	found     atomic.Int64 // shards of a claim whose answer was lost
+	drained   atomic.Int64 // hand-overs that ended well
+	failed    atomic.Int64 // hand-overs that ran out of time
+}
+
+func (n *reached) add(m *member) {
+	s := m.k.Snapshot()
+	n.suspended.Add(int64(s.Suspensions))
+	n.lost.Add(int64(s.ShardsLost))
+	n.takeovers.Add(int64(s.TakeoverCount))
+	for _, ev := range m.owner.all("adopt") {
+		if ev.grant.TakenAt.IsZero() {
+			n.found.Add(1)
+		}
+	}
+	switch over, err := m.k.over(); {
+	case over && err == nil:
+		n.drained.Add(1)
+	case over:
+		n.failed.Add(1)
+	}
+}
+
+func (n *reached) String() string {
+	return fmt.Sprintf("%d suspensions, %d shards lost, %d takeovers, %d shards found, %d hand-overs, %d out of time",
+		n.suspended.Load(), n.lost.Load(), n.takeovers.Load(), n.found.Load(), n.drained.Load(), n.failed.Load())
+}
+
 // leaseSafety builds the scenario. cfg and plant let a test break the keeper on purpose.
-func leaseSafety(name string, cfg Config, plant func(*line)) kernel.Scenario {
+func leaseSafety(name string, cfg Config, plant func(*line), count *reached) kernel.Scenario {
 	return kernel.Scenario{Name: name, Until: leaseUntil, Build: func(w *kernel.World) {
 		plan := w.Rand()
 		between := func(low, high time.Duration) time.Duration {
@@ -116,9 +151,16 @@ func leaseSafety(name string, cfg Config, plant func(*line)) kernel.Scenario {
 		}
 
 		r.guard()
+		counted := false
 		w.Check("peace returns", func() error {
 			if w.Now() < leaseSettled {
 				return nil
+			}
+			if !counted {
+				counted = true
+				for _, m := range r.copies {
+					count.add(m)
+				}
 			}
 			return r.settled()
 		})
@@ -156,13 +198,18 @@ func TestLeaseSafetyOver2000Seeds(t *testing.T) {
 	if raceEnabled {
 		seeds = 200 // the schedules are the same ones; the detector looks at the memory
 	}
-	r := kernel.Explore(leaseSafety("lease-safety", Config{}, nil), kernel.Seeds(1, seeds), 0)
-	t.Log(r)
+	var n reached
+	r := kernel.Explore(leaseSafety("lease-safety", Config{}, nil, &n), kernel.Seeds(1, seeds), 0)
+	t.Logf("%s: %s", r, &n)
 	if !r.OK() {
 		t.Fatalf("%s\n%v", r, r.Failures[0])
 	}
 	if r.Seeds != seeds {
 		t.Fatalf("%s: want %d seeds", r, seeds)
+	}
+	least := min(n.suspended.Load(), n.lost.Load(), n.takeovers.Load(), n.found.Load(), n.drained.Load())
+	if least < int64(seeds/50) {
+		t.Errorf("the scenario reaches too little: %s", &n)
 	}
 }
 
@@ -197,7 +244,7 @@ func TestLeaseSafetyFindsPlantedBugs(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := kernel.Explore(leaseSafety("planted", tc.cfg, tc.plant), kernel.Seeds(1, 500), 0)
+			r := kernel.Explore(leaseSafety("planted", tc.cfg, tc.plant, new(reached)), kernel.Seeds(1, 500), 0)
 			if r.OK() {
 				t.Fatalf("%s: the planted bug was not found", r)
 			}
