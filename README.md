@@ -1,7 +1,7 @@
-<p align="center">
-  <img src=".github/marks/fingers-light.svg#gh-light-mode-only" width="72" alt="Veyra Fingers">
-  <img src=".github/marks/fingers-dark.svg#gh-dark-mode-only" width="72" alt="Veyra Fingers">
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/header-dark.svg">
+  <img src=".github/header-light.svg" alt="Veyra Fingers: The engine that runs every agent job" width="100%">
+</picture>
 
 <h1 align="center">Veyra Fingers</h1>
 
