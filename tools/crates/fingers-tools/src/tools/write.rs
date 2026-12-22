@@ -1,7 +1,7 @@
 //! `write`: creates a file or replaces all of it.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rustix::fs::OFlags;
 use rustix::io::Errno;
@@ -13,6 +13,7 @@ use super::{Site, file_facts, first};
 use crate::args::WriteArgs;
 use crate::policy::{AllowedPath, Spelling};
 use crate::protocol::ToolOutput;
+use crate::text::fill;
 
 /// `conformance/texts/tools/write/success.txt` should hold this text and holds only the word `text`, so it is taken
 /// from the recorded answers of `conformance/tools/write.json`.
@@ -34,13 +35,13 @@ pub(super) fn run(args: &WriteArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, F
     replace_content(&mut file, content).map_err(|error| told(&error, "write", None))?;
     Ok(ToolOutput {
         details: file_facts(hash_of(content), content.len() as u64),
-        ..ToolOutput::ok(crate::text::fill(SUCCESS, &[("path", &args.path)]))
+        ..ToolOutput::ok(fill(SUCCESS, &[("path", &args.path)]))
     })
 }
 
 /// Like [`Path::canonicalize`], but a path below a file is only a path that does not exist. The policy then checks the
 /// file, and making the folder says what is wrong.
-fn real_path(path: &Path) -> io::Result<std::path::PathBuf> {
+fn real_path(path: &Path) -> io::Result<PathBuf> {
     path.canonicalize().map_err(|error| match error.kind() {
         io::ErrorKind::NotADirectory => io::ErrorKind::NotFound.into(),
         _ => error,

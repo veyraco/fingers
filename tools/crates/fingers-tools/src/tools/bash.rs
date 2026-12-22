@@ -48,6 +48,8 @@ const MAX_TIMEOUT_SECONDS: f64 = 2_147_483.647;
 
 /// How long the loop sleeps before it looks at the call and the shell again.
 const TICK: Duration = Duration::from_millis(20);
+/// The same once the output is closed. As a rule the shell ends in the same moment, and nobody should wait for the tick.
+const SHORT_TICK: Duration = Duration::from_millis(2);
 /// How long the output of processes in the background is awaited after the shell has ended. Every piece starts it anew.
 const QUIET: Duration = Duration::from_millis(100);
 /// How long the end of a killed command is awaited.
@@ -173,7 +175,7 @@ fn follow(
         }
         let nap = TICK.min(left);
         if !is_open {
-            std::thread::sleep(nap);
+            std::thread::sleep(nap.min(SHORT_TICK));
         } else if is_ready(reader, nap) {
             is_open = output.read_from(reader);
             last_sign = Instant::now();

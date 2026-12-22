@@ -8,8 +8,8 @@
 //! - Only regular files are read and written. A pipe or a device could hold a call for ever.
 //! - Every loop over a file, a folder or a search asks [`Stop`] in between, so a call ends soon after its time is over
 //!   or it is cancelled.
-//! - A cancelled or late `edit` or `write` has changed the file completely or not at all, because nothing stops it
-//!   once it has begun to write.
+//! - A cancelled or late `edit` or `write` has changed the file completely or not at all, because no stop is asked for
+//!   once it has begun to write. Only a disk that fails can leave a half.
 
 mod bash;
 mod disk;

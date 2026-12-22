@@ -3,6 +3,7 @@
 use std::ffi::{CString, OsStr};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 
 use icu_collator::options::CollatorOptions;
 use icu_collator::{Collator, CollatorBorrowed};
@@ -63,7 +64,7 @@ pub(super) fn run(args: &LsArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fail
     Ok(listing(found))
 }
 
-fn entries_of(folder: &Folder, site: &Site<'_>, named: &std::path::Path) -> Result<Vec<Entry>, Failure> {
+fn entries_of(folder: &Folder, site: &Site<'_>, named: &Path) -> Result<Vec<Entry>, Failure> {
     let failed = |error: io::Error| Failure::Told(not_read(&error, named));
     let mut entries = Vec::new();
     for entry in folder.list().map_err(failed)? {
@@ -84,7 +85,7 @@ fn entries_of(folder: &Folder, site: &Site<'_>, named: &std::path::Path) -> Resu
     Ok(entries)
 }
 
-fn not_read(error: &io::Error, named: &std::path::Path) -> String {
+fn not_read(error: &io::Error, named: &Path) -> String {
     let message = text_of(error, "scandir", Some(named));
     fill(frozen!("ls/error_read.txt"), &[("message", &message)])
 }
