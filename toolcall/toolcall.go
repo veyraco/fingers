@@ -1,0 +1,224 @@
+package toolcall
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
+)
+
+// Limits are the numbers of the package (FG22, FG47, DV-21). A field that is zero has its default.
+type Limits struct {
+	ParallelReads  int // how many reading calls run at the same time; 10 (RC19)
+	RepeatWarning  int // the equal call in a row whose result carries a warning; 3
+	RepeatStop     int // the equal call in a row after which the run stops; 5
+	ArgumentBytes  int // the largest size of the arguments of one call; 524,288 (GR612)
+	ArgumentValues int // the largest number of JSON values in them; 65,536 (GR612)
+}
+
+func (l Limits) withDefaults() Limits {
+	for _, f := range [...]struct {
+		field *int
+		value int
+	}{
+		{&l.ParallelReads, 10}, {&l.RepeatWarning, 3}, {&l.RepeatStop, 5}, {&l.ArgumentBytes, 512 << 10}, {&l.ArgumentValues, 64 << 10},
+	} {
+		if *f.field <= 0 {
+			*f.field = f.value
+		}
+	}
+	return l
+}
+
+// Deps is what Run needs (FG22, GR615). One value belongs to one run and lives as long as the engine copy holds the run,
+// because it counts equal calls over the answers and remembers approvals; after a takeover both start anew. It serves
+// one call of Run or Approve at a time.
+type Deps struct {
+	RT     core.Runtime
+	Tools  port.ToolGateway
+	State  runstate.Store
+	Limits Limits
+	// WriteAnswer is journal write 1: the answer with the key and the plan of each of its calls. keyed holds the calls
+	// that were planned; one that failed in planning has neither. It runs at the same time as the write of the change
+	// rows, and no call starts before both have ended.
+	WriteAnswer func(ctx context.Context, keyed []Planned) error
+	// SandboxExec runs a planned call in the sandbox (port.ToolPlan.Sandbox).
+	SandboxExec func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error)
+	// Stopped reports whether the run was asked to stop. A nil Stopped never does.
+	Stopped func() bool
+	// Check is asked for one planned call when the turn of its group has come, before any call of
+	// that group starts. It returns the text of the call's error result when the call must not
+	// start, and "" when it may. endRun counts only with a refusal that is not empty: that result
+	// then asks the run to end (port.ToolResult.EndRun). It must not change p. A nil Check allows
+	// every call.
+	Check func(ctx context.Context, p Planned) (refusal string, endRun bool, err error)
+
+	repeats  repeats
+	approved map[core.Digest]bool
+	earlier  earlierChanges
+}
+
+// Approve records that a person approved planned calls of the run, by their digests (U18). The plan of an approved call
+// still says that a person has to be asked, so the caller has to say that it was done before it runs the calls again.
+func (d *Deps) Approve(digests ...core.Digest) {
+	if d.approved == nil {
+		d.approved = map[core.Digest]bool{}
+	}
+	for _, digest := range digests {
+		d.approved[digest] = true
+	}
+}
+
+// Planned is one call with its plan and its key (FG32). Call is what the model wrote; Plan has the arguments that count.
+// For a call that failed in planning both Plan and Key are zero.
+type Planned struct {
+	Call port.ToolCall
+	Plan port.ToolPlan
+	Key  core.ToolKey
+}
+
+// Result is the result of one call (FG22). Reused means that it is the result of a change an earlier attempt made and
+// that nothing ran (FG58).
+type Result struct {
+	Planned
+	Result port.ToolResult
+	Reused bool
+}
+
+// Verdict says how the run goes on after the calls of an answer (FG22).
+type Verdict uint8
+
+// The verdicts of Run.
+const (
+	// Continue means every call has its result.
+	Continue Verdict = 1
+	// NeedApproval means the call At waits for a person's yes (U18, FG58). It and the calls after it did not start.
+	NeedApproval Verdict = 2
+	// RepeatStop means the call At was the last of too many equal calls with equal results (FG47).
+	RepeatStop Verdict = 3
+	// Fenced means the shard is held by another epoch (FG29). The caller stops every actor of the shard.
+	Fenced Verdict = 4
+	// UnknownChange means nobody can say whether the call At made its change (FG33). It has no result; a person decides.
+	UnknownChange Verdict = 5
+	// Stopped means the run was asked to stop. The call At is the first that the stop left without a result.
+	Stopped Verdict = 6
+)
+
+// String returns the name used in logs.
+func (v Verdict) String() string {
+	switch v {
+	case Continue:
+		return "continue"
+	case NeedApproval:
+		return "need_approval"
+	case RepeatStop:
+		return "repeat_stop"
+	case Fenced:
+		return "fenced"
+	case UnknownChange:
+		return "unknown_change"
+	case Stopped:
+		return "stopped"
+	}
+	return fmt.Sprintf("verdict(%d)", uint8(v))
+}
+
+// Outcome is what became of the calls of one answer (FG22, FG51).
+type Outcome struct {
+	// Results holds, in call order, the calls that have a result, and only those. A call that has none did not start, or
+	// its end is not known; the caller has to give the model a result for it, or run it later. With a verdict other than
+	// Continue there can be results after the call At: of calls that failed in planning, and of reading calls that were
+	// refused.
+	//
+	// The run ends after the answer when every result asks for it (port.ToolResult.EndRun).
+	Results []Result
+	Private bool     // a call read private data (W10)
+	Hosts   []string // the outside hosts the calls reached, sorted
+	Outside bool     // a result holds content from outside (FG51)
+	Verdict Verdict
+	At      int // the index in calls that the verdict is about; 0 with Continue
+}
+
+// Run runs the tool calls of one answer and returns their results (FG22, GR615). calls are in the order of the answer,
+// with ascending numbers; earlier are the change rows of the order, of which only those of other attempts count (FG58).
+//
+// The change row of a call that did not start stays as planned, and the caller settles it by its key, as after a
+// takeover (FG59). The same holds when Run returns an error; the Outcome then has the results so far. To go on after an
+// approval, call Run again with the calls that have no result.
+func (d *Deps) Run(
+	ctx context.Context, rc port.RunContext, f core.Fence, turn core.Turn, calls []port.ToolCall, earlier []runstate.ChangeRow,
+) (Outcome, error) {
+	b := &batch{d: d, rc: rc, fence: f, limits: d.Limits.withDefaults(), verdict: Continue}
+	number := uint16(0)
+	for _, call := range calls {
+		if call.Number <= number {
+			return Outcome{}, errors.New("toolcall: the numbers of the calls do not ascend from 1")
+		}
+		number = call.Number
+	}
+	err := b.plan(ctx, turn, calls)
+	if err == nil {
+		b.match(earlier)
+		err = b.write(ctx)
+	}
+	if err == nil && b.verdict == Continue {
+		err = b.schedule(ctx)
+	}
+	return b.outcome(), err
+}
+
+// batch is one call of Run.
+type batch struct {
+	d       *Deps
+	rc      port.RunContext
+	fence   core.Fence
+	limits  Limits
+	items   []*item
+	rows    []*runstate.ChangeRow // the changes of earlier attempts that were made or may have been made
+	counted int                   // the items before this one are in the row of equal calls
+	verdict Verdict
+	at      int
+}
+
+// item is one call on its way.
+type item struct {
+	Planned
+	at     int  // its index in the answer
+	ok     bool // it was planned
+	result *port.ToolResult
+	reused bool
+	// row is the state of its change row; zero while it has none.
+	row core.ChangeState
+	// earlier is the change of an earlier attempt that stands for this call; similar means its arguments were others.
+	earlier *runstate.ChangeRow
+	similar bool
+}
+
+func (it *item) changes() bool { return it.Plan.Effect.Changes() }
+
+// end sets the verdict that ends the schedule.
+func (b *batch) end(v Verdict, at int) { b.verdict, b.at = v, at }
+
+func (b *batch) stopped() bool { return b.d.Stopped != nil && b.d.Stopped() }
+
+func (b *batch) outcome() Outcome {
+	b.count(len(b.items))
+	out := Outcome{Verdict: b.verdict, At: b.at}
+	hosts := map[string]bool{}
+	for _, it := range b.items {
+		if it.result == nil {
+			continue
+		}
+		out.Results = append(out.Results, Result{Planned: it.Planned, Result: *it.result, Reused: it.reused})
+		out.Private = out.Private || it.result.Private
+		out.Outside = out.Outside || it.result.Label != port.LabelInside
+		for _, host := range it.result.Hosts {
+			hosts[host] = true
+		}
+	}
+	out.Hosts = sortedKeys(hosts)
+	return out
+}

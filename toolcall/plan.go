@@ -1,0 +1,260 @@
+package toolcall
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/toolcall/schema"
+)
+
+// plan plans every call of the answer, in call order (GR615). A call that fails gets its result here and never starts.
+func (b *batch) plan(ctx context.Context, turn core.Turn, calls []port.ToolCall) error {
+	if len(calls) == 0 {
+		return nil
+	}
+	catalogue, err := b.d.Tools.Catalogue(ctx, b.rc.Manifest)
+	if err != nil {
+		return fmt.Errorf("toolcall: the catalogue of the run: %w", err)
+	}
+	for i, call := range calls {
+		it := &item{Planned: Planned{Call: call}, at: i}
+		b.items = append(b.items, it)
+		plan, failed := b.planCall(ctx, &catalogue, call)
+		if failed != nil {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			it.result = failed
+			continue
+		}
+		it.ok, it.Plan = true, plan
+		it.Key = core.ToolKey{Org: b.rc.Org, Run: b.rc.Run, Epoch: b.fence.Epoch, Turn: turn, Call: call.Number}
+	}
+	return nil
+}
+
+// planCall brings one call to its canonical form and asks the owner of the tool for the plan.
+func (b *batch) planCall(ctx context.Context, catalogue *port.ToolCatalogue, call port.ToolCall) (port.ToolPlan, *port.ToolResult) {
+	tool := call.Tool
+	args, err := schema.ParseArguments(call.Arguments)
+	if err != nil {
+		return port.ToolPlan{}, badArguments(tool, err)
+	}
+	if tool == catalogue.Run.Name && tool != "" {
+		var failed *port.ToolResult
+		if tool, args, failed = unwrap(catalogue, args); failed != nil {
+			return port.ToolPlan{}, failed
+		}
+	}
+	limit, granted := catalogue.Limits[tool]
+	definition := definitionOf(catalogue, tool)
+	if tool == "" || definition == nil && !granted {
+		return port.ToolPlan{}, notFound(tool)
+	}
+	args = repair(tool, args)
+	if definition != nil && len(definition.Schema) > 0 {
+		var failed *port.ToolResult
+		if args, failed = validate(definition, args, limit.MaxResultBytes); failed != nil {
+			return port.ToolPlan{}, failed
+		}
+	}
+	canonical, failed := b.canonical(tool, args)
+	if failed != nil {
+		return port.ToolPlan{}, failed
+	}
+	call.Tool, call.Arguments = tool, canonical
+	plan, err := b.d.Tools.Plan(ctx, b.rc, call)
+	if err != nil {
+		return port.ToolPlan{}, serviceFailed(tool, err)
+	}
+	if err := checkPlan(tool, plan); err != nil {
+		return port.ToolPlan{}, internalError(tool, err)
+	}
+	if plan.Sandbox && bytes.Contains(plan.Canonical, []byte(rawValueMember)) {
+		return port.ToolPlan{}, badArguments(tool, errors.New("a member has a reserved name"))
+	}
+	return plan, nil
+}
+
+// rawValueMember is a member name that the JSON reader of the tool host takes for a sign of its own (docs/built/FX-38.md).
+const rawValueMember = `"$serde_json::private::RawValue":`
+
+// unwrap takes the real call out of a call of the general tool, which has no key of its own (RC91). The arguments may
+// also come as a text that holds the object.
+func unwrap(catalogue *port.ToolCatalogue, args *schema.Object) (string, *schema.Object, *port.ToolResult) {
+	general := &catalogue.Run
+	if v, _ := args.Get("arguments"); v != nil {
+		if src, ok := v.(string); ok {
+			if inner, err := schema.ParseArguments([]byte(src)); err == nil {
+				args = args.With("arguments", inner)
+			}
+		}
+	}
+	if len(general.Schema) > 0 {
+		var failed *port.ToolResult
+		if args, failed = validate(general, args, 0); failed != nil {
+			return "", nil, failed
+		}
+	}
+	v, _ := args.Get("name")
+	tool, _ := v.(string)
+	if tool == general.Name {
+		return "", nil, notFound(tool)
+	}
+	inner := schema.NewObject(nil, nil)
+	if v, ok := args.Get("arguments"); ok && v != nil {
+		if inner, ok = v.(*schema.Object); !ok {
+			return "", nil, badArguments(tool, schema.ErrNotObject)
+		}
+	}
+	return tool, inner, nil
+}
+
+func definitionOf(catalogue *port.ToolCatalogue, tool string) *port.ToolDef {
+	for _, list := range [...][]port.ToolDef{catalogue.Core, catalogue.Deferred} {
+		for i := range list {
+			if list[i].Name == tool {
+				return &list[i]
+			}
+		}
+	}
+	if catalogue.Search.Name == tool {
+		return &catalogue.Search
+	}
+	return nil
+}
+
+// validate coerces the arguments and checks them against the schema of the tool. The text of the errors is cut to
+// limit, because a list of thousands of values can fail thousands of times.
+func validate(definition *port.ToolDef, args *schema.Object, limit int) (*schema.Object, *port.ToolResult) {
+	s, err := schema.Compile(definition.Schema)
+	if err != nil {
+		return nil, internalError(definition.Name, err)
+	}
+	v, errs, err := s.Check(args)
+	if err != nil {
+		return nil, internalError(definition.Name, err)
+	}
+	if len(errs) > 0 {
+		r := failure(schema.Message(definition.Name, errs), nil)
+		cut(r, limit)
+		return nil, r
+	}
+	coerced, ok := v.(*schema.Object)
+	if !ok {
+		return nil, badArguments(definition.Name, schema.ErrNotObject)
+	}
+	return coerced, nil
+}
+
+// canonical returns the one form of the arguments that is digested, journaled and sent, unless they are above a cap
+// (DV-21) or have no such form.
+func (b *batch) canonical(tool string, args *schema.Object) ([]byte, *port.ToolResult) {
+	encoded, err := schema.Append(nil, args)
+	if err != nil {
+		return nil, badArguments(tool, err)
+	}
+	if len(encoded) > b.limits.ArgumentBytes || schema.Count(args) > b.limits.ArgumentValues {
+		return nil, tooLarge(tool, len(encoded), b.limits.ArgumentBytes)
+	}
+	canonical, err := core.CanonicalJSON(encoded)
+	if err != nil {
+		return nil, badArguments(tool, err)
+	}
+	return canonical, nil
+}
+
+// checkPlan refuses a plan that breaks the contract of port.ToolPlan. A wrong digest would let a second attempt repeat
+// a change, and a wrong effect would run a change beside other calls.
+func checkPlan(tool string, p port.ToolPlan) error {
+	switch {
+	case p.Tool != tool:
+		return fmt.Errorf("toolcall: the plan of %q names %q", tool, p.Tool)
+	case !p.Effect.Valid():
+		return errors.New("toolcall: the plan has no effect")
+	case p.Effect.Changes() && p.Scope != core.ScopeInside && p.Scope != core.ScopeOutside:
+		return errors.New("toolcall: the plan of a change has no scope")
+	case p.Approval != port.ApprovalNone && p.Approval != port.ApprovalAskPerson:
+		return errors.New("toolcall: the plan does not say whether a person is asked")
+	case p.Digest != core.DigestOf(p.Tool, p.Canonical):
+		return errors.New("toolcall: the digest of the plan is not that of its arguments")
+	}
+	return nil
+}
+
+// write writes the answer and the change rows at the same moment and waits for both (FG33).
+func (b *batch) write(ctx context.Context) error {
+	keyed := make([]Planned, 0, len(b.items))
+	var changing []*item
+	for _, it := range b.items {
+		if !it.ok {
+			continue
+		}
+		keyed = append(keyed, it.Planned)
+		if it.changes() && it.earlier == nil {
+			changing = append(changing, it)
+		}
+	}
+	b.d.RT.Point("toolcall/planned")
+	if len(changing) == 0 {
+		return b.d.WriteAnswer(ctx, keyed)
+	}
+	written := b.d.RT.NewQueue(1)
+	b.d.RT.Go("toolcall/rows", func() { written.Put(b.writeRows(ctx, changing)) })
+	answerErr := b.d.WriteAnswer(ctx, keyed)
+	rows, _ := written.Take(-1)
+	rowsErr, _ := rows.(error)
+	b.d.RT.Point("toolcall/written")
+	if answerErr != nil {
+		return answerErr
+	}
+	return b.fenced(rowsErr, changing[0].at)
+}
+
+// fenced turns runstate.ErrFenced into the verdict and returns every other error.
+func (b *batch) fenced(err error, at int) error {
+	if errors.Is(err, runstate.ErrFenced) {
+		b.end(Fenced, at)
+		return nil
+	}
+	return err
+}
+
+// writeRows writes the change rows of calls in one step. When a call is run again after an approval its row is there
+// already, and counts when it is the row of the same call.
+func (b *batch) writeRows(ctx context.Context, calls []*item) error {
+	plans := make([]runstate.ChangePlan, len(calls))
+	for i, it := range calls {
+		plans[i] = runstate.ChangePlan{
+			Key: it.Key, Order: b.rc.Order, RootOrder: b.rc.RootOrder, Tool: it.Plan.Tool, Target: it.Plan.Target,
+			Digest: it.Plan.Digest, Scope: it.Plan.Scope, Effect: it.Plan.Effect,
+		}
+	}
+	outcomes, err := b.d.State.PlanChanges(ctx, b.fence, b.rc.Org, plans)
+	if err != nil {
+		return err
+	}
+	if len(outcomes) != len(plans) {
+		return errors.New("toolcall: the store did not answer for every change row")
+	}
+	for i, it := range calls {
+		switch outcome := outcomes[i]; outcome.Result {
+		case runstate.PlanWritten:
+			it.row = core.ChangePlanned
+		case runstate.PlanExists:
+			if outcome.Row.Digest != it.Plan.Digest {
+				it.result = internalError(it.Plan.Tool, errors.New("toolcall: the key of the call has a row with another digest"))
+				continue
+			}
+			it.row = outcome.Row.State
+		default:
+			return runstate.ErrFenced
+		}
+	}
+	return nil
+}
