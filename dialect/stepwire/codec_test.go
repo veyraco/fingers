@@ -100,6 +100,54 @@ func TestOptionsWithControlCharactersFitAHeader(t *testing.T) {
 	}
 }
 
+// The bound counts the bytes that travel, so a character that is escaped counts as its escape.
+func TestOptionsAreBounded(t *testing.T) {
+	const frame = len(`{"cache_key":""}`)
+	for name, c := range map[string]struct {
+		key  string
+		fits bool
+	}{
+		"longest":           {strings.Repeat("k", maxOptionsBytes-frame), true},
+		"one byte more":     {strings.Repeat("k", maxOptionsBytes-frame+1), false},
+		"longest, escaped":  {strings.Repeat("é", (maxOptionsBytes-frame)/6), true},
+		"too long, escaped": {strings.Repeat("é", (maxOptionsBytes-frame)/6+1), false},
+	} {
+		r := sampleRequest()
+		r.Options = dialect.StepOptions{CacheKey: c.key}
+		h, err := r.Header()
+		if !c.fits {
+			if !errors.Is(err, ErrBadStep) {
+				t.Errorf("%s: error %v does not wrap ErrBadStep", name, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if got, err := ParseRequest(h); err != nil || got.Options.CacheKey != c.key {
+			t.Errorf("%s: the key does not survive the way: %v", name, err)
+		}
+	}
+}
+
+// A changed option is worse than an error: another cache key splits a cache, and nobody sees it.
+func TestHeaderRefusesAnOptionThatIsNotUTF8(t *testing.T) {
+	const bad = "a\xffb"
+	for name, o := range map[string]dialect.StepOptions{
+		"reasoning":                {Reasoning: bad},
+		"force_tool":               {ForceTool: bad},
+		"cache_key":                {CacheKey: bad},
+		"half of a surrogate pair": {CacheKey: "\xed\xa0\x80"},
+	} {
+		r := sampleRequest()
+		r.Options = o
+		if _, err := r.Header(); !errors.Is(err, ErrBadStep) {
+			t.Errorf("%s: error %v does not wrap ErrBadStep", name, err)
+		}
+	}
+}
+
 func TestRequestDefaultsToTheClassOfARun(t *testing.T) {
 	r := sampleRequest()
 	r.Class = ""
@@ -147,6 +195,11 @@ func TestParseRequestRefusesABrokenHeader(t *testing.T) {
 		if _, err := ParseRequest(twice); !errors.Is(err, ErrBadStep) {
 			t.Errorf("with %s twice: error %v does not wrap ErrBadStep", name, err)
 		}
+	}
+	long := good.Clone()
+	long.Set(HeaderOptions, "{"+strings.Repeat(" ", maxOptionsBytes)+"}")
+	if _, err := ParseRequest(long); !errors.Is(err, ErrBadStep) {
+		t.Errorf("options above the bound: error %v does not wrap ErrBadStep", err)
 	}
 	for name, value := range map[string]string{
 		HeaderJobHandle: "a+b=",
