@@ -62,7 +62,8 @@ func infinite(v Value) Value {
 
 // same reports whether two values are the same, the order of their members included.
 func same(a, b Value) bool {
-	return text(a) == text(b) && string(appendSorted(nil, a)) == string(appendSorted(nil, b))
+	c := (&Schema{}).checker()
+	return text(a) == text(b) && string(c.appendSorted(nil, a)) == string(c.appendSorted(nil, b))
 }
 
 func compiled(t *testing.T, src []byte) *Schema {

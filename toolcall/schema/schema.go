@@ -196,14 +196,18 @@ func (s *Schema) collect(node *Object, base string, kept *budget) bool {
 	return true
 }
 
-// resolve returns the schema a reference inside node names.
-func (s *Schema) resolve(node *Object, ref string) (target Value, ok bool) {
+// resolve returns the schema a reference inside node names. It reads the reference and its base each time, so they count
+// by their length.
+func (c *checker) resolve(node *Object, ref string) (target Value, ok bool) {
 	base := rootBase
-	if b, ok := s.bases[node]; ok {
+	if b, ok := c.s.bases[node]; ok {
 		base = b
 	}
+	if !c.work(textWork(ref) + len(base)/textPiece) {
+		return nil, false
+	}
 	document, fragment := resolveURI(ref, base)
-	root, ok := s.documents[document]
+	root, ok := c.s.documents[document]
 	if !ok {
 		return nil, false
 	}
@@ -211,7 +215,7 @@ func (s *Schema) resolve(node *Object, ref string) (target Value, ok bool) {
 		return root, true
 	}
 	if fragment[0] != '/' {
-		target, ok := s.anchors[document+"#"+fragment]
+		target, ok := c.s.anchors[document+"#"+fragment]
 		return target, ok
 	}
 	for _, segment := range strings.Split(fragment[1:], "/") {
@@ -320,6 +324,9 @@ type pair struct {
 // pattern returns the compiled form of a pattern, or nil when Go cannot express it or it is too large. The caller must
 // treat nil as "not checked".
 func (c *checker) pattern(source string) *regexp.Regexp {
+	if !c.work(len(source) / textPiece) { // to find it in the map
+		return nil
+	}
 	if re, ok := c.patterns[source]; ok {
 		return re
 	}

@@ -11,9 +11,17 @@ import (
 // names each growing field and the charge that bounds it; a new field needs a charge and a row.
 
 // maxSteps is how many visits one check may make: of a schema node, of a member or an item that a keyword walks, of a
-// name or a place that is marked, and of an error that is added. The largest arguments that are allowed (65,536 values)
-// need far fewer against any schema people write; a schema built to explode stops here.
+// name or a place that is marked, and of an error that is added. Work inside a visit that grows with the schema or the
+// value counts as visits in proportion to its length: each element of a list that is compared or looked up is one, and a
+// text is one for each textPiece. The largest arguments that are allowed (65,536 values) need far fewer against any
+// schema people write; a schema built to explode stops here.
 const maxSteps = 5_000_000
+
+// What counts as one visit when a check walks something long.
+const (
+	textPiece    = 1 << 10 // bytes of a text that is matched, compared, converted or looked up
+	keywordPiece = 16      // keywords of one schema node; people write fewer, and unknown ones are walked too
+)
 
 // maxOpen is how many visits of schema nodes may be open inside each other. References and nested allOf lists can go
 // deeper than the value does, and a stack above 512 MiB ends the process. Arguments nested 512 levels deep, the most
@@ -96,6 +104,26 @@ func (c *checker) work(n int) bool {
 		return false
 	}
 	return true
+}
+
+// textWork is how many visits reading a text counts as: one for each KiB, rounded up, and one for an empty text.
+func textWork(s string) int { return max(1, (len(s)+textPiece-1)/textPiece) }
+
+// read counts the reading of v when it is a text; no other scalar is long. It returns false when the check has to end.
+func (c *checker) read(v Value) bool {
+	if s, ok := v.(string); ok {
+		return c.work(textWork(s))
+	}
+	return c.err == nil
+}
+
+// readNames counts a walk over the members of o that looks up each name.
+func (c *checker) readNames(o *Object) bool {
+	n := 0
+	for _, name := range o.names {
+		n += textWork(name)
+	}
+	return c.work(n)
 }
 
 // enter counts the visit of a schema node that stays open until leave. When it returns false the check has to end, and

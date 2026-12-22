@@ -47,6 +47,9 @@ func (c *checker) members(node, o *Object, drop func(name string, schema, v Valu
 	if properties == nil && patterns == nil && additional == nil {
 		return o
 	}
+	if !c.readNames(o) {
+		return o
+	}
 	var values []Value
 	var dropped []string
 	for i, name := range o.names {
@@ -76,7 +79,8 @@ func (c *checker) members(node, o *Object, drop func(name string, schema, v Valu
 	if values != nil {
 		o = o.replaced(values)
 	}
-	if dropped != nil && c.take(madeBytes+memberBytes*len(o.names)) {
+	// Without looks for each name in the whole list.
+	if dropped != nil && c.take(madeBytes+memberBytes*len(o.names)) && c.work(len(dropped)*len(o.names)) {
 		o = o.Without(dropped...)
 	}
 	return o
@@ -89,6 +93,9 @@ func (c *checker) items(node *Object, a *Array, change func(schema, v Value) Val
 		first = listOf(node, "items") // additionalItems is not coerced
 	} else {
 		rest, hasRest = node.Get("items")
+	}
+	if !c.work(len(a.items)) {
+		return a
 	}
 	var out []Value
 	for i, item := range a.items {
@@ -127,7 +134,7 @@ func (c *checker) dropNulls(schema, v Value) Value {
 		defer c.leave()
 		required := listOf(node, "required")
 		return c.members(node, v, func(name string, schema, member Value) bool {
-			if member != nil || slices.Contains(required, Value(name)) {
+			if member != nil || c.contains(required, name) {
 				return false
 			}
 			if property, ok := schema.(*Object); ok {
@@ -144,12 +151,19 @@ func (c *checker) dropNulls(schema, v Value) Value {
 // convert is the second pass.
 func (c *checker) convert(schema, v Value) Value {
 	node, ok := schema.(*Object)
-	if !ok || !c.enter() {
+	if !ok {
+		c.step() // allOf can be a long list of booleans
+		return v
+	}
+	if !c.enter() {
 		return v
 	}
 	defer c.leave()
+	if !c.read(v) {
+		return v
+	}
 	if ref, ok := stringOf(node, "$ref"); ok {
-		target, _ := c.s.resolve(node, ref)
+		target, _ := c.resolve(node, ref)
 		if target, ok := target.(*Object); ok {
 			return c.reenter(target, v, true)
 		}
@@ -203,14 +217,29 @@ func (c *checker) convert(schema, v Value) Value {
 // come up again with the same value, and then a recursive schema would convert it without end; the pair that is
 // already under way leaves the value as it is. Results are remembered: a recursive union whose branches all convert
 // the same children would otherwise convert them once for each branch, exponentially in the depth.
+//
+// A scalar only ever becomes lists of one item inside each other. Equal scalars are one pair, so they share these lists,
+// but the text of the coerced value holds them once for each use. Each use therefore counts them again.
 func (c *checker) reenter(node *Object, v Value, remember bool) Value {
 	at := pair{node, v}
+	if !c.read(v) {
+		return v
+	}
 	if c.converting[at] {
 		c.convertCut++
 		return v
 	}
 	if remember {
 		if done, ok := c.converted[at]; ok {
+			switch v.(type) {
+			case *Array, *Object:
+				return done
+			}
+			for a, ok := done.(*Array); ok; a, ok = a.items[0].(*Array) {
+				if !c.take(madeBytes + valueBytes) {
+					return v
+				}
+			}
 			return done
 		}
 	}
@@ -232,10 +261,13 @@ func (c *checker) reenter(node *Object, v Value, remember bool) Value {
 
 // convertEnum keeps a member of the list, and otherwise takes the first member the value converts to.
 func (c *checker) convertEnum(node *Object, members []Value, v Value) Value {
-	if slices.Contains(members, v) {
+	if c.contains(members, v) {
 		return v
 	}
 	for _, member := range members {
+		if !c.step() || !c.read(v) {
+			return v
+		}
 		if candidate := convertLiteral(member, v); candidate != v && c.ok(node, candidate) {
 			return candidate
 		}
@@ -372,7 +404,11 @@ func convertScalar(kind string, v Value) (Value, bool) {
 // coerceTypes is the third pass.
 func (c *checker) coerceTypes(schema, v Value) Value {
 	node, ok := schema.(*Object)
-	if !ok || !c.enter() {
+	if !ok {
+		c.step() // as in convert
+		return v
+	}
+	if !c.enter() {
 		return v
 	}
 	defer c.leave()
@@ -396,13 +432,16 @@ func (c *checker) coerceTypes(schema, v Value) Value {
 			return c.items(node, container, c.coerceTypes)
 		}
 	default:
-		if c.hasType(types, v) {
+		if c.hasType(types, v) || !c.read(v) {
 			break
 		}
 		if name, ok := types.(string); ok {
 			return coerceScalar(name, v)
 		}
 		for _, name := range listOf(node, "type") {
+			if !c.step() || !c.read(v) {
+				return v
+			}
 			if name, ok := name.(string); ok {
 				if candidate := coerceScalar(name, v); candidate != v {
 					return candidate

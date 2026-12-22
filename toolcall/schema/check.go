@@ -24,7 +24,7 @@ func (m *marks) bytes() int {
 
 // markName records a name in m. It returns false when the check has to end.
 func (c *checker) markName(m *marks, name string) bool {
-	if !c.step() || !m.names[name] && !c.take(markBytes) {
+	if !c.work(textWork(name)) || !m.names[name] && !c.take(markBytes) {
 		return false
 	}
 	if m.names == nil {
@@ -72,7 +72,7 @@ func (c *checker) ok(schema, v Value) bool { return c.fits(schema, v, nil) }
 func (c *checker) fits(schema, v Value, m *marks) bool {
 	switch schema := schema.(type) {
 	case bool:
-		return schema
+		return c.step() && schema
 	case *Object:
 		if !c.enter() {
 			return false
@@ -97,6 +97,9 @@ func (c *checker) fits(schema, v Value, m *marks) bool {
 
 // keywords checks every keyword of a schema except the unevaluated ones.
 func (c *checker) keywords(node *Object, v Value, m *marks) bool {
+	if !c.work(len(node.names) / keywordPiece) {
+		return false
+	}
 	for i, keyword := range node.names {
 		if !c.keyword(node, keyword, node.values[i], v, m) {
 			return false
@@ -112,9 +115,9 @@ func (c *checker) keyword(node *Object, keyword string, arg, v Value, m *marks) 
 		return c.hasType(arg, v)
 	case "enum":
 		values, ok := arg.(*Array)
-		return !ok || slices.ContainsFunc(values.items, func(member Value) bool { return equal(member, v) })
+		return !ok || c.contains(values.items, v)
 	case "const":
-		return equal(arg, v)
+		return c.equal(arg, v)
 	case "allOf":
 		return c.every(arg, func(branch Value) bool { return c.fits(branch, v, m) })
 	case "anyOf", "oneOf":
@@ -211,7 +214,7 @@ func (c *checker) union(branches []Value, v Value, m *marks, exactlyOne bool) bo
 
 // reference checks what a $ref names. A $dynamicRef counts as a $ref.
 func (c *checker) reference(node *Object, ref string, v Value, m *marks) bool {
-	target, ok := c.s.resolve(node, ref)
+	target, ok := c.resolve(node, ref)
 	if !ok {
 		return false
 	}
@@ -220,6 +223,9 @@ func (c *checker) reference(node *Object, ref string, v Value, m *marks) bool {
 		return c.fits(target, v, m)
 	}
 	at := pair{schema, v}
+	if !c.read(v) {
+		return false
+	}
 	if c.active[at] {
 		c.cuts++
 		return false
@@ -255,7 +261,7 @@ func (c *checker) hasType(arg, v Value) bool {
 	case *Array:
 		return slices.ContainsFunc(arg.items, func(name Value) bool {
 			s, ok := name.(string)
-			return ok && isType(s, v)
+			return c.step() && ok && isType(s, v)
 		})
 	}
 	return false
@@ -294,6 +300,9 @@ func codePoints(s string) int {
 }
 
 func (c *checker) stringKeyword(keyword string, arg Value, s string) bool {
+	if !c.read(s) {
+		return false
+	}
 	switch arg := arg.(type) {
 	case float64:
 		switch keyword {
@@ -330,12 +339,15 @@ func numberKeyword(keyword string, limit, f float64) bool {
 
 // matches calls apply with each schema of patternProperties that applies to a name, until apply returns false. It reports
 // whether there was one, and whether a pattern stands there that is not checked: the name may then be meant by it, so it
-// does not count as unknown.
+// does not count as unknown. That is so too when the check has to end. Each pattern reads the name once.
 func (c *checker) matches(patterns *Object, name string, apply func(schema Value) bool) (found, unsure bool) {
 	if patterns == nil {
 		return false, false
 	}
 	for i, source := range patterns.names {
+		if !c.read(name) {
+			return found, true
+		}
 		switch re := c.pattern(source); {
 		case re == nil:
 			unsure = true
@@ -365,6 +377,9 @@ func (c *checker) objectKeyword(node *Object, keyword string, arg Value, o *Obje
 		if named == nil {
 			return true
 		}
+		if !c.readNames(named) {
+			return false
+		}
 		for i, name := range named.names {
 			if member, ok := o.Get(name); ok {
 				if !c.ok(named.values[i], member) || m != nil && !c.markName(m, name) {
@@ -373,7 +388,7 @@ func (c *checker) objectKeyword(node *Object, keyword string, arg Value, o *Obje
 			}
 		}
 	case "patternProperties":
-		if !c.work(len(o.names)) {
+		if !c.readNames(o) {
 			return false
 		}
 		for i, name := range o.names {
@@ -390,7 +405,7 @@ func (c *checker) objectKeyword(node *Object, keyword string, arg Value, o *Obje
 		if arg == true && m == nil {
 			return true
 		}
-		if !c.work(len(o.names)) {
+		if !c.readNames(o) {
 			return false
 		}
 		for i, name := range o.names {
@@ -399,7 +414,7 @@ func (c *checker) objectKeyword(node *Object, keyword string, arg Value, o *Obje
 			}
 		}
 	case "propertyNames":
-		if !c.work(len(o.names)) {
+		if !c.readNames(o) {
 			return false
 		}
 		for _, name := range o.names {
@@ -408,7 +423,7 @@ func (c *checker) objectKeyword(node *Object, keyword string, arg Value, o *Obje
 			}
 		}
 	case "required":
-		return hasNames(o, arg)
+		return c.hasNames(o, arg)
 	case "minProperties":
 		limit, ok := arg.(float64)
 		return !ok || float64(o.Len()) >= limit
@@ -419,12 +434,15 @@ func (c *checker) objectKeyword(node *Object, keyword string, arg Value, o *Obje
 		if named == nil {
 			return true
 		}
+		if !c.readNames(named) {
+			return false
+		}
 		for i, name := range named.names {
 			if o.find(name) < 0 {
 				continue
 			}
 			if _, isNames := named.values[i].(*Array); isNames && keyword != "dependentSchemas" {
-				if !hasNames(o, named.values[i]) {
+				if !c.hasNames(o, named.values[i]) {
 					return false
 				}
 			} else if keyword != "dependentRequired" && !c.fits(named.values[i], o, m) {
@@ -436,13 +454,14 @@ func (c *checker) objectKeyword(node *Object, keyword string, arg Value, o *Obje
 }
 
 // hasNames reports whether an object has every member a list names.
-func hasNames(o *Object, list Value) bool {
+func (c *checker) hasNames(o *Object, list Value) bool {
 	names, ok := list.(*Array)
 	if !ok {
 		return true
 	}
 	for _, name := range names.items {
-		if s, ok := name.(string); ok && o.find(s) < 0 {
+		s, ok := name.(string)
+		if !c.work(textWork(s)) || ok && o.find(s) < 0 {
 			return false
 		}
 	}
@@ -531,7 +550,7 @@ func (c *checker) unique(items []Value) bool {
 	if len(items) <= 16 {
 		for i := range items {
 			for j := range i {
-				if equal(items[i], items[j]) {
+				if c.equal(items[i], items[j]) {
 					return false
 				}
 			}
@@ -545,7 +564,7 @@ func (c *checker) unique(items []Value) bool {
 	}
 	seen := make(map[string]bool, len(items))
 	for _, item := range items {
-		key := string(appendSorted(nil, item))
+		key := string(c.appendSorted(nil, item))
 		held += len(key)
 		if !c.take(len(key)) || seen[key] {
 			return false
@@ -555,16 +574,63 @@ func (c *checker) unique(items []Value) bool {
 	return true
 }
 
-// appendSorted appends a text that two values share exactly when they are equal.
-func appendSorted(dst []byte, v Value) []byte {
+// contains reports whether a list holds a value.
+func (c *checker) contains(list []Value, v Value) bool {
+	return slices.ContainsFunc(list, func(member Value) bool { return c.equal(member, v) })
+}
+
+// equal compares two values as const, enum and uniqueItems do: the order of members does not count. Each pair of values
+// it compares counts as a visit. It returns false when the check has to end.
+func (c *checker) equal(a, b Value) bool {
+	if !c.step() {
+		return false
+	}
+	switch a := a.(type) {
+	case string:
+		b, ok := b.(string)
+		return ok && len(a) == len(b) && c.work(len(a)/textPiece) && a == b
+	case *Array:
+		b, ok := b.(*Array)
+		return ok && (a == b || slices.EqualFunc(a.items, b.items, c.equal))
+	case *Object:
+		b, ok := b.(*Object)
+		if !ok || len(a.names) != len(b.names) {
+			return false
+		}
+		if a == b {
+			return true
+		}
+		if !c.readNames(a) {
+			return false
+		}
+		for i, name := range a.names {
+			other, ok := b.Get(name)
+			if !ok || !c.equal(a.values[i], other) {
+				return false
+			}
+		}
+		return true
+	}
+	return a == b
+}
+
+// appendSorted appends a text that two values share exactly when they are equal. Each value in it counts as a visit.
+// When the check has to end the text is not complete.
+func (c *checker) appendSorted(dst []byte, v Value) []byte {
+	if !c.step() || !c.read(v) {
+		return dst
+	}
 	switch v := v.(type) {
 	case *Array:
 		dst = append(dst, '[')
 		for _, item := range v.items {
-			dst = append(appendSorted(dst, item), ',')
+			dst = append(c.appendSorted(dst, item), ',')
 		}
 		return append(dst, ']')
 	case *Object:
+		if !c.readNames(v) {
+			return dst
+		}
 		order := make([]int, len(v.names))
 		for i := range order {
 			order[i] = i
@@ -573,7 +639,7 @@ func appendSorted(dst []byte, v Value) []byte {
 		dst = append(dst, '{')
 		for _, i := range order {
 			dst, _ = appendValue(dst, v.names[i])
-			dst = append(appendSorted(append(dst, ':'), v.values[i]), ',')
+			dst = append(c.appendSorted(append(dst, ':'), v.values[i]), ',')
 		}
 		return append(dst, '}')
 	case float64:
@@ -587,7 +653,7 @@ func appendSorted(dst []byte, v Value) []byte {
 func (c *checker) unevaluated(node *Object, v Value, own *marks) bool {
 	if schema, ok := node.Get("unevaluatedProperties"); ok && !own.allNames {
 		if o, isObject := v.(*Object); isObject {
-			if !c.work(len(o.names)) {
+			if !c.readNames(o) {
 				return false
 			}
 			for i, name := range o.names {

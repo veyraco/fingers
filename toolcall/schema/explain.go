@@ -39,7 +39,9 @@ func (w *walk) push(path, keyword, message string) {
 // maxErrors is how many errors one list holds. The value is not explained any further once a list is full.
 const maxErrors = 1000
 
-func (w *walk) full() bool { return len(w.errs) >= maxErrors }
+// full reports whether nothing more can be added, also because the check has to end. A loop that makes a path for each
+// member or item stops then.
+func (w *walk) full() bool { return len(w.errs) >= maxErrors || w.c.err != nil }
 
 // add takes over errors until the list is full. Each one counts as a step and with its bytes, because the errors of a
 // reference are copied into every branch that names it, and a message repeats a literal of the schema, which can be
@@ -63,9 +65,9 @@ func (w *walk) apart(schema, v Value, path string) []Error {
 
 // below explains a member or an item. Paths grow with the depth and with the names of the value, and the walk holds one
 // for each level it is in, so each counts until the walk is back. What stays of a path counts with its error or its
-// explanation.
+// explanation. To make a path takes time in proportion to its length.
 func (w *walk) below(schema, v Value, path string) {
-	if w.full() || !w.c.take(len(path)) {
+	if w.full() || !w.c.work(len(path)/textPiece) || !w.c.take(len(path)) {
 		return
 	}
 	w.schema(schema, v, path)
@@ -81,7 +83,11 @@ func (w *walk) schema(schema, v Value, path string) {
 		return
 	}
 	node, ok := schema.(*Object)
-	if !ok || !w.c.enter() {
+	if !ok {
+		w.c.step() // allOf can be a long list of booleans
+		return
+	}
+	if !w.c.enter() {
 		return
 	}
 	defer w.c.leave()
@@ -98,7 +104,7 @@ func (w *walk) schema(schema, v Value, path string) {
 			w.push(path, "enum", "expected one of "+listValues(listOf(node, "enum")))
 		}
 	}
-	if literal, ok := node.Get("const"); ok && !equal(literal, v) {
+	if literal, ok := node.Get("const"); ok && !w.c.equal(literal, v) {
 		w.push(path, "const", "expected "+text(literal))
 	}
 	switch v := v.(type) {
@@ -145,7 +151,7 @@ func (w *walk) schema(schema, v Value, path string) {
 // reference explains what a $ref names. The errors of an object or an array are kept, because every branch of a
 // recursive union would explain the same children again, exponentially in the depth.
 func (w *walk) reference(node *Object, ref string, v Value, path string) {
-	target, ok := w.c.s.resolve(node, ref)
+	target, ok := w.c.resolve(node, ref)
 	if !ok {
 		w.push(path, "$ref", "unresolved reference "+ref)
 		return
@@ -156,6 +162,9 @@ func (w *walk) reference(node *Object, ref string, v Value, path string) {
 		return
 	}
 	at := pair{schema, v}
+	if !w.c.read(v) || !w.c.work(len(path)/textPiece) {
+		return
+	}
 	if w.c.explaining[at] {
 		w.push(path, "$ref", "the reference "+ref+" leads back to itself")
 		return
@@ -179,6 +188,9 @@ func (w *walk) reference(node *Object, ref string, v Value, path string) {
 }
 
 func (w *walk) text(node *Object, v, path string) {
+	if !w.c.read(v) {
+		return
+	}
 	length := float64(codePoints(v))
 	if limit, ok := numberAt(node, "minLength"); ok && length < limit {
 		w.push(path, "minLength", "expected at least "+formatNumber(limit)+" characters")
@@ -189,7 +201,7 @@ func (w *walk) text(node *Object, v, path string) {
 	if source, ok := stringOf(node, "pattern"); ok && !w.c.stringKeyword("pattern", source, v) {
 		w.push(path, "pattern", "expected to match "+source)
 	}
-	if name, ok := stringOf(node, "format"); ok && !hasFormat(name, v) {
+	if name, ok := stringOf(node, "format"); ok && !w.c.stringKeyword("format", name, v) {
 		w.push(path, "format", "expected format "+name)
 	}
 }
@@ -207,13 +219,23 @@ func (w *walk) number(node *Object, v float64, path string) {
 
 func (w *walk) object(node, v *Object, path string) {
 	for _, name := range listOf(node, "required") {
-		if name, ok := name.(string); ok && v.find(name) < 0 {
+		name, ok := name.(string)
+		if w.full() || !w.c.work(textWork(name)) {
+			return
+		}
+		if ok && v.find(name) < 0 {
 			w.push(pointer(path, name), "required", "missing")
 		}
 	}
 	properties := objectOf(node, "properties")
 	if properties != nil {
+		if !w.c.readNames(properties) {
+			return
+		}
 		for i, name := range properties.names {
+			if w.full() {
+				return
+			}
 			if member, ok := v.Get(name); ok {
 				w.below(properties.values[i], member, pointer(path, name))
 			}
@@ -223,10 +245,16 @@ func (w *walk) object(node, v *Object, path string) {
 	additional, hasAdditional := node.Get("additionalProperties")
 	propertyNames, hasPropertyNames := node.Get("propertyNames")
 	if patterns != nil || hasAdditional || hasPropertyNames {
+		if !w.c.readNames(v) {
+			return
+		}
 		for i, name := range v.names {
+			if w.full() {
+				return
+			}
 			found, unsure := w.c.matches(patterns, name, func(schema Value) bool {
 				w.below(schema, v.values[i], pointer(path, name))
-				return true
+				return !w.full()
 			})
 			known := found || unsure || properties != nil && properties.find(name) >= 0
 			switch {
@@ -252,6 +280,9 @@ func (w *walk) object(node, v *Object, path string) {
 		if named == nil {
 			continue
 		}
+		if !w.c.readNames(named) {
+			return
+		}
 		for i, name := range named.names {
 			if v.find(name) < 0 {
 				continue
@@ -264,7 +295,11 @@ func (w *walk) object(node, v *Object, path string) {
 				continue
 			}
 			for _, other := range names.items {
-				if other, ok := other.(string); ok && keyword != "dependentSchemas" && v.find(other) < 0 {
+				other, ok := other.(string)
+				if w.full() || !w.c.work(textWork(other)) {
+					return
+				}
+				if ok && keyword != "dependentSchemas" && v.find(other) < 0 {
 					w.push(pointer(path, other), "dependentRequired", "required when "+name+" is present")
 				}
 			}
@@ -276,6 +311,9 @@ func (w *walk) array(node *Object, v *Array, path string) {
 	first, rest, hasRest := itemSchemas(node)
 	if len(first) > 0 || hasRest {
 		for i, item := range v.items {
+			if w.full() {
+				return
+			}
 			if i < len(first) {
 				w.below(first[i], item, place(path, i))
 			} else if hasRest {
@@ -334,7 +372,7 @@ func (w *walk) union(node *Object, keyword string, v Value, path string) {
 	if isObject {
 		if tag, values := w.tagOf(branches); tag != "" {
 			given, present := o.Get(tag)
-			if i := slices.Index(values, given); present && i >= 0 {
+			if i := slices.IndexFunc(values, func(value Value) bool { return w.c.equal(value, given) }); present && i >= 0 {
 				w.schema(branches[i], v, path)
 			} else {
 				w.push(pointer(path, tag), keyword, "expected one of "+listValues(values))
@@ -371,7 +409,7 @@ func (w *walk) target(branch Value) *Object {
 		return nil
 	}
 	if ref, ok := stringOf(node, "$ref"); ok {
-		target, _ := w.c.s.resolve(node, ref)
+		target, _ := w.c.resolve(node, ref)
 		node, _ = target.(*Object)
 	}
 	return node
@@ -388,7 +426,7 @@ func (w *walk) properties(branch Value) *Object {
 // declared counts the members of o that a branch declares.
 func (w *walk) declared(branch Value, o *Object) int {
 	properties, n := w.properties(branch), 0
-	if properties == nil {
+	if properties == nil || !w.c.readNames(o) {
 		return 0
 	}
 	for _, name := range o.names {
@@ -414,6 +452,9 @@ next:
 	for _, name := range declared[0].names {
 		values = values[:0]
 		for _, properties := range declared {
+			if !w.c.work(textWork(name)) {
+				return "", nil
+			}
 			property := objectOf(properties, name)
 			if property == nil {
 				continue next
@@ -423,7 +464,7 @@ next:
 			case *Array, *Object:
 				continue next
 			}
-			if !ok || slices.Contains(values, literal) {
+			if !ok || w.c.contains(values, literal) {
 				continue next
 			}
 			values = append(values, literal)
@@ -439,8 +480,13 @@ func (w *walk) unevaluated(node *Object, v Value, path string) {
 	w.c.keywords(node, v, own)
 	if schema, ok := node.Get("unevaluatedProperties"); ok && !own.allNames {
 		if o, isObject := v.(*Object); isObject {
+			if !w.c.readNames(o) {
+				return
+			}
 			for i, name := range o.names {
 				switch {
+				case w.full():
+					return
 				case own.names[name]:
 				case schema == false:
 					w.push(pointer(path, name), "unevaluatedProperties", "unknown field")
@@ -452,8 +498,13 @@ func (w *walk) unevaluated(node *Object, v Value, path string) {
 	}
 	if schema, ok := node.Get("unevaluatedItems"); ok && !own.allItems {
 		if a, isArray := v.(*Array); isArray {
+			if !w.c.work(len(a.items)) {
+				return
+			}
 			for i := own.first; i < len(a.items); i++ {
 				switch {
+				case w.full():
+					return
 				case own.places[i]:
 				case schema == false:
 					w.push(place(path, i), "unevaluatedItems", "unexpected item")

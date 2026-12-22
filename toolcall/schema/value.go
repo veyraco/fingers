@@ -278,28 +278,3 @@ func formatNumber(f float64) string {
 	}
 	return string(out)
 }
-
-// equal compares two values as const, enum and uniqueItems do: the order of members does not count.
-func equal(a, b Value) bool {
-	if a == b {
-		return true
-	}
-	switch a := a.(type) {
-	case *Array:
-		b, ok := b.(*Array)
-		return ok && slices.EqualFunc(a.items, b.items, equal)
-	case *Object:
-		b, ok := b.(*Object)
-		if !ok || len(a.names) != len(b.names) {
-			return false
-		}
-		for i, name := range a.names {
-			other, ok := b.Get(name)
-			if !ok || !equal(a.values[i], other) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}

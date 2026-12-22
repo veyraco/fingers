@@ -359,18 +359,28 @@ func TestHostileSchemasAreCounted(t *testing.T) {
 		}
 		return fmt.Sprintf(`"$ref":"#/$defs/p%d","$defs":{%s"p0":%s}`, doublings, out.String(), leaf)
 	}
-	var chain, patterns strings.Builder
+	var chain, patterns, lists strings.Builder
 	for i := range 150 {
 		fmt.Fprintf(&chain, `"c%d":{"additionalProperties":true,"$ref":"#/$defs/c%d","unevaluatedProperties":true},`, i, i+1)
 	}
 	for i := range 100 {
 		fmt.Fprintf(&patterns, `,"(?:aaaaaaaa){1000}%d":true`, i)
 	}
+	for i := range 5 {
+		last := `{}`
+		if i < 4 {
+			last = fmt.Sprintf(`{"$ref":"#/$defs/r%d"}`, i+1)
+		}
+		fmt.Fprintf(&lists, `,"r%d":%s%s%s`, i, strings.Repeat(`{"items":`, 400), last, strings.Repeat(`}`, 400))
+	}
 	for _, c := range []struct{ name, schema, value string }{
 		{"names behind doubled references", `{` + doubled(12, `{"additionalProperties":true}`) + `,"unevaluatedProperties":false}`, object(1_000)},
 		{"uniqueItems behind doubled references", `{` + doubled(13, `{"items":true,"uniqueItems":true}`) + `,"unevaluatedItems":false}`,
 			`[` + numbers(1_000) + `]`},
 		{"names held by a chain of references", `{"$ref":"#/$defs/c0","$defs":{` + chain.String() + `"c150":true}}`, object(8_000)},
+		// Equal scalars share the 2,000 lists they become, but in the text these stand once for each item (3 GB as counted).
+		{"lists that one conversion made", `{"properties":{"a":{"items":{"$ref":"#/$defs/r0"}}},"$defs":{` + lists.String()[1:] + `}}`,
+			`{"a":["x"` + strings.Repeat(`,"x"`, 19_999) + `]}`},
 		{"many patterns", `{"patternProperties":{` + patterns.String()[1:] + `}}`, `{"x":1}`},
 	} {
 		if _, _, err := compiled(t, []byte(c.schema)).Check(parsed(t, []byte(c.value))); !errors.Is(err, ErrTooMuchWork) {
@@ -388,6 +398,58 @@ func TestHostileSchemasAreCounted(t *testing.T) {
 	_, errs, err := compiled(t, []byte(`{"allOf":[`+branch+strings.Repeat(`,`+branch, 149)+`]}`)).Check(parsed(t, []byte(object(8_000))))
 	if err != nil || len(errs) > 0 {
 		t.Errorf("150 branches in turn gave %d errors and %v", len(errs), err)
+	}
+}
+
+// Work inside one visit that grows with the schema or the value counts in proportion to its length. Each schema here is
+// below the limit of Compile and reaches few schema nodes, so without that count its check would go on to the end.
+func TestLongWorkIsCounted(t *testing.T) {
+	names := make([]string, 20_000)
+	for i := range names {
+		names[i] = fmt.Sprintf(`"m%d"`, i)
+	}
+	list := strings.Join(names, ",")
+	validate := func(s *Schema, v Value) error { _, err := s.Validate(v); return err }
+	coerce := func(s *Schema, v Value) error { _, err := s.Coerce(v); return err }
+	for _, c := range []struct {
+		name, schema, value string
+		run                 func(s *Schema, v Value) error
+	}{
+		{"a long enum", `{"items":{"not":{"enum":[` + numbers(40_000) + `]}}}`, `[-1` + strings.Repeat(`,-1`, 199) + `]`, validate},
+		{"a long enum in the coercion", `{"items":{"enum":[` + numbers(40_000) + `]}}`, `["x"` + strings.Repeat(`,"x"`, 199) + `]`, coerce},
+		{"a long const", `{"items":{"allOf":[true` + strings.Repeat(`,{"not":{"const":[`+numbers(4_000)+`,1]}}`, 11) + `]}}`,
+			`[[]` + strings.Repeat(`,[`+numbers(4_000)+`,2]`, 130) + `]`, validate},
+		// The marks for unevaluatedProperties keep the result of a reference from being remembered.
+		{"a long required", `{"unevaluatedProperties":true,"$defs":{"r":{"required":[` + list + `]}},"allOf":[{"$ref":"#/$defs/r"}` +
+			strings.Repeat(`,{"$ref":"#/$defs/r"}`, 299) + `]}`, `{` + strings.ReplaceAll(list, `",`, `":0,`) + `:0}`, validate},
+		{"a long list of types", `{"items":{"type":["null"` + strings.Repeat(`,"null"`, 30_000) + `,"number"]}}`, `[` + numbers(200) + `]`, validate},
+		{"a long text for many patterns", `{"allOf":[{"not":{"pattern":"b"}}` + strings.Repeat(`,{"not":{"pattern":"b"}}`, 9_000) + `]}`,
+			`"` + strings.Repeat("a", 1<<20) + `"`, validate},
+	} {
+		if len(c.schema) >= maxSchemaBytes {
+			t.Fatalf("%s: the schema has %d bytes", c.name, len(c.schema))
+		}
+		if err := c.run(compiled(t, []byte(c.schema)), parsed(t, []byte(c.value))); !errors.Is(err, ErrTooMuchWork) {
+			t.Errorf("%s gave %v", c.name, err)
+		}
+	}
+	// Large and honest: long lists, long texts, and as many values as arguments may have.
+	declared := strings.ReplaceAll(strings.Join(names[:100], ","), `",`, `":{"type":"integer"},`) + `:{"type":"integer"}`
+	object := `{` + strings.ReplaceAll(strings.Join(names[:100], ","), `",`, `":1,`) + `:1}`
+	for _, c := range []struct{ name, schema, value string }{
+		{"65,000 values of an enum of 20", `{"type":"array","items":{"type":"string","enum":[` + strings.Join(names[:20], ",") + `]}}`,
+			`[` + strings.Repeat(strings.Join(names[:20], ",")+`,`, 3_249) + strings.Join(names[:20], ",") + `]`},
+		{"1,000 values of an enum of 1,000", `{"items":{"enum":[` + numbers(1_000) + `]}}`, `[` + numbers(1_000) + `]`},
+		{"600 objects with 100 required members", `{"items":{"type":"object","properties":{` + declared + `},"required":[` +
+			strings.Join(names[:100], ",") + `],"additionalProperties":false}}`, `[` + strings.Repeat(object+`,`, 599) + object + `]`},
+		{"a text of 400 KB", `{"type":"string","minLength":1,"maxLength":500000,"pattern":"^[a-z ]"}`, `"` + strings.Repeat("some text ", 40_000) + `"`},
+		{"20,000 names with a pattern", `{"propertyNames":{"pattern":"^m[0-9]"},"additionalProperties":{"type":"number"}}`,
+			`{` + strings.ReplaceAll(list, `",`, `":0,`) + `:0}`},
+		{"65,000 unique items", `{"uniqueItems":true,"items":{"type":"number"}}`, `[` + numbers(65_000) + `]`},
+	} {
+		if _, errs, err := compiled(t, []byte(c.schema)).Check(parsed(t, []byte(c.value))); err != nil || len(errs) > 0 {
+			t.Errorf("%s gave %d errors and %v", c.name, len(errs), err)
+		}
 	}
 }
 
@@ -447,6 +509,15 @@ func TestManyValuesAreCoerced(t *testing.T) {
 	}
 	if last := v.(*Array).items[n-1]; last != float64(n-1) {
 		t.Errorf("the last value is %v", last)
+	}
+	// Equal scalars share the list that a reference makes of them. Each use of it counts.
+	v, errs, err = compiled(t, []byte(`{"items":{"$ref":"#/$defs/l"},"$defs":{"l":{"type":"array","items":{"type":"string"}}}}`)).
+		Check(parsed(t, []byte(`["x"`+strings.Repeat(`,"x"`, n-1)+`]`)))
+	if err != nil || len(errs) > 0 {
+		t.Fatalf("equal scalars gave %d errors and %v", len(errs), err)
+	}
+	if got := strings.Count(text(v), `["x"]`); got != n {
+		t.Errorf("%d of %d scalars became a list", got, n)
 	}
 }
 
