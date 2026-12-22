@@ -1,0 +1,26 @@
+{
+  "format": "fingers.recording.v1",
+  "name": "short-answer",
+  "family": "openai_chat",
+  "about": "A short answer. A character is cut in two between the second and the third piece, which came together",
+  "pieces": [
+    {
+      "us": 420000,
+      "text": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1767225600,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"The roses \"},\"finish_reason\":null}]}\n\n"
+    },
+    {
+      "us": 455500,
+      "base64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLTEiLCJvYmplY3QiOiJjaGF0LmNvbXBsZXRpb24uY2h1bmsiLCJjcmVhdGVkIjoxNzY3MjI1NjAwLCJtb2RlbCI6Im1vZGVsLTEiLCJjaG9pY2VzIjpbeyJpbmRleCI6MCwiZGVsdGEiOnsiY29udGVudCI6ImNvc3QgMyDi"
+    },
+    {
+      "us": 455500,
+      "base64": "gqwgdG9kYXkuIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XX0KCg=="
+    },
+    {
+      "us": 910000,
+      "text": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1767225600,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+    }
+  ],
+  "end": { "us": 912000, "how": "closed" },
+  "usage": { "input": 31, "cached_input": 2048, "cache_write": 0, "output": 9 }
+}
