@@ -1,0 +1,1 @@
+{"model":"model-1","stream":true,"stream_options":{"include_usage":true},"store":false,"max_completion_tokens":1000,"messages":[{"role":"developer","content":"You are careful.\n\nSkills: none.\n\nCall the person \"Ada\" — always."},{"role":"user","content":"Say hello."}]}

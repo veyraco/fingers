@@ -1,9 +1,9 @@
 # Corpus: the provider families
 
 What the frozen TypeScript code sends to a model provider and what it makes of the answer, for the families
-`openai_chat` and `anthropic_messages`. The files are recorded, never written by hand: the inputs are in
-`legacy/ts/extract/dialect/cases/`, and the workflow `legacy-extract` (area `dialect`) reproduces every file. Each
-file names its legacy source in `source`.
+`openai_chat` and `anthropic_messages`. The files are recorded, never written by hand; only the folder `engine/` is
+written by hand (see below). The inputs are in `legacy/ts/extract/dialect/cases/`, and the workflow `legacy-extract`
+(area `dialect`) reproduces every recorded file. Each file names its legacy source in `source`.
 
 | File | Holds |
 | --- | --- |
@@ -11,6 +11,7 @@ file names its legacy source in `source`.
 | `requests/<name>.json` | One neutral conversation and the request each connection sends for it |
 | `streams/<name>.json` | One recorded answer and the neutral events it becomes |
 | `errors.json` | Error texts and their class, and the retry rules |
+| `engine/<stream name>.json` | What the engine makes of a recorded answer where it deviates from the legacy code |
 
 ## Requests
 
@@ -61,9 +62,17 @@ The files hold what the legacy code does, also where that is wrong. These points
 - Requests with tools to a model that takes tool changes in the conversation declare a placeholder tool with a name
   of the earlier product.
 
+## Where the engine deviates
+
+A file in `engine/` has the name, the form and the `stream` of a file in `streams/`, but the events and the answer the
+engine must give, and `deviation` names the entry of [DEVIATIONS.md](../DEVIATIONS.md) that says why. These files are
+written by hand; the recorder neither writes nor checks them, and the recorded file stays as it is. A test of the
+engine uses the file in `engine/` when there is one and the recorded file otherwise.
+
 ## Errors
 
 `texts` has the class of each error text: `overflow` (the conversation is too long: compact, then try once more),
 `retry` (try again later) or `final`. A text that fits both is `overflow`. `finished_answers` are answers without an
 error that still mean overflow or a cut that can be repeated. `http_failures` says which status is tried again and how
-long the server may ask to wait, `retry_delays` gives the waiting times without jitter.
+long the server may ask to wait, `retry_delays` gives the waiting times without jitter. `source` of an entry is one
+file name or a list of them.
