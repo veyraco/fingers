@@ -776,6 +776,91 @@ func TestNextModel(t *testing.T) {
 	})
 }
 
+// shortening is a context hook that leaves nothing but the order when the conversation is too long.
+type shortening struct {
+	plainContext
+	asked int
+}
+
+func (s *shortening) OnModelError(_ context.Context, r Run, _ error, _ int) (time.Duration, bool) {
+	s.asked++
+	check(r.Pieces().Reset(r.Transcript()[:1]))
+	return 0, false
+}
+
+// A conversation that is too long is asked again once, after the hook made it shorter (FG26, GR645).
+func TestTooLong(t *testing.T) {
+	refused := fake.Answer{Refuse: port.ErrTooLong{}}
+	play(t, 2, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+		hook := &shortening{}
+		r.add("a", 1, Hooks{Context: hook})
+		good, bad := r.place(nil), r.place(nil)
+		check(r.script.AddFor(good.rc.Run, r.says("look>a"), refused, r.says(allDone)))
+		check(r.script.AddFor(bad.rc.Run, r.says("look>a"), refused, refused, r.says(allDone)))
+		return func() {
+			good.ended(core.OutcomeFinished)
+			bad.ended(core.OutcomeFailed)
+			sent := good.sent()
+			if len(sent) != 3 || sent[1] == sent[0] || sent[2] != sent[0] {
+				t.Errorf("the requests are %q, want the third like the first", sent)
+			}
+			if n := len(bad.sent()); n != 3 || hook.asked != 2 {
+				t.Errorf("%d requests of the other run, and the hook was asked %d times", n, hook.asked)
+			}
+		}
+	})
+}
+
+// boxed is a sandbox that notes what is asked of it.
+type boxed struct {
+	noSandbox
+	log []string
+}
+
+func (b *boxed) Exec(_ context.Context, _ Run, p port.ToolPlan, _ core.ToolKey) (port.ToolResult, error) {
+	b.log = append(b.log, p.Tool)
+	return port.ToolResult{
+		Status: port.ToolOK, Label: port.LabelInside, Body: []byte("two files"), Private: true, Hosts: []string{"example.com"},
+	}, nil
+}
+
+func (b *boxed) Flags(_ context.Context, _ Run, private bool, hosts []string) error {
+	b.log = append(b.log, fmt.Sprintf("flags %t %s", private, hosts))
+	return nil
+}
+
+func (b *boxed) EndOfTurn(context.Context, Run) error {
+	b.log = append(b.log, "saved")
+	return nil
+}
+
+func (b *boxed) Release(context.Context, Run) error {
+	b.log = append(b.log, "released")
+	return nil
+}
+
+// Calls that work in the sandbox go to its hook. What they read is told once, files are saved after every turn, and the
+// sandbox is given back at the end (S-101, W10).
+func TestSandboxHook(t *testing.T) {
+	list := tool("list", core.EffectReads, 0)
+	list.Sandbox = true
+	play(t, 2, time.Minute, []fake.Tool{list}, func(r *rig) func() {
+		box := &boxed{}
+		r.add("a", 1, Hooks{Sandbox: box})
+		j := r.place(nil)
+		check(r.script.Add(r.says("list>a", "list>b"), r.says("list>c"), r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got := strings.Join(box.log, ", "); got != "list, list, flags true [example.com], saved, list, saved, saved, released" {
+				t.Errorf("the sandbox was asked for: %s", got)
+			}
+			if p := j.past(); !p.private || len(p.hosts) != 1 {
+				t.Errorf("the journal says private %t and hosts %v", p.private, p.hosts)
+			}
+		}
+	})
+}
+
 // People who watch see the text in frames of 50 ms, in order. For a run that nobody watches there are none (FG24).
 func TestLiveFrames(t *testing.T) {
 	play(t, 3, time.Minute, []fake.Tool{looks(time.Second)}, func(r *rig) func() {

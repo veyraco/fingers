@@ -163,6 +163,9 @@ func (a *actor) play() (Verdict, error) {
 		return a.visit()
 	}
 	if err := a.begin(); err != nil {
+		if errors.Is(err, errOldRow) {
+			return Continue, nil
+		}
 		return Ended, err
 	}
 	if a.rc.Loop == core.LoopSDK {
@@ -715,7 +718,7 @@ func (a *actor) after(ctx context.Context, p toolcall.Planned, r port.ToolResult
 // turned implements host.
 func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
 	a.endTimes()
-	if an.failed() {
+	if an.failed() || a.halt.stopped() { // after a stop no compaction starts (DV-02), and the sandbox is given back next
 		return goAsUsual, nil
 	}
 	if an.cut() && an.halves > 0 {
