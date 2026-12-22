@@ -358,13 +358,14 @@ func printable(s string) string {
 	return s[:min(len(s), MaxDetailBytes)]
 }
 
-// asciiJSON escapes every character of a JSON text above ASCII: a header value is ASCII.
+// asciiJSON escapes every character of a JSON text from DEL (0x7f) on: a header value
+// holds printable ASCII only, and encoding/json leaves DEL as it is.
 func asciiJSON(b []byte) string {
 	var out strings.Builder
 	out.Grow(len(b))
 	for _, c := range string(b) {
 		switch {
-		case c < 0x80:
+		case c < 0x7f:
 			out.WriteByte(byte(c))
 		case c < 0x10000:
 			fmt.Fprintf(&out, `\u%04x`, c)

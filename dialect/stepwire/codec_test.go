@@ -78,6 +78,28 @@ func TestRequestRoundTrip(t *testing.T) {
 	}
 }
 
+// encoding/json does not escape DEL, and an HTTP client refuses a header that holds it.
+func TestOptionsWithControlCharactersFitAHeader(t *testing.T) {
+	want := sampleRequest()
+	want.Options = dialect.StepOptions{Reasoning: "\x7f", ForceTool: "a\x00b\r\n", CacheKey: "a\x7fb"}
+	h, err := want.Header()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []byte(h.Get(HeaderOptions)) {
+		if c < ' ' || c > '~' {
+			t.Errorf("the value holds the byte %#x", c)
+		}
+	}
+	got, err := ParseRequest(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Options, want.Options) {
+		t.Errorf("got %#v, want %#v", got.Options, want.Options)
+	}
+}
+
 func TestRequestDefaultsToTheClassOfARun(t *testing.T) {
 	r := sampleRequest()
 	r.Class = ""
