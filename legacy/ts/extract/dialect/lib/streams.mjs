@@ -8,7 +8,10 @@ import { engineFreeError } from "./engine-text.mjs";
 import { plain } from "./plain.mjs";
 import { legacyContext, legacyModel } from "./requests.mjs";
 
-/** Cuts in bytes; 0 sends the stream as one piece. The recorded events must be the same for all of them. */
+/**
+ * Cuts in bytes; 0 sends the stream as one piece and gives the recorded events. Every other cut must give the same
+ * events, except for a stream whose `legacy_fault` says why the legacy code fails at some cuts.
+ */
 const CUTS = [0, 1, 2, 7, 64];
 
 const CONNECTION = {
@@ -111,10 +114,12 @@ export async function recordStreams() {
 		if (names.has(stream.name)) throw new Error(`two streams are called ${stream.name}`);
 		names.add(stream.name);
 		const expected = await read(stream, CUTS[0]);
+		const changedBy = [];
 		for (const cut of CUTS.slice(1)) {
-			if (!isDeepStrictEqual(await read(stream, cut), expected)) {
-				throw new Error(`${stream.name}: the events change when the stream is cut every ${cut} bytes`);
-			}
+			if (!isDeepStrictEqual(await read(stream, cut), expected)) changedBy.push(cut);
+		}
+		if (changedBy.length > 0 !== (stream.legacy_fault !== undefined)) {
+			throw new Error(`${stream.name}: cuts that change the legacy events: ${changedBy.join(", ") || "none"}`);
 		}
 		if ((expected.message.stopReason === "error") !== true && stream.broken) {
 			throw new Error(`${stream.name}: the legacy code did not notice the broken stream`);
@@ -129,6 +134,7 @@ export async function recordStreams() {
 				source: stream.source,
 				broken: stream.broken === true,
 				end: stream.end ?? "closed",
+				legacy_fault: stream.legacy_fault,
 				stream: stream.stream,
 				expect: expected,
 			},

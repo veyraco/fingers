@@ -1,5 +1,5 @@
 // Recorded provider streams. A stream is a list of pieces that are joined without a separator; how they are cut is not
-// part of the case, the recorder checks that every cut gives the same events.
+// part of the case, the recorder checks that every cut gives the same events (`legacy_fault` names the exception).
 //
 // `end` says how the connection ends: "closed" after the last byte, or "reset" with a transport error.
 
@@ -355,6 +355,8 @@ export const STREAMS = [
 		family: "anthropic_messages",
 		about: "Lines that end in CR LF",
 		source: [SSE_TEST, src("anthropic-messages")],
+		legacy_fault:
+			"When a piece ends between CR and LF, the legacy reader takes the LF for an empty line and loses the event. The events here are those of the uncut stream; the port must give them for every cut.",
 		stream: [messageStart(), ...textBlock(0, "Hel", "lo"), messageDelta("end_turn"), messageStop].map((part) =>
 			part.replaceAll("\n", "\r\n"),
 		),
