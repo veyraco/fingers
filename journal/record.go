@@ -41,6 +41,9 @@ type recordLine struct {
 	Number core.Number `json:"number,omitempty"`
 	Kind   Kind        `json:"kind,omitempty"`
 	At     *time.Time  `json:"at,omitempty"`
+	// Lines is the number of lines of the entry, on each of them, so that a lost or repeated
+	// line is noticed. It is left out when the entry has one line.
+	Lines int `json:"lines,omitempty"`
 	// Body is the whole plain body. It stands on the first line of an entry when the lines
 	// alone do not give back every byte of it.
 	Body []byte `json:"body,omitempty"`
@@ -145,6 +148,7 @@ func packEntry(out *bytes.Buffer, e Entry, parked *answeredPark) (*answeredPark,
 	at := e.At.UTC()
 	for i := range lines {
 		lines[i].Epoch, lines[i].Number, lines[i].Kind, lines[i].At = e.Pos.Epoch, e.Pos.Number, e.Kind, &at
+		lines[i].Lines = statedLines(lines)
 	}
 	if err := writeLines(out, lines); err != nil {
 		return nil, err
@@ -157,6 +161,14 @@ func packEntry(out *bytes.Buffer, e Entry, parked *answeredPark) (*answeredPark,
 		}
 	}
 	return waiting, nil
+}
+
+// statedLines returns what every line of an entry says in Lines.
+func statedLines(lines []recordLine) int {
+	if len(lines) == 1 {
+		return 0
+	}
+	return len(lines)
 }
 
 // readBack returns the body that the lines of one entry give.
@@ -207,9 +219,9 @@ func (r lineReader) next() (recordLine, error) {
 // the position, kind, time and plain body it had (FP6, RC78). The body is sealed anew with s,
 // so its sealed bytes differ from those the journal held.
 //
-// The record must belong to ref. A record that is cut off, or whose entries are not in
-// order, is an ErrRecord; entries may have been yielded before that is found, so they count
-// only when Unpack returns nil.
+// The record must belong to ref. A record that is cut off, that lost or repeats a line, or
+// whose entries are not in order, is an ErrRecord; entries may have been yielded before that
+// is found, so they count only when Unpack returns nil.
 func Unpack(ctx context.Context, s Sealer, ref Ref, r io.Reader, yield func(Entry) error) error {
 	in := newLineReader(r)
 	first, err := in.next()
@@ -281,6 +293,9 @@ func entryOf(lines []recordLine) (Entry, error) {
 	for i := range lines {
 		if lines[i].Kind != first.Kind {
 			return Entry{}, fmt.Errorf("%w: entry %s has two kinds", ErrRecord, first.pos())
+		}
+		if lines[i].Lines != statedLines(lines) {
+			return Entry{}, fmt.Errorf("%w: entry %s has %d lines, and one of them says %d", ErrRecord, first.pos(), len(lines), max(lines[i].Lines, 1))
 		}
 	}
 	plain, err := join(lines)

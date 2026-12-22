@@ -281,6 +281,23 @@ func TestUnpackRefuses(t *testing.T) {
 	join := func(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
 	replace := func(old, with string) []byte { return bytes.Replace(record, []byte(old), []byte(with), 1) }
 
+	// A record whose two entries have several lines: 1 and 2 are the open entry, 3 to 6 the
+	// results, of which 6 is the line with the flags.
+	several := newBook(t, refA)
+	several.add(1, journal.KindOpen, &journalv1.Open{
+		Reason: start, Start: &journalv1.StartContext{OrderMessage: []byte("Compare the reports.")},
+	})
+	several.add(1, journal.KindResults, &journalv1.Results{Turn: 1, PrivateRead: true, Results: []*journalv1.CallResult{
+		{Number: 1, Status: 1}, {Number: 2, Status: 1}, {Number: 3, Status: 1},
+	}})
+	line := bytes.SplitAfter(bytes.TrimSuffix(several.pack(), []byte("\n")), []byte("\n"))
+	if len(line) != 7 {
+		t.Fatalf("the record has %d lines, want 7", len(line))
+	}
+	if _, err := unpack(t, refA, join(line...)); err != nil {
+		t.Fatal(err)
+	}
+
 	for name, c := range map[string]struct {
 		ref    journal.Ref
 		record []byte
@@ -295,6 +312,11 @@ func TestUnpackRefuses(t *testing.T) {
 		"entries out of order":               {refA, join(text[0], text[2], text[1], text[3])},
 		"a line that comes twice":            {refA, join(text[0], text[1], text[2], text[1], text[3])},
 		"a field nobody knows":               {refA, replace(`"private_read"`, `"private_reed"`)},
+		"a last entry cut after one line":    {refA, join(line[:4]...)},
+		"an entry without its first line":    {refA, join(line[0], join(line[2:]...))},
+		"an entry without a middle result":   {refA, join(join(line[:4]...), join(line[5:]...))},
+		"results without their flags":        {refA, join(line[:6]...)},
+		"a result that comes twice":          {refA, join(join(line[:5]...), join(line[4:]...))},
 	} {
 		if _, err := unpack(t, c.ref, c.record); !errors.Is(err, journal.ErrRecord) {
 			t.Errorf("%s: %v", name, err)

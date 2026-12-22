@@ -107,12 +107,13 @@ and never loses it. A message stays in the table until the journal is dropped; `
 3. `Sweeper` drops the journal and its signals some time later (`KeepClosed`).
 
 `Unpack` gives back every accepted entry with its position, kind, time and body, for a run that is opened again. The
-bodies are sealed anew. A record that is cut off is an error, never a shorter run.
+bodies are sealed anew. A record that is cut off or lost a line is an error, never a shorter run.
 
 ## The record: `runrecord.v1`
 
 JSON lines, one object per line. The first line is the header, with the number of entries. Every other line carries
-`epoch`, `number`, `kind` and `at` of the entry it comes from. An entry gives one or more lines, next to each other.
+`epoch`, `number`, `kind` and `at` of the entry it comes from. An entry gives one or more lines, next to each other. When
+there are several, each of them says how many in `lines`, so a lost or repeated line is noticed.
 
 | Type | Comes from | Holds |
 | --- | --- | --- |
@@ -129,13 +130,13 @@ One run with a line of every type (hashes are shortened here):
 
 ```jsonl
 {"type":"meta","record":{"format":"runrecord.v1","organization":"11111111-1111-4111-8111-111111111111","run":"22222222-2222-4222-8222-222222222222","entries":8}}
-{"type":"meta","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","open":{"copy":"33333333-3333-4333-8333-333333333333","reason":1,"attempt":1,"manifest":"0a0b0c0d","interval_segment":1,"start":{}}}
-{"type":"message","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","message":{"role":"system","name":"memory_core","content":[{"type":"text","text":"Reports are in English."}]}}
-{"type":"message","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","message":{"role":"user","name":"order","content":[{"type":"text","text":"Summarise the report."}]}}
-{"type":"message","epoch":1,"number":2,"kind":2,"at":"2026-01-01T00:00:02Z","message":{"role":"assistant","turn":1,"call":"44444444-4444-4444-8444-444444444444","connection":"55555555-5555-4555-8555-555555555555","family":"openai_chat","model":"example-model","content":[{"type":"text","text":"I will read it."},{"type":"tool_call"}],"stop_reason":2,"usage":{"input":1200,"cached_input":1000,"output":40}}}
-{"type":"tool_call","epoch":1,"number":2,"kind":2,"at":"2026-01-01T00:00:02Z","tool_call":{"turn":1,"number":1,"provider_id":"call-1","tool":"read","arguments":"{\"path\":\"report.md\"}","key":"v1:11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222:1:1:1","digest":"0c0d0e0f","effect":1,"scope":1}}
-{"type":"tool_result","epoch":1,"number":3,"kind":3,"at":"2026-01-01T00:00:03Z","tool_result":{"turn":1,"number":1,"status":1,"text":"Sales rose.","label":1}}
-{"type":"meta","epoch":1,"number":3,"kind":3,"at":"2026-01-01T00:00:03Z","results":{"turn":1,"private_read":true}}
+{"type":"meta","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","lines":3,"open":{"copy":"33333333-3333-4333-8333-333333333333","reason":1,"attempt":1,"manifest":"0a0b0c0d","interval_segment":1,"start":{}}}
+{"type":"message","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","lines":3,"message":{"role":"system","name":"memory_core","content":[{"type":"text","text":"Reports are in English."}]}}
+{"type":"message","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","lines":3,"message":{"role":"user","name":"order","content":[{"type":"text","text":"Summarise the report."}]}}
+{"type":"message","epoch":1,"number":2,"kind":2,"at":"2026-01-01T00:00:02Z","lines":2,"message":{"role":"assistant","turn":1,"call":"44444444-4444-4444-8444-444444444444","connection":"55555555-5555-4555-8555-555555555555","family":"openai_chat","model":"example-model","content":[{"type":"text","text":"I will read it."},{"type":"tool_call"}],"stop_reason":2,"usage":{"input":1200,"cached_input":1000,"output":40}}}
+{"type":"tool_call","epoch":1,"number":2,"kind":2,"at":"2026-01-01T00:00:02Z","lines":2,"tool_call":{"turn":1,"number":1,"provider_id":"call-1","tool":"read","arguments":"{\"path\":\"report.md\"}","key":"v1:11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222:1:1:1","digest":"0c0d0e0f","effect":1,"scope":1}}
+{"type":"tool_result","epoch":1,"number":3,"kind":3,"at":"2026-01-01T00:00:03Z","lines":2,"tool_result":{"turn":1,"number":1,"status":1,"text":"Sales rose.","label":1}}
+{"type":"meta","epoch":1,"number":3,"kind":3,"at":"2026-01-01T00:00:03Z","lines":2,"results":{"turn":1,"private_read":true}}
 {"type":"correction","epoch":1,"number":4,"kind":4,"at":"2026-01-01T00:00:04Z","correction":{"signal":"66666666-6666-4666-8666-666666666666","kind":2,"text":"Add the costs.","sent_by":"person-1"}}
 {"type":"compaction","epoch":1,"number":5,"kind":5,"at":"2026-01-01T00:00:05Z","compaction":{"through_turn":1,"summary":"The report was read.","open_points":["costs"],"files":["report.md"]}}
 {"type":"meta","epoch":1,"number":6,"kind":8,"at":"2026-01-01T00:00:06Z","park":{"reason":1,"due_at":"2026-01-02T00:00:00Z","interval_segment":1}}

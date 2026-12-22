@@ -3,6 +3,8 @@ package journal
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
+	"errors"
 	"strings"
 	"testing"
 
@@ -34,6 +36,33 @@ func TestSealerKeepsNothingOfABody(t *testing.T) {
 	s.release(large)
 	if large.frame != nil {
 		t.Error("a very large buffer is kept")
+	}
+}
+
+// The organization is part of the seal itself, not only of the choice of the key. The place
+// is bound in one fixed form: another order or width of its fields would make every stored
+// journal unreadable.
+func TestSealBindsTheOrganization(t *testing.T) {
+	s := NewSealer(core.NewRuntime(), oneKey{bytes.Repeat([]byte{9}, dataKeyBytes)})
+	a := Ref{Org: core.OrgID{1}, Run: core.RunID{2}}
+	b := Ref{Org: core.OrgID{3}, Run: a.Run}
+	pos, plain := Pos{Epoch: 1, Number: 1}, []byte("words of a customer")
+	sealed, err := s.Seal(a.Org, a, pos, KindResults, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Open(a.Org, a, pos, KindResults, sealed); err != nil || !bytes.Equal(got, plain) {
+		t.Fatalf("its own organization got %q, %v", got, err)
+	}
+	if _, err := s.Open(b.Org, b, pos, KindResults, sealed); !errors.Is(err, ErrSealed) {
+		t.Errorf("another organization with the same key got %v, want ErrSealed", err)
+	}
+
+	ref := Ref{Org: core.OrgID(bytes.Repeat([]byte{0xa1}, 16)), Run: core.RunID(bytes.Repeat([]byte{0xb2}, 16))}
+	got := hex.EncodeToString(new(scratch).bind(ref, Pos{Epoch: 0x01020304, Number: 0x05060708}, KindClose))
+	want := strings.Repeat("a1", 16) + strings.Repeat("b2", 16) + "01020304" + "05060708" + "09"
+	if got != want {
+		t.Errorf("the bound place is\n%s, want\n%s", got, want)
 	}
 }
 
