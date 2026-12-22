@@ -1,9 +1,10 @@
 # Limits and clocks
 
 **This is the one page that states numbers.** Other pages and comments link here. **Status:** the numbers of the packages
-that exist hold today: the journal, the run store in memory, the leases and claims of `shard`, the request families, the
-prompt, tool calls and the check of their arguments, the tools and their host, and the decisions about compaction and
-token saving. The limits of a run wait for the engine, which is not built: today nothing counts its turns or ends it.
+that exist hold today: the loop of a run, the journal, the run store in memory, the leases and claims of `shard`, the
+request families, the prompt, tool calls and the check of their arguments, the tools and their host, and the decisions
+about compaction and token saving. The limits of a run hold as defaults of `engine.Config`. A limit whose package is not
+built yet, such as the one for a failed proof check, waits for it.
 A value marked "guess" waits for a measurement ([notes/bench](../notes/bench/README.md)).
 
 ## Limits
@@ -157,8 +158,7 @@ The lease, the plan of runs, the memory ceiling and the 60 s of a hand-over are 
 
 ### The loop of a run
 
-These numbers come with the job FX-22 and hold once its code is on `main`. `Config` is `engine.Config`, and a value there is
-a default.
+These are the numbers of `engine`. `Config` is `engine.Config`, and a value there is a default.
 
 | Number | Value | Where | Why |
 | --- | --- | --- | --- |

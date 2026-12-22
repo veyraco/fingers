@@ -41,9 +41,7 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-23-2.md](proposal-FX-23-2.md) | The entries DV-62 to DV-65: pictures, the environment of a command, and what a search reads | Accepted (GR681, GR682), applied by FX-47 |
 | [proposal-FX-23-3.md](proposal-FX-23-3.md) | `tools/PROTOCOL.md` after the host is built | Accepted (GR683), applied by FX-47 |
 | [proposal-FX-23-4.md](proposal-FX-23-4.md) | The entry for `edit` on a file that is not UTF-8 | Accepted (GR684), applied by FX-47 |
-| `proposal-FX-22-1.md` | What the engine added to its contract, `engine/api.go` | Accepted provisionally, until the review of FX-25, the first job that builds a hook against it |
-| `proposal-FX-22-2.md` | Two fields of the journal: that a call ran in the sandbox, and the usual gap between two requests | Open |
-| `proposal-FX-22-3.md` | `prompt.Pieces` without the decoded messages that are encoded already | Open |
-| `proposal-FX-22-4.md` | `toolcall.StoredResult`, for an outside change that the engine settles late | Open |
-
-The four pages of FX-22 come with the pull request #52 of that job.
+| [proposal-FX-22-1.md](proposal-FX-22-1.md) | What the engine added to its contract, `engine/api.go` | Accepted provisionally, until the review of FX-25, the first job that builds a hook against it |
+| [proposal-FX-22-2.md](proposal-FX-22-2.md) | Two fields of the journal: that a call ran in the sandbox, and the usual gap between two requests | Open |
+| [proposal-FX-22-3.md](proposal-FX-22-3.md) | `prompt.Pieces` without the decoded messages that are encoded already | Open |
+| [proposal-FX-22-4.md](proposal-FX-22-4.md) | `toolcall.StoredResult`, for an outside change that the engine settles late | Open |

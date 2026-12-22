@@ -227,19 +227,22 @@ fn a_cancelled_call_changes_nothing() {
 fn a_cancel_after_the_replacement_began_does_not_stop_it() {
     let scratch = Scratch::new();
     let edit = json!({"oldText": "old", "newText": "new"});
-    for (tool, args) in [
+    let ends = [
         ("write", json!({"path": "a.txt", "content": "new"})),
         ("edit", json!({"path": "a.txt", "edits": [edit]})),
-    ] {
+    ]
+    .map(|(tool, args)| {
         let file = scratch.file("a.txt", "old");
         let cancel = CancelToken::new();
         let late = cancel.clone();
         AT_REPLACEMENT.set(Some(Box::new(move || late.cancel())));
         let answer = scratch.run_with(&scratch.request(tool, args), &scratch.policy(), &cancel);
         assert!(cancel.is_cancelled(), "{tool}");
-        assert_eq!(answer.status, Status::Ok, "{tool}: {}", answer.text);
-        assert_eq!(fs::read_to_string(file).unwrap(), "new", "{tool}");
-    }
+        (tool, answer.status, fs::read_to_string(file).unwrap())
+    });
+    // Compared together, so that a fault in one tool does not hide the same fault in the other.
+    let whole = |tool| (tool, Status::Ok, "new".to_owned());
+    assert_eq!(ends, [whole("write"), whole("edit")]);
 }
 
 #[test]

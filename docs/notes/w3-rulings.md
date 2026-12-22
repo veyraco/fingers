@@ -5,9 +5,7 @@ under a code. This page says what each ruling changed **in this repository** and
 [w2-rulings.md](w2-rulings.md): it holds no text of a ruling, and where a ruling shows in a document, that document is the
 text to read.
 
-"Later" names a job that is not merged yet. "Nothing" means that the ruling changes no file. "FX-22 (#52)" means that the
-pull request #52, which brings the loop of a run, does it: such a line holds from the merge of that pull request on, and
-`docs/built/FX-22.md` names the places.
+"Later" names a job that is not merged yet. "Nothing" means that the ruling changes no file.
 
 | Code | What changed here | Job |
 | --- | --- | --- |
