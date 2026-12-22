@@ -1,0 +1,1020 @@
+{
+  "about": "The read tool.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/tools/read.ts",
+    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "whole-file",
+      "about": "A file inside the limits comes back as it is.",
+      "tree": {
+        "a.txt": "one\ntwo\nthree\n"
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\ntwo\nthree\n"
+      }
+    },
+    {
+      "id": "no-final-newline",
+      "about": "No newline is added.",
+      "tree": {
+        "a.txt": "one\ntwo"
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\ntwo"
+      }
+    },
+    {
+      "id": "empty-file",
+      "about": "An empty file gives an empty text.",
+      "tree": {
+        "a.txt": ""
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": ""
+      }
+    },
+    {
+      "id": "only-a-newline",
+      "about": "A file with one newline.",
+      "tree": {
+        "a.txt": "\n"
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "\n"
+      }
+    },
+    {
+      "id": "absolute-path",
+      "about": "An absolute path.",
+      "tree": {
+        "src/a.txt": "one\n"
+      },
+      "args": {
+        "path": "/workspace/src/a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\n"
+      }
+    },
+    {
+      "id": "at-prefix",
+      "about": "A leading @ is removed from the path.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "@a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\n"
+      }
+    },
+    {
+      "id": "home-path",
+      "about": "~ is the home folder.",
+      "tree": {
+        "/outside/home/notes.txt": "from home\n"
+      },
+      "args": {
+        "path": "~/notes.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "from home\n"
+      }
+    },
+    {
+      "id": "offset",
+      "about": "Reading starts at the line of the offset.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 100
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt",
+        "offset": 51
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 51,
+              "to": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "offset-zero",
+      "about": "Offset 0 means the start.",
+      "tree": {
+        "a.txt": "one\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "offset": 0
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\ntwo\n"
+      }
+    },
+    {
+      "id": "offset-negative",
+      "about": "A negative offset means the start.",
+      "tree": {
+        "a.txt": "one\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "offset": -3
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\ntwo\n"
+      }
+    },
+    {
+      "id": "limit",
+      "about": "A limit names the rest and where to go on.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 100
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt",
+        "limit": 10
+      },
+      "expect": {
+        "is_error": false,
+        "text": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\n\n[91 more lines in file. Use offset=11 to continue.]"
+      }
+    },
+    {
+      "id": "offset-and-limit",
+      "about": "A window in the middle.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 100
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt",
+        "offset": 41,
+        "limit": 20
+      },
+      "expect": {
+        "is_error": false,
+        "text": "line 41\nline 42\nline 43\nline 44\nline 45\nline 46\nline 47\nline 48\nline 49\nline 50\nline 51\nline 52\nline 53\nline 54\nline 55\nline 56\nline 57\nline 58\nline 59\nline 60\n\n[41 more lines in file. Use offset=61 to continue.]"
+      }
+    },
+    {
+      "id": "limit-to-the-last-line",
+      "about": "The line after the last newline still counts as one more.",
+      "tree": {
+        "a.txt": "one\ntwo\nthree\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "limit": 3
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\ntwo\nthree\n\n[1 more lines in file. Use offset=4 to continue.]"
+      }
+    },
+    {
+      "id": "limit-past-the-end",
+      "about": "A limit larger than the file adds no notice.",
+      "tree": {
+        "a.txt": "one\ntwo"
+      },
+      "args": {
+        "path": "a.txt",
+        "limit": 50
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\ntwo"
+      }
+    },
+    {
+      "id": "limit-zero",
+      "about": "A limit of 0.",
+      "tree": {
+        "a.txt": "one\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "limit": 0
+      },
+      "expect": {
+        "is_error": false,
+        "text": "\n\n[3 more lines in file. Use offset=1 to continue.]"
+      }
+    },
+    {
+      "id": "limit-negative",
+      "about": "A negative limit takes the whole-file path and drops lines at the end.",
+      "tree": {
+        "a.txt": "one\ntwo\nthree"
+      },
+      "args": {
+        "path": "a.txt",
+        "limit": -1
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\ntwo\n\n[4 more lines in file. Use offset=0 to continue.]"
+      }
+    },
+    {
+      "id": "offset-fraction",
+      "about": "A fractional offset.",
+      "tree": {
+        "a.txt": "one\ntwo\nthree\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "offset": 2.5
+      },
+      "expect": {
+        "is_error": false,
+        "text": "two\nthree\n"
+      }
+    },
+    {
+      "id": "limit-fraction",
+      "about": "A fractional limit.",
+      "tree": {
+        "a.txt": "one\ntwo\nthree\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "limit": 1.5
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\n\n[2.5 more lines in file. Use offset=2.5 to continue.]"
+      }
+    },
+    {
+      "id": "offset-after-the-end",
+      "about": "The error names the number of lines.",
+      "tree": {
+        "a.txt": "one\ntwo\nthree"
+      },
+      "args": {
+        "path": "a.txt",
+        "offset": 100
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Offset 100 is beyond end of file (3 lines total)"
+      }
+    },
+    {
+      "id": "offset-at-the-empty-last-line",
+      "about": "The empty line after the last newline can be read.",
+      "tree": {
+        "a.txt": "one\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "offset": 3
+      },
+      "expect": {
+        "is_error": false,
+        "text": ""
+      }
+    },
+    {
+      "id": "2000-lines",
+      "about": "Exactly the limit is not cut.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 2000
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 2000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2001-lines",
+      "about": "One line over the limit is cut.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 2001
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 2000
+            },
+            "\n[Showing lines 1-2000 of 2002. Use offset=2001 to continue.]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "lines",
+            "totalLines": 2001,
+            "totalBytes": 18903,
+            "outputLines": 2000,
+            "outputBytes": 18892,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "2500-lines",
+      "about": "The notice gives the next offset.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 2500
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 2000
+            },
+            "\n[Showing lines 1-2000 of 2501. Use offset=2001 to continue.]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "lines",
+            "totalLines": 2500,
+            "totalBytes": 23893,
+            "outputLines": 2000,
+            "outputBytes": 18892,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "second-page",
+      "about": "The next page of the same file.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 2500
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt",
+        "offset": 2001
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 2001,
+              "to": 2500
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-over-the-line-limit",
+      "about": "The line limit wins over a larger limit.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 5000
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt",
+        "offset": 101,
+        "limit": 3000
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 101,
+              "to": 2100
+            },
+            "\n[Showing lines 101-2100 of 5001. Use offset=2101 to continue.]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "lines",
+            "totalLines": 3000,
+            "totalBytes": 29100,
+            "outputLines": 2000,
+            "outputBytes": 19100,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "50-kib",
+      "about": "Exactly 51200 bytes are not cut.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "repeat": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "times": 512
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "repeat": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "times": 512
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "over-50-kib",
+      "about": "More than 50 KiB are cut at a line end.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "{n}: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "from": 1001,
+              "to": 1500
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "{n}: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "from": 1001,
+              "to": 1247
+            },
+            "\n[Showing lines 1-247 of 501 (50.0KB limit). Use offset=248 to continue.]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 500,
+            "totalBytes": 103500,
+            "outputLines": 247,
+            "outputBytes": 51128,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "multi-byte-lines",
+      "about": "The limit counts bytes, not characters.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "repeat": "你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界\n",
+              "times": 600
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "repeat": "你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界你好世界\n",
+              "times": 423
+            },
+            "\n[Showing lines 1-423 of 601 (50.0KB limit). Use offset=424 to continue.]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 600,
+            "totalBytes": 72600,
+            "outputLines": 423,
+            "outputBytes": 51182,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "first-line-too-long",
+      "about": "A first line over the limit is not shown; the notice names a command.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "repeat": "x",
+              "times": 60000
+            },
+            "\nnext\n"
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "[Line 1 is 58.6KB, exceeds 50.0KB limit. Use bash: sed -n '1p' a.txt | head -c 51200]",
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 2,
+            "totalBytes": 60006,
+            "outputLines": 0,
+            "outputBytes": 0,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": true,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "long-line-at-an-offset",
+      "about": "The same for the line at the offset.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            "first\n",
+            {
+              "repeat": "y",
+              "times": 70000
+            },
+            "\nlast"
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt",
+        "offset": 2
+      },
+      "expect": {
+        "is_error": false,
+        "text": "[Line 2 is 68.4KB, exceeds 50.0KB limit. Use bash: sed -n '2p' a.txt | head -c 51200]",
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 2,
+            "totalBytes": 70005,
+            "outputLines": 0,
+            "outputBytes": 0,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": true,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "long-second-line",
+      "about": "Lines before a line that does not fit are shown.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            "first\n",
+            {
+              "repeat": "y",
+              "times": 70000
+            },
+            "\nlast"
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "first\n\n[Showing lines 1-1 of 3 (50.0KB limit). Use offset=2 to continue.]",
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 3,
+            "totalBytes": 70011,
+            "outputLines": 1,
+            "outputBytes": 5,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "crlf",
+      "about": "Carriage returns are kept.",
+      "tree": {
+        "a.txt": "one\r\ntwo\r\n"
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\r\ntwo\r\n"
+      }
+    },
+    {
+      "id": "byte-order-mark",
+      "about": "A byte order mark is kept.",
+      "tree": {
+        "a.txt": "\ufeffone\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "\ufeffone\ntwo\n"
+      }
+    },
+    {
+      "id": "not-utf-8",
+      "about": "Bytes that are not UTF-8 become replacement characters.",
+      "tree": {
+        "a.txt": {
+          "$base64": "YWL//mNkCsMoCg=="
+        }
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "ab\ufffd\ufffdcd\n\ufffd(\n"
+      }
+    },
+    {
+      "id": "missing-file",
+      "about": "The error of a missing file.",
+      "tree": {},
+      "args": {
+        "path": "missing.txt"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "ENOENT: no such file or directory, access '/workspace/missing.txt'"
+      }
+    },
+    {
+      "id": "a-folder",
+      "about": "The error of a folder.",
+      "tree": {
+        "src/": null
+      },
+      "args": {
+        "path": "src"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "EISDIR: illegal operation on a directory, read"
+      }
+    },
+    {
+      "id": "no-permission",
+      "about": "The error of a file that may not be read.",
+      "tree": {
+        "secret.txt": {
+          "content": "x",
+          "mode": "000"
+        }
+      },
+      "args": {
+        "path": "secret.txt"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "EACCES: permission denied, access '/workspace/secret.txt'"
+      }
+    },
+    {
+      "id": "symlink",
+      "about": "A link is followed.",
+      "tree": {
+        "real.txt": "real\n",
+        "link.txt": {
+          "symlink": "real.txt"
+        }
+      },
+      "args": {
+        "path": "link.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "real\n"
+      }
+    },
+    {
+      "id": "narrow-space-name",
+      "about": "A plain space finds the narrow space of a screenshot name.",
+      "tree": {
+        "Shot 10.12.05\u202fAM.txt": "found\n"
+      },
+      "args": {
+        "path": "Shot 10.12.05 AM.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "found\n"
+      }
+    },
+    {
+      "id": "decomposed-name",
+      "about": "A composed name finds the decomposed one.",
+      "tree": {
+        "cafe\u0301.txt": "found\n"
+      },
+      "args": {
+        "path": "café.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "found\n"
+      }
+    },
+    {
+      "id": "curly-quote-name",
+      "about": "A straight quote finds the curly one.",
+      "tree": {
+        "it’s.txt": "found\n"
+      },
+      "args": {
+        "path": "it's.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "found\n"
+      }
+    },
+    {
+      "id": "image-png",
+      "about": "A small image is attached unchanged.",
+      "tree": {
+        "a.png": {
+          "$base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR42mM4IScHRAwQCgAfJgQRSo6NIAAAAABJRU5ErkJggg=="
+        }
+      },
+      "args": {
+        "path": "a.png"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Read image file [image/png]",
+        "image": {
+          "mime_type": "image/png",
+          "same_bytes": true
+        }
+      }
+    },
+    {
+      "id": "image-by-content",
+      "about": "The content decides, not the name.",
+      "tree": {
+        "a.txt": {
+          "$base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR42mM4IScHRAwQCgAfJgQRSo6NIAAAAABJRU5ErkJggg=="
+        }
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Read image file [image/png]",
+        "image": {
+          "mime_type": "image/png",
+          "same_bytes": true
+        }
+      }
+    },
+    {
+      "id": "image-gif",
+      "about": "A GIF.",
+      "tree": {
+        "a.gif": {
+          "$base64": "R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=="
+        }
+      },
+      "args": {
+        "path": "a.gif"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Read image file [image/gif]",
+        "image": {
+          "mime_type": "image/gif",
+          "same_bytes": true
+        }
+      }
+    },
+    {
+      "id": "image-resized",
+      "about": "An image over 2000 pixels is made smaller, and the note gives the factor.",
+      "tree": {
+        "wide.png": {
+          "$base64": "iVBORw0KGgoAAAANSUhEUgAAC7gAAAAeCAIAAAAzNcQnAAABVElEQVR42u3aQQ0AAAgDsSmZfynIQgekSRXc+zItAAAAAAAAAAC8FwkAAAAAAAAAADDKAAAAAAAAAACAUQYAAAAAAAAAAIwyAAAAAAAAAABglAEAAAAAAAAAAKMMAAAAAAAAAAAYZQAAAAAAAAAAwCgDAAAAAAAAAABGGQAAAAAAAAAAjDIAAAAAAAAAAGCUAQAAAAAAAAAAowwAAAAAAAAAABhlAAAAAAAAAADAKAMAAAAAAAAAAEYZAAAAAAAAAAAwygAAAAAAAAAAgFEGAAAAAAAAAACMMgAAAAAAAAAAGGUAAAAAAAAAAMAoAwAAAAAAAAAARhkAAAAAAAAAADDKAAAAAAAAAACAUQYAAAAAAAAAAIwyAAAAAAAAAABglAEAAAAAAAAAAKMMAAAAAAAAAAAYZQAAAAAAAAAAMMoAAAAAAAAAAIBRBgAAAAAAAAAAbluMpiMs/TFOAAAAAABJRU5ErkJggg=="
+        }
+      },
+      "args": {
+        "path": "wide.png"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Read image file [image/png]\n[Image: original 3000x30, displayed at 2000x20. Multiply coordinates by 1.50 to map to original image.]",
+        "image": {
+          "mime_type": "image/png",
+          "same_bytes": false
+        }
+      }
+    },
+    {
+      "id": "image-bmp",
+      "about": "A BMP is converted to PNG.",
+      "tree": {
+        "a.bmp": {
+          "$base64": "Qk1mAAAAAAAAADYAAAAoAAAABAAAAAQAAAABABgAAAAAADAAAAATCwAAEwsAAAAAAAAAAAAAHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7I"
+        }
+      },
+      "args": {
+        "path": "a.bmp"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Read image file [image/png]\n[Image converted from image/bmp to image/png.]",
+        "image": {
+          "mime_type": "image/png",
+          "same_bytes": false
+        }
+      }
+    },
+    {
+      "id": "text-with-an-image-name",
+      "about": "Text in a file named like an image is text.",
+      "tree": {
+        "a.png": "not an image\n"
+      },
+      "args": {
+        "path": "a.png"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "not an image\n"
+      }
+    }
+  ]
+}

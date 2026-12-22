@@ -1,0 +1,675 @@
+{
+  "about": "A long shell output cut to its error lines and its last 20 lines; null when it stays. \"full_output\" is what is kept in a file.",
+  "legacy": [
+    "legacy/ts/ee/src/token-saving/trim.ts",
+    "legacy/ts/ee/test/token-saving.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "short",
+      "about": "60 lines stay.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 59
+                },
+                "end"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": null
+    },
+    {
+      "id": "61-lines",
+      "about": "61 are cut to the last 20.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 60
+                },
+                "end"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "text": {
+          "$text": [
+            "[output trimmed to 20 of 61 lines by token saving: 0 error lines and the last 20 lines kept. Full output: <full-output>]\n… 41 lines …\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 42,
+              "to": 60
+            },
+            "end"
+          ]
+        },
+        "saved_tokens": 236,
+        "kept_lines": 20,
+        "total_lines": 61,
+        "full_output": {
+          "$text": [
+            {
+              "count": "compiling package number {n}\n",
+              "from": 1,
+              "to": 60
+            },
+            "end"
+          ]
+        }
+      }
+    },
+    {
+      "id": "final-newline",
+      "about": "The text after the final newline counts as a line.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "text": {
+          "$text": [
+            "[output trimmed to 20 of 101 lines by token saving: 0 error lines and the last 20 lines kept. Full output: <full-output>]\n… 81 lines …\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 82,
+              "to": 100
+            }
+          ]
+        },
+        "saved_tokens": 515,
+        "kept_lines": 20,
+        "total_lines": 101,
+        "full_output": {
+          "$text": [
+            {
+              "count": "compiling package number {n}\n",
+              "from": 1,
+              "to": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "error-lines",
+      "about": "Lines that report a problem stay, with a mark for each gap.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 40
+                },
+                "error: missing semicolon\n",
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 42,
+                  "to": 42
+                },
+                "FAIL TestParser\npanic: nil map\n",
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 45,
+                  "to": 100
+                },
+                "Command exited with code 2"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "text": {
+          "$text": [
+            "[output trimmed to 23 of 101 lines by token saving: 3 error lines and the last 20 lines kept. Full output: <full-output>]\n… 40 lines …\nerror: missing semicolon\n… 1 line …\nFAIL TestParser\npanic: nil map\n… 37 lines …\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 82,
+              "to": 100
+            },
+            "Command exited with code 2"
+          ]
+        },
+        "saved_tokens": 489,
+        "kept_lines": 23,
+        "total_lines": 101,
+        "full_output": {
+          "$text": [
+            {
+              "count": "compiling package number {n}\n",
+              "from": 1,
+              "to": 40
+            },
+            "error: missing semicolon\ncompiling package number 42\nFAIL TestParser\npanic: nil map\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 45,
+              "to": 100
+            },
+            "Command exited with code 2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "one-error-line",
+      "about": "One of them.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 40
+                },
+                "fatal: not a repository\n",
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 42,
+                  "to": 100
+                },
+                "end"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "text": {
+          "$text": [
+            "[output trimmed to 21 of 101 lines by token saving: 1 error line and the last 20 lines kept. Full output: <full-output>]\n… 40 lines …\nfatal: not a repository\n… 40 lines …\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 82,
+              "to": 100
+            },
+            "end"
+          ]
+        },
+        "saved_tokens": 505,
+        "kept_lines": 21,
+        "total_lines": 101,
+        "full_output": {
+          "$text": [
+            {
+              "count": "compiling package number {n}\n",
+              "from": 1,
+              "to": 40
+            },
+            "fatal: not a repository\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 42,
+              "to": 100
+            },
+            "end"
+          ]
+        }
+      }
+    },
+    {
+      "id": "error-line-first",
+      "about": "No mark in front of the first line.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                "warning: old version\n",
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 2,
+                  "to": 100
+                },
+                "end"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "text": {
+          "$text": [
+            "[output trimmed to 21 of 101 lines by token saving: 1 error line and the last 20 lines kept. Full output: <full-output>]\nwarning: old version\n… 80 lines …\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 82,
+              "to": 100
+            },
+            "end"
+          ]
+        },
+        "saved_tokens": 509,
+        "kept_lines": 21,
+        "total_lines": 101,
+        "full_output": {
+          "$text": [
+            "warning: old version\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 2,
+              "to": 100
+            },
+            "end"
+          ]
+        }
+      }
+    },
+    {
+      "id": "error-line-before-the-tail",
+      "about": "No mark in front of the tail.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 80
+                },
+                "error: last one\n",
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 82,
+                  "to": 100
+                },
+                "end"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "text": {
+          "$text": [
+            "[output trimmed to 21 of 101 lines by token saving: 1 error line and the last 20 lines kept. Full output: <full-output>]\n… 80 lines …\nerror: last one\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 82,
+              "to": 100
+            },
+            "end"
+          ]
+        },
+        "saved_tokens": 509,
+        "kept_lines": 21,
+        "total_lines": 101,
+        "full_output": {
+          "$text": [
+            {
+              "count": "compiling package number {n}\n",
+              "from": 1,
+              "to": 80
+            },
+            "error: last one\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 82,
+              "to": 100
+            },
+            "end"
+          ]
+        }
+      }
+    },
+    {
+      "id": "error-line-in-the-tail",
+      "about": "It is there already.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 95
+                },
+                "error: late\n",
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 97,
+                  "to": 100
+                },
+                "end"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "text": {
+          "$text": [
+            "[output trimmed to 20 of 101 lines by token saving: 0 error lines and the last 20 lines kept. Full output: <full-output>]\n… 81 lines …\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 82,
+              "to": 95
+            },
+            "error: late\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 97,
+              "to": 100
+            },
+            "end"
+          ]
+        },
+        "saved_tokens": 515,
+        "kept_lines": 20,
+        "total_lines": 101,
+        "full_output": {
+          "$text": [
+            {
+              "count": "compiling package number {n}\n",
+              "from": 1,
+              "to": 95
+            },
+            "error: late\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 97,
+              "to": 100
+            },
+            "end"
+          ]
+        }
+      }
+    },
+    {
+      "id": "many-error-lines",
+      "about": "30 of them at most; the summary counts the rest.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "error {n}: wrong\n",
+                  "from": 1,
+                  "to": 50
+                },
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 51,
+                  "to": 120
+                },
+                "end"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "text": {
+          "$text": [
+            "[output trimmed to 50 of 121 lines by token saving: 30 error lines (20 more error lines only in the file) and the last 20 lines kept. Full output: <full-output>]\n",
+            {
+              "count": "error {n}: wrong\n",
+              "from": 1,
+              "to": 30
+            },
+            "… 71 lines …\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 102,
+              "to": 120
+            },
+            "end"
+          ]
+        },
+        "saved_tokens": 378,
+        "kept_lines": 50,
+        "total_lines": 121,
+        "full_output": {
+          "$text": [
+            {
+              "count": "error {n}: wrong\n",
+              "from": 1,
+              "to": 50
+            },
+            {
+              "count": "compiling package number {n}\n",
+              "from": 51,
+              "to": 120
+            },
+            "end"
+          ]
+        }
+      }
+    },
+    {
+      "id": "nothing-to-gain",
+      "about": "Short lines: the summary line would cost more.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "{n}\n",
+                  "from": 1,
+                  "to": 61
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expect": null
+    },
+    {
+      "id": "path-of-the-tool",
+      "about": "The file the tool kept already is named.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 100
+                },
+                "end"
+              ]
+            }
+          }
+        ],
+        "details": {
+          "fullOutputPath": "/outside/fingers.log"
+        }
+      },
+      "expect": {
+        "text": {
+          "$text": [
+            "[output trimmed to 20 of 101 lines by token saving: 0 error lines and the last 20 lines kept. Full output: /outside/fingers.log]\n… 81 lines …\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 82,
+              "to": 100
+            },
+            "end"
+          ]
+        },
+        "saved_tokens": 529,
+        "kept_lines": 20,
+        "total_lines": 101
+      }
+    },
+    {
+      "id": "powershell",
+      "about": "The other shell.",
+      "result": {
+        "toolName": "powershell",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 100
+                },
+                "end"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "text": {
+          "$text": [
+            "[output trimmed to 20 of 101 lines by token saving: 0 error lines and the last 20 lines kept. Full output: <full-output>]\n… 81 lines …\n",
+            {
+              "count": "compiling package number {n}\n",
+              "from": 82,
+              "to": 100
+            },
+            "end"
+          ]
+        },
+        "saved_tokens": 515,
+        "kept_lines": 20,
+        "total_lines": 101,
+        "full_output": {
+          "$text": [
+            {
+              "count": "compiling package number {n}\n",
+              "from": 1,
+              "to": 100
+            },
+            "end"
+          ]
+        }
+      }
+    },
+    {
+      "id": "other-tool",
+      "about": "Results of other tools stay.",
+      "result": {
+        "toolName": "read",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 100
+                },
+                "end"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": null
+    },
+    {
+      "id": "call-of-a-script",
+      "about": "So do results that go to a script.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 100
+                },
+                "end"
+              ]
+            }
+          }
+        ],
+        "nested": true
+      },
+      "expect": null
+    },
+    {
+      "id": "two-blocks",
+      "about": "And results of several blocks.",
+      "result": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$text": [
+                {
+                  "count": "compiling package number {n}\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          {
+            "type": "text",
+            "text": "end"
+          }
+        ]
+      },
+      "expect": null
+    }
+  ]
+}

@@ -1,0 +1,783 @@
+{
+  "about": "The path gate of managed mode: \"refusal\" is the reason why a call may not run, or null.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/modes/rpc/managed/path-policy.ts",
+    "legacy/ts/packages/coding-agent/test/managed-rpc-units.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "inside",
+      "about": "A file in the workspace.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "src/a.ts"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "inside-absolute",
+      "about": "By its absolute path.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "edit",
+      "input": {
+        "path": "/workspace/src/a.ts"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "new-file",
+      "about": "A file that does not exist yet.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "write",
+      "input": {
+        "path": "new/deep/a.ts"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "outside",
+      "about": "A file outside.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "/outside/a.ts"
+      },
+      "expect": {
+        "refusal": "Tool path is outside the workspace"
+      }
+    },
+    {
+      "id": "dots-outside",
+      "about": "Outside by dots.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "write",
+      "input": {
+        "path": "src/../../outside/a.ts"
+      },
+      "expect": {
+        "refusal": "Tool path is outside the workspace"
+      }
+    },
+    {
+      "id": "dots-inside",
+      "about": "Dots that stay inside.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "write",
+      "input": {
+        "path": "src/../a.ts"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "home",
+      "about": "The home folder is outside.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "~/a.ts"
+      },
+      "expect": {
+        "refusal": "Tool path is outside the workspace"
+      }
+    },
+    {
+      "id": "at-outside",
+      "about": "A leading @ does not help.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "@/outside/a.ts"
+      },
+      "expect": {
+        "refusal": "Tool path is outside the workspace"
+      }
+    },
+    {
+      "id": "file-url-outside",
+      "about": "Neither does a file address.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "file:///outside/a.ts"
+      },
+      "expect": {
+        "refusal": "Tool path is outside the workspace"
+      }
+    },
+    {
+      "id": "sibling-with-the-same-start",
+      "about": "A folder whose name starts like the workspace.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "/workspace-other/a.ts"
+      },
+      "expect": {
+        "refusal": "Tool path is outside the workspace"
+      }
+    },
+    {
+      "id": "link-outside",
+      "about": "A link to the outside.",
+      "tree": {
+        "out": {
+          "symlink": "/outside"
+        },
+        "/outside/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "out/a.ts"
+      },
+      "expect": {
+        "refusal": "Tool path is outside the workspace"
+      }
+    },
+    {
+      "id": "link-outside-new-file",
+      "about": "A new file behind such a link.",
+      "tree": {
+        "out": {
+          "symlink": "/outside"
+        }
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "write",
+      "input": {
+        "path": "out/new/a.ts"
+      },
+      "expect": {
+        "refusal": "Tool path is outside the workspace"
+      }
+    },
+    {
+      "id": "link-inside",
+      "about": "A link that stays inside.",
+      "tree": {
+        "in": {
+          "symlink": "src"
+        },
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "edit",
+      "input": {
+        "path": "in/a.ts"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "link-to-nothing",
+      "about": "A link to a file that does not exist, outside.",
+      "tree": {
+        "out": {
+          "symlink": "/outside/new.ts"
+        }
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "write",
+      "input": {
+        "path": "out"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "link-loop",
+      "about": "A link to itself.",
+      "tree": {
+        "loop": {
+          "symlink": "loop"
+        }
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "loop"
+      },
+      "expect": {
+        "refusal": "Tool path cannot be resolved"
+      }
+    },
+    {
+      "id": "below-a-file",
+      "about": "A path below a file.",
+      "tree": {
+        "a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "a.ts/b"
+      },
+      "expect": {
+        "refusal": "Tool path cannot be resolved"
+      }
+    },
+    {
+      "id": "protected",
+      "about": "A protected path.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "/outside/state/key"
+      },
+      "expect": {
+        "refusal": "Tool path targets protected runtime state"
+      }
+    },
+    {
+      "id": "protected-inside-the-workspace",
+      "about": "A protected path inside the workspace.",
+      "tree": {
+        ".state/key": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/workspace/.state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": ".state/key"
+      },
+      "expect": {
+        "refusal": "Tool path targets protected runtime state"
+      }
+    },
+    {
+      "id": "protected-itself",
+      "about": "The protected folder itself.",
+      "tree": {
+        ".state/key": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/workspace/.state"
+        ]
+      },
+      "tool": "ls",
+      "input": {
+        "path": ".state"
+      },
+      "expect": {
+        "refusal": "Tool path targets protected runtime state"
+      }
+    },
+    {
+      "id": "protected-through-a-link",
+      "about": "Through a link.",
+      "tree": {
+        ".state/key": "",
+        "s": {
+          "symlink": ".state"
+        }
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/workspace/.state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "s/key"
+      },
+      "expect": {
+        "refusal": "Tool path targets protected runtime state"
+      }
+    },
+    {
+      "id": "protected-similar-name",
+      "about": "A name that only starts the same is not protected.",
+      "tree": {
+        ".state/key": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/workspace/.state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": ".state-of-the-art"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "narrow-space-link",
+      "about": "Read tries other spellings, so each of them is checked.",
+      "tree": {
+        "Shot 1\u202fAM.png": {
+          "symlink": "/outside/a.ts"
+        },
+        "/outside/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "Shot 1 AM.png"
+      },
+      "expect": {
+        "refusal": "Tool path is outside the workspace"
+      }
+    },
+    {
+      "id": "narrow-space-write",
+      "about": "Write does not try them.",
+      "tree": {
+        "Shot 1\u202fAM.png": {
+          "symlink": "/outside/a.ts"
+        },
+        "/outside/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "write",
+      "input": {
+        "path": "Shot 1 AM.png"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "ls-without-path",
+      "about": "ls, grep and find default to the workspace.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "ls",
+      "input": {},
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "grep-without-path",
+      "about": "The same for grep.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "grep",
+      "input": {
+        "pattern": "x"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "read-without-path",
+      "about": "read needs a path.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {},
+      "expect": {
+        "refusal": "Tool path is invalid"
+      }
+    },
+    {
+      "id": "write-without-path",
+      "about": "So does write.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "write",
+      "input": {
+        "content": "x"
+      },
+      "expect": {
+        "refusal": "Tool path is invalid"
+      }
+    },
+    {
+      "id": "empty-path",
+      "about": "An empty path.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": ""
+      },
+      "expect": {
+        "refusal": "Tool path is invalid"
+      }
+    },
+    {
+      "id": "path-is-not-text",
+      "about": "A path that is not a text.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": 7
+      },
+      "expect": {
+        "refusal": "Tool path is invalid"
+      }
+    },
+    {
+      "id": "newline-in-the-path",
+      "about": "A path with a newline.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "a\nb"
+      },
+      "expect": {
+        "refusal": "Tool path is invalid"
+      }
+    },
+    {
+      "id": "nul-in-the-path",
+      "about": "A path with a zero byte.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "a\u0000b"
+      },
+      "expect": {
+        "refusal": "Tool path is invalid"
+      }
+    },
+    {
+      "id": "file-url-other-host",
+      "about": "A file address of another machine.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "file://example.com/a.ts"
+      },
+      "expect": {
+        "refusal": "Tool path is invalid"
+      }
+    },
+    {
+      "id": "bash",
+      "about": "bash is not checked here.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "bash",
+      "input": {
+        "command": "cat /outside/a.ts"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "other-tool",
+      "about": "Neither is a tool of a server.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace",
+        "protected": [
+          "/outside/state"
+        ]
+      },
+      "tool": "search",
+      "input": {
+        "path": "/outside/a.ts"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "workspace-is-a-link",
+      "about": "The workspace may be given as a link.",
+      "tree": {
+        "project/a.ts": "",
+        "link": {
+          "symlink": "project"
+        }
+      },
+      "policy": {
+        "workspace": "/workspace/link",
+        "protected": []
+      },
+      "tool": "read",
+      "input": {
+        "path": "/workspace/project/a.ts"
+      },
+      "expect": {
+        "refusal": null
+      }
+    },
+    {
+      "id": "workspace-missing",
+      "about": "The error of a workspace that does not exist.",
+      "tree": {
+        "src/a.ts": ""
+      },
+      "policy": {
+        "workspace": "/workspace/absent",
+        "protected": []
+      },
+      "tool": "read",
+      "input": {
+        "path": "a.ts"
+      },
+      "expect": {
+        "policy_error": "workspace.root is not a directory: /workspace/absent (ENOENT: no such file or directory, realpath '/workspace/absent')"
+      }
+    },
+    {
+      "id": "workspace-is-a-file",
+      "about": "The error of a workspace that is a file.",
+      "tree": {
+        "file": ""
+      },
+      "policy": {
+        "workspace": "/workspace/file",
+        "protected": []
+      },
+      "tool": "read",
+      "input": {
+        "path": "a.ts"
+      },
+      "expect": {
+        "policy_error": "workspace.root is not a directory: /workspace/file (not a directory)"
+      }
+    },
+    {
+      "id": "workspace-in-a-protected-path",
+      "about": "The error of a workspace inside a protected path.",
+      "tree": {
+        "state/project/": null
+      },
+      "policy": {
+        "workspace": "/workspace/state/project",
+        "protected": [
+          "/workspace/state"
+        ]
+      },
+      "tool": "read",
+      "input": {
+        "path": "a.ts"
+      },
+      "expect": {
+        "policy_error": "workspace.root lies inside the protected path /workspace/state"
+      }
+    }
+  ]
+}

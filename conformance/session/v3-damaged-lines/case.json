@@ -1,0 +1,3 @@
+{
+  "about": "Lines that are not JSON and empty lines are skipped; the file is not rewritten."
+}

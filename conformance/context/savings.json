@@ -1,0 +1,186 @@
+{
+  "about": "What a compaction should save, and the lines before and after it.",
+  "legacy": [
+    "legacy/ts/ee/src/token-saving/context.ts",
+    "legacy/ts/ee/test/save-context.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "first-compaction",
+      "about": "4 percent of what is summarized.",
+      "preview": {
+        "reason": "threshold",
+        "tokensBefore": 80000,
+        "summarizedTokens": 60000,
+        "previousSummaryTokens": 0,
+        "fileListTokens": 0,
+        "splitTurn": false,
+        "summaryMaxTokens": 13107
+      },
+      "expect": {
+        "summary_tokens": 2400,
+        "saving": 57600,
+        "before": "Token saving: this compaction should save about 57,600 tokens (80,000 → about 22,400)."
+      }
+    },
+    {
+      "id": "at-least-300",
+      "about": "A short one.",
+      "preview": {
+        "reason": "threshold",
+        "tokensBefore": 5000,
+        "summarizedTokens": 1000,
+        "previousSummaryTokens": 0,
+        "fileListTokens": 0,
+        "splitTurn": false,
+        "summaryMaxTokens": 13107
+      },
+      "expect": {
+        "summary_tokens": 300,
+        "saving": 700,
+        "before": "Token saving: this compaction should save about 700 tokens (5,000 → about 4,300)."
+      }
+    },
+    {
+      "id": "output-limit",
+      "about": "Not more than the call may write.",
+      "preview": {
+        "reason": "threshold",
+        "tokensBefore": 950000,
+        "summarizedTokens": 900000,
+        "previousSummaryTokens": 0,
+        "fileListTokens": 0,
+        "splitTurn": false,
+        "summaryMaxTokens": 8000
+      },
+      "expect": {
+        "summary_tokens": 8000,
+        "saving": 892000,
+        "before": "Token saving: this compaction should save about 892,000 tokens (950,000 → about 58,000)."
+      }
+    },
+    {
+      "id": "no-output-limit",
+      "about": "0 means no limit.",
+      "preview": {
+        "reason": "threshold",
+        "tokensBefore": 950000,
+        "summarizedTokens": 900000,
+        "previousSummaryTokens": 0,
+        "fileListTokens": 0,
+        "splitTurn": false,
+        "summaryMaxTokens": 0
+      },
+      "expect": {
+        "summary_tokens": 36000,
+        "saving": 864000,
+        "before": "Token saving: this compaction should save about 864,000 tokens (950,000 → about 86,000)."
+      }
+    },
+    {
+      "id": "split-turn",
+      "about": "Two summaries.",
+      "preview": {
+        "reason": "threshold",
+        "tokensBefore": 80000,
+        "summarizedTokens": 60000,
+        "previousSummaryTokens": 0,
+        "fileListTokens": 0,
+        "splitTurn": true,
+        "summaryMaxTokens": 13107
+      },
+      "expect": {
+        "summary_tokens": 3600,
+        "saving": 56400,
+        "before": "Token saving: this compaction should save about 56,400 tokens (80,000 → about 23,600)."
+      }
+    },
+    {
+      "id": "earlier-summary",
+      "about": "An updated summary keeps about its size.",
+      "preview": {
+        "reason": "threshold",
+        "tokensBefore": 80000,
+        "summarizedTokens": 60000,
+        "previousSummaryTokens": 5000,
+        "fileListTokens": 400,
+        "splitTurn": false,
+        "summaryMaxTokens": 13107
+      },
+      "expect": {
+        "summary_tokens": 5000,
+        "saving": 60000,
+        "before": "Token saving: this compaction should save about 60,000 tokens (80,000 → about 20,000)."
+      }
+    },
+    {
+      "id": "nothing-saved",
+      "about": "Never less than nothing.",
+      "preview": {
+        "reason": "threshold",
+        "tokensBefore": 2000,
+        "summarizedTokens": 100,
+        "previousSummaryTokens": 0,
+        "fileListTokens": 0,
+        "splitTurn": false,
+        "summaryMaxTokens": 13107
+      },
+      "expect": {
+        "summary_tokens": 300,
+        "saving": 0,
+        "before": "Token saving: this compaction should save about 0 tokens (2,000 → about 2,000)."
+      }
+    },
+    {
+      "id": "measured",
+      "about": "The line after it, with the estimate.",
+      "preview": {
+        "reason": "threshold",
+        "tokensBefore": 80000,
+        "summarizedTokens": 60000,
+        "previousSummaryTokens": 0,
+        "fileListTokens": 0,
+        "splitTurn": false,
+        "summaryMaxTokens": 13107
+      },
+      "outcome": {
+        "reason": "threshold",
+        "tokensBefore": 80000,
+        "tokensAfter": 22400,
+        "summaryTokens": 2000
+      },
+      "expect": {
+        "summary_tokens": 2400,
+        "saving": 57600,
+        "before": "Token saving: this compaction should save about 57,600 tokens (80,000 → about 22,400).",
+        "after": "Token saving: compaction saved 57,600 tokens (80,000 → 22,400); the estimate was 57,600."
+      }
+    },
+    {
+      "id": "measured-without-an-estimate",
+      "about": "And without.",
+      "outcome": {
+        "reason": "threshold",
+        "tokensBefore": 1234567,
+        "tokensAfter": 1000,
+        "summaryTokens": 2000
+      },
+      "expect": {
+        "after": "Token saving: compaction saved 1,233,567 tokens (1,234,567 → 1,000)."
+      }
+    },
+    {
+      "id": "measured-larger",
+      "about": "A context that grew.",
+      "outcome": {
+        "reason": "threshold",
+        "tokensBefore": 1000,
+        "tokensAfter": 1500,
+        "summaryTokens": 2000
+      },
+      "expect": {
+        "after": "Token saving: compaction saved -500 tokens (1,000 → 1,500)."
+      }
+    }
+  ]
+}

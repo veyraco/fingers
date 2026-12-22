@@ -1,0 +1,4155 @@
+{
+  "about": "The requests that write a summary, with their full texts, and the summary that is stored. \"replies\" are the answers of the provider in order.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/compaction/compaction.ts",
+    "legacy/ts/packages/coding-agent/src/core/compaction/branch-summarization.ts",
+    "legacy/ts/packages/coding-agent/src/core/compaction/utils.ts"
+  ],
+  "vectors": [
+    {
+      "id": "first",
+      "about": "The first summary: thinking is left out and a long result is cut at 2000 characters.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the parser",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "secret thought"
+              },
+              {
+                "type": "text",
+                "text": "I will read it."
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "src/parser.go"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "p",
+                      "times": 3000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "src/parser.go",
+                  "edits": [
+                    {
+                      "oldText": "a",
+                      "newText": "b"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in src/parser.go."
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": "Now the tests",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "replies": [
+        {
+          "text": "## Goal\nThe summary."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": {
+                  "$text": [
+                    "<conversation>\n[User]: Fix the parser\n\n[Assistant]: I will read it.\n\n[Assistant tool calls]: read(path=\"src/parser.go\")\n\n[Tool result]: ",
+                    {
+                      "repeat": "p",
+                      "times": 2000
+                    },
+                    "\n\n[... 1000 more characters truncated]\n\n[Assistant tool calls]: edit(path=\"src/parser.go\", edits=[{\"oldText\":\"a\",\"newText\":\"b\"}])\n\n[Tool result]: Successfully replaced 1 block(s) in src/parser.go.\n\n[Assistant]: Done.\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+                  ]
+                }
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          },
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "# Conversation\n[User]: Now the tests\n\n# Instructions\nThe messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "error": "the vector has no reply left"
+      }
+    },
+    {
+      "id": "instructions",
+      "about": "What the person asked the summary to look at.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the parser",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "secret thought"
+              },
+              {
+                "type": "text",
+                "text": "I will read it."
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "src/parser.go"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "p",
+                      "times": 3000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "src/parser.go",
+                  "edits": [
+                    {
+                      "oldText": "a",
+                      "newText": "b"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in src/parser.go."
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": "Now the tests",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "instructions": "Keep the names of the tests.",
+      "replies": [
+        {
+          "text": "## Goal\nThe summary."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": {
+                  "$text": [
+                    "<conversation>\n[User]: Fix the parser\n\n[Assistant]: I will read it.\n\n[Assistant tool calls]: read(path=\"src/parser.go\")\n\n[Tool result]: ",
+                    {
+                      "repeat": "p",
+                      "times": 2000
+                    },
+                    "\n\n[... 1000 more characters truncated]\n\n[Assistant tool calls]: edit(path=\"src/parser.go\", edits=[{\"oldText\":\"a\",\"newText\":\"b\"}])\n\n[Tool result]: Successfully replaced 1 block(s) in src/parser.go.\n\n[Assistant]: Done.\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages.\n\nAdditional focus: Keep the names of the tests."
+                  ]
+                }
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          },
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "# Conversation\n[User]: Now the tests\n\n# Instructions\nThe messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages.\n\nAdditional focus: Keep the names of the tests."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "error": "the vector has no reply left"
+      }
+    },
+    {
+      "id": "update",
+      "about": "A later summary updates the earlier one.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": {
+              "$text": [
+                {
+                  "repeat": "u",
+                  "times": 400
+                }
+              ]
+            },
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "compaction",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "summary": "## Goal\nThe earlier summary.",
+          "firstKeptEntryId": "e1",
+          "tokensBefore": 10000
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "user",
+            "content": "Go on",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Going on"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "user",
+            "content": "And then",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "replies": [
+        {
+          "text": "## Goal\nThe newer summary."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": {
+                  "$text": [
+                    "<conversation>\n[User]: ",
+                    {
+                      "repeat": "u",
+                      "times": 400
+                    },
+                    "\n\n[Assistant]: ",
+                    {
+                      "repeat": "a",
+                      "times": 400
+                    },
+                    "\n\n[User]: Go on\n\n[Assistant]: Going on\n</conversation>\n\n<previous-summary>\n## Goal\nThe earlier summary.\n</previous-summary>\n\nThe messages above are NEW conversation messages to incorporate into the existing summary provided in <previous-summary> tags.\n\nUpdate the existing structured summary with new information. RULES:\n- PRESERVE all existing information from the previous summary\n- ADD new progress, decisions, and context from the new messages\n- UPDATE the Progress section: move items from \"In Progress\" to \"Done\" when completed\n- UPDATE \"Next Steps\" based on what was accomplished\n- PRESERVE exact file paths, function names, and error messages\n- If something is no longer relevant, you may remove it\n\nUse this EXACT format:\n\n## Goal\n[Preserve existing goals, add new ones if the task expanded]\n\n## Constraints & Preferences\n- [Preserve existing, add new ones discovered]\n\n## Progress\n### Done\n- [x] [Include previously done items AND newly completed items]\n\n### In Progress\n- [ ] [Current work - update based on progress]\n\n### Blocked\n- [Current blockers - remove if resolved]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale] (preserve all previous, add new)\n\n## Next Steps\n1. [Update based on current state]\n\n## Critical Context\n- [Preserve important context, add new if needed]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+                  ]
+                }
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          },
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "# Conversation\n[User]: And then\n\n# Instructions\nThe messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "error": "the vector has no reply left"
+      }
+    },
+    {
+      "id": "split-turn",
+      "about": "A split turn makes two requests.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "First task",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "First answer"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": "Second task",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Working on it"
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "text of a"
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "replies": [
+        {
+          "text": "History."
+        },
+        {
+          "text": "Prefix."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "<conversation>\n[User]: First task\n\n[Assistant]: First answer\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          },
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "# Conversation\n[User]: Second task\n\n[Assistant]: Working on it\n\n[Assistant tool calls]: read(path=\"a.txt\")\n\n[Tool result]: text of a\n\n# Instructions\nThe messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "result": {
+          "summary": "History.\n\n---\n\n**Turn Context (split turn):**\n\nPrefix.\n\n<read-files>\na.txt\n</read-files>",
+          "firstKeptEntryId": "e6",
+          "tokensBefore": 121,
+          "details": {
+            "readFiles": [
+              "a.txt"
+            ],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "split-turn-instructions",
+      "about": "Both get the instructions.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "First task",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "First answer"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": "Second task",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Working on it"
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "text of a"
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "instructions": "Be short.",
+      "replies": [
+        {
+          "text": "History."
+        },
+        {
+          "text": "Prefix."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "<conversation>\n[User]: First task\n\n[Assistant]: First answer\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages.\n\nAdditional focus: Be short."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          },
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "# Conversation\n[User]: Second task\n\n[Assistant]: Working on it\n\n[Assistant tool calls]: read(path=\"a.txt\")\n\n[Tool result]: text of a\n\n# Instructions\nThe messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages.\n\nAdditional focus: Be short."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "result": {
+          "summary": "History.\n\n---\n\n**Turn Context (split turn):**\n\nPrefix.\n\n<read-files>\na.txt\n</read-files>",
+          "firstKeptEntryId": "e6",
+          "tokensBefore": 121,
+          "details": {
+            "readFiles": [
+              "a.txt"
+            ],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "split-first-turn",
+      "about": "Without earlier history there is one request.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Only task",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Working"
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "write",
+                "arguments": {
+                  "path": "b.txt",
+                  "content": "b"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "write",
+            "content": [
+              {
+                "type": "text",
+                "text": "ok"
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "replies": [
+        {
+          "text": "Prefix."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "# Conversation\n[User]: Only task\n\n[Assistant]: Working\n\n[Assistant tool calls]: write(path=\"b.txt\", content=\"b\")\n\n[Tool result]: ok\n\n# Instructions\nThe messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "result": {
+          "summary": "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nPrefix.\n\n<modified-files>\nb.txt\n</modified-files>",
+          "firstKeptEntryId": "e4",
+          "tokensBefore": 115,
+          "details": {
+            "readFiles": [],
+            "modifiedFiles": [
+              "b.txt"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "split-turn-earlier-summary",
+      "about": "An earlier summary stands in for the history.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "compaction",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "summary": "Earlier summary.",
+          "firstKeptEntryId": "none",
+          "tokensBefore": 10000
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "user",
+            "content": "Only task",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Working"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "replies": [
+        {
+          "text": "Prefix."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "# Conversation\n[User]: Only task\n\n[Assistant]: Working\n\n# Instructions\nThe messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "result": {
+          "summary": "Earlier summary.\n\n---\n\n**Turn Context (split turn):**\n\nPrefix.",
+          "firstKeptEntryId": "e4",
+          "tokensBefore": 109,
+          "details": {
+            "readFiles": [],
+            "modifiedFiles": []
+          }
+        }
+      }
+    },
+    {
+      "id": "reasoning",
+      "about": "The thinking level is passed on.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the parser",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "secret thought"
+              },
+              {
+                "type": "text",
+                "text": "I will read it."
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "src/parser.go"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "p",
+                      "times": 3000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "src/parser.go",
+                  "edits": [
+                    {
+                      "oldText": "a",
+                      "newText": "b"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in src/parser.go."
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": "Now the tests",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "thinking": "high",
+      "replies": [
+        {
+          "text": "## Goal\nThe summary."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": {
+                  "$text": [
+                    "<conversation>\n[User]: Fix the parser\n\n[Assistant]: I will read it.\n\n[Assistant tool calls]: read(path=\"src/parser.go\")\n\n[Tool result]: ",
+                    {
+                      "repeat": "p",
+                      "times": 2000
+                    },
+                    "\n\n[... 1000 more characters truncated]\n\n[Assistant tool calls]: edit(path=\"src/parser.go\", edits=[{\"oldText\":\"a\",\"newText\":\"b\"}])\n\n[Tool result]: Successfully replaced 1 block(s) in src/parser.go.\n\n[Assistant]: Done.\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+                  ]
+                }
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": "high"
+          },
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "# Conversation\n[User]: Now the tests\n\n# Instructions\nThe messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": "high"
+          }
+        ],
+        "error": "the vector has no reply left"
+      }
+    },
+    {
+      "id": "all-roles",
+      "about": "Commands, messages of extensions and summaries of branches in the text.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Look"
+              },
+              {
+                "type": "image",
+                "data": "aGVsbG8=",
+                "mimeType": "image/png"
+              }
+            ],
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "bashExecution",
+            "command": "make",
+            "output": "failed",
+            "exitCode": 2,
+            "cancelled": false,
+            "truncated": true,
+            "fullOutputPath": "/outside/out.log",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "bashExecution",
+            "command": "secret",
+            "output": "x",
+            "exitCode": 0,
+            "cancelled": false,
+            "truncated": false,
+            "excludeFromContext": true,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "custom_message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "customType": "note",
+          "content": "A note",
+          "display": false
+        },
+        {
+          "type": "branch_summary",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "fromId": "e1",
+          "summary": "The other way did not work."
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "user",
+            "content": "next",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "replies": [
+        {
+          "text": "## Goal\nThe summary."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "<conversation>\n[User]: Look\n\n[User]: Ran `make`\n```\nfailed\n```\n\nCommand exited with code 2\n\n[Output truncated. Full output: /outside/out.log]\n\n[User]: A note\n\n[User]: The following is a summary of a branch that this conversation came back from:\n\n<summary>\nThe other way did not work.</summary>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          },
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "# Conversation\n[User]: next\n\n# Instructions\nThe messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "error": "the vector has no reply left"
+      }
+    },
+    {
+      "id": "cut-by-length",
+      "about": "A summary that hit the output limit is refused.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the parser",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "secret thought"
+              },
+              {
+                "type": "text",
+                "text": "I will read it."
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "src/parser.go"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "p",
+                      "times": 3000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "src/parser.go",
+                  "edits": [
+                    {
+                      "oldText": "a",
+                      "newText": "b"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in src/parser.go."
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": "Now the tests",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "replies": [
+        {
+          "text": "half",
+          "stop_reason": "length"
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": {
+                  "$text": [
+                    "<conversation>\n[User]: Fix the parser\n\n[Assistant]: I will read it.\n\n[Assistant tool calls]: read(path=\"src/parser.go\")\n\n[Tool result]: ",
+                    {
+                      "repeat": "p",
+                      "times": 2000
+                    },
+                    "\n\n[... 1000 more characters truncated]\n\n[Assistant tool calls]: edit(path=\"src/parser.go\", edits=[{\"oldText\":\"a\",\"newText\":\"b\"}])\n\n[Tool result]: Successfully replaced 1 block(s) in src/parser.go.\n\n[Assistant]: Done.\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+                  ]
+                }
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "error": "Summarization failed: generation hit the token cap and the summary is incomplete"
+      }
+    },
+    {
+      "id": "provider-error",
+      "about": "The error of the provider.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the parser",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "secret thought"
+              },
+              {
+                "type": "text",
+                "text": "I will read it."
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "src/parser.go"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "p",
+                      "times": 3000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "src/parser.go",
+                  "edits": [
+                    {
+                      "oldText": "a",
+                      "newText": "b"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in src/parser.go."
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": "Now the tests",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "replies": [
+        {
+          "stop_reason": "error",
+          "error": "bad request"
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": {
+                  "$text": [
+                    "<conversation>\n[User]: Fix the parser\n\n[Assistant]: I will read it.\n\n[Assistant tool calls]: read(path=\"src/parser.go\")\n\n[Tool result]: ",
+                    {
+                      "repeat": "p",
+                      "times": 2000
+                    },
+                    "\n\n[... 1000 more characters truncated]\n\n[Assistant tool calls]: edit(path=\"src/parser.go\", edits=[{\"oldText\":\"a\",\"newText\":\"b\"}])\n\n[Tool result]: Successfully replaced 1 block(s) in src/parser.go.\n\n[Assistant]: Done.\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+                  ]
+                }
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "error": "Summarization failed: bad request"
+      }
+    },
+    {
+      "id": "tool-call",
+      "about": "A summary that calls a tool is refused.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the parser",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "secret thought"
+              },
+              {
+                "type": "text",
+                "text": "I will read it."
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "src/parser.go"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "p",
+                      "times": 3000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "src/parser.go",
+                  "edits": [
+                    {
+                      "oldText": "a",
+                      "newText": "b"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in src/parser.go."
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": "Now the tests",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "replies": [
+        {
+          "tool_call": "read",
+          "stop_reason": "toolUse"
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": {
+                  "$text": [
+                    "<conversation>\n[User]: Fix the parser\n\n[Assistant]: I will read it.\n\n[Assistant tool calls]: read(path=\"src/parser.go\")\n\n[Tool result]: ",
+                    {
+                      "repeat": "p",
+                      "times": 2000
+                    },
+                    "\n\n[... 1000 more characters truncated]\n\n[Assistant tool calls]: edit(path=\"src/parser.go\", edits=[{\"oldText\":\"a\",\"newText\":\"b\"}])\n\n[Tool result]: Successfully replaced 1 block(s) in src/parser.go.\n\n[Assistant]: Done.\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+                  ]
+                }
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "error": "Summarization attempted to call a tool"
+      }
+    },
+    {
+      "id": "prefix-cut-by-length",
+      "about": "The same for the start of a split turn.",
+      "kind": "compaction",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "First task",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "First answer"
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "user",
+            "content": "Second task",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Working on it"
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "text of a"
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "settings": {
+        "keepRecentTokens": 100
+      },
+      "replies": [
+        {
+          "text": "History."
+        },
+        {
+          "text": "half",
+          "stop_reason": "length"
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "<conversation>\n[User]: First task\n\n[Assistant]: First answer\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          },
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "# Conversation\n[User]: Second task\n\n[Assistant]: Working on it\n\n[Assistant tool calls]: read(path=\"a.txt\")\n\n[Tool result]: text of a\n\n# Instructions\nThe messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "error": "Turn prefix summarization failed: generation hit the token cap and the summary is incomplete"
+      }
+    },
+    {
+      "id": "branch",
+      "about": "The summary of a branch that is left.",
+      "kind": "branch",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the parser",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "secret thought"
+              },
+              {
+                "type": "text",
+                "text": "I will read it."
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "src/parser.go"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "p",
+                      "times": 3000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "src/parser.go",
+                  "edits": [
+                    {
+                      "oldText": "a",
+                      "newText": "b"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in src/parser.go."
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": "Now the tests",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "replies": [
+        {
+          "text": "## Goal\nThe summary."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "<conversation>\n[User]: Fix the parser\n\n[Assistant]: I will read it.\n\n[Assistant tool calls]: read(path=\"src/parser.go\")\n\n[Assistant tool calls]: edit(path=\"src/parser.go\", edits=[{\"oldText\":\"a\",\"newText\":\"b\"}])\n\n[Assistant]: Done.\n\n[User]: Now the tests\n\n[Assistant]: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n</conversation>\n\nCreate a structured summary of this conversation branch for context when returning later.\n\nUse this EXACT format:\n\n## Goal\n[What was the user trying to accomplish in this branch?]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Work that was started but not finished]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [What should happen next to continue this work]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "result": {
+          "summary": "The user explored a different conversation branch before returning here.\nSummary of that exploration:\n\n## Goal\nThe summary.\n\n<modified-files>\nsrc/parser.go\n</modified-files>",
+          "readFiles": [],
+          "modifiedFiles": [
+            "src/parser.go"
+          ]
+        }
+      }
+    },
+    {
+      "id": "branch-instructions",
+      "about": "With instructions.",
+      "kind": "branch",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the parser",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "secret thought"
+              },
+              {
+                "type": "text",
+                "text": "I will read it."
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "src/parser.go"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "p",
+                      "times": 3000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "src/parser.go",
+                  "edits": [
+                    {
+                      "oldText": "a",
+                      "newText": "b"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in src/parser.go."
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": "Now the tests",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "instructions": "Be short.",
+      "replies": [
+        {
+          "text": "## Goal\nThe summary."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "<conversation>\n[User]: Fix the parser\n\n[Assistant]: I will read it.\n\n[Assistant tool calls]: read(path=\"src/parser.go\")\n\n[Assistant tool calls]: edit(path=\"src/parser.go\", edits=[{\"oldText\":\"a\",\"newText\":\"b\"}])\n\n[Assistant]: Done.\n\n[User]: Now the tests\n\n[Assistant]: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n</conversation>\n\nCreate a structured summary of this conversation branch for context when returning later.\n\nUse this EXACT format:\n\n## Goal\n[What was the user trying to accomplish in this branch?]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Work that was started but not finished]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [What should happen next to continue this work]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages.\n\nAdditional focus: Be short."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "result": {
+          "summary": "The user explored a different conversation branch before returning here.\nSummary of that exploration:\n\n## Goal\nThe summary.\n\n<modified-files>\nsrc/parser.go\n</modified-files>",
+          "readFiles": [],
+          "modifiedFiles": [
+            "src/parser.go"
+          ]
+        }
+      }
+    },
+    {
+      "id": "branch-other-instructions",
+      "about": "With instructions instead of the usual ones.",
+      "kind": "branch",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the parser",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "secret thought"
+              },
+              {
+                "type": "text",
+                "text": "I will read it."
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "src/parser.go"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "p",
+                      "times": 3000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "src/parser.go",
+                  "edits": [
+                    {
+                      "oldText": "a",
+                      "newText": "b"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in src/parser.go."
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": "Now the tests",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "instructions": "Say it in one line.",
+      "replace_instructions": true,
+      "replies": [
+        {
+          "text": "## Goal\nThe summary."
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": {
+                  "$text": [
+                    "<conversation>\n[User]: Fix the parser\n\n[Assistant]: I will read it.\n\n[Assistant tool calls]: read(path=\"src/parser.go\")\n\n[Assistant tool calls]: edit(path=\"src/parser.go\", edits=[{\"oldText\":\"a\",\"newText\":\"b\"}])\n\n[Assistant]: Done.\n\n[User]: Now the tests\n\n[Assistant]: ",
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    },
+                    "\n</conversation>\n\nSay it in one line."
+                  ]
+                }
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "result": {
+          "summary": "The user explored a different conversation branch before returning here.\nSummary of that exploration:\n\n## Goal\nThe summary.\n\n<modified-files>\nsrc/parser.go\n</modified-files>",
+          "readFiles": [],
+          "modifiedFiles": [
+            "src/parser.go"
+          ]
+        }
+      }
+    },
+    {
+      "id": "branch-empty",
+      "about": "Nothing to say.",
+      "kind": "branch",
+      "entries": [
+        {
+          "type": "model_change",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "provider": "anthropic",
+          "modelId": "other"
+        }
+      ],
+      "replies": [],
+      "expect": {
+        "requests": [],
+        "result": {
+          "summary": "No content to summarize"
+        }
+      }
+    },
+    {
+      "id": "branch-failed",
+      "about": "An error is a result here.",
+      "kind": "branch",
+      "entries": [
+        {
+          "type": "message",
+          "id": "e1",
+          "parentId": null,
+          "timestamp": "2026-01-01T00:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the parser",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e2",
+          "parentId": "e1",
+          "timestamp": "2026-01-01T00:00:02.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "secret thought"
+              },
+              {
+                "type": "text",
+                "text": "I will read it."
+              },
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "read",
+                "arguments": {
+                  "path": "src/parser.go"
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e3",
+          "parentId": "e2",
+          "timestamp": "2026-01-01T00:00:03.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "p",
+                      "times": 3000
+                    }
+                  ]
+                }
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e4",
+          "parentId": "e3",
+          "timestamp": "2026-01-01T00:00:04.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call-1",
+                "name": "edit",
+                "arguments": {
+                  "path": "src/parser.go",
+                  "edits": [
+                    {
+                      "oldText": "a",
+                      "newText": "b"
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e5",
+          "parentId": "e4",
+          "timestamp": "2026-01-01T00:00:05.000Z",
+          "message": {
+            "role": "toolResult",
+            "toolCallId": "call-1",
+            "toolName": "edit",
+            "content": [
+              {
+                "type": "text",
+                "text": "Successfully replaced 1 block(s) in src/parser.go."
+              }
+            ],
+            "isError": false,
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e6",
+          "parentId": "e5",
+          "timestamp": "2026-01-01T00:00:06.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e7",
+          "parentId": "e6",
+          "timestamp": "2026-01-01T00:00:07.000Z",
+          "message": {
+            "role": "user",
+            "content": "Now the tests",
+            "timestamp": 0
+          }
+        },
+        {
+          "type": "message",
+          "id": "e8",
+          "parentId": "e7",
+          "timestamp": "2026-01-01T00:00:08.000Z",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": {
+                  "$text": [
+                    {
+                      "repeat": "x",
+                      "times": 400
+                    }
+                  ]
+                }
+              }
+            ],
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "model": "test-model",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 0
+          }
+        }
+      ],
+      "replies": [
+        {
+          "text": "half",
+          "stop_reason": "length"
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "messages": [
+              {
+                "role": "system",
+                "text": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."
+              },
+              {
+                "role": "user",
+                "text": "<conversation>\n[User]: Fix the parser\n\n[Assistant]: I will read it.\n\n[Assistant tool calls]: read(path=\"src/parser.go\")\n\n[Assistant tool calls]: edit(path=\"src/parser.go\", edits=[{\"oldText\":\"a\",\"newText\":\"b\"}])\n\n[Assistant]: Done.\n\n[User]: Now the tests\n\n[Assistant]: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n</conversation>\n\nCreate a structured summary of this conversation branch for context when returning later.\n\nUse this EXACT format:\n\n## Goal\n[What was the user trying to accomplish in this branch?]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Work that was started but not finished]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [What should happen next to continue this work]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+              }
+            ],
+            "cache_retention": "none",
+            "reasoning": null
+          }
+        ],
+        "result": {
+          "error": "Branch summarization failed: generation hit the token cap and the summary is incomplete"
+        }
+      }
+    }
+  ]
+}

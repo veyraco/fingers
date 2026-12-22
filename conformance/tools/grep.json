@@ -1,0 +1,1047 @@
+{
+  "about": "The grep tool, as it answers today: one line per match, each with its path. A result grouped by file would be a deviation from these vectors.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/tools/grep.ts",
+    "legacy/ts/packages/coding-agent/src/core/tools/truncate.ts",
+    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "one-file",
+      "about": "A file names itself by its last part.",
+      "tree": {
+        "docs/example.txt": "first line\nmatch line\nlast line"
+      },
+      "args": {
+        "pattern": "match",
+        "path": "docs/example.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "example.txt:2: match line"
+      }
+    },
+    {
+      "id": "folder",
+      "about": "A folder gives paths below it.",
+      "tree": {
+        "src/a.js": "hello a\n",
+        "src/deep/b.js": "hello b\n",
+        "lib/src/c.js": "hello c\n",
+        "readme.md": "hello readme\n"
+      },
+      "args": {
+        "pattern": "hello"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "lib/src/c.js:1: hello c\nreadme.md:1: hello readme\nsrc/a.js:1: hello a\nsrc/deep/b.js:1: hello b"
+      }
+    },
+    {
+      "id": "folder-path",
+      "about": "Paths are relative to the path that was searched.",
+      "tree": {
+        "src/a.js": "hello a\n",
+        "src/deep/b.js": "hello b\n",
+        "lib/src/c.js": "hello c\n",
+        "readme.md": "hello readme\n"
+      },
+      "args": {
+        "pattern": "hello",
+        "path": "src"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "a.js:1: hello a\ndeep/b.js:1: hello b"
+      }
+    },
+    {
+      "id": "several-matches-per-file",
+      "about": "The lines of one file stay together.",
+      "tree": {
+        "a.txt": "x1\ny\nx2\n",
+        "b.txt": "x3\nx4\n"
+      },
+      "args": {
+        "pattern": "x"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: x1\na.txt:3: x2\nb.txt:1: x3\nb.txt:2: x4"
+      }
+    },
+    {
+      "id": "no-match",
+      "about": "Nothing found.",
+      "tree": {
+        "src/a.js": "hello a\n",
+        "src/deep/b.js": "hello b\n",
+        "lib/src/c.js": "hello c\n",
+        "readme.md": "hello readme\n"
+      },
+      "args": {
+        "pattern": "absent"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "No matches found"
+      }
+    },
+    {
+      "id": "empty-folder",
+      "about": "Nothing to search.",
+      "tree": {
+        "src/": null
+      },
+      "args": {
+        "pattern": "x",
+        "path": "src"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "No matches found"
+      }
+    },
+    {
+      "id": "missing-path",
+      "about": "The error of a missing path.",
+      "tree": {},
+      "args": {
+        "pattern": "x",
+        "path": "nowhere"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Path not found: /workspace/nowhere"
+      }
+    },
+    {
+      "id": "regular-expression",
+      "about": "The pattern is a regular expression.",
+      "tree": {
+        "a.txt": "aXb\na.b\nab\n"
+      },
+      "args": {
+        "pattern": "a.b"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: aXb\na.txt:2: a.b"
+      }
+    },
+    {
+      "id": "literal",
+      "about": "literal takes the pattern as it is.",
+      "tree": {
+        "a.txt": "aXb\na.b\nab\n"
+      },
+      "args": {
+        "pattern": "a.b",
+        "literal": true
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:2: a.b"
+      }
+    },
+    {
+      "id": "literal-brackets",
+      "about": "Characters with a meaning in a regular expression.",
+      "tree": {
+        "a.txt": "call(x)\ncallx\n"
+      },
+      "args": {
+        "pattern": "call(",
+        "literal": true
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: call(x)"
+      }
+    },
+    {
+      "id": "bad-expression",
+      "about": "The error of an expression that does not parse.",
+      "tree": {
+        "a.txt": "x\n"
+      },
+      "args": {
+        "pattern": "call("
+      },
+      "expect": {
+        "is_error": true,
+        "text": "rg: regex parse error:\n    (?:call()\n    ^\nerror: unclosed group"
+      }
+    },
+    {
+      "id": "case-matters",
+      "about": "Case matters by default.",
+      "tree": {
+        "a.txt": "Hello\nhello\nHELLO\n"
+      },
+      "args": {
+        "pattern": "hello"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:2: hello"
+      }
+    },
+    {
+      "id": "ignore-case",
+      "about": "ignoreCase.",
+      "tree": {
+        "a.txt": "Hello\nhello\nHELLO\n"
+      },
+      "args": {
+        "pattern": "hello",
+        "ignoreCase": true
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: Hello\na.txt:2: hello\na.txt:3: HELLO"
+      }
+    },
+    {
+      "id": "words-and-classes",
+      "about": "Word borders and character classes.",
+      "tree": {
+        "a.txt": "foo\nfoobar\nfoo1 bar\n"
+      },
+      "args": {
+        "pattern": "\\bfoo\\d?\\b"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: foo\na.txt:3: foo1 bar"
+      }
+    },
+    {
+      "id": "flag-like-pattern",
+      "about": "A pattern that looks like an option is text.",
+      "tree": {
+        "a.txt": "use --files here\n"
+      },
+      "args": {
+        "pattern": "--files"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: use --files here"
+      }
+    },
+    {
+      "id": "glob-name",
+      "about": "A glob without a slash matches names at any depth.",
+      "tree": {
+        "src/a.js": "hello a\n",
+        "src/deep/b.js": "hello b\n",
+        "lib/src/c.js": "hello c\n",
+        "readme.md": "hello readme\n"
+      },
+      "args": {
+        "pattern": "hello",
+        "glob": "*.js"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "lib/src/c.js:1: hello c\nsrc/a.js:1: hello a\nsrc/deep/b.js:1: hello b"
+      }
+    },
+    {
+      "id": "glob-anchored",
+      "about": "A glob with a slash starts at the path.",
+      "tree": {
+        "src/a.js": "hello a\n",
+        "src/deep/b.js": "hello b\n",
+        "lib/src/c.js": "hello c\n",
+        "readme.md": "hello readme\n"
+      },
+      "args": {
+        "pattern": "hello",
+        "glob": "src/*.js"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "src/a.js:1: hello a"
+      }
+    },
+    {
+      "id": "glob-any-depth",
+      "about": "** in front finds every depth.",
+      "tree": {
+        "src/a.js": "hello a\n",
+        "src/deep/b.js": "hello b\n",
+        "lib/src/c.js": "hello c\n",
+        "readme.md": "hello readme\n"
+      },
+      "args": {
+        "pattern": "hello",
+        "glob": "**/src/*.js"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "lib/src/c.js:1: hello c\nsrc/a.js:1: hello a"
+      }
+    },
+    {
+      "id": "glob-dot-slash",
+      "about": "A leading ./ is dropped.",
+      "tree": {
+        "src/a.js": "hello a\n",
+        "src/deep/b.js": "hello b\n",
+        "lib/src/c.js": "hello c\n",
+        "readme.md": "hello readme\n"
+      },
+      "args": {
+        "pattern": "hello",
+        "glob": "./src/*.js"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "src/a.js:1: hello a"
+      }
+    },
+    {
+      "id": "glob-negated",
+      "about": "! leaves files out.",
+      "tree": {
+        "src/a.js": "hello a\n",
+        "src/deep/b.js": "hello b\n",
+        "lib/src/c.js": "hello c\n",
+        "readme.md": "hello readme\n"
+      },
+      "args": {
+        "pattern": "hello",
+        "glob": "!src/**"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "lib/src/c.js:1: hello c\nreadme.md:1: hello readme"
+      }
+    },
+    {
+      "id": "glob-braces",
+      "about": "Alternatives.",
+      "tree": {
+        "src/a.js": "hello a\n",
+        "src/deep/b.js": "hello b\n",
+        "lib/src/c.js": "hello c\n",
+        "readme.md": "hello readme\n"
+      },
+      "args": {
+        "pattern": "hello",
+        "glob": "*.{js,md}"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "lib/src/c.js:1: hello c\nreadme.md:1: hello readme\nsrc/a.js:1: hello a\nsrc/deep/b.js:1: hello b"
+      }
+    },
+    {
+      "id": "hidden-files",
+      "about": "Hidden files are searched.",
+      "tree": {
+        ".config": "token\n",
+        ".hidden/x.txt": "token\n"
+      },
+      "args": {
+        "pattern": "token"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": ".config:1: token\n.hidden/x.txt:1: token"
+      }
+    },
+    {
+      "id": "gitignore-in-a-repository",
+      "about": "Ignored files are left out in a repository.",
+      "tree": {
+        ".git/": null,
+        ".gitignore": "*.log\n",
+        "a.log": "found\n",
+        "a.txt": "found\n"
+      },
+      "args": {
+        "pattern": "found"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: found"
+      }
+    },
+    {
+      "id": "gitignore-without-a-repository",
+      "about": "Without a repository .gitignore does nothing.",
+      "tree": {
+        ".gitignore": "*.log\n",
+        "a.log": "found\n",
+        "a.txt": "found\n"
+      },
+      "args": {
+        "pattern": "found"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "a.log:1: found\na.txt:1: found"
+      }
+    },
+    {
+      "id": "glob-beats-gitignore",
+      "about": "A file that the glob names is searched although it is ignored.",
+      "tree": {
+        ".git/": null,
+        ".gitignore": "*.log\n",
+        "a.log": "found\n",
+        "b.log": "found\n",
+        "a.txt": "found\n"
+      },
+      "args": {
+        "pattern": "found",
+        "glob": "a.*"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "a.log:1: found\na.txt:1: found"
+      }
+    },
+    {
+      "id": "ignore-file",
+      "about": ".ignore works without a repository.",
+      "tree": {
+        ".ignore": "*.log\n",
+        "a.log": "found\n",
+        "a.txt": "found\n"
+      },
+      "args": {
+        "pattern": "found"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: found"
+      }
+    },
+    {
+      "id": "ignored-file-named",
+      "about": "A file that is named is searched even when it is ignored.",
+      "tree": {
+        ".git/": null,
+        ".gitignore": "*.log\n",
+        "a.log": "found\n"
+      },
+      "args": {
+        "pattern": "found",
+        "path": "a.log"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.log:1: found"
+      }
+    },
+    {
+      "id": "binary-file",
+      "about": "A file with a zero byte.",
+      "tree": {
+        "a.bin": {
+          "$base64": "Zm91bmQKAAFmb3VuZCBhZ2Fpbgo="
+        },
+        "b.txt": "found\n"
+      },
+      "args": {
+        "pattern": "found"
+      },
+      "order": "files",
+      "expect": {
+        "is_error": false,
+        "text": "b.txt:1: found"
+      }
+    },
+    {
+      "id": "context",
+      "about": "Lines around a match.",
+      "tree": {
+        "a.txt": "one\ntwo\nmatch\nfour\nfive\n"
+      },
+      "args": {
+        "pattern": "match",
+        "context": 1
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt-2- two\na.txt:3: match\na.txt-4- four"
+      }
+    },
+    {
+      "id": "context-overlap",
+      "about": "Shared context lines are printed once.",
+      "tree": {
+        "a.txt": "a\nmatch one\nb\nmatch two\nmatch three\nc\nmatch four"
+      },
+      "args": {
+        "pattern": "match",
+        "context": 1
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt-1- a\na.txt:2: match one\na.txt-3- b\na.txt:4: match two\na.txt:5: match three\na.txt-6- c\na.txt:7: match four"
+      }
+    },
+    {
+      "id": "context-gap",
+      "about": "Parts of a file that are not next to each other.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            "match a\n",
+            {
+              "count": "line {n}\n",
+              "from": 2,
+              "to": 9
+            },
+            "match b\n"
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match",
+        "context": 1
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: match a\na.txt-2- line 2\na.txt-9- line 9\na.txt:10: match b"
+      }
+    },
+    {
+      "id": "context-limit",
+      "about": "The last match keeps the lines after it; a match among them is shown as context.",
+      "tree": {
+        "a.txt": "a\nmatch one\nb\nmatch two\nmatch three\nc\nmatch four"
+      },
+      "args": {
+        "pattern": "match",
+        "context": 1,
+        "limit": 2
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt-1- a\na.txt:2: match one\na.txt-3- b\na.txt:4: match two\na.txt-5- match three\n\n[2 matches limit reached. Use limit=4 for more, or refine pattern]",
+        "details": {
+          "matchLimitReached": 2
+        }
+      }
+    },
+    {
+      "id": "context-huge",
+      "about": "A very large number of lines.",
+      "tree": {
+        "a.txt": "before\nneedle\nafter"
+      },
+      "args": {
+        "pattern": "needle",
+        "context": 1e+30
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt-1- before\na.txt:2: needle\na.txt-3- after"
+      }
+    },
+    {
+      "id": "context-negative",
+      "about": "A negative number means none.",
+      "tree": {
+        "a.txt": "before\nneedle\nafter"
+      },
+      "args": {
+        "pattern": "needle",
+        "context": -2
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:2: needle"
+      }
+    },
+    {
+      "id": "limit",
+      "about": "The notice gives twice the limit.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "match {n}\n",
+              "from": 1,
+              "to": 30
+            }
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match",
+        "limit": 10
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: match 1\na.txt:2: match 2\na.txt:3: match 3\na.txt:4: match 4\na.txt:5: match 5\na.txt:6: match 6\na.txt:7: match 7\na.txt:8: match 8\na.txt:9: match 9\na.txt:10: match 10\n\n[10 matches limit reached. Use limit=20 for more, or refine pattern]",
+        "details": {
+          "matchLimitReached": 10
+        }
+      }
+    },
+    {
+      "id": "limit-exact",
+      "about": "No notice when nothing is left out.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "match {n}\n",
+              "from": 1,
+              "to": 10
+            }
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match",
+        "limit": 10
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: match 1\na.txt:2: match 2\na.txt:3: match 3\na.txt:4: match 4\na.txt:5: match 5\na.txt:6: match 6\na.txt:7: match 7\na.txt:8: match 8\na.txt:9: match 9\na.txt:10: match 10"
+      }
+    },
+    {
+      "id": "limit-zero",
+      "about": "A limit under 1 means 1.",
+      "tree": {
+        "a.txt": "match 1\nmatch 2\n"
+      },
+      "args": {
+        "pattern": "match",
+        "limit": 0
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: match 1\n\n[1 matches limit reached. Use limit=2 for more, or refine pattern]",
+        "details": {
+          "matchLimitReached": 1
+        }
+      }
+    },
+    {
+      "id": "limit-fraction",
+      "about": "A fraction is rounded down.",
+      "tree": {
+        "a.txt": "match 1\nmatch 2\nmatch 3\n"
+      },
+      "args": {
+        "pattern": "match",
+        "limit": 2.9
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: match 1\na.txt:2: match 2\n\n[2 matches limit reached. Use limit=4 for more, or refine pattern]",
+        "details": {
+          "matchLimitReached": 2
+        }
+      }
+    },
+    {
+      "id": "default-limit",
+      "about": "100 matches by default.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "match {n}\n",
+              "from": 1,
+              "to": 150
+            }
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "a.txt:{n}: match {n}\n",
+              "from": 1,
+              "to": 100
+            },
+            "\n[100 matches limit reached. Use limit=200 for more, or refine pattern]"
+          ]
+        },
+        "details": {
+          "matchLimitReached": 100
+        }
+      }
+    },
+    {
+      "id": "long-line",
+      "about": "A line over 500 characters is cut.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            "match ",
+            {
+              "repeat": "x",
+              "times": 600
+            },
+            "\n"
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            "a.txt:1: match ",
+            {
+              "repeat": "x",
+              "times": 494
+            },
+            "... [truncated]\n\n[Some lines truncated to 500 chars. Use read tool to see full lines]"
+          ]
+        },
+        "details": {
+          "linesTruncated": true
+        }
+      }
+    },
+    {
+      "id": "line-of-500",
+      "about": "Exactly 500 characters are not.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            "match ",
+            {
+              "repeat": "x",
+              "times": 494
+            },
+            "\n"
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            "a.txt:1: match ",
+            {
+              "repeat": "x",
+              "times": 494
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "long-line-pair",
+      "about": "A character of two UTF-16 units at the cut is left out whole.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "repeat": "x",
+              "times": 499
+            },
+            "😀 match\n"
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            "a.txt:1: ",
+            {
+              "repeat": "x",
+              "times": 499
+            },
+            "... [truncated]\n\n[Some lines truncated to 500 chars. Use read tool to see full lines]"
+          ]
+        },
+        "details": {
+          "linesTruncated": true
+        }
+      }
+    },
+    {
+      "id": "byte-limit",
+      "about": "50 KiB; matches after it still count.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "repeat": "match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "times": 200
+            }
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match",
+        "limit": 150
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "a.txt:{n}: match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "from": 1,
+              "to": 122
+            },
+            "\n[150 matches limit reached. Use limit=300 for more, or refine pattern. 50.0KB limit reached]"
+          ]
+        },
+        "details": {
+          "matchLimitReached": 150,
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 150,
+            "totalBytes": 62591,
+            "outputLines": 122,
+            "outputBytes": 50887,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "byte-limit-exact",
+      "about": "Rows that end exactly at 50 KiB, with one more match.",
+      "tree": {
+        "x": {
+          "$text": [
+            {
+              "repeat": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "times": 103
+            },
+            "xxxxxxx\nextra x"
+          ]
+        }
+      },
+      "args": {
+        "pattern": "x",
+        "limit": 1000
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "x:{n}: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "from": 1,
+              "to": 103
+            },
+            "x:104: xxxxxxx\n\n[50.0KB limit reached]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 105,
+            "totalBytes": 51215,
+            "outputLines": 104,
+            "outputBytes": 51200,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "all-notices",
+      "about": "Three notices at once.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "repeat": "match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "times": 200
+            }
+          ]
+        }
+      },
+      "args": {
+        "pattern": "match",
+        "limit": 120
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "a.txt:{n}: match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... [truncated]\n",
+              "from": 1,
+              "to": 97
+            },
+            "\n[120 matches limit reached. Use limit=240 for more, or refine pattern. 50.0KB limit reached. Some lines truncated to 500 chars. Use read tool to see full lines]"
+          ]
+        },
+        "details": {
+          "matchLimitReached": 120,
+          "linesTruncated": true,
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 120,
+            "totalBytes": 63131,
+            "outputLines": 97,
+            "outputBytes": 51012,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "crlf",
+      "about": "The line end is not part of the line.",
+      "tree": {
+        "a.txt": "one needle\r\nnext\r\n"
+      },
+      "args": {
+        "pattern": "needle",
+        "context": 1
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: one needle\na.txt-2- next"
+      }
+    },
+    {
+      "id": "lone-cr",
+      "about": "A carriage return inside a line is.",
+      "tree": {
+        "a.txt": "one\rtwo needle\r\nnext\r\n"
+      },
+      "args": {
+        "pattern": "needle"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: one\rtwo needle"
+      }
+    },
+    {
+      "id": "utf-16",
+      "about": "A file in UTF-16 with a byte order mark.",
+      "tree": {
+        "a.txt": {
+          "$base64": "//5iAGUAZgBvAHIAZQAKAG4AZQBlAGQAbABlACAALU6HZQoAYQBmAHQAZQByAAoA"
+        }
+      },
+      "args": {
+        "pattern": "needle",
+        "context": 1
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt-1- before\na.txt:2: needle 中文\na.txt-3- after"
+      }
+    },
+    {
+      "id": "not-utf-8",
+      "about": "A line with bytes that are not UTF-8.",
+      "tree": {
+        "a.txt": {
+          "$base64": "Y2Fm6SBuZWVkbGUK"
+        }
+      },
+      "args": {
+        "pattern": "needle"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: caf\ufffd needle"
+      }
+    },
+    {
+      "id": "empty-line",
+      "about": "A match of an empty line.",
+      "tree": {
+        "a.txt": "a\n\nb\n"
+      },
+      "args": {
+        "pattern": "^$"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:2: "
+      }
+    },
+    {
+      "id": "searched-through-a-link",
+      "about": "A folder behind a link; the glob still starts there.",
+      "tree": {
+        "real/src/a.js": "hello\n",
+        "real/lib/src/b.js": "hello\n",
+        "link": {
+          "symlink": "real"
+        }
+      },
+      "args": {
+        "pattern": "hello",
+        "path": "link",
+        "glob": "src/*.js"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "src/a.js:1: hello"
+      }
+    },
+    {
+      "id": "links-are-not-followed",
+      "about": "Links inside the folder are not followed.",
+      "tree": {
+        "/outside/x.txt": "hello\n",
+        "out": {
+          "symlink": "/outside"
+        },
+        "a.txt": "hello\n"
+      },
+      "args": {
+        "pattern": "hello"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt:1: hello"
+      }
+    }
+  ]
+}

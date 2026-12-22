@@ -1,0 +1,606 @@
+{
+  "about": "The find tool.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/tools/find.ts",
+    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "name-at-any-depth",
+      "about": "A pattern without a slash matches names at any depth.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "*.ts"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "lib/src/d.ts\nsrc/a.ts\nsrc/deep/c.ts"
+      }
+    },
+    {
+      "id": "path-pattern",
+      "about": "A pattern with a slash starts at the path.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "src/*.ts"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "src/a.ts"
+      }
+    },
+    {
+      "id": "path-pattern-any-depth",
+      "about": "** in front finds every depth.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "**/src/*.ts"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "lib/src/d.ts\nsrc/a.ts"
+      }
+    },
+    {
+      "id": "path-pattern-deep",
+      "about": "** at the end of a path.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "src/**/*.ts"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "src/a.ts\nsrc/deep/c.ts"
+      }
+    },
+    {
+      "id": "everything-below",
+      "about": "A folder and /**.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "src/**"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "src/a.ts\nsrc/b.json\nsrc/deep/\nsrc/deep/c.ts"
+      }
+    },
+    {
+      "id": "dot-slash",
+      "about": "A leading ./ is dropped.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "./*.json"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "package.json\nsrc/b.json"
+      }
+    },
+    {
+      "id": "search-path",
+      "about": "Results are relative to the path that was searched.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "*.ts",
+        "path": "src"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "a.ts\ndeep/c.ts"
+      }
+    },
+    {
+      "id": "absolute-pattern",
+      "about": "An absolute pattern is matched as given.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "/workspace/src/*.ts"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "src/a.ts"
+      }
+    },
+    {
+      "id": "folders-too",
+      "about": "Folders end with a slash.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "src"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "lib/src/\nsrc/"
+      }
+    },
+    {
+      "id": "star",
+      "about": "Everything.",
+      "tree": {
+        "a.txt": "",
+        "src/b.txt": ""
+      },
+      "args": {
+        "pattern": "*"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "a.txt\nsrc/\nsrc/b.txt"
+      }
+    },
+    {
+      "id": "question-mark-and-class",
+      "about": "? and character classes.",
+      "tree": {
+        "a1.txt": "",
+        "a2.txt": "",
+        "b1.txt": "",
+        "a10.txt": ""
+      },
+      "args": {
+        "pattern": "a[12]?txt"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "a1.txt\na2.txt"
+      }
+    },
+    {
+      "id": "braces",
+      "about": "Alternatives.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "*.{md,json}"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "README.md\npackage.json\nsrc/b.json"
+      }
+    },
+    {
+      "id": "small-letters-ignore-case",
+      "about": "A pattern in small letters ignores case.",
+      "tree": {
+        "README.md": "",
+        "readme.txt": ""
+      },
+      "args": {
+        "pattern": "readme*"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "README.md\nreadme.txt"
+      }
+    },
+    {
+      "id": "capital-letters-match-case",
+      "about": "A capital letter makes case matter.",
+      "tree": {
+        "README.md": "",
+        "readme.txt": ""
+      },
+      "args": {
+        "pattern": "README*"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "README.md"
+      }
+    },
+    {
+      "id": "case-of-a-path-pattern",
+      "about": "The same for a pattern with a slash.",
+      "tree": {
+        "Src/A.ts": "",
+        "src/b.ts": ""
+      },
+      "args": {
+        "pattern": "src/*.ts"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "Src/A.ts\nsrc/b.ts"
+      }
+    },
+    {
+      "id": "hidden-files",
+      "about": "Hidden files are found.",
+      "tree": {
+        ".env.example": "",
+        ".config/a.example": ""
+      },
+      "args": {
+        "pattern": "*.example"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": ".config/a.example\n.env.example"
+      }
+    },
+    {
+      "id": "no-match",
+      "about": "Nothing found.",
+      "tree": {
+        "package.json": "{}",
+        "src/a.ts": "",
+        "src/b.json": "",
+        "src/deep/c.ts": "",
+        "lib/src/d.ts": "",
+        "README.md": ""
+      },
+      "args": {
+        "pattern": "*.go"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "No files found matching pattern"
+      }
+    },
+    {
+      "id": "missing-path",
+      "about": "The error of a missing path.",
+      "tree": {},
+      "args": {
+        "pattern": "*",
+        "path": "nowhere"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "[fd error]: Search path '/workspace/nowhere' is not a directory.\n[fd error]: No valid search paths given."
+      }
+    },
+    {
+      "id": "bad-pattern",
+      "about": "The error of a pattern that does not parse.",
+      "tree": {
+        "a.txt": ""
+      },
+      "args": {
+        "pattern": "[a"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "[fd error]: error parsing glob '[a': unclosed character class; missing ']'"
+      }
+    },
+    {
+      "id": "gitignore-without-a-repository",
+      "about": "Here .gitignore works without a repository, unlike in grep.",
+      "tree": {
+        ".gitignore": "*.log\nbuild/\n",
+        "a.log": "",
+        "a.txt": "",
+        "build/a.txt": ""
+      },
+      "args": {
+        "pattern": "a.*"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt"
+      }
+    },
+    {
+      "id": "gitignore-in-a-repository",
+      "about": "And in a repository.",
+      "tree": {
+        ".git/": null,
+        ".gitignore": "*.log\n",
+        "a.log": "",
+        "a.txt": ""
+      },
+      "args": {
+        "pattern": "a.*"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a.txt"
+      }
+    },
+    {
+      "id": "nested-repository",
+      "about": "The rules of an outer repository stop at an inner one.",
+      "tree": {
+        ".git/": null,
+        ".gitignore": "*.log\n",
+        "inner/.git/": null,
+        "inner/a.log": "",
+        "a.log": ""
+      },
+      "args": {
+        "pattern": "a.log"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "inner/a.log"
+      }
+    },
+    {
+      "id": "limit-exact",
+      "about": "No notice when nothing is left out.",
+      "tree": {
+        "a.txt": "",
+        "b.txt": "",
+        "c.txt": ""
+      },
+      "args": {
+        "pattern": "*.txt",
+        "limit": 3
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "a.txt\nb.txt\nc.txt"
+      }
+    },
+    {
+      "id": "limit",
+      "about": "The notice gives twice the limit.",
+      "tree": {
+        "a.txt": "",
+        "b.txt": "",
+        "c.txt": ""
+      },
+      "args": {
+        "pattern": "*.txt",
+        "limit": 2
+      },
+      "order": "any",
+      "expect": {
+        "is_error": false,
+        "lines": 2,
+        "notice": "[2 results limit reached. Use limit=4 for more, or refine pattern]",
+        "details": {
+          "resultLimitReached": 2
+        }
+      }
+    },
+    {
+      "id": "limit-zero",
+      "about": "A limit under 1 means 1.",
+      "tree": {
+        "a.txt": "",
+        "b.txt": ""
+      },
+      "args": {
+        "pattern": "*.txt",
+        "limit": 0
+      },
+      "order": "any",
+      "expect": {
+        "is_error": false,
+        "lines": 1,
+        "notice": "[1 results limit reached. Use limit=2 for more, or refine pattern]",
+        "details": {
+          "resultLimitReached": 1
+        }
+      }
+    },
+    {
+      "id": "limit-fraction",
+      "about": "A fraction is rounded down.",
+      "tree": {
+        "a.txt": "",
+        "b.txt": "",
+        "c.txt": ""
+      },
+      "args": {
+        "pattern": "*.txt",
+        "limit": 2.9
+      },
+      "order": "any",
+      "expect": {
+        "is_error": false,
+        "lines": 2,
+        "notice": "[2 results limit reached. Use limit=4 for more, or refine pattern]",
+        "details": {
+          "resultLimitReached": 2
+        }
+      }
+    },
+    {
+      "id": "default-limit",
+      "about": "1000 results by default.",
+      "tree": {
+        "f{n}.txt": {
+          "from": 1001,
+          "to": 2005,
+          "content": ""
+        }
+      },
+      "args": {
+        "pattern": "*.txt"
+      },
+      "order": "any",
+      "expect": {
+        "is_error": false,
+        "lines": 1000,
+        "notice": "[1000 results limit reached. Use limit=2000 for more, or refine pattern]",
+        "details": {
+          "resultLimitReached": 1000
+        }
+      }
+    },
+    {
+      "id": "byte-limit",
+      "about": "50 KiB; the names have equal lengths, so the counters do not depend on the order.",
+      "tree": {
+        "folder-with-a-long-name-to-reach-the-limit/file-{n}.txt": {
+          "from": 1001,
+          "to": 1950,
+          "content": ""
+        }
+      },
+      "args": {
+        "pattern": "*.txt"
+      },
+      "order": "any",
+      "expect": {
+        "is_error": false,
+        "lines": 898,
+        "notice": "[50.0KB limit reached]",
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 950,
+            "totalBytes": 54149,
+            "outputLines": 898,
+            "outputBytes": 51185,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      }
+    },
+    {
+      "id": "name-with-a-space",
+      "about": "Spaces and other characters in names.",
+      "tree": {
+        "a b.txt": "",
+        "你好.txt": ""
+      },
+      "args": {
+        "pattern": "*.txt"
+      },
+      "order": "lines",
+      "expect": {
+        "is_error": false,
+        "text": "a b.txt\n你好.txt"
+      }
+    },
+    {
+      "id": "flag-like-pattern",
+      "about": "A pattern that looks like an option is text.",
+      "tree": {
+        "--help": "",
+        "a.txt": ""
+      },
+      "args": {
+        "pattern": "--help"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "--help"
+      }
+    },
+    {
+      "id": "brackets-in-the-search-path",
+      "about": "The path that is searched is not a pattern.",
+      "tree": {
+        "app/[id]/page.ts": "",
+        "app/i/page.ts": ""
+      },
+      "args": {
+        "pattern": "*.ts",
+        "path": "app/[id]"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "page.ts"
+      }
+    },
+    {
+      "id": "brackets-path-pattern",
+      "about": "The same with a pattern that has a slash.",
+      "tree": {
+        "app/[id]/src/page.ts": "",
+        "app/i/src/page.ts": ""
+      },
+      "args": {
+        "pattern": "src/*.ts",
+        "path": "app/[id]"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "src/page.ts"
+      }
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "about": "Escape sequences of a terminal: \"stripped\" is the text without them, \"split\" holds back one that is not finished.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/utils/ansi.ts",
+    "legacy/ts/packages/coding-agent/test/ansi-utils.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "plain",
+      "about": "Nothing to remove.",
+      "text": "plain text",
+      "expect": {
+        "stripped": "plain text",
+        "split": {
+          "complete": "plain text",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "colour",
+      "about": "Colour codes.",
+      "text": "\u001b[31mred\u001b[0m",
+      "expect": {
+        "stripped": "red",
+        "split": {
+          "complete": "\u001b[31mred\u001b[0m",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "colour-256",
+      "about": "Longer codes.",
+      "text": "\u001b[38;5;196mred\u001b[39m \u001b[38;2;1;2;3mrgb\u001b[m",
+      "expect": {
+        "stripped": "red rgb",
+        "split": {
+          "complete": "\u001b[38;5;196mred\u001b[39m \u001b[38;2;1;2;3mrgb\u001b[m",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "colon-codes",
+      "about": "Codes with colons.",
+      "text": "\u001b[38:2::1:2:3mrgb\u001b[0m",
+      "expect": {
+        "stripped": "rgb",
+        "split": {
+          "complete": "\u001b[38:2::1:2:3mrgb\u001b[0m",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "cursor",
+      "about": "Cursor movement and clearing.",
+      "text": "a\u001b[2K\u001b[1G\u001b[?25lb\u001b[?25h",
+      "expect": {
+        "stripped": "ab",
+        "split": {
+          "complete": "a\u001b[2K\u001b[1G\u001b[?25lb\u001b[?25h",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "link-bell",
+      "about": "A link closed by BEL.",
+      "text": "\u001b]8;;https://example.com\u0007text\u001b]8;;\u0007",
+      "expect": {
+        "stripped": "text",
+        "split": {
+          "complete": "\u001b]8;;https://example.com\u0007text\u001b]8;;\u0007",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "link-st",
+      "about": "A link closed by ESC and a backslash.",
+      "text": "\u001b]8;;https://example.com\u001b\\text\u001b]8;;\u001b\\",
+      "expect": {
+        "stripped": "text",
+        "split": {
+          "complete": "\u001b]8;;https://example.com\u001b\\text\u001b]8;;\u001b\\",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "title",
+      "about": "A window title.",
+      "text": "\u001b]0;title\u0007after",
+      "expect": {
+        "stripped": "after",
+        "split": {
+          "complete": "\u001b]0;title\u0007after",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "c1",
+      "about": "The one-byte introducer.",
+      "text": "\u009b31mred\u009b0m",
+      "expect": {
+        "stripped": "red",
+        "split": {
+          "complete": "\u009b31mred\u009b0m",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "mouse",
+      "about": "A mouse report.",
+      "text": "\u001b[<35;59;1Mafter",
+      "expect": {
+        "stripped": "after",
+        "split": {
+          "complete": "\u001b[<35;59;1Mafter",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "keypad",
+      "about": "ESC = and ESC > do not take the digits after them.",
+      "text": "\u001b=12\u001b>34",
+      "expect": {
+        "stripped": "1234",
+        "split": {
+          "complete": "\u001b=12\u001b>34",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "unfinished-colour",
+      "about": "A code that is not finished yet.",
+      "text": "text\u001b[31",
+      "expect": {
+        "stripped": "text",
+        "split": {
+          "complete": "text",
+          "pending": "\u001b[31"
+        }
+      }
+    },
+    {
+      "id": "unfinished-escape",
+      "about": "Only the escape.",
+      "text": "text\u001b",
+      "expect": {
+        "stripped": "text\u001b",
+        "split": {
+          "complete": "text",
+          "pending": "\u001b"
+        }
+      }
+    },
+    {
+      "id": "unfinished-link",
+      "about": "A link that is not finished yet; stripping it leaves a part of the address.",
+      "text": "text\u001b]8;;https://example.com",
+      "expect": {
+        "stripped": "textttps://example.com",
+        "split": {
+          "complete": "text",
+          "pending": "\u001b]8;;https://example.com"
+        }
+      }
+    },
+    {
+      "id": "finished-before-the-end",
+      "about": "Nothing is held back.",
+      "text": "\u001b[31mred",
+      "expect": {
+        "stripped": "red",
+        "split": {
+          "complete": "\u001b[31mred",
+          "pending": ""
+        }
+      }
+    },
+    {
+      "id": "unfinished-too-long",
+      "about": "More than 256 characters are not held back.",
+      "text": {
+        "$text": [
+          "\u001b]0;",
+          {
+            "repeat": "t",
+            "times": 300
+          }
+        ]
+      },
+      "expect": {
+        "stripped": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+        "split": {
+          "complete": "\u001b]0;tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+          "pending": ""
+        }
+      }
+    }
+  ]
+}

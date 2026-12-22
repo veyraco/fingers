@@ -1,0 +1,199 @@
+{
+  "session_id": "11111111-1111-4111-8111-111111111111",
+  "cwd": "/workspace",
+  "leaf": "e8",
+  "name": null,
+  "projections": [
+    {
+      "leaf": null,
+      "thinking_level": "off",
+      "model": null,
+      "entries": [
+        {
+          "id": "e1",
+          "messages": 1
+        },
+        {
+          "id": "e2",
+          "messages": 1
+        },
+        {
+          "id": "e3",
+          "messages": 1
+        },
+        {
+          "id": "e4",
+          "messages": 1
+        },
+        {
+          "id": "e5",
+          "messages": 1
+        },
+        {
+          "id": "e6",
+          "messages": 1
+        },
+        {
+          "id": "e7",
+          "messages": 1
+        },
+        {
+          "id": "e8",
+          "messages": 1
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "content": "one",
+          "timestamp": 0
+        },
+        {
+          "role": "custom",
+          "customType": "note",
+          "content": "A note",
+          "display": true,
+          "details": {
+            "n": 1
+          },
+          "timestamp": 1767225602000
+        },
+        {
+          "role": "custom",
+          "customType": "note",
+          "content": [
+            {
+              "type": "text",
+              "text": "Blocks"
+            },
+            {
+              "type": "image",
+              "data": "aGVsbG8=",
+              "mimeType": "image/png"
+            }
+          ],
+          "display": false,
+          "timestamp": 1767225603000
+        },
+        {
+          "role": "bashExecution",
+          "command": "ls",
+          "output": "a.txt",
+          "exitCode": 0,
+          "cancelled": false,
+          "truncated": false,
+          "timestamp": 0
+        },
+        {
+          "role": "bashExecution",
+          "command": "false",
+          "output": "",
+          "exitCode": 1,
+          "cancelled": false,
+          "truncated": false,
+          "timestamp": 0
+        },
+        {
+          "role": "bashExecution",
+          "command": "sleep 9",
+          "output": "x",
+          "cancelled": true,
+          "truncated": false,
+          "timestamp": 0
+        },
+        {
+          "role": "bashExecution",
+          "command": "seq 9999",
+          "output": "9999",
+          "exitCode": 0,
+          "cancelled": false,
+          "truncated": true,
+          "fullOutputPath": "/outside/full.log",
+          "timestamp": 0
+        },
+        {
+          "role": "bashExecution",
+          "command": "private",
+          "output": "x",
+          "exitCode": 0,
+          "cancelled": false,
+          "truncated": false,
+          "excludeFromContext": true,
+          "timestamp": 0
+        }
+      ],
+      "model_messages": [
+        {
+          "role": "user",
+          "content": "one",
+          "timestamp": 0
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "A note"
+            }
+          ],
+          "timestamp": 1767225602000
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Blocks"
+            },
+            {
+              "type": "image",
+              "data": "aGVsbG8=",
+              "mimeType": "image/png"
+            }
+          ],
+          "timestamp": 1767225603000
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Ran `ls`\n```\na.txt\n```"
+            }
+          ],
+          "timestamp": 0
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Ran `false`\n(no output)\n\nCommand exited with code 1"
+            }
+          ],
+          "timestamp": 0
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Ran `sleep 9`\n```\nx\n```\n\n(command cancelled)"
+            }
+          ],
+          "timestamp": 0
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Ran `seq 9999`\n```\n9999\n```\n\n[Output truncated. Full output: /outside/full.log]"
+            }
+          ],
+          "timestamp": 0
+        }
+      ]
+    }
+  ]
+}

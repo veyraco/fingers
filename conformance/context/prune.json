@@ -1,0 +1,1968 @@
+{
+  "about": "Old tool results replaced by a note at the end of a turn. \"limit\" is where compaction starts; the stages begin at 50 and 75 percent of it.",
+  "legacy": [
+    "legacy/ts/ee/src/token-saving/context.ts",
+    "legacy/ts/ee/test/save-context.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "below-half",
+      "about": "Under half of the limit nothing is pruned.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 100,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 33899,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 39999,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": []
+      }
+    },
+    {
+      "id": "at-half",
+      "about": "At half of the limit the first stage starts.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 100,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 33900,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 40000,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "old",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 33900 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 33855
+          }
+        ]
+      }
+    },
+    {
+      "id": "rewrite-not-worth-it",
+      "about": "In the first stage a batch must free twice what the provider has to cache again.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 100,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 15000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "m",
+            "role": "assistant",
+            "tokens": 25000,
+            "edited": false
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 46100,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": []
+      }
+    },
+    {
+      "id": "rewrite-just-worth-it",
+      "about": "A little more than twice is enough. The note itself costs 45 tokens.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 15000,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 20100,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "m",
+            "role": "assistant",
+            "tokens": 3900,
+            "edited": false
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 45100,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "old",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 20100 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 20055
+          }
+        ]
+      }
+    },
+    {
+      "id": "rewrite-just-not",
+      "about": "A little less is not.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 15000,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 19900,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "m",
+            "role": "assistant",
+            "tokens": 3900,
+            "edited": false
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 44900,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": []
+      }
+    },
+    {
+      "id": "second-stage-ignores-the-rewrite",
+      "about": "From three quarters on, compaction is avoided at any price.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 100,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 15000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "m",
+            "role": "assistant",
+            "tokens": 39000,
+            "edited": false
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 60100,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "old",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 15000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 14955
+          }
+        ]
+      }
+    },
+    {
+      "id": "at-three-quarters",
+      "about": "The second stage starts at three quarters exactly.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 100,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 15000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "m",
+            "role": "assistant",
+            "tokens": 38900,
+            "edited": false
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 60000,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "old",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 15000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 14955
+          }
+        ]
+      }
+    },
+    {
+      "id": "below-three-quarters",
+      "about": "One token less is still the first stage.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 100,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 15000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "m",
+            "role": "assistant",
+            "tokens": 38899,
+            "edited": false
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 59999,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": []
+      }
+    },
+    {
+      "id": "second-stage-keeps-half",
+      "about": "The second stage keeps half as many recent tokens.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 30000,
+            "edited": false
+          },
+          {
+            "id": "r-old",
+            "role": "toolResult",
+            "tokens": 20000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "r-mid",
+            "role": "toolResult",
+            "tokens": 6000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "a",
+            "role": "assistant",
+            "tokens": 3000,
+            "edited": false
+          },
+          {
+            "id": "x",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ]
+          },
+          {
+            "id": "y",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ]
+          }
+        ],
+        "tokens": 61000,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 10000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "r-old",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 20000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 19955
+          }
+        ]
+      }
+    },
+    {
+      "id": "first-stage-keeps-all-recent",
+      "about": "The first stage keeps them all.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 13000,
+            "edited": false
+          },
+          {
+            "id": "r-old",
+            "role": "toolResult",
+            "tokens": 20000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "r-mid",
+            "role": "toolResult",
+            "tokens": 6000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "a",
+            "role": "assistant",
+            "tokens": 3000,
+            "edited": false
+          },
+          {
+            "id": "x",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ]
+          },
+          {
+            "id": "y",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ]
+          }
+        ],
+        "tokens": 42200,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 10000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": []
+      }
+    },
+    {
+      "id": "keep-is-capped",
+      "about": "At most 40 percent of the limit are recent.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 1000,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 40000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "a",
+            "role": "assistant",
+            "tokens": 31900,
+            "edited": false
+          },
+          {
+            "id": "x",
+            "role": "toolResult",
+            "tokens": 50,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ]
+          },
+          {
+            "id": "y",
+            "role": "toolResult",
+            "tokens": 50,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ]
+          }
+        ],
+        "tokens": 73000,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 90000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "old",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 40000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 39955
+          }
+        ]
+      }
+    },
+    {
+      "id": "last-two-results",
+      "about": "The last two results stay, whatever their size.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 100,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 30000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "r2",
+            "role": "toolResult",
+            "tokens": 30000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "r3",
+            "role": "toolResult",
+            "tokens": 30000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "a",
+            "role": "assistant",
+            "tokens": 9000,
+            "edited": false
+          }
+        ],
+        "tokens": 70000,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "r1",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 30000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 29955
+          }
+        ]
+      }
+    },
+    {
+      "id": "batch-too-small",
+      "about": "A batch under 5 percent of the limit is not worth it.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 50000,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 4000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 61000,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": []
+      }
+    },
+    {
+      "id": "batch-large-enough",
+      "about": "A little more is.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 50000,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 4100,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 61000,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "old",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 4100 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 4056
+          }
+        ]
+      }
+    },
+    {
+      "id": "small-window",
+      "about": "At least 1000 tokens, whatever the window.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 1500,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 1000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 1300,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 4000,
+        "contextWindow": 8000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 2000,
+          "keepRecentTokens": 500
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 6000,
+        "minimum_batch": 1000,
+        "pruned": []
+      }
+    },
+    {
+      "id": "small-results-stay",
+      "about": "Results under 200 tokens stay.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 100,
+            "edited": false
+          },
+          {
+            "id": "small",
+            "role": "toolResult",
+            "tokens": 199,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "enough",
+            "role": "toolResult",
+            "tokens": 200,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "large",
+            "role": "toolResult",
+            "tokens": 20000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "m",
+            "role": "assistant",
+            "tokens": 34000,
+            "edited": false
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 60500,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "enough",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 200 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 156
+          },
+          {
+            "target_id": "large",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 20000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 19955
+          }
+        ]
+      }
+    },
+    {
+      "id": "edited-results-stay",
+      "about": "A result that was replaced before stays as it is.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 100,
+            "edited": false
+          },
+          {
+            "id": "before",
+            "role": "toolResult",
+            "tokens": 20000,
+            "edited": true,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "now",
+            "role": "toolResult",
+            "tokens": 20000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "m",
+            "role": "assistant",
+            "tokens": 15000,
+            "edited": false
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 61100,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "now",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 20000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 19955
+          }
+        ]
+      }
+    },
+    {
+      "id": "reserve-larger-than-the-window",
+      "about": "Then the whole window is the limit.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 100,
+            "edited": false
+          },
+          {
+            "id": "old",
+            "role": "toolResult",
+            "tokens": 5000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 2800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 8000,
+        "contextWindow": 8000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 16384,
+          "keepRecentTokens": 500
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 8000,
+        "minimum_batch": 1000,
+        "pruned": [
+          {
+            "target_id": "old",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 5000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 4956
+          }
+        ]
+      }
+    },
+    {
+      "id": "notes",
+      "about": "The note names the tool and what it was about.",
+      "view": {
+        "entries": [
+          {
+            "id": "u",
+            "role": "user",
+            "tokens": 20000,
+            "edited": false
+          },
+          {
+            "id": "inside",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "path": "src/a.go"
+            },
+            "path": "/workspace/src/a.go"
+          },
+          {
+            "id": "outside",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "one line"
+              }
+            ],
+            "input": {
+              "path": "/outside/b.go"
+            },
+            "path": "/outside/b.go"
+          },
+          {
+            "id": "command",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "go  test\n ./..."
+            }
+          },
+          {
+            "id": "long-command",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "echo abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij"
+            }
+          },
+          {
+            "id": "pattern",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "toolName": "grep",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "pattern": "func main"
+            }
+          },
+          {
+            "id": "no-input",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "toolName": "search",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ]
+          },
+          {
+            "id": "failed",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "make"
+            },
+            "isError": true
+          },
+          {
+            "id": "image",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "toolName": "read",
+            "input": {
+              "path": "a.png"
+            },
+            "path": "/workspace/a.png",
+            "content": [
+              {
+                "type": "text",
+                "text": "Read image file [image/png]"
+              },
+              {
+                "type": "image",
+                "data": "aGVsbG8=",
+                "mimeType": "image/png"
+              },
+              {
+                "type": "image",
+                "data": "aGVsbG8=",
+                "mimeType": "image/png"
+              }
+            ]
+          },
+          {
+            "id": "only-image",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "toolName": "shot",
+            "input": {},
+            "content": [
+              {
+                "type": "image",
+                "data": "aGVsbG8=",
+                "mimeType": "image/png"
+              }
+            ]
+          },
+          {
+            "id": "no-content",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "toolName": "read"
+          },
+          {
+            "id": "no-name",
+            "role": "toolResult",
+            "tokens": 3000,
+            "edited": false,
+            "content": [
+              {
+                "type": "text",
+                "text": "x"
+              }
+            ]
+          },
+          {
+            "id": "m",
+            "role": "assistant",
+            "tokens": 5000,
+            "edited": false
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "tokens": 5800,
+            "edited": false
+          },
+          {
+            "id": "r1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          },
+          {
+            "id": "s1",
+            "role": "toolResult",
+            "tokens": 100,
+            "edited": false,
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "one\ntwo\nthree"
+              }
+            ],
+            "input": {
+              "command": "true"
+            }
+          }
+        ],
+        "tokens": 70000,
+        "contextWindow": 100000,
+        "compaction": {
+          "enabled": true,
+          "reserveTokens": 20000,
+          "keepRecentTokens": 5000
+        },
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "limit": 80000,
+        "minimum_batch": 4000,
+        "pruned": [
+          {
+            "target_id": "inside",
+            "note": "[pruned by token saving] This earlier read result of src/a.go (3 lines, about 3000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 2956
+          },
+          {
+            "target_id": "outside",
+            "note": "[pruned by token saving] This earlier read result of /outside/b.go (1 line, about 3000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 2955
+          },
+          {
+            "target_id": "command",
+            "note": "[pruned by token saving] This earlier bash result of `go test ./...` (3 lines, about 3000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 2954
+          },
+          {
+            "target_id": "long-command",
+            "note": "[pruned by token saving] This earlier bash result of `echo abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcd…` (3 lines, about 3000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 2937
+          },
+          {
+            "target_id": "pattern",
+            "note": "[pruned by token saving] This earlier grep result for `func main` (3 lines, about 3000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 2955
+          },
+          {
+            "target_id": "no-input",
+            "note": "[pruned by token saving] This earlier search result (3 lines, about 3000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 2958
+          },
+          {
+            "target_id": "failed",
+            "note": "[pruned by token saving] This earlier bash error of `make` (3 lines, about 3000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 2956
+          },
+          {
+            "target_id": "image",
+            "note": "[pruned by token saving] This earlier read result of a.png (1 line, 2 images, about 3000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 2954
+          },
+          {
+            "target_id": "only-image",
+            "note": "[pruned by token saving] This earlier shot result (1 image, about 3000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 2959
+          },
+          {
+            "target_id": "no-name",
+            "note": "[pruned by token saving] This earlier tool result (1 line, about 3000 tokens) was taken out of the context to save tokens. Run the tool again if you still need it.",
+            "saved_tokens": 2959
+          }
+        ]
+      }
+    }
+  ]
+}

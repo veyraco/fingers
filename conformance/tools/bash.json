@@ -1,0 +1,655 @@
+{
+  "about": "The bash tool. The time a command took is not recorded, and neither are messages of the shell itself: they differ between versions of bash.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/tools/bash.ts",
+    "legacy/ts/packages/coding-agent/src/core/tools/output-accumulator.ts",
+    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "stdout",
+      "about": "What a command prints.",
+      "tree": {},
+      "args": {
+        "command": "echo hello"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "hello\n"
+      }
+    },
+    {
+      "id": "no-output",
+      "about": "A command that prints nothing.",
+      "tree": {},
+      "args": {
+        "command": "true"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "(no output)"
+      }
+    },
+    {
+      "id": "no-final-newline",
+      "about": "Nothing is added.",
+      "tree": {},
+      "args": {
+        "command": "printf hello"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "hello"
+      }
+    },
+    {
+      "id": "stdout-and-stderr",
+      "about": "Both streams, in the order of writing.",
+      "tree": {},
+      "args": {
+        "command": "echo one; sleep 0.2; echo two >&2; sleep 0.2; echo three"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "one\ntwo\nthree\n"
+      }
+    },
+    {
+      "id": "exit-code",
+      "about": "A code other than 0 is an error result with the output.",
+      "tree": {},
+      "args": {
+        "command": "echo failing; exit 3"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "failing\n\n\nCommand exited with code 3"
+      }
+    },
+    {
+      "id": "exit-code-without-output",
+      "about": "The same without output.",
+      "tree": {},
+      "args": {
+        "command": "exit 7"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "(no output)\n\nCommand exited with code 7"
+      }
+    },
+    {
+      "id": "exit-code-stderr",
+      "about": "What the command wrote to stderr is there.",
+      "tree": {},
+      "args": {
+        "command": "echo problem >&2; exit 1"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "problem\n\n\nCommand exited with code 1"
+      }
+    },
+    {
+      "id": "ends-by-signal",
+      "about": "A shell that ends by a signal has 128 and the number of the signal.",
+      "tree": {},
+      "args": {
+        "command": "echo before; kill -TERM $$"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "before\n\n\nCommand exited with code 143"
+      }
+    },
+    {
+      "id": "working-directory",
+      "about": "The command runs in the workspace.",
+      "tree": {},
+      "args": {
+        "command": "pwd"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "/workspace\n"
+      }
+    },
+    {
+      "id": "multi-line-command",
+      "about": "A command of several lines.",
+      "tree": {},
+      "args": {
+        "command": "for i in 1 2 3; do\n  echo \"item $i\"\ndone"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "item 1\nitem 2\nitem 3\n"
+      }
+    },
+    {
+      "id": "files-are-written",
+      "about": "What a command changes.",
+      "tree": {
+        "old.txt": "old\n"
+      },
+      "args": {
+        "command": "mkdir -p out && printf 'made\\n' > out/new.txt && rm old.txt"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "(no output)",
+        "changes": {
+          "old.txt": null,
+          "out/new.txt": "made\n"
+        }
+      }
+    },
+    {
+      "id": "bash-syntax",
+      "about": "The shell is bash.",
+      "tree": {},
+      "args": {
+        "command": "[[ abc == a* ]] && echo yes; x=(1 2 3); echo ${#x[@]}"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "yes\n3\n"
+      }
+    },
+    {
+      "id": "no-input",
+      "about": "Standard input is empty.",
+      "tree": {},
+      "args": {
+        "command": "cat; echo end"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "end\n"
+      }
+    },
+    {
+      "id": "session-variables-are-unset",
+      "about": "Without a session its variables are not there.",
+      "tree": {},
+      "args": {
+        "command": "echo \"[${FINGERS_SESSION_ID-unset}] [${FINGERS_MODEL-unset}]\""
+      },
+      "expect": {
+        "is_error": false,
+        "text": "[unset] [unset]\n"
+      }
+    },
+    {
+      "id": "blank-lines",
+      "about": "Empty lines stay.",
+      "tree": {},
+      "args": {
+        "command": "printf '\\n\\na\\n\\n'"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "\n\na\n\n"
+      }
+    },
+    {
+      "id": "colour-codes",
+      "about": "Escape sequences in the output.",
+      "tree": {},
+      "args": {
+        "command": "printf '\\033[31mred\\033[0m plain\\n'"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "\u001b[31mred\u001b[0m plain\n"
+      }
+    },
+    {
+      "id": "carriage-returns",
+      "about": "Carriage returns in the output.",
+      "tree": {},
+      "args": {
+        "command": "printf 'step 1\\rstep 2\\r\\ndone\\r\\n'"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "step 1\rstep 2\r\ndone\r\n"
+      }
+    },
+    {
+      "id": "not-utf-8",
+      "about": "Bytes that are not UTF-8.",
+      "tree": {},
+      "args": {
+        "command": "printf 'a\\377b\\n'"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a\ufffdb\n"
+      }
+    },
+    {
+      "id": "nul-byte",
+      "about": "A zero byte.",
+      "tree": {},
+      "args": {
+        "command": "printf 'a\\000b\\n'"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "a\u0000b\n"
+      }
+    },
+    {
+      "id": "split-character",
+      "about": "A character written in two parts.",
+      "tree": {},
+      "args": {
+        "command": "printf '\\342\\202'; sleep 0.2; printf '\\254\\n'"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "€\n"
+      }
+    },
+    {
+      "id": "2000-lines",
+      "about": "Exactly the limit is not cut.",
+      "tree": {},
+      "args": {
+        "command": "seq 2000"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "{n}\n",
+              "from": 1,
+              "to": 2000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2001-lines",
+      "about": "One line more: the end is shown and the full output is kept in a file.",
+      "tree": {},
+      "args": {
+        "command": "seq 2001"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "{n}\n",
+              "from": 2,
+              "to": 2001
+            },
+            "\n[Showing lines 2-2001 of 2001. Full output: <full-output>]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "lines",
+            "totalLines": 2001,
+            "totalBytes": 8898,
+            "outputLines": 2000,
+            "outputBytes": 8895,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        },
+        "full_output": {
+          "$text": [
+            {
+              "count": "{n}\n",
+              "from": 1,
+              "to": 2001
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4000-lines",
+      "about": "A final newline is not one more line.",
+      "tree": {},
+      "args": {
+        "command": "seq 4000"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "{n}\n",
+              "from": 2001,
+              "to": 4000
+            },
+            "\n[Showing lines 2001-4000 of 4000. Full output: <full-output>]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "lines",
+            "totalLines": 4000,
+            "totalBytes": 18893,
+            "outputLines": 2000,
+            "outputBytes": 9999,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        },
+        "full_output": {
+          "$text": [
+            {
+              "count": "{n}\n",
+              "from": 1,
+              "to": 4000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "over-50-kib",
+      "about": "The byte limit cuts at a line start.",
+      "tree": {},
+      "args": {
+        "command": "for i in $(seq 1001 1600); do printf '%s %0100d\\n' $i 0; done"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "{n} 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\n",
+              "from": 1118,
+              "to": 1600
+            },
+            "\n[Showing lines 118-600 of 600 (50.0KB limit). Full output: <full-output>]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 600,
+            "totalBytes": 63600,
+            "outputLines": 483,
+            "outputBytes": 51197,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        },
+        "full_output": {
+          "$text": [
+            {
+              "count": "{n} 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\n",
+              "from": 1001,
+              "to": 1600
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "one-long-line",
+      "about": "The end of a line over the limit.",
+      "tree": {},
+      "args": {
+        "command": "head -c 60000 /dev/zero | tr '\\0' x; printf 'END'"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "repeat": "x",
+              "times": 51197
+            },
+            "END\n\n[Showing last 50.0KB of line 1 (line is 58.6KB). Full output: <full-output>]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 1,
+            "totalBytes": 60003,
+            "outputLines": 1,
+            "outputBytes": 51200,
+            "lastLinePartial": true,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        },
+        "full_output": {
+          "$text": [
+            {
+              "repeat": "x",
+              "times": 60000
+            },
+            "END"
+          ]
+        }
+      }
+    },
+    {
+      "id": "long-last-line",
+      "about": "A short line, then a line far over the limit.",
+      "tree": {},
+      "args": {
+        "command": "echo first; head -c 219000 /dev/zero | tr '\\0' y; echo END"
+      },
+      "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "repeat": "y",
+              "times": 51197
+            },
+            "END\n\n[Showing last 50.0KB of line 2 (line is 0B). Full output: <full-output>]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 2,
+            "totalBytes": 219010,
+            "outputLines": 1,
+            "outputBytes": 51200,
+            "lastLinePartial": true,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        },
+        "full_output": {
+          "$text": [
+            "first\n",
+            {
+              "repeat": "y",
+              "times": 219000
+            },
+            "END\n"
+          ]
+        }
+      }
+    },
+    {
+      "id": "truncated-and-failed",
+      "about": "A cut output with an exit code.",
+      "tree": {},
+      "args": {
+        "command": "seq 3000; exit 2"
+      },
+      "expect": {
+        "is_error": true,
+        "text": {
+          "$text": [
+            {
+              "count": "{n}\n",
+              "from": 1001,
+              "to": 3000
+            },
+            "\n[Showing lines 1001-3000 of 3000. Full output: <full-output>]\n\nCommand exited with code 2"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "lines",
+            "totalLines": 3000,
+            "totalBytes": 13893,
+            "outputLines": 2000,
+            "outputBytes": 9999,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 2000,
+            "maxBytes": 51200
+          }
+        },
+        "full_output": {
+          "$text": [
+            {
+              "count": "{n}\n",
+              "from": 1,
+              "to": 3000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "timeout",
+      "about": "The output so far and the time.",
+      "tree": {},
+      "args": {
+        "command": "echo started; sleep 20",
+        "timeout": 1
+      },
+      "expect": {
+        "is_error": true,
+        "text": "started\n\n\nCommand timed out after 1 seconds"
+      }
+    },
+    {
+      "id": "timeout-without-output",
+      "about": "Without output.",
+      "tree": {},
+      "args": {
+        "command": "sleep 20",
+        "timeout": 1
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Command timed out after 1 seconds"
+      }
+    },
+    {
+      "id": "timeout-fraction",
+      "about": "A fraction of a second.",
+      "tree": {},
+      "args": {
+        "command": "sleep 20",
+        "timeout": 0.5
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Command timed out after 0.5 seconds"
+      }
+    },
+    {
+      "id": "timeout-not-reached",
+      "about": "A time that is not reached changes nothing.",
+      "tree": {},
+      "args": {
+        "command": "echo quick",
+        "timeout": 30
+      },
+      "expect": {
+        "is_error": false,
+        "text": "quick\n"
+      }
+    },
+    {
+      "id": "timeout-zero",
+      "about": "0 is not a time.",
+      "tree": {},
+      "args": {
+        "command": "echo x",
+        "timeout": 0
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Invalid timeout: must be a finite number of seconds"
+      }
+    },
+    {
+      "id": "timeout-negative",
+      "about": "Neither is a negative number.",
+      "tree": {},
+      "args": {
+        "command": "echo x",
+        "timeout": -1
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Invalid timeout: must be a finite number of seconds"
+      }
+    },
+    {
+      "id": "timeout-too-large",
+      "about": "The largest time.",
+      "tree": {},
+      "args": {
+        "command": "echo x",
+        "timeout": 3000000
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Invalid timeout: maximum is 2147483.647 seconds"
+      }
+    },
+    {
+      "id": "aborted",
+      "about": "A run that the person stops keeps its output.",
+      "tree": {},
+      "args": {
+        "command": "echo started; sleep 20"
+      },
+      "abort_after_ms": 1500,
+      "expect": {
+        "is_error": true,
+        "text": "started\n\n\nCommand aborted"
+      }
+    },
+    {
+      "id": "background-process",
+      "about": "A process in the background that closed its output does not hold the call.",
+      "tree": {},
+      "args": {
+        "command": "sleep 20 >/dev/null 2>&1 & echo started"
+      },
+      "expect": {
+        "is_error": false,
+        "text": "started\n"
+      }
+    }
+  ]
+}

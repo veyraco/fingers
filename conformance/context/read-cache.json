@@ -1,0 +1,1010 @@
+{
+  "about": "A sequence of reads and changes. There is one answer per read: null when the text is passed on, else the note that replaces it.",
+  "legacy": [
+    "legacy/ts/ee/src/token-saving/read-cache.ts",
+    "legacy/ts/ee/test/token-saving.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "three-reads",
+      "about": "The second identical read gives the note, the third the text again, the fourth the note.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        {
+          "note": "[from cache, read once] a.txt has not changed since your earlier read of it in this conversation, so its text is not sent again: use that earlier read result. Read it once more to get the text here.",
+          "saved_tokens": 448
+        },
+        null,
+        {
+          "note": "[from cache, read once] a.txt has not changed since your earlier read of it in this conversation, so its text is not sent again: use that earlier read result. Read it once more to get the text here.",
+          "saved_tokens": 448
+        }
+      ]
+    },
+    {
+      "id": "changed-time",
+      "about": "A file with another time is read afresh.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 2000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 2000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null,
+        {
+          "note": "[from cache, read once] a.txt has not changed since your earlier read of it in this conversation, so its text is not sent again: use that earlier read result. Read it once more to get the text here.",
+          "saved_tokens": 448
+        }
+      ]
+    },
+    {
+      "id": "changed-size",
+      "about": "So is one with another size.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2001
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2001
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null,
+        {
+          "note": "[from cache, read once] a.txt has not changed since your earlier read of it in this conversation, so its text is not sent again: use that earlier read result. Read it once more to get the text here.",
+          "saved_tokens": 448
+        }
+      ]
+    },
+    {
+      "id": "changed-text",
+      "about": "And one whose text differs.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "other {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "other-range",
+      "about": "Another range is another read.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt",
+              "offset": 1
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt",
+              "offset": 1,
+              "limit": 50
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt",
+              "offset": 1
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null,
+        null,
+        {
+          "note": "[from cache, read once] a.txt has not changed since your earlier read of it in this conversation, so its text is not sent again: use that earlier read result. Read it once more to get the text here.",
+          "saved_tokens": 448
+        }
+      ]
+    },
+    {
+      "id": "same-file-other-spelling",
+      "about": "The absolute path decides; the note shows the path of the call.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "./a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        {
+          "note": "[from cache, read once] ./a.txt has not changed since your earlier read of it in this conversation, so its text is not sent again: use that earlier read result. Read it once more to get the text here.",
+          "saved_tokens": 448
+        }
+      ]
+    },
+    {
+      "id": "changed-by-a-tool",
+      "about": "After an edit or a write the file is new.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "forget": "/workspace/a.txt"
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null,
+        {
+          "note": "[from cache, read once] a.txt has not changed since your earlier read of it in this conversation, so its text is not sent again: use that earlier read result. Read it once more to get the text here.",
+          "saved_tokens": 448
+        }
+      ]
+    },
+    {
+      "id": "another-file-changed",
+      "about": "Another file does not matter.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "forget": "/workspace/b.txt"
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        {
+          "note": "[from cache, read once] a.txt has not changed since your earlier read of it in this conversation, so its text is not sent again: use that earlier read result. Read it once more to get the text here.",
+          "saved_tokens": 448
+        }
+      ]
+    },
+    {
+      "id": "context-rebuilt",
+      "about": "After a compaction nothing is known.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "clear": true
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "short-text",
+      "about": "A text shorter than the note goes as it is.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": "short"
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": "short"
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": "short"
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "error-result",
+      "about": "Errors are passed on.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            },
+            "is_error": true
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            },
+            "is_error": true
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "read-of-a-script",
+      "about": "So are reads of a script.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            },
+            "nested": true
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            },
+            "nested": true
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "image",
+      "about": "And images.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.png",
+            "input": {
+              "path": "a.png"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Read image file [image/png]"
+              },
+              {
+                "type": "image",
+                "data": "aGVsbG8=",
+                "mimeType": "image/png"
+              }
+            ]
+          },
+          "stat": {
+            "mtime_ms": 1,
+            "size": 5
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.png",
+            "input": {
+              "path": "a.png"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Read image file [image/png]"
+              },
+              {
+                "type": "image",
+                "data": "aGVsbG8=",
+                "mimeType": "image/png"
+              }
+            ]
+          },
+          "stat": {
+            "mtime_ms": 1,
+            "size": 5
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "file-is-gone",
+      "about": "A file that cannot be looked up is passed on.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": null
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1000,
+            "size": 2000
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null,
+        {
+          "note": "[from cache, read once] a.txt has not changed since your earlier read of it in this conversation, so its text is not sent again: use that earlier read result. Read it once more to get the text here.",
+          "saved_tokens": 448
+        }
+      ]
+    },
+    {
+      "id": "not-a-file",
+      "about": "So is anything that is not a file.",
+      "steps": [
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1,
+            "size": 1,
+            "is_file": false
+          }
+        },
+        {
+          "read": {
+            "path": "/workspace/a.txt",
+            "input": {
+              "path": "a.txt"
+            },
+            "text": {
+              "$text": [
+                {
+                  "count": "line {n} of the file\n",
+                  "from": 1,
+                  "to": 100
+                }
+              ]
+            }
+          },
+          "stat": {
+            "mtime_ms": 1,
+            "size": 1,
+            "is_file": false
+          }
+        }
+      ],
+      "expect": [
+        null,
+        null
+      ]
+    }
+  ]
+}

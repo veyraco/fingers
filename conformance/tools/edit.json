@@ -1,0 +1,1729 @@
+{
+  "about": "The edit tool: matching, the texts of its errors, the diff and the patch, and the bytes it writes.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/tools/edit.ts",
+    "legacy/ts/packages/coding-agent/src/core/tools/edit-diff.ts",
+    "legacy/ts/packages/coding-agent/test/tools.test.ts",
+    "legacy/ts/packages/coding-agent/test/edit-tool-legacy-input.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "one-replacement",
+      "about": "The answer, the diff and the patch of one replacement.",
+      "tree": {
+        "a.txt": "Hello, world!\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "world",
+            "newText": "testing"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 Hello, world!\n+1 Hello, testing!",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,1 +1,1 @@\n-Hello, world!\n+Hello, testing!\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "Hello, testing!\n"
+        }
+      }
+    },
+    {
+      "id": "two-replacements",
+      "about": "Two places in one call.",
+      "tree": {
+        "a.txt": "alpha\nbeta\ngamma\ndelta\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "alpha\n",
+            "newText": "ALPHA\n"
+          },
+          {
+            "oldText": "gamma\n",
+            "newText": "GAMMA\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 2 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 alpha\n+1 ALPHA\n 2 beta\n-3 gamma\n+3 GAMMA\n 4 delta",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,4 +1,4 @@\n-alpha\n+ALPHA\n beta\n-gamma\n+GAMMA\n delta\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "ALPHA\nbeta\nGAMMA\ndelta\n"
+        }
+      }
+    },
+    {
+      "id": "against-the-original",
+      "about": "Every edit is matched against the original file, not against the result of the edit before.",
+      "tree": {
+        "a.txt": "foo\nbar\nbaz\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "foo\n",
+            "newText": "foo bar\n"
+          },
+          {
+            "oldText": "bar\n",
+            "newText": "BAR\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 2 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 foo\n-2 bar\n+1 foo bar\n+2 BAR\n 3 baz",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,3 @@\n-foo\n-bar\n+foo bar\n+BAR\n baz\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "foo bar\nBAR\nbaz\n"
+        }
+      }
+    },
+    {
+      "id": "order-is-free",
+      "about": "Edits may come in any order.",
+      "tree": {
+        "a.txt": "alpha\nbeta\ngamma\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "gamma",
+            "newText": "G"
+          },
+          {
+            "oldText": "alpha",
+            "newText": "A"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 2 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 alpha\n+1 A\n 2 beta\n-3 gamma\n+3 G",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,3 @@\n-alpha\n+A\n beta\n-gamma\n+G\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "A\nbeta\nG\n"
+        }
+      }
+    },
+    {
+      "id": "far-apart",
+      "about": "Unchanged lines between two changes are left out of the diff.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "line {n}\n",
+              "from": 1,
+              "to": 300
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "line 5\n",
+            "newText": "LINE FIVE\n"
+          },
+          {
+            "oldText": "line 290\n",
+            "newText": "LINE 290\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 2 block(s) in a.txt.",
+        "details": {
+          "diff": "   1 line 1\n   2 line 2\n   3 line 3\n   4 line 4\n-  5 line 5\n+  5 LINE FIVE\n   6 line 6\n   7 line 7\n   8 line 8\n   9 line 9\n     ...\n 286 line 286\n 287 line 287\n 288 line 288\n 289 line 289\n-290 line 290\n+290 LINE 290\n 291 line 291\n 292 line 292\n 293 line 293\n 294 line 294\n     ...",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,9 +1,9 @@\n line 1\n line 2\n line 3\n line 4\n-line 5\n+LINE FIVE\n line 6\n line 7\n line 8\n line 9\n@@ -286,9 +286,9 @@\n line 286\n line 287\n line 288\n line 289\n-line 290\n+LINE 290\n line 291\n line 292\n line 293\n line 294\n",
+          "firstChangedLine": 5
+        },
+        "changes": {
+          "a.txt": {
+            "$text": [
+              {
+                "count": "line {n}\n",
+                "from": 1,
+                "to": 4
+              },
+              "LINE FIVE\n",
+              {
+                "count": "line {n}\n",
+                "from": 6,
+                "to": 289
+              },
+              "LINE 290\n",
+              {
+                "count": "line {n}\n",
+                "from": 291,
+                "to": 300
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "delete-lines",
+      "about": "An empty newText deletes.",
+      "tree": {
+        "a.txt": "one\ntwo\nthree\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "two\n",
+            "newText": ""
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 one\n-2 two\n 3 three",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,2 @@\n one\n-two\n three\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "one\nthree\n"
+        }
+      }
+    },
+    {
+      "id": "insert-lines",
+      "about": "More lines than before.",
+      "tree": {
+        "a.txt": "one\nthree\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "one\n",
+            "newText": "one\ntwo\ntwo and a half\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 one\n+2 two\n+3 two and a half\n 2 three",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,4 @@\n one\n+two\n+two and a half\n three\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "one\ntwo\ntwo and a half\nthree\n"
+        }
+      }
+    },
+    {
+      "id": "no-final-newline",
+      "about": "A file without a final newline.",
+      "tree": {
+        "a.txt": "one\ntwo"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "two",
+            "newText": "TWO"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 one\n-2 two\n+2 TWO",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n one\n-two\n\\ No newline at end of file\n+TWO\n\\ No newline at end of file\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "one\nTWO"
+        }
+      }
+    },
+    {
+      "id": "add-final-newline",
+      "about": "Adding the final newline.",
+      "tree": {
+        "a.txt": "one\ntwo"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "two",
+            "newText": "two\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 one\n-2 two\n+2 two",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n one\n-two\n\\ No newline at end of file\n+two\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "one\ntwo\n"
+        }
+      }
+    },
+    {
+      "id": "remove-final-newline",
+      "about": "Removing the final newline.",
+      "tree": {
+        "a.txt": "one\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "two\n",
+            "newText": "two"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 one\n-2 two\n+2 two",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n one\n-two\n+two\n\\ No newline at end of file\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "one\ntwo"
+        }
+      }
+    },
+    {
+      "id": "whole-file",
+      "about": "Everything replaced.",
+      "tree": {
+        "a.txt": "one\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "one\ntwo\n",
+            "newText": "three\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 one\n-2 two\n+1 three",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,1 @@\n-one\n-two\n+three\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "three\n"
+        }
+      }
+    },
+    {
+      "id": "many-digits",
+      "about": "Line numbers in the diff are padded.",
+      "tree": {
+        "a.txt": {
+          "$text": [
+            {
+              "count": "row {n}\n",
+              "from": 1,
+              "to": 1200
+            }
+          ]
+        }
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "row 1000\n",
+            "newText": "ROW 1000\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "      ...\n  996 row 996\n  997 row 997\n  998 row 998\n  999 row 999\n-1000 row 1000\n+1000 ROW 1000\n 1001 row 1001\n 1002 row 1002\n 1003 row 1003\n 1004 row 1004\n      ...",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -996,9 +996,9 @@\n row 996\n row 997\n row 998\n row 999\n-row 1000\n+ROW 1000\n row 1001\n row 1002\n row 1003\n row 1004\n",
+          "firstChangedLine": 1000
+        },
+        "changes": {
+          "a.txt": {
+            "$text": [
+              {
+                "count": "row {n}\n",
+                "from": 1,
+                "to": 999
+              },
+              "ROW 1000\n",
+              {
+                "count": "row {n}\n",
+                "from": 1001,
+                "to": 1200
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "absolute-path",
+      "about": "The path is repeated as it was given.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "/workspace/a.txt",
+        "edits": [
+          {
+            "oldText": "one",
+            "newText": "two"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in /workspace/a.txt.",
+        "details": {
+          "diff": "-1 one\n+1 two",
+          "patch": "--- /workspace/a.txt\n+++ /workspace/a.txt\n@@ -1,1 +1,1 @@\n-one\n+two\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "two\n"
+        }
+      }
+    },
+    {
+      "id": "not-found",
+      "about": "The error when the text is not there.",
+      "tree": {
+        "a.txt": "one\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "three",
+            "newText": "x"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Could not find the exact text in a.txt. The old text must match exactly including all whitespace and newlines."
+      }
+    },
+    {
+      "id": "not-found-second",
+      "about": "With several edits the error names the one.",
+      "tree": {
+        "a.txt": "one\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "one",
+            "newText": "1"
+          },
+          {
+            "oldText": "three",
+            "newText": "3"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Could not find edits[1] in a.txt. The oldText must match exactly including all whitespace and newlines."
+      }
+    },
+    {
+      "id": "nothing-written-on-error",
+      "about": "One edit that fails leaves the file as it is.",
+      "tree": {
+        "a.txt": "alpha\nbeta\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "alpha",
+            "newText": "A"
+          },
+          {
+            "oldText": "missing",
+            "newText": "M"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Could not find edits[1] in a.txt. The oldText must match exactly including all whitespace and newlines."
+      }
+    },
+    {
+      "id": "twice",
+      "about": "The error when the text is there twice.",
+      "tree": {
+        "a.txt": "foo\nfoo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "foo",
+            "newText": "bar"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Found 2 occurrences of the text in a.txt. The text must be unique. Please provide more context to make it unique."
+      }
+    },
+    {
+      "id": "three-times-second-edit",
+      "about": "The count and the index in the error.",
+      "tree": {
+        "a.txt": "a\nfoo\nfoo\nfoo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "a\n",
+            "newText": "b\n"
+          },
+          {
+            "oldText": "foo",
+            "newText": "bar"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Found 3 occurrences of edits[1] in a.txt. Each oldText must be unique. Please provide more context to make it unique."
+      }
+    },
+    {
+      "id": "empty-old-text",
+      "about": "The error of an empty oldText.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "",
+            "newText": "x"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "oldText must not be empty in a.txt."
+      }
+    },
+    {
+      "id": "empty-old-text-second",
+      "about": "The same with several edits.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "one",
+            "newText": "1"
+          },
+          {
+            "oldText": "",
+            "newText": "x"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "edits[1].oldText must not be empty in a.txt."
+      }
+    },
+    {
+      "id": "no-change",
+      "about": "The error when nothing would change.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "one",
+            "newText": "one"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "No changes made to a.txt. The replacement produced identical content. This might indicate an issue with special characters or the text not existing as expected."
+      }
+    },
+    {
+      "id": "no-change-several",
+      "about": "The same with several edits.",
+      "tree": {
+        "a.txt": "one\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "one",
+            "newText": "one"
+          },
+          {
+            "oldText": "two",
+            "newText": "two"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "No changes made to a.txt. The replacements produced identical content."
+      }
+    },
+    {
+      "id": "overlap",
+      "about": "The error of two edits that overlap.",
+      "tree": {
+        "a.txt": "one\ntwo\nthree\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "one\ntwo\n",
+            "newText": "A\n"
+          },
+          {
+            "oldText": "two\nthree\n",
+            "newText": "B\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "edits[0] and edits[1] overlap in a.txt. Merge them into one edit or target disjoint regions."
+      }
+    },
+    {
+      "id": "touching",
+      "about": "Two edits that touch do not overlap.",
+      "tree": {
+        "a.txt": "onetwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "one",
+            "newText": "1"
+          },
+          {
+            "oldText": "two",
+            "newText": "2"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 2 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 onetwo\n+1 12",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,1 +1,1 @@\n-onetwo\n+12\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "12\n"
+        }
+      }
+    },
+    {
+      "id": "no-edits",
+      "about": "The error of an empty list.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": []
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Edit tool input is invalid. edits must contain at least one replacement."
+      }
+    },
+    {
+      "id": "edits-missing",
+      "about": "The error without a list.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "a.txt"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Edit tool input is invalid. edits must contain at least one replacement."
+      }
+    },
+    {
+      "id": "missing-file",
+      "about": "The error of a missing file.",
+      "tree": {},
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "a",
+            "newText": "b"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Could not edit file: a.txt. Error code: ENOENT."
+      }
+    },
+    {
+      "id": "a-folder",
+      "about": "The error of a folder.",
+      "tree": {
+        "src/": null
+      },
+      "args": {
+        "path": "src",
+        "edits": [
+          {
+            "oldText": "a",
+            "newText": "b"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "EISDIR: illegal operation on a directory, read"
+      }
+    },
+    {
+      "id": "no-permission",
+      "about": "The error of a file that may not be written.",
+      "tree": {
+        "a.txt": {
+          "content": "one\n",
+          "mode": "444"
+        }
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "one",
+            "newText": "two"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Could not edit file: a.txt. Error code: EACCES."
+      }
+    },
+    {
+      "id": "edits-as-json-text",
+      "about": "Some models send the list as JSON text.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": "[{\"oldText\":\"one\",\"newText\":\"two\"}]"
+      },
+      "expect": {
+        "prepared": {
+          "path": "a.txt",
+          "edits": [
+            {
+              "oldText": "one",
+              "newText": "two"
+            }
+          ]
+        },
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 one\n+1 two",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,1 +1,1 @@\n-one\n+two\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "two\n"
+        }
+      }
+    },
+    {
+      "id": "one-edit-as-json-text",
+      "about": "A single edit as JSON text.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": "{\"oldText\":\"one\",\"newText\":\"two\"}"
+      },
+      "expect": {
+        "prepared": {
+          "path": "a.txt",
+          "edits": [
+            {
+              "oldText": "one",
+              "newText": "two"
+            }
+          ]
+        },
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 one\n+1 two",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,1 +1,1 @@\n-one\n+two\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "two\n"
+        }
+      }
+    },
+    {
+      "id": "one-edit-as-object",
+      "about": "A single edit instead of a list.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": {
+          "oldText": "one",
+          "newText": "two"
+        }
+      },
+      "expect": {
+        "prepared": {
+          "path": "a.txt",
+          "edits": [
+            {
+              "oldText": "one",
+              "newText": "two"
+            }
+          ]
+        },
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 one\n+1 two",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,1 +1,1 @@\n-one\n+two\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "two\n"
+        }
+      }
+    },
+    {
+      "id": "edits-as-other-text",
+      "about": "Text that is not JSON is refused.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": "not json"
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Edit tool input is invalid. edits must contain at least one replacement."
+      }
+    },
+    {
+      "id": "old-arguments",
+      "about": "The older form without a list.",
+      "tree": {
+        "a.txt": "one\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "oldText": "one",
+        "newText": "two"
+      },
+      "expect": {
+        "prepared": {
+          "path": "a.txt",
+          "edits": [
+            {
+              "oldText": "one",
+              "newText": "two"
+            }
+          ]
+        },
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 one\n+1 two",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,1 +1,1 @@\n-one\n+two\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "two\n"
+        }
+      }
+    },
+    {
+      "id": "old-arguments-and-list",
+      "about": "The older form is added at the end of the list.",
+      "tree": {
+        "a.txt": "one\ntwo\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "one",
+            "newText": "1"
+          }
+        ],
+        "oldText": "two",
+        "newText": "2"
+      },
+      "expect": {
+        "prepared": {
+          "path": "a.txt",
+          "edits": [
+            {
+              "oldText": "one",
+              "newText": "1"
+            },
+            {
+              "oldText": "two",
+              "newText": "2"
+            }
+          ]
+        },
+        "is_error": false,
+        "text": "Successfully replaced 2 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 one\n-2 two\n+1 1\n+2 2",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-one\n-two\n+1\n+2\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "1\n2\n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-trailing-space",
+      "about": "Spaces at line ends do not matter when nothing matches exactly.",
+      "tree": {
+        "a.txt": "line one   \nline two  \nline three\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "line one\nline two\n",
+            "newText": "replaced\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 line one   \n-2 line two  \n+1 replaced\n 3 line three",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,2 @@\n-line one   \n-line two  \n+replaced\n line three\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "replaced\nline three\n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-single-quotes",
+      "about": "Curly single quotes.",
+      "tree": {
+        "a.txt": "console.log(‘hello’);\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "console.log('hello');",
+            "newText": "console.log('world');"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 console.log(‘hello’);\n+1 console.log('world');",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,1 +1,1 @@\n-console.log(‘hello’);\n+console.log('world');\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "console.log('world');\n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-double-quotes",
+      "about": "Curly double quotes.",
+      "tree": {
+        "a.txt": "const msg = “Hello World”;\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "const msg = \"Hello World\";",
+            "newText": "const msg = \"Goodbye\";"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 const msg = “Hello World”;\n+1 const msg = \"Goodbye\";",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,1 +1,1 @@\n-const msg = “Hello World”;\n+const msg = \"Goodbye\";\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "const msg = \"Goodbye\";\n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-dashes",
+      "about": "Dashes.",
+      "tree": {
+        "a.txt": "range: 1–5\nbreak—here\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "range: 1-5\nbreak-here",
+            "newText": "range: 10-50\nbreak--here"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 range: 1–5\n-2 break—here\n+1 range: 10-50\n+2 break--here",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-range: 1–5\n-break—here\n+range: 10-50\n+break--here\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "range: 10-50\nbreak--here\n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-spaces",
+      "about": "Special spaces.",
+      "tree": {
+        "a.txt": "hello\u00a0world\nsome\u3000text\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "hello world\nsome text",
+            "newText": "hello universe\nother text"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 hello\u00a0world\n-2 some\u3000text\n+1 hello universe\n+2 other text",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-hello\u00a0world\n-some\u3000text\n+hello universe\n+other text\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "hello universe\nother text\n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-full-width",
+      "about": "Full-width punctuation.",
+      "tree": {
+        "a.txt": "你好，世界\n你好（世界）\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "你好,世界\n你好(世界)\n",
+            "newText": "你好，fingers\n你好(fingers)\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 你好，世界\n-2 你好（世界）\n+1 你好，fingers\n+2 你好(fingers)",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-你好，世界\n-你好（世界）\n+你好，fingers\n+你好(fingers)\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "你好，fingers\n你好(fingers)\n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-compatible-forms",
+      "about": "Forms that NFKC makes equal.",
+      "tree": {
+        "a.txt": "ＡＢＣ１２３\ncafe\u0301\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "ABC123\ncafé\n",
+            "newText": "XYZ789\ncoffee\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 ＡＢＣ１２３\n-2 cafe\u0301\n+1 XYZ789\n+2 coffee",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-ＡＢＣ１２３\n-cafe\u0301\n+XYZ789\n+coffee\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "XYZ789\ncoffee\n"
+        }
+      }
+    },
+    {
+      "id": "exact-before-fuzzy",
+      "about": "An exact match wins, and other lines keep their spaces.",
+      "tree": {
+        "a.txt": "const x = 'exact';  \nconst y = ‘other’;\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "const x = 'exact';",
+            "newText": "const x = 'changed';"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 const x = 'exact';  \n+1 const x = 'changed';  \n 2 const y = ‘other’;",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-const x = 'exact';  \n+const x = 'changed';  \n const y = ‘other’;\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "const x = 'changed';  \nconst y = ‘other’;\n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-twice",
+      "about": "Equal after the clean-up means twice.",
+      "tree": {
+        "a.txt": "hello world   \nhello world\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "hello world\n",
+            "newText": "replaced\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Found 2 occurrences of the text in a.txt. The text must be unique. Please provide more context to make it unique."
+      }
+    },
+    {
+      "id": "fuzzy-several",
+      "about": "Fuzzy matching with several edits.",
+      "tree": {
+        "a.txt": "console.log(‘hello’);\nhello\u00a0world\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "console.log('hello');\n",
+            "newText": "console.log('world');\n"
+          },
+          {
+            "oldText": "hello world\n",
+            "newText": "hello universe\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 2 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 console.log(‘hello’);\n-2 hello\u00a0world\n+1 console.log('world');\n+2 hello universe",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-console.log(‘hello’);\n-hello\u00a0world\n+console.log('world');\n+hello universe\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "console.log('world');\nhello universe\n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-keeps-other-lines",
+      "about": "Lines that no edit touches keep their bytes.",
+      "tree": {
+        "a.txt": "keep before  \nfirst target  \nfirst after\nkeep middle   \nsecond target  \nsecond after\nkeep after  \n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "first target\nfirst after",
+            "newText": "FIRST\nFIRST2"
+          },
+          {
+            "oldText": "second target\nsecond after",
+            "newText": "SECOND\nSECOND2"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 2 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 keep before  \n-2 first target  \n-3 first after\n+2 FIRST\n+3 FIRST2\n 4 keep middle   \n-5 second target  \n-6 second after\n+5 SECOND\n+6 SECOND2\n 7 keep after  ",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,7 +1,7 @@\n keep before  \n-first target  \n-first after\n+FIRST\n+FIRST2\n keep middle   \n-second target  \n-second after\n+SECOND\n+SECOND2\n keep after  \n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "keep before  \nFIRST\nFIRST2\nkeep middle   \nSECOND\nSECOND2\nkeep after  \n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-equal-to-next-line",
+      "about": "The right one of two equal lines changes.",
+      "tree": {
+        "a.txt": "replace me   \nafter   \n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "replace me\n",
+            "newText": "after\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 replace me   \n+1 after\n 2 after   ",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-replace me   \n+after\n after   \n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "after\nafter   \n"
+        }
+      }
+    },
+    {
+      "id": "fuzzy-part-of-a-line",
+      "about": "A fuzzy match inside a line widens to the line.",
+      "tree": {
+        "a.txt": "a  \nsay “hi” now  \nb  \n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "say \"hi\"",
+            "newText": "say \"bye\""
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 a  \n-2 say “hi” now  \n+2 say \"bye\" now\n 3 b  ",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,3 @@\n a  \n-say “hi” now  \n+say \"bye\" now\n b  \n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "a  \nsay \"bye\" now\nb  \n"
+        }
+      }
+    },
+    {
+      "id": "crlf",
+      "about": "A file with CRLF keeps it.",
+      "tree": {
+        "a.txt": "first\r\nsecond\r\nthird\r\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "second\n",
+            "newText": "REPLACED\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 first\n-2 second\n+2 REPLACED\n 3 third",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,3 @@\n first\n-second\n+REPLACED\n third\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "first\r\nREPLACED\r\nthird\r\n"
+        }
+      }
+    },
+    {
+      "id": "crlf-inserted-lines",
+      "about": "New lines take the ending of the file.",
+      "tree": {
+        "a.txt": "first\r\nsecond\r\nthird"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "second\nthird",
+            "newText": "2a\r\n2b\nthird!"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 first\n-2 second\n-3 third\n+2 2a\n+3 2b\n+4 third!",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,4 @@\n first\n-second\n-third\n\\ No newline at end of file\n+2a\n+2b\n+third!\n\\ No newline at end of file\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "first\r\n2a\r\n2b\r\nthird!"
+        }
+      }
+    },
+    {
+      "id": "lf-inserted-crlf",
+      "about": "CRLF in newText becomes LF in an LF file.",
+      "tree": {
+        "a.txt": "first\nsecond\nthird"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "second\nthird",
+            "newText": "2a\r\n2b\nthird!"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 first\n-2 second\n-3 third\n+2 2a\n+3 2b\n+4 third!",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,4 @@\n first\n-second\n-third\n\\ No newline at end of file\n+2a\n+2b\n+third!\n\\ No newline at end of file\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "first\n2a\n2b\nthird!"
+        }
+      }
+    },
+    {
+      "id": "crlf-old-text",
+      "about": "CRLF in oldText matches an LF file.",
+      "tree": {
+        "a.txt": "first\nsecond\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "first\r\nsecond",
+            "newText": "1\r\n2"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 first\n-2 second\n+1 1\n+2 2",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-first\n-second\n+1\n+2\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "1\n2\n"
+        }
+      }
+    },
+    {
+      "id": "crlf-and-lf-twice",
+      "about": "The same text with both endings is there twice.",
+      "tree": {
+        "a.txt": "hello\r\nworld\r\n---\r\nhello\nworld\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "hello\nworld\n",
+            "newText": "replaced\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": true,
+        "text": "Found 2 occurrences of the text in a.txt. The text must be unique. Please provide more context to make it unique."
+      }
+    },
+    {
+      "id": "byte-order-mark",
+      "about": "A byte order mark stays and does not have to be matched.",
+      "tree": {
+        "a.txt": "\ufefffirst\r\nsecond\r\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "first\n",
+            "newText": "FIRST\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 first\n+1 FIRST\n 2 second",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-first\n+FIRST\n second\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "\ufeffFIRST\r\nsecond\r\n"
+        }
+      }
+    },
+    {
+      "id": "mixed-lf-first",
+      "about": "Each line keeps its own ending.",
+      "tree": {
+        "a.txt": "a\nb\r\nX = 1\r\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "X = 1",
+            "newText": "X = 2"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 a\n 2 b\n-3 X = 1\n+3 X = 2",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,3 @@\n a\n b\n-X = 1\n+X = 2\n",
+          "firstChangedLine": 3
+        },
+        "changes": {
+          "a.txt": "a\nb\r\nX = 2\r\n"
+        }
+      }
+    },
+    {
+      "id": "mixed-crlf-first",
+      "about": "The same the other way round.",
+      "tree": {
+        "a.txt": "a\r\nb\nc"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "c",
+            "newText": "C"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 a\n 2 b\n-3 c\n+3 C",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,3 @@\n a\n b\n-c\n\\ No newline at end of file\n+C\n\\ No newline at end of file\n",
+          "firstChangedLine": 3
+        },
+        "changes": {
+          "a.txt": "a\r\nb\nC"
+        }
+      }
+    },
+    {
+      "id": "lone-cr",
+      "about": "A carriage return alone stays.",
+      "tree": {
+        "a.txt": "a\rb\nX = 1\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "X = 1",
+            "newText": "X = 2"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 a\n 2 b\n-3 X = 1\n+3 X = 2",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,3 @@\n a\n b\n-X = 1\n+X = 2\n",
+          "firstChangedLine": 3
+        },
+        "changes": {
+          "a.txt": "a\rb\nX = 2\n"
+        }
+      }
+    },
+    {
+      "id": "mixed-several",
+      "about": "New lines take the ending of the line they replace.",
+      "tree": {
+        "a.txt": "lf1\nlf2\ncr1\r\ncr2\r\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "lf1\n",
+            "newText": "A\nB\n"
+          },
+          {
+            "oldText": "cr1\n",
+            "newText": "C\nD\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 2 block(s) in a.txt.",
+        "details": {
+          "diff": "-1 lf1\n+1 A\n+2 B\n 2 lf2\n-3 cr1\n+4 C\n+5 D\n 4 cr2",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,4 +1,6 @@\n-lf1\n+A\n+B\n lf2\n-cr1\n+C\n+D\n cr2\n",
+          "firstChangedLine": 1
+        },
+        "changes": {
+          "a.txt": "A\nB\nlf2\nC\r\nD\r\ncr2\r\n"
+        }
+      }
+    },
+    {
+      "id": "mixed-fuzzy",
+      "about": "Endings stay when a fuzzy match widens to whole lines.",
+      "tree": {
+        "a.txt": "a\r\nfoo   \r\nb\n"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "foo\n",
+            "newText": "FOO\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 a\n-2 foo   \n+2 FOO\n 3 b",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,3 @@\n a\n-foo   \n+FOO\n b\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "a\r\nFOO\r\nb\n"
+        }
+      }
+    },
+    {
+      "id": "cr-before-new-lf",
+      "about": "A kept carriage return and a new line feed do not become one ending.",
+      "tree": {
+        "a.txt": "a\rb\nc"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "b",
+            "newText": "\nB"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 a\n-2 b\n+2 \n+3 B\n 3 c",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,4 @@\n a\n-b\n+\n+B\n c\n\\ No newline at end of file\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "a\r\n\nB\nc"
+        }
+      }
+    },
+    {
+      "id": "cr-before-kept-lf",
+      "about": "The same when the text between them is deleted.",
+      "tree": {
+        "a.txt": "a\rb\nc"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "b",
+            "newText": ""
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 a\n-2 b\n+2 \n 3 c",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,3 @@\n a\n-b\n+\n c\n\\ No newline at end of file\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "a\r\n\nc"
+        }
+      }
+    },
+    {
+      "id": "cr-only-file",
+      "about": "A file with carriage returns only.",
+      "tree": {
+        "a.txt": "one\rtwo\rthree"
+      },
+      "args": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "oldText": "two\n",
+            "newText": "2\n2b\n"
+          }
+        ]
+      },
+      "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 one\n-2 two\n+2 2\n+3 2b\n 3 three",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,4 @@\n one\n-two\n+2\n+2b\n three\n\\ No newline at end of file\n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "one\r2\r2b\rthree"
+        }
+      }
+    }
+  ]
+}

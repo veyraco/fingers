@@ -1,0 +1,707 @@
+{
+  "about": "The system prompt for fixed inputs. \"sections\" are in order; \"text\" is what a provider gets. \"builtin_tools\" stands for the texts of tools.json. The documentation of Fingers lies in /opt/fingers.",
+  "legacy": [
+    "legacy/ts/packages/coding-agent/src/core/system-prompt.ts",
+    "legacy/ts/packages/coding-agent/src/core/skills.ts",
+    "legacy/ts/packages/coding-agent/test/system-prompt.test.ts"
+  ],
+  "vectors": [
+    {
+      "id": "defaults",
+      "about": "Nothing given: the default tools have no snippets, so the list is empty.",
+      "options": {
+        "cwd": "/workspace"
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "built-in-tools",
+      "about": "The default tools with what they say about themselves.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "builtin_tools": true
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\n- write: Create or overwrite files\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Use read to examine files instead of cat or sed.\n- You can inspect FINGERS_* environment variables for current model and session details.\n- Use edit for targeted changes. Batch changes to one file in a single call.\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\n- Use write only for new files or complete rewrites.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\n- write: Create or overwrite files\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use bash for file operations like ls, rg, find\n- Use read to examine files instead of cat or sed.\n- You can inspect FINGERS_* environment variables for current model and session details.\n- Use edit for targeted changes. Batch changes to one file in a single call.\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\n- Use write only for new files or complete rewrites.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "all-built-in-tools",
+      "about": "All seven file and shell tools.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "read",
+          "bash",
+          "edit",
+          "write",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "builtin_tools": true
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\n- write: Create or overwrite files\n- grep: Search file contents for patterns (respects .gitignore)\n- find: Find files by glob pattern (respects .gitignore)\n- ls: List directory contents\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use read to examine files instead of cat or sed.\n- You can inspect FINGERS_* environment variables for current model and session details.\n- Use edit for targeted changes. Batch changes to one file in a single call.\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\n- Use write only for new files or complete rewrites.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\n- write: Create or overwrite files\n- grep: Search file contents for patterns (respects .gitignore)\n- find: Find files by glob pattern (respects .gitignore)\n- ls: List directory contents\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use read to examine files instead of cat or sed.\n- You can inspect FINGERS_* environment variables for current model and session details.\n- Use edit for targeted changes. Batch changes to one file in a single call.\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\n- Use write only for new files or complete rewrites.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "read-only-tools",
+      "about": "Tools that only read.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "builtin_tools": true
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n- read: Read file contents\n- grep: Search file contents for patterns (respects .gitignore)\n- find: Find files by glob pattern (respects .gitignore)\n- ls: List directory contents\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use read to examine files instead of cat or sed.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- read: Read file contents\n- grep: Search file contents for patterns (respects .gitignore)\n- find: Find files by glob pattern (respects .gitignore)\n- ls: List directory contents\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use read to examine files instead of cat or sed.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "no-tools",
+      "about": "No tools.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": []
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "bash-only",
+      "about": "The rule for file operations with bash alone.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "bash"
+        ],
+        "toolSnippets": {
+          "read": "Read files",
+          "bash": "Run commands",
+          "edit": "Edit files",
+          "write": "Write files"
+        }
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n- bash: Run commands\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- bash: Run commands\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "powershell-only",
+      "about": "With PowerShell alone.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "powershell"
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use PowerShell for file operations like listing, searching, and finding files\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use PowerShell for file operations like listing, searching, and finding files\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "bash-and-powershell",
+      "about": "With both.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "bash",
+          "powershell"
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use bash or PowerShell for file operations like listing, searching, and finding files\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use bash or PowerShell for file operations like listing, searching, and finding files\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "bash-and-grep",
+      "about": "A search tool takes the rule away.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "bash",
+          "grep"
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "snippets-of-some-tools",
+      "about": "A tool without a snippet is not in the list.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "read",
+          "bash",
+          "custom"
+        ],
+        "toolSnippets": {
+          "read": "Read files",
+          "custom": "Do something",
+          "unused": "Not selected"
+        }
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n- read: Read files\n- custom: Do something\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- read: Read files\n- custom: Do something\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "order-of-tools",
+      "about": "The order of the selection counts.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "write",
+          "read"
+        ],
+        "toolSnippets": {
+          "read": "Read files",
+          "bash": "Run commands",
+          "edit": "Edit files",
+          "write": "Write files"
+        }
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n- write: Write files\n- read: Read files\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- write: Write files\n- read: Read files\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "rules",
+      "about": "Rules are trimmed, and each one is given once.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "read",
+          "custom"
+        ],
+        "toolGuidelines": {
+          "read": [
+            "Read first",
+            "  Same rule  "
+          ],
+          "custom": [
+            "Same rule",
+            ""
+          ],
+          "unused": [
+            "Not selected"
+          ]
+        },
+        "promptGuidelines": [
+          "Same rule",
+          "Be concise in your responses",
+          "From the settings"
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Read first\n- Same rule\n- Be concise in your responses\n- From the settings\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Read first\n- Same rule\n- Be concise in your responses\n- From the settings\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "hidden-tools",
+      "about": "A tool that is not declared is left out of the list and the rules.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "read",
+          "bash",
+          "custom"
+        ],
+        "hiddenTools": [
+          "bash"
+        ],
+        "toolSnippets": {
+          "read": "Read files",
+          "bash": "Run commands",
+          "edit": "Edit files",
+          "write": "Write files",
+          "custom": "Do something"
+        },
+        "toolGuidelines": {
+          "bash": [
+            "About bash"
+          ],
+          "custom": [
+            "About custom"
+          ]
+        }
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n- read: Read files\n- custom: Do something\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- About custom\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- read: Read files\n- custom: Do something\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- About custom\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "added-text",
+      "about": "Text of the settings.",
+      "options": {
+        "cwd": "/workspace",
+        "appendSystemPrompt": "Always answer in verse."
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "addendum": "<addendum>\nAlways answer in verse.\n</addendum>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<addendum>\nAlways answer in verse.\n</addendum>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "project-files",
+      "about": "Instructions of the project.",
+      "options": {
+        "cwd": "/workspace",
+        "contextFiles": [
+          {
+            "path": "/workspace/AGENTS.md",
+            "content": "# Rules\n\nUse tabs.\n"
+          },
+          {
+            "path": "/workspace/src/AGENTS.md",
+            "content": "No tabs here."
+          }
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "project_context": "<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path=\"/workspace/AGENTS.md\">\n# Rules\n\nUse tabs.\n\n</project_instructions>\n\n<project_instructions path=\"/workspace/src/AGENTS.md\">\nNo tabs here.\n</project_instructions>\n</project_context>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path=\"/workspace/AGENTS.md\">\n# Rules\n\nUse tabs.\n\n</project_instructions>\n\n<project_instructions path=\"/workspace/src/AGENTS.md\">\nNo tabs here.\n</project_instructions>\n</project_context>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "skills",
+      "about": "Skills, with characters that XML needs escaped.",
+      "options": {
+        "cwd": "/workspace",
+        "skills": [
+          {
+            "name": "review",
+            "description": "Review <code> & \"tests\"",
+            "filePath": "/skills/review/SKILL.md",
+            "baseDir": "/skills/review",
+            "sourceInfo": {},
+            "disableModelInvocation": false
+          },
+          {
+            "name": "deploy",
+            "description": "It's for deploys",
+            "filePath": "/skills/deploy/SKILL.md",
+            "baseDir": "/skills/deploy",
+            "sourceInfo": {},
+            "disableModelInvocation": false
+          },
+          {
+            "name": "hidden",
+            "description": "Only by name",
+            "filePath": "/skills/hidden/SKILL.md",
+            "baseDir": "/skills/hidden",
+            "sourceInfo": {},
+            "disableModelInvocation": true
+          }
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "skills": "<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>review</name>\n    <description>Review &lt;code&gt; &amp; &quot;tests&quot;</description>\n    <location>/skills/review/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>deploy</name>\n    <description>It&apos;s for deploys</description>\n    <location>/skills/deploy/SKILL.md</location>\n  </skill>\n</available_skills>\n</skills>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>review</name>\n    <description>Review &lt;code&gt; &amp; &quot;tests&quot;</description>\n    <location>/skills/review/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>deploy</name>\n    <description>It&apos;s for deploys</description>\n    <location>/skills/deploy/SKILL.md</location>\n  </skill>\n</available_skills>\n</skills>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "skills-with-bash",
+      "about": "Without read the skill files are loaded with bash.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "bash"
+        ],
+        "skills": [
+          {
+            "name": "review",
+            "description": "Review code",
+            "filePath": "/skills/review/SKILL.md",
+            "baseDir": "/skills/review",
+            "sourceInfo": {},
+            "disableModelInvocation": false
+          }
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "skills": "<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse bash to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>review</name>\n    <description>Review code</description>\n    <location>/skills/review/SKILL.md</location>\n  </skill>\n</available_skills>\n</skills>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse bash to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>review</name>\n    <description>Review code</description>\n    <location>/skills/review/SKILL.md</location>\n  </skill>\n</available_skills>\n</skills>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "skills-with-a-hidden-reader",
+      "about": "A reader that is not declared is not named.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "read"
+        ],
+        "hiddenTools": [
+          "read"
+        ],
+        "skills": [
+          {
+            "name": "review",
+            "description": "Review code",
+            "filePath": "/skills/review/SKILL.md",
+            "baseDir": "/skills/review",
+            "sourceInfo": {},
+            "disableModelInvocation": false
+          }
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "skills": "<skills>\nThe following skills provide specialized instructions for specific tasks.\nLoad a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>review</name>\n    <description>Review code</description>\n    <location>/skills/review/SKILL.md</location>\n  </skill>\n</available_skills>\n</skills>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<skills>\nThe following skills provide specialized instructions for specific tasks.\nLoad a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>review</name>\n    <description>Review code</description>\n    <location>/skills/review/SKILL.md</location>\n  </skill>\n</available_skills>\n</skills>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "skills-without-a-reader",
+      "about": "Without a tool to read them there are no skills.",
+      "options": {
+        "cwd": "/workspace",
+        "selectedTools": [
+          "edit"
+        ],
+        "skills": [
+          {
+            "name": "review",
+            "description": "Review code",
+            "filePath": "/skills/review/SKILL.md",
+            "baseDir": "/skills/review",
+            "sourceInfo": {},
+            "disableModelInvocation": false
+          }
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "only-hidden-skills",
+      "about": "Nothing is left to show.",
+      "options": {
+        "cwd": "/workspace",
+        "skills": [
+          {
+            "name": "hidden",
+            "description": "Only by name",
+            "filePath": "/skills/hidden/SKILL.md",
+            "baseDir": "/skills/hidden",
+            "sourceInfo": {},
+            "disableModelInvocation": true
+          }
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.",
+          "tools": "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>",
+          "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
+          "docs": "<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a coding assistant running inside fingers, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n(none)\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use bash for file operations like ls, rg, find\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nFingers documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /opt/fingers/README.md\n- Additional docs: /opt/fingers/docs\n- Examples: /opt/fingers/examples (extensions, custom tools, SDK)\n- When reading fingers docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "custom-prompt",
+      "about": "A prompt of the person replaces the first four sections.",
+      "options": {
+        "cwd": "/workspace",
+        "customPrompt": "You are a poet.",
+        "appendSystemPrompt": "Short poems.",
+        "contextFiles": [
+          {
+            "path": "/workspace/AGENTS.md",
+            "content": "Use rhyme."
+          }
+        ],
+        "skills": [
+          {
+            "name": "rhyme",
+            "description": "Find rhymes",
+            "filePath": "/skills/rhyme/SKILL.md",
+            "baseDir": "/skills/rhyme",
+            "sourceInfo": {},
+            "disableModelInvocation": false
+          }
+        ]
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "You are a poet.",
+          "addendum": "<addendum>\nShort poems.\n</addendum>",
+          "project_context": "<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path=\"/workspace/AGENTS.md\">\nUse rhyme.\n</project_instructions>\n</project_context>",
+          "skills": "<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>rhyme</name>\n    <description>Find rhymes</description>\n    <location>/skills/rhyme/SKILL.md</location>\n  </skill>\n</available_skills>\n</skills>",
+          "cwd": "<cwd>\n/workspace\n</cwd>"
+        },
+        "text": "You are a poet.\n\n<addendum>\nShort poems.\n</addendum>\n\n<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path=\"/workspace/AGENTS.md\">\nUse rhyme.\n</project_instructions>\n</project_context>\n\n<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>rhyme</name>\n    <description>Find rhymes</description>\n    <location>/skills/rhyme/SKILL.md</location>\n  </skill>\n</available_skills>\n</skills>\n\n<cwd>\n/workspace\n</cwd>"
+      }
+    },
+    {
+      "id": "extra-sections",
+      "about": "Sections of extensions; an empty one is left out.",
+      "options": {
+        "cwd": "/workspace",
+        "customPrompt": "Base.",
+        "sections": {
+          "memory": "Remember this.",
+          "empty": "",
+          "rules2": "More rules."
+        }
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "Base.",
+          "cwd": "<cwd>\n/workspace\n</cwd>",
+          "memory": "<memory>\nRemember this.\n</memory>",
+          "rules2": "<rules2>\nMore rules.\n</rules2>"
+        },
+        "text": "Base.\n\n<cwd>\n/workspace\n</cwd>\n\n<memory>\nRemember this.\n</memory>\n\n<rules2>\nMore rules.\n</rules2>"
+      }
+    },
+    {
+      "id": "replaced-section",
+      "about": "An extension can replace a section where it stands.",
+      "options": {
+        "cwd": "/workspace",
+        "customPrompt": "Base.",
+        "sections": {
+          "cwd": "somewhere"
+        }
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "Base.",
+          "cwd": "<cwd>\nsomewhere\n</cwd>"
+        },
+        "text": "Base.\n\n<cwd>\nsomewhere\n</cwd>"
+      }
+    },
+    {
+      "id": "bad-section-name",
+      "about": "The error of a name that is not allowed.",
+      "options": {
+        "cwd": "/workspace",
+        "sections": {
+          "Memory": "x"
+        }
+      },
+      "expect": {
+        "error": "Invalid system prompt section name: Memory"
+      }
+    },
+    {
+      "id": "section-named-preamble",
+      "about": "The first section has no tag and cannot be replaced.",
+      "options": {
+        "cwd": "/workspace",
+        "sections": {
+          "preamble": "x"
+        }
+      },
+      "expect": {
+        "error": "Invalid system prompt section name: preamble"
+      }
+    },
+    {
+      "id": "forced-prompt",
+      "about": "A forced prompt is the whole prompt.",
+      "options": {
+        "cwd": "/workspace",
+        "forceSystemPrompt": "Exactly this.",
+        "appendSystemPrompt": "not used"
+      },
+      "expect": {
+        "content": "Exactly this.",
+        "text": "Exactly this."
+      }
+    },
+    {
+      "id": "windows-folder",
+      "about": "Backslashes in the working directory.",
+      "options": {
+        "cwd": "C:\\work\\app",
+        "customPrompt": "Base."
+      },
+      "expect": {
+        "content": "",
+        "sections": {
+          "preamble": "Base.",
+          "cwd": "<cwd>\nC:/work/app\n</cwd>"
+        },
+        "text": "Base.\n\n<cwd>\nC:/work/app\n</cwd>"
+      }
+    }
+  ]
+}
