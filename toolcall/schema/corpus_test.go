@@ -1,7 +1,9 @@
 package schema
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"slices"
@@ -186,6 +188,42 @@ func TestValidationTable(t *testing.T) {
 		if !slices.Equal(paths, c.FailingPaths) {
 			t.Errorf("%s: failing paths %q, want %q", c.Name, paths, c.FailingPaths)
 		}
+	}
+}
+
+// The largest schema of the corpus is far below the limits of Compile: 300 copies of it fit into one schema.
+func TestLargeSchemasCompile(t *testing.T) {
+	var largest json.RawMessage
+	for _, c := range corpus[struct {
+		Vectors []struct {
+			Expect struct{ Parameters json.RawMessage }
+		}
+	}](t, "prompt/tools.json").Vectors {
+		var short bytes.Buffer
+		if c.Expect.Parameters == nil {
+			continue
+		}
+		if err := json.Compact(&short, c.Expect.Parameters); err != nil {
+			t.Fatal(err)
+		}
+		if short.Len() > len(largest) {
+			largest = short.Bytes()
+		}
+	}
+	if len(largest) < 800 {
+		t.Fatalf("the largest schema has %d bytes", len(largest))
+	}
+	var properties, values strings.Builder
+	for i := range 300 {
+		fmt.Fprintf(&properties, `,"p%d":%s`, i, largest)
+		fmt.Fprintf(&values, `,"p%d":{"pattern":7}`, i)
+	}
+	v, errs, err := compiled(t, []byte(`{"properties":{`+properties.String()[1:]+`}}`)).Check(parsed(t, []byte(`{`+values.String()[1:]+`}`)))
+	if err != nil || len(errs) > 0 {
+		t.Fatalf("got %v and %v", errs, err)
+	}
+	if got := strings.Count(text(v), `{"pattern":"7"}`); got != 300 {
+		t.Errorf("%d of 300 objects were coerced", got)
 	}
 }
 

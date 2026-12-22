@@ -30,6 +30,8 @@ For the owner of `conformance/DEVIATIONS.md`. The code of both is in `toolcall/s
 > - Engine: a pattern is translated for Go's `regexp`, which runs in linear time. One with look-around, a back
 >   reference, half of a surrogate pair, or a repeat above 1,000 cannot be translated: every text fits it. In
 >   `patternProperties` such a pattern may mean any name, so `additionalProperties` refuses none.
+> - A pattern above 8 KiB, or above 10,000 instructions in its compiled form, is not checked either: a repeated group
+>   of a few KB takes more than 100 MB in Go.
 > - `idn-hostname`, `idn-email`, `iri` and `iri-reference` accept more than the standards do.
 > - The owner of the tool checks the arguments again, so a call that is wrong here is refused there.
 > - Corpus: none. `toolcall/schema/schema_test.go` holds the cases.

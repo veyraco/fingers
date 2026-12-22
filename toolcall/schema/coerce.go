@@ -21,39 +21,14 @@ func (c *checker) coerce(v Value) Value {
 	return c.coerceTypes(c.s.root, c.convert(c.s.root, c.dropNulls(c.s.root, v)))
 }
 
-// maxCoercedBytes is how many bytes one check may copy and remember while it coerces. One changed item copies its whole
-// container, and the result of a reference is remembered, so counting the visits alone does not bound the memory. The
-// largest arguments that are allowed, with every value in the wrong type and behind a reference, use a quarter of it.
-const maxCoercedBytes = 64 << 20
-
-// What coercion counts against maxCoercedBytes, rounded up.
-const (
-	valueBytes      = 16  // one value in the copy of a list
-	memberBytes     = 96  // one member in a new object: its name, its value and its place in the index
-	madeBytes       = 64  // a new scalar with its text, or a new container without its values
-	rememberedBytes = 144 // one entry of checker.converted with a new scalar, and its share of the free places
-)
-
-// keep counts bytes that coercion is about to copy or to remember. It returns false when the check has to end.
-func (c *checker) keep(bytes int) bool {
-	if c.err != nil {
-		return false
-	}
-	if c.coercedBytes += bytes; c.coercedBytes > maxCoercedBytes {
-		c.err = ErrTooMuchWork
-		return false
-	}
-	return true
-}
-
 // put sets the value at place i of a copy of from. changed is that copy, or nil before the first change. When the check
 // has to end nothing is copied.
 func (c *checker) put(changed, from []Value, i int, v Value) []Value {
 	bytes := madeBytes
 	if changed == nil {
-		bytes += valueBytes * len(from)
+		bytes += madeBytes + valueBytes*len(from)
 	}
-	if !c.keep(bytes) {
+	if !c.take(bytes) {
 		return changed
 	}
 	if changed == nil {
@@ -79,17 +54,19 @@ func (c *checker) members(node, o *Object, drop func(name string, schema, v Valu
 		if properties != nil {
 			if schema, ok := properties.Get(name); ok {
 				if drop != nil && drop(name, schema, v) {
-					dropped = append(dropped, name)
+					if c.take(droppedBytes) {
+						dropped = append(dropped, name)
+					}
 					continue
 				}
 				v, covered = change(schema, v), true
 			}
 		}
-		schemas, unsure := c.matches(patterns, name)
-		for _, schema := range schemas {
-			v, covered = change(schema, v), true
-		}
-		if !covered && !unsure && additional != nil {
+		found, unsure := c.matches(patterns, name, func(schema Value) bool {
+			v = change(schema, v)
+			return true
+		})
+		if !covered && !found && !unsure && additional != nil {
 			v = change(additional, v)
 		}
 		if v != o.values[i] {
@@ -99,7 +76,7 @@ func (c *checker) members(node, o *Object, drop func(name string, schema, v Valu
 	if values != nil {
 		o = o.replaced(values)
 	}
-	if dropped != nil && c.keep(memberBytes*len(o.names)) {
+	if dropped != nil && c.take(madeBytes+memberBytes*len(o.names)) {
 		o = o.Without(dropped...)
 	}
 	return o
@@ -139,13 +116,15 @@ func (c *checker) dropNulls(schema, v Value) Value {
 	}
 	switch v := v.(type) {
 	case *Array:
-		if c.step() {
+		if c.enter() {
+			defer c.leave()
 			return c.items(node, v, c.dropNulls)
 		}
 	case *Object:
-		if !c.step() {
+		if !c.enter() {
 			break
 		}
+		defer c.leave()
 		required := listOf(node, "required")
 		return c.members(node, v, func(name string, schema, member Value) bool {
 			if member != nil || slices.Contains(required, Value(name)) {
@@ -165,9 +144,10 @@ func (c *checker) dropNulls(schema, v Value) Value {
 // convert is the second pass.
 func (c *checker) convert(schema, v Value) Value {
 	node, ok := schema.(*Object)
-	if !ok || !c.step() {
+	if !ok || !c.enter() {
 		return v
 	}
+	defer c.leave()
 	if ref, ok := stringOf(node, "$ref"); ok {
 		target, _ := c.s.resolve(node, ref)
 		if target, ok := target.(*Object); ok {
@@ -225,7 +205,7 @@ func (c *checker) convert(schema, v Value) Value {
 // the same children would otherwise convert them once for each branch, exponentially in the depth.
 func (c *checker) reenter(node *Object, v Value, remember bool) Value {
 	at := pair{node, v}
-	if slices.Contains(c.converting, at) {
+	if c.converting[at] {
 		c.convertCut++
 		return v
 	}
@@ -234,11 +214,14 @@ func (c *checker) reenter(node *Object, v Value, remember bool) Value {
 			return done
 		}
 	}
+	if c.converting == nil {
+		c.converting = map[pair]bool{}
+	}
 	cuts := c.convertCut
-	c.converting = append(c.converting, at)
+	c.converting[at] = true
 	out := c.convert(node, v)
-	c.converting = c.converting[:len(c.converting)-1]
-	if remember && c.convertCut == cuts && c.keep(rememberedBytes) {
+	delete(c.converting, at)
+	if remember && c.convertCut == cuts && c.take(convertedBytes) {
 		if c.converted == nil {
 			c.converted = map[pair]Value{}
 		}
@@ -297,7 +280,7 @@ func (c *checker) convertArray(node *Object, v Value) Value {
 	if item := objectOf(node, "items"); item != nil {
 		v = c.reenter(item, v, false)
 	}
-	if !c.keep(madeBytes) {
+	if !c.take(madeBytes + valueBytes) {
 		return v
 	}
 	return NewArray(v)
@@ -389,40 +372,42 @@ func convertScalar(kind string, v Value) (Value, bool) {
 // coerceTypes is the third pass.
 func (c *checker) coerceTypes(schema, v Value) Value {
 	node, ok := schema.(*Object)
-	if !ok || !c.step() {
+	if !ok || !c.enter() {
 		return v
 	}
+	defer c.leave()
 	for _, branch := range listOf(node, "allOf") {
 		v = c.coerceTypes(branch, v)
 	}
 	v = c.coerceUnion(listOf(node, "anyOf"), v)
 	v = c.coerceUnion(listOf(node, "oneOf"), v)
 
-	var types []string
-	if name, ok := stringOf(node, "type"); ok {
-		types = append(types, name)
-	}
-	for _, name := range listOf(node, "type") {
-		if name, ok := name.(string); ok {
-			types = append(types, name)
-		}
-	}
-	if len(types) < 2 || !slices.ContainsFunc(types, func(name string) bool { return isType(name, v) }) {
-		for _, name := range types {
-			if candidate := coerceScalar(name, v); candidate != v {
-				v = candidate
-				break
-			}
-		}
+	types, ok := node.Get("type")
+	if !ok {
+		return v
 	}
 	switch container := v.(type) {
 	case *Object:
-		if slices.Contains(types, "object") {
+		if c.hasType(types, v) {
 			return c.members(node, container, nil, c.coerceTypes)
 		}
 	case *Array:
-		if slices.Contains(types, "array") {
+		if c.hasType(types, v) {
 			return c.items(node, container, c.coerceTypes)
+		}
+	default:
+		if c.hasType(types, v) {
+			break
+		}
+		if name, ok := types.(string); ok {
+			return coerceScalar(name, v)
+		}
+		for _, name := range listOf(node, "type") {
+			if name, ok := name.(string); ok {
+				if candidate := coerceScalar(name, v); candidate != v {
+					return candidate
+				}
+			}
 		}
 	}
 	return v

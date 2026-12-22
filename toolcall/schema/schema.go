@@ -1,7 +1,6 @@
 package schema
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -9,17 +8,6 @@ import (
 
 	"github.com/veyraco/fingers/conformance/texts"
 )
-
-// maxSteps is how many visits of a schema node one check may make. The largest arguments that are allowed (65,536
-// values) need far fewer against any schema people write; a schema built to explode stops here (GR615).
-const maxSteps = 5_000_000
-
-// ErrTooMuchWork means a check was given up because schema and value together would take too long, or
-// the copies of the coercion or the errors too much memory (GR615).
-var ErrTooMuchWork = errors.New("the arguments take too long to check against the schema of the tool")
-
-// ErrBadSchema means a schema holds something that is no schema at a place the value reached (GR615).
-var ErrBadSchema = errors.New("the schema of the tool is malformed")
 
 // Schema is a JSON Schema that is ready to check values (GR615). It never changes, so any number of tasks can use it.
 type Schema struct {
@@ -38,10 +26,14 @@ type Error struct {
 	Message string // in words for the model
 }
 
-// Compile reads a schema (GR615). It fails when the text is not JSON or neither an object nor a boolean. A reference
-// that names nothing is no failure: it refuses only the values at its place, so one broken definition of a tool server
-// does not make every call of the tool fail.
+// Compile reads a schema (GR615). It fails when the text is not JSON or neither an object nor a boolean, and with
+// ErrSchemaTooLarge when it is above maxSchemaBytes or would keep more than maxCompileBytes. A reference that names
+// nothing is no failure: it refuses only the values at its place, so one broken definition of a tool server does not
+// make every call of the tool fail.
 func Compile(src []byte) (*Schema, error) {
+	if len(src) > maxSchemaBytes {
+		return nil, ErrSchemaTooLarge
+	}
 	root, err := Parse(src)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrBadSchema, err)
@@ -52,7 +44,10 @@ func Compile(src []byte) (*Schema, error) {
 	switch root := root.(type) {
 	case bool:
 	case *Object:
-		s.collect(root, rootBase)
+		kept := &budget{used: parsedBytes * len(src), limit: maxCompileBytes}
+		if !s.collect(root, rootBase, kept) {
+			return nil, ErrSchemaTooLarge
+		}
 	default:
 		return nil, fmt.Errorf("%w: it is neither an object nor a boolean", ErrBadSchema)
 	}
@@ -84,14 +79,19 @@ func (s *Schema) Check(v Value) (Value, []Error, error) {
 	return v, errs, c.err
 }
 
-func (s *Schema) checker() *checker { return &checker{s: s} }
+func (s *Schema) checker() *checker { return &checker{s: s, kept: budget{limit: maxCheckBytes}} }
 
 // Message returns the text the model reads when the arguments of a call do not fit (TS6, DV-05): the name of the tool
 // and one line for each failing path. The arguments are not repeated.
 func Message(tool string, errs []Error) string {
 	head, _, _ := strings.Cut(texts.Get("loop/validation_failed.txt"), "{{errors}}")
 	line := texts.Get("loop/validation_error_line.txt")
+	size := len(head) + len(tool)
+	for _, e := range errs {
+		size += len(line) + len("root\n") + len(e.Path) + len(e.Message)
+	}
 	var out strings.Builder
+	out.Grow(size)
 	out.WriteString(strings.ReplaceAll(head, "{{name}}", tool))
 	for i, e := range errs {
 		if i > 0 {
@@ -139,45 +139,61 @@ var mapKeywords = [...]string{"properties", "patternProperties", "$defs", "defin
 //fingers:readonly the keywords of JSON Schema that hold a list of schemas
 var listKeywords = [...]string{"allOf", "anyOf", "oneOf", "prefixItems", "items"}
 
-// collect records the identifiers of a schema and of everything below it.
-func (s *Schema) collect(node *Object, base string) {
+// collect records the identifiers of a schema and of everything below it. Each one is kept with its full URI, which
+// nested identifiers make longer, so their size can grow with the square of the size of the schema. collect returns
+// false when they do not fit into kept.
+func (s *Schema) collect(node *Object, base string, kept *budget) bool {
+	anchor := func(name string) bool {
+		if !kept.take(targetBytes + len(base) + len("#") + len(name)) {
+			return false
+		}
+		s.anchors[base+"#"+name] = node
+		return true
+	}
 	if id, ok := stringOf(node, "$id"); ok {
 		document, fragment := resolveURI(id, base)
+		if !kept.take(targetBytes + len(document)) {
+			return false
+		}
 		base = document
 		s.documents[base] = node
-		if fragment != "" {
-			s.anchors[base+"#"+fragment] = node
+		if fragment != "" && !anchor(fragment) {
+			return false
 		}
 	}
 	if base != rootBase {
+		if !kept.take(baseBytes) {
+			return false
+		}
 		s.bases[node] = base
 	}
 	for _, keyword := range [...]string{"$anchor", "$dynamicAnchor"} {
-		if name, ok := stringOf(node, keyword); ok {
-			s.anchors[base+"#"+name] = node
+		if name, ok := stringOf(node, keyword); ok && !anchor(name) {
+			return false
 		}
 	}
 	for _, keyword := range schemaKeywords {
-		if child := objectOf(node, keyword); child != nil {
-			s.collect(child, base)
+		if child := objectOf(node, keyword); child != nil && !s.collect(child, base, kept) {
+			return false
 		}
 	}
 	for _, keyword := range mapKeywords {
 		if named := objectOf(node, keyword); named != nil {
 			for _, child := range named.values {
-				if child, ok := child.(*Object); ok {
-					s.collect(child, base)
+				if child, ok := child.(*Object); ok && !s.collect(child, base, kept) {
+					return false
 				}
 			}
 		}
 	}
 	for _, keyword := range listKeywords {
 		for _, child := range listOf(node, keyword) {
-			if child, ok := child.(*Object); ok {
-				s.collect(child, base)
+			if child, ok := child.(*Object); ok && !s.collect(child, base, kept) {
+				return false
 			}
 		}
 	}
+	return true
 }
 
 // resolve returns the schema a reference inside node names.
@@ -271,10 +287,13 @@ func numberAt(node *Object, keyword string) (float64, bool) {
 	return f, ok
 }
 
-// checker is one check of one value. It counts the work and remembers results; it is never shared.
+// checker is one check of one value. It counts the work and remembers results; it is never shared. Whatever it keeps is
+// counted in kept (budget.go).
 type checker struct {
 	s     *Schema
 	steps int
+	open  int // the visits that are open inside each other
+	kept  budget
 	err   error
 	// active holds the references being checked. One that comes up again with the same value while it is active would
 	// never end; it counts as not passed.
@@ -284,15 +303,12 @@ type checker struct {
 
 	patterns map[string]*regexp.Regexp // nil for a pattern Go cannot express
 
-	converting []pair // the pairs being converted through a reference or a wrap, as a stack
+	converting map[pair]bool // the pairs being converted through a reference or a wrap
 	convertCut int
 	converted  map[pair]Value
-	// coercedBytes counts the bytes that coercion copied and remembered so far.
-	coercedBytes int
 
 	explained  map[pair]explanation
 	explaining map[pair]bool // the references being explained
-	errorBytes int           // the bytes of all errors collected so far, copies included
 }
 
 // pair is a schema node and a value. Two equal scalars are one value, a container is itself.
@@ -301,27 +317,23 @@ type pair struct {
 	v    Value
 }
 
-// step counts one visit of a schema node. It returns false when the check has to end.
-func (c *checker) step() bool {
-	if c.err != nil {
-		return false
-	}
-	if c.steps++; c.steps > maxSteps {
-		c.err = ErrTooMuchWork
-		return false
-	}
-	return true
-}
-
-// pattern returns the compiled form of a pattern, or nil when Go cannot express it.
+// pattern returns the compiled form of a pattern, or nil when Go cannot express it or it is too large. The caller must
+// treat nil as "not checked".
 func (c *checker) pattern(source string) *regexp.Regexp {
-	re, ok := c.patterns[source]
-	if !ok {
-		re = compilePattern(source)
-		if c.patterns == nil {
-			c.patterns = map[string]*regexp.Regexp{}
-		}
-		c.patterns[source] = re
+	if re, ok := c.patterns[source]; ok {
+		return re
 	}
+	text, bytes, state := readPattern(source)
+	if !c.take(patternBytes + bytes) {
+		return nil
+	}
+	var re *regexp.Regexp
+	if state == patternOK {
+		re, _ = regexp.Compile(text) // it was parsed already, and nothing else can fail
+	}
+	if c.patterns == nil {
+		c.patterns = map[string]*regexp.Regexp{}
+	}
+	c.patterns[source] = re
 	return re
 }

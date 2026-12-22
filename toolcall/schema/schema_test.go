@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"regexp/syntax"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -168,7 +170,7 @@ func TestPatternsReadAsInECMAScript(t *testing.T) {
 		{`^(?<year>\d{4})$`, "2026", "26"},
 		{`^\p{Script=Greek}\p{L}$`, "\u03b1a", "aa"},
 	} {
-		re := compilePattern(c.pattern)
+		re := (&Schema{}).checker().pattern(c.pattern)
 		if re == nil {
 			t.Errorf("%s has no form in Go", c.pattern)
 			continue
@@ -178,8 +180,48 @@ func TestPatternsReadAsInECMAScript(t *testing.T) {
 		}
 	}
 	for _, pattern := range []string{`(?=a)`, `(?<!a)b`, `(a)\1`, `\k<a>`, `a{2000}`, `(`, `\`} {
-		if compilePattern(pattern) != nil {
+		if (&Schema{}).checker().pattern(pattern) != nil {
 			t.Errorf("%s has a form in Go", pattern)
+		}
+	}
+}
+
+// The size of a pattern is known before it is compiled, and one above a limit is not checked: it neither refuses a value
+// nor counts as a mistake of the schema.
+func TestLargePatternsAreNotChecked(t *testing.T) {
+	for _, pattern := range []string{`(?:` + strings.Repeat("a", 3_000) + `){1000}`, strings.Repeat(`\p{L}`, maxPatternSource/5+1)} {
+		c := (&Schema{}).checker()
+		if c.pattern(pattern) != nil || c.err != nil {
+			t.Errorf("%.20q was compiled, or gave %v", pattern, c.err)
+		}
+		if !hasFormat("regex", pattern) {
+			t.Errorf("%.20q counts as no pattern", pattern)
+		}
+	}
+	for _, pattern := range []string{
+		`a`, `^[a-z]+$`, `(a|b?)*`, `(?:ab){3,}`, `a{2,5}`, `a{0}`, `(?:a|bc|)d*?`, `(?i)^straße$`, `((x)*)+\b`, `^\p{L}{1,99}$`, ``,
+		`^(?:[A-Za-z0-9+/]{4}){1,1000}$`,
+	} {
+		text, _, state := readPattern(pattern)
+		if state != patternOK {
+			t.Errorf("%s was not read", pattern)
+			continue
+		}
+		tree, err := syntax.Parse(text, syntax.Perl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		program, err := syntax.Compile(tree.Simplify())
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Go adds one instruction for a failure and one for a match.
+		if counted, made := new(patternSize).add(tree), len(program.Inst)-2; counted < made {
+			t.Errorf("%s counts %d instructions, Go makes %d", pattern, counted, made)
+		}
+		// Only a program that begins with the start of the text gets a second one, which is not counted.
+		if program.Inst[program.Start].Op != syntax.InstNop {
+			t.Errorf("%s begins with %v", pattern, program.Inst[program.Start].Op)
 		}
 	}
 }
@@ -192,6 +234,18 @@ func TestCompileRefuses(t *testing.T) {
 	}
 	if _, _, err := compiled(t, []byte(`{"properties":{"a":7}}`)).Check(parsed(t, []byte(`{"a":1}`))); !errors.Is(err, ErrBadSchema) {
 		t.Errorf("a number in place of a schema gave %v", err)
+	}
+	// Each of the 1,000 children is kept with the whole base, which would be 20 MB.
+	var children strings.Builder
+	for i := range 1_000 {
+		fmt.Fprintf(&children, `,{"$id":"a%d"}`, i)
+	}
+	identifiers := `{"$id":"https://a.invalid/` + strings.Repeat("x", 20_000) + `/","allOf":[` + children.String()[1:] + `]}`
+	anchors := strings.ReplaceAll(identifiers, `{"$id":"a`, `{"$anchor":"a`)
+	for _, src := range []string{identifiers, anchors, `{"title":"` + strings.Repeat("x", maxSchemaBytes) + `"}`} {
+		if _, err := Compile([]byte(src)); !errors.Is(err, ErrSchemaTooLarge) || !errors.Is(err, ErrBadSchema) {
+			t.Errorf("%.40s... with %d bytes gave %v", src, len(src), err)
+		}
 	}
 }
 
@@ -230,7 +284,7 @@ func TestHostileSchemasEnd(t *testing.T) {
 		for _, e := range errs {
 			size += len(e.Path) + len(e.Message)
 		}
-		if size > maxErrorBytes {
+		if size > maxCheckBytes {
 			t.Errorf("%s gave %d bytes of errors", c.schema, size)
 		}
 		if err != nil && !errors.Is(err, ErrTooMuchWork) {
@@ -284,6 +338,98 @@ func TestHostileSchemasEnd(t *testing.T) {
 		if !errors.Is(err, ErrTooMuchWork) {
 			t.Errorf("%d doublings over %d values (object: %v) gave %v", c.doublings, c.size, c.object, err)
 		}
+	}
+}
+
+// Whatever a check keeps is counted, and names, places and items that a keyword walks count as visits. Each schema here
+// is valid for its value and small, and ends the check at one of the two limits.
+func TestHostileSchemasAreCounted(t *testing.T) {
+	object := func(members int) string {
+		var out strings.Builder
+		for i := range members {
+			fmt.Fprintf(&out, `,"m%d":0`, i)
+		}
+		return `{` + out.String()[1:] + `}`
+	}
+	// Every level of a chain names the next one twice.
+	doubled := func(doublings int, leaf string) string {
+		var out strings.Builder
+		for i := range doublings {
+			fmt.Fprintf(&out, `"p%d":{"allOf":[{"$ref":"#/$defs/p%d"},{"$ref":"#/$defs/p%d"}]},`, i+1, i, i)
+		}
+		return fmt.Sprintf(`"$ref":"#/$defs/p%d","$defs":{%s"p0":%s}`, doublings, out.String(), leaf)
+	}
+	var chain, patterns strings.Builder
+	for i := range 150 {
+		fmt.Fprintf(&chain, `"c%d":{"additionalProperties":true,"$ref":"#/$defs/c%d","unevaluatedProperties":true},`, i, i+1)
+	}
+	for i := range 100 {
+		fmt.Fprintf(&patterns, `,"(?:aaaaaaaa){1000}%d":true`, i)
+	}
+	for _, c := range []struct{ name, schema, value string }{
+		{"names behind doubled references", `{` + doubled(12, `{"additionalProperties":true}`) + `,"unevaluatedProperties":false}`, object(1_000)},
+		{"uniqueItems behind doubled references", `{` + doubled(13, `{"items":true,"uniqueItems":true}`) + `,"unevaluatedItems":false}`,
+			`[` + numbers(1_000) + `]`},
+		{"names held by a chain of references", `{"$ref":"#/$defs/c0","$defs":{` + chain.String() + `"c150":true}}`, object(8_000)},
+		{"many patterns", `{"patternProperties":{` + patterns.String()[1:] + `}}`, `{"x":1}`},
+	} {
+		if _, _, err := compiled(t, []byte(c.schema)).Check(parsed(t, []byte(c.value))); !errors.Is(err, ErrTooMuchWork) {
+			t.Errorf("%s gave %v", c.name, err)
+		}
+	}
+	// The path of every level holds the long name.
+	deep := `{"` + strings.Repeat("x", 200_000) + `":` + strings.Repeat(`{"a":`, 400) + `1` + strings.Repeat(`}`, 401)
+	_, _, err := compiled(t, []byte(`{"type":"object","additionalProperties":{"$ref":"#"}}`)).Check(parsed(t, []byte(deep)))
+	if !errors.Is(err, ErrTooMuchWork) {
+		t.Errorf("400 paths with a name of 200,000 bytes gave %v", err)
+	}
+	// What a schema looked at is given back: 150 branches in turn may each look at 8,000 names.
+	branch := `{"additionalProperties":true,"unevaluatedProperties":false}`
+	_, errs, err := compiled(t, []byte(`{"allOf":[`+branch+strings.Repeat(`,`+branch, 149)+`]}`)).Check(parsed(t, []byte(object(8_000))))
+	if err != nil || len(errs) > 0 {
+		t.Errorf("150 branches in turn gave %d errors and %v", len(errs), err)
+	}
+}
+
+// numbers returns 0,1,2 and so on.
+func numbers(n int) string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprint(i)
+	}
+	return strings.Join(out, ",")
+}
+
+// A stack that grows above its limit ends the whole process, and nothing can catch that. The number of open visits stops
+// a recursion long before. The limit of the stack is lowered for this test, so that the test also fails, by ending the
+// process, when a visit takes more of it than levelBytes says, by about a half.
+func TestDeepRecursionEnds(t *testing.T) {
+	defer debug.SetMaxStack(debug.SetMaxStack(64 << 20))
+	wrapped := func(schema string) string {
+		return strings.Repeat(`{"allOf":[`, 200) + schema + strings.Repeat(`]}`, 200)
+	}
+	// Every round turns the item into a number and back into a text, so the list is a new one each time.
+	changing := `{"properties":{"a":{"$ref":"#/$defs/r"}},"$defs":{"r":{"allOf":[{"prefixItems":[{"type":"number"}]},` +
+		`{"prefixItems":[{"type":"string"}]},` + wrapped(`{"$ref":"#/$defs/r"}`) + `]}}}`
+	if _, _, err := compiled(t, []byte(changing)).Check(parsed(t, []byte(`{"a":["1"]}`))); !errors.Is(err, ErrTooMuchWork) {
+		t.Errorf("a list that changes in every round gave %v", err)
+	}
+	list := strings.Repeat(`{"next":`, 400) + `null` + strings.Repeat(`}`, 400)
+	nested := compiled(t, []byte(`{"properties":{"next":`+wrapped(`{"$ref":"#"}`)+`}}`))
+	if _, err := nested.Validate(parsed(t, []byte(list))); !errors.Is(err, ErrTooMuchWork) {
+		t.Errorf("400 levels with 201 schemas each gave %v", err)
+	}
+	// Arguments that are nested nearly as deeply as they may be, against a schema people write.
+	const levels = 500
+	list = strings.Repeat(`{"v":"1","next":`, levels) + `null` + strings.Repeat(`}`, levels)
+	v, errs, err := compiled(t, []byte(`{"$ref":"#/$defs/n","$defs":{"n":{"anyOf":[{"type":"null"},`+
+		`{"type":"object","properties":{"v":{"type":"number"},"next":{"$ref":"#/$defs/n"}},"required":["v","next"]}]}}}`)).
+		Check(parsed(t, []byte(list)))
+	if err != nil || len(errs) > 0 {
+		t.Fatalf("a list of %d levels gave %d errors and %v", levels, len(errs), err)
+	}
+	if got := strings.Count(text(v), `"v":1,`); got != levels {
+		t.Errorf("%d of %d levels were coerced", got, levels)
 	}
 }
 

@@ -14,30 +14,54 @@ type marks struct {
 	places   map[int]bool
 }
 
-func (m *marks) name(name string) {
+// bytes is what the names and places of m count. They are given back when m is dropped.
+func (m *marks) bytes() int {
+	if m == nil {
+		return 0
+	}
+	return markBytes * (len(m.names) + len(m.places))
+}
+
+// markName records a name in m. It returns false when the check has to end.
+func (c *checker) markName(m *marks, name string) bool {
+	if !c.step() || !m.names[name] && !c.take(markBytes) {
+		return false
+	}
 	if m.names == nil {
 		m.names = map[string]bool{}
 	}
 	m.names[name] = true
+	return true
 }
 
-func (m *marks) place(i int) {
+// markPlace records the place of an item in m. It returns false when the check has to end.
+func (c *checker) markPlace(m *marks, i int) bool {
+	if !c.step() || !m.places[i] && !c.take(markBytes) {
+		return false
+	}
 	if m.places == nil {
 		m.places = map[int]bool{}
 	}
 	m.places[i] = true
+	return true
 }
 
-func (m *marks) add(o *marks) {
+// merge adds what o recorded to m. It returns false when the check has to end.
+func (c *checker) merge(m, o *marks) bool {
 	for name := range o.names {
-		m.name(name)
+		if !c.markName(m, name) {
+			return false
+		}
 	}
 	for i := range o.places {
-		m.place(i)
+		if !c.markPlace(m, i) {
+			return false
+		}
 	}
 	m.allNames = m.allNames || o.allNames
 	m.allItems = m.allItems || o.allItems
 	m.first = max(m.first, o.first)
+	return true
 }
 
 // ok reports whether a value fits a schema.
@@ -50,9 +74,10 @@ func (c *checker) fits(schema, v Value, m *marks) bool {
 	case bool:
 		return schema
 	case *Object:
-		if !c.step() {
+		if !c.enter() {
 			return false
 		}
+		defer c.leave()
 		if _, ok := schema.Get("unevaluatedProperties"); !ok {
 			if _, ok = schema.Get("unevaluatedItems"); !ok {
 				return c.keywords(schema, v, m)
@@ -60,13 +85,9 @@ func (c *checker) fits(schema, v Value, m *marks) bool {
 		}
 		// The unevaluated keywords see what their own schema looked at, and nothing of its neighbours.
 		own := &marks{}
-		if !c.keywords(schema, v, own) || !c.unevaluated(schema, v, own) {
-			return false
-		}
-		if m != nil {
-			m.add(own)
-		}
-		return true
+		fits := c.keywords(schema, v, own) && c.unevaluated(schema, v, own) && (m == nil || c.merge(m, own))
+		c.giveBack(own.bytes())
+		return fits
 	}
 	if c.err == nil {
 		c.err = ErrBadSchema
@@ -112,10 +133,13 @@ func (c *checker) keyword(node *Object, keyword string, arg, v Value, m *marks) 
 		if m != nil {
 			own = &marks{}
 		}
-		if c.fits(arg, v, own) {
-			if m != nil {
-				m.add(own)
-			}
+		fits := c.fits(arg, v, own)
+		merged := !fits || m == nil || c.merge(m, own)
+		c.giveBack(own.bytes())
+		switch {
+		case !merged:
+			return false
+		case fits:
 			return !hasThen || c.fits(then, v, m)
 		}
 		return !hasElse || c.fits(otherwise, v, m)
@@ -165,13 +189,17 @@ func (c *checker) union(branches []Value, v Value, m *marks, exactlyOne bool) bo
 		if m != nil {
 			own = &marks{}
 		}
-		if !c.fits(branch, v, own) {
+		fits := c.fits(branch, v, own)
+		merged := !fits || m == nil || c.merge(m, own) // every branch that fits counts
+		c.giveBack(own.bytes())
+		if !merged {
+			return false
+		}
+		if !fits {
 			continue
 		}
 		n++
-		if m != nil {
-			m.add(own) // every branch that fits counts
-		} else if !exactlyOne {
+		if m == nil && !exactlyOne {
 			return true
 		}
 		if exactlyOne && n > 1 {
@@ -213,7 +241,7 @@ func (c *checker) reference(node *Object, ref string, v Value, m *marks) bool {
 	c.active[at] = true
 	passed := c.fits(schema, v, m)
 	delete(c.active, at)
-	if container && c.cuts == cuts && c.err == nil {
+	if container && c.cuts == cuts && c.take(resultBytes) {
 		c.passed[at] = passed
 	}
 	return passed
@@ -300,21 +328,25 @@ func numberKeyword(keyword string, limit, f float64) bool {
 	return isMultiple(f, limit)
 }
 
-// matches returns the schemas of patternProperties that apply to a name, and whether a pattern stands there that Go
-// cannot express: the name may then be meant by it, so it does not count as unknown.
-func (c *checker) matches(patterns *Object, name string) (schemas []Value, unsure bool) {
+// matches calls apply with each schema of patternProperties that applies to a name, until apply returns false. It reports
+// whether there was one, and whether a pattern stands there that is not checked: the name may then be meant by it, so it
+// does not count as unknown.
+func (c *checker) matches(patterns *Object, name string, apply func(schema Value) bool) (found, unsure bool) {
 	if patterns == nil {
-		return nil, false
+		return false, false
 	}
 	for i, source := range patterns.names {
 		switch re := c.pattern(source); {
 		case re == nil:
 			unsure = true
 		case re.MatchString(name):
-			schemas = append(schemas, patterns.values[i])
+			found = true
+			if !apply(patterns.values[i]) {
+				return found, unsure
+			}
 		}
 	}
-	return schemas, unsure
+	return found, unsure
 }
 
 // undeclared reports whether neither properties nor patternProperties of a node name a member.
@@ -322,8 +354,8 @@ func (c *checker) undeclared(node *Object, name string) bool {
 	if properties := objectOf(node, "properties"); properties != nil && properties.find(name) >= 0 {
 		return false
 	}
-	schemas, unsure := c.matches(objectOf(node, "patternProperties"), name)
-	return len(schemas) == 0 && !unsure
+	found, unsure := c.matches(objectOf(node, "patternProperties"), name, func(Value) bool { return false })
+	return !found && !unsure
 }
 
 func (c *checker) objectKeyword(node *Object, keyword string, arg Value, o *Object, m *marks) bool {
@@ -335,41 +367,41 @@ func (c *checker) objectKeyword(node *Object, keyword string, arg Value, o *Obje
 		}
 		for i, name := range named.names {
 			if member, ok := o.Get(name); ok {
-				if !c.ok(named.values[i], member) {
+				if !c.ok(named.values[i], member) || m != nil && !c.markName(m, name) {
 					return false
-				}
-				if m != nil {
-					m.name(name)
 				}
 			}
 		}
 	case "patternProperties":
+		if !c.work(len(o.names)) {
+			return false
+		}
 		for i, name := range o.names {
-			schemas, _ := c.matches(named, name)
-			for _, schema := range schemas {
-				if !c.ok(schema, o.values[i]) {
-					return false
-				}
-				if m != nil {
-					m.name(name)
-				}
+			fits := true
+			c.matches(named, name, func(schema Value) bool {
+				fits = c.ok(schema, o.values[i]) && (m == nil || c.markName(m, name))
+				return fits
+			})
+			if !fits {
+				return false
 			}
 		}
 	case "additionalProperties":
 		if arg == true && m == nil {
 			return true
 		}
+		if !c.work(len(o.names)) {
+			return false
+		}
 		for i, name := range o.names {
-			if c.undeclared(node, name) {
-				if !c.ok(arg, o.values[i]) {
-					return false
-				}
-				if m != nil {
-					m.name(name)
-				}
+			if c.undeclared(node, name) && (!c.ok(arg, o.values[i]) || m != nil && !c.markName(m, name)) {
+				return false
 			}
 		}
 	case "propertyNames":
+		if !c.work(len(o.names)) {
+			return false
+		}
 		for _, name := range o.names {
 			if !c.ok(arg, name) {
 				return false
@@ -435,6 +467,9 @@ func (c *checker) arrayKeyword(node *Object, keyword string, arg Value, a *Array
 		if _, ok := node.Get("items"); ok && keyword == "prefixItems" {
 			return true // checked with items
 		}
+		if !c.work(len(a.items)) {
+			return false
+		}
 		first, rest, hasRest := itemSchemas(node)
 		for i, item := range a.items {
 			switch {
@@ -455,14 +490,17 @@ func (c *checker) arrayKeyword(node *Object, keyword string, arg Value, a *Array
 	case "maxItems":
 		return !isNumber || float64(len(a.items)) <= limit
 	case "uniqueItems":
-		return arg != true || unique(a.items)
+		return arg != true || c.unique(a.items)
 	case "contains":
+		if !c.work(len(a.items)) {
+			return false
+		}
 		n := 0
 		for i, item := range a.items {
 			if c.ok(arg, item) {
 				n++
-				if m != nil {
-					m.place(i)
+				if m != nil && !c.markPlace(m, i) {
+					return false
 				}
 			}
 		}
@@ -485,8 +523,11 @@ func containsBounds(node *Object) (least, most float64) {
 }
 
 // unique reports whether no two items are equal. Long lists are compared by their text, so that the time does not grow
-// with the square of the length.
-func unique(items []Value) bool {
+// with the square of the length. The texts are counted while they are held.
+func (c *checker) unique(items []Value) bool {
+	if !c.work(len(items)) {
+		return false
+	}
 	if len(items) <= 16 {
 		for i := range items {
 			for j := range i {
@@ -497,10 +538,16 @@ func unique(items []Value) bool {
 		}
 		return true
 	}
+	held := seenBytes * len(items)
+	defer func() { c.giveBack(held) }()
+	if !c.take(held) {
+		return false
+	}
 	seen := make(map[string]bool, len(items))
 	for _, item := range items {
 		key := string(appendSorted(nil, item))
-		if seen[key] {
+		held += len(key)
+		if !c.take(len(key)) || seen[key] {
 			return false
 		}
 		seen[key] = true
@@ -540,6 +587,9 @@ func appendSorted(dst []byte, v Value) []byte {
 func (c *checker) unevaluated(node *Object, v Value, own *marks) bool {
 	if schema, ok := node.Get("unevaluatedProperties"); ok && !own.allNames {
 		if o, isObject := v.(*Object); isObject {
+			if !c.work(len(o.names)) {
+				return false
+			}
 			for i, name := range o.names {
 				if !own.names[name] && !c.ok(schema, o.values[i]) {
 					return false
@@ -550,6 +600,9 @@ func (c *checker) unevaluated(node *Object, v Value, own *marks) bool {
 	}
 	if schema, ok := node.Get("unevaluatedItems"); ok && !own.allItems {
 		if a, isArray := v.(*Array); isArray {
+			if !c.work(len(a.items)) {
+				return false
+			}
 			for i := own.first; i < len(a.items); i++ {
 				if !own.places[i] && !c.ok(schema, a.items[i]) {
 					return false

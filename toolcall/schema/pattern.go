@@ -2,34 +2,98 @@ package schema
 
 import (
 	"fmt"
-	"regexp"
+	"regexp/syntax"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 )
 
-// compilePattern returns the Go form of an ECMAScript regular expression, or nil when there is none: Go has no look
-// around and no back references, and repeats at most 1000 times. The caller must treat nil as "not checked".
-func compilePattern(source string) *regexp.Regexp {
-	translated, state := translatePattern(source)
-	if state != patternOK {
-		return nil
+// Go repeats a group by copying it, and it keeps the classes of a pattern as lists of ranges, so a pattern of a few KB
+// can take more than 100 MB once it is compiled. A pattern above one of these two limits is not checked, like one that
+// Go cannot express. The first is needed because the size is read from the parsed form, and a \p{L} of 5 bytes is a list
+// of 5 KB there already.
+const (
+	maxPatternSource       = 8 << 10
+	maxPatternInstructions = 10_000
+)
+
+// What a compiled pattern counts, rounded up.
+const (
+	patternBytes     = 1024 // one pattern without everything below
+	textBytes        = 3    // one byte of the Go form: the pattern itself, and a prefix that Go keeps twice
+	nodeBytes        = 160  // one node of the parsed form
+	runeBytes        = 8    // one character of a literal, or one end of a range
+	instructionBytes = 80
+)
+
+// readPattern returns the Go form of an ECMAScript regular expression and how many bytes it takes when it is compiled.
+// There is none when the state is not patternOK: Go has no look around and no back references, and repeats at most 1000
+// times.
+//
+// The form begins with an empty group. For a pattern that begins with ^ Go would otherwise keep a second program, in
+// which every instruction has a list of the characters that may follow. Its size cannot be told from the pattern: a
+// class of 5 KB that repeats 500 times is there 500 times.
+func readPattern(source string) (text string, bytes, state int) {
+	if len(source) > maxPatternSource {
+		return "", 0, patternUnsupported
 	}
-	re, err := regexp.Compile(translated)
+	if text, state = translatePattern(source); state != patternOK {
+		return "", 0, state
+	}
+	tree, err := syntax.Parse(text, syntax.Perl)
 	if err != nil {
-		return nil
+		return "", 0, patternInvalid
 	}
-	return re
+	var size patternSize
+	instructions := size.add(tree)
+	if instructions > maxPatternInstructions {
+		return "", 0, patternUnsupported
+	}
+	text = "(?:)(?:" + text + ")"
+	return text, len(text)*textBytes + size.nodes*nodeBytes + size.runes*runeBytes + instructions*instructionBytes, patternOK
 }
 
-// isPattern reports whether source can be an ECMAScript regular expression. One that only Go cannot express is one.
-func isPattern(source string) bool {
-	translated, state := translatePattern(source)
-	if state != patternOK {
-		return state == patternUnsupported
+// patternSize adds up what the parsed form of a pattern holds.
+type patternSize struct {
+	nodes int
+	runes int // the characters of all literals and the ends of the ranges of all classes
+}
+
+// add counts a part of a pattern and returns how many instructions it becomes, at least as many as Go makes of it.
+func (p *patternSize) add(re *syntax.Regexp) int {
+	p.nodes++
+	switch re.Op {
+	case syntax.OpLiteral:
+		p.runes += len(re.Rune)
+		return max(len(re.Rune), 1)
+	case syntax.OpCharClass:
+		p.runes += len(re.Rune)
+		return 1
+	case syntax.OpRepeat: // x{2,4} is xx(x(x)?)?
+		return max(re.Min, re.Max, 1)*(p.add(re.Sub[0])+1) + 1
+	case syntax.OpConcat:
+		n := 1
+		for _, sub := range re.Sub {
+			n += p.add(sub)
+		}
+		return n
+	case syntax.OpAlternate:
+		n := 1
+		for _, sub := range re.Sub {
+			n += p.add(sub) + 1
+		}
+		return n
+	case syntax.OpCapture, syntax.OpStar, syntax.OpPlus, syntax.OpQuest:
+		return p.add(re.Sub[0]) + 2
 	}
-	_, err := regexp.Compile(translated)
-	return err == nil
+	return 1
+}
+
+// isPattern reports whether source can be an ECMAScript regular expression. One that only Go cannot express, or that is
+// too large to read, is one.
+func isPattern(source string) bool {
+	_, _, state := readPattern(source)
+	return state != patternInvalid
 }
 
 // What translatePattern says about a source.

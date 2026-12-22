@@ -39,23 +39,15 @@ func (w *walk) push(path, keyword, message string) {
 // maxErrors is how many errors one list holds. The value is not explained any further once a list is full.
 const maxErrors = 1000
 
-// maxErrorBytes is how many bytes of paths and messages one check may collect, copies included. A message repeats a
-// literal of the schema, which can be long, so counting the errors alone does not bound the memory.
-const maxErrorBytes = 16 << 20
-
 func (w *walk) full() bool { return len(w.errs) >= maxErrors }
 
-// add takes over errors until the list is full. Each one counts as a step, because the errors of a reference are copied
-// into every branch that names it: the limit bounds one list, the steps bound all lists of a check together. The bytes
-// of each one count too, and the check ends with ErrTooMuchWork above maxErrorBytes; that bounds the lists that are
-// remembered for references and the text that Message joins.
+// add takes over errors until the list is full. Each one counts as a step and with its bytes, because the errors of a
+// reference are copied into every branch that names it, and a message repeats a literal of the schema, which can be
+// long. The limit bounds one list, the counts bound all lists of a check together. The texts count twice, for the list
+// and for the text that Message joins.
 func (w *walk) add(errs ...Error) {
 	for _, err := range errs {
-		if w.full() || !w.c.step() {
-			return
-		}
-		if w.c.errorBytes += len(err.Path) + len(err.Message); w.c.errorBytes > maxErrorBytes {
-			w.c.err = ErrTooMuchWork
+		if w.full() || !w.c.step() || !w.c.take(errorBytes+2*(len(err.Path)+len(err.Message))) {
 			return
 		}
 		w.errs = append(w.errs, err)
@@ -69,6 +61,17 @@ func (w *walk) apart(schema, v Value, path string) []Error {
 	return branch.errs
 }
 
+// below explains a member or an item. Paths grow with the depth and with the names of the value, and the walk holds one
+// for each level it is in, so each counts until the walk is back. What stays of a path counts with its error or its
+// explanation.
+func (w *walk) below(schema, v Value, path string) {
+	if w.full() || !w.c.take(len(path)) {
+		return
+	}
+	w.schema(schema, v, path)
+	w.c.giveBack(len(path))
+}
+
 func (w *walk) schema(schema, v Value, path string) {
 	if w.full() {
 		return
@@ -78,7 +81,11 @@ func (w *walk) schema(schema, v Value, path string) {
 		return
 	}
 	node, ok := schema.(*Object)
-	if !ok || w.c.ok(node, v) || w.c.err != nil {
+	if !ok || !w.c.enter() {
+		return
+	}
+	defer w.c.leave()
+	if w.c.ok(node, v) || w.c.err != nil {
 		return
 	}
 	start := len(w.errs)
@@ -163,7 +170,9 @@ func (w *walk) reference(node *Object, ref string, v Value, path string) {
 		delete(w.c.explaining, at)
 		switch v.(type) {
 		case *Array, *Object:
-			w.c.explained[at] = known
+			if w.c.take(explainedBytes + len(path)) {
+				w.c.explained[at] = known
+			}
 		}
 	}
 	w.add(known.errs...)
@@ -206,7 +215,7 @@ func (w *walk) object(node, v *Object, path string) {
 	if properties != nil {
 		for i, name := range properties.names {
 			if member, ok := v.Get(name); ok {
-				w.schema(properties.values[i], member, pointer(path, name))
+				w.below(properties.values[i], member, pointer(path, name))
 			}
 		}
 	}
@@ -215,17 +224,17 @@ func (w *walk) object(node, v *Object, path string) {
 	propertyNames, hasPropertyNames := node.Get("propertyNames")
 	if patterns != nil || hasAdditional || hasPropertyNames {
 		for i, name := range v.names {
-			schemas, unsure := w.c.matches(patterns, name)
-			for _, schema := range schemas {
-				w.schema(schema, v.values[i], pointer(path, name))
-			}
-			known := len(schemas) > 0 || unsure || properties != nil && properties.find(name) >= 0
+			found, unsure := w.c.matches(patterns, name, func(schema Value) bool {
+				w.below(schema, v.values[i], pointer(path, name))
+				return true
+			})
+			known := found || unsure || properties != nil && properties.find(name) >= 0
 			switch {
 			case known || !hasAdditional:
 			case additional == false:
 				w.push(pointer(path, name), "additionalProperties", "unknown field")
 			default:
-				w.schema(additional, v.values[i], pointer(path, name))
+				w.below(additional, v.values[i], pointer(path, name))
 			}
 			if hasPropertyNames && !w.c.ok(propertyNames, name) {
 				w.push(pointer(path, name), "propertyNames", "invalid property name")
@@ -268,9 +277,9 @@ func (w *walk) array(node *Object, v *Array, path string) {
 	if len(first) > 0 || hasRest {
 		for i, item := range v.items {
 			if i < len(first) {
-				w.schema(first[i], item, place(path, i))
+				w.below(first[i], item, place(path, i))
 			} else if hasRest {
-				w.schema(rest, item, place(path, i))
+				w.below(rest, item, place(path, i))
 			}
 		}
 	}
@@ -280,7 +289,7 @@ func (w *walk) array(node *Object, v *Array, path string) {
 	if limit, ok := numberAt(node, "maxItems"); ok && float64(len(v.items)) > limit {
 		w.push(path, "maxItems", "expected at most "+formatNumber(limit)+" items")
 	}
-	if only, _ := node.Get("uniqueItems"); only == true && !unique(v.items) {
+	if only, _ := node.Get("uniqueItems"); only == true && !w.c.unique(v.items) && w.c.err == nil {
 		w.push(path, "uniqueItems", "expected unique items")
 	}
 	if schema, ok := node.Get("contains"); ok && !w.c.arrayKeyword(node, "contains", schema, v, nil) {
@@ -426,6 +435,7 @@ next:
 
 func (w *walk) unevaluated(node *Object, v Value, path string) {
 	own := &marks{}
+	defer func() { w.c.giveBack(own.bytes()) }()
 	w.c.keywords(node, v, own)
 	if schema, ok := node.Get("unevaluatedProperties"); ok && !own.allNames {
 		if o, isObject := v.(*Object); isObject {
@@ -435,7 +445,7 @@ func (w *walk) unevaluated(node *Object, v Value, path string) {
 				case schema == false:
 					w.push(pointer(path, name), "unevaluatedProperties", "unknown field")
 				default:
-					w.schema(schema, o.values[i], pointer(path, name))
+					w.below(schema, o.values[i], pointer(path, name))
 				}
 			}
 		}
@@ -448,7 +458,7 @@ func (w *walk) unevaluated(node *Object, v Value, path string) {
 				case schema == false:
 					w.push(place(path, i), "unevaluatedItems", "unexpected item")
 				default:
-					w.schema(schema, a.items[i], place(path, i))
+					w.below(schema, a.items[i], place(path, i))
 				}
 			}
 		}
