@@ -58,7 +58,7 @@ func (a *actor) conversation() ([]dialect.Block, error) {
 	}
 	p, err := history(entries, a.get)
 	if err != nil {
-		return nil, err
+		return nil, unavailable(err)
 	}
 	for _, m := range a.unsaved {
 		p.blocks = append(p.blocks, m.block)

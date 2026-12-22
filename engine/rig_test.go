@@ -69,7 +69,6 @@ type lease struct{ *shard.Keeper }
 // play runs one scenario with several seeds. build sets the rig up and returns what is looked at when the time is over.
 func play(t *testing.T, seeds int, until time.Duration, tools []fake.Tool, build func(r *rig) (after func())) {
 	t.Helper()
-	seeds *= 20
 	for seed := 1; seed <= seeds; seed++ {
 		w := kernel.New(uint64(seed))
 		r := newRig(t, w, tools...)

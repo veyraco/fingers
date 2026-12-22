@@ -107,7 +107,7 @@ type Run interface {
 	// over. plain is the body before it is sealed (journal.EncodeBody).
 	Append(kind journal.Kind, plain []byte) (journal.Pos, error)
 	// Transcript reads the conversation from the journal; the engine itself keeps none. It is nil when the journal
-	// cannot be read, and the run then ends its attempt.
+	// cannot be read, and the run then parks when the hook returns.
 	Transcript() []dialect.Block
 	// Pieces is the request of the run. Reset it after a compaction. It is nil before the conversation begins, and when a
 	// run that waited has given it up.

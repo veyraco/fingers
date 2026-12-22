@@ -26,7 +26,7 @@ none.
 | `Progress(call uint16, text []byte)` | `SandboxSession.Exec`: how far a call is, for whoever watches |
 
 `Transcript` reads the journal, because the engine keeps no decoded message. It can fail, and the signature of the
-plan has no error: it then returns nil, and the run ends its attempt when the hook returns.
+plan has no error: it then returns nil, and the run parks when the hook returns.
 
 ## New methods of `Engine`
 
