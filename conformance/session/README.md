@@ -24,6 +24,9 @@ In `expect.json`:
   choose others, but they must form the same chain.
 - A file of version 1 or 2 is written again as version 3. The order of the keys in `opened.jsonl` is the old one and is
   no rule for the port.
-- Lines that are not JSON are skipped. They stay in a file of version 3, which is not written again.
+- Lines that are not JSON are skipped.
+- A file of version 3 is not written again, and its lines stay as they are, also the ones that are skipped. Opening
+  makes one change only: it adds a line feed when the last line has none (cases `v3-no-final-newline` and
+  `v3-half-last-line`).
 - The conversations are made up. The long transcripts in the tests of the frozen tree are left out on purpose: they
   look like the real work of a developer.
