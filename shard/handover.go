@@ -1,0 +1,138 @@
+package shard
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/runstate"
+)
+
+const (
+	// releasePause is the time between two attempts to release a shard.
+	releasePause = time.Second
+	// drainPause is how often Drain looks at its context and at the shards. A context cannot
+	// wake a task of a core.Runtime.
+	drainPause = 50 * time.Millisecond
+)
+
+// Drain hands every shard over and ends the lease (FG29). The copy claims nothing more; each
+// shard is given away when Owner.Lose returns, which is at the end of a turn. Until then its
+// lease is renewed and its runs go on.
+//
+// Drain returns nil when nothing is left. When ctx is done or HandOverLimit has passed, the
+// copy stops at once: Valid and Fence say no, the lease is not renewed again, and the error
+// wraps ErrNotHandedOver and the cause. In both cases the Keeper has ended, and a further
+// call returns the same result.
+func (k *Keeper) Drain(ctx context.Context) error {
+	k.mu.Lock()
+	if !k.started {
+		k.closed = true // nothing is held, and Start does nothing any more
+	}
+	k.mu.Unlock()
+
+	k.post(k.beginDrain)
+	until := k.rt.Steady() + HandOverLimit
+	for {
+		if over, result := k.over(); over {
+			return result
+		}
+		left := until - k.rt.Steady()
+		cause := ctx.Err()
+		if cause == nil && left <= 0 {
+			cause = ErrTime
+		}
+		if cause != nil {
+			k.close(fmt.Errorf("%w: %w", ErrNotHandedOver, cause))
+			continue
+		}
+		k.rt.Sleep(min(left, drainPause))
+	}
+}
+
+// over reports whether the Keeper has ended, and with which result.
+func (k *Keeper) over() (bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.closed, k.result
+}
+
+// beginDrain starts the hand-over on the loop. One renewal goes out early: the other copies
+// claim this copy's shards only when its lease says that it is leaving.
+func (k *Keeper) beginDrain() {
+	if !k.draining {
+		k.draining = true
+		k.renewAt = k.rt.Steady()
+	}
+}
+
+// giveAll gives away every shard that is not on its way already.
+func (k *Keeper) giveAll() {
+	for _, s := range k.staying() {
+		k.give(s)
+	}
+}
+
+// evenOut gives away shards above the share of one copy, a few at a time, so that a copy that
+// joined gets its part. It takes the highest numbers.
+func (k *Keeper) evenOut(share int) {
+	staying := k.staying()
+	extra := len(staying) + len(k.waiting) - share
+	extra = min(extra, movedAtOnce-len(k.leaving), len(staying))
+	for ; extra > 0; extra-- {
+		k.give(staying[len(staying)-1])
+		staying = staying[:len(staying)-1]
+	}
+}
+
+// staying returns the held shards that are not being given away, by number.
+func (k *Keeper) staying() []core.RunShard {
+	var out []core.RunShard
+	for _, s := range k.heldShards() {
+		if _, leaves := k.leaving[s]; !leaves {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// give hands one shard over. The order is what keeps it safe: first the actors end, then the
+// copy gives up the fence, and only then may the store give the shard to somebody else.
+func (k *Keeper) give(s core.RunShard) {
+	f, held := k.Fence(s)
+	if !held {
+		return
+	}
+	k.leaving[s] = f.Epoch
+	k.rt.Go("shard/hand-over", func() {
+		k.owner.Lose(s)
+		k.mu.Lock()
+		delete(k.held, s)
+		k.mu.Unlock()
+		k.release(s, f.Epoch)
+		k.post(func() { k.left(s) })
+	})
+}
+
+// release gives a shard back to the store. A release whose answer was lost is made again:
+// ErrFenced then says that the shard is no longer ours, which is what was wanted.
+func (k *Keeper) release(s core.RunShard, epoch core.Epoch) {
+	f := core.Fence{Shard: s, Copy: k.self, Epoch: epoch}
+	for {
+		err := k.bounded(func(ctx context.Context) error { return k.st.ReleaseShard(ctx, f) })
+		if err == nil || errors.Is(err, runstate.ErrFenced) || k.isClosed() {
+			return
+		}
+		k.rt.Sleep(releasePause)
+	}
+}
+
+// left notes that a shard has left the copy for good.
+func (k *Keeper) left(s core.RunShard) {
+	if k.round != nil {
+		k.round.gone[s] = k.leaving[s]
+	}
+	delete(k.leaving, s)
+}
