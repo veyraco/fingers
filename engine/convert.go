@@ -194,8 +194,10 @@ type past struct {
 	totals  *journalv1.Totals
 	private bool
 	hosts   []string
-	stopped bool // a stop was applied, and the attempt was not closed after it
-	silent  bool // the conversation ends with an answer that asks for nothing
+	stopped bool              // a stop was applied, and the attempt was not closed after it
+	applied map[[16]byte]bool // the signals that steer entries name
+	outcome core.Outcome      // what the close entry says; zero without one
+	silent  bool              // the conversation ends with an answer that asks for nothing
 }
 
 // open returns the answer that the run was in the middle of: calls of it have no result, or nobody has looked yet whether
@@ -216,7 +218,7 @@ type load func(key string) ([]byte, error)
 // history reads the accepted entries of a run (FG27). The blocks come out in the order in which the run added them, so a
 // request built from them has the same bytes as before (FG18): every rule about that order is here and in actor.add.
 func history(entries []journal.Entry, get load) (*past, error) {
-	p := &past{totals: &journalv1.Totals{}}
+	p := &past{totals: &journalv1.Totals{}, applied: map[[16]byte]bool{}}
 	next := core.Turn(1) // the turn that a block in front of an answer belongs to
 	add := func(turn core.Turn, blocks ...dialect.Block) {
 		for _, b := range blocks {
@@ -282,6 +284,9 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			note(turn, m.GetNotices())
 		case *journalv1.Steer:
 			for _, s := range m.GetSignals() {
+				if id := s.GetSignalId(); len(id) == 16 {
+					p.applied[[16]byte(id)] = true
+				}
 				if uint8(s.GetKind()) == journal.SignalStop {
 					p.stopped = true
 					continue
@@ -290,6 +295,8 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			}
 		case *journalv1.Compacted:
 			p.compact(core.Turn(m.GetThroughTurn()), m.GetSummary())
+		case *journalv1.Close:
+			p.outcome = core.Outcome(m.GetOutcome())
 		case *journalv1.Flags:
 			p.flag(m.GetPrivateRead(), m.GetHosts())
 		}

@@ -300,24 +300,20 @@ func (a *actor) acknowledge(ctx context.Context, listed int32) error {
 }
 
 // recordStop writes the stop into the journal. Messages that still wait stay where they are: nobody reads them any more
-// (DV-02).
-func (a *actor) recordStop(ctx context.Context) error {
+// (DV-02). The row does not say that the stop was applied: the open signal is what brings a parked run to the next holder
+// when this copy dies before the run has ended, and a run that has ended needs nobody.
+func (a *actor) recordStop() error {
 	a.box.mu.Lock()
-	stop, listed, waiting := a.box.stop, a.box.listed, len(a.box.waiting)
+	stop := a.box.stop
 	a.box.stop = nil
 	a.box.mu.Unlock()
 	if stop == nil {
 		return nil
 	}
-	if _, err := a.append(journal.KindSteer, &journalv1.Steer{Signals: []*journalv1.AppliedSignal{
+	_, err := a.append(journal.KindSteer, &journalv1.Steer{Signals: []*journalv1.AppliedSignal{
 		{SignalId: stop.ID[:], Kind: uint32(journal.SignalStop)},
-	}}); err != nil {
-		return err
-	}
-	if waiting > 0 {
-		return nil
-	}
-	return a.acknowledge(ctx, listed)
+	}})
+	return err
 }
 
 // Approve implements Run.

@@ -57,6 +57,7 @@ func TestFinishedAnswers(t *testing.T) {
 			StopReason  string
 			Input       uint64
 			CacheRead   uint64
+			CacheWrite  uint64
 			Output      uint64
 			Window      uint32
 			Wanted      uint32
@@ -68,13 +69,20 @@ func TestFinishedAnswers(t *testing.T) {
 	if len(file.Finished) == 0 {
 		t.Fatal("the corpus has no finished answers")
 	}
+	// The corpus has no case whose tokens were written to the cache.
+	written := file.Finished[0]
+	written.About, written.StopReason, written.Recoverable, written.Overflow = "a full window, most of it written to the cache", "length", nil, true
+	written.Input, written.CacheRead, written.CacheWrite, written.Output, written.Window = 58, 1000, 98_942, 0, 100_000
+	file.Finished = append(file.Finished, written)
 	stops := map[string]dialect.StopReason{"stop": dialect.StopEnd, "length": dialect.StopMaxOutput, "toolUse": dialect.StopToolCalls}
 	for _, c := range file.Finished {
 		stop := stops[c.StopReason]
 		if stop == 0 {
 			t.Errorf("%s: unknown reason %q", c.About, c.StopReason)
 		}
-		if got := tooLongAfterAll(stop, c.Input+c.CacheRead, c.Output, c.Window); got != c.Overflow {
+		a := &actor{model: dialect.ModelRecord{Window: c.Window}}
+		usage := port.Usage{Input: c.Input, CachedInput: c.CacheRead, CacheWrite: c.CacheWrite, Output: c.Output}
+		if got := a.overflowed(&answer{stop: stop, usage: usage}); got != c.Overflow {
 			t.Errorf("%s: too long is %t, want %t", c.About, got, c.Overflow)
 		}
 		if got := cutShort(stop, c.Output, c.Wanted); c.Recoverable != nil && got != *c.Recoverable {

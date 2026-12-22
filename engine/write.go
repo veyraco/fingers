@@ -307,7 +307,8 @@ func (a *actor) withImages(blocks []dialect.Block) error {
 }
 
 // store is the run store as the calls and the life cycle of a run see it. A write is tried again until it is written, or
-// until the copy has lost the shard: a run whose rows are not written must not go on.
+// until the copy has lost the shard: a run whose rows are not written must not go on. Only a write whose own context has
+// ended is given up, as the plan of an answer is after a stop.
 type store struct {
 	runstate.Store
 	a *actor
@@ -328,6 +329,12 @@ func (s store) try(ctx context.Context, fn func(ctx context.Context) error) erro
 			return fmt.Errorf("%w: %w", ErrLost, err)
 		case err == nil, errors.Is(err, runstate.ErrInput), errors.Is(err, runstate.ErrState), errors.Is(err, runstate.ErrNotFound):
 			return err
+		}
+		if ended := ctx.Err(); ended != nil { // every further try would fail with it
+			if err := s.a.holds(); err != nil {
+				return err
+			}
+			return ended
 		}
 		if err := s.a.pause(try); err != nil {
 			return err

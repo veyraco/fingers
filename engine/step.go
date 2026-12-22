@@ -249,9 +249,9 @@ func limitOf(k port.LimitKind) Limit {
 	return LimitMoney
 }
 
-// overflowed implements host.
+// overflowed implements host. The three counts of the input are separate ones (dialect.Usage).
 func (a *actor) overflowed(an *answer) bool {
-	return tooLongAfterAll(an.stop, an.usage.Input+an.usage.CachedInput, an.usage.Output, a.model.Window)
+	return tooLongAfterAll(an.stop, an.usage.Input+an.usage.CachedInput+an.usage.CacheWrite, an.usage.Output, a.model.Window)
 }
 
 // tooLongAfterAll reports whether an answer without an error says that the conversation did not fit: more input than the

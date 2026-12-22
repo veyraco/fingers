@@ -189,7 +189,7 @@ func (a *actor) settle(why error) (Verdict, error) {
 	case errors.Is(why, errJournal):
 		err = why
 	case a.halt.stopped():
-		if err = a.recordStop(ctx); err == nil {
+		if err = a.recordStop(); err == nil {
 			verdict, err = l.Fail(ctx, a, Cause{Kind: CauseStop})
 			a.stopDone()
 		}
@@ -265,7 +265,7 @@ func (a *actor) begin() error {
 	if err != nil {
 		return unavailable(err)
 	}
-	if err := a.catchUp(ctx, entries, p.stopped); err != nil {
+	if err := a.catchUp(ctx, entries, p); err != nil {
 		return err
 	}
 	// The change rows of earlier attempts stand for calls of this one (FG58).
@@ -315,9 +315,20 @@ func (a *actor) know(ctx context.Context) error {
 	return nil
 }
 
-// catchUp reads the signals that came before the run was here (S-072). Those that the journal names were applied.
-func (a *actor) catchUp(ctx context.Context, entries []journal.Entry, stopped bool) error {
-	if stopped {
+// catchUp reads the signals that came before the run was here (S-072). Those that the journal names were applied, and none
+// of them is applied again: not when a later signal brings the whole list back, and not when a sweep listed them while the
+// journal was still being read.
+func (a *actor) catchUp(ctx context.Context, entries []journal.Entry, p *past) error {
+	a.box.mu.Lock()
+	for id := range p.applied {
+		a.box.seen[id] = true
+	}
+	a.box.waiting = slices.DeleteFunc(a.box.waiting, func(h heard) bool { return p.applied[h.id] })
+	if a.box.stop != nil && p.applied[a.box.stop.ID] {
+		a.box.stop = nil
+	}
+	a.box.mu.Unlock()
+	if p.stopped {
 		a.halt.set(byStop)
 	}
 	seq := a.row.SignalSeq
@@ -338,13 +349,6 @@ func (a *actor) catchUp(ctx context.Context, entries []journal.Entry, stopped bo
 	if err != nil {
 		return unavailable(err)
 	}
-	a.box.mu.Lock()
-	for _, s := range all {
-		if !slices.ContainsFunc(open, func(o journal.Signal) bool { return o.ID == s.ID }) {
-			a.box.seen[s.ID] = true
-		}
-	}
-	a.box.mu.Unlock()
 	if err := a.sort(open, seq); err == nil { // otherwise the next sweep asks again
 		a.box.mu.Lock()
 		a.box.asked = max(a.box.asked, seq)
@@ -545,11 +549,11 @@ func (a *actor) visit() (Verdict, error) {
 	if err != nil {
 		return Ended, unavailable(err)
 	}
-	if p.ended == journal.KindClose { // the row was read before the run ended
-		return Continue, nil
+	if p.ended == journal.KindClose {
+		return a.closed(p.outcome)
 	}
 	a.totals = p.totals
-	if err := a.catchUp(a.halt.write, entries, p.stopped); err != nil {
+	if err := a.catchUp(a.halt.write, entries, p); err != nil {
 		return Ended, err
 	}
 	if a.halt.stopped() {
@@ -559,6 +563,24 @@ func (a *actor) visit() (Verdict, error) {
 	listed := a.box.listed
 	a.box.mu.Unlock()
 	a.e.visited(a.shard, a.ref, listed)
+	return Continue, nil
+}
+
+// closed looks at a parked run whose journal ends with its close entry. Either the row was read before the run ended, or the
+// copy that closed the run died before it ended it. Only a stop closes a run that is parked, so for a stop the end is written
+// again, without a second entry; a run that has ended stays as it is.
+func (a *actor) closed(o core.Outcome) (Verdict, error) {
+	if o != core.OutcomeStopped {
+		return Continue, nil
+	}
+	_, err := a.state.EndRun(a.halt.write, a.fence, runstate.EndInput{
+		Org: a.ref.Org, Run: a.ref.Run, Order: a.row.Order, Outcome: o, OrderState: core.OrderNotFinished,
+		LastEpoch: a.last.Epoch, LastNumber: a.last.Number,
+	})
+	if errors.Is(err, ErrLost) {
+		return Lost, err
+	}
+	a.e.caught(err) // the run is closed, so nothing else is written; a sweep looks at it again when it did not end
 	return Continue, nil
 }
 
