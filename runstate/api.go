@@ -283,7 +283,6 @@ type EndInput struct {
 	LastNumber    core.Number
 	CheckpointRef string
 	PackedRef     string // the packed run record, when it is written already (FG34)
-	Turns         uint32 // the turns of this attempt
 }
 
 // EndResult is what the transition "end" wrote (FG41, FG45).

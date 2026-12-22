@@ -140,7 +140,7 @@ func parkInput(o core.OrderID, r core.RunID) runstate.ParkInput {
 func doneInput(o core.OrderID, r core.RunID) runstate.EndInput {
 	return runstate.EndInput{
 		Org: org, Run: r, Order: o, Outcome: core.OutcomeFinished, OrderState: core.OrderDone,
-		Evidence: []byte(`{"kind":2}`), LastEpoch: 1, LastNumber: 9, Turns: 3,
+		Evidence: []byte(`{"kind":2}`), LastEpoch: 1, LastNumber: 9,
 	}
 }
 

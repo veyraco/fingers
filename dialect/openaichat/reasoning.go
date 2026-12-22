@@ -40,12 +40,19 @@ type detail struct {
 //fingers:readonly the names, in the order in which they are written
 var lateMembers = [4]string{"id", "format", "index", "signature"}
 
-// readDetail reads one entry. ok is false for an entry that a provider would not know: a kind without a name here, or a
-// member of the wrong type.
+// readDetail reads one entry. ok is false for an entry that a provider would not know: a kind without a name here, an
+// entry without its text, summary or data, or a member of the wrong type.
 func readDetail(raw []byte) (d detail, ok bool) {
+	d, bare, ok := readPiece(raw)
+	return d, ok && !bare
+}
+
+// readPiece reads one entry as it arrives in a stream. bare is true for an entry of the kind reasoning.text whose text is
+// missing or null. No provider takes such an entry back; it only completes the entry before it (DV-30).
+func readPiece(raw []byte) (d detail, bare, ok bool) {
 	c := cursor{b: raw}
 	if !c.open('{') {
-		return detail{}, false
+		return detail{}, false, false
 	}
 	var text, summary, data []byte
 	for {
@@ -55,7 +62,7 @@ func readDetail(raw []byte) (d detail, ok bool) {
 		}
 		value := c.skip()
 		if len(value) == 0 {
-			return detail{}, false
+			return detail{}, false, false
 		}
 		null, isText := string(value) == "null", value[0] == '"'
 		switch string(name) {
@@ -76,17 +83,17 @@ func readDetail(raw []byte) (d detail, ok bool) {
 			data = value
 		case "id":
 			if !null && !isText {
-				return detail{}, false
+				return detail{}, false, false
 			}
 			d.common[0] = given(value)
 		case "format":
 			if !isText {
-				return detail{}, false
+				return detail{}, false, false
 			}
 			d.common[1] = given(value)
 		case "index":
 			if value[0] != '-' && !isDigit(value[0]) {
-				return detail{}, false
+				return detail{}, false, false
 			}
 			d.common[2] = value
 		case "signature":
@@ -96,20 +103,23 @@ func readDetail(raw []byte) (d detail, ok bool) {
 	switch d.kind {
 	case detailText:
 		if s := d.common[3]; s != nil && s[0] != '"' {
-			return detail{}, false
+			return detail{}, false, false
+		}
+		if len(text) == 0 || string(text) == "null" {
+			return d, true, !c.bad
 		}
 	case detailSummary:
 		text = summary
 	case detailEncrypted:
 		text = data
 	default:
-		return detail{}, false
+		return detail{}, false, false
 	}
 	if c.bad || len(text) < 2 || text[0] != '"' {
-		return detail{}, false
+		return detail{}, false, false
 	}
 	d.text = text[1 : len(text)-1]
-	return d, true
+	return d, false, true
 }
 
 // given returns a value, nil for null and for an empty string.
@@ -171,10 +181,11 @@ type detailList struct {
 	has  [4]bool // the late members that the open entry has
 }
 
-// add takes the next entry of the stream.
+// add takes the next entry of the stream. The signature of a text can arrive alone, behind a router: such a piece gives
+// the open entry the members that it does not have yet, and is dropped when no entry of text is open (DV-30).
 func (l *detailList) add(raw []byte) {
-	d, ok := readDetail(raw)
-	if !ok {
+	d, bare, ok := readPiece(raw)
+	if !ok || bare && l.open != detailText {
 		return
 	}
 	if d.kind != detailEncrypted && d.kind == l.open {

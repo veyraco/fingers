@@ -540,6 +540,18 @@
    "sha256": "be3b1f7a427ecab5703430d4a20112b8f8c259049dc235e3bade4217aeaa3dde"
   },
   {
+   "file": "compaction/no_prior_history.txt",
+   "source": "packages/coding-agent/src/core/compaction/compaction.ts",
+   "line": 981,
+   "users": [
+    "engine/compact/policy"
+   ],
+   "note": "The start of split_turn_summary.txt when nothing stands before the split turn.",
+   "endLine": 981,
+   "bytes": 17,
+   "sha256": "7a982a01b1a92d4a58fcbbd7fef42e1aa05f14d65bac07a569c7627d27e3a19a"
+  },
+  {
    "file": "compaction/turn_prefix_frame.txt",
    "source": "packages/coding-agent/src/core/compaction/compaction.ts",
    "line": 1078,
@@ -2289,6 +2301,44 @@
    "sha256": "bba51cca56769ee48108c7b7cff6663ee972760bdc27bc34832fe70558ec38d6"
   },
   {
+   "file": "dialect/see_attached_image.txt",
+   "source": "packages/ai/src/api/openai-completions.ts",
+   "line": 1459,
+   "after": "hasImages ? ",
+   "users": [
+    "dialect"
+   ],
+   "note": "The text of a tool result that holds images and no text. packages/ai/src/api/anthropic-messages.ts 196 has the same text.",
+   "endLine": 1459,
+   "bytes": 20,
+   "sha256": "f9dbdc5067af88a57d77fdd8f38249a3fd3e26479882fc7342ea4887419c554c"
+  },
+  {
+   "file": "dialect/no_tool_output.txt",
+   "source": "packages/ai/src/api/openai-completions.ts",
+   "line": 1459,
+   "after": "\"(see attached image)\" : ",
+   "users": [
+    "dialect"
+   ],
+   "note": "The text of an empty tool result in openai_chat.",
+   "endLine": 1459,
+   "bytes": 16,
+   "sha256": "217ecd426d82c43e1d6840b235f118d0daeb44b065b10f418d4f761c2d78d66c"
+  },
+  {
+   "file": "dialect/attached_images.txt",
+   "source": "packages/ai/src/api/openai-completions.ts",
+   "line": 1500,
+   "users": [
+    "dialect"
+   ],
+   "note": "The first text of the message that carries the images of the tool results in openai_chat.",
+   "endLine": 1500,
+   "bytes": 35,
+   "sha256": "fc908ca211cd307ea05332b50e1a1689cf5030e56ac82c3f17999619004d4183"
+  },
+  {
    "file": "dialect/deferred_placeholder_name.txt",
    "source": "packages/ai/src/api/anthropic-messages.ts",
    "line": 223,
@@ -2388,6 +2438,50 @@
    "note": "DV-20: the whole result of read, write, edit, ls, grep or find when its time limit ended the call. No file was changed.",
    "bytes": 53,
    "sha256": "b7e1a0bbaf91d70e311b9114bf26a0d4baed91c39ad627d8569c146cdab46267"
+  },
+  {
+   "file": "engine/memory_late.txt",
+   "source": null,
+   "decision": "GR649",
+   "users": [
+    "engine"
+   ],
+   "note": "One message when the memory core did not arrive in time and the run started without it.",
+   "bytes": 207,
+   "sha256": "66386869a88df83c0b4df71b664205e30032b233ccf1f48ea5b17122b10228ad"
+  },
+  {
+   "file": "engine/sandbox_replaced.txt",
+   "source": null,
+   "decision": "GR649",
+   "users": [
+    "engine"
+   ],
+   "note": "One message each time a new sandbox took the place of the one the run had.",
+   "bytes": 154,
+   "sha256": "8a521acb155e07b9c823a555d3dda7d0991f80bfb0a03b9a2d62851d8a880f05"
+  },
+  {
+   "file": "engine/session_result_missing.txt",
+   "source": null,
+   "decision": "GR658",
+   "users": [
+    "session"
+   ],
+   "note": "DV-46: stands in a session for a result that the journal of the run only names.",
+   "bytes": 81,
+   "sha256": "9d080bfaeaeab965917a34d6f4138e973122068178ed66b46504c9374471494a"
+  },
+  {
+   "file": "engine/session_image_missing.txt",
+   "source": null,
+   "decision": "GR658",
+   "users": [
+    "session"
+   ],
+   "note": "DV-46: stands in a session for an image that the journal of the run only names.",
+   "bytes": 71,
+   "sha256": "cc567a0a7e6df6c4a8817cf891ffb40d645f8d2d22ba82775baa33b725eb73f3"
   }
  ]
 }

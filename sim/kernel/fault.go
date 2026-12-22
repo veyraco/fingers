@@ -82,16 +82,8 @@ func (w *World) OnPoint(group, point string, f Fault) {
 // returns ErrInjected when a Fail fault happens there and nil otherwise. On a runtime
 // that is not simulated it calls Point and returns nil.
 //
-// Code under simulation that should not import this package asks for the method itself:
-//
-//	if f, ok := rt.(interface{ PointErr(name string) error }); ok { err = f.PointErr(name) }
-func PointErr(rt core.Runtime, name string) error {
-	if f, ok := rt.(interface{ PointErr(name string) error }); ok {
-		return f.PointErr(name)
-	}
-	rt.Point(name)
-	return nil
-}
+// Code that must not import this package calls core.PointErr, which is the same.
+func PointErr(rt core.Runtime, name string) error { return core.PointErr(rt, name) }
 
 // fault counts a visit of a point and returns the fault that happens at it.
 func (g *group) fault(name string) (Fault, bool) {

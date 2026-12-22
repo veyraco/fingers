@@ -458,7 +458,7 @@ func (r *reader) stop(raw []byte) {
 		reason = dialect.StopWindow
 	case "error", "network_error":
 		text := "finish_reason: " + string(raw)
-		r.err = &dialect.StreamError{Fault: Classify(text), Detail: text}
+		r.err = &dialect.StreamError{Fault: dialect.Classify(text), Detail: text}
 		return
 	}
 	r.stopped = true
@@ -514,13 +514,13 @@ func (r *reader) fail(raw []byte) {
 		}
 		detail += key + " " + word
 		if key == "code" && len(word) == 3 && (word[0] == '4' || word[0] == '5') {
-			text = word + " " + text // an HTTP status, which Classify reads at the start
+			text = word + " " + text // an HTTP status, which dialect.Classify reads at the start
 		}
 	}
 	if detail == "" {
 		detail = "without a type or a code"
 	}
-	r.err = &dialect.StreamError{Fault: Classify(text), Detail: detail}
+	r.err = &dialect.StreamError{Fault: dialect.Classify(text), Detail: detail}
 }
 
 // isWord reports whether s looks like the name of an error or like a number.

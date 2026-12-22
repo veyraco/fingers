@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"math/rand/v2"
 	"runtime"
 	"sync"
@@ -204,5 +205,38 @@ func TestSteadyClockFallsBackWhenTheKernelClockIsMissing(t *testing.T) {
 	machine.run(0)
 	if got := clock.read(); got != 12*time.Second {
 		t.Fatalf("read() = %v, want 12s", got)
+	}
+}
+
+// plainPoints counts the visits of its points; failingPoints makes them fail (FG30).
+type plainPoints struct {
+	Runtime
+	visits []string
+}
+
+func (p *plainPoints) Point(name string) { p.visits = append(p.visits, name) }
+
+type failingPoints struct {
+	*plainPoints
+	err error
+}
+
+func (f failingPoints) PointErr(string) error { return f.err }
+
+// A place that can fail asks a runtime that can make it fail, and only passes the point on any other.
+func TestPointErrAsksARuntimeThatCanFail(t *testing.T) {
+	plain := &plainPoints{Runtime: NewRuntime()}
+	if err := PointErr(plain, "store.write"); err != nil || len(plain.visits) != 1 || plain.visits[0] != "store.write" {
+		t.Errorf("a runtime without failures gives %v and saw the points %q", err, plain.visits)
+	}
+	lost := errors.New("lost")
+	for _, want := range []error{lost, nil} {
+		failing := failingPoints{&plainPoints{}, want}
+		if err := PointErr(failing, "store.write"); err != want || len(failing.visits) != 0 {
+			t.Errorf("a runtime that answers %v gives %v and saw the points %q", want, err, failing.visits)
+		}
+	}
+	if err := PointErr(NewRuntime(), "store.write"); err != nil {
+		t.Errorf("the real runtime gives %v", err)
 	}
 }

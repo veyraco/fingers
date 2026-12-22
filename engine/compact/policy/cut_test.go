@@ -208,6 +208,22 @@ func TestCutPointOfNothing(t *testing.T) {
 	}
 }
 
+// KeepTokens is 40% of the threshold below 50,000 tokens, and 20,000 from there on (DV-08).
+func TestKeepTokens(t *testing.T) {
+	for threshold, want := range map[int]int{
+		0: 0, 24_576: 9_830, 49_152: 19_660, 49_999: 19_999, 50_000: KeepRecentTokens, 150_000: KeepRecentTokens,
+	} {
+		if got := KeepTokens(threshold); got != want {
+			t.Errorf("KeepTokens(%d) = %d, want %d", threshold, got, want)
+		}
+	}
+	// A context above the threshold of a small window is cut: with 20,000 tokens kept nothing would be.
+	pieces := []compact.PieceInfo{{Kind: dialect.BlockOrder, Tokens: 9_000}, {Kind: dialect.BlockAnswer, Tokens: 9_900}}
+	if keep := KeepTokens(Threshold(32_768, 0)); PlanCut(pieces, keep).Empty() || !PlanCut(pieces, KeepRecentTokens).Empty() {
+		t.Errorf("with %d tokens kept the cut is %+v", keep, PlanCut(pieces, keep))
+	}
+}
+
 // Threshold follows GR617.
 func TestThreshold(t *testing.T) {
 	for _, c := range []struct{ window, compactAt, want int }{

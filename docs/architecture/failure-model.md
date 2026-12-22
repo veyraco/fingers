@@ -79,8 +79,7 @@ asks whether it does:
 if err := kernel.PointErr(rt, "store.write"); err != nil { return err }
 ```
 
-Code that must not import `sim/kernel` asks the runtime for the method `PointErr(name string) error` and calls
-`Point` when the runtime has none; `docs/notes/proposal-FX-12-1.md` proposes to move that door into `core`.
+Code that must not import `sim/kernel` calls `core.PointErr`.
 
 Faults that happen at a time and not at a place are caused by a task of a group that stands for the outside world:
 

@@ -36,6 +36,25 @@ type Runtime interface {
 	Point(name string)
 }
 
+// FailPoint is implemented by a Runtime whose points can be made to fail (FG30). The
+// simulated runtime returns the failure a scenario set for the point; the real one has
+// no such method.
+type FailPoint interface {
+	// PointErr is Point for a place that can fail. It returns a non-nil error when
+	// the place is to fail now.
+	PointErr(name string) error
+}
+
+// PointErr marks a named place that can fail: on a Runtime that is a FailPoint it
+// returns that runtime's answer, on any other it calls Point and returns nil.
+func PointErr(rt Runtime, name string) error {
+	if f, ok := rt.(FailPoint); ok {
+		return f.PointErr(name)
+	}
+	rt.Point(name)
+	return nil
+}
+
 // Queue passes values between the tasks of one Runtime (FG29). It
 // is first in, first out, and safe for any number of tasks.
 type Queue interface {

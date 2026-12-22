@@ -208,6 +208,11 @@ type Switches struct {
 	// MaxTokensField is the name of the field with the largest output, for example
 	// "max_completion_tokens".
 	MaxTokensField string
+	// SessionHeaders names the form in which the provider takes the session of a request as headers: "openai",
+	// "openai-nosession" or "openrouter". It is the name of a form and says nothing about who the provider is.
+	// Empty means the plain form of the family: openai_chat sends no such header, and anthropic_messages sends
+	// "x-session-affinity" when CacheKey is set.
+	SessionHeaders string
 
 	NoDeveloperRole  bool // the system text goes under the role "system", not "developer"
 	NoStore          bool // the provider refuses the field "store"

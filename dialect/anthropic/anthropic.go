@@ -76,13 +76,19 @@ func (Family) Name() string { return dialect.AnthropicMessages }
 // the first request, or the first change of the tools empties the cache.
 //
 // EncodePrefix refuses a record of another family, more tools than the record allows (NR45), a deferred tool for a
-// provider without deferred tools, tools that are all deferred, and a schema that is not a JSON object. None of the
-// switches of this family has a value it could not know.
+// provider without deferred tools, tools that are all deferred, a schema that is not a JSON object, and a form of the
+// session headers that it does not know: Switches.SessionHeaders is the one switch of this family with a set of values
+// (GR642).
 func (Family) EncodePrefix(
 	parts dialect.StableParts, tools []dialect.ToolDef, m dialect.ModelRecord,
 ) (dialect.Prefix, error) {
 	if m.Family != dialect.AnthropicMessages {
 		return dialect.Prefix{}, fmt.Errorf("%w: the model speaks %q", ErrRequest, m.Family)
+	}
+	switch m.Switches.SessionHeaders {
+	case "", sessionOpenAI, sessionNoSession, sessionRouter:
+	default:
+		return dialect.Prefix{}, fmt.Errorf("%w: SessionHeaders is %q", ErrRequest, m.Switches.SessionHeaders)
 	}
 	if parts.Shared < 0 || parts.Shared > len(parts.Parts) {
 		return dialect.Prefix{}, fmt.Errorf("%w: %d of %d parts are shared", ErrRequest, parts.Shared, len(parts.Parts))
@@ -182,7 +188,7 @@ const partSeparator = "\n\n"
 func joinParts(parts []dialect.StablePart) []byte {
 	var texts [][]byte
 	for _, p := range parts {
-		if text := stripLoneSurrogates(p.Text); !blank(text) {
+		if text := dialect.StripLoneSurrogates(p.Text); !blank(text) {
 			texts = append(texts, text)
 		}
 	}

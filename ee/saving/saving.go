@@ -81,7 +81,7 @@ func (s *Saver) ToolResult(call compact.ToolCallInfo, body []byte, full string) 
 	return s.trim(body, full)
 }
 
-// PlanPrune returns the pieces to replace by a note; Plan gives the same with its cost.
+// PlanPrune returns the results to replace by a note; Plan gives the same with its cost.
 func (s *Saver) PlanPrune(pieces []compact.PieceInfo, usedTokens, windowTokens int) []compact.PruneEdit {
 	return s.Plan(pieces, usedTokens, windowTokens).Edits
 }
@@ -103,8 +103,7 @@ func (s *Saver) RouteModel(task compact.SubTask) (port.ConnectionRef, bool) {
 	return m.Ref, ok
 }
 
-// ContextRebuilt forgets every read. The caller calls it after a compaction, and whenever else
-// earlier results have left the context: a note may point only at a text the model still has.
+// ContextRebuilt forgets every read: a note may point only at a text the model still has.
 func (s *Saver) ContextRebuilt() { clear(s.reads) }
 
 // count estimates the tokens of a text.

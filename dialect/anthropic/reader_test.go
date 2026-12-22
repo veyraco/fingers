@@ -237,6 +237,7 @@ func (o outcome) message(t *testing.T) (parts []string) {
 }
 
 func TestStreamsGiveTheRecordedEventsAtEveryCut(t *testing.T) {
+	// DV-33: the legacy code ends an answer with the reason "refusal" with an error, the engine with StopRefused.
 	stops := map[string]dialect.StopReason{
 		"end_turn": dialect.StopEnd, "max_tokens": dialect.StopMaxOutput, "tool_use": dialect.StopToolCalls, "refusal": dialect.StopRefused,
 	}

@@ -12,11 +12,8 @@ const (
 	// ReserveTokens is the part of the window that a compaction leaves free. A small window
 	// reserves a quarter of itself instead.
 	ReserveTokens = 16384
-	// KeepRecentTokens is how much of the newest transcript stays word for word (DV-08). The
-	// threshold does not bound it, so in a small window a context above the threshold can give
-	// an empty Cut, and no compaction happens until the window overflows: below a window of
-	// about 26,700 tokens Threshold is under this number, and at 32,768 it is 24,576, which
-	// includes the fixed prefix, while PlanCut counts only the pieces.
+	// KeepRecentTokens is the most of the newest transcript that stays word for word (DV-08).
+	// A compaction asks KeepTokens, because this number alone is too much for a small window.
 	KeepRecentTokens = 20000
 	// ImageTokens is what an image counts as until the provider has reported a usage.
 	ImageTokens = 1400
@@ -38,3 +35,8 @@ func Threshold(window, compactAt int) int {
 	}
 	return min(compactAt, window-min(ReserveTokens, window/4))
 }
+
+// KeepTokens returns how much of the newest transcript a compaction keeps word for word: KeepRecentTokens, or 40% of the
+// threshold when that is less (DV-08). The threshold counts the fixed prefix too and PlanCut counts only the pieces, so a
+// prefix above 60% of the threshold can still give an empty Cut.
+func KeepTokens(threshold int) int { return min(KeepRecentTokens, threshold*2/5) }

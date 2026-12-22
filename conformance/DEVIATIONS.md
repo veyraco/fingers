@@ -22,7 +22,7 @@ differ from the legacy result **on purpose**. A difference that is not listed he
 
 | Ids | Reserved for |
 | --- | --- |
-| DV-17 to DV-29 | FX-09, the writer of this file in its wave (DV-17 to DV-22 are written; DV-23 to DV-29 are kept) |
+| DV-17 to DV-29 | FX-09, the writer of this file in its wave (DV-17 to DV-22 are written) |
 | DV-30 to DV-33 | FX-13 |
 | DV-34 to DV-37 | FX-14 |
 | DV-38 to DV-41 | FX-17 |
@@ -31,8 +31,10 @@ differ from the legacy result **on purpose**. A difference that is not listed he
 | DV-50 to DV-53 | FX-20 |
 | DV-54 to DV-57 | FX-16 |
 | DV-58, DV-59, DV-60, DV-61 | FX-10, FX-11, FX-12, FX-15, one each in that order |
+| DV-62 to DV-66 | FX-23 |
 
-A later wave of work gets its ranges from DV-62 on, in the same way.
+DV-23 to DV-29, DV-41, DV-43 to DV-45, DV-47 to DV-49 and DV-55 to DV-61 were not used and stay unused (GR666). A
+later range starts at DV-67, in the same way.
 
 | Id | Deviation | Decision |
 | --- | --- | --- |
@@ -43,7 +45,7 @@ A later wave of work gets its ranges from DV-62 on, in the same way.
 | [DV-05](#dv-05) | A validation error names the failing paths and does not repeat the arguments | TS6 |
 | [DV-06](#dv-06) | Search results are grouped by file | TS7, GR618 |
 | [DV-07](#dv-07) | The server prompt has no documentation pointers and no environment hint | TS7 |
-| [DV-08](#dv-08) | The compaction threshold comes from the model record | S-099, FG26, TS4, GR617 |
+| [DV-08](#dv-08) | The compaction threshold comes from the model record | S-099, FG26, TS4, GR617, GR659 |
 | [DV-09](#dv-09) | A model call is retried only before the first part of an answer | RC74 |
 | [DV-10](#dv-10) | A failing hook or stream ends the run with an error; the run never hangs | FX-22 |
 | [DV-11](#dv-11) | A failing listener during a tool update cannot fail the run's host | FX-22 |
@@ -55,9 +57,24 @@ A later wave of work gets its ranges from DV-62 on, in the same way.
 | [DV-17](#dv-17) | A tool call that the answer did not finish is never handed on | FG31, GR621 |
 | [DV-18](#dv-18) | Two faults of the legacy stream reader are not ported | GR621 |
 | [DV-19](#dv-19) | The token estimate counts bytes with a learned factor, per organization and model | FG21, GR608 |
-| [DV-20](#dv-20) | A tool call always has an upper time limit | GR618 |
+| [DV-20](#dv-20) | A tool call always has an upper time limit | GR618, GR663 |
 | [DV-21](#dv-21) | The arguments of a tool call have a largest size | GR612 |
 | [DV-22](#dv-22) | A before-call check never changes the arguments | GR615 |
+| [DV-30](#dv-30) | A signature of reasoning that arrives without a text is kept | FX-13, GR643 |
+| [DV-31](#dv-31) | The moving cache marks of `openai_chat` keep the provider's default lifetime | FG18, WI36, FX-13, GR644 |
+| [DV-32](#dv-32) | The family `openai_chat` has no branch on a provider's name | FX-13, GR644 |
+| [DV-33](#dv-33) | A stop reason of the provider is a stop, not an error | FX-13, FX-14, GR645 |
+| [DV-34](#dv-34) | The moving cache marks keep the provider's default lifetime | FG18, WI36, FX-14, GR646 |
+| [DV-35](#dv-35) | A user message is always a list of blocks | FG18, FG19, FX-14, GR647 |
+| [DV-36](#dv-36) | A thinking budget is part of the largest output, never added to it | FP2, FX-14, GR648 |
+| [DV-37](#dv-37) | An unexpected fault of the provider inside a stream is one to repeat | RC74, FX-14, GR646 |
+| [DV-42](#dv-42) | The diff of a very large edit is not always the shortest | FX-18, GR654 |
+| [DV-46](#dv-46) | A session made from a run's journal names what the journal does not hold | FX-19, GR658 |
+| [DV-50](#dv-50) | A repeated read is known by the hash of the file, and by its arguments | FX-20, GR660 |
+| [DV-51](#dv-51) | Long output is trimmed for every tool, by lines and by bytes, and only when the whole of it can be fetched | FX-20, GR660 |
+| [DV-52](#dv-52) | The cut sees only what the model sees | FG26, FG31, GR660 |
+| [DV-53](#dv-53) | An answer without text is no summary | FG26, GR660 |
+| [DV-54](#dv-54) | A system change for a provider without system messages in a conversation arrives as a notice | FG18, FX-16, GR650 |
 
 ---
 
@@ -223,7 +240,7 @@ RC19, GR615.
 
 ## DV-08
 
-**The compaction threshold comes from the model record.** Decision: S-099, FG26, TS4, GR617.
+**The compaction threshold comes from the model record.** Decision: S-099, FG26, TS4, GR617, GR659.
 
 - Legacy (`packages/coding-agent/src/core/compaction/compaction.ts` 269;
   `packages/coding-agent/src/core/settings-defaults.ts` 10): a
@@ -234,7 +251,9 @@ RC19, GR615.
   16,384 tokens and a quarter of the window. For a window of 65,536 tokens or more the cap is the window
   minus 16,384, as legacy; a smaller window keeps three quarters of itself, so that a small model does not
   compact all the time.
-- Unchanged: where the cut falls for a given threshold, the 20,000 tokens kept, the split-turn rule and all
+- A compaction keeps 20,000 tokens word for word, or 40% of the threshold when that is less. The number differs
+  from the legacy one below a threshold of 50,000 tokens only.
+- Unchanged: where the cut falls for a given threshold and number of tokens kept, the split-turn rule and all
   prompt texts (`conformance/context/`, `conformance/texts/compaction/`).
 - Corpus: cut-point vectors take the threshold as an input, so they hold the legacy result and need no entry.
   A vector that fixes *when* a compaction starts holds the engine's result and names this entry.
@@ -400,7 +419,7 @@ GR619.
 
 ## DV-20
 
-**A tool call always has an upper time limit.** Decision: GR618.
+**A tool call always has an upper time limit.** Decision: GR618, GR663.
 
 - Legacy (`packages/coding-agent/src/core/tools/bash.ts` 26-41, 150-158): a shell call ends by time only when
   the model gave a `timeout`; "no default timeout". The file tools have no time limit at all.
@@ -408,9 +427,10 @@ GR619.
   `tools/PROTOCOL.md`); the host stops the call when it ends. For `bash` the smaller of that limit and the
   model's `timeout` argument wins. When the caller's limit ends a `bash` call, the result is the legacy
   timeout text, `conformance/texts/tools/bash/status_timeout.txt`, with the limit in seconds, composed as for
-  a timeout of the model. Defaults, all configuration: `bash` 600,000 ms in a server run; the command line
-  sends 2,147,483,647 ms for `bash`, which is no limit in practice and so the legacy behaviour; the six file
-  tools 120,000 ms.
+  a timeout of the model. When it ends a call of a file tool, the result is
+  `conformance/texts/engine/tool_timeout.txt`, and no file was changed. Defaults, all configuration: `bash`
+  600,000 ms in a server run; the command line sends 2,147,483,647 ms for `bash`, which is no limit in practice
+  and so the legacy behaviour; the six file tools 120,000 ms.
 - Unchanged: a `timeout` of the model, how it is checked, and its text.
 - Corpus: `conformance/tools/` holds the legacy result. A vector in which the caller's limit ends a call
   holds the engine's result and names this entry.
@@ -449,3 +469,212 @@ GR619.
   batch ends the run only when every result asks for it.
 - Corpus: a scenario whose hook changes arguments holds the engine's result (the call runs with the planned
   arguments, the change of the hook is not applied) and names this entry.
+
+## DV-30
+
+**A signature of reasoning that arrives without a text is kept.** Decision: FX-13, GR643.
+
+- Legacy (`packages/ai/src/api/openai-completions.ts`, the reader of `reasoning_details`; recorded as
+  `openai-reasoning-details`): an entry of the type `reasoning.text` without a text is dropped, and its signature with it.
+- Engine: when the entry before it is of the same type, the entry gives it the members it does not have yet (`id`, `format`,
+  `index`, `signature`). Without such an entry it is dropped as before.
+- Unchanged: the text that a person sees, and entries of every other kind.
+- Corpus: `conformance/dialect/engine/openai-reasoning-details.json` holds the answer with the signature.
+
+## DV-31
+
+**The moving cache marks of `openai_chat` keep the provider's default lifetime.** Decision: FG18, WI36, FX-13, GR644.
+
+- Legacy (`packages/ai/src/api/openai-completions.ts` 1068-1090): when the long lifetime is asked for, every mark of the
+  request has it.
+- Engine: only the marks of the prefix have it, and a block that asks for it, the memory core. The marks on the newest
+  message and on the last message before the newest answer have the default lifetime. A block that asks for the long
+  lifetime gets the default when the prefix has no long mark, or when a mark with the default lifetime stands before it.
+- Unchanged: the places of the marks, at most four of them, and the order that a provider wants: long ones first.
+- Corpus: `conformance/dialect/requests/cache-long.json` stays. The test takes `ttl` from the marks behind the system
+  text before it compares.
+
+## DV-32
+
+**The family `openai_chat` has no branch on a provider's name.** Decision: FX-13, GR644.
+
+- Legacy (`packages/ai/src/api/openai-completions.ts` 1235-1259): an id of a tool call that is longer than 40 characters
+  is cut to its first 40 for the provider `openai` only; other providers get it whole.
+  `packages/ai/src/utils/overflow.ts` 71: `400 status code (no body)` means a conversation that is too long for the
+  provider `cerebras` only, and is final for every other one.
+- Engine: an id of more than 40 characters is shortened for every provider. It ends with a hash of the whole id, so two
+  ids that begin alike stay two. `400 status code (no body)` is final for every provider.
+- Unchanged: ids of up to 40 characters, ids of two parts (`<call>|<item>`), the same id for a call and its result, and
+  the class of every other text of `conformance/dialect/errors.json`.
+- Corpus: `conformance/dialect/errors.json` stays. The test expects `final` for the one text with the provider `cerebras`.
+  No recorded request has an id of one part with more than 40 characters.
+
+## DV-33
+
+**A stop reason of the provider is a stop, not an error.** Decision: FX-13, FX-14, GR645.
+
+- Legacy: the finish reason `content_filter` (`packages/ai/src/api/openai-completions.ts` 1619-1620) and the stop reasons `refusal` and
+  `sensitive` (`packages/ai/src/api/anthropic-messages.ts` 2004-2014) end the answer with an error; for `refusal` the error holds the
+  provider's explanation. So does every reason that the code does not know (1623-1627 and 2015-2017). One of these errors,
+  `model_context_window_exceeded`, then counts as a conversation that is too long (`packages/ai/src/utils/overflow.ts` 60). The field
+  `refusal` of a delta of `openai_chat` is not read.
+- Engine: `content_filter`, `refusal` and `sensitive` end the answer with `StopRefused`; `model_context_window_exceeded` with `StopWindow`;
+  `schema_enforcement_failed` with `StopFailed`; an unknown reason with `StopOther`. `Complete` is true: the provider finished the stream.
+  The text of a `refusal` delta is handed on as text, and `stop` after it is `StopRefused`. The provider's explanation is dropped.
+  After one of these stops no tool call of the answer runs. In `openai_chat` none of them ends; in `anthropic_messages` one may have ended
+  before the reason arrives, so the engine looks at the reason before it runs a call.
+- Unchanged: `StopWindow` leads to the same step as the error did: the conversation is compacted and the model is asked once more. Also
+  unchanged are the text that arrived before, the usage, and the reasons `error` and `network_error` of `openai_chat`, which stay errors.
+- Corpus: `conformance/dialect/streams/openai-content-filter.json` and `anthropic-refusal.json` stay. The tests expect the stop in place of
+  the error. `conformance/dialect/errors.json` stays: its entry for `model_context_window_exceeded` is about the text of an error.
+
+## DV-34
+
+**The moving cache marks keep the provider's default lifetime.** Decision: FG18, WI36, FX-14, GR646.
+
+- Legacy (`packages/ai/src/api/anthropic-messages.ts` 92-107, 1418-1645): when the long lifetime is asked for, every mark
+  of the request has it.
+- Engine: only the marks of the stable part and of the memory core have it. The marks on the newest message and on the
+  turn before have the default lifetime.
+- Unchanged: the places of the marks, at most four of them, and the order that the provider wants: long ones first.
+- Corpus: `conformance/dialect/requests/cache-long.json` stays. The test takes `ttl` from the marks inside `messages`
+  before it compares.
+
+## DV-35
+
+**A user message is always a list of blocks.** Decision: FG18, FG19, FX-14, GR647.
+
+- Legacy (`packages/ai/src/api/anthropic-messages.ts` 1735-1747): with the cache off, a user message that is one text is
+  sent as a plain string.
+- Engine: it is sent as a list with one text block, as with the cache on. The provider reads both alike.
+- A blank text beside an image in a tool result is left out. The legacy code (161-201) sent it, and the provider refuses a
+  blank text block. When no other text is left, `(see attached image)` stands there, as for a result without a text.
+- Unchanged: the text, and every request with the cache on.
+- Corpus: `conformance/dialect/requests/cache-none.json` stays. The test writes the string as a list before it compares.
+
+## DV-36
+
+**A thinking budget is part of the largest output, never added to it.** Decision: FP2, FX-14, GR648.
+
+- Legacy (`packages/ai/src/api/simple-options.ts`): `max_tokens` is the largest output that was asked for plus the
+  budget, up to the largest output of the model.
+- Engine: `max_tokens` is the number the last hop was given. The budget is the one of the level, lowered so that 1,024
+  tokens stay for the answer. Below the provider's least budget of 1,024, thinking is off.
+- A forced tool switches a thinking budget off, because the provider refuses the two together. The legacy code (1567,
+  1582-1586) wrote both.
+- Unchanged: the budgets of the levels (1,024, 2,048, 8,192, 16,384), and models that take an effort.
+- Corpus: the recorded requests stay. The test gives `Frame` the recorded `max_tokens`.
+
+## DV-37
+
+**An unexpected fault of the provider inside a stream is one to repeat.** Decision: RC74, FX-14, GR646.
+
+- Legacy (`packages/ai/src/utils/retry.ts`): an error event is repeated only when its text has one of the listed words.
+  An `api_error` with another message ends the run.
+- Engine: an `api_error` is classified as `FaultRetry` whatever its message says, unless the text speaks of a limit of
+  the account or of a conversation that is too long. The provider documents the type as an internal fault, with the
+  status 500.
+- Unchanged: every other type, and the classes of `conformance/dialect/errors.json`.
+- Corpus: no vector reaches this case.
+
+## DV-42
+
+**The diff of a very large edit is not always the shortest.** Decision: FX-18, GR654.
+
+- Legacy (`packages/coding-agent/src/core/tools/edit-diff.ts`): the lines around each edit, 32 on each side, go through
+  jsdiff, which always looks for the shortest diff.
+- Engine: the same window. When one window needs more than 4,000 removed and added lines, everything between its equal
+  start and its equal end is shown as removed and added.
+- Unchanged: the form of the diff, its 4 lines around a change, the file, and what the model receives.
+- Corpus: no vector reaches this case.
+
+## DV-46
+
+**A session made from a run's journal names what the journal does not hold.** Decision: FX-19, GR658.
+
+- Legacy: none. A session file holds every image and every result inside itself.
+- Engine (`session.FromJournal`): a journal holds an image, and a result too large for an entry, as a
+  reference to an object of the host. In their place the session has a text part:
+  - a result: `conformance/texts/engine/session_result_missing.txt`
+  - an image: `conformance/texts/engine/session_image_missing.txt`
+
+  Without them a model that goes on with the session would see an empty result, and take it for the truth.
+- Unchanged: requests of a run, and session files written by the command line.
+- Corpus: none. `session/journal_test.go` has a result and an image that the journal only names.
+
+## DV-50
+
+**A repeated read is known by the hash of the file, and by its arguments.** Decision: FX-20 (specification of the job), GR660.
+
+- Legacy (`ee/src/token-saving/read-cache.ts` 60-98, `index.ts` 74): a file is unchanged when its time, its size and the text of the
+  read are the same. The code looks the file up on the local disk. Two spellings of one path are one file. A pruned
+  read makes the other reads of its file new.
+- Engine: a file is unchanged when the content hash that the tool host sends with the result, and the text of the read,
+  are the same. The engine reads no file. The range is known by the digest of the arguments, so a second spelling of the
+  path is another read and gets the text. A changed time alone does not make a file new. A pruning makes the reads of
+  every file new, because the policy does not see which files it took out.
+- Unchanged: the second identical read gives the note, the third the text; a change by `write` or `edit` makes the reads
+  of that file new, a compaction those of every file; a text shorter than the note, a failed read and an image are
+  passed on.
+- Corpus: `context/read-cache.json`, `same-file-other-spelling` gives the text. In the other vectors the time and the
+  size stand for the content.
+
+## DV-51
+
+**Long output is trimmed for every tool, by lines and by bytes, and only when the whole of it can be fetched.**
+Decision: FX-20 (specification of the job), GR660.
+
+- Legacy (`ee/src/token-saving/trim.ts` 23, 57-113): only `bash` and `powershell`, only by lines. Without a file of the
+  tool the code writes one.
+- Engine: every tool except `read`, whose text the model asked for as it is. After the cut by lines, output that is
+  still longer than 16 KiB loses the middle of its longest lines, with the mark `… N bytes …`. Short lines stay whole,
+  and the long ones share equally what these leave of the 16 KiB. Output without a reference to the whole of it is not
+  trimmed: the engine writes no file.
+- Unchanged: the 60 lines, the last 20, the first 30 error lines, what an error line is, and the texts.
+- Corpus: no vector differs. `context/trim.json` holds no output above 16 KiB, and its `other-tool` is a `read`.
+
+## DV-52
+
+**The cut sees only what the model sees.** Decision: FG26, FG31, GR660.
+
+- Legacy (`packages/coding-agent/src/core/compaction/compaction.ts` 789-856) cuts a list of session entries, and entries
+  that the model does not see change the result in two cases:
+  1. An edit took a failed answer out, and the question before it alone reaches the tokens to keep. The cut moves
+     behind the question, and the question is summarized as the start of a split turn.
+  2. A change of model or an entry of an extension stands in front of the question at the cut. That entry becomes the
+     first kept one, and because it starts no turn, the whole turn before it is summarized as the start of a split turn.
+- Engine: neither is a piece. In the first case the question stays word for word. In the second the cut falls between two
+  turns, so the turn before it is history like the ones before, and there is one summary call.
+- Unchanged: in the second case the same messages are summarized and the same ones are kept.
+- Corpus: `context/cut-points.json`, `omitted-attempt`: kept from `e3`, no split turn. `metadata-before-the-cut` and
+  `custom-entry`: no split turn, `turn_prefix` belongs to `summarized`.
+
+## DV-53
+
+**An answer without text is no summary.** Decision: FG26, GR660.
+
+- Legacy (`packages/coding-agent/src/core/compaction/compaction.ts` 585-593, 742-752): an answer that failed, was cut by
+  the output limit or calls a tool is refused. An empty answer is stored, and the older turns are lost.
+- Engine: an answer without text is refused as well, and so is every answer that did not end by itself (refused, stopped,
+  out of time).
+- Corpus: no vector reaches this case.
+
+## DV-54
+
+**A system change for a provider without system messages in a conversation arrives as a notice.** Decisions: FG18, FX-16, GR650.
+
+- Legacy (`packages/ai/src/utils/transcript.ts`, `collapseSystemMessages`): all system messages are folded into the
+  first one, and the later ones are left out.
+- Engine (`prompt`): the prefix stays as it is. The change is appended where it happened, with the texts
+  `prompt/section_updated.txt` and `prompt/section_removed.txt`, as a notice. A change of tools has no text and is left
+  out: the tool list of the prefix counts, and it still holds the tools from before the change. So the engine has to
+  build a new prefix, with the tools that `Replay` gives, after such a change. The same holds for a provider that takes
+  system messages but no tool changes in a conversation.
+- Unchanged: providers that take system messages in a conversation, the texts, the order of the changes.
+- Corpus: the vectors of `prompt/patches.json` hold for both ways. Six files of `dialect/requests/` hold the legacy
+  result, the folded form, for the connections that take no system messages in a conversation: `system-message-later`,
+  `system-sections`, `tools-added`, `tools-added-between-call-and-result`, `tools-removed` and `tools-redefined`. They
+  stay as they are. A family never folds, so the test of a family gives it the folded form for such a connection: the
+  state of all system messages, as `Replay` gives it, goes into a new prefix, the later system messages are left out,
+  and the request must equal the recorded one. For connections with both switches the test sends the changes as system
+  blocks. The notice itself is tested in `prompt`.
