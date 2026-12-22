@@ -103,7 +103,8 @@ The versions of the tools stand in `ci/lib.sh`.
 Tags are cut by the maintainers: `vX.Y.Z` for the Go module at the root, `dialect/vX.Y.Z` for the module `dialect`, and
 `tools-vX.Y.Z` for the Rust workspace.
 
-- `dialect/v0.1.0` is cut on the merge commit of FX-08; the root module requires it and replaces it with the folder
+- `dialect/v0.1.0` is cut on the merge commit of FX-08.
+- `dialect/v0.2.0` is cut on the merge commit of FX-45; the root module requires it and replaces it with the folder
   until the first root tag. The root module always requires the newest `dialect` tag; a change that asks for a new
   `dialect` tag also raises that line of `go.mod`.
 - No root tag (`vX.Y.Z`) is cut before the frozen tree is removed from `main`. Until then, pin the root module by a
