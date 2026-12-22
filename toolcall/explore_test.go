@@ -20,13 +20,27 @@ import (
 // calls get lost. Then another copy takes the shard and makes the same calls in a second attempt. Whatever happens, no
 // change is made twice, and when the second attempt goes on, its results say what was made.
 func TestNoChangeIsMadeTwiceOverTwoAttempts(t *testing.T) {
-	report := kernel.Explore(kernel.Scenario{Name: "toolcall-attempts", Until: 5 * time.Minute, Build: buildAttempts}, kernel.Seeds(1, 400), 1)
+	var seen reached
+	build := func(w *kernel.World) { buildAttempts(w, &seen) }
+	report := kernel.Explore(kernel.Scenario{Name: "toolcall-attempts", Until: 5 * time.Minute, Build: build}, kernel.Seeds(1, 400), 1)
 	if !report.OK() {
 		t.Error(report)
 	}
+	if seen.killed < 20 || seen.fenced < 5 || seen.reused < 100 || seen.ran < 100 || seen.unknown < 10 {
+		t.Errorf("the seeds do not reach the cases this test is about: %+v", seen)
+	}
 }
 
-func buildAttempts(w *kernel.World) {
+// reached counts what the seeds led to, so that the test cannot pass because nothing happened.
+type reached struct {
+	killed  int // first copies that were dead when the second attempt ended
+	fenced  int // first copies that came back and were refused
+	reused  int // changes of the second attempt that an earlier one had made
+	ran     int // changes that the second attempt made
+	unknown int // second attempts that ended because nobody knew what became of a change
+}
+
+func buildAttempts(w *kernel.World, seen *reached) {
 	plan := w.Rand()
 	machine := w.Runtime("host")
 	check := func(err error) {
@@ -96,7 +110,10 @@ func buildAttempts(w *kernel.World) {
 	first := w.Runtime("copy-a")
 	first.Go("run", func() {
 		st := db.Connect(first)
-		_, _ = run(first, st, hold(first, st, core.CopyID{0xa}), attempt1, nil)
+		out, err := run(first, st, hold(first, st, core.CopyID{0xa}), attempt1, nil)
+		if out.Verdict == toolcall.Fenced || errors.Is(err, runstate.ErrFenced) {
+			seen.fenced++
+		}
 	})
 
 	var last toolcall.Outcome
@@ -121,6 +138,20 @@ func buildAttempts(w *kernel.World) {
 			last, lastErr = run(second, st, f, attempt2, earlier)
 		}
 		ended = true
+		if w.Killed("copy-a") {
+			seen.killed++
+		}
+		if last.Verdict == toolcall.UnknownChange {
+			seen.unknown++
+		}
+		for _, r := range last.Results {
+			switch {
+			case r.Reused:
+				seen.reused++
+			case r.Plan.Effect.Changes() && r.Result.Status == port.ToolOK:
+				seen.ran++
+			}
+		}
 	})
 
 	points := []string{
