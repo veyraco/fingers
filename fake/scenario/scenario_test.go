@@ -1,0 +1,248 @@
+package scenario
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/fake/internal/virtual"
+	"github.com/veyraco/fingers/port"
+)
+
+func testRun() port.RunContext {
+	return port.RunContext{Org: core.OrgID{1}, Run: core.RunID{2}, RootOrder: core.OrderID{3}}
+}
+
+// play plays a scenario with the small loop, or with one made from it.
+func play(t *testing.T, s *Scenario, family string, around func(*smallLoop) Loop) (Outcome, error) {
+	t.Helper()
+	w := virtual.New()
+	c := w.Copy("engine")
+	p, err := New(c, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loop Loop = newSmallLoop(c, s, p, testRun(), family)
+	if around != nil {
+		loop = around(loop.(*smallLoop))
+	}
+	var out Outcome
+	if !w.Run(c, func() { out, err = p.Play(loop) }) {
+		t.Fatal("the run never ended")
+	}
+	return out, err
+}
+
+func readCorpus(t *testing.T) []*Scenario {
+	t.Helper()
+	paths, err := filepath.Glob("../../conformance/loop/*.json")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("there are no scenarios: %v", err)
+	}
+	var all []*Scenario
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, s)
+	}
+	return all
+}
+
+// Every scenario of the corpus comes out as its file says, with the answers of the model in the format of both
+// families. So the player means by a scripted answer what the corpus means by it.
+func TestCorpusPlays(t *testing.T) {
+	for _, s := range readCorpus(t) {
+		for _, family := range []string{dialect.OpenAIChat, dialect.AnthropicMessages} {
+			t.Run(strings.TrimPrefix(s.ID, "loop/")+"/"+family, func(t *testing.T) {
+				out, err := play(t, s, family, nil)
+				if err != nil {
+					t.Error(err)
+				}
+				want := s.Expect
+				if slices.ContainsFunc(s.Hooks, func(h Hook) bool { return h.Args != nil }) {
+					// A hook does not change arguments, so the call runs with those of the model (GR615).
+					want.Executions = out.Executions
+					for _, e := range out.Executions {
+						if call := s.Model[0].Events[0]; entry([]any{e.Args}, 0) != entry([]any{call.Args}, 0) {
+							t.Errorf("the call %s ran with %v", e.Call, e.Args)
+						}
+					}
+				}
+				for _, line := range out.Diff(want) {
+					t.Error(line)
+				}
+			})
+		}
+	}
+}
+
+func find(t *testing.T, number string) *Scenario {
+	t.Helper()
+	for _, s := range readCorpus(t) {
+		if strings.HasSuffix(s.ID, "-"+number) {
+			return s
+		}
+	}
+	t.Fatalf("there is no scenario %s", number)
+	return nil
+}
+
+// deaf is a loop that drops what the person says while it works.
+type deaf struct{ *smallLoop }
+
+func (deaf) Steer([]Message) {}
+
+// forgetful is a loop that loses the last message.
+type forgetful struct{ *smallLoop }
+
+func (l forgetful) State() State {
+	state := l.smallLoop.State()
+	state.Transcript = state.Transcript[:len(state.Transcript)-1]
+	return state
+}
+
+// A loop that is wrong must not pass: the player is of use only if it sees that.
+func TestWrongLoopIsSeen(t *testing.T) {
+	for name, c := range map[string]struct {
+		number string
+		around func(*smallLoop) Loop
+		change func(*Scenario)
+		want   string // in the differences
+	}{
+		"a lost steering message": {number: "012", around: func(l *smallLoop) Loop { return deaf{l} }, want: "event"},
+		"a lost answer":           {number: "001", around: func(l *smallLoop) Loop { return forgetful{l} }, want: "message"},
+		"calls out of order": {number: "017", change: func(s *Scenario) {
+			s.Settings.ToolExecution = Sequential
+		}, want: "event"},
+		"a tool of another kind": {number: "017", change: func(s *Scenario) { s.Tools[0].Effect = "not_repeatable" }, want: "event"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := find(t, c.number)
+			if c.change != nil {
+				c.change(s)
+			}
+			out, _ := play(t, s, dialect.OpenAIChat, c.around)
+			if lines := out.Diff(s.Expect); len(lines) == 0 || !strings.HasPrefix(lines[0], c.want) {
+				t.Errorf("the differences are %q", lines)
+			}
+		})
+	}
+}
+
+// What is wrong with a scenario itself is an error of Play and not a difference.
+func TestBrokenScenarioIsAnError(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*Scenario)
+		want   string
+	}{
+		"an input that is never reached": {func(s *Scenario) {
+			s.Inputs = append(s.Inputs, Input{At: "turn:9:after_answer", Action: ActCancel})
+		}, "never reached"},
+		"a hook that is never reached": {func(s *Scenario) { s.Hooks = []Hook{{At: "turn:9:finish"}} }, "never reached"},
+		"a hook that must not be reached": {func(s *Scenario) {
+			s.Hooks = []Hook{{At: "turn:1:finish", Never: true}}
+		}, "was reached"},
+		"a missing answer": {func(s *Scenario) { s.Model = s.Model[:1] }, "has no answer"},
+		"a missing result": {func(s *Scenario) { s.ToolResults = nil }, "has no result"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := find(t, "006")
+			c.change(s)
+			if _, err := play(t, s, dialect.OpenAIChat, nil); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("the error is %v", err)
+			}
+		})
+	}
+}
+
+func TestParseRefusesWhatItWouldIgnore(t *testing.T) {
+	const good = `{"format":"fingers.scenario.v1","id":"loop/x-001","inputs":[{"at":"start","cancel":true}],"expect":{"events":[],"transcript":[],"requestCount":0}}`
+	if _, err := Parse([]byte(good)); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string][2]string{
+		"another format":          {"scenario.v1", "scenario.v2"},
+		"an unknown field":        {`"inputs"`, `"speed":1,"inputs"`},
+		"an unknown position":     {`"at":"start"`, `"at":"end"`},
+		"two actions":             {`"cancel":true`, `"cancel":true,"reset":true`},
+		"no action":               {`"cancel":true`, `"cancel":false`},
+		"no expect":               {`"expect"`, `"legacy"`},
+		"text after the scenario": {`"requestCount":0}}`, `"requestCount":0}} {}`},
+	} {
+		bad := strings.Replace(good, change[0], change[1], 1)
+		if bad == good {
+			t.Fatalf("%s: nothing was changed", name)
+		}
+		if _, err := Parse([]byte(bad)); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+// The gateway of the player holds to the owner rule as well: a call under one key runs once.
+func TestPlayedCallRunsOnce(t *testing.T) {
+	s := find(t, "006")
+	w := virtual.New()
+	c := w.Copy("engine")
+	p, err := New(c, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loop := newSmallLoop(c, s, p, testRun(), dialect.OpenAIChat)
+	w.Run(c, func() {
+		if _, err := p.Play(loop); err != nil {
+			t.Error(err)
+		}
+		ran := s.Model[0].Events[0]
+		plan, over := loop.prepare(t.Context(), ran, 1)
+		if over != nil {
+			t.Fatalf("the plan ended with %+v", over)
+		}
+		key := core.ToolKey{Org: loop.rc.Org, Run: loop.rc.Run, Epoch: 1, Turn: 1, Call: 1}
+		again, err := p.Tools().Execute(t.Context(), loop.rc, plan, key)
+		if err != nil || again.Status != port.ToolReplayed {
+			t.Errorf("the second call ended with %+v, %v", again, err)
+		}
+		closed, err := p.Tools().CloseKey(t.Context(), loop.rc, ran.Name, key)
+		if err != nil || closed.State != port.CloseDone {
+			t.Errorf("closing the key: %+v, %v", closed, err)
+		}
+		key.Call = 2
+		if closed, err = p.Tools().CloseKey(t.Context(), loop.rc, ran.Name, key); err != nil || closed.State != port.CloseRefused {
+			t.Errorf("closing an unseen key: %+v, %v", closed, err)
+		}
+	})
+	if len(p.out.Executions) != 1 {
+		t.Errorf("%d executions", len(p.out.Executions))
+	}
+}
+
+// Play ends although a tool never comes back, and the clock shows that the loop waited only its grace.
+func TestHungToolDoesNotHoldThePlay(t *testing.T) {
+	s := find(t, "097")
+	w := virtual.New()
+	c := w.Copy("engine")
+	p, err := New(c, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := w.Run(c, func() {
+		if _, err := p.Play(newSmallLoop(c, s, p, testRun(), dialect.OpenAIChat)); err != nil {
+			t.Error(err)
+		}
+	})
+	if waited := c.Steady(); !ended || waited < grace || waited > grace+time.Millisecond {
+		t.Errorf("ended %t after %s", ended, waited)
+	}
+}

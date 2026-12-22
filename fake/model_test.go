@@ -511,7 +511,7 @@ func TestZeroDelaySpeed(t *testing.T) {
 			break
 		}
 	}
-	t.Logf("%.0f turns a second", best)
+	t.Errorf("MEASURE %.0f turns a second", best)
 	if best < need {
 		t.Errorf("%.0f turns a second, want at least %d", best, need)
 	}
@@ -525,6 +525,7 @@ func TestReplayAllocatesLittle(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	t.Errorf("MEASURE %.0f allocations", perTurn)
 	if perTurn > 8 {
 		t.Errorf("%.0f allocations for one turn", perTurn)
 	}
