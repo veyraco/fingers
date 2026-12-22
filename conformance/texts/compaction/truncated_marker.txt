@@ -1,0 +1,3 @@
+{{head}}
+
+[... {{count}} more characters truncated]

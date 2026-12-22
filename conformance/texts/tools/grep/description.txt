@@ -1,0 +1,1 @@
+Search file contents for a pattern. Returns matching lines with file paths and line numbers. Respects .gitignore. Output is truncated to {{grep_default_limit}} matches or {{max_kib}}KB (whichever is hit first). Long lines are truncated to {{grep_max_line_chars}} chars.

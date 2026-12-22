@@ -1,0 +1,1 @@
+[Assistant tool calls]: {{tool_calls}}

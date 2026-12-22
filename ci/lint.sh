@@ -5,6 +5,7 @@
 #   1. shellcheck on ci/
 #   2. the self-test of the public-repository check
 #   3. the public-repository check itself
+#   4. the texts the model sees: files, index and legacy source agree
 
 # shellcheck source=ci/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -29,6 +30,10 @@ endgroup
 
 group "public repository"
 ci/check-public.sh || fail "public-repository rule broken (CONTRIBUTING.md, What must never be committed)"
+endgroup
+
+group "model-facing texts"
+python3 conformance/texts/extract.py --check || fail "conformance/texts differs from its index or from the legacy source (conformance/texts/README.md)"
 endgroup
 
 if [ "$status" -ne 0 ]; then

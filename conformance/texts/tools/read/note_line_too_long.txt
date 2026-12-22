@@ -1,0 +1,1 @@
+[Line {{start_line}} is {{line_size}}, exceeds {{max_size}} limit. Use bash: sed -n '{{start_line}}p' {{path}} | head -c {{max_bytes}}]

@@ -1,0 +1,5 @@
+  <skill>
+    <name>{{skill_name_xml}}</name>
+    <description>{{skill_description_xml}}</description>
+    <location>{{skill_path_xml}}</location>
+  </skill>

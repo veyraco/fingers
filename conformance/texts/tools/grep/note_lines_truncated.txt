@@ -1,0 +1,1 @@
+Some lines truncated to {{grep_max_line_chars}} chars. Use read tool to see full lines

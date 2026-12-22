@@ -1,0 +1,3 @@
+{{content}}
+
+[{{remaining_lines}} more lines in file. Use offset={{next_offset}} to continue.]
