@@ -1,0 +1,60 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/messages-kept-after-failure-095",
+  "title": "The last event of a failed run names every message of the run",
+  "source": "legacy/ts/packages/agent/src/agent.ts :: handleRunFailure() reports only the failure message",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "hello"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "throw": "provider exploded"
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "echoed: hello"
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo something"
+    }
+  ],
+  "deviation": "LOOP-F4",
+  "expect": {}
+}

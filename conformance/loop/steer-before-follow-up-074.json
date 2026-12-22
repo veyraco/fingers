@@ -1,0 +1,60 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/steer-before-follow-up-074",
+  "title": "Steering messages go before follow-up messages",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: keeps steering ahead of follow-up from a non-assistant continuation tail",
+  "start": {
+    "transcript": [
+      {
+        "id": "h1",
+        "role": "user",
+        "text": "existing"
+      }
+    ]
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "followUp": "follow-up"
+    },
+    {
+      "at": "start",
+      "steer": "steering"
+    },
+    {
+      "at": "start",
+      "continue": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

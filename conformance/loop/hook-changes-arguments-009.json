@@ -1,0 +1,76 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/hook-changes-arguments-009",
+  "title": "Arguments changed by a hook are not checked again",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should execute mutated beforeToolCall args without revalidation",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "hello"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "echoed: 123"
+    }
+  },
+  "hooks": [
+    {
+      "at": "call:c1:before",
+      "args": {
+        "value": 123
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo something"
+    }
+  ],
+  "deviation": null
+}

@@ -1,0 +1,92 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/arguments-prepared-010",
+  "title": "A tool can bring old argument forms into shape before they are checked",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should prepare tool arguments for validation",
+  "tools": [
+    {
+      "name": "edit",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "oldText": {
+                  "type": "string"
+                },
+                "newText": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "oldText",
+                "newText"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "edits"
+        ],
+        "additionalProperties": false
+      },
+      "collect": {
+        "fields": [
+          "oldText",
+          "newText"
+        ],
+        "into": "edits"
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "edit",
+          "args": {
+            "oldText": "before",
+            "newText": "after"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "edited 1"
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "edit something"
+    }
+  ],
+  "deviation": null
+}

@@ -1,0 +1,69 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-met-by-tool-result-023",
+  "title": "The request after a tool result already is the continuation",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: lets a natural tool-result request satisfy continuation",
+  "tools": [
+    {
+      "name": "noop",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "noop",
+          "args": {}
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "done"
+    }
+  },
+  "hooks": [
+    {
+      "at": "turn:1:finish",
+      "decision": "continue"
+    },
+    {
+      "at": "turn:2:finish"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run"
+    }
+  ],
+  "deviation": null
+}

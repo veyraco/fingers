@@ -1,0 +1,90 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/tool-call-006",
+  "title": "A tool call runs, its result goes back to the model, and a hook can replace its usage",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should handle tool calls and results",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "hello"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "echoed: hello",
+      "details": {
+        "value": "hello"
+      },
+      "usage": {
+        "input": 1,
+        "output": 2,
+        "cacheRead": 3,
+        "cacheWrite": 4
+      }
+    }
+  },
+  "hooks": [
+    {
+      "at": "call:c1:after",
+      "patch": {
+        "usage": {
+          "input": 5,
+          "output": 6,
+          "cacheRead": 7,
+          "cacheWrite": 8
+        }
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo something"
+    }
+  ],
+  "deviation": null
+}

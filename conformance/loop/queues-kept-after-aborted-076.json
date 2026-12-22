@@ -1,0 +1,45 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/queues-kept-after-aborted-076",
+  "title": "An answer that ends as aborted leaves both queues as they are",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: keeps queues on a aborted response even when finishTurn requests continuation",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "aborted"
+        },
+        {
+          "t": "stop",
+          "reason": "aborted",
+          "error": "aborted"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "at": "turn:1:finish",
+      "decision": "continue"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "followUp": "follow-up"
+    },
+    {
+      "at": "start",
+      "prompt": "start"
+    },
+    {
+      "at": "turn:1:after_answer",
+      "steer": "steering"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

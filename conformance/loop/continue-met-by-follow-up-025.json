@@ -1,0 +1,56 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-met-by-follow-up-025",
+  "title": "The request for a follow-up message already is the continuation",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: lets a natural follow-up request satisfy continuation",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "at": "turn:1:finish",
+      "decision": "continue"
+    },
+    {
+      "at": "turn:2:finish"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run"
+    },
+    {
+      "at": "turn:1:after_answer",
+      "followUp": "follow-up"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

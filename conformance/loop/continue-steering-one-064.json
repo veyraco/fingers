@@ -1,0 +1,74 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-steering-one-064",
+  "title": "Continuing after an answer takes one steering message for each request",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: continue() keeps one-at-a-time steering semantics for assistant-tail fallback",
+  "start": {
+    "transcript": [
+      {
+        "id": "h1",
+        "role": "user",
+        "text": "Initial"
+      },
+      {
+        "id": "h2",
+        "role": "assistant",
+        "blocks": [
+          {
+            "t": "text",
+            "v": "Initial response"
+          }
+        ],
+        "stop": "end"
+      }
+    ]
+  },
+  "settings": {
+    "steering": "one-at-a-time"
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "Processed"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "Processed"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "steer": "Steering 1"
+    },
+    {
+      "at": "start",
+      "steer": "Steering 2"
+    },
+    {
+      "at": "start",
+      "continue": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

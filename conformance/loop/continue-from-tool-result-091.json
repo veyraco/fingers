@@ -1,0 +1,91 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-from-tool-result-091",
+  "title": "A run continues from a tool result",
+  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: continues and processes tool results",
+  "tools": [
+    {
+      "name": "calculate",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expression"
+        ]
+      }
+    }
+  ],
+  "start": {
+    "tools": [],
+    "transcript": [
+      {
+        "id": "h1",
+        "role": "user",
+        "text": "What is 5 + 3?"
+      },
+      {
+        "id": "h2",
+        "role": "assistant",
+        "blocks": [
+          {
+            "t": "text",
+            "v": "Let me calculate that."
+          },
+          {
+            "t": "tool_call",
+            "id": "t1",
+            "name": "calculate",
+            "args": {
+              "expression": "5 + 3"
+            }
+          }
+        ],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:t1",
+        "role": "toolResult",
+        "call": "t1",
+        "tool": "calculate",
+        "text": "5 + 3 = 8",
+        "isError": false
+      }
+    ]
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "The answer is 8."
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "set": {
+        "tools": [
+          "calculate"
+        ]
+      }
+    },
+    {
+      "at": "start",
+      "continue": true
+    }
+  ],
+  "toolResults": {},
+  "deviation": null
+}

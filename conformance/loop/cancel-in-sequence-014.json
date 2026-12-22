@@ -1,0 +1,75 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/cancel-in-sequence-014",
+  "title": "A cancel during a sequence gives every remaining call a result and runs none of them",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: answers every tool call of a sequential batch aborted mid-batch",
+  "tools": [
+    {
+      "name": "slow",
+      "effect": "not_repeatable",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "slow",
+          "args": {
+            "value": "first"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "slow",
+          "args": {
+            "value": "second"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c3",
+          "name": "slow",
+          "args": {
+            "value": "third"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "throw": "interrupted"
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run three"
+    },
+    {
+      "at": "call:c1:running",
+      "cancel": true
+    }
+  ],
+  "deviation": null
+}

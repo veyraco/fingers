@@ -1,0 +1,36 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/provider-events-079",
+  "title": "Raw events of the provider reach the observer",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: forwards provider stream event observers through AgentOptions",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "provider",
+          "v": {
+            "request_cost": 0.01
+          }
+        },
+        {
+          "t": "text",
+          "v": "ok"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "hello"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

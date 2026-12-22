@@ -1,0 +1,41 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/cancel-while-streaming-084",
+  "title": "A cancel keeps the text that has arrived and marks the answer as aborted",
+  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: handles abort during streaming",
+  "start": {
+    "system": "You are a helpful assistant."
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "one two three four five "
+        },
+        {
+          "t": "text",
+          "v": "six seven eight nine ten"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "Count slowly from 1 to 20."
+    },
+    {
+      "at": "turn:1:event:1",
+      "cancel": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

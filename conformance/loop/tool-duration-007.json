@@ -1,0 +1,90 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/tool-duration-007",
+  "title": "The time of a tool is measured without its hooks, and a blocked call has none",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: records how long execute() took on the tool result, excluding hooks",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "ran",
+          "name": "echo",
+          "args": {
+            "value": "a"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "blocked",
+          "name": "echo",
+          "args": {
+            "value": "b"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "ran": {
+      "text": "a",
+      "afterMs": 30
+    }
+  },
+  "hooks": [
+    {
+      "at": "call:ran:before",
+      "delayMs": 100
+    },
+    {
+      "at": "call:blocked:before",
+      "delayMs": 100,
+      "block": {
+        "reason": "no"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "go"
+    }
+  ],
+  "deviation": null
+}

@@ -1,0 +1,72 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/nothing-prepared-after-cancel-094",
+  "title": "After a cancel during a batch no prepare step and no request hook runs",
+  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: runLoop() prepares the next turn without looking at the abort signal",
+  "note": "The legacy prepare step starts a compaction, which is a paid model request, although the person has cancelled.",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "hello"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "echoed: hello",
+      "afterMs": 10
+    }
+  },
+  "hooks": [
+    {
+      "at": "turn:2:prepare",
+      "never": true
+    },
+    {
+      "at": "turn:2:request",
+      "never": true
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo something"
+    },
+    {
+      "at": "turn:1:tools",
+      "cancel": true
+    }
+  ],
+  "deviation": "LOOP-F3",
+  "expect": {}
+}

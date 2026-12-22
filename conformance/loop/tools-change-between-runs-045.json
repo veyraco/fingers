@@ -1,0 +1,99 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/tools-change-between-runs-045",
+  "title": "A change of the tools is declared once, in a system message before the next prompt",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: declares tool loadout changes to the model before the next request",
+  "start": {
+    "system": "You are helpful.",
+    "tools": [
+      "first"
+    ]
+  },
+  "tools": [
+    {
+      "name": "first",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "second",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 3,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "one"
+    },
+    {
+      "at": "run:1:idle",
+      "set": {
+        "tools": [
+          "second"
+        ]
+      }
+    },
+    {
+      "at": "run:1:idle",
+      "prompt": "two"
+    },
+    {
+      "at": "run:2:idle",
+      "prompt": "three"
+    }
+  ],
+  "toolResults": {},
+  "deviation": null
+}

@@ -1,0 +1,74 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/text-and-tool-call-083",
+  "title": "An answer can hold text and a tool call",
+  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: executes tools and tracks pending tool calls",
+  "start": {
+    "system": "You are a helpful assistant. Always use the calculator tool for math."
+  },
+  "tools": [
+    {
+      "name": "calculate",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expression"
+        ]
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "Let me calculate that."
+        },
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "calculate",
+          "args": {
+            "expression": "123 * 456"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "The result is 56088."
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "123 * 456 = 56088"
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "Calculate 123 * 456 using the calculator tool."
+    }
+  ],
+  "deviation": null
+}

@@ -1,0 +1,73 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/settings-change-056",
+  "title": "Model, thinking level, tools and transcript can be replaced between runs",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should update state with mutators",
+  "note": "The legacy test checks the programming interface of the old library. The prompt was added to make the new state visible in a request.",
+  "start": {
+    "tools": []
+  },
+  "tools": [
+    {
+      "name": "noop",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "ok"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "set": {
+        "model": "model-2",
+        "thinking": "high",
+        "tools": [
+          "noop"
+        ],
+        "transcript": [
+          {
+            "id": "h1",
+            "role": "user",
+            "text": "Hello"
+          },
+          {
+            "id": "h2",
+            "role": "assistant",
+            "blocks": [
+              {
+                "t": "text",
+                "v": "Hi"
+              }
+            ],
+            "stop": "end"
+          }
+        ]
+      }
+    },
+    {
+      "at": "start",
+      "prompt": "go on"
+    }
+  ],
+  "toolResults": {},
+  "deviation": null
+}

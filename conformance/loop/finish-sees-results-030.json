@@ -1,0 +1,65 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/finish-sees-results-030",
+  "title": "A finish hook ends the run after the tool results are in the transcript",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: action:end receives finalized turn context and stops before queue polling",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "hello"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "echoed: hello"
+    }
+  },
+  "hooks": [
+    {
+      "at": "turn:1:finish",
+      "decision": "end"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "followUp": "follow up should stay queued"
+    },
+    {
+      "at": "start",
+      "prompt": "echo something"
+    }
+  ],
+  "deviation": null
+}

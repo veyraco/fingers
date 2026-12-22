@@ -1,0 +1,81 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/listener-fails-on-update-093",
+  "title": "A listener that fails on the progress of a tool changes nothing in the run",
+  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: executePreparedToolCall() awaits updates only after the tool has ended",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "hello"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "echoed: hello",
+      "afterMs": 10,
+      "updates": [
+        {
+          "text": "partial"
+        }
+      ]
+    }
+  },
+  "listeners": [
+    {
+      "on": "tool_execution_update",
+      "fail": "listener failed"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo something"
+    }
+  ],
+  "deviation": "LOOP-F2",
+  "expect": {}
+}

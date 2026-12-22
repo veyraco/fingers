@@ -1,0 +1,69 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/prepare-between-turns-066",
+  "title": "The prepare step runs between two turns and never before the first",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: keeps legacy prepareNextTurn signal callback behavior",
+  "tools": [
+    {
+      "name": "noop",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "noop",
+          "args": {}
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "ok"
+    }
+  },
+  "hooks": [
+    {
+      "at": "turn:1:prepare",
+      "never": true
+    },
+    {
+      "at": "turn:2:prepare"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "start"
+    }
+  ],
+  "deviation": null
+}

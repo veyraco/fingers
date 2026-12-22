@@ -1,0 +1,77 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/follow-up-after-tool-result-tail-071",
+  "title": "A follow-up message waits for the answer to what is already there",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: defers follow-up input on the first continuation request from a toolResult tail",
+  "start": {
+    "transcript": [
+      {
+        "id": "h1",
+        "role": "user",
+        "text": "existing user"
+      },
+      {
+        "id": "h2",
+        "role": "assistant",
+        "blocks": [
+          {
+            "t": "tool_call",
+            "id": "t1",
+            "name": "noop",
+            "args": {}
+          }
+        ],
+        "stop": "tool_use"
+      },
+      {
+        "id": "r:t1",
+        "role": "toolResult",
+        "call": "t1",
+        "tool": "noop",
+        "text": "done",
+        "isError": false
+      }
+    ]
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "followUp": "follow-up"
+    },
+    {
+      "at": "start",
+      "continue": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

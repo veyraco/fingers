@@ -1,0 +1,88 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/blocked-terminate-in-mixed-batch-033",
+  "title": "One terminating blocked call does not end a batch with other calls",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should continue after a mixed batch with one terminating blocked call",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "settings": {
+    "toolExecution": "parallel"
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "first"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "echo",
+          "args": {
+            "value": "second"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c2": {
+      "text": "echoed: second"
+    }
+  },
+  "hooks": [
+    {
+      "at": "call:c1:before",
+      "block": {
+        "reason": "Blocked first",
+        "terminate": true
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo both"
+    }
+  ],
+  "deviation": null
+}

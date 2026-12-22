@@ -1,0 +1,83 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/terminate-in-mixed-batch-034",
+  "title": "The run goes on when not every result says terminate",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should continue after parallel tool calls when not all tool results terminate",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "settings": {
+    "toolExecution": "parallel"
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "first"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "echo",
+          "args": {
+            "value": "second"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "echoed: first",
+      "terminate": true
+    },
+    "c2": {
+      "text": "echoed: second"
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo both"
+    }
+  ],
+  "deviation": null
+}

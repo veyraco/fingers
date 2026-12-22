@@ -1,0 +1,37 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/finish-after-aborted-020",
+  "title": "An answer that ends as aborted ends the run, whatever the finish hook decides",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: runs finishTurn for a aborted assistant before turn_end without changing the hard exit",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "stop",
+          "reason": "aborted",
+          "error": "aborted"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "at": "turn:1:finish",
+      "decision": "continue"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "followUp": "queued"
+    },
+    {
+      "at": "start",
+      "prompt": "run"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

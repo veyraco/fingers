@@ -1,0 +1,61 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/cancel-ends-hung-tool-097",
+  "title": "A cancel ends the run although a tool never comes back",
+  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: a cancelled batch still waits for every running tool",
+  "note": "The engine gives a tool two seconds after a cancel. Then the call gets the result of a cancelled call, without a duration.",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "hello"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "never": true
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo something"
+    },
+    {
+      "at": "turn:1:tools",
+      "cancel": true
+    }
+  ],
+  "deviation": "LOOP-F6",
+  "expect": {}
+}

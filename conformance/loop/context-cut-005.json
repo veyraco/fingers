@@ -1,0 +1,69 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/context-cut-005",
+  "title": "The request holds the last messages only, the transcript keeps all",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should apply transformContext before convertToLlm",
+  "start": {
+    "transcript": [
+      {
+        "id": "h1",
+        "role": "user",
+        "text": "old message 1"
+      },
+      {
+        "id": "h2",
+        "role": "assistant",
+        "blocks": [
+          {
+            "t": "text",
+            "v": "old response 1"
+          }
+        ],
+        "stop": "end"
+      },
+      {
+        "id": "h3",
+        "role": "user",
+        "text": "old message 2"
+      },
+      {
+        "id": "h4",
+        "role": "assistant",
+        "blocks": [
+          {
+            "t": "text",
+            "v": "old response 2"
+          }
+        ],
+        "stop": "end"
+      }
+    ]
+  },
+  "settings": {
+    "keepLast": 2
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "Response"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "new message"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

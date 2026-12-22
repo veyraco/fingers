@@ -1,0 +1,80 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/prepare-adds-message-028",
+  "title": "The prepare step can add messages before the next request",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should use prepareNextTurn snapshot before continuing",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "hello"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "echoed: hello"
+    }
+  },
+  "hooks": [
+    {
+      "at": "turn:2:prepare",
+      "messages": [
+        {
+          "id": "sys",
+          "role": "system",
+          "text": "updated guidance"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo something"
+    }
+  ],
+  "deviation": null
+}

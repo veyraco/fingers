@@ -1,0 +1,16 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/cancel-without-run-059",
+  "title": "A cancel without a run does nothing",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should handle abort controller",
+  "inputs": [
+    {
+      "at": "start",
+      "cancel": true
+    }
+  ],
+  "tools": [],
+  "model": [],
+  "toolResults": {},
+  "deviation": null
+}

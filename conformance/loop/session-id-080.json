@@ -1,0 +1,56 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/session-id-080",
+  "title": "A request carries the session id that is set when it starts",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: forwards sessionId to streamFunction options",
+  "start": {
+    "session": "session-abc"
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "ok"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "ok"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "hello"
+    },
+    {
+      "at": "run:1:idle",
+      "set": {
+        "session": "session-def"
+      }
+    },
+    {
+      "at": "run:1:idle",
+      "prompt": "hello again"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

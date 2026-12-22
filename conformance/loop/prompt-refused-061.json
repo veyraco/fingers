@@ -1,0 +1,42 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/prompt-refused-061",
+  "title": "A second prompt during a run is refused",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should throw when prompt() called while streaming",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "one two "
+        },
+        {
+          "t": "text",
+          "v": "three four"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "hello"
+    },
+    {
+      "at": "turn:1:event:1",
+      "prompt": "Second message"
+    },
+    {
+      "at": "turn:1:event:1",
+      "cancel": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

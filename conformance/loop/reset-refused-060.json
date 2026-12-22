@@ -1,0 +1,38 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/reset-refused-060",
+  "title": "A reset during a run is refused and changes nothing",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should reject reset while processing without corrupting the transcript",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "one two "
+        },
+        {
+          "t": "text",
+          "v": "three four"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "hello"
+    },
+    {
+      "at": "turn:1:event:1",
+      "reset": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

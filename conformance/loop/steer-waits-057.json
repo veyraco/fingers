@@ -1,0 +1,16 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/steer-waits-057",
+  "title": "A steering message without a run stays in its queue",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should support steering message queue",
+  "inputs": [
+    {
+      "at": "start",
+      "steer": "Steering message"
+    }
+  ],
+  "tools": [],
+  "model": [],
+  "toolResults": {},
+  "deviation": null
+}

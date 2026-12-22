@@ -1,0 +1,30 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/event-order-002",
+  "title": "The events of the shortest run, in order",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should emit events with AgentMessage types",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "Hi there!"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "Hello"
+    }
+  ],
+  "deviation": null
+}

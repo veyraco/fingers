@@ -1,0 +1,61 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/finish-ends-run-021",
+  "title": "A finish hook that ends the run leaves the queues alone and prepares no further turn",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: action:end skips queue polling and next-turn preparation",
+  "tools": [
+    {
+      "name": "noop",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "noop",
+          "args": {}
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "done"
+    }
+  },
+  "hooks": [
+    {
+      "at": "turn:1:finish",
+      "decision": "end"
+    },
+    {
+      "at": "turn:2:prepare",
+      "never": true
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "followUp": "queued"
+    },
+    {
+      "at": "start",
+      "prompt": "run"
+    }
+  ],
+  "deviation": null
+}

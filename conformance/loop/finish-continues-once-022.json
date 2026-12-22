@@ -1,0 +1,52 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/finish-continues-once-022",
+  "title": "A finish hook that continues makes exactly one further request",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: makes exactly one context-only request when no natural request satisfies continuation",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "response 1"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "response 2"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "at": "turn:1:finish",
+      "decision": "continue"
+    },
+    {
+      "at": "turn:2:finish"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

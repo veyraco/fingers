@@ -1,0 +1,33 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/basic-prompt-082",
+  "title": "A system prompt, a question and its answer",
+  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: handles a basic text prompt",
+  "start": {
+    "system": "You are a helpful assistant. Keep your responses concise."
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "4"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "What is 2+2? Answer with just the number."
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

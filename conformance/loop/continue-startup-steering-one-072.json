@@ -1,0 +1,63 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-startup-steering-one-072",
+  "title": "A continuation takes waiting steering messages into its first request",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: polls one-at-a-time steering at continuation startup",
+  "start": {
+    "transcript": [
+      {
+        "id": "h1",
+        "role": "user",
+        "text": "existing"
+      }
+    ]
+  },
+  "settings": {
+    "steering": "one-at-a-time"
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "steer": "first"
+    },
+    {
+      "at": "start",
+      "steer": "second"
+    },
+    {
+      "at": "start",
+      "continue": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

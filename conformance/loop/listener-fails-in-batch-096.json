@@ -1,0 +1,88 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/listener-fails-in-batch-096",
+  "title": "A listener that fails during a batch loses no result of the other tools",
+  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: executeToolCallsParallel() gives up on the first rejection",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "first"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "echo",
+          "args": {
+            "value": "second"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "echoed: first"
+    },
+    "c2": {
+      "text": "echoed: second",
+      "afterMs": 10
+    }
+  },
+  "listeners": [
+    {
+      "on": "tool_execution_end",
+      "call": "c1",
+      "fail": "listener failed"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo both"
+    }
+  ],
+  "deviation": "LOOP-F5",
+  "expect": {}
+}

@@ -1,0 +1,86 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/steer-after-batch-012",
+  "title": "A steering message waits until every tool of the batch has ended",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should inject queued messages after all tool calls complete",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "settings": {
+    "toolExecution": "sequential"
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "first"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "echo",
+          "args": {
+            "value": "second"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "ok:first"
+    },
+    "c2": {
+      "text": "ok:second"
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "start"
+    },
+    {
+      "at": "call:c1:running",
+      "steer": "interrupt"
+    }
+  ],
+  "deviation": null
+}

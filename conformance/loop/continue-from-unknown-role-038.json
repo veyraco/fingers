@@ -1,0 +1,44 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-from-unknown-role-038",
+  "title": "A run can continue from a message that becomes a user message",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should allow custom message types as last message (caller responsibility)",
+  "start": {
+    "transcript": [
+      {
+        "id": "h1",
+        "role": "custom",
+        "text": "Hook content"
+      }
+    ]
+  },
+  "settings": {
+    "roles": {
+      "custom": "user"
+    }
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "Response to custom message"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "continue": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

@@ -1,0 +1,80 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/changes-in-order-013",
+  "title": "Tools that change something run one after another",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should force sequential execution when a tool has executionMode=sequential even with default parallel config",
+  "tools": [
+    {
+      "name": "slow",
+      "effect": "not_repeatable",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "slow",
+          "args": {
+            "value": "first"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "slow",
+          "args": {
+            "value": "second"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "slow: first",
+      "afterMs": 20
+    },
+    "c2": {
+      "text": "slow: second"
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run both"
+    }
+  ],
+  "deviation": null
+}

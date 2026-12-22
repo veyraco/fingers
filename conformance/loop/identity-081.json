@@ -1,0 +1,87 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/identity-081",
+  "title": "A request names the program that sends it, field by field over the default",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: attributes requests to fingers by default and merges a configured identity over it",
+  "settings": {
+    "recordIdentity": true
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "ok"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "ok"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 3,
+      "events": [
+        {
+          "t": "text",
+          "v": "ok"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "hello"
+    },
+    {
+      "at": "run:1:idle",
+      "set": {
+        "identity": {
+          "userAgent": "short",
+          "attribution": {
+            "name": "acme",
+            "url": "https://acme.example"
+          }
+        }
+      }
+    },
+    {
+      "at": "run:1:idle",
+      "prompt": "hello again"
+    },
+    {
+      "at": "run:2:idle",
+      "set": {
+        "identity": {
+          "userAgent": "short"
+        }
+      }
+    },
+    {
+      "at": "run:2:idle",
+      "prompt": "and again"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

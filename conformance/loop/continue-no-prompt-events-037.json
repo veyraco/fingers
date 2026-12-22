@@ -1,0 +1,39 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-no-prompt-events-037",
+  "title": "Continuing sends no events for messages that are already there",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should continue from existing context without emitting user message events",
+  "start": {
+    "transcript": [
+      {
+        "id": "h1",
+        "role": "user",
+        "text": "Hello"
+      }
+    ]
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "Response"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "continue": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

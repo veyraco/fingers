@@ -1,0 +1,83 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/cancel-while-preparing-015",
+  "title": "A cancel while the calls are prepared runs none of them, and each gets a result",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: answers every tool call of a parallel batch aborted while calls are prepared",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "first"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "echo",
+          "args": {
+            "value": "second"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c3",
+          "name": "echo",
+          "args": {
+            "value": "third"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "at": "call:c1:before"
+    },
+    {
+      "at": "call:c2:before"
+    },
+    {
+      "at": "call:c3:before",
+      "never": true
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run three"
+    },
+    {
+      "at": "call:c2:before",
+      "cancel": true
+    }
+  ],
+  "toolResults": {},
+  "deviation": null
+}

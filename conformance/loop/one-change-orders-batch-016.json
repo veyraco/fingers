@@ -1,0 +1,96 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/one-change-orders-batch-016",
+  "title": "One tool that changes something puts the whole batch in order",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should force sequential execution when one of multiple tools has executionMode=sequential",
+  "tools": [
+    {
+      "name": "slow",
+      "effect": "not_repeatable",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "fast",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "slow",
+          "args": {
+            "value": "a"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "fast",
+          "args": {
+            "value": "b"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "slow: a",
+      "afterMs": 20
+    },
+    "c2": {
+      "text": "fast: b"
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run both"
+    }
+  ],
+  "deviation": null
+}

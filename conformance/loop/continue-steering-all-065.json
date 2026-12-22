@@ -1,0 +1,61 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-steering-all-065",
+  "title": "Continuing after an answer takes all steering messages at once",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: continue() keeps all steering semantics for assistant-tail fallback",
+  "start": {
+    "transcript": [
+      {
+        "id": "h1",
+        "role": "user",
+        "text": "Initial"
+      },
+      {
+        "id": "h2",
+        "role": "assistant",
+        "blocks": [
+          {
+            "t": "text",
+            "v": "Initial response"
+          }
+        ],
+        "stop": "end"
+      }
+    ]
+  },
+  "settings": {
+    "steering": "all"
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "Processed"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "steer": "Steering 1"
+    },
+    {
+      "at": "start",
+      "steer": "Steering 2"
+    },
+    {
+      "at": "start",
+      "continue": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

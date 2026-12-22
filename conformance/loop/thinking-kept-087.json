@@ -1,0 +1,38 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/thinking-kept-087",
+  "title": "Thinking is a block of its own before the text",
+  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: preserves thinking content blocks",
+  "start": {
+    "system": "You are a helpful assistant.",
+    "thinking": "low"
+  },
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "thinking",
+          "v": "step by step"
+        },
+        {
+          "t": "text",
+          "v": "4"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "What is 2+2?"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

@@ -1,0 +1,56 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-met-by-steering-024",
+  "title": "The request for a steering message already is the continuation",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: lets a natural steering request satisfy continuation",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "at": "turn:1:finish",
+      "decision": "continue"
+    },
+    {
+      "at": "turn:2:finish"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run"
+    },
+    {
+      "at": "turn:1:after_answer",
+      "steer": "steering"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

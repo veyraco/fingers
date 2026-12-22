@@ -1,0 +1,33 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-system-only-keeps-queues-069",
+  "title": "A continuation that is refused takes nothing from the queues",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: rejects a queued continuation from system-only context without draining queues",
+  "start": {
+    "transcript": [
+      {
+        "id": "sys",
+        "role": "system",
+        "text": "system only"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "steer": "steering"
+    },
+    {
+      "at": "start",
+      "followUp": "follow-up"
+    },
+    {
+      "at": "start",
+      "continue": true
+    }
+  ],
+  "tools": [],
+  "model": [],
+  "toolResults": {},
+  "deviation": null
+}

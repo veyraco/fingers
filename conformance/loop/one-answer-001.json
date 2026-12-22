@@ -1,0 +1,31 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/one-answer-001",
+  "title": "A run without tools asks the model once and ends with its answer",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: uses the configured default when a legacy caller omits streamFn",
+  "note": "The legacy test checks the programming interface of the old library. It uses the default model function when none is given. The rule kept here is that one prompt makes one request.",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "fallback"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "Hello"
+    }
+  ],
+  "deviation": null
+}

@@ -1,0 +1,42 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/continue-refused-062",
+  "title": "A second start during a run is refused",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should throw when continue() called while streaming",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "one two "
+        },
+        {
+          "t": "text",
+          "v": "three four"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "hello"
+    },
+    {
+      "at": "turn:1:event:1",
+      "continue": true
+    },
+    {
+      "at": "turn:1:event:1",
+      "cancel": true
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

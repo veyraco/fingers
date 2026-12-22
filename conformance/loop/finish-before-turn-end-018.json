@@ -1,0 +1,61 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/finish-before-turn-end-018",
+  "title": "The finish hook runs after the tool results and before the end of the turn",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: runs finishTurn after tool-result messages and before turn_end",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "hello"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "hello",
+      "terminate": true
+    }
+  },
+  "hooks": [
+    {
+      "at": "turn:1:finish"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo"
+    }
+  ],
+  "deviation": null
+}

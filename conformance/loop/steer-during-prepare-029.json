@@ -1,0 +1,69 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/steer-during-prepare-029",
+  "title": "A steering message that arrives during the prepare step is in the next request",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: picks up steering queued during prepareNextTurn before the next request",
+  "tools": [
+    {
+      "name": "noop",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "noop",
+          "args": {}
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "done"
+    }
+  },
+  "hooks": [
+    {
+      "at": "turn:2:prepare"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run"
+    },
+    {
+      "at": "turn:2:prepare",
+      "steer": "late steering"
+    }
+  ],
+  "deviation": null
+}

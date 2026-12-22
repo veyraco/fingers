@@ -1,0 +1,57 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/update-after-end-ignored-054",
+  "title": "Progress that a tool reports after its end is ignored",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should ignore tool updates after the tool execution settles",
+  "tools": [
+    {
+      "name": "noop",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "noop",
+          "args": {}
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "ok",
+      "terminate": true,
+      "updates": [
+        {
+          "text": "running"
+        },
+        {
+          "afterMs": 5,
+          "text": "late"
+        }
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run tool"
+    }
+  ],
+  "deviation": null
+}

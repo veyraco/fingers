@@ -1,0 +1,55 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/steer-after-request-hook-027",
+  "title": "A steering message that arrives during the request hook waits for the next request",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: does not poll steering after prepareRequest",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "at": "turn:1:request"
+    },
+    {
+      "at": "turn:2:request"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run"
+    },
+    {
+      "at": "turn:1:request",
+      "steer": "late steering"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

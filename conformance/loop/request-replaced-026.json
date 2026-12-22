@@ -1,0 +1,48 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/request-replaced-026",
+  "title": "The request hook runs after queued messages and can replace context, model and thinking",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: prepares the initial request after pending messages and can replace request state",
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "at": "turn:1:request",
+      "context": [
+        {
+          "id": "p1",
+          "role": "user",
+          "text": "canonical projection"
+        }
+      ],
+      "model": "model-2",
+      "thinking": "high"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "steer": "steering"
+    },
+    {
+      "at": "start",
+      "prompt": "prompt"
+    }
+  ],
+  "tools": [],
+  "toolResults": {},
+  "deviation": null
+}

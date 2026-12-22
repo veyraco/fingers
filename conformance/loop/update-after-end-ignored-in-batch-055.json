@@ -1,0 +1,75 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/update-after-end-ignored-in-batch-055",
+  "title": "It is ignored too while another tool of the batch still runs",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should ignore a settled parallel tool update while another tool is still running",
+  "tools": [
+    {
+      "name": "settled",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "slow",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "settled",
+          "args": {}
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "slow",
+          "args": {}
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "done",
+      "terminate": true,
+      "updates": [
+        {
+          "afterMs": 5,
+          "text": "late"
+        }
+      ]
+    },
+    "c2": {
+      "text": "done",
+      "terminate": true,
+      "afterMs": 10
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run tools"
+    }
+  ],
+  "deviation": null
+}

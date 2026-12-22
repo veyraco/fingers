@@ -1,0 +1,22 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/model-failure-050",
+  "title": "A failing model function ends the run with an error answer and every closing event",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: emits full lifecycle events for thrown run failures",
+  "model": [
+    {
+      "turn": 1,
+      "throw": "provider exploded"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "hello"
+    }
+  ],
+  "deviation": "LOOP-F4",
+  "tools": [],
+  "toolResults": {},
+  "expect": {}
+}

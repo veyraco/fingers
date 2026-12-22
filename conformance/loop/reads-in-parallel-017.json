@@ -1,0 +1,80 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/reads-in-parallel-017",
+  "title": "Tools that only read run side by side",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should allow parallel execution when all tools have executionMode=parallel",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "first"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "echo",
+          "args": {
+            "value": "second"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "echoed: first",
+      "afterMs": 20
+    },
+    "c2": {
+      "text": "echoed: second"
+    }
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo both"
+    }
+  ],
+  "deviation": null
+}

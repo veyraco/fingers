@@ -1,0 +1,77 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/tools-declared-are-tools-present-047",
+  "title": "A system message cannot declare tools that the run does not have",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: rewrites pending tool declarations to match the executable set",
+  "start": {
+    "system": "You are helpful.",
+    "tools": [
+      "first"
+    ]
+  },
+  "tools": [
+    {
+      "name": "first",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "second",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": [
+        {
+          "id": "sys",
+          "role": "system",
+          "text": "",
+          "sections": {
+            "note": "<note>x</note>"
+          },
+          "toolsAdded": [
+            "second"
+          ],
+          "toolsRemoved": [
+            "first"
+          ]
+        },
+        {
+          "id": "u1",
+          "role": "user",
+          "text": "hi"
+        }
+      ]
+    }
+  ],
+  "toolResults": {},
+  "deviation": null
+}

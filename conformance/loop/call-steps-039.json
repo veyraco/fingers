@@ -1,0 +1,156 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/call-steps-039",
+  "title": "Check, hooks and run of a call, and the result of each way it can fail",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: validates, runs the hooks, and reports failures as error outcomes",
+  "note": "The legacy test runs the calls one by one through a function of the library. Here they are one batch.",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "failing",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "a",
+          "name": "echo",
+          "args": {
+            "value": "a"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "b",
+          "name": "echo",
+          "args": {
+            "value": {
+              "nested": true
+            }
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c",
+          "name": "echo",
+          "args": {
+            "value": "blocked"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "d",
+          "name": "missing",
+          "args": {}
+        },
+        {
+          "t": "tool_call",
+          "id": "e",
+          "name": "failing",
+          "args": {}
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "a": {
+      "text": "a",
+      "structured": {
+        "value": "a"
+      },
+      "updates": [
+        {
+          "text": "partial"
+        }
+      ]
+    },
+    "e": {
+      "text": "bad",
+      "isError": true,
+      "details": {
+        "partial": true
+      }
+    }
+  },
+  "hooks": [
+    {
+      "at": "call:a:before"
+    },
+    {
+      "at": "call:a:after"
+    },
+    {
+      "at": "call:b:before",
+      "never": true
+    },
+    {
+      "at": "call:c:before",
+      "block": {
+        "reason": "nope"
+      }
+    },
+    {
+      "at": "call:c:after",
+      "never": true
+    },
+    {
+      "at": "call:d:before",
+      "never": true
+    },
+    {
+      "at": "call:e:before"
+    },
+    {
+      "at": "call:e:after"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run all"
+    }
+  ],
+  "deviation": null
+}

@@ -1,0 +1,60 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/blocked-terminate-032",
+  "title": "A blocked call can end the run too",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should stop after a blocked tool call when beforeToolCall sets terminate=true",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "hello"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "at": "call:c1:before",
+      "block": {
+        "reason": "Blocked by policy",
+        "terminate": true
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "echo something"
+    }
+  ],
+  "toolResults": {},
+  "deviation": null
+}

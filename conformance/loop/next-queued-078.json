@@ -1,0 +1,28 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/next-queued-078",
+  "title": "The next messages are the first steering message, and follow-ups only when none waits",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: previews the next selected queued messages without consuming them",
+  "settings": {
+    "steering": "one-at-a-time",
+    "followUp": "all"
+  },
+  "inputs": [
+    {
+      "at": "start",
+      "steer": "first steering"
+    },
+    {
+      "at": "start",
+      "steer": "second steering"
+    },
+    {
+      "at": "start",
+      "followUp": "follow-up"
+    }
+  ],
+  "tools": [],
+  "model": [],
+  "toolResults": {},
+  "deviation": null
+}

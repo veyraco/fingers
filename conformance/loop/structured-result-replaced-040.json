@@ -1,0 +1,147 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/structured-result-replaced-040",
+  "title": "Structured content is dropped when a hook replaces only the text",
+  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: lets afterToolCall replace structured content and drops it when only content is replaced",
+  "note": "The legacy test runs the calls one by one through a function of the library. Here they are one batch.",
+  "tools": [
+    {
+      "name": "echo",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "tool_call",
+          "id": "c1",
+          "name": "echo",
+          "args": {
+            "value": "original"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c2",
+          "name": "echo",
+          "args": {
+            "value": "original"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c3",
+          "name": "echo",
+          "args": {
+            "value": "original"
+          }
+        },
+        {
+          "t": "tool_call",
+          "id": "c4",
+          "name": "echo",
+          "args": {
+            "value": "original"
+          }
+        },
+        {
+          "t": "stop",
+          "reason": "tool_use"
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "toolResults": {
+    "c1": {
+      "text": "original",
+      "structured": {
+        "value": "original"
+      }
+    },
+    "c2": {
+      "text": "original",
+      "structured": {
+        "value": "original"
+      }
+    },
+    "c3": {
+      "text": "original",
+      "structured": {
+        "value": "original"
+      }
+    },
+    "c4": {
+      "text": "original",
+      "structured": {
+        "value": "original"
+      }
+    }
+  },
+  "hooks": [
+    {
+      "at": "call:c1:after",
+      "patch": {
+        "text": "redacted"
+      }
+    },
+    {
+      "at": "call:c2:after",
+      "patch": {
+        "structured": {
+          "value": "replaced"
+        }
+      }
+    },
+    {
+      "at": "call:c3:after",
+      "patch": {
+        "text": "redacted",
+        "structured": {
+          "value": "both"
+        }
+      }
+    },
+    {
+      "at": "call:c4:after",
+      "patch": {
+        "details": {
+          "note": "kept"
+        }
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "prompt": "run all"
+    }
+  ],
+  "deviation": null
+}

@@ -1,0 +1,67 @@
+{
+  "format": "fingers.scenario.v1",
+  "id": "loop/tools-change-joins-system-message-046",
+  "title": "A change of the tools joins a system message that is sent anyway",
+  "source": "legacy/ts/packages/agent/test/agent.test.ts :: merges tool changes into a pending system message",
+  "start": {
+    "system": "You are helpful.",
+    "tools": []
+  },
+  "tools": [
+    {
+      "name": "noop",
+      "effect": "reads",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "model": [
+    {
+      "turn": 1,
+      "events": [
+        {
+          "t": "text",
+          "v": "done"
+        },
+        {
+          "t": "stop",
+          "reason": "end"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "at": "start",
+      "set": {
+        "tools": [
+          "noop"
+        ]
+      }
+    },
+    {
+      "at": "start",
+      "prompt": [
+        {
+          "id": "sys",
+          "role": "system",
+          "text": "",
+          "sections": {
+            "skills": "<skills>x</skills>"
+          }
+        },
+        {
+          "id": "u1",
+          "role": "user",
+          "text": "hi"
+        }
+      ]
+    }
+  ],
+  "toolResults": {},
+  "deviation": null
+}
