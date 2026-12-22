@@ -27,7 +27,8 @@ so before any call starts. For each call, in this order:
    that models send: `edits` as a JSON string, one edit object in place of the list, and `oldText` and `newText` at
    the top level. Tools of the tool gateway have no repair.
 2. **Coercion and validation** against the schema of the tool.
-3. **The size caps**: the arguments of one call have a largest size in bytes and a largest number of JSON values.
+3. **The size caps**: the arguments of one call have a largest size in bytes and a largest number of JSON values, both
+   measured on the repaired and coerced arguments, the bytes that would be handed to `core.CanonicalJSON`.
 4. **The plan of the tool's owner**, the key and the digest.
 
 Repair comes before validation, because validation would refuse the odd forms. The repaired arguments are what is

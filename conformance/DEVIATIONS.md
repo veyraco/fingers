@@ -388,7 +388,7 @@ GR619.
 - Engine: a text counts as its length in **bytes** (UTF-8) divided by a factor of the model, rounded up. The
   factor starts at 4.0 bytes per token and is learned from the usage that the provider reports. Each
   organization has its own learned factors; nothing learned is shared between organizations. An image counts
-  as 1,400 tokens until usage is reported. The division by 3.5 is not carried. All three values are
+  as 1,400 tokens until usage is reported. The division by 3.5 is not carried. Both values are
   configuration defaults.
 - Unchanged: which parts of a message count, and in which order they are added (`conformance/context/`).
 - The numbers differ from the legacy numbers for every text outside ASCII (a character of two to four bytes
@@ -421,13 +421,15 @@ GR619.
 
 - Legacy (`packages/agent/src/agent-loop.ts` 694-735): arguments of any size are parsed, validated and
   handed to the tool.
-- Engine: the arguments of one call, as the model sent them, have at most 524,288 bytes and at most 65,536
-  JSON values (every object, array, string, number, `true`, `false` and `null` is one value). Both are
-  configuration defaults. The check is part of planning (DV-01) and comes before the arguments are brought
-  to their canonical form. A call above either cap is not run and is never started; its result, in its place
-  in the call order, is `conformance/texts/engine/arguments_too_large.txt` as an error. `{{bytes}}` is the
-  size of the arguments and `{{limit}}` the cap in bytes, also when the cap that was passed is the number of
-  values.
+- Engine: the arguments of one call have at most 524,288 bytes and at most 65,536 JSON values (every object,
+  array, string, number, `true`, `false` and `null` is one value). Both are configuration defaults. Both are
+  measured on the repaired and coerced arguments, the bytes that would be handed to `core.CanonicalJSON`, and
+  not on the arguments as the model sent them: `edits` sent as a JSON string is one value as sent and a whole
+  list after the repair. The check is part of planning (DV-01) and comes before the arguments are brought to
+  their canonical form. A call above either cap is not run and is never started; its result, in its place in
+  the call order, is `conformance/texts/engine/arguments_too_large.txt` as an error. `{{bytes}}` is the size
+  of that same form and `{{limit}}` the cap in bytes. Both caps use this one text, also when the cap that was
+  passed is the number of values.
 - Unchanged: every call below the caps.
 - Corpus: legacy scenarios do not reach the caps. Scenarios that do are new, hold the engine's result and
   name this entry.

@@ -57,7 +57,7 @@
   "after_seconds": "Seconds after which the shell itself exited: milliseconds divided by 100, rounded, divided by 10, in JavaScript's number-to-text form: 3 or 3.2, never 3.0.",
   "arguments": "The arguments of one tool call: each as serialize_argument.txt, joined by a comma and a space. compaction/serialize_tool_call.txt lists them in received order (names that are whole numbers first, ascending).",
   "arguments_json": "The received arguments, before coercion, as JSON with an indent of two spaces, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form. U+2028 and U+2029 are written raw, a lone surrogate as a lower-case \\udXXX escape.",
-  "bytes": "A byte count as a decimal number. In engine/arguments_too_large.txt: the size of the arguments of the call as the model sent them.",
+  "bytes": "A byte count as a decimal number. In engine/arguments_too_large.txt: the size of the repaired and coerced arguments of the call, the bytes that would be handed to core.CanonicalJSON.",
   "code": "The error code of the operating system, for example ENOENT.",
   "command": "The shell command as the person typed it.",
   "content": "The text the frame wraps, unchanged.",
