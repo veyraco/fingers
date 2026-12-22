@@ -1,0 +1,206 @@
+{
+  "format": "fingers.dialect.request.v1",
+  "name": "tool-call-without-arguments",
+  "about": "Empty arguments are an empty object, not an empty text",
+  "source": [
+    "legacy/ts/packages/ai/src/api/openai-completions.ts",
+    "legacy/ts/packages/ai/src/utils/json-parse.ts"
+  ],
+  "conversation": {
+    "system": "You are a careful engineer. Work in /workspace.",
+    "tools": [
+      { "name": "status", "description": "Show the state.", "parameters": { "type": "object", "properties": {} } }
+    ],
+    "messages": [
+      { "role": "user", "content": "State?" },
+      {
+        "role": "assistant",
+        "content": [{ "type": "toolCall", "id": "call_1", "name": "status", "arguments": {} }]
+      },
+      {
+        "role": "toolResult",
+        "toolCallId": "call_1",
+        "toolName": "status",
+        "content": [{ "type": "text", "text": "clean" }],
+        "isError": false
+      }
+    ]
+  },
+  "requests": {
+    "openai": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "gpt-5.4",
+        "messages": [
+          { "role": "developer", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "State?" },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              { "id": "call_1", "type": "function", "function": { "name": "status", "arguments": "{}" } }
+            ]
+          },
+          { "role": "tool", "content": "clean", "tool_call_id": "call_1" }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 32000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "status",
+              "description": "Show the state.",
+              "parameters": { "type": "object", "properties": {} },
+              "strict": false
+            }
+          }
+        ],
+        "reasoning_effort": "none"
+      }
+    },
+    "qwen-chat-template": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "Qwen/Qwen3-30B-A3B",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "State?" },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              { "id": "call_1", "type": "function", "function": { "name": "status", "arguments": "{}" } }
+            ]
+          },
+          { "role": "tool", "content": "clean", "tool_call_id": "call_1" }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 32000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "status",
+              "description": "Show the state.",
+              "parameters": { "type": "object", "properties": {} }
+            }
+          }
+        ],
+        "chat_template_kwargs": { "enable_thinking": false, "preserve_thinking": true }
+      }
+    },
+    "anthropic-adaptive": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-beta": "inline-tools-2026-09-15", "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-opus-4-8",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "State?", "cache_control": { "type": "ephemeral" } }]
+          },
+          {
+            "role": "assistant",
+            "content": [{ "type": "tool_use", "id": "call_1", "name": "status", "input": {} }]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "call_1",
+                "content": "clean",
+                "is_error": false,
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "tools": [
+          {
+            "name": "status",
+            "description": "Show the state.",
+            "eager_input_streaming": true,
+            "input_schema": { "type": "object", "properties": {}, "required": [] },
+            "cache_control": { "type": "ephemeral" }
+          },
+          {
+            "name": "__pi_deferred_placeholder__",
+            "description": "Reserved placeholder. Never available. Never call this.",
+            "input_schema": { "type": "object", "properties": {}, "required": [] },
+            "defer_loading": true
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-budget": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-haiku-4-5",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "State?", "cache_control": { "type": "ephemeral" } }]
+          },
+          {
+            "role": "assistant",
+            "content": [{ "type": "tool_use", "id": "call_1", "name": "status", "input": {} }]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "call_1",
+                "content": "clean",
+                "is_error": false,
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "tools": [
+          {
+            "name": "status",
+            "description": "Show the state.",
+            "eager_input_streaming": true,
+            "input_schema": { "type": "object", "properties": {}, "required": [] },
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    }
+  }
+}

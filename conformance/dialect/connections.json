@@ -1,0 +1,282 @@
+{
+  "format": "fingers.dialect.connections.v1",
+  "source": "legacy/ts/packages/ai/src/providers/compat-schema.ts",
+  "transport": {
+    "body": ["stream", "stream_options"],
+    "headers": "every header except anthropic-beta, anthropic-version, session_id, x-client-request-id, x-session-affinity, x-session-id"
+  },
+  "connections": [
+    {
+      "name": "openai",
+      "family": "openai_chat",
+      "about": "OpenAI's own API: developer role, max_completion_tokens, strict tools, a cache key without a flag",
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts (detectCompat)",
+        "legacy/ts/packages/ai/test/openai-completions-prompt-cache.test.ts"
+      ],
+      "model": {
+        "id": "gpt-5.4",
+        "provider": "openai",
+        "base_url": "https://api.openai.com/v1",
+        "reasoning": true,
+        "input": ["text", "image"],
+        "context_window": 400000,
+        "max_output": 32000,
+        "thinking_levels": { "off": "none", "xhigh": "xhigh" }
+      },
+      "compat": { "supportsStrictMode": true }
+    },
+    {
+      "name": "openrouter",
+      "family": "openai_chat",
+      "about": "OpenRouter: a nested reasoning object, session affinity in x-session-id without a flag",
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts (detectCompat)",
+        "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"
+      ],
+      "model": {
+        "id": "openai/gpt-oss-120b",
+        "provider": "openrouter",
+        "base_url": "https://openrouter.ai/api/v1",
+        "reasoning": true,
+        "input": ["text", "image"],
+        "context_window": 131072,
+        "max_output": 32000
+      },
+      "compat": {}
+    },
+    {
+      "name": "openrouter-claude",
+      "family": "openai_chat",
+      "about": "A Claude model through OpenRouter: cache marks of the Messages format inside chat completions",
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts (detectCompat)",
+        "legacy/ts/packages/ai/test/openai-completions-cache-control-format.test.ts"
+      ],
+      "model": {
+        "id": "anthropic/claude-sonnet-4.6",
+        "provider": "openrouter",
+        "base_url": "https://openrouter.ai/api/v1",
+        "reasoning": true,
+        "input": ["text", "image"],
+        "context_window": 1000000,
+        "max_output": 32000
+      },
+      "compat": { "cacheControlFormat": "anthropic", "supportsStrictMode": true }
+    },
+    {
+      "name": "qwen-effort",
+      "family": "openai_chat",
+      "about": "A Qwen model behind an endpoint that takes reasoning_effort with none, low, high and xhigh; cache key and session affinity switched on",
+      "source": [
+        "legacy/ts/packages/ai/src/providers/compat-schema.ts",
+        "legacy/ts/packages/ai/test/openai-completions-prompt-cache.test.ts"
+      ],
+      "unverified": "unverified against a server",
+      "model": {
+        "id": "Qwen/Qwen3-30B-A3B",
+        "provider": "qwen-effort",
+        "base_url": "https://model.example.com/v1",
+        "reasoning": true,
+        "input": ["text", "image"],
+        "context_window": 262144,
+        "max_output": 32000,
+        "thinking_levels": {
+          "off": "none",
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": "xhigh"
+        }
+      },
+      "compat": {
+        "thinkingFormat": "openai",
+        "supportsReasoningEffort": true,
+        "supportsStore": false,
+        "maxTokensField": "max_tokens",
+        "promptCacheKeyMode": "enabled",
+        "sendSessionAffinityHeaders": true,
+        "sessionAffinityFormat": "openai-nosession",
+        "supportsLongCacheRetention": false,
+        "supportsStrictMode": false
+      }
+    },
+    {
+      "name": "qwen-enable-thinking",
+      "family": "openai_chat",
+      "about": "Qwen's own API: a top-level enable_thinking; the cache key is switched off",
+      "source": [
+        "legacy/ts/packages/ai/src/providers/compat-schema.ts",
+        "legacy/ts/packages/ai/catalog/providers/qwen.ts"
+      ],
+      "unverified": "unverified against a server",
+      "model": {
+        "id": "qwen3-30b-a3b",
+        "provider": "qwen-enable-thinking",
+        "base_url": "https://model.example.com/v1",
+        "reasoning": true,
+        "input": ["text", "image"],
+        "context_window": 262144,
+        "max_output": 32000
+      },
+      "compat": {
+        "thinkingFormat": "qwen",
+        "supportsReasoningEffort": false,
+        "supportsStore": false,
+        "maxTokensField": "max_tokens",
+        "promptCacheKeyMode": "disabled",
+        "supportsStrictMode": true
+      }
+    },
+    {
+      "name": "qwen-chat-template",
+      "family": "openai_chat",
+      "about": "A Qwen model on an own inference server: chat_template_kwargs, session affinity in three headers; the model reads no images",
+      "source": [
+        "legacy/ts/packages/ai/src/providers/compat-schema.ts",
+        "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"
+      ],
+      "unverified": "unverified against a server",
+      "model": {
+        "id": "Qwen/Qwen3-30B-A3B",
+        "provider": "qwen-chat-template",
+        "base_url": "https://model.example.com/v1",
+        "reasoning": true,
+        "input": ["text"],
+        "context_window": 262144,
+        "max_output": 32000
+      },
+      "compat": {
+        "thinkingFormat": "qwen-chat-template",
+        "supportsReasoningEffort": false,
+        "supportsStore": false,
+        "maxTokensField": "max_tokens",
+        "promptCacheKeyMode": "enabled",
+        "sendSessionAffinityHeaders": true,
+        "sessionAffinityFormat": "openai",
+        "supportsLongCacheRetention": false,
+        "supportsStrictMode": false
+      }
+    },
+    {
+      "name": "compatible",
+      "family": "openai_chat",
+      "about": "An unknown OpenAI-compatible address: only what the legacy code assumes without any flag",
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts (detectCompat)",
+        "legacy/ts/packages/ai/test/openai-completions-prompt-cache.test.ts"
+      ],
+      "model": {
+        "id": "some-model",
+        "provider": "compatible",
+        "base_url": "https://model.example.com/v1",
+        "reasoning": false,
+        "input": ["text", "image"],
+        "context_window": 131072,
+        "max_output": 16000
+      },
+      "compat": {}
+    },
+    {
+      "name": "anthropic-adaptive",
+      "family": "anthropic_messages",
+      "about": "Claude API, adaptive thinking; system messages and tool changes stay inside the conversation",
+      "source": [
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
+        "legacy/ts/packages/ai/catalog/providers/anthropic.ts"
+      ],
+      "model": {
+        "id": "claude-opus-4-8",
+        "provider": "anthropic",
+        "base_url": "https://api.anthropic.com",
+        "reasoning": true,
+        "input": ["text", "image"],
+        "context_window": 1000000,
+        "max_output": 64000,
+        "thinking_levels": { "xhigh": "xhigh", "max": "max" }
+      },
+      "compat": {
+        "forceAdaptiveThinking": true,
+        "supportsTemperature": false,
+        "supportsStrictTools": true,
+        "supportsMidConvoSystemMessages": true,
+        "supportsMidConvoToolChanges": true,
+        "supportsMessageThreads": false
+      }
+    },
+    {
+      "name": "anthropic-budget",
+      "family": "anthropic_messages",
+      "about": "Claude API, thinking with a token budget; later system messages and tools are folded into the first",
+      "source": [
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
+        "legacy/ts/packages/ai/catalog/providers/anthropic.ts"
+      ],
+      "model": {
+        "id": "claude-haiku-4-5",
+        "provider": "anthropic",
+        "base_url": "https://api.anthropic.com",
+        "reasoning": true,
+        "input": ["text", "image"],
+        "context_window": 200000,
+        "max_output": 64000
+      },
+      "compat": { "supportsStrictTools": true, "supportsMessageThreads": false }
+    },
+    {
+      "name": "anthropic-effort",
+      "family": "anthropic_messages",
+      "about": "Claude API, the effort of every answer is a message in the conversation, so a change keeps the cache",
+      "source": [
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
+        "legacy/ts/packages/ai/catalog/providers/anthropic.ts"
+      ],
+      "model": {
+        "id": "claude-opus-5",
+        "provider": "anthropic",
+        "base_url": "https://api.anthropic.com",
+        "reasoning": true,
+        "input": ["text", "image"],
+        "context_window": 1000000,
+        "max_output": 64000,
+        "thinking_levels": { "xhigh": "xhigh", "max": "max" }
+      },
+      "compat": {
+        "forceAdaptiveThinking": true,
+        "supportsTemperature": false,
+        "supportsStrictTools": true,
+        "supportsMidConvoEffort": true,
+        "supportsMidConvoSystemMessages": true,
+        "supportsMidConvoToolChanges": true,
+        "supportsMessageThreads": false
+      }
+    },
+    {
+      "name": "anthropic-compatible",
+      "family": "anthropic_messages",
+      "about": "A gateway that speaks the Messages format: no eager tool streaming, no mark on tools, no long lifetime, session affinity on",
+      "source": [
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
+        "legacy/ts/packages/ai/src/providers/compat-schema.ts"
+      ],
+      "model": {
+        "id": "some-claude",
+        "provider": "anthropic-compatible",
+        "base_url": "https://model.example.com",
+        "reasoning": true,
+        "input": ["text", "image"],
+        "context_window": 200000,
+        "max_output": 32000
+      },
+      "compat": {
+        "supportsEagerToolInputStreaming": false,
+        "supportsCacheControlOnTools": false,
+        "supportsLongCacheRetention": false,
+        "sendSessionAffinityHeaders": true,
+        "supportsStrictTools": false,
+        "supportsMessageThreads": false
+      }
+    }
+  ]
+}

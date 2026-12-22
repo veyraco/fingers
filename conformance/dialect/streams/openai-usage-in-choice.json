@@ -1,0 +1,30 @@
+{
+  "format": "fingers.dialect.stream.v1",
+  "name": "openai-usage-in-choice",
+  "family": "openai_chat",
+  "about": "Usage inside the choice, with cache reads and writes",
+  "source": ["legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"],
+  "broken": false,
+  "end": "closed",
+  "stream": [
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\",\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":5,\"prompt_tokens_details\":{\"cached_tokens\":50,\"cache_write_tokens\":30}}}]}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "expect": {
+    "events": [
+      { "type": "start" },
+      { "type": "text_start", "contentIndex": 0 },
+      { "type": "text_delta", "contentIndex": 0, "delta": "Hello" },
+      { "type": "text_end", "contentIndex": 0, "content": "Hello" },
+      { "type": "done", "reason": "stop" }
+    ],
+    "message": {
+      "content": [{ "type": "text", "text": "Hello" }],
+      "stopReason": "stop",
+      "rawStopReason": "stop",
+      "responseId": "chatcmpl-1",
+      "usage": { "input": 20, "output": 5, "cacheRead": 50, "cacheWrite": 30, "reasoning": 0, "totalTokens": 105 }
+    }
+  }
+}

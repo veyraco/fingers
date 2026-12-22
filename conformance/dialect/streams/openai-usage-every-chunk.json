@@ -1,0 +1,35 @@
+{
+  "format": "fingers.dialect.stream.v1",
+  "name": "openai-usage-every-chunk",
+  "family": "openai_chat",
+  "about": "Running totals in every chunk: the last one counts, they are not added up",
+  "source": [
+    "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts",
+    "legacy/ts/packages/ai/src/api/openai-completions.ts"
+  ],
+  "broken": false,
+  "end": "closed",
+  "stream": [
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hel\"},\"finish_reason\":null}],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":1,\"total_tokens\":101}}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo\"},\"finish_reason\":null}],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":2,\"total_tokens\":102}}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":100,\"prompt_tokens_details\":{\"cached_tokens\":64},\"completion_tokens\":3,\"total_tokens\":103}}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "expect": {
+    "events": [
+      { "type": "start" },
+      { "type": "text_start", "contentIndex": 0 },
+      { "type": "text_delta", "contentIndex": 0, "delta": "Hel" },
+      { "type": "text_delta", "contentIndex": 0, "delta": "lo" },
+      { "type": "text_end", "contentIndex": 0, "content": "Hello" },
+      { "type": "done", "reason": "stop" }
+    ],
+    "message": {
+      "content": [{ "type": "text", "text": "Hello" }],
+      "stopReason": "stop",
+      "rawStopReason": "stop",
+      "responseId": "chatcmpl-1",
+      "usage": { "input": 36, "output": 3, "cacheRead": 64, "cacheWrite": 0, "reasoning": 0, "totalTokens": 103 }
+    }
+  }
+}

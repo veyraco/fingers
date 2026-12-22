@@ -1,0 +1,65 @@
+{
+  "format": "fingers.dialect.stream.v1",
+  "name": "openai-thinking-text-tool",
+  "family": "openai_chat",
+  "about": "Reasoning in reasoning_content, text, one tool call, usage in the last chunk",
+  "source": ["legacy/ts/packages/ai/test/fixtures/provider-conformance.ts"],
+  "broken": false,
+  "end": "closed",
+  "stream": [
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"The user wants the fi\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"le, so I read it first.\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"I'll read src/app.ts.\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"path\\\":\"}}]},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"src/app.ts\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[],\"usage\":{\"prompt_tokens\":4216,\"prompt_tokens_details\":{\"cached_tokens\":4096},\"completion_tokens\":87,\"completion_tokens_details\":{\"reasoning_tokens\":40},\"total_tokens\":4303}}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "expect": {
+    "events": [
+      { "type": "start" },
+      { "type": "thinking_start", "contentIndex": 0 },
+      { "type": "thinking_delta", "contentIndex": 0, "delta": "The user wants the fi" },
+      { "type": "thinking_delta", "contentIndex": 0, "delta": "le, so I read it first." },
+      { "type": "text_start", "contentIndex": 1 },
+      { "type": "text_delta", "contentIndex": 1, "delta": "I'll read src/app.ts." },
+      { "type": "toolcall_start", "contentIndex": 2, "id": "call_1", "name": "read_file" },
+      { "type": "toolcall_delta", "contentIndex": 2, "delta": "" },
+      { "type": "toolcall_delta", "contentIndex": 2, "delta": "{\"path\":" },
+      { "type": "toolcall_delta", "contentIndex": 2, "delta": "\"src/app.ts\"}" },
+      { "type": "thinking_end", "contentIndex": 0, "content": "The user wants the file, so I read it first." },
+      { "type": "text_end", "contentIndex": 1, "content": "I'll read src/app.ts." },
+      {
+        "type": "toolcall_end",
+        "contentIndex": 2,
+        "toolCall": { "id": "call_1", "name": "read_file", "arguments": { "path": "src/app.ts" } }
+      },
+      { "type": "done", "reason": "toolUse" }
+    ],
+    "message": {
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "The user wants the file, so I read it first.",
+          "signature": "reasoning_content"
+        },
+        { "type": "text", "text": "I'll read src/app.ts." },
+        { "type": "toolCall", "id": "call_1", "name": "read_file", "arguments": { "path": "src/app.ts" } }
+      ],
+      "stopReason": "toolUse",
+      "rawStopReason": "tool_calls",
+      "responseId": "chatcmpl-1",
+      "usage": {
+        "input": 120,
+        "output": 87,
+        "cacheRead": 4096,
+        "cacheWrite": 0,
+        "reasoning": 40,
+        "totalTokens": 4303
+      }
+    }
+  }
+}

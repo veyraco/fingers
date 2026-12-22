@@ -1,0 +1,253 @@
+{
+  "format": "fingers.schema.validate.v1",
+  "source": "legacy/ts/packages/ai/src/utils/validation.ts (validateToolArguments)",
+  "cases": [
+    {
+      "name": "valid as sent",
+      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+        "required": ["command"]
+      },
+      "arguments": { "command": "ls", "timeout": 5 },
+      "result": { "command": "ls", "timeout": 5 }
+    },
+    {
+      "name": "coerced and valid",
+      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+        "required": ["command"]
+      },
+      "arguments": { "command": "ls", "timeout": "5" },
+      "result": { "command": "ls", "timeout": 5 }
+    },
+    {
+      "name": "null for an optional argument",
+      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+        "required": ["command"]
+      },
+      "arguments": { "command": "ls", "timeout": null },
+      "result": { "command": "ls" }
+    },
+    {
+      "name": "wrong type",
+      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "schema": { "type": "object", "properties": { "value": { "type": "number" } }, "required": ["value"] },
+      "arguments": { "value": "many" },
+      "failing_paths": ["value"],
+      "error": "Validation failed for tool \"echo\":\n  - value: expected number, got string\n\nReceived arguments:\n{\n  \"value\": \"many\"\n}"
+    },
+    {
+      "name": "missing argument",
+      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "schema": { "type": "object", "properties": { "value": { "type": "string" } }, "required": ["value"] },
+      "arguments": {},
+      "failing_paths": ["value"],
+      "error": "Validation failed for tool \"echo\":\n  - value: missing\n\nReceived arguments:\n{}"
+    },
+    {
+      "name": "two failing paths, one good",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "a": { "type": "number" }, "b": { "type": "string" }, "c": { "type": "integer" } },
+        "required": ["a", "b", "c"]
+      },
+      "arguments": { "a": "x", "b": "fine", "c": {} },
+      "failing_paths": ["a", "c"],
+      "error": "Validation failed for tool \"echo\":\n  - a: expected number, got string\n  - c: expected integer, got object\n\nReceived arguments:\n{\n  \"a\": \"x\",\n  \"b\": \"fine\",\n  \"c\": {}\n}"
+    },
+    {
+      "name": "a path inside an array",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "edits": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": { "oldText": { "type": "string", "minLength": 1 }, "newText": { "type": "string" } },
+              "required": ["oldText", "newText"]
+            }
+          }
+        },
+        "required": ["path", "edits"]
+      },
+      "arguments": { "path": "a.txt", "edits": [{ "oldText": "a", "newText": "b" }, { "newText": "c" }] },
+      "failing_paths": ["edits.1.oldText"],
+      "error": "Validation failed for tool \"echo\":\n  - edits.1.oldText: missing\n\nReceived arguments:\n{\n  \"path\": \"a.txt\",\n  \"edits\": [\n    {\n      \"oldText\": \"a\",\n      \"newText\": \"b\"\n    },\n    {\n      \"newText\": \"c\"\n    }\n  ]\n}"
+    },
+    {
+      "name": "an empty list and an empty text",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "edits": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": { "oldText": { "type": "string", "minLength": 1 }, "newText": { "type": "string" } },
+              "required": ["oldText", "newText"]
+            }
+          }
+        },
+        "required": ["path", "edits"]
+      },
+      "arguments": { "path": "a.txt", "edits": [] },
+      "failing_paths": ["edits"],
+      "error": "Validation failed for tool \"echo\":\n  - edits: expected at least 1 items\n\nReceived arguments:\n{\n  \"path\": \"a.txt\",\n  \"edits\": []\n}"
+    },
+    {
+      "name": "a value below its smallest length",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "edits": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": { "oldText": { "type": "string", "minLength": 1 }, "newText": { "type": "string" } },
+              "required": ["oldText", "newText"]
+            }
+          }
+        },
+        "required": ["path", "edits"]
+      },
+      "arguments": { "path": "a.txt", "edits": [{ "oldText": "", "newText": "b" }] },
+      "failing_paths": ["edits.0.oldText"],
+      "error": "Validation failed for tool \"echo\":\n  - edits.0.oldText: expected at least 1 characters\n\nReceived arguments:\n{\n  \"path\": \"a.txt\",\n  \"edits\": [\n    {\n      \"oldText\": \"\",\n      \"newText\": \"b\"\n    }\n  ]\n}"
+    },
+    {
+      "name": "a name with a slash and a tilde in the path",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": { "type": "object", "properties": { "a/b~c": { "type": "number" } }, "required": ["a/b~c"] },
+      "arguments": { "a/b~c": "x" },
+      "failing_paths": ["a/b~c"],
+      "error": "Validation failed for tool \"echo\":\n  - a/b~c: expected number, got string\n\nReceived arguments:\n{\n  \"a/b~c\": \"x\"\n}"
+    },
+    {
+      "name": "an argument the schema does not know",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+        "required": ["command"],
+        "additionalProperties": false
+      },
+      "arguments": { "command": "ls", "shell": "zsh" },
+      "failing_paths": ["shell"],
+      "error": "Validation failed for tool \"echo\":\n  - shell: unknown field\n\nReceived arguments:\n{\n  \"command\": \"ls\",\n  \"shell\": \"zsh\"\n}"
+    },
+    {
+      "name": "limits of a number",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "n": { "type": "integer", "minimum": 1, "maximum": 10 } },
+        "required": ["n"]
+      },
+      "arguments": { "n": 11 },
+      "failing_paths": ["n"],
+      "error": "Validation failed for tool \"echo\":\n  - n: expected <= 10\n\nReceived arguments:\n{\n  \"n\": 11\n}"
+    },
+    {
+      "name": "not in the enum",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": { "type": "object", "properties": { "mode": { "enum": ["read", "write"] } }, "required": ["mode"] },
+      "arguments": { "mode": "delete" },
+      "failing_paths": ["mode"],
+      "error": "Validation failed for tool \"echo\":\n  - mode: expected one of [\"read\",\"write\"]\n\nReceived arguments:\n{\n  \"mode\": \"delete\"\n}"
+    },
+    {
+      "name": "a pattern",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "pattern": "^[a-z]+$" } },
+        "required": ["id"]
+      },
+      "arguments": { "id": "A1" },
+      "failing_paths": ["id"],
+      "error": "Validation failed for tool \"echo\":\n  - id: expected to match ^[a-z]+$\n\nReceived arguments:\n{\n  \"id\": \"A1\"\n}"
+    },
+    {
+      "name": "a format",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "day": { "type": "string", "format": "date" } },
+        "required": ["day"]
+      },
+      "arguments": { "day": "2026-02-30" },
+      "failing_paths": ["day"],
+      "error": "Validation failed for tool \"echo\":\n  - day: expected format date\n\nReceived arguments:\n{\n  \"day\": \"2026-02-30\"\n}"
+    },
+    {
+      "name": "a union without a fitting branch",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "v": { "anyOf": [{ "type": "number" }, { "type": "null" }] } },
+        "required": ["v"]
+      },
+      "arguments": { "v": "x" },
+      "failing_paths": ["v"],
+      "error": "Validation failed for tool \"echo\":\n  - v: expected number, got string\n\nReceived arguments:\n{\n  \"v\": \"x\"\n}"
+    },
+    {
+      "name": "the root itself",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": { "type": "object", "minProperties": 1 },
+      "arguments": {},
+      "failing_paths": ["root"],
+      "error": "Validation failed for tool \"echo\":\n  - root: expected at least 1 properties\n\nReceived arguments:\n{}"
+    },
+    {
+      "name": "a reference to nothing rejects only its place",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "good": { "type": "string" }, "bad": { "$ref": "#/$defs/missing" } },
+        "required": ["good"]
+      },
+      "arguments": { "good": "x" },
+      "result": { "good": "x" }
+    },
+    {
+      "name": "a value at a reference to nothing",
+      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "schema": {
+        "type": "object",
+        "properties": { "good": { "type": "string" }, "bad": { "$ref": "#/$defs/missing" } },
+        "required": ["good"]
+      },
+      "arguments": { "good": "x", "bad": 1 },
+      "failing_paths": ["bad"],
+      "error": "Validation failed for tool \"echo\":\n  - bad: unresolved reference #/$defs/missing\n\nReceived arguments:\n{\n  \"good\": \"x\",\n  \"bad\": 1\n}"
+    },
+    {
+      "name": "arguments that were not JSON",
+      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "schema": { "type": "object", "properties": { "value": { "type": "string" } }, "required": [] },
+      "arguments": {},
+      "arguments_error": "Unexpected token",
+      "failing_paths": [],
+      "error": "Invalid arguments for tool \"echo\": Unexpected token"
+    }
+  ]
+}

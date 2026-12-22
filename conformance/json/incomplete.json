@@ -1,0 +1,269 @@
+{
+  "format": "fingers.json.incomplete.v1",
+  "source": "legacy/ts/packages/ai/src/utils/streaming-json.ts (StreamingJsonParser)",
+  "cases": [
+    { "input": "\"", "value": "", "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "[\"", "value": [""], "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "{\"\": \"", "value": { "": "" }, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "n", "value": null, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "t", "value": true, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "f", "value": false, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "0", "value": 0, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "-1.25e+4", "value": -12500, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "-1.25e+", "value": -1.25, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "-1.25e", "value": -1.25, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "\" \\x12", "value": " \\x12", "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "I", "no_value": true, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "-I", "no_value": true, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "N", "no_value": true, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "", "no_value": true, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "nul", "value": null, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "fals", "value": false, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "12.2", "value": 12.2, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "-12", "value": -12, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "-", "no_value": true, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "2.5e", "value": 2.5, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "2.5e-", "value": 2.5, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "2.5e3", "value": 2500, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "-2.5e3", "value": -2500, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "2.5E", "value": 2.5, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "2.5E-", "value": 2.5, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "2.5E3", "value": 2500, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "-2.5E3", "value": -2500, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "12.34e", "value": 12.34, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "5e", "value": 5, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "\"abc", "value": "abc", "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    {
+      "input": "\"value with \\\"quoted\\\" text and \\\\ escape",
+      "value": "value with \"quoted\" text and \\ escape",
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "\"value with \\",
+      "value": "value with ",
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    { "input": "\"\\u", "value": "", "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "\"\\u12", "value": "", "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "\"text \\u00", "value": "text ", "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    {
+      "input": "{\"a\":\"\\u12",
+      "value": { "a": "" },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "\"value with unicode <\"",
+      "value": "value with unicode <",
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    { "input": "[", "value": [], "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "[[1], [2", "value": [[1], [2]], "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    {
+      "input": "[[\"1\"], [\"2",
+      "value": [["1"], ["2"]],
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "[[false], [nu",
+      "value": [[false], [null]],
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    { "input": "[[[]], [[]", "value": [[[]], [[]]], "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "[[{}], [{", "value": [[{}], [{}]], "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "[1, ", "value": [1], "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "[[], 123", "value": [[], 123], "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "{\"key\":", "value": {}, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    {
+      "input": "{\"a\": {\"b\": 1}, \"c\": {\"d\": 2",
+      "value": { "a": { "b": 1 }, "c": { "d": 2 } },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": {\"b\": \"1\"}, \"c\": {\"d\": 2",
+      "value": { "a": { "b": "1" }, "c": { "d": 2 } },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": {\"b\": false}, \"c\": {\"d\": 2",
+      "value": { "a": { "b": false }, "c": { "d": 2 } },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": {\"b\": []}, \"c\": {\"d\": 2",
+      "value": { "a": { "b": [] }, "c": { "d": 2 } },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": {\"b\": {}}, \"c\": {\"d\": 2",
+      "value": { "a": { "b": {} }, "c": { "d": 2 } },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    { "input": "{\"ke", "value": {}, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    {
+      "input": "{\"k1\": 1, \"k2",
+      "value": { "k1": 1 },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"k1\": 1, \"k2\":",
+      "value": { "k1": 1 },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"key\": \"value\"  ",
+      "value": { "key": "value" },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": {\"b\": {}",
+      "value": { "a": { "b": {} } },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "[1, [2, 3, [",
+      "value": [1, [2, 3, []]],
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "[false, [true, [",
+      "value": [false, [true, []]],
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"key\": {\"subKey\":",
+      "value": { "key": {} },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"key\": 123, \"key2\": {\"subKey\":",
+      "value": { "key": 123, "key2": {} },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"key\": null, \"key2\": {\"subKey\":",
+      "value": { "key": null, "key2": {} },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"key\": [1, 2, {",
+      "value": { "key": [1, 2, {}] },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "[1, 2, {\"key\": \"value\",",
+      "value": [1, 2, { "key": "value" }],
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": {\"b\": [\"c\", {\"d\": \"e\",",
+      "value": { "a": { "b": ["c", { "d": "e" }] } },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": {\"b\": {\"c\": {\"d\":",
+      "value": { "a": { "b": { "c": {} } } },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": 1, \"b\": [",
+      "value": { "a": 1, "b": [] },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": 1, \"b\": {",
+      "value": { "a": 1, "b": {} },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": 1, \"b\": \"",
+      "value": { "a": 1, "b": "" },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"type\":\"div\",\"children\":[{\"type\":\"Card\",\"props\":{}",
+      "value": { "type": "div", "children": [{ "type": "Card", "props": {} }] },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    { "input": "12.", "no_value": true, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    { "input": "12.e", "no_value": true, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    {
+      "input": "{\"a\":1,\"b\":2,\"a\":\"three\"}",
+      "value": { "a": "three", "b": 2 },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"__proto__\":{\"polluted\":true}}",
+      "value": { "__proto__": { "polluted": true } },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\":1 \"b\":2}",
+      "value": { "a": 1, "b": 2 },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\" 1, \"b\": 2}",
+      "value": { "a": 1, "b": 2 },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    { "input": "{a:1, 'b': 2}", "value": {}, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    {
+      "input": "{\"a\":1,,\"b\":2,}",
+      "value": { "a": 1, "b": 2 },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    { "input": "[1 2, , 3,]", "value": [1, 2, 3], "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    {
+      "input": "{\"a\":[1,2}, \"b\":3]",
+      "value": { "a": [1, 2], "b": 3 },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    { "input": "]]]}}}{", "value": {}, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    {
+      "input": "{\"a\":NaN,\"b\":Infinity,\"c\":-Infinity,\"d\":undefined,\"e\":1}",
+      "value": { "e": 1 },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\":01,\"b\":1.,\"c\":.5,\"d\":+1,\"e\":0x10,\"f\":1e}",
+      "value": {},
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\":\"x\"} trailing garbage {\"b\":2}",
+      "value": { "a": "x" },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\": tru, \"b\": nulll, \"c\": falsey}",
+      "value": {},
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\":{\"b\":{\"c\":",
+      "value": { "a": { "b": {} } },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    { "input": "{\"a\\\": 1}", "value": {}, "source": "legacy/ts/packages/ai/test/streaming-json.test.ts" },
+    {
+      "input": "\"unterminated \\",
+      "value": "unterminated ",
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "// comment\n{\"a\":1}",
+      "value": { "a": 1 },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "\u0000{\u0001\"a\"\u0002:\u00031}",
+      "value": {},
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    },
+    {
+      "input": "{\"a\":\"x\"}}}]]]",
+      "value": { "a": "x" },
+      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts"
+    }
+  ]
+}

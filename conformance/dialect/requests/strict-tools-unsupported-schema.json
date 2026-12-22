@@ -1,0 +1,170 @@
+{
+  "format": "fingers.dialect.request.v1",
+  "name": "strict-tools-unsupported-schema",
+  "about": "A schema the strict mode cannot express falls back to a normal tool",
+  "source": [
+    "legacy/ts/packages/ai/test/constrained-sampling.test.ts",
+    "legacy/ts/packages/ai/src/api/constrained-sampling.ts"
+  ],
+  "conversation": {
+    "system": "You are a careful engineer. Work in /workspace.",
+    "tools": [
+      {
+        "name": "set_labels",
+        "description": "Set labels.",
+        "parameters": {
+          "type": "object",
+          "properties": { "labels": { "type": "object", "additionalProperties": { "type": "string" } } },
+          "required": ["labels"]
+        },
+        "constrainedSampling": { "type": "json_schema", "strict": "prefer" }
+      }
+    ],
+    "messages": [{ "role": "user", "content": "Label it." }]
+  },
+  "requests": {
+    "openai": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "gpt-5.4",
+        "messages": [
+          { "role": "developer", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "Label it." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 32000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "set_labels",
+              "description": "Set labels.",
+              "parameters": {
+                "type": "object",
+                "properties": { "labels": { "type": "object", "additionalProperties": { "type": "string" } } },
+                "required": ["labels"]
+              },
+              "strict": false
+            }
+          }
+        ],
+        "reasoning_effort": "none"
+      }
+    },
+    "qwen-chat-template": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "Qwen/Qwen3-30B-A3B",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "Label it." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 32000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "set_labels",
+              "description": "Set labels.",
+              "parameters": {
+                "type": "object",
+                "properties": { "labels": { "type": "object", "additionalProperties": { "type": "string" } } },
+                "required": ["labels"]
+              }
+            }
+          }
+        ],
+        "chat_template_kwargs": { "enable_thinking": false, "preserve_thinking": true }
+      }
+    },
+    "anthropic-adaptive": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-beta": "inline-tools-2026-09-15", "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-opus-4-8",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Label it.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "tools": [
+          {
+            "name": "set_labels",
+            "description": "Set labels.",
+            "eager_input_streaming": true,
+            "input_schema": {
+              "type": "object",
+              "properties": { "labels": { "type": "object", "additionalProperties": { "type": "string" } } },
+              "required": ["labels"]
+            },
+            "cache_control": { "type": "ephemeral" }
+          },
+          {
+            "name": "__pi_deferred_placeholder__",
+            "description": "Reserved placeholder. Never available. Never call this.",
+            "input_schema": { "type": "object", "properties": {}, "required": [] },
+            "defer_loading": true
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-budget": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-haiku-4-5",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Label it.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "tools": [
+          {
+            "name": "set_labels",
+            "description": "Set labels.",
+            "eager_input_streaming": true,
+            "input_schema": {
+              "type": "object",
+              "properties": { "labels": { "type": "object", "additionalProperties": { "type": "string" } } },
+              "required": ["labels"]
+            },
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    }
+  }
+}

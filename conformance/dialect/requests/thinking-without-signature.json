@@ -1,0 +1,129 @@
+{
+  "format": "fingers.dialect.request.v1",
+  "name": "thinking-without-signature",
+  "about": "Thinking without a signature cannot be replayed as thinking",
+  "source": [
+    "legacy/ts/packages/ai/src/api/anthropic-messages.ts",
+    "legacy/ts/packages/ai/src/api/openai-completions.ts"
+  ],
+  "conversation": {
+    "system": "You are a careful engineer. Work in /workspace.",
+    "messages": [
+      { "role": "user", "content": "Pick." },
+      {
+        "role": "assistant",
+        "content": [
+          { "type": "thinking", "thinking": "Seven is nice.", "signature": {} },
+          { "type": "text", "text": "Seven." }
+        ]
+      },
+      { "role": "user", "content": "Why?" }
+    ],
+    "options": { "reasoning": "high" }
+  },
+  "requests": {
+    "openai": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "gpt-5.4",
+        "messages": [
+          { "role": "developer", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "Pick." },
+          { "role": "assistant", "content": "Seven." },
+          { "role": "user", "content": "Why?" }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 32000,
+        "reasoning_effort": "high"
+      }
+    },
+    "qwen-chat-template": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "Qwen/Qwen3-30B-A3B",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "Pick." },
+          { "role": "assistant", "content": "Seven." },
+          { "role": "user", "content": "Why?" }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 32000,
+        "chat_template_kwargs": { "enable_thinking": true, "preserve_thinking": true }
+      }
+    },
+    "anthropic-adaptive": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-opus-4-8",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Pick.", "cache_control": { "type": "ephemeral" } }]
+          },
+          {
+            "role": "assistant",
+            "content": [{ "type": "text", "text": "Seven is nice." }, { "type": "text", "text": "Seven." }]
+          },
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Why?", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "adaptive", "display": "summarized" },
+        "output_config": { "effort": "high" }
+      }
+    },
+    "anthropic-budget": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-beta": "interleaved-thinking-2025-05-14", "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-haiku-4-5",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Pick.", "cache_control": { "type": "ephemeral" } }]
+          },
+          {
+            "role": "assistant",
+            "content": [{ "type": "text", "text": "Seven is nice." }, { "type": "text", "text": "Seven." }]
+          },
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Why?", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "enabled", "budget_tokens": 16384, "display": "summarized" }
+      }
+    }
+  }
+}

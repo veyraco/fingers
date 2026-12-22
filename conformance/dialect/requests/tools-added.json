@@ -1,0 +1,1021 @@
+{
+  "format": "fingers.dialect.request.v1",
+  "name": "tools-added",
+  "about": "A tool becomes available between two orders",
+  "source": [
+    "legacy/ts/packages/ai/test/transcript-tool-changes.test.ts",
+    "legacy/ts/packages/ai/src/utils/transcript.ts"
+  ],
+  "conversation": {
+    "system": "You are a careful engineer. Work in /workspace.",
+    "tools": [
+      {
+        "name": "read_file",
+        "description": "Read a file.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string", "description": "Path of the file." },
+            "limit": { "type": "integer", "minimum": 1 }
+          },
+          "required": ["path"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "bash",
+        "description": "Run a command.",
+        "parameters": {
+          "type": "object",
+          "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+          "required": ["command"]
+        }
+      }
+    ],
+    "messages": [
+      { "role": "user", "content": "What does src/app.ts export?" },
+      {
+        "role": "assistant",
+        "content": [
+          { "type": "text", "text": "I'll read it." },
+          { "type": "toolCall", "id": "call_1", "name": "read_file", "arguments": { "path": "src/app.ts" } }
+        ]
+      },
+      {
+        "role": "toolResult",
+        "toolCallId": "call_1",
+        "toolName": "read_file",
+        "content": [{ "type": "text", "text": "export const app = 1;" }],
+        "isError": false
+      },
+      { "role": "assistant", "content": [{ "type": "text", "text": "It exports app." }] },
+      {
+        "role": "system",
+        "content": "",
+        "toolsAdded": [
+          {
+            "name": "mcp__docs__search",
+            "description": "Search the documentation.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "query": { "type": "string" },
+                "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+              },
+              "required": ["query"]
+            }
+          }
+        ]
+      },
+      { "role": "user", "content": "Search the documentation for app." }
+    ]
+  },
+  "requests": {
+    "openai": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "gpt-5.4",
+        "messages": [
+          { "role": "developer", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "What does src/app.ts export?" },
+          {
+            "role": "assistant",
+            "content": "I'll read it.",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": { "name": "read_file", "arguments": "{\"path\":\"src/app.ts\"}" }
+              }
+            ]
+          },
+          { "role": "tool", "content": "export const app = 1;", "tool_call_id": "call_1" },
+          { "role": "assistant", "content": "It exports app." },
+          { "role": "user", "content": "Search the documentation for app." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 32000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "description": "Read a file.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "path": { "type": "string", "description": "Path of the file." },
+                  "limit": { "type": "integer", "minimum": 1 }
+                },
+                "required": ["path"],
+                "additionalProperties": false
+              },
+              "strict": false
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "bash",
+              "description": "Run a command.",
+              "parameters": {
+                "type": "object",
+                "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+                "required": ["command"]
+              },
+              "strict": false
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "mcp__docs__search",
+              "description": "Search the documentation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": { "type": "string" },
+                  "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+                },
+                "required": ["query"]
+              },
+              "strict": false
+            }
+          }
+        ],
+        "reasoning_effort": "none"
+      }
+    },
+    "openrouter": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "openai/gpt-oss-120b",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "What does src/app.ts export?" },
+          {
+            "role": "assistant",
+            "content": "I'll read it.",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": { "name": "read_file", "arguments": "{\"path\":\"src/app.ts\"}" }
+              }
+            ]
+          },
+          { "role": "tool", "content": "export const app = 1;", "tool_call_id": "call_1" },
+          { "role": "assistant", "content": "It exports app." },
+          { "role": "user", "content": "Search the documentation for app." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 32000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "description": "Read a file.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "path": { "type": "string", "description": "Path of the file." },
+                  "limit": { "type": "integer", "minimum": 1 }
+                },
+                "required": ["path"],
+                "additionalProperties": false
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "bash",
+              "description": "Run a command.",
+              "parameters": {
+                "type": "object",
+                "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+                "required": ["command"]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "mcp__docs__search",
+              "description": "Search the documentation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": { "type": "string" },
+                  "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+                },
+                "required": ["query"]
+              }
+            }
+          }
+        ],
+        "reasoning": { "effort": "none" }
+      }
+    },
+    "openrouter-claude": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "anthropic/claude-sonnet-4.6",
+        "messages": [
+          {
+            "role": "system",
+            "content": [
+              {
+                "type": "text",
+                "text": "You are a careful engineer. Work in /workspace.",
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          },
+          { "role": "user", "content": [{ "type": "text", "text": "What does src/app.ts export?" }] },
+          {
+            "role": "assistant",
+            "content": "I'll read it.",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": { "name": "read_file", "arguments": "{\"path\":\"src/app.ts\"}" }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "content": [
+              { "type": "text", "text": "export const app = 1;", "cache_control": { "type": "ephemeral" } }
+            ],
+            "tool_call_id": "call_1"
+          },
+          { "role": "assistant", "content": "It exports app." },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Search the documentation for app.",
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 32000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "description": "Read a file.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "path": { "type": "string", "description": "Path of the file." },
+                  "limit": { "type": "integer", "minimum": 1 }
+                },
+                "required": ["path"],
+                "additionalProperties": false
+              },
+              "strict": false
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "bash",
+              "description": "Run a command.",
+              "parameters": {
+                "type": "object",
+                "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+                "required": ["command"]
+              },
+              "strict": false
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "mcp__docs__search",
+              "description": "Search the documentation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": { "type": "string" },
+                  "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+                },
+                "required": ["query"]
+              },
+              "strict": false
+            },
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "reasoning": { "effort": "none" }
+      }
+    },
+    "qwen-effort": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "Qwen/Qwen3-30B-A3B",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "What does src/app.ts export?" },
+          {
+            "role": "assistant",
+            "content": "I'll read it.",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": { "name": "read_file", "arguments": "{\"path\":\"src/app.ts\"}" }
+              }
+            ]
+          },
+          { "role": "tool", "content": "export const app = 1;", "tool_call_id": "call_1" },
+          { "role": "assistant", "content": "It exports app." },
+          { "role": "user", "content": "Search the documentation for app." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 32000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "description": "Read a file.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "path": { "type": "string", "description": "Path of the file." },
+                  "limit": { "type": "integer", "minimum": 1 }
+                },
+                "required": ["path"],
+                "additionalProperties": false
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "bash",
+              "description": "Run a command.",
+              "parameters": {
+                "type": "object",
+                "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+                "required": ["command"]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "mcp__docs__search",
+              "description": "Search the documentation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": { "type": "string" },
+                  "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+                },
+                "required": ["query"]
+              }
+            }
+          }
+        ],
+        "reasoning_effort": "none"
+      }
+    },
+    "qwen-enable-thinking": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "qwen3-30b-a3b",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "What does src/app.ts export?" },
+          {
+            "role": "assistant",
+            "content": "I'll read it.",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": { "name": "read_file", "arguments": "{\"path\":\"src/app.ts\"}" }
+              }
+            ]
+          },
+          { "role": "tool", "content": "export const app = 1;", "tool_call_id": "call_1" },
+          { "role": "assistant", "content": "It exports app." },
+          { "role": "user", "content": "Search the documentation for app." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 32000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "description": "Read a file.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "path": { "type": "string", "description": "Path of the file." },
+                  "limit": { "type": "integer", "minimum": 1 }
+                },
+                "required": ["path"],
+                "additionalProperties": false
+              },
+              "strict": false
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "bash",
+              "description": "Run a command.",
+              "parameters": {
+                "type": "object",
+                "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+                "required": ["command"]
+              },
+              "strict": false
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "mcp__docs__search",
+              "description": "Search the documentation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": { "type": "string" },
+                  "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+                },
+                "required": ["query"]
+              },
+              "strict": false
+            }
+          }
+        ],
+        "enable_thinking": false
+      }
+    },
+    "qwen-chat-template": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "Qwen/Qwen3-30B-A3B",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "What does src/app.ts export?" },
+          {
+            "role": "assistant",
+            "content": "I'll read it.",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": { "name": "read_file", "arguments": "{\"path\":\"src/app.ts\"}" }
+              }
+            ]
+          },
+          { "role": "tool", "content": "export const app = 1;", "tool_call_id": "call_1" },
+          { "role": "assistant", "content": "It exports app." },
+          { "role": "user", "content": "Search the documentation for app." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 32000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "description": "Read a file.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "path": { "type": "string", "description": "Path of the file." },
+                  "limit": { "type": "integer", "minimum": 1 }
+                },
+                "required": ["path"],
+                "additionalProperties": false
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "bash",
+              "description": "Run a command.",
+              "parameters": {
+                "type": "object",
+                "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+                "required": ["command"]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "mcp__docs__search",
+              "description": "Search the documentation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": { "type": "string" },
+                  "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+                },
+                "required": ["query"]
+              }
+            }
+          }
+        ],
+        "chat_template_kwargs": { "enable_thinking": false, "preserve_thinking": true }
+      }
+    },
+    "compatible": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "some-model",
+        "messages": [
+          { "role": "system", "content": "You are a careful engineer. Work in /workspace." },
+          { "role": "user", "content": "What does src/app.ts export?" },
+          {
+            "role": "assistant",
+            "content": "I'll read it.",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": { "name": "read_file", "arguments": "{\"path\":\"src/app.ts\"}" }
+              }
+            ]
+          },
+          { "role": "tool", "content": "export const app = 1;", "tool_call_id": "call_1" },
+          { "role": "assistant", "content": "It exports app." },
+          { "role": "user", "content": "Search the documentation for app." }
+        ],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 16000,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "description": "Read a file.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "path": { "type": "string", "description": "Path of the file." },
+                  "limit": { "type": "integer", "minimum": 1 }
+                },
+                "required": ["path"],
+                "additionalProperties": false
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "bash",
+              "description": "Run a command.",
+              "parameters": {
+                "type": "object",
+                "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+                "required": ["command"]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "mcp__docs__search",
+              "description": "Search the documentation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": { "type": "string" },
+                  "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+                },
+                "required": ["query"]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "anthropic-adaptive": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-beta": "inline-tools-2026-09-15", "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-opus-4-8",
+        "messages": [
+          { "role": "user", "content": [{ "type": "text", "text": "What does src/app.ts export?" }] },
+          {
+            "role": "assistant",
+            "content": [
+              { "type": "text", "text": "I'll read it." },
+              { "type": "tool_use", "id": "call_1", "name": "read_file", "input": { "path": "src/app.ts" } }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "call_1",
+                "content": "export const app = 1;",
+                "is_error": false,
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          },
+          { "role": "assistant", "content": [{ "type": "text", "text": "It exports app." }] },
+          { "role": "user", "content": [{ "type": "text", "text": "Search the documentation for app." }] },
+          {
+            "role": "system",
+            "content": [
+              {
+                "type": "tool_addition",
+                "tool": {
+                  "type": "tool_definition",
+                  "definition": {
+                    "name": "mcp__docs__search",
+                    "description": "Search the documentation.",
+                    "eager_input_streaming": true,
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "query": { "type": "string" },
+                        "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+                      },
+                      "required": ["query"]
+                    }
+                  }
+                },
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "tools": [
+          {
+            "name": "read_file",
+            "description": "Read a file.",
+            "eager_input_streaming": true,
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string", "description": "Path of the file." },
+                "limit": { "type": "integer", "minimum": 1 }
+              },
+              "required": ["path"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "bash",
+            "description": "Run a command.",
+            "eager_input_streaming": true,
+            "input_schema": {
+              "type": "object",
+              "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+              "required": ["command"]
+            },
+            "cache_control": { "type": "ephemeral" }
+          },
+          {
+            "name": "__pi_deferred_placeholder__",
+            "description": "Reserved placeholder. Never available. Never call this.",
+            "input_schema": { "type": "object", "properties": {}, "required": [] },
+            "defer_loading": true
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-budget": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-haiku-4-5",
+        "messages": [
+          { "role": "user", "content": [{ "type": "text", "text": "What does src/app.ts export?" }] },
+          {
+            "role": "assistant",
+            "content": [
+              { "type": "text", "text": "I'll read it." },
+              { "type": "tool_use", "id": "call_1", "name": "read_file", "input": { "path": "src/app.ts" } }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "call_1",
+                "content": "export const app = 1;",
+                "is_error": false,
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          },
+          { "role": "assistant", "content": [{ "type": "text", "text": "It exports app." }] },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Search the documentation for app.",
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "tools": [
+          {
+            "name": "read_file",
+            "description": "Read a file.",
+            "eager_input_streaming": true,
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string", "description": "Path of the file." },
+                "limit": { "type": "integer", "minimum": 1 }
+              },
+              "required": ["path"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "bash",
+            "description": "Run a command.",
+            "eager_input_streaming": true,
+            "input_schema": {
+              "type": "object",
+              "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+              "required": ["command"]
+            }
+          },
+          {
+            "name": "mcp__docs__search",
+            "description": "Search the documentation.",
+            "eager_input_streaming": true,
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": { "type": "string" },
+                "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+              },
+              "required": ["query"]
+            },
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-effort": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": {
+        "anthropic-beta": "mid-conversation-output-config-2026-07-01,thinking-binding-controls-2026-08-01,inline-tools-2026-09-15",
+        "anthropic-version": "2023-06-01"
+      },
+      "body": {
+        "model": "claude-opus-5",
+        "messages": [
+          { "role": "user", "content": [{ "type": "text", "text": "What does src/app.ts export?" }] },
+          {
+            "role": "assistant",
+            "content": [
+              { "type": "text", "text": "I'll read it." },
+              { "type": "tool_use", "id": "call_1", "name": "read_file", "input": { "path": "src/app.ts" } }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "call_1",
+                "content": "export const app = 1;",
+                "is_error": false,
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          },
+          { "role": "assistant", "content": [{ "type": "text", "text": "It exports app." }] },
+          { "role": "user", "content": [{ "type": "text", "text": "Search the documentation for app." }] },
+          {
+            "role": "system",
+            "content": [
+              {
+                "type": "tool_addition",
+                "tool": {
+                  "type": "tool_definition",
+                  "definition": {
+                    "name": "mcp__docs__search",
+                    "description": "Search the documentation.",
+                    "eager_input_streaming": true,
+                    "input_schema": {
+                      "type": "object",
+                      "properties": {
+                        "query": { "type": "string" },
+                        "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+                      },
+                      "required": ["query"]
+                    }
+                  }
+                },
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "tools": [
+          {
+            "name": "read_file",
+            "description": "Read a file.",
+            "eager_input_streaming": true,
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string", "description": "Path of the file." },
+                "limit": { "type": "integer", "minimum": 1 }
+              },
+              "required": ["path"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "bash",
+            "description": "Run a command.",
+            "eager_input_streaming": true,
+            "input_schema": {
+              "type": "object",
+              "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+              "required": ["command"]
+            },
+            "cache_control": { "type": "ephemeral" }
+          },
+          {
+            "name": "__pi_deferred_placeholder__",
+            "description": "Reserved placeholder. Never available. Never call this.",
+            "input_schema": { "type": "object", "properties": {}, "required": [] },
+            "defer_loading": true
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-compatible": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-beta": "fine-grained-tool-streaming-2025-05-14", "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "some-claude",
+        "messages": [
+          { "role": "user", "content": [{ "type": "text", "text": "What does src/app.ts export?" }] },
+          {
+            "role": "assistant",
+            "content": [
+              { "type": "text", "text": "I'll read it." },
+              { "type": "tool_use", "id": "call_1", "name": "read_file", "input": { "path": "src/app.ts" } }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "call_1",
+                "content": "export const app = 1;",
+                "is_error": false,
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          },
+          { "role": "assistant", "content": [{ "type": "text", "text": "It exports app." }] },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Search the documentation for app.",
+                "cache_control": { "type": "ephemeral" }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 32000,
+        "stream": true,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a careful engineer. Work in /workspace.",
+            "cache_control": { "type": "ephemeral" }
+          }
+        ],
+        "tools": [
+          {
+            "name": "read_file",
+            "description": "Read a file.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string", "description": "Path of the file." },
+                "limit": { "type": "integer", "minimum": 1 }
+              },
+              "required": ["path"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "bash",
+            "description": "Run a command.",
+            "input_schema": {
+              "type": "object",
+              "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
+              "required": ["command"]
+            }
+          },
+          {
+            "name": "mcp__docs__search",
+            "description": "Search the documentation.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": { "type": "string" },
+                "filter": { "anyOf": [{ "enum": ["guide", "api"] }, { "type": "null" }] }
+              },
+              "required": ["query"]
+            }
+          }
+        ],
+        "thinking": { "type": "disabled" }
+      }
+    }
+  }
+}

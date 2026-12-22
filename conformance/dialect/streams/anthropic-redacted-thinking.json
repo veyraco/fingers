@@ -1,0 +1,52 @@
+{
+  "format": "fingers.dialect.stream.v1",
+  "name": "anthropic-redacted-thinking",
+  "family": "anthropic_messages",
+  "about": "Redacted thinking keeps its data as the signature",
+  "source": ["legacy/ts/packages/ai/src/api/anthropic-messages.ts"],
+  "broken": false,
+  "end": "closed",
+  "stream": [
+    "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"model-1\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":120,\"cache_creation_input_tokens\":2048,\"cache_read_input_tokens\":4096,\"output_tokens\":1}}}\n\n",
+    "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"redacted_thinking\",\"data\":\"EmwKAhgBEgy3redacted/+data==\"}}\n\n",
+    "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+    "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+    "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Seven.\"}}\n\n",
+    "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+    "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":87}}\n\n",
+    "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+  ],
+  "expect": {
+    "events": [
+      { "type": "start" },
+      { "type": "thinking_start", "contentIndex": 0 },
+      { "type": "thinking_end", "contentIndex": 0, "content": "[Reasoning redacted]" },
+      { "type": "text_start", "contentIndex": 1 },
+      { "type": "text_delta", "contentIndex": 1, "delta": "Seven." },
+      { "type": "text_end", "contentIndex": 1, "content": "Seven." },
+      { "type": "done", "reason": "stop" }
+    ],
+    "message": {
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "[Reasoning redacted]",
+          "redacted": true,
+          "signature": "EmwKAhgBEgy3redacted/+data=="
+        },
+        { "type": "text", "text": "Seven." }
+      ],
+      "stopReason": "stop",
+      "rawStopReason": "end_turn",
+      "responseId": "msg_1",
+      "usage": {
+        "input": 120,
+        "output": 87,
+        "cacheRead": 4096,
+        "cacheWrite": 2048,
+        "totalTokens": 6351,
+        "cacheWrite1h": 0
+      }
+    }
+  }
+}

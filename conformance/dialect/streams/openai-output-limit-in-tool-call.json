@@ -1,0 +1,50 @@
+{
+  "format": "fingers.dialect.stream.v1",
+  "name": "openai-output-limit-in-tool-call",
+  "family": "openai_chat",
+  "about": "The largest output cut a tool call in the middle: the call is malformed and must not run",
+  "source": [
+    "legacy/ts/packages/ai/src/api/openai-completions.ts",
+    "legacy/ts/packages/ai/src/utils/json-parse.ts"
+  ],
+  "broken": false,
+  "end": "closed",
+  "stream": [
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"rm -rf /tmp/x\"}}]},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"length\"}]}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "expect": {
+    "events": [
+      { "type": "start" },
+      { "type": "toolcall_start", "contentIndex": 0, "id": "call_1", "name": "bash" },
+      { "type": "toolcall_delta", "contentIndex": 0, "delta": "{\"command\":\"rm -rf /tmp/x" },
+      {
+        "type": "toolcall_end",
+        "contentIndex": 0,
+        "toolCall": {
+          "id": "call_1",
+          "name": "bash",
+          "arguments": {},
+          "argumentsError": "<JSON error of the engine>\n\nReceived arguments:\n{\"command\":\"rm -rf /tmp/x"
+        }
+      },
+      { "type": "done", "reason": "length" }
+    ],
+    "message": {
+      "content": [
+        {
+          "type": "toolCall",
+          "id": "call_1",
+          "name": "bash",
+          "arguments": {},
+          "argumentsError": "<JSON error of the engine>\n\nReceived arguments:\n{\"command\":\"rm -rf /tmp/x"
+        }
+      ],
+      "stopReason": "length",
+      "rawStopReason": "length",
+      "responseId": "chatcmpl-1",
+      "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0 }
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "format": "fingers.dialect.stream.v1",
+  "name": "openai-content-filter",
+  "family": "openai_chat",
+  "about": "The provider refused in the middle of the answer",
+  "source": [
+    "legacy/ts/packages/ai/src/api/openai-completions.ts",
+    "legacy/ts/packages/ai/test/openai-completions-raw-stop-reason.test.ts"
+  ],
+  "broken": false,
+  "end": "closed",
+  "stream": [
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"I\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"content_filter\"}]}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "expect": {
+    "events": [
+      { "type": "start" },
+      { "type": "text_start", "contentIndex": 0 },
+      { "type": "text_delta", "contentIndex": 0, "delta": "I" },
+      { "type": "text_end", "contentIndex": 0, "content": "I" },
+      { "type": "error", "reason": "error" }
+    ],
+    "message": {
+      "content": [{ "type": "text", "text": "I" }],
+      "stopReason": "error",
+      "rawStopReason": "content_filter",
+      "errorMessage": "Provider finish_reason: content_filter",
+      "responseId": "chatcmpl-1",
+      "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0 }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "format": "fingers.dialect.stream.v1",
+  "name": "openai-usage-cache-hit-tokens",
+  "family": "openai_chat",
+  "about": "Cache reads reported as prompt_cache_hit_tokens",
+  "source": ["legacy/ts/packages/ai/test/fixtures/provider-conformance.ts"],
+  "broken": false,
+  "end": "closed",
+  "stream": [
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+    "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"model-1\",\"choices\":[],\"usage\":{\"prompt_tokens\":4216,\"prompt_cache_hit_tokens\":4096,\"prompt_cache_miss_tokens\":120,\"completion_tokens\":87,\"total_tokens\":4303}}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "expect": {
+    "events": [
+      { "type": "start" },
+      { "type": "text_start", "contentIndex": 0 },
+      { "type": "text_delta", "contentIndex": 0, "delta": "Hello" },
+      { "type": "text_end", "contentIndex": 0, "content": "Hello" },
+      { "type": "done", "reason": "stop" }
+    ],
+    "message": {
+      "content": [{ "type": "text", "text": "Hello" }],
+      "stopReason": "stop",
+      "rawStopReason": "stop",
+      "responseId": "chatcmpl-1",
+      "usage": {
+        "input": 120,
+        "output": 87,
+        "cacheRead": 4096,
+        "cacheWrite": 0,
+        "reasoning": 0,
+        "totalTokens": 4303
+      }
+    }
+  }
+}

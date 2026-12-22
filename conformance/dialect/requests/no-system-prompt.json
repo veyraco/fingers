@@ -1,0 +1,74 @@
+{
+  "format": "fingers.dialect.request.v1",
+  "name": "no-system-prompt",
+  "about": "No system prompt, no tools, no session",
+  "source": [
+    "legacy/ts/packages/ai/test/openai-completions-empty-tools.test.ts",
+    "legacy/ts/packages/ai/src/utils/transcript.ts"
+  ],
+  "conversation": { "messages": [{ "role": "user", "content": "Say hello." }] },
+  "requests": {
+    "openai": {
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "gpt-5.4",
+        "messages": [{ "role": "user", "content": "Say hello." }],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "store": false,
+        "max_completion_tokens": 32000,
+        "reasoning_effort": "none"
+      }
+    },
+    "qwen-chat-template": {
+      "unverified": "unverified against a server",
+      "method": "POST",
+      "path": "/chat/completions",
+      "headers": {},
+      "body": {
+        "model": "Qwen/Qwen3-30B-A3B",
+        "messages": [{ "role": "user", "content": "Say hello." }],
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "max_tokens": 32000,
+        "chat_template_kwargs": { "enable_thinking": false, "preserve_thinking": true }
+      }
+    },
+    "anthropic-adaptive": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-opus-4-8",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Say hello.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "thinking": { "type": "disabled" }
+      }
+    },
+    "anthropic-budget": {
+      "method": "POST",
+      "path": "/v1/messages?beta=true",
+      "headers": { "anthropic-version": "2023-06-01" },
+      "body": {
+        "model": "claude-haiku-4-5",
+        "messages": [
+          {
+            "role": "user",
+            "content": [{ "type": "text", "text": "Say hello.", "cache_control": { "type": "ephemeral" } }]
+          }
+        ],
+        "max_tokens": 64000,
+        "stream": true,
+        "thinking": { "type": "disabled" }
+      }
+    }
+  }
+}

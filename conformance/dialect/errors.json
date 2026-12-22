@@ -1,0 +1,1034 @@
+{
+  "format": "fingers.dialect.errors.v1",
+  "source": [
+    "legacy/ts/packages/ai/src/utils/overflow.ts",
+    "legacy/ts/packages/ai/src/utils/retry.ts",
+    "legacy/ts/packages/ai/src/utils/provider-retry.ts"
+  ],
+  "texts": [
+    {
+      "text": "github-copilot API error (413): {\"message\":\"failed to parse request\",\"code\":\"\"}",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "custom-provider API error (413): Payload Too Large",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "413 {\"error\":{\"message\":\"failed to parse request\",\"code\":\"\"}}",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "413",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "github-copilot API error (400): {\"message\":\"failed to parse request\",\"code\":\"\"}",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "custom-provider API error (429): Too many requests",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "github-copilot API error (400): {\"message\":\"failed to parse request: invalid value 413\"}",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "custom-provider API error (400): upstream mentioned OpenAI API error (413): invalid input",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "custom-provider API error (4130): invalid input",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "4130 failed to parse request",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "400 `prompt too long; exceeded max context length by 100918 tokens`",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "400 {\"code\":\"1261\",\"message\":\"Prompt too long\"}",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "400 {\"code\":\"1261\",\"message\":\"Prompt exceeds max length\"}",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "400 The input (516368 tokens) is longer than the model's context length (262144 tokens).",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "Error: 503 litellm.ServiceUnavailableError: litellm.MidStreamFallbackError: litellm.APIConnectionError: APIConnectionError: OpenAIException - Requested token count exceeds the model's maximum context length of 131072 tokens.",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "400: litellm.ContextWindowExceededError: litellm.BadRequestError: litellm._pre_call_checks: Context Window exceeded for given call.",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "Error: 400 Input length (265330) exceeds model's maximum context length (262144).",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "Provider returned error: Input length 131393 exceeds the maximum allowed input length of 131040 tokens.",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "400 Prompt has 256468 tokens, but the configured context size is 256000 tokens",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "Prompt has 5,958,968 tokens, but the configured context size is 256,000 tokens",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "500 `model runner crashed unexpectedly`",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "400 status code (no body)",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "400 status code (no body)",
+      "provider": "cerebras",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "413 status code (no body)",
+      "provider": "cerebras",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "413 status code (no body)",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "Throttling error: Too many tokens, please wait before trying again.",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "Service unavailable: The service is temporarily unavailable.",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "Rate limit exceeded, please retry after 30 seconds.",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "Too many requests. Please slow down.",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/overflow.test.ts"
+    },
+    {
+      "text": "prompt is too long: 213462 tokens > 200000 maximum",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "413 {\"error\":{\"type\":\"request_too_large\",\"message\":\"Request exceeds the maximum size\"}}",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "Input is too long for requested model.",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "Your input exceeds the context window of this model",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "The input token count (1196265) exceeds the maximum number of tokens allowed (1048575)",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "This model's maximum prompt length is 131072 but the request contains 537812 tokens",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "Please reduce the length of the messages or completion",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "This endpoint's maximum context length is 131072 tokens. However, you requested about 200000 tokens",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "prompt token count of 140000 exceeds the limit of 128000",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "the request exceeds the available context size, try increasing it",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "tokens to keep from the initial prompt is greater than the context length",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "invalid params, context window exceeds limit",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "Your request exceeded model token limit: 262144 (requested: 300000)",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "Prompt contains 140000 tokens, too large for model with 131072 maximum context length",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "Provider finish_reason: model_context_window_exceeded",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "400 Range of input length should be [1, 98304]",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "400 {\"error\":{\"code\":\"context_length_exceeded\"}}",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "too many tokens in request",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "token limit exceeded",
+      "class": "overflow",
+      "overflow": true,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/overflow.ts"
+    },
+    {
+      "text": "An error occurred while processing your request. You can retry your request, or contact us through our help center if the error persists.",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "{\"message\":\"The system encountered an unexpected error during processing. Try your request again.\"}",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "ResourceExhausted: Worker local total request limit reached (288/48)",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "OpenAI Responses stream ended before a terminal response event",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "The pending stream has been canceled (caused by: getaddrinfo ENOTFOUND api.example.com)",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "The system is currently experiencing high demand and cannot process your request. Your request exceeds the maximum usage size allowed during peak load.",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "Codex error: Responses websocket connection limit reached (60 minutes). Create a new websocket connection to continue.",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "connection limit reached",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "Error: exceeded request buffer limit while retrying upstream",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "connect ENOTFOUND api.example.com",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "EAI_AGAIN api.example.com",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "read ECONNRESET",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "connect ETIMEDOUT 192.0.2.7:443",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "write EPIPE",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "connect ECONNREFUSED 127.0.0.1:443",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "ECONNABORTED",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "Connection reset by peer",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "Invalid value EXECONNRESET",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "Unknown field ETIMEDOUTX",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "Invalid key ERR_EPIPE_ID",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "The pending stream has been canceled",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "The service is temporarily unavailable. Please retry later.",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "request to https://auth.example.com/token failed, reason:",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "unknown: Unable to forward upstream stream",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "upstream_error: Upstream request failed",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "upstream_stream_read_error: Upstream response stream was interrupted",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "Upstream HTTP/2 stream failed",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "The stream was cut short after the reply had begun",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"Connection closed.\"}}",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "429 quota exceeded",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "OpenAI API error (429): {\"code\":\"subscription_sharing_usage_limit_exceeded\",\"message\":\"Usage limit reached.\"}",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "subscription_sharing_usage_unavailable: Usage cannot be checked.",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "overloaded_error",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "520 status code (no body)",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "524 status code (no body)",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011CU503xyz\"}",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "400 image exceeds 5 MB maximum: 5316784 bytes > 5242880 bytes",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "insufficient_quota",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "terminated",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/test/retry.test.ts"
+    },
+    {
+      "text": "Monthly usage limit reached",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "Your available balance is too low",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "429 out of budget",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "Please check your plan and billing details.",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "429 {\"code\":\"1308\",\"message\":\"Usage limit reached for 5 hour\"}",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "429 {\"code\":\"1305\",\"message\":\"The service is overloaded\"}",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "server_busy",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "The servers are currently busy",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "The model is at capacity",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "500 Internal server error",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "502 Bad Gateway",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "503 Service Unavailable",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "504 Gateway Timeout",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "Provider returned an error",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "Network error",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "fetch failed",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "socket hang up",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "Request timed out.",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "upstream connect error or disconnect/reset before headers",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "stream disconnected before completion",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "400 Invalid request: unknown field",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "404 model not found",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "403 forbidden",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": "legacy/ts/packages/ai/src/utils/retry.ts"
+    },
+    {
+      "text": "Stream ended without finish_reason",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
+    },
+    {
+      "text": "Anthropic stream ended before message_stop",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
+    },
+    {
+      "text": "Anthropic stream ended without a stop reason",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
+    },
+    {
+      "text": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
+    },
+    {
+      "text": "Provider finish_reason: content_filter",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
+    },
+    {
+      "text": "Provider finish_reason: network_error",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
+    },
+    {
+      "text": "Unhandled stop reason: something_new",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
+    },
+    {
+      "text": "Connection error. (caused by: other side closed)",
+      "class": "retry",
+      "overflow": false,
+      "retryable": true,
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
+    },
+    {
+      "text": "Request was aborted",
+      "class": "final",
+      "overflow": false,
+      "retryable": false,
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
+    }
+  ],
+  "finished_answers": [
+    {
+      "about": "more input than the window",
+      "stopReason": "stop",
+      "input": 60000,
+      "cacheRead": 80000,
+      "output": 10,
+      "window": 131072,
+      "overflow": true
+    },
+    {
+      "about": "input equal to the window",
+      "stopReason": "stop",
+      "input": 131072,
+      "cacheRead": 0,
+      "output": 10,
+      "window": 131072,
+      "overflow": false
+    },
+    {
+      "about": "no window known",
+      "stopReason": "stop",
+      "input": 999999,
+      "cacheRead": 0,
+      "output": 10,
+      "overflow": false
+    },
+    {
+      "about": "the input filled the window and nothing was written",
+      "stopReason": "length",
+      "input": 58,
+      "cacheRead": 1048512,
+      "output": 0,
+      "window": 1048576,
+      "wanted": 32000,
+      "overflow": true,
+      "recoverable": true
+    },
+    {
+      "about": "just below 99 percent of the window",
+      "stopReason": "length",
+      "input": 98999,
+      "cacheRead": 0,
+      "output": 0,
+      "window": 100000,
+      "wanted": 32000,
+      "overflow": false,
+      "recoverable": true
+    },
+    {
+      "about": "99 percent of the window",
+      "stopReason": "length",
+      "input": 99000,
+      "cacheRead": 0,
+      "output": 0,
+      "window": 100000,
+      "wanted": 32000,
+      "overflow": true,
+      "recoverable": true
+    },
+    {
+      "about": "far below the window, nothing written",
+      "stopReason": "length",
+      "input": 100,
+      "cacheRead": 0,
+      "output": 0,
+      "window": 200000,
+      "wanted": 128000,
+      "overflow": false,
+      "recoverable": true
+    },
+    {
+      "about": "a normal cut",
+      "stopReason": "length",
+      "input": 1000,
+      "cacheRead": 0,
+      "output": 4096,
+      "window": 200000,
+      "wanted": 4096,
+      "overflow": false,
+      "recoverable": false
+    },
+    {
+      "about": "cut below the wanted output",
+      "stopReason": "length",
+      "input": 3,
+      "cacheRead": 253584,
+      "output": 16,
+      "window": 400000,
+      "wanted": 128000,
+      "overflow": false,
+      "recoverable": true
+    },
+    {
+      "about": "tool calls",
+      "stopReason": "toolUse",
+      "input": 1000,
+      "cacheRead": 0,
+      "output": 16,
+      "window": 200000,
+      "wanted": 4096,
+      "overflow": false,
+      "recoverable": false
+    }
+  ],
+  "http_failures": [
+    { "status": 400, "retry": false },
+    { "status": 401, "retry": false },
+    { "status": 402, "retry": false },
+    { "status": 403, "retry": false },
+    { "status": 404, "retry": false },
+    { "status": 408, "retry": true },
+    { "status": 409, "retry": true },
+    { "status": 413, "retry": false },
+    { "status": 422, "retry": false },
+    { "status": 425, "retry": false },
+    { "status": 429, "retry": true },
+    { "status": 499, "retry": false },
+    { "status": 500, "retry": true },
+    { "status": 502, "retry": true },
+    { "status": 503, "retry": true },
+    { "status": 504, "retry": true },
+    { "status": 520, "retry": true },
+    { "status": 529, "retry": true },
+    { "about": "no status: the connection failed", "retry": true },
+    { "status": 400, "headers": { "x-should-retry": "true" }, "retry": true },
+    { "status": 503, "headers": { "x-should-retry": "false" }, "retry": false },
+    { "status": 429, "headers": { "retry-after": "60" }, "retry": true, "wait_ms": 60000 },
+    {
+      "status": 429,
+      "headers": { "retry-after": "61" },
+      "retry": false,
+      "error": "Server requested 61s retry delay (max: 60s). failed"
+    },
+    {
+      "status": 429,
+      "headers": { "retry-after-ms": "60001" },
+      "retry": false,
+      "error": "Server requested 61s retry delay (max: 60s). failed"
+    },
+    { "status": 429, "headers": { "retry-after-ms": "60001" }, "max_delay_ms": 0, "retry": true, "wait_ms": 60001 },
+    {
+      "status": 503,
+      "headers": { "retry-after": "5" },
+      "max_delay_ms": 4000,
+      "retry": false,
+      "error": "Server requested 5s retry delay (max: 4s). failed"
+    }
+  ],
+  "retry_delays": [
+    { "base_ms": 2000, "attempts": 8, "delays_ms": [2000, 4000, 8000, 16000, 32000, 60000, 60000, 60000] },
+    { "base_ms": 2000, "max_ms": 5000, "attempts": 5, "delays_ms": [2000, 4000, 5000, 5000, 5000] },
+    { "base_ms": 2000, "max_ms": 0, "attempts": 2, "delays_ms": [0, 0] },
+    { "base_ms": 10, "max_ms": 15, "attempts": 4, "delays_ms": [10, 15, 15, 15] }
+  ]
+}
