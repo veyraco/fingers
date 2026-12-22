@@ -39,11 +39,10 @@ deny = [
     { crate = "reqwest", reason = "the tools open no network connection" },
     { crate = "socket2", reason = "the tools open no network connection" },
     { crate = "ureq", reason = "the tools open no network connection" },
-    # No async runtime: threads serve the few calls that run at once. If the shell tool (FX-23) cannot do
-    # without one, its pull request removes the entry and says why.
+    # No async runtime: threads serve the few calls that run at once, the shell tool included.
     { crate = "async-std", reason = "no async runtime" },
     { crate = "smol", reason = "no async runtime" },
-    { crate = "tokio", reason = "no async runtime unless the shell tool proves that it needs one" },
+    { crate = "tokio", reason = "no async runtime" },
 ]
 
 [sources]

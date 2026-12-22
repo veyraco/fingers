@@ -83,6 +83,7 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/limit_notice.txt` | One message when a run reaches the notice share of a limit; `{{limit}}` is `turn`, `time`, `token` or `budget` | DV-03 |
 | `engine/output_limit_notice.txt` | One message after an answer that reached a limit inside a tool call | DV-17 |
 | `engine/arguments_too_large.txt` | The result of a call whose arguments are above a cap | DV-21 |
+| `engine/tool_timeout.txt` | The whole result of `read`, `write`, `edit`, `ls`, `grep` or `find` when its time limit ended the call; no file was changed | DV-20 |
 
 A new text is added the same way, in the pull request that needs it: the file, its entry with the decision
 code, and a description of each new placeholder. The wording of these texts is a first version; it changes

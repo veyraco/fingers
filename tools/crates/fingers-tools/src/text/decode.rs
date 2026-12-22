@@ -13,6 +13,14 @@ pub(super) struct Decoder {
 }
 
 impl Decoder {
+    /// A decoder that keeps a byte order mark at the start, because it belongs to the text that is shown.
+    pub(super) fn with_mark() -> Self {
+        Self {
+            unfinished: Vec::new(),
+            started: true,
+        }
+    }
+
     /// Appends the text of the next piece to `out`.
     pub(super) fn decode(&mut self, mut piece: &[u8], out: &mut String) {
         while let (false, Some((&byte, rest))) = (self.unfinished.is_empty(), piece.split_first()) {

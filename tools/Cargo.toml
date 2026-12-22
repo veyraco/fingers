@@ -20,6 +20,17 @@ publish = false
 [workspace.dependencies]
 fingers-tools = { path = "crates/fingers-tools" }
 
+# The search of ripgrep and fd as libraries: walking with ignore files, globs, regular expressions, reading by lines.
+globset = "0.4.22"
+grep-regex = "0.1.15"
+grep-searcher = "0.1.18"
+ignore = "0.4.35"
+# Safe calls of the system that the standard library lacks: opening relative to a folder, killing a process group.
+rustix = { version = "1.1.7", features = ["event", "fs", "process"] }
+sha2 = { version = "0.11.3", default-features = false }
+# The dictionary order of names in `ls`.
+icu_collator = "2.4.1"
+
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 serde = { version = "1.0.230", features = ["derive"] }
 # raw_value keeps the text of the arguments of a call, by which a repeated call is recognised.

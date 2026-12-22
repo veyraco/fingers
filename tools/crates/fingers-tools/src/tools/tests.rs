@@ -1,0 +1,403 @@
+//! What the recorded calls do not show: the limits of a call, and what it may not touch.
+
+use std::fs;
+use std::num::NonZeroU32;
+use std::path::Path;
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use rustix::fs::OFlags;
+use serde_json::{Value, json};
+
+use super::disk;
+use super::scratch::Scratch;
+use super::stop::Stop;
+use crate::protocol::{SizeLimit, Status, ToolOutput, ToolRequest};
+use crate::{CancelToken, PathPolicy, Sink};
+
+const OUTSIDE: &str =
+    include_str!("../../../../../conformance/texts/tools/common/path_outside_workspace.txt");
+const PROTECTED: &str = include_str!("../../../../../conformance/texts/tools/common/path_protected.txt");
+
+fn error_of(output: ToolOutput) -> String {
+    assert_eq!(output.status, Status::Error, "{}", output.text);
+    output.text
+}
+
+/// Some calls of every tool that names a path.
+fn calls_at(path: &str) -> [(&'static str, Value); 6] {
+    [
+        ("read", json!({"path": path})),
+        ("write", json!({"path": path, "content": "new"})),
+        (
+            "edit",
+            json!({"path": path, "edits": [{"oldText": "a", "newText": "b"}]}),
+        ),
+        ("ls", json!({"path": path})),
+        ("grep", json!({"path": path, "pattern": "a"})),
+        ("find", json!({"path": path, "pattern": "*"})),
+    ]
+}
+
+fn pipe(path: &Path) {
+    let made = Command::new("mkfifo").arg(path).status().unwrap();
+    assert!(made.success());
+}
+
+#[test]
+fn no_tool_leaves_the_workspace() {
+    let scratch = Scratch::new();
+    let secret = scratch.file("/outside/secret/a.txt", "a secret");
+    scratch.link("to-file", &secret);
+    scratch.link("to-folder", scratch.outside().join("secret"));
+    let paths = [
+        "to-file",
+        "to-folder",
+        "to-folder/a.txt",
+        "to-folder/new.txt",
+        "../outside/secret/a.txt",
+        "~/x.txt",
+        secret.to_str().unwrap(),
+    ];
+    for path in paths {
+        for (tool, args) in calls_at(path) {
+            assert_eq!(error_of(scratch.run(tool, args)), OUTSIDE, "{tool} {path}");
+        }
+    }
+    assert_eq!(fs::read_to_string(&secret).unwrap(), "a secret");
+    assert!(!scratch.outside().join("secret/new.txt").exists());
+
+    // The working folder of a call is no way out either.
+    let request = ToolRequest {
+        cwd: scratch.outside(),
+        ..scratch.request("bash", json!({"command": "touch made"}))
+    };
+    let answer = scratch.run_with(&request, &scratch.policy(), &CancelToken::new());
+    assert_eq!(error_of(answer), OUTSIDE);
+    assert!(!scratch.outside().join("made").exists());
+}
+
+#[test]
+fn a_relative_working_folder_is_an_error() {
+    let scratch = Scratch::new();
+    let request = ToolRequest {
+        cwd: "src".into(),
+        ..scratch.request("ls", json!({}))
+    };
+    let answer = scratch.run_with(&request, &scratch.policy(), &CancelToken::new());
+    assert_eq!(error_of(answer), "cwd is not an absolute path");
+}
+
+/// The moment between the decision about a path and its opening: the path now leads through a link.
+#[test]
+fn a_link_that_appears_after_the_decision_is_not_followed() {
+    let scratch = Scratch::new();
+    scratch.file("/outside/secret/a.txt", "a secret");
+    let folder = scratch.link("folder", scratch.outside().join("secret"));
+    let file = scratch.link("file", scratch.outside().join("secret/a.txt"));
+    let new = OFlags::WRONLY | OFlags::CREATE;
+    assert!(disk::open(&folder.join("a.txt"), OFlags::RDONLY).is_err());
+    assert!(disk::open(&folder.join("new.txt"), new).is_err());
+    assert!(disk::open(&file, OFlags::RDONLY).is_err());
+    assert!(disk::Folder::open(&folder).is_err());
+    assert!(disk::Folder::open_or_make(&folder.join("new")).is_err());
+    let root = disk::Folder::open(&scratch.workspace()).unwrap();
+    assert!(root.file(Path::new("folder/a.txt"), OFlags::RDONLY).is_err());
+    assert_eq!(fs::read_dir(scratch.outside().join("secret")).unwrap().count(), 1);
+}
+
+#[test]
+fn a_link_to_nothing_makes_no_file_at_its_target() {
+    let scratch = Scratch::new();
+    scratch.link("inside", "absent.txt");
+    scratch.link("outside", scratch.outside().join("absent.txt"));
+    scratch.link("folder", scratch.outside().join("absent"));
+    for path in ["inside", "outside", "folder", "folder/new.txt"] {
+        for (tool, args) in calls_at(path) {
+            if ["write", "edit"].contains(&tool) {
+                error_of(scratch.run(tool, args));
+            }
+        }
+    }
+    assert!(!scratch.workspace().join("absent.txt").exists());
+    assert!(!scratch.outside().join("absent.txt").exists());
+    assert!(!scratch.outside().join("absent").exists());
+}
+
+#[test]
+fn a_closed_folder_is_closed_for_every_tool() {
+    let scratch = Scratch::new();
+    scratch.file("a.txt", "a");
+    scratch.file("closed/a.txt", "a");
+    scratch.file("real/a.txt", "a");
+    scratch.file("open/a.txt", "a");
+    scratch.link("named", "real");
+    let closed = [
+        "closed".into(),
+        scratch.workspace().join("named"),
+        "later".into(),
+        // One file can be closed too.
+        "open/a.txt".into(),
+    ];
+    let policy = PathPolicy::from_disk(&scratch.workspace(), &closed).unwrap();
+    let run = |tool, args| scratch.run_with(&scratch.request(tool, args), &policy, &CancelToken::new());
+    for path in [
+        "closed",
+        "closed/a.txt",
+        "named/a.txt",
+        "real/a.txt",
+        "later/a.txt",
+        "open/a.txt",
+    ] {
+        for (tool, args) in calls_at(path) {
+            assert_eq!(error_of(run(tool, args)), PROTECTED, "{tool} {path}");
+        }
+    }
+    // A search from above goes around it.
+    assert_eq!(run("grep", json!({"pattern": "a"})).text, "a.txt\n  1: a");
+    assert_eq!(run("find", json!({"pattern": "a.txt"})).text, "a.txt");
+}
+
+#[test]
+fn a_workspace_inside_a_closed_folder_is_no_workspace() {
+    let scratch = Scratch::new();
+    assert!(PathPolicy::from_disk(&scratch.workspace(), &["..".into()]).is_err());
+}
+
+#[test]
+fn a_pipe_holds_no_call() {
+    let scratch = Scratch::new();
+    pipe(&scratch.workspace().join("pipe"));
+    let started = Instant::now();
+    for (tool, args) in calls_at("pipe") {
+        error_of(scratch.run(tool, args));
+    }
+    // A search leaves it out.
+    scratch.file("a.txt", "a");
+    assert_eq!(scratch.run("grep", json!({"pattern": "a"})).text, "a.txt\n  1: a");
+
+    // The same for a pipe that is named like an ignore file.
+    scratch.file("inner/a.txt", "a");
+    pipe(&scratch.workspace().join("inner/.gitignore"));
+    assert_eq!(scratch.run("grep", json!({"pattern": "a"})).text, "a.txt\n  1: a");
+    let answer = error_of(scratch.run("find", json!({"pattern": "*", "path": "inner"})));
+    assert!(answer.starts_with("not a regular file: "), "{answer}");
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn a_cancelled_call_changes_nothing() {
+    let scratch = Scratch::new();
+    scratch.file("old.txt", "a");
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    for (tool, args) in calls_at("old.txt").into_iter().chain(calls_at("new/file.txt")) {
+        let answer = scratch.run_with(&scratch.request(tool, args), &scratch.policy(), &cancel);
+        assert_eq!(error_of(answer), "Operation aborted", "{tool}");
+    }
+    let request = scratch.request("bash", json!({"command": "touch made"}));
+    let answer = scratch.run_with(&request, &scratch.policy(), &cancel);
+    assert_eq!(answer.details.exit_code, None);
+    assert_eq!(answer.details.bytes, Some(0));
+    assert_eq!(error_of(answer), "Command aborted");
+    let names: Vec<_> = fs::read_dir(scratch.workspace()).unwrap().collect();
+    assert_eq!(names.len(), 1);
+    assert_eq!(
+        fs::read_to_string(scratch.workspace().join("old.txt")).unwrap(),
+        "a"
+    );
+}
+
+#[test]
+fn a_tool_stops_when_its_time_is_over() {
+    let cancel = CancelToken::new();
+    let stop = Stop::new(&cancel, NonZeroU32::new(1_500).unwrap());
+    assert!(stop.check().is_ok());
+    let stop = Stop::new(&cancel, NonZeroU32::MIN);
+    thread::sleep(Duration::from_millis(5));
+    let reason = stop.check().unwrap_err().to_string();
+    assert_eq!(reason, "Operation timed out after 0.001 seconds");
+    // Whoever cancelled wants to read that, whatever the clock says.
+    cancel.cancel();
+    assert_eq!(stop.check().unwrap_err().to_string(), "Operation aborted");
+}
+
+#[test]
+fn edits_of_one_file_at_the_same_time_all_stay() {
+    let scratch = Scratch::new();
+    let lines: Vec<_> = (0..16).map(|n| format!("line <{n}>\n")).collect();
+    let file = scratch.file("a.txt", lines.concat());
+    thread::scope(|scope| {
+        for n in 0..16 {
+            let scratch = &scratch;
+            scope.spawn(move || {
+                let edit = json!({"oldText": format!("<{n}>"), "newText": format!("[{n}]")});
+                let answer = scratch.run("edit", json!({"path": "a.txt", "edits": [edit]}));
+                assert_eq!(answer.status, Status::Ok, "{}", answer.text);
+            });
+        }
+    });
+    let expected = lines.concat().replace('<', "[").replace('>', "]");
+    assert_eq!(fs::read_to_string(file).unwrap(), expected);
+}
+
+#[test]
+fn an_edit_of_a_file_that_is_not_utf8_changes_nothing() {
+    let scratch = Scratch::new();
+    let content = b"a\xff\nb\n";
+    let file = scratch.file("a.txt", content);
+    let edit = json!({"oldText": "b", "newText": "c"});
+    let answer = scratch.run("edit", json!({"path": "a.txt", "edits": [edit]}));
+    assert_eq!(
+        error_of(answer),
+        "Could not edit file: a.txt. The file is not valid UTF-8 text. The file was not changed."
+    );
+    assert_eq!(fs::read(file).unwrap(), content);
+}
+
+#[test]
+fn a_picture_over_the_limit_is_not_sent() {
+    let scratch = Scratch::new();
+    let picture = [b"GIF89a".as_slice(), &[0; 200_000]].concat();
+    scratch.file("a.gif", &picture);
+    let mut request = scratch.request("read", json!({"path": "a.gif"}));
+    let mut read = |max_bytes: u32| {
+        request.limits.max_image_bytes = SizeLimit::try_from(max_bytes).unwrap();
+        scratch.run_with(&request, &scratch.policy(), &CancelToken::new())
+    };
+    let size = picture.len() as u32;
+    let sent = read(size);
+    assert_eq!((sent.images.len(), sent.truncated), (1, false));
+    let left_out = read(size - 1);
+    assert_eq!(left_out.status, Status::Ok);
+    assert!(left_out.images.is_empty() && left_out.truncated);
+    assert_eq!(
+        left_out.text,
+        "Read image file [image/gif]\n[Image omitted: could not be resized below the inline image size limit.]"
+    );
+    // The facts are about the file, whatever the model gets.
+    assert_eq!(left_out.details, sent.details);
+}
+
+#[test]
+fn a_search_fails_when_a_file_cannot_be_read_unless_the_limit_ended_it_before() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let scratch = Scratch::new();
+    scratch.file("a.txt", "found 1\nfound 2\n");
+    scratch.fill(&json!({"b.txt": {"content": "found", "mode": "000"}}));
+    let answer = scratch.run("grep", json!({"pattern": "found"}));
+    assert_eq!(error_of(answer), "rg: ./b.txt: Permission denied (os error 13)");
+    // The search never comes to the second file.
+    let answer = scratch.run("grep", json!({"pattern": "found", "limit": 1}));
+    assert_eq!(answer.status, Status::Ok);
+    assert!(
+        answer.text.starts_with("a.txt\n  1: found 1\n\n[1 matches limit"),
+        "{}",
+        answer.text
+    );
+}
+
+#[test]
+fn a_command_does_not_see_the_environment_of_the_host() {
+    // The test program has this one from Cargo.
+    assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
+    let scratch = Scratch::new();
+    let command = "echo \"${CARGO_MANIFEST_DIR-unset} ${PATH:+path}\"";
+    let answer = scratch.run("bash", json!({"command": command}));
+    assert_eq!(answer.text, "unset path\n");
+}
+
+#[test]
+fn a_stopped_command_leaves_no_process_behind() {
+    let scratch = Scratch::new();
+    let command = "(sleep 1; touch late) & echo started; sleep 30";
+    let started = Instant::now();
+    let answer = scratch.run("bash", json!({"command": command, "timeout": 0.4}));
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(answer.details.exit_code, Some(137));
+    assert_eq!(
+        error_of(answer),
+        "started\n\n\nCommand timed out after 0.4 seconds"
+    );
+    thread::sleep(Duration::from_millis(1_200));
+    assert!(!scratch.workspace().join("late").exists());
+}
+
+#[test]
+fn the_shorter_limit_of_a_command_counts() {
+    let scratch = Scratch::new();
+    let mut request = scratch.request("bash", json!({"command": "sleep 30", "timeout": 20}));
+    request.limits.timeout_ms = NonZeroU32::new(300).unwrap();
+    let answer = scratch.run_with(&request, &scratch.policy(), &CancelToken::new());
+    assert_eq!(error_of(answer), "Command timed out after 0.3 seconds");
+}
+
+#[test]
+fn an_answer_says_when_only_the_background_was_still_running() {
+    let scratch = Scratch::new();
+    let command = "while :; do echo x; sleep 0.02; done & exit 4";
+    let answer = scratch.run("bash", json!({"command": command, "timeout": 0.7}));
+    assert_eq!(answer.details.exit_code, Some(4));
+    let text = error_of(answer);
+    let status = text.rsplit_once("\n\n").unwrap().1;
+    assert!(
+        status.starts_with("Command timed out after 0.7 seconds. The shell exited with code 4 after 0"),
+        "{status}"
+    );
+}
+
+#[test]
+fn a_command_needs_its_working_folder() {
+    let scratch = Scratch::new();
+    let request = ToolRequest {
+        cwd: scratch.workspace().join("gone"),
+        ..scratch.request("bash", json!({"command": "pwd"}))
+    };
+    let answer = scratch.run_with(&request, &scratch.policy(), &CancelToken::new());
+    assert_eq!(
+        scratch.recorded(&error_of(answer)),
+        "Working directory does not exist: /workspace/gone\nCannot execute bash commands."
+    );
+}
+
+#[test]
+fn a_watcher_gets_the_output_while_it_comes() {
+    struct Pieces(Vec<u8>);
+    impl Sink for Pieces {
+        fn update(&mut self, chunk: &[u8]) {
+            self.0.extend_from_slice(chunk);
+        }
+    }
+    let scratch = Scratch::new();
+    let request = scratch.request("bash", json!({"command": "printf 'a\\377'; seq 3000"}));
+    let mut pieces = Pieces(Vec::new());
+    let cancel = CancelToken::new();
+    let answer = super::run(&request, &scratch.policy(), &scratch.home(), &cancel, &mut pieces);
+    assert!(pieces.0.starts_with(b"a\xff1\n2\n"));
+    assert_eq!(answer.details.bytes, Some(pieces.0.len() as u64));
+    assert_eq!(fs::read(&answer.full).unwrap(), pieces.0);
+    fs::remove_file(&answer.full).unwrap();
+}
+
+/// A sink that panics stands for any way a call can end that nobody planned.
+#[test]
+fn a_command_ends_with_its_call_whatever_happens() {
+    struct Broken;
+    impl Sink for Broken {
+        fn update(&mut self, _: &[u8]) {
+            panic!("the watcher broke");
+        }
+    }
+    let scratch = Scratch::new();
+    let request = scratch.request("bash", json!({"command": "echo x; sleep 1; touch late"}));
+    let (policy, cancel) = (scratch.policy(), CancelToken::new());
+    let call = std::panic::AssertUnwindSafe(|| {
+        super::run(&request, &policy, &scratch.home(), &cancel, &mut Broken);
+    });
+    assert!(std::panic::catch_unwind(call).is_err());
+    thread::sleep(Duration::from_millis(1_300));
+    assert!(!scratch.workspace().join("late").exists());
+}

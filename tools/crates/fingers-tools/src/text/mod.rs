@@ -14,6 +14,7 @@ mod notes;
 mod number;
 mod template;
 mod truncate;
+mod window;
 
 pub use accumulator::Accumulator;
 pub use ansi::{split_unfinished_ansi, strip_ansi};
@@ -26,6 +27,7 @@ pub use truncate::{
     CutBy, MAX_LINE_UNITS, TextLimits, Truncation, slice_head, slice_tail, truncate_head, truncate_line,
     truncate_tail,
 };
+pub use window::WindowReader;
 
 pub(crate) use number::ScriptNumber;
 pub(crate) use template::{fill, frozen};

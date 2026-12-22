@@ -964,7 +964,8 @@
     },
     {
       "id": "image-resized",
-      "about": "An image over 2000 pixels is made smaller, and the note gives the factor.",
+      "about": "An image over 2000 pixels stays as it is. The old tool made it smaller, and its note gave the factor.",
+      "deviation": "DV-62",
       "tree": {
         "wide.png": {
           "$base64": "iVBORw0KGgoAAAANSUhEUgAAC7gAAAAeCAIAAAAzNcQnAAABVElEQVR42u3aQQ0AAAgDsSmZfynIQgekSRXc+zItAAAAAAAAAAC8FwkAAAAAAAAAADDKAAAAAAAAAACAUQYAAAAAAAAAAIwyAAAAAAAAAABglAEAAAAAAAAAAKMMAAAAAAAAAAAYZQAAAAAAAAAAwCgDAAAAAAAAAABGGQAAAAAAAAAAjDIAAAAAAAAAAGCUAQAAAAAAAAAAowwAAAAAAAAAABhlAAAAAAAAAADAKAMAAAAAAAAAAEYZAAAAAAAAAAAwygAAAAAAAAAAgFEGAAAAAAAAAACMMgAAAAAAAAAAGGUAAAAAAAAAAMAoAwAAAAAAAAAARhkAAAAAAAAAADDKAAAAAAAAAACAUQYAAAAAAAAAAIwyAAAAAAAAAABglAEAAAAAAAAAAKMMAAAAAAAAAAAYZQAAAAAAAAAAMMoAAAAAAAAAAIBRBgAAAAAAAAAAbluMpiMs/TFOAAAAAABJRU5ErkJggg=="
@@ -975,6 +976,14 @@
       },
       "expect": {
         "is_error": false,
+        "text": "Read image file [image/png]",
+        "image": {
+          "mime_type": "image/png",
+          "same_bytes": true
+        }
+      },
+      "legacy": {
+        "is_error": false,
         "text": "Read image file [image/png]\n[Image: original 3000x30, displayed at 2000x20. Multiply coordinates by 1.50 to map to original image.]",
         "image": {
           "mime_type": "image/png",
@@ -984,7 +993,8 @@
     },
     {
       "id": "image-bmp",
-      "about": "A BMP is converted to PNG.",
+      "about": "A BMP is not attached, and the text says so. The old tool converted it to PNG.",
+      "deviation": "DV-63",
       "tree": {
         "a.bmp": {
           "$base64": "Qk1mAAAAAAAAADYAAAAoAAAABAAAAAQAAAABABgAAAAAADAAAAATCwAAEwsAAAAAAAAAAAAAHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7I"
@@ -994,6 +1004,10 @@
         "path": "a.bmp"
       },
       "expect": {
+        "is_error": false,
+        "text": "Read image file [image/bmp]\n[Image omitted: could not be converted to a supported inline image format.]"
+      },
+      "legacy": {
         "is_error": false,
         "text": "Read image file [image/png]\n[Image converted from image/bmp to image/png.]",
         "image": {
