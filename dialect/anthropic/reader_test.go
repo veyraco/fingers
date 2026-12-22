@@ -388,6 +388,17 @@ func TestReader(t *testing.T) {
 			[]string{"call 0 t1 bash", `arguments 0 {"a":1}`, "stop 1"}, true},
 		{"a call without arguments", bash + closed("0") + over("tool_use"),
 			[]string{"call 0 t1 bash", "end 0", "stop 2"}, true},
+		{"a call without arguments that stays open", bash + over("tool_use"),
+			[]string{"call 0 t1 bash", "end 0", "stop 2"}, true},
+		{"a call cut before its first argument", bash + closed("0") + over("max_tokens"),
+			[]string{"call 0 t1 bash", "stop 3"}, true},
+		{"a call cut behind an empty piece", bash + args("0", "") + closed("0") + over("max_tokens"),
+			[]string{"call 0 t1 bash", "arguments 0 ", "stop 3"}, true},
+		{"a call without arguments before a refusal", bash + closed("0") + over("refusal"),
+			[]string{"call 0 t1 bash", "stop 4"}, true},
+		{"a whole call before one cut before its first argument", bash + args("0", `{"a":1}`) + closed("0") +
+			begin("1", `"type":"tool_use","id":"t2","name":"read","input":{}`) + closed("1") + over("max_tokens"),
+			[]string{"call 0 t1 bash", `arguments 0 {"a":1}`, "end 0", "call 1 t2 read", "stop 3"}, true},
 		{"arguments at the start and again in pieces", begin("0", `"type":"tool_use","id":"t1","name":"bash","input":{"a":1}`) +
 			args("0", "") + args("0", `{"a"`) + args("0", `:1}`) + closed("0") + over("tool_use"),
 			[]string{"call 0 t1 bash", "arguments 0 ", `arguments 0 {"a"`, "arguments 0 :1}", "end 0", "stop 2"}, true},

@@ -14,7 +14,8 @@ import (
 //   - Reasoning: the text piece by piece, then one event with the whole signature and no text. That event ends the block
 //     of reasoning; text that comes after it belongs to the next one. Sealed reasoning is one event with Redacted.
 //   - A tool call: its start, the pieces of its arguments as they came, its end. The index counts the calls of the
-//     answer from 0. A call without arguments has a start and an end.
+//     answer from 0. The end of a call without arguments comes only with the end of the answer, so it can stand behind
+//     the events of later blocks.
 //   - Usage: one EventUsage at the start and one with every count that follows. Each holds the whole count so far, so the
 //     last one counts.
 //   - EventStop, when the stream says that the answer is over. Nothing after it is read.
@@ -23,6 +24,9 @@ import (
 // when the answer ends for any reason but the model's own, and one that the stream never closed, unless the model
 // stopped for its calls and the arguments are whole. When the model closes a call and says that it is done, the call
 // ends whatever its arguments are: they are the model's mistake, and the check of the arguments tells it so.
+//
+// A call without arguments ends only when the model stopped by itself: for its calls or at the end of its turn. After any
+// other reason it has no end, because it cannot be told from a call that was cut before its first argument.
 //
 // Events and content blocks that the reader does not know are passed over, as the provider asks. An event that is no
 // JSON ends the reading with a StreamError to repeat: the stream was damaged on its way.
@@ -289,7 +293,8 @@ func (r *reader) delta(index, raw []byte) {
 	}
 }
 
-// finish ends a block that the stream closed. A call whose arguments are not whole waits for the reason to stop.
+// finish ends a block that the stream closed. A call whose arguments are not whole, or never began, waits for the reason
+// to stop.
 func (r *reader) finish(b *block) {
 	switch b.kind {
 	case blockThinking:
@@ -302,7 +307,7 @@ func (r *reader) finish(b *block) {
 			r.emit(dialect.Event{Kind: dialect.EventToolCallArgs, Index: b.call, Text: b.held})
 			b.held = b.held[:0]
 		}
-		if !b.shape.whole() {
+		if !b.shape.begun || !b.shape.whole() {
 			return
 		}
 		r.emit(dialect.Event{Kind: dialect.EventToolCallEnd, Index: b.call})
@@ -351,6 +356,9 @@ func (r *reader) end() {
 		case !b.closed && r.stop == dialect.StopToolCalls:
 			// The newest models leave the last call open when they are held to its schema.
 			r.finish(b)
+			if b.kind == blockCall && b.shape.whole() { // it has no arguments
+				r.emit(dialect.Event{Kind: dialect.EventToolCallEnd, Index: b.call})
+			}
 		}
 	}
 	r.emit(dialect.Event{Kind: dialect.EventStop, Stop: r.stop})
@@ -423,5 +431,5 @@ func (s *shape) read(text []byte) {
 	}
 }
 
-// whole reports whether the arguments are one object, or none came: a call without arguments is complete.
+// whole reports whether the arguments are one object, or none came.
 func (s *shape) whole() bool { return s.depth == 0 && !s.broken }
