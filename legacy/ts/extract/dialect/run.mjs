@@ -5,7 +5,7 @@
 // See README.md in this folder. Nothing here opens a connection or reads a key.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -63,7 +63,17 @@ for (const [path, text] of files) {
 	writeFileSync(output, text);
 }
 
+// A committed file that no record writes any more is stale, or was written by hand.
+const unrecorded = [];
+for (const folder of ["dialect", "json", "schema"]) {
+	for (const name of readdirSync(join(repository, "conformance", folder), { recursive: true })) {
+		const path = `${folder}/${name}`;
+		if (path.endsWith(".json") && !files.has(path)) unrecorded.push(path);
+	}
+}
+
 for (const path of missing) console.log(`not committed: ${path}`);
 for (const path of different) console.log(`different: ${path}`);
-console.log(`dialect: ${files.size} files recorded, ${same} equal to the committed ones, ${different.length} different, ${missing.length} not committed`);
-if (check && same !== files.size) process.exit(1);
+for (const path of unrecorded.sort()) console.log(`not recorded: ${path}`);
+console.log(`dialect: ${files.size} files recorded, ${same} equal to the committed ones, ${different.length} different, ${missing.length} not committed, ${unrecorded.length} not recorded`);
+if (check && (same !== files.size || unrecorded.length > 0)) process.exit(1);

@@ -790,63 +790,90 @@
       "class": "retry",
       "overflow": false,
       "retryable": true,
-      "source": "legacy/ts/packages/ai/src/api/{openai-completions,anthropic-messages}.ts"
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
     },
     {
       "text": "Anthropic stream ended before message_stop",
       "class": "retry",
       "overflow": false,
       "retryable": true,
-      "source": "legacy/ts/packages/ai/src/api/{openai-completions,anthropic-messages}.ts"
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
     },
     {
       "text": "Anthropic stream ended without a stop reason",
       "class": "retry",
       "overflow": false,
       "retryable": true,
-      "source": "legacy/ts/packages/ai/src/api/{openai-completions,anthropic-messages}.ts"
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
     },
     {
       "text": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
       "class": "retry",
       "overflow": false,
       "retryable": true,
-      "source": "legacy/ts/packages/ai/src/api/{openai-completions,anthropic-messages}.ts"
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
     },
     {
       "text": "Provider finish_reason: content_filter",
       "class": "final",
       "overflow": false,
       "retryable": false,
-      "source": "legacy/ts/packages/ai/src/api/{openai-completions,anthropic-messages}.ts"
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
     },
     {
       "text": "Provider finish_reason: network_error",
       "class": "retry",
       "overflow": false,
       "retryable": true,
-      "source": "legacy/ts/packages/ai/src/api/{openai-completions,anthropic-messages}.ts"
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
     },
     {
       "text": "Unhandled stop reason: something_new",
       "class": "final",
       "overflow": false,
       "retryable": false,
-      "source": "legacy/ts/packages/ai/src/api/{openai-completions,anthropic-messages}.ts"
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
     },
     {
       "text": "Connection error. (caused by: other side closed)",
       "class": "retry",
       "overflow": false,
       "retryable": true,
-      "source": "legacy/ts/packages/ai/src/api/{openai-completions,anthropic-messages}.ts"
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
     },
     {
       "text": "Request was aborted",
       "class": "final",
       "overflow": false,
       "retryable": false,
-      "source": "legacy/ts/packages/ai/src/api/{openai-completions,anthropic-messages}.ts"
+      "source": [
+        "legacy/ts/packages/ai/src/api/openai-completions.ts",
+        "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+      ]
     }
   ],
   "finished_answers": [

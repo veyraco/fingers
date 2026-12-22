@@ -5,7 +5,10 @@ const OVERFLOW_TEST = "legacy/ts/packages/ai/test/overflow.test.ts";
 const RETRY_TEST = "legacy/ts/packages/ai/test/retry.test.ts";
 const OVERFLOW = "legacy/ts/packages/ai/src/utils/overflow.ts";
 const RETRY = "legacy/ts/packages/ai/src/utils/retry.ts";
-const ADAPTERS = "legacy/ts/packages/ai/src/api/{openai-completions,anthropic-messages}.ts";
+const ADAPTERS = [
+	"legacy/ts/packages/ai/src/api/openai-completions.ts",
+	"legacy/ts/packages/ai/src/api/anthropic-messages.ts",
+];
 
 const group = (source, texts) => texts.map((item) => ({ source, ...(typeof item === "string" ? { text: item } : item) }));
 

@@ -17,5 +17,9 @@ that replaces them (Go's `encoding/json` does) changes those cases.
   same value.
 - `-0` is written as `0`. A number too large for a double is Infinity in the legacy code; the value then holds the text
   `<Infinity>` or `<-Infinity>`, and the case is marked `infinite`.
+- A member the legacy parser leaves undefined is absent from `value`.
 - `<JSON error of the engine>` stands for the wording of the JavaScript engine. A port writes its own.
 - A partial value is only for display. Only `final` decides whether a call may run.
+
+The texts of `suite.json` come from JSONTestSuite, under the MIT licence in
+[THIRD_PARTY_NOTICES/JSONTestSuite-LICENSE](THIRD_PARTY_NOTICES/JSONTestSuite-LICENSE).

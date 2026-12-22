@@ -23,7 +23,13 @@ code, with these differences:
 - `toolsAdded`, `toolsRemoved` and `sections` on a system message in the middle of the conversation.
 
 `requests` has one entry for each connection: `path`, `headers` and `body`. A port passes when its body is equal as
-JSON after the transport fields are removed. The order of keys carries no meaning.
+JSON after the transport fields are removed.
+
+The order of keys in a body carries no meaning, with one exception. `function.arguments` of a chat-completions body is
+a string: the compact JSON of the call's `arguments`, in the key order the conversation file gives, with no HTML
+escaping. It is compared as a string. For example, `arguments` of `call_2` in `requests/parallel-tool-calls.json` is
+`{ "path": "b.txt", "limit": 10 }`, and the body holds `"{\"path\":\"b.txt\",\"limit\":10}"`. A reader must therefore
+keep the key order of `arguments` in `conversation.messages`.
 
 - Transport fields of the body: `stream`, `stream_options`. They belong to the last hop, not to the conversation.
 - Only headers that carry a decision of the adapter are recorded: `anthropic-beta`, `anthropic-version`,

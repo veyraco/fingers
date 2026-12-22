@@ -16,3 +16,6 @@ Recorded from the frozen TypeScript code by the workflow `legacy-extract`, area 
   model reads them: joined with dots, `root` for the whole value.
 - `coerced` is recorded also when the value stays invalid.
 - Cases of the TypeBox tests that JSON cannot say (`undefined`, bigint, symbol, `-0`) are left out.
+
+The cases of `convert.json` come from the tests of TypeBox, under the MIT licence in
+[THIRD_PARTY_NOTICES/typebox-LICENSE](THIRD_PARTY_NOTICES/typebox-LICENSE).
