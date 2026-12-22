@@ -1,0 +1,62 @@
+{
+  "format": "fingers.dialect.stream.v1",
+  "name": "anthropic-content-in-block-start",
+  "family": "anthropic_messages",
+  "about": "A proxy puts the first text, thinking and arguments into content_block_start: nothing of it is lost",
+  "deviation": "DV-18",
+  "source": ["legacy/ts/packages/ai/test/anthropic-sse-parsing.test.ts"],
+  "broken": false,
+  "end": "closed",
+  "stream": [
+    "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"model-1\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":120,\"cache_creation_input_tokens\":2048,\"cache_read_input_tokens\":4096,\"output_tokens\":1}}}\n\n",
+    "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"Plan\",\"signature\":\"sig-0\"}}\n\n",
+    "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\" it\"}}\n\n",
+    "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+    "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"Hel\"}}\n\n",
+    "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"lo\"}}\n\n",
+    "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+    "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":2,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"read_file\",\"input\":{\"path\":\"a.txt\"}}}\n\n",
+    "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":2}\n\n",
+    "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":87}}\n\n",
+    "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+  ],
+  "expect": {
+    "events": [
+      { "type": "start" },
+      { "type": "thinking_start", "contentIndex": 0 },
+      { "type": "thinking_delta", "contentIndex": 0, "delta": "Plan" },
+      { "type": "thinking_delta", "contentIndex": 0, "delta": " it" },
+      { "type": "thinking_end", "contentIndex": 0, "content": "Plan it" },
+      { "type": "text_start", "contentIndex": 1 },
+      { "type": "text_delta", "contentIndex": 1, "delta": "Hel" },
+      { "type": "text_delta", "contentIndex": 1, "delta": "lo" },
+      { "type": "text_end", "contentIndex": 1, "content": "Hello" },
+      { "type": "toolcall_start", "contentIndex": 2, "id": "toolu_1", "name": "read_file" },
+      { "type": "toolcall_delta", "contentIndex": 2, "delta": "{\"path\":\"a.txt\"}" },
+      {
+        "type": "toolcall_end",
+        "contentIndex": 2,
+        "toolCall": { "id": "toolu_1", "name": "read_file", "arguments": { "path": "a.txt" } }
+      },
+      { "type": "done", "reason": "toolUse" }
+    ],
+    "message": {
+      "content": [
+        { "type": "thinking", "thinking": "Plan it", "signature": "sig-0" },
+        { "type": "text", "text": "Hello" },
+        { "type": "toolCall", "id": "toolu_1", "name": "read_file", "arguments": { "path": "a.txt" } }
+      ],
+      "stopReason": "toolUse",
+      "rawStopReason": "tool_use",
+      "responseId": "msg_1",
+      "usage": {
+        "input": 120,
+        "output": 87,
+        "cacheRead": 4096,
+        "cacheWrite": 2048,
+        "totalTokens": 6351,
+        "cacheWrite1h": 0
+      }
+    }
+  }
+}
