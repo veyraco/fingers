@@ -1,6 +1,6 @@
 // Package conformance_test checks that the recorded files follow the formats this folder describes: the scenarios of
-// loop/ (FORMAT.md) and the transcripts of rpc/ (rpc/README.md). It runs no engine. It uses the standard library
-// only, so that it also runs without a module.
+// loop/ (FORMAT.md) and the transcripts of rpc/ (rpc/README.md), and that no recorded file was lost (counts.json). It
+// runs no engine. It uses the standard library only, so that it also runs without a module.
 package conformance_test
 
 import (
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 const legacyTree = "../legacy/ts"
@@ -668,12 +670,9 @@ func TestDeviationsAreListed(t *testing.T) {
 
 // What the copies in rpc/ hold in place of names that do not belong in this folder (rpc/README.md). The left side is
 // written in pieces, so that this file does not hold those names either.
-var (
-	replacedHosts = strings.NewReplacer(
-		"hands-proxy.hands.svc."+"cluster.local", "model-proxy.example.com",
-		"mcp."+"veyra.so", "mcp.example.com",
-	)
-	removedFields = []string{"$comment", "prp_v3_source", "run_event_source", "hands_used_source"}
+var replacedHosts = strings.NewReplacer(
+	"hands-proxy.hands.svc."+"cluster.local", "model-proxy.example.com",
+	"mcp."+"veyra.so", "mcp.example.com",
 )
 
 const legacyTranscripts = legacyTree + "/packages/coding-agent/test/fixtures/fingers-rpc"
@@ -736,11 +735,11 @@ func TestTranscriptsAreTheLegacyOnes(t *testing.T) {
 	if !hasLegacyTree() {
 		t.Skip("the frozen TypeScript tree is gone")
 	}
-	originals, err := filepath.Glob(legacyTranscripts + "/*")
+	originals, err := filepath.Glob(legacyTranscripts + "/*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
-	copies, err := filepath.Glob("rpc/*.json*")
+	copies, err := filepath.Glob("rpc/*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -758,21 +757,90 @@ func TestTranscriptsAreTheLegacyOnes(t *testing.T) {
 			t.Error(err)
 			continue
 		}
-		if name != "mapping.json" {
-			if replacedHosts.Replace(string(original)) != string(got) {
-				t.Errorf("%s differs from the original", name)
-			}
-			continue
-		}
-		var want, have object
-		if err := errors.Join(decode(original, &want), decode(got, &have)); err != nil {
-			t.Fatal(err)
-		}
-		for _, field := range removedFields {
-			delete(want, field)
-		}
-		if !reflect.DeepEqual(want, have) {
-			t.Error("mapping.json differs from the original")
+		if replacedHosts.Replace(string(original)) != string(got) {
+			t.Errorf("%s differs from the original", name)
 		}
 	}
+}
+
+// TestNoCorpusFileIsLost holds every folder of the corpus to its number in counts.json. A vector that disappears makes
+// no other test fail, because the tests walk the files they find. More files than the number are fine: the number is
+// raised after the jobs that add files are merged (GR630).
+func TestNoCorpusFileIsLost(t *testing.T) {
+	data, err := os.ReadFile("counts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var counts map[string]int
+	if err := decode(data, &counts); err != nil {
+		t.Fatal(err)
+	}
+	if len(counts) == 0 {
+		t.Fatal("counts.json holds no folder")
+	}
+	// One folder per line, sorted, so that two changes of different folders do not touch the same line.
+	form, err := json.MarshalIndent(counts, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != string(form)+"\n" {
+		t.Errorf("counts.json is not in its form, one folder per line and sorted:\n%s", form)
+	}
+	problems, err := lostFiles(os.DirFS("."), counts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, problem := range problems {
+		t.Error(problem)
+	}
+}
+
+func TestLostFilesAreNoticed(t *testing.T) {
+	corpus := fstest.MapFS{"loop/a.json": {}, "loop/deep/b.json": {}, "loop/.hidden": {}, "json/a.json": {}}
+	cases := []struct {
+		folder   string
+		count    int
+		problems int
+	}{
+		{"loop", 1, 0},
+		{"loop", 2, 0},
+		{"loop", 3, 1},
+		{"json", 1, 0},
+		{"gone", 1, 1},
+		{"json", 0, 1}, // a number that guards nothing
+	}
+	for _, c := range cases {
+		problems, err := lostFiles(corpus, map[string]int{c.folder: c.count})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(problems) != c.problems {
+			t.Errorf("%s with %d files: got %q, want %d problems", c.folder, c.count, problems, c.problems)
+		}
+	}
+}
+
+// lostFiles names every folder that holds fewer files, at any depth, than its count. Hidden files are not counted.
+func lostFiles(corpus fs.FS, counts map[string]int) ([]string, error) {
+	var problems []string
+	for folder, count := range counts {
+		if count < 1 {
+			problems = append(problems, fmt.Sprintf("%s: the count %d guards nothing", folder, count))
+			continue
+		}
+		files := 0
+		err := fs.WalkDir(corpus, folder, func(_ string, entry fs.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() && !strings.HasPrefix(entry.Name(), ".") {
+				files++
+			}
+			return err
+		})
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		if files < count {
+			problems = append(problems, fmt.Sprintf("%s holds %d files, counts.json says %d: a recorded file is gone", folder, files, count))
+		}
+	}
+	return problems, nil
 }

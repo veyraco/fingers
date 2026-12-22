@@ -5,6 +5,7 @@
 //	go run ./ci/repocheck clock     the runtime rule
 //	go run ./ci/repocheck state     the rule on package-level state
 //	go run ./ci/repocheck docs      the comments of the contract files
+//	go run ./ci/repocheck layout    what the archives of the Go modules hold
 //
 // It reads source files only: nothing is compiled, and no tool besides the Go
 // standard library is needed. Each check prints one line per broken rule and ends
@@ -39,6 +40,7 @@ var checks = map[string]func(fsys fs.FS) ([]finding, error){
 	"imports": checkImports,
 	"clock":   checkClock,
 	"docs":    checkDocs,
+	"layout":  checkLayout,
 	"state":   checkState,
 }
 

@@ -92,6 +92,7 @@ group "rules of the tree"
 ci/check-imports.sh || fail "a rule on dependencies or state is broken (CONTRIBUTING.md, Rules of the Go tree)"
 ci/check-clock.sh || fail "the rule on time and concurrency is broken (CONTRIBUTING.md, Rules of the Go tree)"
 go run ./ci/repocheck docs || fail "a contract file has an exported name without its comment (CONTRIBUTING.md, Contracts)"
+go run ./ci/repocheck layout || fail "an archive of a Go module could hold the wrong files (docs/built/FX-08.md)"
 endgroup
 
 group "go.work"

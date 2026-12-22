@@ -48,7 +48,7 @@ const (
 // String returns the name used in logs.
 func (s Scope) String() string { return enumName(uint8(s), "inside", "outside") }
 
-// Priority is the class of a job order at the start gate (FG44).
+// Priority is the class of a job order at admission by the host (FG44).
 type Priority uint8
 
 // The three priorities of FG44.
@@ -137,7 +137,7 @@ type OrderState uint8
 const (
 	// OrderNotReleased is not released for work yet; the engine never meets such an order.
 	OrderNotReleased OrderState = 1
-	// OrderQueued waits for a place at the start gate (FG43).
+	// OrderQueued waits for admission by the host (FG43).
 	OrderQueued OrderState = 2
 	// OrderRunning has a run that holds a place.
 	OrderRunning OrderState = 3
