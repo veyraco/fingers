@@ -1,0 +1,413 @@
+package engine
+
+import (
+	"context"
+	"math"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
+	"github.com/veyraco/fingers/toolcall"
+)
+
+// leaseLook is how often a run that waits for the lease of its copy looks again. No task can wait for a lease.
+const leaseLook = 250 * time.Millisecond
+
+// proved returns when the lease of the copy can be proved: before that no model call and no change starts (FG29).
+func (a *actor) proved() error {
+	for {
+		if err := a.holds(); err != nil {
+			return err
+		}
+		if err := a.halt.err(); err != nil {
+			return err
+		}
+		if a.e.d.Lease.Valid() {
+			return nil
+		}
+		if err := a.halt.sleep(a.e.d.RT, leaseLook); err != nil {
+			return err
+		}
+	}
+}
+
+// check is step 1. Everything in it is in memory, except the entry for a message that arrived.
+func (a *actor) check(ctx context.Context, first bool, waiting []message) ([]message, error) {
+	if err := a.proved(); err != nil {
+		return nil, err
+	}
+	if a.leaving() {
+		return nil, ErrLost // the turn has ended, and the next holder begins the next one (FG29)
+	}
+	if stopped, why := a.e.d.Defs.Stopped(a.rc.Manifest); stopped {
+		return nil, parks(core.ParkEmergencyStop, why)
+	}
+	if ok, why := a.e.d.Access.StillAllowed(a.rc); !ok {
+		return nil, parks(core.ParkNeedsApprovalAgain, why)
+	}
+	turns := a.loop.turn
+	if first {
+		turns-- // the first turn has begun already
+	}
+	near, err := a.limits(turns)
+	if err != nil {
+		return nil, err
+	}
+	steers, err := a.steer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	kept := a.kept
+	a.kept = nil
+	// Steer messages come first and notices behind them, because the journal has them in this order (history).
+	return slices.Concat(kept, waiting, steers, a.takeInjected(), near), nil
+}
+
+// use is how much of one limit the run used.
+type use struct {
+	name    prompt.Limit
+	end     Limit
+	share   float64
+	reached bool
+}
+
+// limits checks what the run used in the turns up to now, and returns the notices about limits that are near (FG45). Each
+// limit is told once.
+func (a *actor) limits(turns core.Turn) ([]message, error) {
+	c := &a.e.c
+	uses := []use{{prompt.TurnLimit, LimitTurns, float64(turns) / float64(c.Turns), int(turns) >= c.Turns}}
+	for _, t := range a.times() {
+		if t.most > 0 {
+			uses = append(uses, use{prompt.TimeLimit, LimitTime, float64(t.used) / float64(t.most), t.used >= t.most})
+		}
+	}
+	money := func(name prompt.Limit, end Limit, u port.LimitUse) {
+		if u.Set {
+			uses = append(uses, use{name, end, float64(u.Used), u.Reached()})
+		}
+	}
+	money(prompt.TokenLimit, LimitTokens, a.usage.Limits.Tokens)
+	money(prompt.BudgetLimit, LimitMoney, a.usage.Limits.Money)
+	money(prompt.BudgetLimit, LimitCredits, a.usage.Limits.Credits)
+
+	for _, u := range uses {
+		if u.reached {
+			return nil, &ending{limit: u.end}
+		}
+	}
+	var near []message
+	for _, u := range uses {
+		if u.share*100 < float64(c.NoticeAt) || a.told[u.name] {
+			continue
+		}
+		a.told[u.name] = true
+		near = append(near, a.notice(prompt.LimitNotice(u.name, c.NoticeAt), journalv1.NoticeKind_NOTICE_KIND_LIMIT_NEAR))
+	}
+	return near, nil
+}
+
+// spentTime is one limit of time.
+type spentTime struct{ used, most time.Duration }
+
+// times returns the held time of the order over all attempts, and that of this run (FG41, FG45). Both run on the steady
+// clock from the moment the run got its place here; calls that run together count once, because the place is what counts.
+func (a *actor) times() [2]spentTime {
+	here := a.e.d.RT.Steady() - a.began
+	own := here
+	if a.row.Attempt == 1 {
+		own += a.spent // every closed interval of the order is one of this run
+	}
+	return [2]spentTime{
+		{a.spent + here, time.Duration(a.order.CapActiveSeconds) * time.Second},
+		{own, time.Duration(a.order.LongestRunSeconds) * time.Second},
+	}
+}
+
+// left returns the held time that the run may still use.
+func (a *actor) left() time.Duration {
+	left := time.Duration(math.MaxInt64)
+	for _, t := range a.times() {
+		if t.most > 0 {
+			left = min(left, max(t.most-t.used, 0))
+		}
+	}
+	return left
+}
+
+// notice makes a message that code adds for the model.
+func (a *actor) notice(b dialect.Block, kind journalv1.NoticeKind) message {
+	a.notes++
+	return message{id: a.noteID(), block: b, notice: kind}
+}
+
+// Inject implements Run.
+func (a *actor) Inject(b dialect.Block) error {
+	if b.Kind != dialect.BlockNotice || len(b.Text) == 0 {
+		return errNoNotice
+	}
+	a.injected = append(a.injected, a.notice(b, noticeKind(b.Text)))
+	return nil
+}
+
+func (a *actor) takeInjected() []message {
+	out := a.injected
+	a.injected = nil
+	return out
+}
+
+// mailbox is what other tasks leave for a run. The run's task looks into it at step 1 and at the end of a turn.
+type mailbox struct {
+	mu      sync.Mutex
+	asked   int32             // the signals up to this number were asked for
+	listed  int32             // and up to this one the list was read
+	seen    map[[16]byte]bool // signals that are in waiting, in stop or in the journal
+	waiting []heard
+	stop    *journal.Signal
+	stopAt  time.Duration // when the stop was read
+	asks    *core.Digest  // the call that the run asks a person about while it keeps its place
+	yes     bool          // the person said yes to it
+	idle    time.Duration // since when the run only waits; negative while it does something
+	dropped bool          // the conversation was given up in the meantime
+}
+
+// heard is a steer message.
+type heard struct {
+	id   [16]byte
+	text []byte
+}
+
+// listen reads the signals of the run when its row counts more of them than were read (S-072). A stop takes effect here
+// and now; steer messages wait for the end of the turn. When something cannot be read, the next sweep asks again.
+func (a *actor) listen(seq int32) {
+	a.box.mu.Lock()
+	known := seq <= a.box.asked
+	a.box.asked = max(a.box.asked, seq)
+	a.box.mu.Unlock()
+	if known {
+		return
+	}
+	a.e.d.RT.Go("engine/signals", func() {
+		if err := guarded(func() error { return a.hear(seq) }); err != nil {
+			a.box.mu.Lock()
+			a.box.asked = min(a.box.asked, a.box.listed)
+			a.box.mu.Unlock()
+		}
+	})
+}
+
+// hear reads the list of signals. seq was read from the row before, so the list has all signals up to it.
+func (a *actor) hear(seq int32) error {
+	var signals []journal.Signal
+	err := bounded(a.e.d.RT, a.halt.write, callFor, func(ctx context.Context) (err error) {
+		signals, err = a.e.d.Signals.List(ctx, a.ref)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return a.sort(signals, seq)
+}
+
+// sort puts signals into the box. One that cannot be opened is left out, and the error says so: a stop behind it must not
+// wait for it.
+func (a *actor) sort(signals []journal.Signal, seq int32) (failed error) {
+	stop := false
+	for _, s := range signals {
+		a.box.mu.Lock()
+		seen := a.box.seen[s.ID]
+		a.box.mu.Unlock()
+		if seen {
+			continue
+		}
+		var text []byte
+		if s.Kind == journal.SignalSteer {
+			var err error
+			if text, err = journal.OpenSignal(a.e.d.Sealer, a.ref, s.Body); err != nil {
+				failed = err
+				continue
+			}
+		}
+		a.box.mu.Lock()
+		switch {
+		case a.box.seen[s.ID]: // another list was faster
+		case s.Kind == journal.SignalStop:
+			if a.box.stop == nil {
+				a.box.stop, a.box.stopAt = &s, a.e.d.RT.Steady()
+			}
+			stop = true
+		case s.Kind == journal.SignalSteer:
+			a.box.waiting = append(a.box.waiting, heard{s.ID, text})
+		}
+		a.box.seen[s.ID] = true
+		a.box.mu.Unlock()
+	}
+	if stop {
+		a.halt.set(byStop)
+	}
+	if failed == nil {
+		a.box.mu.Lock()
+		a.box.listed = max(a.box.listed, seq)
+		a.box.mu.Unlock()
+	}
+	return failed
+}
+
+// steer implements host. The messages are written before the model sees them, and only then does the row say that they
+// were applied: whoever comes in between finds them in the journal (journal.Unapplied).
+func (a *actor) steer(ctx context.Context) ([]message, error) {
+	a.box.mu.Lock()
+	if a.box.stop != nil { // it came at this very moment
+		a.box.mu.Unlock()
+		a.halt.set(byStop)
+		return nil, ErrStopped
+	}
+	waiting, listed := a.box.waiting, a.box.listed
+	a.box.waiting = nil
+	a.box.mu.Unlock()
+
+	var out []message
+	if len(waiting) > 0 {
+		entry := &journalv1.Steer{}
+		for _, h := range waiting {
+			entry.Signals = append(entry.Signals, &journalv1.AppliedSignal{
+				SignalId: h.id[:], Kind: uint32(journal.SignalSteer), Text: h.text,
+			})
+			out = append(out, message{id: core.FormatID(h.id), block: messageBlock(dialect.BlockSteer, h.text, nil)})
+		}
+		if _, err := a.append(journal.KindSteer, entry); err != nil {
+			return nil, err
+		}
+	}
+	return out, a.acknowledge(ctx, listed)
+}
+
+// acknowledge says in the row of the run which signals were applied.
+func (a *actor) acknowledge(ctx context.Context, listed int32) error {
+	if listed <= a.acked {
+		return nil
+	}
+	if err := a.state.AckSignals(ctx, a.fence, a.ref.Org, a.ref.Run, listed); err != nil {
+		return err
+	}
+	a.acked = listed
+	return nil
+}
+
+// recordStop writes the stop into the journal. Messages that still wait stay where they are: nobody reads them any more
+// (DV-02).
+func (a *actor) recordStop(ctx context.Context) error {
+	a.box.mu.Lock()
+	stop, listed, waiting := a.box.stop, a.box.listed, len(a.box.waiting)
+	a.box.stop = nil
+	a.box.mu.Unlock()
+	if stop == nil {
+		return nil
+	}
+	if _, err := a.append(journal.KindSteer, &journalv1.Steer{Signals: []*journalv1.AppliedSignal{
+		{SignalId: stop.ID[:], Kind: uint32(journal.SignalStop)},
+	}}); err != nil {
+		return err
+	}
+	if waiting > 0 {
+		return nil
+	}
+	return a.acknowledge(ctx, listed)
+}
+
+// Approve implements Run.
+func (a *actor) Approve(digests ...core.Digest) { a.loop.tools.Approve(digests...) }
+
+// approved takes the yes of a person, when it is about the call that the run asks about at this moment. Any other yes comes
+// through Lifecycle.Resume: one that is left here could let another call pass that looks the same.
+func (a *actor) approved(digests []core.Digest) bool {
+	a.box.mu.Lock()
+	yes := a.box.asks != nil && slices.Contains(digests, *a.box.asks)
+	if yes {
+		a.box.asks, a.box.yes = nil, true
+	}
+	a.box.mu.Unlock()
+	if yes {
+		a.bell.Put(nil)
+	}
+	return yes
+}
+
+// approve implements host. The run asks a person and keeps its place for a while (S-101): people who sit in front of the
+// task answer soon, and a run that keeps its place goes on at once.
+func (a *actor) approve(_ context.Context, p toolcall.Planned) error {
+	a.box.mu.Lock()
+	a.box.asks, a.box.yes = &p.Plan.Digest, false
+	a.box.mu.Unlock()
+	a.update(p, port.UpdateRequest, "Needs approval")
+	err := a.wait(min(a.e.c.HoldLongest, a.left()/time.Duration(a.e.c.HoldPart)), func() bool {
+		a.box.mu.Lock()
+		defer a.box.mu.Unlock()
+		return a.box.yes
+	})
+	a.box.mu.Lock()
+	a.box.asks = nil
+	yes := a.box.yes
+	a.box.mu.Unlock()
+	if err == nil && !yes {
+		return parks(core.ParkApproval, "a person has to approve a call of "+p.Plan.Tool)
+	}
+	return err
+}
+
+// wait waits for d, and shorter when come reports true, when the run is halted or when its shard goes to another copy: a
+// run that only waits need not wait here.
+func (a *actor) wait(d time.Duration, come func() bool) error {
+	rt := a.e.d.RT
+	until := rt.Steady() + d
+	return a.idle(func() error {
+		for {
+			if err := a.halt.err(); err != nil {
+				return err
+			}
+			if a.leaving() {
+				return ErrLost
+			}
+			left := until - rt.Steady()
+			if left <= 0 || come() {
+				return nil
+			}
+			a.bell.Take(left)
+		}
+	})
+}
+
+// idle runs fn, which only waits. When the copy is short of memory, the sweep takes the conversation of a run that waits
+// for long; it is read from the journal again before the run goes on (FG55).
+func (a *actor) idle(fn func() error) error {
+	a.box.mu.Lock()
+	a.box.idle = a.e.d.RT.Steady()
+	a.box.mu.Unlock()
+	err := fn()
+	a.box.mu.Lock()
+	dropped := a.box.dropped
+	a.box.idle, a.box.dropped = -1, false
+	a.box.mu.Unlock()
+	if err != nil || !dropped {
+		return err
+	}
+	blocks, err := a.conversation()
+	if err != nil {
+		return err
+	}
+	return a.rebuild(blocks)
+}
+
+// dropPieces takes the conversation of a run that has waited for at least that long. It is called by the sweep.
+func (a *actor) dropPieces(after time.Duration) {
+	a.box.mu.Lock()
+	defer a.box.mu.Unlock()
+	if a.box.idle >= 0 && !a.box.dropped && a.e.d.RT.Steady()-a.box.idle >= after {
+		a.pieces, a.box.dropped = nil, true
+	}
+}

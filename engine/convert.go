@@ -1,0 +1,385 @@
+package engine
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
+	"github.com/veyraco/fingers/toolcall"
+)
+
+// partsObject ends the key of an object that holds text and images (journalv1.ContentParts). The object of any other
+// result is its body, byte for byte.
+const partsObject = ".parts"
+
+// answerBody is journal write 1: the answer, what the plan says about its calls, and what stood in front of it.
+func answerBody(turn core.Turn, a *answer, call core.CallID, c port.ConnectionRef, planned []toolcall.Planned, notices []*journalv1.Notice) *journalv1.Answer {
+	out := &journalv1.Answer{
+		Turn: uint32(turn), CallId: call[:], ConnectionId: c.Connection[:], Model: a.author.Model, Family: a.author.Family,
+		ThinkingLevel: a.author.Reasoning, StopReason: uint32(a.stop), Notices: notices,
+		Usage: &journalv1.Usage{
+			Input: a.usage.Input, CachedInput: a.usage.CachedInput, CacheWrite: a.usage.CacheWrite, Output: a.usage.Output,
+			Estimated: a.usage.Estimated, CacheWriteLong: a.counted.CacheWriteLong, Reasoning: a.counted.Reasoning,
+		},
+	}
+	number := uint32(0)
+	for _, p := range a.parts {
+		part := &journalv1.AnswerPart{}
+		switch p.Kind {
+		case dialect.AnswerText:
+			part.Part, part.Signature = &journalv1.AnswerPart_Text{Text: p.Text}, p.Opaque
+		case dialect.AnswerReasoning:
+			part.Part = &journalv1.AnswerPart_Reasoning{Reasoning: &journalv1.Reasoning{Text: p.Text, Opaque: p.Opaque, Redacted: p.Redacted}}
+		case dialect.AnswerToolCall:
+			number++
+			call := &journalv1.ToolCall{
+				Number: number, ProviderId: p.CallID, Tool: p.Tool, Arguments: p.Arguments, ArgumentsError: p.ArgumentsError,
+				Namespace: p.Namespace,
+			}
+			for i := range planned {
+				if k := &planned[i]; uint32(k.Call.Number) == number {
+					call.Key, call.Digest = k.Key.String(), k.Plan.Digest[:]
+					call.Effect, call.Scope, call.Target = uint32(k.Plan.Effect), uint32(k.Plan.Scope), k.Plan.Target
+				}
+			}
+			part.Part, part.Signature = &journalv1.AnswerPart_ToolCall{ToolCall: call}, p.Opaque
+		}
+		out.Parts = append(out.Parts, part)
+	}
+	return out
+}
+
+// answerOf reads an answer back.
+func answerOf(m *journalv1.Answer) (a *answer, calls map[uint16]*journalv1.ToolCall) {
+	a = &answer{
+		author: dialect.Author{Family: m.GetFamily(), Model: m.GetModel(), Reasoning: m.GetThinkingLevel()},
+		stop:   dialect.StopReason(m.GetStopReason()), recorded: true, begun: true, have: map[uint16]bool{},
+		usage: port.Usage{
+			Input: m.GetUsage().GetInput(), CachedInput: m.GetUsage().GetCachedInput(), CacheWrite: m.GetUsage().GetCacheWrite(),
+			Output: m.GetUsage().GetOutput(), Estimated: m.GetUsage().GetEstimated(),
+		},
+	}
+	if len(m.GetCallId()) == len(core.CallID{}) {
+		a.id = core.CallID(m.GetCallId()).String()
+	}
+	calls = map[uint16]*journalv1.ToolCall{}
+	for _, p := range m.GetParts() {
+		switch part := p.GetPart().(type) {
+		case *journalv1.AnswerPart_Text:
+			a.parts = append(a.parts, dialect.AnswerPart{Kind: dialect.AnswerText, Text: part.Text, Opaque: p.GetSignature()})
+		case *journalv1.AnswerPart_Reasoning:
+			r := part.Reasoning
+			a.parts = append(a.parts, dialect.AnswerPart{
+				Kind: dialect.AnswerReasoning, Text: r.GetText(), Opaque: r.GetOpaque(), Redacted: r.GetRedacted(),
+			})
+		case *journalv1.AnswerPart_ToolCall:
+			c := part.ToolCall
+			a.parts = append(a.parts, dialect.AnswerPart{
+				Kind: dialect.AnswerToolCall, CallID: c.GetProviderId(), Tool: c.GetTool(), Arguments: c.GetArguments(),
+				ArgumentsError: c.GetArgumentsError(), Namespace: c.GetNamespace(), Opaque: p.GetSignature(),
+			})
+			calls[uint16(c.GetNumber())] = c
+		}
+	}
+	return a, calls
+}
+
+func partsBody(parts []dialect.ContentPart) []*journalv1.ContentPart {
+	var out []*journalv1.ContentPart
+	for _, p := range parts {
+		if p.Kind == dialect.ContentImage {
+			i := p.Image
+			out = append(out, &journalv1.ContentPart{Part: &journalv1.ContentPart_Image{
+				Image: &journalv1.ImageRef{MediaType: i.MediaType, Size: i.Size, Hash: i.Hash[:], Locator: i.Locator},
+			}})
+			continue
+		}
+		out = append(out, &journalv1.ContentPart{Part: &journalv1.ContentPart_Text{Text: p.Text}})
+	}
+	return out
+}
+
+func partsOf(parts []*journalv1.ContentPart) []dialect.ContentPart {
+	var out []dialect.ContentPart
+	for _, p := range parts {
+		if i := p.GetImage(); i != nil {
+			image := dialect.ImageRef{MediaType: i.GetMediaType(), Size: i.GetSize(), Locator: i.GetLocator()}
+			copy(image.Hash[:], i.GetHash())
+			out = append(out, dialect.ContentPart{Kind: dialect.ContentImage, Image: image})
+			continue
+		}
+		out = append(out, dialect.ContentPart{Kind: dialect.ContentText, Text: p.GetText()})
+	}
+	return out
+}
+
+// messageBlock returns a block that says text and parts: one text alone as text, anything else as parts.
+func messageBlock(kind dialect.BlockKind, text []byte, parts []dialect.ContentPart) dialect.Block {
+	if len(parts) == 1 && parts[0].Kind == dialect.ContentText {
+		text, parts = parts[0].Text, nil
+	}
+	if len(parts) > 0 {
+		return dialect.Block{Kind: kind, Content: parts}
+	}
+	return dialect.Block{Kind: kind, Text: text}
+}
+
+// resultBody is one result in journal write 2.
+func resultBody(r *callResult) *journalv1.CallResult {
+	out := &journalv1.CallResult{
+		Number: uint32(r.Number), Status: uint32(r.result.Status), Label: uint32(r.result.Label), Truncated: r.result.Truncated,
+		Reused: r.reused, Details: r.result.Details,
+	}
+	if len(r.result.Content) > 0 {
+		out.Content = &journalv1.CallResult_Parts{Parts: &journalv1.ContentParts{Parts: partsBody(r.result.Content)}}
+	} else {
+		out.Content = &journalv1.CallResult_Body{Body: r.result.Body}
+	}
+	return out
+}
+
+func noticesBody(messages []message) []*journalv1.Notice {
+	var out []*journalv1.Notice
+	for _, m := range messages {
+		out = append(out, &journalv1.Notice{Kind: m.notice, Text: m.block.Text})
+	}
+	return out
+}
+
+func noticesOf(ns []*journalv1.Notice) []dialect.Block {
+	var out []dialect.Block
+	for _, n := range ns {
+		out = append(out, dialect.Block{Kind: dialect.BlockNotice, Text: n.GetText()})
+	}
+	return out
+}
+
+func systemOf(c *journalv1.SystemChange) dialect.Block {
+	b := dialect.Block{Kind: dialect.BlockSystem, Text: c.GetText()}
+	for _, s := range c.GetSections() {
+		b.System.Sections = append(b.System.Sections, dialect.PromptSection{Name: s.GetName(), Text: s.GetText(), Removed: s.GetRemoved()})
+	}
+	for _, t := range c.GetToolsAdded() {
+		b.System.ToolsAdded = append(b.System.ToolsAdded, dialect.ToolDef{
+			Name: t.GetName(), Description: t.GetDescription(), Schema: t.GetSchema(), Strict: t.GetStrict(),
+		})
+	}
+	b.System.ToolsRemoved = c.GetToolsRemoved()
+	return b
+}
+
+// past is what the journal says about a run.
+type past struct {
+	begun   bool   // the order was written
+	core    []byte // the memory core
+	blocks  []dialect.Block
+	turns   []core.Turn                    // the turn each block belongs to
+	turn    core.Turn                      // the last turn with an answer
+	answer  *answer                        // the last answer
+	calls   map[uint16]*journalv1.ToolCall // its calls by number
+	call    core.CallID                    // the model call that gave the last answer
+	model   port.ConnectionRef             // the pair that gave it; the model name is the provider's
+	ended   journal.Kind                   // the kind of the last entry
+	notices []string                       // every text that code added
+	totals  *journalv1.Totals
+	private bool
+	hosts   []string
+	stopped bool // a stop was applied, and the attempt was not closed after it
+	silent  bool // the conversation ends with an answer that asks for nothing
+}
+
+// open returns the answer that the run was in the middle of: calls of it have no result, or nobody has looked yet whether
+// the job is done. Without one the next turn begins.
+func (p *past) open() *answer {
+	if p.waits() || p.silent {
+		return p.answer
+	}
+	return nil
+}
+
+// waits reports whether calls of the last answer have no result.
+func (p *past) waits() bool { return p.answer != nil && len(p.answer.have) < len(p.answer.callIDs()) }
+
+// load reads the bytes of an object that an entry names.
+type load func(key string) ([]byte, error)
+
+// history reads the accepted entries of a run (FG27). The blocks come out in the order in which the run added them, so a
+// request built from them has the same bytes as before (FG18): every rule about that order is here and in actor.add.
+func history(entries []journal.Entry, get load) (*past, error) {
+	p := &past{totals: &journalv1.Totals{}}
+	next := core.Turn(1) // the turn that a block in front of an answer belongs to
+	add := func(turn core.Turn, blocks ...dialect.Block) {
+		for _, b := range blocks {
+			p.blocks, p.turns = append(p.blocks, b), append(p.turns, turn)
+		}
+	}
+	note := func(turn core.Turn, ns []*journalv1.Notice) {
+		add(turn, noticesOf(ns)...)
+		for _, n := range ns {
+			p.notices = append(p.notices, string(n.GetText()))
+		}
+	}
+	for _, e := range entries {
+		body, err := journal.DecodeBody(e.Kind, e.Body)
+		if err != nil {
+			return nil, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
+		}
+		p.ended = e.Kind
+		if e.Kind == journal.KindResults || e.Kind == journal.KindSteer {
+			p.silent = false
+		}
+		switch m := body.(type) {
+		case *journalv1.Open:
+			start := m.GetStart()
+			if start == nil {
+				continue
+			}
+			p.begun, p.core = true, start.GetMemoryCore()
+			if start.GetMemoryLate() {
+				add(next, prompt.MemoryLate())
+			}
+			add(next, messageBlock(dialect.BlockOrder, start.GetOrderMessage(), partsOf(start.GetOrderContent())))
+		case *journalv1.Answer:
+			turn := core.Turn(m.GetTurn())
+			for _, c := range m.GetSystemChanges() {
+				add(turn, systemOf(c))
+			}
+			note(turn, m.GetNotices())
+			a, calls := answerOf(m)
+			if len(a.parts) > 0 {
+				add(turn, *a.block())
+			}
+			p.turn, p.answer, p.calls, next = turn, a, calls, turn+1
+			p.call = core.CallID{}
+			copy(p.call[:], m.GetCallId())
+			copy(p.model.Connection[:], m.GetConnectionId())
+			p.model.Model = m.GetModel()
+			count(p.totals, a)
+			p.silent = len(calls) == 0
+		case *journalv1.Results:
+			turn := core.Turn(m.GetTurn())
+			if p.answer == nil || turn != p.turn {
+				return nil, fmt.Errorf("engine: entry %s: results of turn %d without its answer", e.Pos, turn)
+			}
+			if len(m.GetResults()) > 0 {
+				b, err := p.results(m, get)
+				if err != nil {
+					return nil, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
+				}
+				add(turn, b)
+			}
+			p.flag(m.GetPrivateRead(), m.GetHosts())
+			note(turn, m.GetNotices())
+		case *journalv1.Steer:
+			for _, s := range m.GetSignals() {
+				if uint8(s.GetKind()) == journal.SignalStop {
+					p.stopped = true
+					continue
+				}
+				add(next, messageBlock(dialect.BlockSteer, s.GetText(), partsOf(s.GetContent())))
+			}
+		case *journalv1.Compacted:
+			p.compact(core.Turn(m.GetThroughTurn()), m.GetSummary())
+		case *journalv1.Flags:
+			p.flag(m.GetPrivateRead(), m.GetHosts())
+		}
+	}
+	return p, nil
+}
+
+// flag adds what an entry says about the run.
+func (p *past) flag(private bool, hosts []string) {
+	p.private = p.private || private
+	for _, host := range hosts {
+		if !slices.Contains(p.hosts, host) {
+			p.hosts = append(p.hosts, host)
+		}
+	}
+}
+
+// compact replaces the blocks up to a turn by the summary, as the export of a journal does it (session.FromJournal).
+// What the system blocks among them say stays.
+func (p *past) compact(through core.Turn, summary []byte) {
+	keep := 0
+	for keep < len(p.blocks) && p.turns[keep] <= through {
+		keep++
+	}
+	blocks, turns := []dialect.Block{{Kind: dialect.BlockSummary, Text: summary}}, []core.Turn{through}
+	if s := prompt.Replay(p.blocks[:keep]); len(s.Text)+len(s.System.Sections)+len(s.System.ToolsAdded) > 0 {
+		blocks, turns = append([]dialect.Block{s}, blocks...), append(turns, through)
+	}
+	p.blocks, p.turns = append(blocks, p.blocks[keep:]...), append(turns, p.turns[keep:]...)
+}
+
+// count adds an answer to what the attempt used.
+func count(t *journalv1.Totals, a *answer) {
+	t.Turns++
+	t.ToolCalls += uint32(len(a.callIDs()))
+	t.Input += a.usage.Input
+	t.CachedInput += a.usage.CachedInput
+	t.CacheWrite += a.usage.CacheWrite
+	t.Output += a.usage.Output
+}
+
+// madeChange reports whether a result says that a call changed something in this attempt.
+func madeChange(effect core.EffectKind, status port.ToolStatus, reused bool) bool {
+	return effect.Valid() && effect.Changes() && (status == port.ToolOK || status == port.ToolReplayed) && !reused
+}
+
+// results reads the results of the last answer.
+func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
+	b := dialect.Block{Kind: dialect.BlockResults}
+	for _, r := range m.GetResults() {
+		number := uint16(r.GetNumber())
+		call := p.calls[number]
+		if call == nil || p.answer.have[number] {
+			return b, fmt.Errorf("a result for call %d, which waits for none", number)
+		}
+		p.answer.have[number] = true
+		if madeChange(core.EffectKind(call.GetEffect()), port.ToolStatus(r.GetStatus()), r.GetReused()) {
+			p.totals.Changes++
+		}
+		result := port.ToolResult{Status: port.ToolStatus(r.GetStatus()), Body: r.GetBody(), Content: partsOf(r.GetParts().GetParts())}
+		if key := r.GetObjectKey(); key != "" {
+			data, err := get(key)
+			if err != nil {
+				return b, fmt.Errorf("the result of call %d: %w", number, err)
+			}
+			if result.Body = data; strings.HasSuffix(key, partsObject) {
+				parts, err := readParts(data)
+				if err != nil {
+					return b, fmt.Errorf("the result of call %d: %w", number, err)
+				}
+				result.Body, result.Content = nil, parts
+			}
+		}
+		b.Results = append(b.Results, resultBlock(port.ToolCall{ProviderID: call.GetProviderId(), Tool: call.GetTool()}, result))
+	}
+	return b, nil
+}
+
+func readParts(data []byte) ([]dialect.ContentPart, error) {
+	var m journalv1.ContentParts
+	if err := proto.Unmarshal(data, &m); err != nil {
+		return nil, err
+	}
+	return partsOf(m.GetParts()), nil
+}
+
+// dueBody is a time that may be missing.
+func dueBody(due time.Time) *timestamppb.Timestamp {
+	if due.IsZero() {
+		return nil
+	}
+	return timestamppb.New(due)
+}

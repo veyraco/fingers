@@ -1,0 +1,742 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/veyraco/fingers/conformance/texts"
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/fake"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/sim/kernel"
+	"github.com/veyraco/fingers/toolcall"
+)
+
+// allDone is what the model says when it is done.
+const allDone = "Everything agrees now."
+
+func looks(takes time.Duration) fake.Tool { return tool("look", core.EffectReads, takes) }
+
+func sets(takes time.Duration) fake.Tool {
+	return tool("set", core.EffectRepeatableWithKey, takes)
+}
+
+// asks returns a changing tool that needs the yes of a person.
+func asks() fake.Tool {
+	t := tool("setprice", core.EffectRepeatableWithKey, 0)
+	t.AskPerson = true
+	return t
+}
+
+// A job order runs from its place to its close: context, turns, tools, journal, proof (M1).
+func TestJobOfTwentyTurns(t *testing.T) {
+	play(t, 5, 5*time.Minute, []fake.Tool{looks(200 * time.Millisecond), sets(100 * time.Millisecond)}, func(r *rig) func() {
+		m := r.add("a", 1, Hooks{})
+		r.host.Memory.Set(r.org, fake.AgentGardener, []byte("The shop closes at six."))
+		j := r.place(nil)
+		want := 0
+		for i := range 19 {
+			id := strconv.Itoa(i)
+			parts := []string{"look>a" + id, "look>b" + id}
+			switch i % 3 {
+			case 1:
+				parts = []string{"set>a" + id}
+			case 2:
+				parts = []string{"look>a" + id, "set>a" + id, "look>b" + id, "set>b" + id}
+			}
+			for _, p := range parts {
+				if strings.HasPrefix(p, "set") {
+					want++
+				}
+			}
+			check(r.script.Add(r.says(parts...)))
+		}
+		check(r.script.Add(r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			j.grows()
+			r.ordered()
+			if got := r.changes(); len(got) != want || len(r.host.Owner.Changes()) != want {
+				t.Errorf("%d changes of %d targets, want %d", len(r.host.Owner.Changes()), len(got), want)
+			}
+			if sent := j.sent(); len(sent) != 20 || !strings.Contains(sent[0], "closes at six") || !strings.Contains(sent[0], "spring season") {
+				t.Errorf("%d requests; the first is %q", len(sent), sent[0])
+			}
+			if s := m.e.Stats(); s.Started != 1 || s.Ended != 1 || s.Turns != 20 || s.Panics != 0 || s.Dropped != 0 || s.Unsettled != 0 {
+				t.Errorf("the engine counted %+v", s)
+			}
+			if n := len(r.host.Updates.Of(r.org, j.rc.Task)); n != 2*want {
+				t.Errorf("%d entries on the task, want a start and a result for each of %d changes", n, want)
+			}
+			if n := len(r.host.Records.Timings()); n != 20 {
+				t.Errorf("%d timing records, want one for each turn", n)
+			}
+			if held := r.db.Intervals(r.org, j.rc.Run); len(held) != 1 || held[0].EndedAt.IsZero() {
+				t.Errorf("the run held its place in %+v", held)
+			}
+			entries := j.entries()
+			last := must(journal.DecodeBody(journal.KindClose, entries[len(entries)-1].Body)).(*journalv1.Close)
+			if got := last.GetTotals(); got.GetTurns() != 20 || int(got.GetChanges()) != want {
+				t.Errorf("the close entry says %v", got)
+			}
+		}
+	})
+}
+
+// The writes of a run are few (FG28): one step for the place, two for each change, one for the end.
+func TestSixChangesAreFourteenWrites(t *testing.T) {
+	play(t, 3, 2*time.Minute, []fake.Tool{looks(0), sets(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		before := r.db.Writes().Steps
+		check(r.script.Add(r.says("set>1", "set>2"), r.says("look>1", "set>3"), r.says("set>4", "set>5", "set>6"), r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if n := r.db.Writes().Steps - before; n > 14 {
+				t.Errorf("%d writes for six changes, want at most 14", n)
+			}
+		}
+	})
+}
+
+// After a stop nothing starts, the results that are there are written, and the attempt closes (FG54, DV-02).
+func TestStopBeforeTheNextTool(t *testing.T) {
+	play(t, 5, time.Minute, []fake.Tool{sets(3 * time.Second)}, func(r *rig) func() {
+		m := r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("set>a", "set>b")))
+		r.when("call set", time.Second, func() {
+			j.send(journal.SignalStop, 1, "")
+			j.wake(WakeSignal)
+		})
+		return func() {
+			j.ended(core.OutcomeStopped)
+			if n := r.count("call"); n != 1 {
+				t.Errorf("%d calls ran, want one", n)
+			}
+			if got := j.kinds(); got != "open answer results steer close" {
+				t.Errorf("the journal is %s", got)
+			}
+			if n := strings.Count(j.texts(), texts.Get("loop/aborted.txt")); n != 2 {
+				t.Errorf("%d results say that the call was aborted, want 2:\n%s", n, j.texts())
+			}
+			for _, row := range must(r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), r.org, j.rc.Order)) {
+				if row.State != core.ChangeRefused {
+					t.Errorf("the change of %s is %s", row.Target, row.State)
+				}
+			}
+			if s := m.e.Stats(); s.StopsApplied != 1 || s.LongestStop > 3*time.Second {
+				t.Errorf("%d stops, the longest took %v", s.StopsApplied, s.LongestStop)
+			}
+		}
+	})
+}
+
+// A tool that is in the middle of a change when the stop comes may finish it. Its answer counts for two seconds; after that
+// the owner is asked, and the row never says that nothing was done only because the run was stopped (GR685).
+func TestAnswerAfterStop(t *testing.T) {
+	outside := tool("send", core.EffectNotRepeatable, 6*time.Second)
+	outside.Scope = core.ScopeOutside
+	for name, c := range map[string]struct {
+		tool    fake.Tool
+		result  string
+		state   core.ChangeState
+		changes int
+	}{
+		"within two seconds": {tool("send", core.EffectRepeatableWithKey, 2*time.Second), "[ok]", core.ChangeDone, 1},
+		"later, inside":      {tool("send", core.EffectRepeatableWithKey, 6*time.Second), "[" + texts.Get("loop/aborted.txt") + "]", core.ChangeRefused, 0},
+		"later, outside":     {outside, "[" + texts.Get("loop/aborted.txt") + "]", core.ChangeUnknown, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, time.Minute, []fake.Tool{c.tool}, func(r *rig) func() {
+				r.deaf = true
+				r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				check(r.script.Add(r.says("send>a")))
+				r.when("call send", time.Second, func() {
+					j.send(journal.SignalStop, 1, "")
+					j.wake(WakeSignal)
+				})
+				return func() {
+					j.ended(core.OutcomeStopped)
+					if !strings.Contains(j.texts(), c.result) {
+						t.Errorf("the conversation has no result %s:\n%s", c.result, j.texts())
+					}
+					rows := must(r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), r.org, j.rc.Order))
+					if len(rows) != 1 || rows[0].State != c.state {
+						t.Errorf("the change rows are %+v, want one that is %s", rows, c.state)
+					}
+					if n := len(r.host.Owner.Changes()); n != c.changes {
+						t.Errorf("%d changes, want %d", n, c.changes)
+					}
+				}
+			})
+		})
+	}
+}
+
+// A model step that fails before its answer is asked again; one that breaks inside its answer is not, and none of its calls
+// runs (DV-09).
+func TestBrokenStream(t *testing.T) {
+	play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+		m := r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(
+			fake.Answer{Refuse: port.ErrBusy{RetryAfter: 2 * time.Second}}, fake.Answer{Break: errors.New("the line is dead")},
+			r.says("set>a"), r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if s := m.e.Stats(); s.ModelRetries != 2 || r.count("model") != 4 || len(r.changes()) != 1 {
+				t.Errorf("%d tries again, %d steps, changes %v", s.ModelRetries, r.count("model"), r.changes())
+			}
+		}
+	})
+	play(t, 3, time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		broken := r.says("I change it.", "set>a")
+		broken.Break = errors.New("the line is dead")
+		check(r.script.Add(broken))
+		return func() {
+			j.ended(core.OutcomeFailed)
+			if r.count("call") != 0 || r.count("row") != 0 || r.count("journal answer") != 0 {
+				t.Errorf("something of the broken answer was used: %q", r.log)
+			}
+		}
+	})
+}
+
+// What a run used up ends it at the end of a turn, and the model is told once at 80 percent (FG45).
+func TestLimits(t *testing.T) {
+	for name, set := range map[string]func(r *rig){
+		"turns":  func(r *rig) { r.config.Turns = 10 },
+		"tokens": func(r *rig) { check(r.limits.Set(r.org, port.LimitTokens, 1000, 1, 1)) }, // 110 for each answer
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, 2*time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+				set(r)
+				r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				for i := range 12 {
+					check(r.script.Add(r.says("look>" + strconv.Itoa(i))))
+				}
+				return func() {
+					j.ended(core.OutcomeLimit)
+					limit := prompt.TurnLimit
+					if name == "tokens" {
+						limit = prompt.TokenLimit
+					}
+					notice := string(prompt.LimitNotice(limit, 80).Text)
+					sent := j.sent()
+					if len(sent) != 10 {
+						t.Fatalf("%d turns, want 10", len(sent))
+					}
+					if n := strings.Count(j.texts(), notice); n != 1 {
+						t.Errorf("the notice stands there %d times", n)
+					}
+					if strings.Contains(sent[7], notice[:20]) || !strings.Contains(sent[8], notice[:20]) {
+						t.Error("the notice is not in the ninth request, or came earlier")
+					}
+					j.grows()
+				}
+			})
+		})
+	}
+}
+
+// The same call with the same result: a warning at the third, the end at the fifth (FG47).
+func TestRepeatedCall(t *testing.T) {
+	play(t, 2, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		for range 6 {
+			check(r.script.Add(r.says("look>same")))
+		}
+		return func() {
+			j.ended(core.OutcomeLimit)
+			if n := r.count("call look"); n != 5 || !strings.Contains(j.texts(), "3 in a row to look") {
+				t.Errorf("%d calls:\n%s", n, j.texts())
+			}
+		}
+	})
+}
+
+// The held time runs from the place to its end. Calls that run together count once (FG41).
+func TestHeldTime(t *testing.T) {
+	play(t, 3, 2*time.Minute, []fake.Tool{looks(5 * time.Second), sets(5 * time.Second)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		slow := r.says("look>a", "look>b", "look>c", "set>d")
+		slow.Wait = 10 * time.Second
+		check(r.script.Add(slow, r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			held := r.db.Intervals(r.org, j.rc.Run)
+			if len(held) != 1 || held[0].Held() < 20*time.Second || held[0].Held() > 24*time.Second {
+				t.Errorf("the place was held for %+v, want 20 s and a little", held)
+			}
+			first := r.host.Records.Timings()[0]
+			if first.ModelMillis < 10_000 || first.ModelMillis > 11_000 || first.ToolMillis < 10_000 || first.ToolMillis > 11_500 {
+				t.Errorf("the first turn: %d ms of the model, %d ms of tools; want 10 s and 10 s", first.ModelMillis, first.ToolMillis)
+			}
+		}
+	})
+}
+
+// A run that asks a person keeps its place for three minutes or a tenth of the time it has left, and then parks. The yes
+// runs the call in the same turn, whenever it comes (S-101, U18).
+func TestApproval(t *testing.T) {
+	for name, c := range map[string]struct {
+		limit int32
+		hold  time.Duration
+	}{"a tenth of the time": {600, time.Minute}, "three minutes": {7200, 3 * time.Minute}} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, 40*time.Minute, []fake.Tool{looks(0), asks()}, func(r *rig) func() {
+				life := &proving{r: r, resumed: func(run Run) { run.Approve(digest("setprice", "a")) }}
+				life.m = r.add("a", 1, Hooks{Lifecycle: life})
+				j := r.place(func(o *runstate.OrderRow) { o.CapActiveSeconds = c.limit })
+				check(r.script.Add(r.says("look>a", "setprice>a", "look>b"), r.says(allDone)))
+				r.when("park approval", 20*time.Minute, func() {
+					j.parked(core.ParkApproval)
+					r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
+					j.resume()
+				})
+				return func() {
+					j.ended(core.OutcomeFinished)
+					j.grows()
+					if got := j.kinds(); got != "open answer results park open results answer close" {
+						t.Errorf("the journal is %s", got)
+					}
+					held := r.db.Intervals(r.org, j.rc.Run)
+					if len(held) != 2 {
+						t.Fatalf("the place was held in %+v", held)
+					}
+					if d := held[0].Held() - c.hold; d < -3*time.Second || d > 3*time.Second {
+						t.Errorf("the run kept its place for %v, want %v", held[0].Held(), c.hold)
+					}
+					if held[1].Held() > 5*time.Second {
+						t.Errorf("the second stretch took %v", held[1].Held())
+					}
+					if r.count("model") != 2 || r.changes()["a"] != 1 {
+						t.Errorf("%d model steps, changes %v", r.count("model"), r.changes())
+					}
+				}
+			})
+		})
+	}
+	t.Run("a quick yes", func(t *testing.T) {
+		play(t, 3, 10*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+			m := r.add("a", 1, Hooks{})
+			j := r.place(nil)
+			check(r.script.Add(r.says("setprice>a", "setprice>b"), r.says(allDone)))
+			yes := func(id string) {
+				r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", id)})
+				if m.e.Approve(r.org, j.rc.Run, digest("setprice", "other")) || !m.e.Approve(r.org, j.rc.Run, digest("setprice", id)) {
+					t.Errorf("the run does not ask about %s", id)
+				}
+			}
+			r.when("journal answer", 30*time.Second, func() { yes("a") })
+			r.when("call setprice", 30*time.Second, func() { yes("b") })
+			return func() {
+				j.ended(core.OutcomeFinished)
+				if r.count("park") != 0 || len(r.changes()) != 2 || len(r.host.Owner.Changes()) != 2 {
+					t.Errorf("%d parks, changes %v", r.count("park"), r.changes())
+				}
+			}
+		})
+	})
+}
+
+// A parked run that is stopped closes without a place; a message to it is applied when it goes on (S-072).
+func TestSignalsOfParkedRun(t *testing.T) {
+	play(t, 3, 20*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("setprice>a")))
+		r.when("park approval", time.Minute, func() { j.send(journal.SignalStop, 1, "") }) // no wake: a sweep finds it
+		return func() {
+			j.ended(core.OutcomeStopped)
+			if got := j.kinds(); got != "open answer park open steer close" {
+				t.Errorf("the journal is %s", got)
+			}
+			if n := len(r.db.Intervals(r.org, j.rc.Run)); n != 1 {
+				t.Errorf("the run held a place %d times, want once", n)
+			}
+			if len(r.changes()) != 0 {
+				t.Error("the change was made")
+			}
+		}
+	})
+	play(t, 3, 40*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+		life := &proving{r: r, resumed: func(run Run) { run.Approve(digest("setprice", "a")) }}
+		life.m = r.add("a", 1, Hooks{Lifecycle: life})
+		j := r.place(nil)
+		check(r.script.Add(r.says("setprice>a"), r.says(allDone)))
+		r.when("park approval", time.Minute, func() {
+			j.send(journal.SignalSteer, 1, "Take the blue ones.")
+			j.wake(WakeSignal)
+		})
+		r.when("park approval", 5*time.Minute, func() {
+			j.parked(core.ParkApproval)
+			if r.count("journal steer") != 0 {
+				t.Error("the message was applied while the run was parked")
+			}
+			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
+			j.resume()
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			j.grows()
+			if got := j.kinds(); got != "open answer park open results steer answer close" {
+				t.Errorf("the journal is %s", got)
+			}
+			if sent := j.sent(); !strings.Contains(sent[len(sent)-1], "Take the blue ones.") {
+				t.Error("the model never read the message")
+			}
+			if row := j.row(); row.SignalApplied != 1 {
+				t.Errorf("the row says that %d signals were applied", row.SignalApplied)
+			}
+		}
+	})
+}
+
+// A message to a run at work stands behind the results of the turn in which it came.
+func TestSteer(t *testing.T) {
+	play(t, 5, time.Minute, []fake.Tool{sets(3 * time.Second)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("set>a", "set>b"), r.says(allDone)))
+		r.when("call set", time.Second, func() {
+			j.send(journal.SignalSteer, 1, "Take the blue ones.")
+			j.wake(WakeSignal)
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			j.grows()
+			if got := j.kinds(); got != "open answer results steer answer close" || len(r.changes()) != 2 {
+				t.Errorf("the journal is %s, changes %v", got, r.changes())
+			}
+		}
+	})
+}
+
+// Runs that are no real work change nothing and write nothing on a task (RC73, S-047).
+func TestNoRealWork(t *testing.T) {
+	for name, change := range map[string]func(*runstate.OrderRow){
+		"eval":       func(o *runstate.OrderRow) { o.RunKind = core.RunKindEval },
+		"playground": func(o *runstate.OrderRow) { o.RunKind = core.RunKindPlayground },
+		"trial":      func(o *runstate.OrderRow) { o.Kind = core.OrderKindTrial },
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 1, time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+				r.add("a", 1, Hooks{})
+				j := r.place(change)
+				check(r.script.Add(r.says("set>a"), r.says(allDone)))
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if len(r.host.Owner.Changes()) != 0 || len(r.host.Tools.StandIns()) != 1 {
+						t.Errorf("%d changes, %d stand-ins", len(r.host.Owner.Changes()), len(r.host.Tools.StandIns()))
+					}
+					if n := len(r.host.Updates.Of(r.org, j.rc.Task)); n != 0 {
+						t.Errorf("%d entries on the task", n)
+					}
+				}
+			})
+		})
+	}
+}
+
+// Whatever happens to the copy that runs a job, the job ends, and every change was made once (FG29, FG30, FG59).
+func TestAnotherCopyGoesOn(t *testing.T) {
+	seeds := 60
+	if testing.Short() {
+		seeds = 10
+	}
+	moved := 0
+	play(t, seeds, 6*time.Minute, []fake.Tool{looks(300 * time.Millisecond), sets(400 * time.Millisecond)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		r.add("b", 2, Hooks{})
+		j := r.place(nil)
+		for i := range 5 {
+			id := strconv.Itoa(i)
+			check(r.script.AddFor(j.rc.Run, r.says("set>a"+id, "look>"+id, "set>b"+id)))
+		}
+		// A step whose answer was lost with its copy is asked again, so there are answers left for it.
+		check(r.script.AddFor(j.rc.Run, r.says(allDone), r.says(allDone), r.says(allDone)))
+		what, later := r.w.Rand().IntN(3), time.Duration(r.w.Rand().IntN(8000))*time.Millisecond
+		r.when("model", later, func() {
+			for _, m := range r.copies {
+				if _, holds := m.k.Fence(j.row().RunShard); !holds {
+					continue
+				}
+				switch what {
+				case 0:
+					r.w.Kill(m.name)
+				case 1:
+					r.w.Freeze(m.name, 15*time.Second)
+				case 2:
+					m.drain()
+				}
+			}
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			for target, n := range r.changes() {
+				if n != 1 {
+					t.Errorf("%s was changed %d times", target, n)
+				}
+			}
+			if last := j.row().LastEpoch; last > 1 {
+				moved++
+			}
+		}
+	})
+	if moved < seeds/3 {
+		t.Errorf("only %d of %d runs changed their copy", moved, seeds)
+	}
+}
+
+// panicking is a hook with a fault.
+type panicking struct {
+	noCallHook
+	at core.RunID
+}
+
+func (p *panicking) Before(ctx context.Context, r Run, c toolcall.Planned) (*Refusal, error) {
+	if r.Context().Run == p.at {
+		panic("a fault of the hook")
+	}
+	return p.noCallHook.Before(ctx, r, c)
+}
+
+// A panic ends the attempt of its run, and no other run notices it (DV-10).
+func TestPanicEndsOneRun(t *testing.T) {
+	play(t, 3, time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+		hook := &panicking{}
+		m := r.add("a", 1, Hooks{Calls: hook})
+		bad, good := r.place(nil), r.place(nil)
+		hook.at = bad.rc.Run
+		for _, j := range []*job{bad, good} {
+			check(r.script.AddFor(j.rc.Run, r.says("set>a"), r.says(allDone)))
+		}
+		return func() {
+			bad.ended(core.OutcomeFailed)
+			good.ended(core.OutcomeFinished)
+			if s := m.e.Stats(); s.Panics != 1 {
+				t.Errorf("%d panics counted", s.Panics)
+			}
+		}
+	})
+}
+
+// Results that are too large for one entry move into objects, and whoever reads the journal gets the same conversation (GR670).
+func TestLargeResults(t *testing.T) {
+	large := looks(0)
+	large.Limit.MaxResultBytes = 900 << 10
+	large.Do = func(arguments []byte) port.ToolResult {
+		return port.ToolResult{Body: append(bytes.Repeat([]byte("0123456789abcdef"), 700<<10/16), arguments...)}
+	}
+	play(t, 1, 40*time.Minute, []fake.Tool{large, asks()}, func(r *rig) func() {
+		life := &proving{r: r, resumed: func(run Run) { run.Approve(digest("setprice", "a")) }}
+		life.m = r.add("a", 1, Hooks{Lifecycle: life})
+		j := r.place(nil)
+		check(r.script.Add(r.says("look>a", "look>b"), r.says("setprice>a"), r.says(allDone)))
+		r.when("park approval", time.Minute, func() {
+			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
+			j.resume()
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			j.grows()
+			if keys := r.host.Objects.Keys(r.org); len(keys) != 1 || !strings.HasSuffix(keys[0], "/results/1-1") {
+				t.Errorf("the objects are %q", keys)
+			}
+			if text := j.texts(); !strings.Contains(text, arguments("a")) || !strings.Contains(text, arguments("b")) {
+				t.Error("a result is missing")
+			}
+		}
+	})
+}
+
+// A job does not wait for its memory. The model is told once, and the record says it (FG25).
+func TestLateMemory(t *testing.T) {
+	play(t, 2, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		r.host.Memory.Set(r.org, fake.AgentGardener, []byte("The shop closes at six."))
+		r.host.Memory.Late(5 * time.Second)
+		j := r.place(nil)
+		check(r.script.Add(r.says("look>a"), r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			j.grows()
+			start := must(journal.DecodeBody(journal.KindOpen, j.entries()[0].Body)).(*journalv1.Open).GetStart()
+			if !start.GetMemoryLate() || len(start.GetMemoryCore()) != 0 {
+				t.Errorf("the start says late %t with a core of %d bytes", start.GetMemoryLate(), len(start.GetMemoryCore()))
+			}
+			if n := strings.Count(j.texts(), string(prompt.MemoryLate().Text)); n != 1 {
+				t.Errorf("the model was told %d times", n)
+			}
+			if held := r.db.Intervals(r.org, j.rc.Run)[0].Held(); held > 3*time.Second {
+				t.Errorf("the run took %v", held)
+			}
+		}
+	})
+}
+
+// When memory is short a run that waits for long gives up its conversation, and reads it again when it goes on (FG55).
+func TestConversationIsDropped(t *testing.T) {
+	play(t, 2, 10*time.Minute, []fake.Tool{looks(0), asks()}, func(r *rig) func() {
+		used := 0.1
+		r.config.Memory = func() float64 { return used }
+		m := r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("look>a"), r.says("setprice>a"), r.says(allDone)))
+		has := func(want bool) {
+			if a := m.e.actors()[0]; (a.pieces != nil) != want {
+				t.Errorf("the conversation is there: %t, want %t", a.pieces != nil, want)
+			}
+		}
+		r.when("row setprice", 10*time.Second, func() { used = 0.9 })
+		r.when("row setprice", 50*time.Second, func() { has(true) })
+		r.when("row setprice", 70*time.Second, func() {
+			has(false)
+			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
+			m.e.Approve(r.org, j.rc.Run, digest("setprice", "a"))
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			j.grows()
+			if len(j.sent()) != 3 || len(r.changes()) != 1 {
+				t.Errorf("%d requests, changes %v", len(j.sent()), r.changes())
+			}
+		}
+	})
+}
+
+// A run whose journal takes no entry parks: nothing that is not recorded goes on (FG27).
+func TestJournalUnavailable(t *testing.T) {
+	play(t, 2, 10*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("set>a"), r.says("set>a"), r.says(allDone)))
+		r.when("model", 0, func() { r.w.OnPoint("store", "journal.append.before", kernel.Fail()) })
+		r.when("park journal_unavailable", time.Minute, func() {
+			j.parked(core.ParkJournalUnavailable)
+			if r.count("call") != 0 {
+				t.Error("a call ran without its record")
+			}
+			r.w.OnPoint("store", "journal.append.before", kernel.Delay(0))
+			j.resume()
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if n := len(r.host.Owner.Changes()); n != 1 {
+				t.Errorf("%d changes, want one", n)
+			}
+		}
+	})
+}
+
+// What stops a run from outside, and how it waits then.
+func TestReasonsToPark(t *testing.T) {
+	for name, c := range map[string]struct {
+		do     func(r *rig, j *job)
+		refuse error
+		why    core.ParkReason
+	}{
+		"emergency stop":     {do: func(r *rig, _ *job) { r.host.Definitions.Stop(fake.AgentGardener, "it misbehaves") }, why: core.ParkEmergencyStop},
+		"access":             {do: func(r *rig, j *job) { r.host.Access.TakeAway(j.rc.Run, "the owner left") }, why: core.ParkNeedsApprovalAgain},
+		"connection removed": {refuse: port.ErrConnectionRemoved{}, why: core.ParkConnectionRemoved},
+		"provider off":       {refuse: port.ErrProviderOff{}, why: core.ParkProviderDown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 1, time.Minute, []fake.Tool{looks(2 * time.Second)}, func(r *rig) func() {
+				r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				check(r.script.Add(r.says("look>a"), fake.Answer{Refuse: c.refuse, Parts: orElse(c.refuse == nil, fake.Text(allDone))}))
+				if c.do != nil {
+					r.when("call look", time.Second, func() { c.do(r, j) })
+				}
+				return func() {
+					j.parked(c.why)
+					if got := j.kinds(); got != "open answer results park" {
+						t.Errorf("the journal is %s", got)
+					}
+				}
+			})
+		})
+	}
+}
+
+func orElse(ok bool, p fake.Part) []fake.Part {
+	if ok {
+		return []fake.Part{p}
+	}
+	return nil
+}
+
+// A provider that is off is no reason to wait when the manifest names another model. The conversation goes over to its
+// family (RC74).
+func TestNextModel(t *testing.T) {
+	play(t, 2, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil, fake.ModelOpenAI(), fake.ModelAnthropic())
+		check(r.script.Add(r.says("look>a"), fake.Answer{Refuse: port.ErrProviderOff{}}, r.says("look>b"), r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			for i, want := range []string{"small-1", "small-1", "large-1", "large-1"} {
+				if req := r.script.Requests()[i]; req.Conn.Model != want {
+					t.Errorf("step %d asked %s, want %s", i+1, req.Conn.Model, want)
+				}
+			}
+		}
+	})
+}
+
+// People who watch see the text in frames of 50 ms, in order. For a run that nobody watches there are none (FG24).
+func TestLiveFrames(t *testing.T) {
+	play(t, 3, time.Minute, []fake.Tool{looks(time.Second)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		seen, alone := r.place(nil), r.place(nil)
+		r.host.Live.Watch(seen.rc.Run)
+		for _, j := range []*job{seen, alone} {
+			last := r.says("Every", "thing ", "agrees", " now", ".")
+			last.Gap = 20 * time.Millisecond
+			check(r.script.AddFor(j.rc.Run, r.says("look>a"), last))
+		}
+		return func() {
+			seen.ended(core.OutcomeFinished)
+			alone.ended(core.OutcomeFinished)
+			text, states, seq := "", []string{}, uint64(0)
+			frames := r.host.Live.Take(seen.rc.Run)
+			for _, data := range frames {
+				var f frame
+				check(json.Unmarshal(data, &f))
+				if f.Version != 1 || f.Seq != seq+1 {
+					t.Errorf("frame %+v comes after %d", f, seq)
+				}
+				seq, text = f.Seq, text+f.Text
+				if f.State != "" {
+					states = append(states, fmt.Sprintf("%d %s %s", f.Turn, f.State, f.Tool))
+				}
+			}
+			if want := "[1 turn 1 tool look 1 tool_end look 2 turn 2 end]"; text != allDone || strings.Join(strings.Fields(fmt.Sprint(states)), " ") != want {
+				t.Errorf("a watcher saw %q and %q", text, states)
+			}
+			if r.host.Live.Take(alone.rc.Run) != nil {
+				t.Error("frames were sent for a run that nobody watches")
+			}
+		}
+	})
+}

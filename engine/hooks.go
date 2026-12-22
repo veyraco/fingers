@@ -1,0 +1,210 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	"github.com/veyraco/fingers/core"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/toolcall"
+)
+
+// This file holds what stands in for a hook that nobody gave (GR64). Each of them does the least that is right, and parks
+// a run that needs more, with a note that names the missing part.
+
+// errNoNotice is the answer to Inject for another block than a notice with a text.
+var errNoNotice = errors.New("engine: only a notice with a text can be injected")
+
+// withDefaults fills the hooks that are missing.
+func (h Hooks) withDefaults(state func(Run) runstate.Store, random io.Reader) Hooks {
+	if h.Lifecycle == nil {
+		h.Lifecycle = plainLifecycle{state}
+	}
+	if h.Recovery == nil {
+		h.Recovery = noRecovery{}
+	}
+	if h.Context == nil {
+		h.Context = plainContext{random}
+	}
+	if h.Sandbox == nil {
+		h.Sandbox = noSandbox{}
+	}
+	if h.External == nil {
+		h.External = noExternal{}
+	}
+	if h.Calls == nil {
+		h.Calls = noCallHook{}
+	}
+	return h
+}
+
+func notBuilt(part string) error { return fmt.Errorf("%w: %s", ErrNotBuilt, part) }
+
+// plainLifecycle parks and closes runs. It has no proof step and starts no other attempt.
+type plainLifecycle struct {
+	state func(Run) runstate.Store
+}
+
+// Park implements Lifecycle: the entry first, then the row.
+func (l plainLifecycle) Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error {
+	in := runstate.ParkInput{
+		Org: r.Context().Org, Run: r.Context().Run, Order: r.Context().Order, Reason: why, OrderState: core.OrderParked, DueAt: due,
+	}
+	if why != core.ParkJournalUnavailable {
+		at, err := appendBody(r, journal.KindPark, &journalv1.Park{Reason: uint32(why), DueAt: dueBody(due), Note: note})
+		if err != nil {
+			return err
+		}
+		in.LastEpoch, in.LastNumber = at.Epoch, at.Number
+	}
+	return l.state(r).Park(ctx, r.Fence(), in)
+}
+
+// Resume implements Lifecycle.
+func (plainLifecycle) Resume(context.Context, Run) error { return nil }
+
+// Finish implements Lifecycle. Nothing is done without a proof (FG12), and nobody can look for one here.
+func (l plainLifecycle) Finish(ctx context.Context, r Run) (Verdict, error) {
+	return Parked, l.Park(ctx, r, core.ParkAnswer, time.Time{}, "the proof step is not built")
+}
+
+// Fail implements Lifecycle.
+func (l plainLifecycle) Fail(ctx context.Context, r Run, cause Cause) (Verdict, error) {
+	outcome := core.OutcomeFailed
+	switch cause.Kind {
+	case CauseLimit:
+		outcome = core.OutcomeLimit
+	case CauseStop:
+		outcome = core.OutcomeStopped
+	}
+	at, err := appendBody(r, journal.KindClose, &journalv1.Close{Outcome: uint32(outcome), Totals: r.Totals()})
+	if err != nil {
+		return Ended, err
+	}
+	_, err = l.state(r).EndRun(ctx, r.Fence(), runstate.EndInput{
+		Org: r.Context().Org, Run: r.Context().Run, Order: r.Context().Order, Outcome: outcome, OrderState: core.OrderNotFinished,
+		LastEpoch: at.Epoch, LastNumber: at.Number,
+	})
+	return Ended, err
+}
+
+// noRecovery parks every run that another copy was in the middle of: without recovery nobody knows what became of its
+// changes.
+type noRecovery struct{}
+
+// Adopt implements Recovery.
+func (noRecovery) Adopt(ctx context.Context, e *Engine, g runstate.ShardGrant, previous *runstate.Lease) error {
+	rows, err := e.LeftOver(ctx, g.Shard)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if err := e.park(ctx, row, previous, core.ParkChangeUnknown, notBuilt("taking a run over").Error()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// plainContext tries a model step again, and cannot shorten a conversation.
+type plainContext struct{ random io.Reader }
+
+// BeforeStep implements ContextControl.
+func (plainContext) BeforeStep(context.Context, Run) error { return nil }
+
+// OnModelError implements ContextControl.
+func (c plainContext) OnModelError(_ context.Context, _ Run, err error, try int) (time.Duration, bool) {
+	if isTooLong(err) {
+		return 0, true
+	}
+	return backoff(c.random, try), false
+}
+
+// noSandbox stands for a copy without sandboxes. The engine asks for it before a call starts, see actor.before.
+type noSandbox struct{}
+
+// Exec implements SandboxSession.
+func (noSandbox) Exec(context.Context, Run, port.ToolPlan, core.ToolKey) (port.ToolResult, error) {
+	return port.ToolResult{}, notBuilt("the sandbox")
+}
+
+// Flags implements SandboxSession.
+func (noSandbox) Flags(context.Context, Run, bool, []string) error { return nil }
+
+// EndOfTurn implements SandboxSession.
+func (noSandbox) EndOfTurn(context.Context, Run) error { return nil }
+
+// Release implements SandboxSession.
+func (noSandbox) Release(context.Context, Run) error { return nil }
+
+// noExternal stands for a copy that serves no loop of a provider's SDK.
+type noExternal struct{}
+
+// Run implements ExternalLoopServer.
+func (noExternal) Run(context.Context, Run) (Verdict, error) {
+	return Parked, notBuilt("the loop of a provider's SDK")
+}
+
+// ToolCall implements ExternalLoopServer.
+func (noExternal) ToolCall(context.Context, Run, ExternalCall) (ExternalResult, error) {
+	return ExternalResult{Stop: true}, notBuilt("the loop of a provider's SDK")
+}
+
+// Mirror implements ExternalLoopServer.
+func (noExternal) Mirror(context.Context, Run, uint64, [][]byte, bool) (uint64, error) {
+	return 0, notBuilt("the loop of a provider's SDK")
+}
+
+// End implements ExternalLoopServer.
+func (noExternal) End(context.Context, Run, ExternalOutcome) error {
+	return notBuilt("the loop of a provider's SDK")
+}
+
+// noCallHook lets every call run.
+type noCallHook struct{}
+
+// Before implements CallHook.
+func (noCallHook) Before(context.Context, Run, toolcall.Planned) (*Refusal, error) { return nil, nil }
+
+// After implements CallHook.
+func (noCallHook) After(_ context.Context, _ Run, _ toolcall.Planned, r port.ToolResult) (port.ToolResult, error) {
+	return r, nil
+}
+
+func appendBody(r Run, kind journal.Kind, m proto.Message) (journal.Pos, error) {
+	plain, err := journal.EncodeBody(kind, m)
+	if err != nil {
+		return journal.Pos{}, err
+	}
+	return r.Append(kind, plain)
+}
+
+// toldLimits reports which limit a notice of the journal told about, so that a run that goes on tells it once.
+func toldLimits(notices []string, percent int) map[prompt.Limit]bool {
+	told := map[prompt.Limit]bool{}
+	for _, l := range [...]prompt.Limit{prompt.TurnLimit, prompt.TimeLimit, prompt.TokenLimit, prompt.BudgetLimit} {
+		told[l] = slices.Contains(notices, string(prompt.LimitNotice(l, percent).Text))
+	}
+	return told
+}
+
+// noticeKind finds the kind of a notice by its text: a hook hands over a block, and only the texts say what it is.
+func noticeKind(text []byte) journalv1.NoticeKind {
+	switch string(text) {
+	case string(prompt.SandboxReplaced().Text):
+		return journalv1.NoticeKind_NOTICE_KIND_SANDBOX_REPLACED
+	case string(prompt.MemoryLate().Text):
+		return journalv1.NoticeKind_NOTICE_KIND_MEMORY_LATE
+	}
+	return journalv1.NoticeKind_NOTICE_KIND_OTHER
+}
