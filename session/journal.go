@@ -144,7 +144,8 @@ func (w *Exporter) Add(ctx context.Context, e journal.Entry) ([]Entry, error) {
 		if err != nil {
 			return nil, err
 		}
-		h.Raw, w.header = raw, h
+		h.Raw = raw
+		w.header = h
 	}
 	before := len(w.x.out)
 	w.x.number, w.x.part, w.x.at = uint32(e.Pos.Number), 0, e.At

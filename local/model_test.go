@@ -78,7 +78,7 @@ func contentOf(t *testing.T, f dialect.Family, text string, data []byte) dialect
 	return f.Assemble(prefix, [][]byte{piece})
 }
 
-func request(t *testing.T, f dialect.Family) port.StepRequest {
+func stepRequest(t *testing.T, f dialect.Family) port.StepRequest {
 	t.Helper()
 	return port.StepRequest{
 		Conn: port.ConnectionRef{Model: "small"}, Family: f.Name(), Options: dialect.StepOptions{CacheKey: "run-1"},
@@ -103,7 +103,7 @@ func TestStep(t *testing.T) {
 	c.Record.Switches.SessionHeaders = openaichat.AffinityOpenRouter
 	m := newModelStepper(map[string]Connection{"small": c}, s)
 	t.Setenv("FX24_TEST_KEY", testKey) // the key is not read when the program starts
-	req := request(t, openaichat.Family{})
+	req := stepRequest(t, openaichat.Family{})
 	req.MaxOutput = 9000
 
 	for range 2 { // the request keeps its content: the engine may send it again
@@ -156,7 +156,7 @@ func TestAnthropicStep(t *testing.T) {
 	t.Setenv("FX24_TEST_KEY", testKey)
 	s := &stub{answer: says(200, "")}
 	m := newModelStepper(map[string]Connection{"small": connection(dialect.AnthropicMessages)}, s)
-	st, err := m.Step(t.Context(), request(t, anthropic.Family{}))
+	st, err := m.Step(t.Context(), stepRequest(t, anthropic.Family{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestRefusedBeforeSending(t *testing.T) {
 		"unknown headers":      func(c *Connection, _ *port.StepRequest) { c.Record.Switches.SessionHeaders = "x" },
 	} {
 		s := &stub{answer: says(200, "")}
-		c, req := connection(dialect.OpenAIChat), request(t, openaichat.Family{})
+		c, req := connection(dialect.OpenAIChat), stepRequest(t, openaichat.Family{})
 		change(&c, &req)
 		_, err := newModelStepper(map[string]Connection{"small": c}, s).Step(t.Context(), req)
 		var bad port.ErrBadRequest
@@ -196,7 +196,7 @@ func TestRefusedBeforeSending(t *testing.T) {
 	}
 
 	s := &stub{answer: says(200, "")}
-	req := request(t, openaichat.Family{})
+	req := stepRequest(t, openaichat.Family{})
 	req.Conn.Model = "large"
 	var removed port.ErrConnectionRemoved
 	if _, err := newModelStepper(map[string]Connection{"small": connection(dialect.OpenAIChat)}, s).Step(t.Context(), req); !errors.As(err, &removed) || s.calls != 0 {
@@ -205,7 +205,7 @@ func TestRefusedBeforeSending(t *testing.T) {
 	for _, base := range []string{"http://localhost:8000/v1", "http://127.0.0.1:8000/v1", "http://[::1]:8000/v1"} {
 		c := connection(dialect.OpenAIChat)
 		c.BaseURL, c.KeyEnv = base, ""
-		st, err := newModelStepper(map[string]Connection{"small": c}, s).Step(t.Context(), request(t, openaichat.Family{}))
+		st, err := newModelStepper(map[string]Connection{"small": c}, s).Step(t.Context(), stepRequest(t, openaichat.Family{}))
 		if err != nil || s.last.Header.Get("Authorization") != "" {
 			t.Errorf("%s: %v", base, err)
 			continue
@@ -239,7 +239,7 @@ func TestFailures(t *testing.T) {
 		},
 	} {
 		s := &stub{answer: c.answer}
-		_, err := newModelStepper(map[string]Connection{"small": connection(dialect.OpenAIChat)}, s).Step(t.Context(), request(t, openaichat.Family{}))
+		_, err := newModelStepper(map[string]Connection{"small": connection(dialect.OpenAIChat)}, s).Step(t.Context(), stepRequest(t, openaichat.Family{}))
 		if !errors.Is(err, c.want) || !strings.Contains(err.Error(), c.text) {
 			t.Errorf("%s: got %v, want %v", name, err, c.want)
 		}
@@ -275,7 +275,7 @@ func TestBrokenStream(t *testing.T) {
 		s := &stub{answer: func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: 200, Body: breaks{strings.NewReader(text), errors.New("reset")}}, nil
 		}}
-		st, err := newModelStepper(map[string]Connection{"small": connection(dialect.OpenAIChat)}, s).Step(t.Context(), request(t, openaichat.Family{}))
+		st, err := newModelStepper(map[string]Connection{"small": connection(dialect.OpenAIChat)}, s).Step(t.Context(), stepRequest(t, openaichat.Family{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -293,7 +293,7 @@ func TestBrokenStream(t *testing.T) {
 // TestEndOfAStep: the deadline is the provider's fault, the end of the caller's context is not.
 func TestEndOfAStep(t *testing.T) {
 	t.Setenv("FX24_TEST_KEY", testKey)
-	content := request(t, openaichat.Family{})
+	content := stepRequest(t, openaichat.Family{})
 	synctest.Test(t, func(t *testing.T) {
 		s := &stub{answer: func(r *http.Request) (*http.Response, error) {
 			<-r.Context().Done()
@@ -322,7 +322,7 @@ func TestEstimate(t *testing.T) {
 	for _, f := range []dialect.Family{openaichat.Family{}, anthropic.Family{}} {
 		s := &stub{answer: says(200, openAIStream)}
 		m := newModelStepper(map[string]Connection{"small": connection(f.Name())}, s)
-		req := request(t, f)
+		req := stepRequest(t, f)
 		// The text looks like an image and is none.
 		tricky := `"image_url":{"url":"data:x;base64,` + `"source":{"type":"base64","data":"` + strings.Repeat("a", 4000)
 		req.Content = contentOf(t, f, tricky, picture)
@@ -353,7 +353,7 @@ func TestOutputFitsTheWindow(t *testing.T) {
 	s := &stub{answer: says(200, "")}
 	c := connection(dialect.OpenAIChat)
 	c.Record.Window, c.Record.MaxOutput = 20_000, 15_000
-	req := request(t, openaichat.Family{})
+	req := stepRequest(t, openaichat.Family{})
 	req.Content = contentOf(t, openaichat.Family{}, strings.Repeat("a", 40_000), nil)
 	st, err := newModelStepper(map[string]Connection{"small": c}, s).Step(t.Context(), req)
 	if err != nil {
