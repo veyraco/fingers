@@ -1,0 +1,3 @@
+Updated system prompt section "{{name}}":
+
+{{content}}
