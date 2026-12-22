@@ -6,7 +6,8 @@ wordings and the repair text for a tool call without a result. Each text is one 
 the legacy text. The folder `engine/` holds the texts that the legacy tree does not have (see "New texts"
 below). Go reads the files through the package `conformance/texts` (`texts.Get`), which embeds this folder;
 the module `dialect` holds checked copies of `dialect/`; Rust includes the files (`include_str!`). No Go or
-Rust source repeats one of these texts as a string of its own.
+Rust source repeats one of these texts as a string of its own, with one exception: `session/texts.go` holds the
+texts around a session entry cut at their placeholders; `TestTexts` compares them with the files.
 
 The wording is behaviour that models were evaluated with, and some of it is part of prompts that providers
 cache and of turns that sessions store. Do not improve it. A changed byte is a change of behaviour and needs
@@ -84,6 +85,10 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/output_limit_notice.txt` | One message after an answer that reached a limit inside a tool call | DV-17 |
 | `engine/arguments_too_large.txt` | The result of a call whose arguments are above a cap | DV-21 |
 | `engine/tool_timeout.txt` | The whole result of `read`, `write`, `edit`, `ls`, `grep` or `find` when its time limit ended the call; no file was changed | DV-20 |
+| `engine/memory_late.txt` | One message when the memory core did not arrive in time and the run started without it | none, GR649 |
+| `engine/sandbox_replaced.txt` | One message each time a new sandbox took the place of the one the run had | none, GR649 |
+| `engine/session_result_missing.txt` | Stands in a session made from a run, for a result that the journal only names | DV-46 |
+| `engine/session_image_missing.txt` | Stands in a session made from a run, for an image that the journal only names | DV-46 |
 
 A new text is added the same way, in the pull request that needs it: the file, its entry with the decision
 code, and a description of each new placeholder. The wording of these texts is a first version; it changes

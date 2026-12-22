@@ -16,11 +16,20 @@ Licences
   legacy/ts/ee/LICENSE    Veyra Fingers Enterprise License. Covers the files under legacy/ts/ee/, which
                           was the directory "ee/" until the TypeScript tree moved to legacy/ts/.
   ee/LICENSE              The same licence text, byte for byte. Covers the files under the directory "ee/"
-                          at the root, from the first file there on. The file is added together with that
-                          first file; until then the directory does not exist.
+                          at the root.
 
 Third-party notices inside the frozen TypeScript tree
 
   legacy/ts/packages/mcp/THIRD_PARTY_NOTICES/
   legacy/ts/packages/schema/THIRD_PARTY_NOTICES/
   legacy/ts/packages/schema/test/fixtures/json-schema-test-suite/LICENSE
+
+Third-party code in the Rust tools
+
+  tools/crates/fingers-tools/src/edit/line_diff.rs
+      After jsdiff. BSD 3-Clause. Copyright (c) 2009-2015 Kevin Decker
+  tools/crates/fingers-tools/src/text/ansi.rs
+      After ansi-regex and strip-ansi. MIT. Copyright (c) Sindre Sorhus
+
+  Each of the two files holds the full text of its licence. A release that ships a binary without the source
+  ships these two texts with it.

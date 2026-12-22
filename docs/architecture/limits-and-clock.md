@@ -1,6 +1,9 @@
 # Limits and clocks
 
-**This is the one page that states numbers.** Other pages and comments link here. **Status: values, not enforced yet.**
+**This is the one page that states numbers.** Other pages and comments link here. **Status:** the numbers of the packages
+that exist hold today: the journal, the run store in memory, the leases and claims of `shard`, the request families, the
+prompt, the tools and their host, and the decisions about compaction and token saving. The limits of a run wait for the
+engine, which is not built: today nothing counts its turns or ends it.
 A value marked "guess" waits for a measurement ([notes/bench](../notes/bench/README.md)).
 
 ## Limits
@@ -22,6 +25,7 @@ All are configuration with these defaults.
 | Length of a live frame | 50 ms | FG24, guess |
 | Repeats of a model call | Growing random waits up to 5 minutes, only before the first byte of an answer | RC74, guess |
 | Compaction | The threshold of the model record; without one, 75% of the window. Never above the window minus a reserve; the reserve is the smaller of 16,384 tokens and a quarter of the window | FG26, GR617 |
+| Newest transcript that a compaction keeps word for word | 20,000 tokens, or 40% of the threshold when that is less | DV-08, GR659 |
 | Token estimate before a provider reported usage | 4.0 bytes per token | GR608, guess |
 | Token estimate of an image before usage is reported | 1,400 tokens | GR608 |
 | Learned token factors of an organization | One counter per organization on an engine copy, dropped 10 minutes after its last run there ended | GR608 |
@@ -35,6 +39,8 @@ All are configuration with these defaults.
 | Stop of a run | Takes effect within 2 s | FG54 |
 | Planned hand-over of a copy | At most 60 s, at the end of a turn | FG29 |
 | Long lifetime of the two stable cache marks | When the gap between requests is 5 to 60 minutes | WI36 |
+| Deferred tool definitions, when the model record names no cap | 40 tools and 120,000 bytes; name, description and schema count | RC91 |
+| Prefixes that `prompt.Builder` keeps for later runs | `maxBytes` of `prompt.New`; a prefix that may get the long lifetime counts with twice its size | FX-16 |
 
 An order brings two limits of its own: the held time of all its attempts together, and the longest one run may take.
 
@@ -45,7 +51,11 @@ An order brings two limits of its own: the held time of all its attempts togethe
 | `journal.MaxEntryBytes` | 1 MiB | A larger tool result becomes an object |
 | `core.ToolKeyMaxLen`, `core.ToolKeyBytes` | 128, 43 | Text and binary form of a tool key; owners store them |
 | Depth of JSON that `core.CanonicalJSON` accepts | 512 levels | A deeper document is refused instead of using up the stack |
+| `journal.KeepClosed` | 2 hours | How long a closed journal stays before the sweeper drops it |
+| Plain body of an entry that is sealed or opened (`maxPlainBytes`) | At most 8 MiB | Opening a small sealed body never needs more memory |
+| Buffer that the sealer keeps for the next body (`maxPooledBytes`) | At most 256 KiB | One large body does not hold its memory |
 | `runstate.ContractVersion` | 1 | The version of the stored state |
+| `runstate.PrimaryGrace` | 10 s | After the store changed its place nobody takes a shard for this long. Not shorter than a lease (FG29) |
 | `stepwire.MaxDetailBytes` | 256 | The longest text in an error of a model step |
 | Value of the header `Veyra-Options` | At most 4,096 bytes | A larger one is refused before it is sent (GR605) |
 | `sse.MaxEvent` | 4 MiB (4,194,304 bytes) | The largest server-sent event the splitter holds; a larger one is an error (GR636) |
@@ -55,6 +65,43 @@ An order brings two limits of its own: the held time of all its attempts togethe
 | Range of `limits.maxImageBytes` | 1 to 4,500,000, which is 6,000,000 characters of base64 | As above (GR624) |
 | Diff in the answer of `edit` | At most 262,144 bytes, cut at a line end | It is for a person to read (GR624) |
 | Fault of `toolhost.v1`: text, whole line | At most 1 KiB, 4 KiB | The host cuts a longer reason (GR624) |
+
+### Request families
+
+| Constant | Value | Why it is fixed |
+| --- | --- | --- |
+| Cache marks of one request, both families | At most 4 | A provider refuses more |
+| `prompt_cache_key` of `openai_chat` | At most 64 characters | The format takes no longer one |
+| Id of a tool call in `openai_chat` | At most 40 characters | A longer one is shortened and ends with a hash of the whole (DV-32) |
+| Id of a tool call in `anthropic_messages` | At most 64 characters | As above |
+| Kept free in the context window by `dialect.LimitOutput` | 4,096 tokens, and 15% of the input when that is more | A provider counts the input with its own tokenizer |
+| Output below which the 15% give way | 32,768 tokens | A long conversation still gets an answer |
+
+### Compaction and token saving
+
+| Number | Value | Source |
+| --- | --- | --- |
+| One tool result in the text to summarize | 2,000 UTF-16 code units | legacy |
+| Factor of `policy.Calibrate` | 0.5 to 4 | The bounds of the learned counter |
+| Stages of pruning | 50% and 75% of the threshold | legacy |
+| Recent part that is never pruned | The smaller of 20,000 tokens and 40% of the threshold; half of it in the second stage; always the last 2 results | legacy |
+| Smallest result worth a note | 200 tokens | legacy |
+| Smallest batch of prunings | The larger of 1,000 tokens and 5% of the threshold; in the first stage also 2 times the tokens to cache again | legacy |
+| Output cut by lines | Above 60 lines; the last 20 and the first 30 error lines stay | legacy |
+| Output cut by bytes | Above 16 KiB | DV-51, guess |
+| Price of a routed model | At most 80% of the run's model; for a review at least 25% | legacy |
+| Output a model needs for the summary | 8,192 tokens, or what the run's own model can write if that is less | guess |
+
+### Tools
+
+| Number | Value | Where |
+| --- | --- | --- |
+| Memory of `Accumulator` | At most 4 times `maxBytes` of text after each piece | Shortened to 2 times; the buffer may be larger for a moment |
+| Line of `grep` | 500 UTF-16 code units; a longer one is cut | `text::MAX_LINE_UNITS` |
+| Unfinished terminal code that is held back | 256 UTF-16 code units | `split_unfinished_ansi` |
+| Default number of matches of `grep`, results of `find`, entries of `ls` | 100, 1,000, 500 | `search_format` |
+| Lines around a change in a diff | 4 shown, 32 compared | `edit/diff.rs` |
+| Changed lines of one window up to which the diff is the shortest one | 4,000 | `edit/line_diff.rs`, DV-42 |
 
 ## Held time
 

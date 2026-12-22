@@ -69,6 +69,9 @@ engine must give, and `deviation` names the entry of [DEVIATIONS.md](../DEVIATIO
 written by hand; the recorder neither writes nor checks them, and the recorded file stays as it is. A test of the
 engine uses the file in `engine/` when there is one and the recorded file otherwise.
 
+The streams `openai-content-filter` and `anthropic-refusal` have no file in `engine/`: only the end differs, and the
+tests expect the stop of DV-33 in place of the recorded error.
+
 ## Errors
 
 `texts` has the class of each error text: `overflow` (the conversation is too long: compact, then try once more),
