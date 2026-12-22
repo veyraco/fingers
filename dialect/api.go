@@ -217,6 +217,8 @@ type Switches struct {
 	NoMarksOnTools   bool // the provider refuses cache marks on tool definitions
 	SystemInMessages bool // the provider takes system messages in the middle of a conversation
 	ToolsInMessages  bool // the provider takes tool changes in the middle of a conversation
+	EffortInMessages bool // the provider takes the thinking level of each earlier answer
+	EagerToolInput   bool // the provider can stream tool arguments before it has checked them
 }
 
 // Prefix is the fixed start of every request of the runs that share a manifest and a
@@ -406,6 +408,9 @@ type StepOptions struct {
 	NoTools bool `json:"no_tools,omitempty"`
 	// CacheKey routes related requests to one cache, where the provider takes such a key.
 	CacheKey string `json:"cache_key,omitempty"`
+	// LongCache asks for the long lifetime from a provider that keeps a cache without
+	// marks (WI36). Where there are marks, their own lifetime counts.
+	LongCache bool `json:"long_cache,omitempty"`
 }
 
 // CallOptions is everything the framing hop writes around the content (FP2, MT19, NR8).

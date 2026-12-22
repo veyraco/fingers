@@ -17,7 +17,7 @@ The draft also held things of the platform that uses the engine. They are not pu
 | 2 | `dialect.Family.Frame` | New. Writes the request body around the sections | FP2: only the last hop knows the provider's model name and the final options |
 | 3 | `dialect.Family.NewReader` | Takes the model record | FP2: how a stream ends differs between providers of one family |
 | 4 | `dialect.StableParts.MarkLife`, `Block.MarkLife` | The lifetime of a cache mark is given when the mark is written | WI36: `Assemble` has no options any more, and the bytes of a mark contain its lifetime |
-| 5 | `dialect.Switches` | New: provider differences as data, also part of `CallOptions` | FP2, GR76: `Frame` gets no model record |
+| 5 | `dialect.Switches` | New: provider differences as data, also part of `CallOptions` | FP2, GR76: `Frame` gets no model record. The connections of `conformance/dialect` were the test of the list |
 | 6 | `dialect` blocks | Added: images, system changes, authors, redacted reasoning, tool namespaces, arguments that are not JSON, more stop reasons, token counts for long cache writes and reasoning | FG46: a transcript of the earlier program must survive the change without loss |
 | 7 | `dialect/stepwire` | New package: headers, trailers and error codes of a model step | FP2: every side compiles against one definition |
 | 8 | `Veyra-Options`, `port.StepRequest.Options` | New header and field for thinking and sampling | FP2 says that options travel beside the content, and names a header only for the largest output |
