@@ -203,16 +203,17 @@ A panic elsewhere ends less: in a tool it is a lost answer of that call, in `Cal
 whoever listens to the events nothing at all (DV-11, DV-13). `Stats.Panics` counts all of them, and `Stats.LastPanic`
 has the stack.
 
-Before the first six the sandbox is given back. When the run store cannot be written, the write is tried again for as
-long as the copy holds the shard: a run whose rows are not written must not go on.
+The sandbox is given back before `Lifecycle.Fail` and `Lifecycle.Park`, and after a `Finish` that ended or parked the
+run. When the run store cannot be written, the write is tried again for as long as the copy holds the shard: a run
+whose rows are not written must not go on.
 
 ## Shards come and go
 
 `Engine` implements `shard.Owner`; [ownership.md](ownership.md) states the rules.
 
-- **`Adopt`** returns at once. A task lists the runs of the shard (from then on `Load` counts them), hands the grant
-  to `Recovery.Adopt`, and then starts the runs that have their place and wait. After an error it calls
-  `Recovery.Adopt` again.
+- **`Adopt`** returns at once. A task hands the grant to `Recovery.Adopt`, again after an error, and then starts the
+  runs that have their place and wait. `Load` counts the runs of the shard as soon as they are listed the first time,
+  which `Engine.LeftOver` does.
 - **`Recovery`** gets the runs in progress from `Engine.LeftOver` and gives each to `Engine.TakeOver`, or ends it.
 - **While a copy leaves**, its runs go on, new turns included, until `Lose` is called for their shard. `Drain` only
   stops new runs.
@@ -221,8 +222,8 @@ long as the copy holds the shard: a run whose rows are not written must not go o
   its end.
 - **`Suspend`** starts no run. Runs that are here ask the lease themselves.
 
-A run that goes on after its turn ended has no loss: the next holder writes an `open` entry and begins the next turn.
-When calls of the last answer have no result, it goes on in the same turn, with the same numbers. Before that it
+A run that leaves at the end of its turn loses nothing: the next holder writes an `open` entry and begins the next
+turn. When calls of the last answer have no result, it goes on in the same turn, with the same numbers. Before that it
 settles every change row of the run that has no result (`reconcile` in `engine/actor.go`), and it gives a turn whose
 answer was never written another number, because its keys may be used.
 
@@ -249,7 +250,7 @@ of one `Config.LiveFrame`. Nothing of it is stored, and it may be lost (FG24). A
 ```
 
 A run that another copy takes sends no `end`. A step that is asked again shows its text again from the start, behind
-the text that was thrown away; only an answer that is too long does that.
+the text that was thrown away; only an answer that turned out not to fit the model does that.
 
 ## Records
 
