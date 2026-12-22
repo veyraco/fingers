@@ -221,7 +221,8 @@ mod tests {
 
     #[test]
     fn a_line_over_the_limit_is_skipped_and_one_at_the_limit_is_served() {
-        let at_limit = format!("{:<MAX_REQUEST_BYTES$}", exec("a", "ls"));
+        let mut at_limit = exec("a", "ls");
+        at_limit.push_str(&" ".repeat(MAX_REQUEST_BYTES - at_limit.len()));
         let input = format!("{at_limit}\n{at_limit} \n{}\n", exec("b", "ls"));
         let too_long = (
             String::new(),

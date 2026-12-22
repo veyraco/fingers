@@ -74,7 +74,7 @@ step 'lock file' lock_file
 step 'formatting' cargo fmt --all --check
 step 'clippy' cargo clippy --locked --workspace --all-targets -- -D warnings
 step 'licences, advisories and sources' dependencies
-step 'tests' cargo test --locked --workspace
+step 'tests' cargo test --locked --workspace --no-fail-fast
 step 'release build' cargo build --locked --release -p fingers-toolhost --target x86_64-unknown-linux-gnu
 
 if [ "$status" -ne 0 ]; then

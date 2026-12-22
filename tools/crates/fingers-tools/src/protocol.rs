@@ -358,8 +358,9 @@ impl FromStr for ContentHash {
             return Err(InvalidContentHash);
         }
         let mut hash = [0; 32];
-        for (byte, pair) in hash.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
-            *byte = (hex_digit(pair[0])? << 4) | hex_digit(pair[1])?;
+        let (pairs, _) = text.as_bytes().as_chunks::<2>();
+        for (byte, &[high, low]) in hash.iter_mut().zip(pairs) {
+            *byte = (hex_digit(high)? << 4) | hex_digit(low)?;
         }
         Ok(Self(hash))
     }
