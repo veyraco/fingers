@@ -1,8 +1,8 @@
 # Proposal FX-20-2: DV-50 to DV-53, where the context policy differs from the old code
 
 **Status: proposed.** Contract file touched: `conformance/DEVIATIONS.md`. The code of FX-20 already works this way;
-nothing in this pull request changes the file. Two vectors of `conformance/context/` are affected; the tests name them
-with the entry.
+nothing in this pull request changes the file. Four vectors of `conformance/context/` are affected; the tests name
+them with the entry.
 
 ## The entries
 
@@ -39,14 +39,19 @@ Decision: FX-20 (specification of the job).
 
 ## DV-52
 
-**After a failed attempt the last question stays word for word.** Decision: FG26, FG31.
+**The cut sees only what the model sees.** Decision: FG26, FG31.
 
-- Legacy (`packages/coding-agent/src/core/compaction/compaction.ts` 818-843): when an edit took a failed answer out and
-  the question before it alone reaches the tokens to keep, the cut moves behind the question, and the question is
-  summarized as the start of a split turn.
-- Engine: a failed answer never becomes a piece, so the cut does not know of one. It stays in front of the question.
-- Corpus: `context/cut-points.json`, `omitted-attempt`: kept from `e3`, no split turn. The older turns are summarized
-  as recorded.
+- Legacy (`packages/coding-agent/src/core/compaction/compaction.ts` 789-856) cuts a list of session entries, and entries
+  that the model does not see change the result in two cases:
+  1. An edit took a failed answer out, and the question before it alone reaches the tokens to keep. The cut moves
+     behind the question, and the question is summarized as the start of a split turn.
+  2. A change of model or an entry of an extension stands in front of the question at the cut. That entry becomes the
+     first kept one, and because it starts no turn, the whole turn before it is summarized as the start of a split turn.
+- Engine: neither is a piece. In the first case the question stays word for word. In the second the cut falls between two
+  turns, so the turn before it is history like the ones before, and there is one summary call.
+- Unchanged: in the second case the same messages are summarized and the same ones are kept.
+- Corpus: `context/cut-points.json`, `omitted-attempt`: kept from `e3`, no split turn. `metadata-before-the-cut` and
+  `custom-entry`: no split turn, `turn_prefix` belongs to `summarized`.
 
 ## DV-53
 
@@ -70,5 +75,5 @@ Decision: FX-20 (specification of the job).
 ## If it is refused
 
 DV-50 needs the resolved path and the range in `compact.ToolCallInfo`. For DV-51 the byte rule and the list of tools are
-each one place in `ee/saving/trim.go` and `ee/saving/saving.go`. DV-52 needs a kind of piece that stands for a failed
-answer. DV-53 is one case in `SummaryPart.Text`.
+each one place in `ee/saving/trim.go` and `ee/saving/saving.go`. DV-52 needs a kind of piece for what the
+model does not see. DV-53 is one case in `SummaryPart.Text`.

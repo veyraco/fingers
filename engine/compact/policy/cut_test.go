@@ -3,6 +3,7 @@ package policy
 import (
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/veyraco/fingers/dialect"
@@ -39,6 +40,11 @@ func (v *cutVector) keep() int {
 	return KeepRecentTokens
 }
 
+// hiddenBeforeCut reports whether a vector has an entry that the model does not see right in front
+// of the question it cuts at. The old code took that entry for the cut and so split the turn before
+// it. A run has no such pieces: the cut falls between the two turns (DV-52).
+func hiddenBeforeCut(id string) bool { return id == "metadata-before-the-cut" || id == "custom-entry" }
+
 // The cut in a plain list of entries, before edits and compactions are applied.
 func TestCutPointsOfTheCorpus(t *testing.T) {
 	for _, v := range loadVectors[cutVector](t, "cut-points.json") {
@@ -67,8 +73,12 @@ func TestCutPointsOfTheCorpus(t *testing.T) {
 			}
 
 			want := v.Expect.Cut
+			want.IsSplitTurn = want.IsSplitTurn && !hiddenBeforeCut(v.ID)
 			// Entries the model does not see are no pieces: the old index may stand at one.
 			kept := slices.IndexFunc(index, func(i int) bool { return i >= want.FirstKeptEntryIndex })
+			if kept < 0 {
+				kept = len(pieces)
+			}
 			if cut.Kept != kept {
 				t.Errorf("kept from piece %d, want %d", cut.Kept, kept)
 			}
@@ -99,10 +109,16 @@ func TestPreparedCompactionsOfTheCorpus(t *testing.T) {
 				t.Fatal("nothing to summarize")
 			}
 
-			keptID, split, prefix := want.FirstKeptEntryID, want.IsSplitTurn, string(want.TurnPrefix)
-			if v.ID == "omitted-attempt" {
+			keptID, split := want.FirstKeptEntryID, want.IsSplitTurn
+			summarized, prefix := string(want.Summarized), string(want.TurnPrefix)
+			switch {
+			case v.ID == "omitted-attempt":
 				// DV-52: the last question stays word for word.
 				keptID, split, prefix = "e3", false, ""
+			case hiddenBeforeCut(v.ID):
+				// The same turns are summarized, all of them as history.
+				summarized = strings.TrimPrefix(summarized+"\n\n"+prefix, "\n\n")
+				split, prefix = false, ""
 			}
 			// The old id may be that of an entry the model does not see, in front of the kept one.
 			for i, e := range v.Entries {
@@ -123,8 +139,8 @@ func TestPreparedCompactionsOfTheCorpus(t *testing.T) {
 				t.Errorf("previous summary %q, want %q", tr.previous, want.PreviousSummary)
 			}
 			history, turn := tr.blocks[cut.Start:cut.Turn], tr.blocks[cut.Turn:cut.Kept]
-			if got := conversationText(history); got != string(want.Summarized) {
-				t.Errorf("summarized\n%.300q\nwant\n%.300q", got, want.Summarized)
+			if got := conversationText(history); got != summarized {
+				t.Errorf("summarized\n%.300q\nwant\n%.300q", got, summarized)
 			}
 			if got := conversationText(turn); got != prefix {
 				t.Errorf("start of the turn\n%.300q\nwant\n%.300q", got, prefix)
