@@ -123,7 +123,7 @@ func (t *takeover) broken(h *held) bool {
 func asks(row *runstate.RunRow, entries []journal.Entry) bool {
 	for i := len(entries) - 1; i >= 0; i-- {
 		switch entries[i].Kind {
-		case journal.KindOpen, journal.KindScriptCalls: // code made these calls while the last answer had an open one
+		case journal.KindOpen: // code made these calls while the last answer had an open one
 			continue
 		case journal.KindAnswer, journal.KindClose:
 			return false

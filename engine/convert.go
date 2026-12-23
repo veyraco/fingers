@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine/compact/facts"
@@ -74,7 +75,7 @@ func answerOf(m *journalv1.Answer) (a *answer, calls map[uint16]*journalv1.ToolC
 		},
 	}
 	if usage := m.GetUsage(); usage != nil && usage.AiCreditsMilli != nil {
-		a.usage.AICredits = port.AICredits{Known: true, Milli: usage.GetAiCreditsMilli()}
+		a.usage.AICredits = port.AICredits{Milli: usage.GetAiCreditsMilli()}
 	}
 	if len(m.GetCallId()) == len(core.CallID{}) {
 		a.id = core.CallID(m.GetCallId()).String()
@@ -145,7 +146,7 @@ func messageBlock(kind dialect.BlockKind, text []byte, parts []dialect.ContentPa
 func resultBody(r *callResult) *journalv1.CallResult {
 	out := &journalv1.CallResult{
 		Number: uint32(r.Number), Status: uint32(r.result.Status), Label: uint32(r.result.Label), Truncated: r.result.Truncated,
-		Reused: r.reused, Details: r.result.Details, Aborted: r.aborted,
+		Reused: r.reused, Details: r.result.Details,
 	}
 	if order := r.result.WaitFor; !order.IsZero() {
 		out.WaitFor = order[:]
@@ -285,7 +286,6 @@ func history(entries []journal.Entry, get load) (*past, error) {
 				continue
 			}
 			p.begun, p.core = true, start.GetMemoryCore()
-			p.flag(start.GetPrivateRead(), start.GetHosts())
 			if start.GetMemoryLate() {
 				add(next, prompt.MemoryLate())
 			}
@@ -348,7 +348,6 @@ func history(entries []journal.Entry, get load) (*past, error) {
 		case *journalv1.Flags:
 			p.flag(m.GetPrivateRead(), m.GetHosts())
 		case *journalv1.ScriptCalls: // the model saw neither the calls nor the results, so they add no block
-			p.flag(m.GetPrivateRead(), m.GetHosts())
 		}
 	}
 	return p, nil
@@ -407,7 +406,8 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 		// Only the mark says that the engine wrote the result, never its text: a tool may answer with the same words, and its
 		// call ran (CallResult.aborted). An entry from before the mark counts as the answer of a tool: then a person may be
 		// asked once more, and no yes counts twice.
-		if r.GetAborted() {
+		if port.ToolStatus(r.GetStatus()) == port.ToolError && port.TrustLabel(r.GetLabel()) == port.LabelInside &&
+			string(r.GetBody()) == texts.Get("loop/aborted.txt") {
 			p.answer.have[number] = true // it did not run and used no yes; a call that is asked for in its place needs it
 		} else {
 			p.answered(number, call)
@@ -429,9 +429,6 @@ func resultOf(r *journalv1.CallResult, get load) (port.ToolResult, error) {
 	out := port.ToolResult{
 		Status: port.ToolStatus(r.GetStatus()), Body: r.GetBody(), Content: partsOf(r.GetParts().GetParts()),
 		Label: port.TrustLabel(r.GetLabel()), Truncated: r.GetTruncated(), Details: r.GetDetails(),
-	}
-	if order := r.GetWaitFor(); len(order) == len(core.OrderID{}) {
-		out.WaitFor = core.OrderID(order)
 	}
 	key := r.GetObjectKey()
 	if key == "" {

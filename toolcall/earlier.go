@@ -196,9 +196,6 @@ func StoredResult(r port.ToolResult) string {
 		Failed: r.Status == port.ToolError, Text: string(r.Body), Truncated: r.Truncated,
 		Inside: r.Label == port.LabelInside, Private: r.Private, Hosts: r.Hosts,
 	}
-	if !r.WaitFor.IsZero() {
-		s.WaitFor = r.WaitFor.String()
-	}
 	out, err := json.Marshal(s)
 	if err != nil {
 		return ""

@@ -150,7 +150,9 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 }
 
 // gap is the usual time between two requests of such a run, as its manifest says; zero when it does not.
-func (a *actor) gap() time.Duration { return time.Duration(a.rc.Manifest.Doc.GapSeconds) * time.Second }
+func (a *actor) gap() time.Duration {
+	return time.Duration(a.rc.Manifest.Doc.GapSeconds) * time.Millisecond
+}
 
 // unasked implements host. A job has no message for it.
 func (a *actor) unasked(context.Context) string { return "stopped" }

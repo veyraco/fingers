@@ -75,11 +75,6 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 		}
 	}
 	switch {
-	case it.row == core.ChangeUnknown && it.Plan.Sandbox:
-		if it.Plan.Effect != core.EffectRepeatable {
-			it.result = noAnswerInSandbox(nil)
-			return nil
-		}
 	case it.row == core.ChangeUnknown:
 		b.end(UnknownChange, it.at)
 		return nil

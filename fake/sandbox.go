@@ -246,7 +246,7 @@ func (b *Sandboxes) holds(rc port.RunContext) (out port.SandboxState) {
 	defer b.mu.Unlock()
 	for _, box := range b.boxes {
 		if box.ref.Org == rc.Org && box.ref.Run == rc.Run {
-			out.Last, out.Open = box.ref, box.open
+			out.Last, out.Open = box.ref, true
 		}
 	}
 	for _, c := range b.saves {

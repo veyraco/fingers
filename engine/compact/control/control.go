@@ -127,7 +127,7 @@ type Report struct {
 // count adds what one call cost.
 func (r *Report) count(u port.Usage) {
 	r.calls++
-	credits := port.AICredits{Known: u.AICredits.Known && (r.calls == 1 || r.Usage.AICredits.Known)}
+	credits := port.AICredits{Known: u.AICredits.Known}
 	if credits.Known {
 		credits.Milli = r.Usage.AICredits.Milli + u.AICredits.Milli
 	}
