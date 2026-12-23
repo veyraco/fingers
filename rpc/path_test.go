@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -54,10 +55,11 @@ func newDisk(t *testing.T, tree map[string]any) disk {
 	return d
 }
 
+// inVector finds the absolute paths of a vector. The one in ../outside is not absolute.
+var inVector = regexp.MustCompile(`(^|[^.\w])(/workspace|/outside)`)
+
 // real puts a path of a vector, or the paths in a text of one, into the folder.
-func (d disk) real(text string) string {
-	return strings.NewReplacer("/workspace", d.root+"/workspace", "/outside", d.root+"/outside").Replace(text)
-}
+func (d disk) real(text string) string { return inVector.ReplaceAllString(text, "${1}"+d.root+"${2}") }
 
 func readVectors(t *testing.T, name string, into any) {
 	t.Helper()

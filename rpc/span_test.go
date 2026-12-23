@@ -45,7 +45,7 @@ func TestMask(t *testing.T) {
 		}
 	}
 	// A credential at the place of the cut is masked before the cut.
-	text := strings.Repeat("é", 90) + " sk-" + "ant-" + long
+	text := strings.Repeat("é", 60) + " sk-" + "ant-" + long + strings.Repeat(" é", 30)
 	if got := tr.bounded(text, 95); strings.Contains(got, "sk-") || !strings.HasSuffix(got, "… [truncated]") {
 		t.Errorf("the text becomes %q", got)
 	}

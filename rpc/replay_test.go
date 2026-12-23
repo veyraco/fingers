@@ -18,6 +18,28 @@ import (
 type line struct {
 	Dir    string
 	Record object
+	text   string
+}
+
+// arguments returns the arguments of the parts of a message as they were written, because their order counts: it is
+// that of the model.
+func (l line) arguments(t *testing.T) []json.RawMessage {
+	t.Helper()
+	var written struct {
+		Record struct {
+			Message struct {
+				Content []struct{ Arguments json.RawMessage }
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(l.text), &written); err != nil {
+		t.Fatal(err)
+	}
+	var out []json.RawMessage
+	for _, part := range written.Record.Message.Content {
+		out = append(out, part.Arguments)
+	}
+	return out
 }
 
 func transcript(t *testing.T, name string) []line {
@@ -28,7 +50,7 @@ func transcript(t *testing.T, name string) []line {
 	}
 	var lines []line
 	for text := range strings.Lines(string(text)) {
-		var l line
+		l := line{text: text}
 		if err := json.Unmarshal([]byte(text), &l); err != nil {
 			t.Fatal(err)
 		}
@@ -75,9 +97,10 @@ func replay(t *testing.T, name string, files map[string]string) ([]line, *talk) 
 			h.waits[last] = true // the message came while the run was going on
 		case l.Dir == "out" && l.Record["type"] == "message_end" && at(l.Record, "message.role") == roleAssistant:
 			m := l.Record["message"].(object)
-			for _, part := range m["content"].([]any) {
+			arguments := l.arguments(t)
+			for i, part := range m["content"].([]any) {
 				if part := part.(object); part["type"] == "toolCall" {
-					part["name"] = ours(part["name"].(string))
+					part["name"], part["arguments"] = ours(part["name"].(string)), arguments[i]
 				}
 			}
 			h.answers = append(h.answers, m)
