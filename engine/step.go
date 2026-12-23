@@ -154,17 +154,22 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 func (a *actor) unasked(context.Context) string { return "stopped" }
 
 // again decides about a model step that failed (RC74). What the error says comes first; the hook is asked about the
-// rest, and the engine keeps the time that all waits of a step may take together.
+// rest, and the engine keeps the time that all waits of a step may take together. After a used-up account, a refused
+// credential and an unknown model the run parks, also when its manifest has another model: the work and the cost of an
+// organization do not move to another connection because a person has to look after this one.
 func (a *actor) again(_ context.Context, err error, try int) (bool, error) {
 	var limit port.ErrLimitReached
 	switch {
 	case errors.As(err, &limit):
 		return false, &ending{limit: limitOf(limit.Which)}
-	case isA[port.ErrConnectionRemoved](err):
-		return false, parks(core.ParkConnectionRemoved, "the connection of the model was removed")
-	case isA[port.ErrProviderOff](err), isA[port.ErrRouteMoved](err),
-		isA[port.ErrCapReached](err), isA[port.ErrAuthFailed](err), isA[port.ErrUnknownModel](err):
+	case isA[port.ErrProviderOff](err), isA[port.ErrRouteMoved](err), isA[port.ErrConnectionRemoved](err):
 		return a.elsewhere(err) // no wait helps: this model is not asked a second time
+	case isA[port.ErrCapReached](err):
+		return false, parks(core.ParkProviderDown, "the account of the model is used up at the provider")
+	case isA[port.ErrAuthFailed](err):
+		return false, parks(core.ParkProviderDown, "the provider does not take the credential of the connection")
+	case isA[port.ErrUnknownModel](err):
+		return false, parks(core.ParkProviderDown, "the provider does not know the model by the name of the connection")
 	case isA[port.ErrCut](err): // there is no answer to go on with, and the same request would be cut again
 		return false, nil
 	case isA[port.ErrHandleRejected](err), isA[port.ErrBadRequest](err), errors.Is(err, ErrLost), errors.Is(err, errJournal):
@@ -217,20 +222,10 @@ func (a *actor) elsewhere(err error) (bool, error) {
 	case moved:
 		return true, nil
 	}
-	return false, parks(core.ParkProviderDown, whyNoModel(err))
-}
-
-// whyNoModel is the note of a run that parks because its last model failed. Where only a person can help, it says with what.
-func whyNoModel(err error) string {
-	switch {
-	case isA[port.ErrCapReached](err):
-		return "the account of the last model of the run is used up at the provider"
-	case isA[port.ErrAuthFailed](err):
-		return "the provider of the last model of the run does not take the credential of its connection"
-	case isA[port.ErrUnknownModel](err):
-		return "the provider of the last model of the run does not know the model by the name of the connection"
+	if isA[port.ErrConnectionRemoved](err) {
+		return false, parks(core.ParkConnectionRemoved, "the connection of the model was removed")
 	}
-	return "no model of the run answers"
+	return false, parks(core.ParkProviderDown, "no model of the run answers")
 }
 
 // waits lets the run wait between two tries.

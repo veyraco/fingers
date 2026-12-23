@@ -118,10 +118,9 @@ or tool call has arrived.
 | What happened | What the engine does |
 | --- | --- |
 | Busy, a fault of the connection or of the provider, before the answer began | Asks again after a wait: `ContextControl.OnModelError` names it, the provider's own wait is the least. All waits of a step together last at most `Config.RetryFor`; then the next model of the run's manifest; after the last one the run parks |
-| The provider is switched off, or the route moved | The next model of the manifest at once |
-| The account at the provider is used up, the provider does not take the credential, or it does not know the model | This model is not asked again. The next one of the manifest at once; after the last one the run parks, and the note of the park says what a person has to put right |
+| The provider is switched off, the route moved, or the connection was removed or paused | The next model of the manifest at once; after the last one the run parks |
+| The account at the provider is used up, the provider does not take the credential, or it does not know the model | Parks at once, also when the manifest has another model. The note of the park says what a person has to put right. One exception, for a conversation that is too long, is in [model-step.md](model-step.md) |
 | A limit cut the answer (`port.ErrCut`) | Not asked again. The answer ends with `StopTimeLimit`, see below. When the step itself failed with it there is no answer, and the attempt ends |
-| The connection was removed | Parks |
 | The limits cannot be asked | Tries as above, then parks |
 | A limit is reached | The attempt ends with that limit |
 | The conversation is too long: an error, `StopWindow`, or a finished answer that shows it (GR672) | `OnModelError` compacts and the step is asked again. The attempt ends when the request is still too long after a compaction was written, or when the hook gives up: nothing can be summarized, or the answer is no usable summary. When no model answered the question for a summary, the step is asked again as it is; the hook is asked at most three times in a turn, and at the next refusal the run parks |

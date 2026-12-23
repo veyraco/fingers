@@ -151,8 +151,9 @@ func (e ErrLeaseUnavailable) Error() string { return "model step: budget lease u
 // AnswerStarted implements StepError.
 func (e ErrLeaseUnavailable) AnswerStarted() bool { return e.Started }
 
-// ErrConnectionRemoved says the model connection of the run no longer exists; the
-// run parks (AD21).
+// ErrConnectionRemoved says the model connection of the run was removed or paused (AD21). It counts like a provider that
+// failed: the engine does not ask this model again and goes on with the next pair of the manifest's list at once. After the
+// last one the run parks.
 type ErrConnectionRemoved struct {
 	Started bool
 }
@@ -215,11 +216,15 @@ func (e ErrCut) Error() string { return "model step: the answer was cut" }
 // AnswerStarted implements StepError.
 func (e ErrCut) AnswerStarted() bool { return e.Started }
 
-// ErrCapReached says the account at the provider has used up what it may use (RC74, U81). A limit of this side, which
-// covers the run, is ErrLimitReached.
+// ErrCapReached says the account at the provider has used up what it may use (RC74). A limit of this side, which covers the
+// run, is ErrLimitReached.
 //
-// The engine does not ask this model again, not even after a wait: it goes on with the next pair of the manifest's list.
-// After the last one the run parks, and the note tells a person that the account is used up.
+// The run parks at once, and the note tells a person that the account is used up. The engine asks neither this model again
+// nor the next pair of the manifest's list: work and cost do not move to another connection without a person.
+//
+// A question for a summary that gets this error leaves it to the next step of the run, which meets it too and parks. One
+// case is not covered: that step is refused as too long before its provider looks at the account. Then the step and the
+// question are repeated, at most three times in a turn, and the note of the park says that no model made a summary.
 type ErrCapReached struct {
 	Started bool
 }
@@ -230,11 +235,11 @@ func (e ErrCapReached) Error() string { return "model step: the account at the p
 // AnswerStarted implements StepError.
 func (e ErrCapReached) AnswerStarted() bool { return e.Started }
 
-// ErrAuthFailed says the provider does not take the credential of the connection (RC74, U81). A refused job handle is
+// ErrAuthFailed says the provider does not take the credential of the connection (RC74). A refused job handle is
 // ErrHandleRejected.
 //
-// The engine does not ask this model again: it goes on with the next pair of the manifest's list. After the last one the
-// run parks, and the note tells a person that the credential has to be put right.
+// The run parks at once, and the note tells a person that the credential has to be put right. No other model is asked, and
+// the question for a summary has the same rule and the same exception: see ErrCapReached.
 type ErrAuthFailed struct {
 	Started bool
 }
@@ -245,10 +250,10 @@ func (e ErrAuthFailed) Error() string { return "model step: the provider does no
 // AnswerStarted implements StepError.
 func (e ErrAuthFailed) AnswerStarted() bool { return e.Started }
 
-// ErrUnknownModel says the provider has no model of the name that the connection gives (RC74, U81).
+// ErrUnknownModel says the provider has no model of the name that the connection gives (RC74).
 //
-// The engine does not ask this model again: it goes on with the next pair of the manifest's list. After the last one the
-// run parks, and the note tells a person that the name of the model has to be put right.
+// The run parks at once, and the note tells a person that the name of the model has to be put right. No other model is
+// asked, and the question for a summary has the same rule and the same exception: see ErrCapReached.
 type ErrUnknownModel struct {
 	Started bool
 }

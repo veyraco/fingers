@@ -117,13 +117,20 @@ step wire uses them, so a code means the same to the engine whoever carries the 
 | Code | Error of `port` | What the engine does |
 | --- | --- | --- |
 | `cut` | `ErrCut` | Does not ask again. What arrived is an answer that ended with `StopTimeLimit`: its text stays, no call of it runs, and the job is not done with it. Without an answer the attempt ends |
-| `cap_reached` | `ErrCapReached` | Does not ask this model again, not even after a wait: the next model of the manifest at once. After the last one the run parks, and the note names the account |
+| `cap_reached` | `ErrCapReached` | Parks the run at once, and the note names the account. The next model of the manifest is not asked |
 | `auth_failed` | `ErrAuthFailed` | The same; the note names the credential |
 | `unknown_model` | `ErrUnknownModel` | The same; the note names the model |
+| `connection_removed` | `ErrConnectionRemoved` | Goes on with the next model of the manifest at once, as after `provider_off`. After the last one the run parks |
 | any other, or a limit that the release does not know | `ErrBadRequest` | Does not ask again; the attempt ends |
 
 - **An unknown code must become an error that is not repeated.** The engine asks again after every error that says nothing
   else.
+- **Work and cost do not move to another connection because a person has to look after this one.** So the run parks after
+  `cap_reached`, `auth_failed` and `unknown_model`, also when its manifest names another model.
+- **A question for a summary** that gets one of these three asks no next model either. The next step of the run meets the
+  same error and parks. Exception: that step is refused as too long before its provider looks at the account, the credential
+  or the name. Then step and question are repeated, at most three times in a turn, and the note of the park says that no
+  model made a summary. The hook of the compaction has no way to hand the error to the engine yet.
 - **The other codes** have the error of their own name; [turn.md](turn.md) says what follows from each.
 - **When such an error comes inside an answer that has begun**, and it is not `cut`, the attempt ends like after every broken
   answer, and no other attempt begins by itself.

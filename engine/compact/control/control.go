@@ -181,7 +181,9 @@ func (c *Control) BeforeStep(ctx context.Context, run engine.Run) error {
 // OnModelError implements engine.ContextControl. For a conversation that is too long it makes one compaction. While the
 // provider is busy or down it tries that again, for retryFor; then the next model of the run's list is asked (RC74, U81).
 // When none is left, the engine's own step meets the outage and parks the run, or finds the provider back and asks here
-// again.
+// again. For an error that only a person can put right no next model is asked: the engine's own step meets it and parks the
+// run. When that step is still too long instead, the engine asks here again, and its note does not name that error: this
+// method has no way to hand it over.
 func (c *Control) OnModelError(ctx context.Context, run engine.Run, err error, try int) (wait time.Duration, giveUp bool) {
 	if _, long := errors.AsType[port.ErrTooLong](err); !long {
 		return engine.Backoff(c.random, try), false
@@ -256,8 +258,8 @@ func passing(err error) bool {
 // reason, which a hook cannot say.
 func ownEnding(err error) bool {
 	switch {
-	case is[port.ErrLimitReached](err), is[port.ErrLeaseUnavailable](err), is[port.ErrConnectionRemoved](err),
-		is[port.ErrHandleRejected](err):
+	case is[port.ErrLimitReached](err), is[port.ErrLeaseUnavailable](err), is[port.ErrHandleRejected](err),
+		is[port.ErrCapReached](err), is[port.ErrAuthFailed](err), is[port.ErrUnknownModel](err):
 		return true
 	}
 	return away(err)
@@ -265,8 +267,7 @@ func ownEnding(err error) bool {
 
 // away reports whether the model does not answer this run, however long it waits. The next model is asked at once.
 func away(err error) bool {
-	return is[port.ErrProviderOff](err) || is[port.ErrRouteMoved](err) ||
-		is[port.ErrCapReached](err) || is[port.ErrAuthFailed](err) || is[port.ErrUnknownModel](err)
+	return is[port.ErrProviderOff](err) || is[port.ErrRouteMoved](err) || is[port.ErrConnectionRemoved](err)
 }
 
 func is[T error](err error) bool {
