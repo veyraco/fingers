@@ -30,7 +30,8 @@ run, and the run's own task answers it. So a run still has one writer.
   person sent a message (below). The loop then has 10 seconds for its last batch and its end.
   Until a new loop runs, every other call is answered with an aborted result and `stop`, also one that waited already.
 - A notice that the engine or a hook has for the model during a call is written behind the last result of its turn, and a
-  repeated request gets it again. One that comes while no loop runs stands in the prompt of the next start, and in the
+  repeated request gets it again. One that comes at the end of a turn, such as that of a new sandbox, waits for the results
+  of the next. One that comes while no loop runs stands in the prompt of the next start, and in the
   journal in the next `answer` entry: there the life cycle counts how often a failed proof sent the run back.
 - Notices about a limit that is near are the only ones that are not given on this path.
 
