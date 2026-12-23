@@ -146,6 +146,10 @@ func (e *ending) Error() string {
 
 func parks(why core.ParkReason, note string) error { return &ending{park: why, note: note} }
 
+// tooLongAsks is how often the host is asked in a turn about a conversation that is too long, while no compaction comes
+// about. It is a guess.
+const tooLongAsks = 3
+
 // loop is the control flow of one run (FG21). It decides what comes after what, and nothing else: it calls no port.
 type loop struct {
 	rt    core.Runtime
@@ -171,6 +175,8 @@ type loop struct {
 	waiting []message
 	mine    []string              // the messages of this stretch of the run
 	running atomic.Pointer[batch] // the calls of the turn, while they run
+
+	compactions int // entries of compactions that the host has written
 }
 
 func (l *loop) phase() phase { return phase(l.now.Load()) }
@@ -378,7 +384,7 @@ func (l *loop) broke(err error) {
 
 // ask is steps 3 and 4: one whole answer, or none when the run was stopped.
 func (l *loop) ask(ctx context.Context) (*answer, error) {
-	compacted := false
+	refused, before := 0, l.compactions // refused counts the times that the conversation was too long
 	for try := 0; ; try++ {
 		if err := l.halt.err(); err != nil {
 			if errors.Is(err, ErrLost) {
@@ -415,7 +421,15 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 		}
 
 		tooLong := isTooLong(err)
-		again := !tooLong || !compacted
+		again := !tooLong || l.compactions == before // after a compaction nothing can make it shorter
+		if tooLong && again {
+			if refused++; refused > tooLongAsks {
+				if a.begun {
+					l.close(a, dialect.StopWindow, err)
+				}
+				return nil, parks(core.ParkProviderDown, "the conversation is too long, and no model of the run made a summary")
+			}
+		}
 		if again {
 			var failure error
 			if again, failure = l.h.again(ctx, err, try+1); failure != nil {
@@ -425,7 +439,6 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 				return nil, failure
 			}
 		}
-		compacted = compacted || tooLong
 		switch {
 		case again:
 			if a.begun { // the answer is thrown away

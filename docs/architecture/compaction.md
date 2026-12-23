@@ -20,8 +20,8 @@ the same growth.
 ## When the provider says that the conversation is too long
 
 An error, `StopWindow`, and a finished answer that shows it are the same case. The run makes one compaction and asks the
-step again; the second time in a turn the attempt ends. After an answer that was cut short because the window was nearly
-full, one compaction is made too.
+step again. When the request is still too long after a compaction was written, the attempt ends. After an answer that was
+cut short because the window was nearly full, one compaction is made too.
 
 A provider that does not answer does not end the attempt (RC74, U81):
 
@@ -31,6 +31,9 @@ A provider that does not answer does not end the attempt (RC74, U81):
    because the one before it has just failed.
 3. After the last model the step is asked once more as it is. It meets the outage as any step does: the engine tries it for
    its own time (`Config.RetryFor`) and then parks the run.
+4. When a provider answers again in that time, it says once more that the conversation is too long. No compaction was
+   written, so all of this begins again at step 1, at most three times in a turn with the first one (a guess). When the
+   step is refused after the third time too, the run parks with `ParkProviderDown`.
 
 Two things end a compaction at once, with an error and without a question to a model:
 

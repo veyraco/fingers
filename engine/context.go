@@ -99,7 +99,10 @@ func (a *actor) Model() dialect.ModelRecord { return a.model }
 // Compacted implements ContextRun.
 func (a *actor) Compacted(m *journalv1.Compacted) error {
 	_, err := a.append(journal.KindCompacted, m)
-	if err != nil && !errors.Is(err, journal.ErrTooLarge) {
+	switch {
+	case err == nil:
+		a.loop.compactions++
+	case !errors.Is(err, journal.ErrTooLarge):
 		a.broken = err
 	}
 	return err

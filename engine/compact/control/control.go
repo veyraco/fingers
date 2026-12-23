@@ -110,8 +110,8 @@ type Report struct {
 	Forced bool // the run could not go on without it
 	// Before and After are the size of the context in tokens; After is an estimate.
 	Before, After int
-	// Continued says that the summary went on from the cached request; Conn is who wrote it, and Usage what all its calls
-	// cost, those that failed included.
+	// Continued says that the summary went on from the cached request; Conn is who wrote it. Usage is what the calls cost
+	// whose answer was read to its end, also when that answer was no summary. A call that failed or broke off is not in it.
 	Continued bool
 	Conn      port.ConnectionRef
 	Usage     port.Usage
@@ -179,7 +179,8 @@ func (c *Control) BeforeStep(ctx context.Context, run engine.Run) error {
 
 // OnModelError implements engine.ContextControl. For a conversation that is too long it makes one compaction. While the
 // provider is busy or down it tries that again, for retryFor; then the next model of the run's list is asked (RC74, U81).
-// When none is left, the engine's own step meets the outage and parks the run.
+// When none is left, the engine's own step meets the outage and parks the run, or finds the provider back and asks here
+// again.
 func (c *Control) OnModelError(ctx context.Context, run engine.Run, err error, try int) (wait time.Duration, giveUp bool) {
 	if _, long := errors.AsType[port.ErrTooLong](err); !long {
 		return engine.Backoff(c.random, try), false

@@ -123,7 +123,7 @@ or tool call has arrived.
 | The connection was removed | Parks |
 | The limits cannot be asked | Tries as above, then parks |
 | A limit is reached | The attempt ends with that limit |
-| The conversation is too long: an error, `StopWindow`, or a finished answer that shows it (GR672) | Once in a turn: `OnModelError` compacts and the step is asked again. The second time the attempt ends |
+| The conversation is too long: an error, `StopWindow`, or a finished answer that shows it (GR672) | `OnModelError` compacts and the step is asked again. Too long after a compaction was written: the attempt ends. Without one the hook is asked at most three times in a turn; then the run parks |
 | A refused request, or a final fault of the stream | The attempt ends |
 | The stream broke after the answer began | The attempt ends; the answer is not kept, and none of its calls runs (DV-09) |
 | The answer is larger than a journal entry can be | The same |
@@ -274,7 +274,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | After a stop no tool and no compaction starts; the run is closed | `TestStopBeforeTheNextTool`, `TestNoCompactionAfterStop`, `TestSignalsOfParkedRun` |
 | An answer of a tool within the grace after a stop counts; a later one does not, and the row tells what happened | `TestAnswerAfterStop` |
 | A broken answer runs no call; one that broke before its first part is asked again | `TestBrokenStream` |
-| A conversation that is too long is asked again once | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong` in `engine/compact/control` with a real compaction |
+| A conversation that is too long is asked again once after a compaction, and not for ever without one | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong`, `TestProviderStaysAway` and `TestNeverASummary` in `engine/compact/control` with real compactions |
 | Sandbox calls go to the hook, files are saved after a turn, the sandbox is given back | `TestSandboxHook` |
 | One notice near a limit; the end after a whole turn | `TestLimits`, `TestRepeatedCall` |
 | Tools that run together count once; a parked run holds no time | `TestHeldTime` |
