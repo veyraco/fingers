@@ -161,6 +161,10 @@ type deed struct {
 
 // wrong notes a broken rule. The same text is noted once.
 func (r *run) wrong(rule int, format string, args ...any) {
+	fires()
+	if proof == "mute" {
+		return
+	}
 	text := fmt.Sprintf("(rule %d) ", rule) + fmt.Sprintf(format, args...)
 	if !slices.Contains(r.wrongs, text) {
 		r.wrongs = append(r.wrongs, text)
@@ -181,6 +185,10 @@ func (d *desk) find(what string, org, id []byte) *run {
 		if r := d.runs[at]; r != nil {
 			return r
 		}
+	}
+	fires()
+	if proof == "mute" {
+		return nil
 	}
 	if text := fmt.Sprintf("(rule 1) %s names the run %x of %x, which does not exist", what, id, org); !slices.Contains(d.strays, text) {
 		d.strays = append(d.strays, text)

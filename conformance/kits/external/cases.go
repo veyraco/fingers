@@ -114,6 +114,9 @@ func (p *probe) leave() {
 			}
 		}
 	})
+	if proof == "stay" {
+		return
+	}
 	for _, r := range p.runs {
 		var left []string
 		p.locked(func() {
@@ -463,6 +466,9 @@ func stopUnanswered(p *probe) {
 	p.halt(r, s)
 	p.isOver("after Stop", r, "1-2")
 	p.Runtime.Sleep(quiet)
+	if proof == "strict" && s.ends == 0 {
+		p.Wrong("PROOF: no report after Stop")
+	}
 }
 
 // Rule 3: nothing comes from a loop whose start is over. The requests themselves say so when one comes.
@@ -554,6 +560,9 @@ func cutOff(p *probe) {
 	if !p.until(quiet, isCut) { // this worker sends no batch while a call runs
 		p.locked(func() { free = true })
 		p.until(quiet, isCut)
+		if proof == "strict" {
+			p.Wrong("PROOF: no batch while a call runs")
+		}
 	}
 	if s, ok := p.begin(r, "2-3"); ok {
 		p.finishes(s)
@@ -659,6 +668,9 @@ func stopBeside(p *probe) {
 	s, ok := p.begin(r, "1-2")
 	if !ok || !p.ends(s, kits.Patience, stopped) {
 		return
+	}
+	if proof == "strict" && came < 3 {
+		p.Wrong("PROOF: the calls did not come at the same moment")
 	}
 	p.locked(func() {
 		if took := s.endAt - s.gotAt; took > endFor {
@@ -933,6 +945,9 @@ func lostMemory(p *probe) {
 	switch {
 	case err != nil: // it cannot know
 	case id == "":
+		if proof == "strict" {
+			p.Wrong("PROOF: it cannot know this")
+		}
 		p.Runtime.Sleep(quiet)
 	case id != "1-2":
 		p.Wrong("Running gives %q, and the last start is 1-2", id)
