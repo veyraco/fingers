@@ -220,7 +220,7 @@ func (a *actor) modelError(err error, try int) (wait time.Duration, giveUp bool,
 func forAPerson(err error) error {
 	switch {
 	case isA[port.ErrCapReached](err):
-		return parks(core.ParkProviderDown, "the account of the model is used up at the provider")
+		return parks(core.ParkModelConnection, "the account of the model is used up at the provider")
 	case isA[port.ErrAuthFailed](err):
 		return parks(core.ParkModelConnection, "the provider does not take the credential of the connection")
 	case isA[port.ErrUnknownModel](err):

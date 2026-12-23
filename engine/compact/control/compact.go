@@ -229,7 +229,7 @@ func (c *Control) summarize(
 			if err == nil || halted(err) {
 				return text, false, err
 			}
-			report.RouteErr = err
+			report.RouteErr, s.refused = err, forAPerson(err)
 		}
 	}
 	own := s.model

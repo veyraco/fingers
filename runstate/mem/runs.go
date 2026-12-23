@@ -166,7 +166,7 @@ func (s *Store) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) e
 			}
 
 			due := in.DueAt
-			if in.Reason == core.ParkSubJob && db.waits(o) && false {
+			if in.Reason == core.ParkSubJob && !db.waits(o) {
 				due = now
 			}
 			rows := r.closeInterval(now, core.IntervalParked)
