@@ -455,6 +455,11 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 		}
 	}
 	a.e.count(func(s *Stats) { s.Resumed++ })
+	if a.private || len(a.hosts) > 0 { // the hook may be new here, and the flags stay with the run (FG51)
+		if err := a.e.h.Sandbox.Flags(ctx, a, a.private, a.hosts); err != nil {
+			return err
+		}
+	}
 	if a.rc.Loop == core.LoopSDK {
 		return nil
 	}
@@ -510,9 +515,18 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] || key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
 			continue
 		}
+		sandbox := a.worksInSandbox(ctx, c)
+		if sandbox && row.State != core.ChangeUnknown && !a.halt.stopped() {
+			// The gateway does not know the key, and the sandbox finds a command by the first key of its call. So this row is
+			// closed, and the call goes on under its new key.
+			if _, _, err := a.settleCall(row.Tool, key, true, false); err != nil {
+				return err
+			}
+			continue
+		}
 		// A run parks between two calls, so in front of a park entry a call that is only planned was never sent.
 		sent := row.State != core.ChangePlanned || p.ended != journal.KindPark
-		state, made, err := a.settleCall(row.Tool, key, false, sent)
+		state, made, err := a.settleCall(row.Tool, key, sandbox, sent)
 		switch {
 		case err != nil:
 			return err
@@ -532,6 +546,16 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 	}
 	slices.SortFunc(results, func(a, b callResult) int { return cmp.Compare(a.Number, b.Number) })
 	return a.results(ctx, p.answer, results)
+}
+
+// worksInSandbox reports whether a call of the journal works in the sandbox. The journal does not say it
+// (docs/notes/proposal-FX-22-2.md), so the call is planned again. A call that has no plan any more counts as one outside.
+func (a *actor) worksInSandbox(ctx context.Context, c *journalv1.ToolCall) bool {
+	plan, err := a.e.d.Tools.Plan(ctx, a.rc, port.ToolCall{
+		Number: uint16(c.GetNumber()), ProviderID: c.GetProviderId(), Tool: c.GetTool(), Arguments: c.GetArguments(),
+		Origin: port.OriginEngineLoop,
+	})
+	return err == nil && plan.Sandbox
 }
 
 // visit looks at a parked run for which signals came (FG54). A stop ends it without a place. Other messages stay where they

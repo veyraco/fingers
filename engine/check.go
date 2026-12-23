@@ -140,6 +140,10 @@ func (a *actor) left() time.Duration {
 	return left
 }
 
+// Left returns the held time that the run may still use. The sandbox session asks for it: it keeps a sandbox for no more than
+// a part of this time (FG38). Any task may call it once the run has begun.
+func (a *actor) Left() time.Duration { return a.left() }
+
 // notice makes a message that code adds for the model.
 func (a *actor) notice(b dialect.Block, kind journalv1.NoticeKind) message {
 	a.notes++
