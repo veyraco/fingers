@@ -1,6 +1,7 @@
 package openaichat
 
 import (
+	"fmt"
 	"math"
 	"net"
 	"strconv"
@@ -24,8 +25,11 @@ const noReasoning = "none"
 //   - Reasoning is written in the form of Switches.ThinkingFormat. "none" switches the thinking off; a form that knows
 //     on and off only takes every other value for on.
 //   - CacheKey is written where Switches.CacheKey says so, cut to 64 characters.
+//   - Stop sequences are "stop". An output schema is "response_format" with "strict", without which a provider may take
+//     the schema for a hint. The name that the format wants beside it is always the same.
 //
-// Values that this family does not know are refused by EncodePrefix, not here.
+// Values that this family does not know are refused by EncodePrefix, and options that a model lacks by CheckOptions, not
+// here: Frame writes them, so that none is dropped without a sign.
 func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.Buffers {
 	buffers, tools := 1, false
 	for _, s := range c.Sections {
@@ -106,7 +110,30 @@ func appendOptions(dst []byte, o dialect.CallOptions, tools bool) []byte {
 	if o.LongCache {
 		dst = append(dst, `,"prompt_cache_retention":"24h"`...)
 	}
+	if o.Stop != nil && len(*o.Stop) > 0 {
+		dst = dialect.AppendJSONStrings(append(dst, `,"stop":`...), *o.Stop)
+	}
+	if o.OutputSchema != nil {
+		dst = append(dst, `,"response_format":{"type":"json_schema","json_schema":{"name":"answer","strict":true,"schema":`...)
+		dst = append(appendSchema(dst, o.OutputSchema.Schema), "}}"...)
+	}
 	return dst
+}
+
+// appendSchema appends an output schema. What is no object, which CheckOptions refuses, becomes null: the body stays JSON.
+func appendSchema(dst, schema []byte) []byte {
+	if !isObject(schema) {
+		return append(dst, "null"...)
+	}
+	return appendCompact(dst, schema)
+}
+
+// CheckOptions implements dialect.OptionChecker. The family has both options, so the switches of the model decide.
+func (Family) CheckOptions(o dialect.CallOptions) error {
+	if err := dialect.CheckAnswer(o); err != nil {
+		return fmt.Errorf("%w: %w", ErrRequest, err)
+	}
+	return nil
 }
 
 // firstCharacters returns the first n characters of s.

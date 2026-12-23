@@ -17,7 +17,8 @@ the last one holds the key of the provider and makes the count of record.
 2. **Frame it once.** Call options (the provider's model name, the largest output, thinking, sampling) are not in the
    content. They travel beside it, and the last hop that owns them writes the request body around the sections with
    `dialect.Family.Frame`, which only concatenates. That hop may put one fragment of its own before the first system
-   text. It may lower the largest output, and it may refuse the call.
+   text. It may lower the largest output, and it may refuse the call. It calls `dialect.CheckOptions` first and sends
+   nothing that the function refuses.
 3. **Keep a run on its way.** The engine chooses the first hop by the run id; the last one is chosen by the root order
    id. That keeps the provider's cache warm.
 4. **Give the stream back unchanged**, then the usage: new input, cached input, cache write and output tokens, a mark
@@ -38,7 +39,7 @@ error codes. Every side compiles against it, so there is one definition of each.
 | `Veyra-Class` | Always `run` for a run |
 | `Veyra-Max-Output`, `Veyra-Options` | The call options |
 | `Veyra-Sections` | Names and byte lengths of the sections: `tools=120,messages=4096` |
-| `Veyra-Usage` (trailer) | Token counts and limits, as JSON |
+| `Veyra-Usage` (trailer) | Token counts, limits and, where the hop knows them, the AI credits of the step, as JSON |
 | `Veyra-Error` (header, or trailer after the first byte) | The error, as JSON |
 
 ### `Veyra-Options`
@@ -53,6 +54,33 @@ an option. It is parsed once per step, at the last hop. Two bounds hold when the
 2. **Valid text.** An option string that is not valid UTF-8 fails with `ErrBadStep` too. It is never sent with a
    replacement character in place of the bad bytes: a changed cache key would split a cache without a sign.
 
+The stop sequences (`stop`) and the output schema (`output_schema`) are options too. Their limits are chosen so that they
+fit the first bound beside the others; a character that is escaped counts as its escape.
+
+### The end and the form of an answer
+
+| Option | `openai_chat` | `anthropic_messages` | Refused when |
+| --- | --- | --- | --- |
+| `StepOptions.Stop` | `stop` | `stop_sequences` | `Switches.NoStop` is set |
+| `StepOptions.OutputSchema` | `response_format` with `json_schema` and `strict` | `output_config.format`, beside the level of thinking | `Switches.OutputSchema` is not set |
+
+- **Neither is ever dropped without a sign.** `dialect.CheckOptions` refuses it with the `ErrRequest` of the family, and a
+  hop answers that with `bad_request`. `Frame` cannot refuse, so it writes the option in any case. That alone is not
+  enough: some providers pass over a field that they do not know.
+- **A record without `Switches.OutputSchema` refuses a schema.** So a model gets schemas only when its record says so.
+- **Schemas go out as they are.** Which part of JSON Schema a provider takes is its own rule; it refuses the rest.
+- **Who gets the answer checks it.** It is whole only after `StopEnd`. A stop sequence gives `StopEnd` too, and it can end
+  the JSON inside a string.
+- **A schema stays the same within a conversation.** Another one empties the provider's cache.
+
+### Releases side by side
+
+The hops of a step may have different releases of `dialect`. A reader passes over an option and a field of the trailer that
+it does not know. For the AI credits that is right: nothing in the trailer means "not known". For the two options it means
+that a last hop of `dialect/v0.2.0` answers without them. So the last hop gets a new release first, and the engine or any
+other program that sets the options after it. The files `dialect/stepwire/testdata/v*.json` hold the wire of each release and
+never change.
+
 ## Request families
 
 A family is one wire format of model providers: `openai_chat` or `anthropic_messages`. The module `dialect` has no
@@ -63,6 +91,7 @@ bytes on every machine and in every release, because one changed byte empties th
 - `EncodePiece` turns one neutral block into one finished piece of JSON.
 - `Assemble` puts prefix and pieces in line. It copies nothing and writes no option.
 - `Frame` writes the request body around the sections.
+- `CheckOptions` refuses options that the model lacks (`dialect.OptionChecker`).
 - `NewReader` gives the reader of the answer.
 
 Differences between providers of one family are data (`dialect.Switches`), never a branch on a name. A family gets
@@ -86,13 +115,14 @@ The hop that sends the request calls these functions.
 
 ### What the families share
 
-Four functions of `dialect` do for both families what must not differ between them:
+Five functions of `dialect` do for both families what must not differ between them:
 
 | Function | What it does |
 | --- | --- |
 | `Fit` | Makes the blocks fit the model (below) |
 | `StripLoneSurrogates` | Leaves out the half of a surrogate pair that has no other half, which no provider accepts |
 | `Classify` | Says what the text of a provider's error means for the next step: too long, try again, or final |
+| `CheckAnswer` | Refuses stop sequences and an output schema that the model lacks or that pass a limit |
 | `LimitOutput` | Lowers the largest output to what the context window leaves beside the input. The last hop, which knows the size of the input, calls it; nothing raises the number again (DV-36) |
 
 Every string that a family writes goes through `dialect.AppendJSONString`, which writes it as the recorded request

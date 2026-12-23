@@ -31,7 +31,10 @@ import (
 // any number of goroutines may use it.
 type Family struct{}
 
-var _ dialect.Family = Family{}
+var (
+	_ dialect.Family        = Family{}
+	_ dialect.OptionChecker = Family{}
+)
 
 // ErrRequest is wrapped by every error of the encoders: the caller asked for a request that this family cannot write.
 var ErrRequest = errors.New("anthropic: cannot encode")

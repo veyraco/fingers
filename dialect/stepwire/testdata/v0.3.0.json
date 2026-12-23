@@ -61,5 +61,23 @@
       "name": "no AI credit used",
       "value": "{\"input\":0,\"cached_input\":0,\"cache_write\":0,\"output\":0,\"limits\":{},\"ai_credits_milli\":0}"
     }
+  ],
+  "errors": [
+    {
+      "name": "cut",
+      "value": "{\"code\":\"cut\",\"answer_started\":true}"
+    },
+    {
+      "name": "cap_reached",
+      "value": "{\"code\":\"cap_reached\",\"answer_started\":false,\"detail\":\"status 429\"}"
+    },
+    {
+      "name": "auth_failed",
+      "value": "{\"code\":\"auth_failed\",\"answer_started\":false,\"detail\":\"status 401\"}"
+    },
+    {
+      "name": "unknown_model",
+      "value": "{\"code\":\"unknown_model\",\"answer_started\":false,\"detail\":\"status 404\"}"
+    }
   ]
 }

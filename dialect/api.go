@@ -431,9 +431,9 @@ type StepOptions struct {
 	// marks (WI36). Where there are marks, their own lifetime counts.
 	LongCache bool `json:"long_cache,omitempty"`
 	// Stop holds the texts at which the answer ends; nil and an empty list mean none.
-	Stop *StopSequences `json:"-"`
+	Stop *StopSequences `json:"stop,omitempty"`
 	// OutputSchema is the form of the answer; nil means free text.
-	OutputSchema *OutputSchema `json:"-"`
+	OutputSchema *OutputSchema `json:"output_schema,omitempty"`
 }
 
 // StopSequences are texts at which an answer ends (FG31). The answer does not hold the text at which it ended, and its

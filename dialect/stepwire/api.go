@@ -90,7 +90,7 @@ type Usage struct {
 	Limits    Limits `json:"limits"`
 	// AICreditsMilli is the AI credits that this step used so far, in thousandths. Nil means that the hop does not
 	// know them; 0 means that the step used none.
-	AICreditsMilli *uint64 `json:"-"`
+	AICreditsMilli *uint64 `json:"ai_credits_milli,omitempty"`
 }
 
 // Limits is the state of the limits as of one model step (GR101). A limit that does not
@@ -133,6 +133,18 @@ const (
 	// CodeRouteMoved means the run may no longer use the route its model alias names. The
 	// engine goes on with the next model of its list, as between two turns (WI35).
 	CodeRouteMoved Code = "route_moved"
+	// CodeCut means a limit stopped the answer after it had begun, such as the provider's time for one request. It is an
+	// end like dialect.StopTimeLimit and no broken stream: the text that arrived counts, a tool call that is not whole
+	// does not, and the same request would be cut again. AnswerStarted is true (GR314).
+	CodeCut Code = "cut"
+	// CodeCapReached means the account at the provider has used up what it may use. A limit of this side, which covers
+	// the run, is CodeLimitReached.
+	CodeCapReached Code = "cap_reached"
+	// CodeAuthFailed means the provider does not take the credential of the connection. The proof of the run's rights is
+	// another matter: CodeHandleRejected.
+	CodeAuthFailed Code = "auth_failed"
+	// CodeUnknownModel means the provider has no model of the name that the connection gives.
+	CodeUnknownModel Code = "unknown_model"
 )
 
 // The names of the limits in Error.Limit (GR101).
@@ -166,6 +178,16 @@ func (e *Error) Error() string {
 		return "model step: " + string(e.Code)
 	}
 	return "model step: " + string(e.Code) + ": " + e.Detail
+}
+
+// MayRepeat reports whether the same request may be sent again after a wait (RC74, GR309): nothing of the answer arrived,
+// and the reason passes with time. A code that this release does not know gives false, because a request that is sent
+// again without need is paid twice.
+//
+// False does not always mean that the run is over: after CodeTooLong the caller asks with a shorter conversation, and
+// after CodeRouteMoved with the next model of its list.
+func (e *Error) MayRepeat() bool {
+	return !e.AnswerStarted // the code is not asked yet
 }
 
 // Status returns the HTTP status that goes with the code before the first byte of an

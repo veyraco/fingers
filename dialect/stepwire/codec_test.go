@@ -373,6 +373,7 @@ func TestEveryCodeHasAStatusOfItsOwnKind(t *testing.T) {
 	for _, code := range []Code{
 		CodeBusy, CodeProviderDown, CodeLimitReached, CodeLeaseUnavailable, CodeConnectionRemoved,
 		CodeProviderOff, CodeHandleRejected, CodeBadRequest, CodeTooLong, CodeRouteMoved,
+		CodeCut, CodeCapReached, CodeAuthFailed, CodeUnknownModel,
 	} {
 		if s := (&Error{Code: code}).Status(); s < 400 || s == http.StatusInternalServerError {
 			t.Errorf("code %s has the status %d", code, s)

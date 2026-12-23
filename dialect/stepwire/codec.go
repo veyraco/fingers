@@ -201,7 +201,7 @@ func (e *Error) Value() string {
 }
 
 // ParseError reads the value of the field Veyra-Error. A code it does not know is
-// returned as it is: the caller treats it as a step that failed for good.
+// returned as it is: the caller treats it as a step that failed for good, as MayRepeat does.
 func ParseError(text string) (*Error, error) {
 	var w wireError
 	if err := json.Unmarshal([]byte(text), &w); err != nil {
@@ -276,11 +276,17 @@ func (p *headerReader) number(name string, bits int) uint64 {
 
 // formatOptions writes the call options as ASCII JSON. It refuses a string that is not valid UTF-8: encoding/json would
 // send another one in its place, and a changed cache key splits a cache without anybody noticing (GR605).
+//
+// It holds the limits of dialect.CheckLimits too. ParseRequest does not: a hop may be older than the engine, and the last
+// hop checks the options with dialect.CheckOptions before it frames the request.
 func formatOptions(o dialect.StepOptions) (string, error) {
 	for _, s := range []string{o.Reasoning, o.ForceTool, o.CacheKey} {
 		if !utf8.ValidString(s) {
 			return "", fmt.Errorf("%w: %s: an option is not valid UTF-8", ErrBadStep, HeaderOptions)
 		}
+	}
+	if err := dialect.CheckLimits(o); err != nil {
+		return "", fmt.Errorf("%w: %s: %w", ErrBadStep, HeaderOptions, err)
 	}
 	b, err := json.Marshal(o)
 	if err != nil {

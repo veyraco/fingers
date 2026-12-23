@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -20,6 +21,7 @@ const (
 	v020MaxSections     = 8
 	v020MaxNameBytes    = 256
 	v020MaxOptionsBytes = 4096
+	v020MaxDetailBytes  = 256
 )
 
 // StepOptions are the call options the engine chooses for one step (FP2). They travel
@@ -319,4 +321,77 @@ func v020ParseID(s string) (id [16]byte, ok bool) {
 	}
 	copy(id[:], b)
 	return id, v020FormatID(id) == s
+}
+
+// Code names the reason a model step failed (RC74; FG46).
+type v020Code string
+
+// Error is a failed model step (RC74, FG31).
+type v020Error struct {
+	Code v020Code
+	// AnswerStarted says whether a byte of the answer had been delivered. Only a step
+	// that failed before the first byte is repeated.
+	AnswerStarted bool
+	// RetryAfter is when to ask again, for CodeBusy; whole milliseconds.
+	RetryAfter time.Duration
+	// Limit is the limit that was reached, for CodeLimitReached.
+	Limit string
+	// Detail is for logs: printable ASCII, at most MaxDetailBytes. It holds no text of
+	// the conversation and names no provider.
+	Detail string
+}
+
+// wireError is the JSON form of an Error.
+type v020WireError struct {
+	Code          v020Code `json:"code"`
+	AnswerStarted bool     `json:"answer_started"`
+	RetryAfterMS  int64    `json:"retry_after_ms,omitempty"`
+	Limit         string   `json:"limit,omitempty"`
+	Detail        string   `json:"detail,omitempty"`
+}
+
+// Value returns the value of the field Veyra-Error.
+func (e *v020Error) Value() string {
+	b, err := json.Marshal(v020WireError{
+		Code:          e.Code,
+		AnswerStarted: e.AnswerStarted,
+		RetryAfterMS:  max(e.RetryAfter, 0).Milliseconds(),
+		Limit:         e.Limit,
+		Detail:        v020Printable(e.Detail),
+	})
+	if err != nil {
+		panic("stepwire: an error of strings and numbers has no JSON form: " + err.Error())
+	}
+	return v020ASCIIJSON(b)
+}
+
+// ParseError reads the value of the field Veyra-Error. A code it does not know is
+// returned as it is: the caller treats it as a step that failed for good.
+func v020ParseError(text string) (*v020Error, error) {
+	var w v020WireError
+	if err := json.Unmarshal([]byte(text), &w); err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", ErrBadStep, ErrorField, err)
+	}
+	if w.Code == "" || w.RetryAfterMS < 0 || w.RetryAfterMS > math.MaxInt64/int64(time.Millisecond) {
+		return nil, fmt.Errorf("%w: %s has no code or an impossible wait", ErrBadStep, ErrorField)
+	}
+	return &v020Error{
+		Code:          w.Code,
+		AnswerStarted: w.AnswerStarted,
+		RetryAfter:    time.Duration(w.RetryAfterMS) * time.Millisecond,
+		Limit:         w.Limit,
+		Detail:        v020Printable(w.Detail),
+	}, nil
+}
+
+// printable cuts s and replaces everything but printable ASCII, so that a detail cannot
+// break a header or a log line.
+func v020Printable(s string) string {
+	s = strings.Map(func(c rune) rune {
+		if c < ' ' || c > '~' {
+			return '?'
+		}
+		return c
+	}, s)
+	return s[:min(len(s), v020MaxDetailBytes)]
 }

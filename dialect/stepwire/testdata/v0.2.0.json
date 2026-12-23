@@ -61,5 +61,47 @@
       "name": "nothing used",
       "value": "{\"input\":0,\"cached_input\":0,\"cache_write\":0,\"output\":0,\"limits\":{}}"
     }
+  ],
+  "errors": [
+    {
+      "name": "busy",
+      "value": "{\"code\":\"busy\",\"answer_started\":false,\"retry_after_ms\":1500,\"detail\":\"queue is full\"}"
+    },
+    {
+      "name": "provider_down",
+      "value": "{\"code\":\"provider_down\",\"answer_started\":false}"
+    },
+    {
+      "name": "limit_reached",
+      "value": "{\"code\":\"limit_reached\",\"answer_started\":false,\"limit\":\"tokens\"}"
+    },
+    {
+      "name": "lease_unavailable",
+      "value": "{\"code\":\"lease_unavailable\",\"answer_started\":false}"
+    },
+    {
+      "name": "connection_removed",
+      "value": "{\"code\":\"connection_removed\",\"answer_started\":false}"
+    },
+    {
+      "name": "provider_off",
+      "value": "{\"code\":\"provider_off\",\"answer_started\":false}"
+    },
+    {
+      "name": "handle_rejected",
+      "value": "{\"code\":\"handle_rejected\",\"answer_started\":false}"
+    },
+    {
+      "name": "bad_request",
+      "value": "{\"code\":\"bad_request\",\"answer_started\":false,\"detail\":\"status 400\"}"
+    },
+    {
+      "name": "too_long",
+      "value": "{\"code\":\"too_long\",\"answer_started\":false}"
+    },
+    {
+      "name": "route_moved",
+      "value": "{\"code\":\"route_moved\",\"answer_started\":false}"
+    }
   ]
 }

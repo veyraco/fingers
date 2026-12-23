@@ -1,14 +1,58 @@
 package dialect
 
-// The limits of the options about the end and the form of an answer.
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"unicode/utf8"
+)
+
+// The limits of the options about the end and the form of an answer. Together with the other options they fit the header
+// that carries them (stepwire.HeaderOptions), whose bound is older and does not move. Every hop knows the limits of its
+// own release: they may be raised, and then the last hop gets the new release first.
 const (
-	// MaxStopSequences is the most stop sequences of one request.
+	// MaxStopSequences is the most stop sequences of one request. The format of openai_chat takes no more.
 	MaxStopSequences = 4
 	// MaxStopBytes is the longest stop sequence, in bytes of UTF-8.
 	MaxStopBytes = 64
 	// MaxOutputSchemaBytes is the largest output schema, in bytes, without the spaces between its parts.
 	MaxOutputSchemaBytes = 3072
 )
+
+// CheckLimits refuses stop sequences and an output schema that no family writes: too many, too long, empty, not UTF-8, or
+// a schema that is not one JSON object. The writer of a step calls it, and CheckAnswer does. The text of the error holds
+// no part of the options.
+func CheckLimits(o StepOptions) error {
+	if o.Stop != nil {
+		if n := len(*o.Stop); n > MaxStopSequences {
+			return fmt.Errorf("%d stop sequences, at most %d", n, MaxStopSequences)
+		}
+		for i, s := range *o.Stop {
+			switch {
+			case s == "":
+				return fmt.Errorf("stop sequence %d is empty", i+1)
+			case len(s) > MaxStopBytes:
+				return fmt.Errorf("stop sequence %d has %d bytes, at most %d", i+1, len(s), MaxStopBytes)
+			case !utf8.ValidString(s):
+				return fmt.Errorf("stop sequence %d is not valid UTF-8", i+1)
+			}
+		}
+	}
+	if o.OutputSchema != nil {
+		var packed bytes.Buffer
+		err := json.Compact(&packed, o.OutputSchema.Schema)
+		switch {
+		case err != nil || packed.Bytes()[0] != '{':
+			return errors.New("the output schema is not a JSON object")
+		case !utf8.Valid(packed.Bytes()):
+			return errors.New("the output schema is not valid UTF-8")
+		case packed.Len() > MaxOutputSchemaBytes:
+			return fmt.Errorf("the output schema has %d bytes, at most %d", packed.Len(), MaxOutputSchemaBytes)
+		}
+	}
+	return nil
+}
 
 // The room that LimitOutput keeps free in the context window, in tokens. A provider counts the input with its own
 // tokenizer and refuses a request whose input and largest output together pass the window.

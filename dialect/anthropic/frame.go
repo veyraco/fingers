@@ -1,6 +1,9 @@
 package anthropic
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"math"
 	"net"
 	"strconv"
@@ -33,6 +36,8 @@ const (
 //   - A temperature is written only without thinking, and only for a model that takes one.
 //   - Nothing about the choice of tools is written for a request without tools. NoTools wins over ForceTool.
 //   - lead becomes the start of the first system text, or a system section of its own when there is none.
+//   - An output schema is the format in output_config, beside the level of thinking. Stop sequences are the last option.
+//     Frame writes both also for a model that lacks them, so that none is dropped without a sign: CheckOptions refuses.
 //
 // CacheKey is no part of the body; Headers writes it. LongCache says nothing here: this format has marks.
 func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.Buffers {
@@ -167,19 +172,22 @@ func appendOptions(dst []byte, o dialect.CallOptions, t thinking, hasTools bool)
 			dst = strconv.AppendFloat(dst, v, 'f', -1, 32)
 		}
 	}
+	effort := t.effort
 	switch {
 	case t.off:
 		dst = append(dst, `,"thinking":{"type":"disabled"}`...)
 	case t.inMessages:
 		dst = append(dst, `,"thinking":{"type":"adaptive","display":"summarized",`+
-			`"block_binding":{"prefix_mismatch_behavior":"drop_block"}},"output_config":{"effort":"low"}`...)
+			`"block_binding":{"prefix_mismatch_behavior":"drop_block"}}`...)
+		effort = "low"
 	case t.effort != "":
-		dst = append(dst, `,"thinking":{"type":"adaptive","display":"summarized"},"output_config":{"effort":"`+t.effort+`"}`...)
+		dst = append(dst, `,"thinking":{"type":"adaptive","display":"summarized"}`...)
 	case t.budget > 0:
 		dst = append(dst, `,"thinking":{"type":"enabled","budget_tokens":`...)
 		dst = strconv.AppendUint(dst, uint64(t.budget), 10)
 		dst = append(dst, `,"display":"summarized"}`...)
 	}
+	dst = appendOutputConfig(dst, effort, o.OutputSchema)
 	switch {
 	case !hasTools:
 	case o.NoTools:
@@ -188,7 +196,44 @@ func appendOptions(dst []byte, o dialect.CallOptions, t thinking, hasTools bool)
 		dst = append(dst, `,"tool_choice":{"type":"tool","name":`...)
 		dst = append(dialect.AppendJSONString(dst, o.ForceTool), '}')
 	}
+	if o.Stop != nil && len(*o.Stop) > 0 {
+		dst = dialect.AppendJSONStrings(append(dst, `,"stop_sequences":`...), *o.Stop)
+	}
 	return dst
+}
+
+// appendOutputConfig appends the one member that holds both the level of thinking and the form of the answer, or nothing
+// when there is neither. A schema that is no object, which CheckOptions refuses, becomes null: the body stays JSON.
+func appendOutputConfig(dst []byte, effort string, schema *dialect.OutputSchema) []byte {
+	if effort == "" && schema == nil {
+		return dst
+	}
+	dst = append(dst, `,"output_config":{`...)
+	if effort != "" {
+		dst = append(dst, `"effort":"`+effort+`"`...)
+	}
+	if schema != nil {
+		if effort != "" {
+			dst = append(dst, ',')
+		}
+		dst = append(dst, `"format":{"type":"json_schema","schema":`...)
+		var packed bytes.Buffer
+		if err := json.Compact(&packed, schema.Schema); err != nil || packed.Bytes()[0] != '{' {
+			dst = append(dst, "null"...)
+		} else {
+			dst = append(dst, packed.Bytes()...)
+		}
+		dst = append(dst, '}')
+	}
+	return append(dst, '}')
+}
+
+// CheckOptions implements dialect.OptionChecker. The family has both options, so the switches of the model decide.
+func (Family) CheckOptions(o dialect.CallOptions) error {
+	if err := dialect.CheckAnswer(o); err != nil {
+		return fmt.Errorf("%w: %w", ErrRequest, err)
+	}
+	return nil
 }
 
 // The forms of the session headers that a catalogue record can name (dialect.Switches.SessionHeaders, GR642). In this

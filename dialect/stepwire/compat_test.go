@@ -21,9 +21,10 @@ type vectors struct {
 		Headers map[string]string
 	}
 	Trailers []struct{ Name, Value string }
+	Errors   []struct{ Name, Value string }
 }
 
-func readVectors(t *testing.T, release string, requests, trailers int) vectors {
+func readVectors(t *testing.T, release string, requests, trailers, failures int) vectors {
 	t.Helper()
 	b, err := os.ReadFile("testdata/" + release + ".json")
 	if err != nil {
@@ -33,8 +34,9 @@ func readVectors(t *testing.T, release string, requests, trailers int) vectors {
 	if err := json.Unmarshal(b, &v); err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Requests) != requests || len(v.Trailers) != trailers {
-		t.Fatalf("%d requests and %d trailers, want %d and %d", len(v.Requests), len(v.Trailers), requests, trailers)
+	if len(v.Requests) != requests || len(v.Trailers) != trailers || len(v.Errors) != failures {
+		t.Fatalf("%d requests, %d trailers and %d errors, want %d, %d and %d",
+			len(v.Requests), len(v.Trailers), len(v.Errors), requests, trailers, failures)
 	}
 	return v
 }
@@ -79,7 +81,7 @@ func stops(s ...string) *dialect.StopSequences { return (*dialect.StopSequences)
 // long as nobody sets a new option.
 func TestTheWireOfV020(t *testing.T) {
 	half := float32(0.5)
-	v := readVectors(t, "v0.2.0", 3, 2)
+	v := readVectors(t, "v0.2.0", 3, 2, 10)
 	for i, o := range []dialect.StepOptions{
 		{Reasoning: "high", Temperature: &half, ForceTool: "lés"},
 		{Reasoning: "high", Temperature: &half, ForceTool: "lés", NoTools: true, CacheKey: "run-1", LongCache: true},
@@ -124,7 +126,7 @@ func TestTheWireOfV020(t *testing.T) {
 func TestTheWireOfV030(t *testing.T) {
 	half := float32(0.5)
 	schema := &dialect.OutputSchema{Schema: json.RawMessage(answerSchema)}
-	v := readVectors(t, "v0.3.0", 3, 2)
+	v := readVectors(t, "v0.3.0", 3, 2, 4)
 	for i, o := range []dialect.StepOptions{
 		{CacheKey: "run-1", Stop: stops("\n\nUser:", "</answer>", "lés")},
 		{CacheKey: "run-1", OutputSchema: schema},
@@ -170,6 +172,51 @@ func TestTheWireOfV030(t *testing.T) {
 		if err != nil || old.Input != want.Input || old.CachedInput != want.CachedInput || old.CacheWrite != want.CacheWrite ||
 			old.Output != want.Output || (old.Limits.Credits == nil) != (want.Limits.Credits == nil) {
 			t.Errorf("%s: v0.2.0 reads %+v, %v", kept.Name, old, err)
+		}
+	}
+}
+
+// TestTheErrorsOfEachRelease: both releases read every error and write it again without a change, so a relay of the older
+// one loses nothing. MayRepeat is the answer of this release to the question whether the caller may send the same again.
+func TestTheErrorsOfEachRelease(t *testing.T) {
+	older := readVectors(t, "v0.2.0", 3, 2, 10).Errors
+	newer := readVectors(t, "v0.3.0", 3, 2, 4).Errors
+	repeated := []Code{CodeBusy, CodeProviderDown, CodeLeaseUnavailable}
+	for _, kept := range slices.Concat(older, newer) {
+		got, err := ParseError(kept.Value)
+		if err != nil || string(got.Code) != kept.Name || got.Value() != kept.Value {
+			t.Errorf("%s: read as %+v, %v", kept.Name, got, err)
+			continue
+		}
+		if want := slices.Contains(repeated, got.Code); got.MayRepeat() != want {
+			t.Errorf("%s: MayRepeat is %t, want %t", kept.Name, !want, want)
+		}
+		old, err := v020ParseError(kept.Value)
+		if err != nil || old.Value() != kept.Value {
+			t.Errorf("%s: v0.2.0 reads %+v, %v", kept.Name, old, err)
+		}
+	}
+	// For v0.2.0 the new codes are codes that it does not know. Its contract says that such a step failed for good, and
+	// neither a wait nor a name of its own says anything else.
+	for _, kept := range newer {
+		old, err := v020ParseError(kept.Value)
+		if err != nil || old.RetryAfter != 0 {
+			t.Errorf("%s: v0.2.0 reads %+v, %v, want no wait", kept.Name, old, err)
+		}
+		for _, known := range older {
+			if known.Name == kept.Name {
+				t.Errorf("%s: v0.2.0 has this code already", kept.Name)
+			}
+		}
+	}
+}
+
+func TestMayRepeat(t *testing.T) {
+	for _, e := range []Error{
+		{Code: CodeBusy, AnswerStarted: true}, {Code: CodeProviderDown, AnswerStarted: true}, {Code: "a_code_of_tomorrow"}, {},
+	} {
+		if e.MayRepeat() {
+			t.Errorf("%+v may be repeated", e)
 		}
 	}
 }
