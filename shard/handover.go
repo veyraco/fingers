@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/veyraco/fingers/core"
@@ -21,6 +22,12 @@ const (
 // Drain hands every shard over and ends the lease (FG29). The copy claims nothing more; each
 // shard is given away when Owner.Lose returns, which is at the end of a turn. Until then its
 // lease is renewed and its runs go on.
+//
+// The other copies are told first. The first Lose is called when Config.Renew and half a
+// second have passed since a renewal that says "leaving" was confirmed: a shard that is
+// released earlier would wait for a copy that does not look for it yet. Until then the runs
+// go on as usual, with new turns. When no other live copy takes shards, there is nobody to
+// wait for.
 //
 // Drain returns nil when nothing is left. After a claim whose answer was lost it first waits
 // until that claim can no longer be carried out, about one lease length, and gives back what
@@ -70,6 +77,27 @@ func (k *Keeper) beginDrain() {
 		k.draining = true
 		k.renewAt = k.rt.Steady()
 	}
+}
+
+// askAlone asks once whether another copy can take the shards. When none can, the copy does not
+// wait before it gives them away. When the question fails, it waits.
+func (k *Keeper) askAlone() {
+	k.rt.Go("shard/alone", func() {
+		var leases []runstate.Lease
+		err := k.bounded(func(ctx context.Context) (err error) {
+			leases, err = k.st.Leases(ctx)
+			return err
+		})
+		if err != nil {
+			return
+		}
+		k.post(func() {
+			now := k.storeNow(k.rt.Steady())
+			if !slices.ContainsFunc(leases, func(l runstate.Lease) bool { return k.cfg.otherTakes(k.self, l, now) }) {
+				k.giveAt = 0
+			}
+		})
+	})
 }
 
 // giveAll gives away every shard that is not on its way already.
@@ -145,9 +173,4 @@ func (k *Keeper) release(s core.RunShard, epoch core.Epoch) {
 }
 
 // left notes that a shard has left the copy for good.
-func (k *Keeper) left(s core.RunShard) {
-	if k.round != nil {
-		k.round.gone[s] = k.leaving[s]
-	}
-	delete(k.leaving, s)
-}
+func (k *Keeper) left(s core.RunShard) { delete(k.leaving, s) }

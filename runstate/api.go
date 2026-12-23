@@ -45,12 +45,19 @@ type Store interface {
 	// over, and raises the epoch of each. It gives none for a while after the store itself
 	// changed its place, because leases may have been renewed at the old one.
 	ClaimShards(ctx context.Context, copy core.CopyID, max int) ([]ShardGrant, error)
-	// ReleaseShard gives a shard away in a planned hand-over.
+	// ReleaseShard gives a shard away in a planned hand-over. The row of the shard keeps who
+	// gave it away, under which epoch, and when.
 	ReleaseShard(ctx context.Context, f core.Fence) error
 	// Leases returns the lease rows of all engine copies.
 	Leases(ctx context.Context) ([]Lease, error)
-	// HolderOf returns the lease of the copy that holds a shard, and the shard's
-	// epoch. A caller uses it to address Wake.
+	// ShardsOf returns the shards a copy holds, each with the grant it was claimed with, and the
+	// number of run shards of the installation (FG29). The shards are sorted by number. A copy
+	// that holds nothing gets an empty list and the number of shards, not an error.
+	ShardsOf(ctx context.Context, copy core.CopyID) (held []ShardGrant, shards uint16, err error)
+	// HolderOf returns the lease of the copy that holds a shard, and the shard's epoch. It is
+	// the read of one shard for Wake: whoever wakes a run finds the address of its copy here.
+	// The answer is advice. It can be old when it arrives, and a call to the wrong copy only
+	// costs time, so no rule about safety may rest on it.
 	HolderOf(ctx context.Context, shard core.RunShard) (Lease, core.Epoch, error)
 
 	// runs of the copy's shards
@@ -87,7 +94,8 @@ type Store interface {
 	Park(ctx context.Context, f core.Fence, in ParkInput) error
 	// EndRun ends a run: run ended, interval closed, order state and evidence.
 	EndRun(ctx context.Context, f core.Fence, in EndInput) (EndResult, error)
-	// CrashInterval closes the dead holder's interval and opens the next segment (FG42).
+	// CrashInterval closes the interval that the holder before left open, because it died or
+	// gave the shard away, and opens the next segment (FG42).
 	CrashInterval(ctx context.Context, f core.Fence, in CrashInput) error
 	// NoteSandboxSeconds adds the time a sandbox was open to the open interval of a run.
 	NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, seconds int32) error
@@ -119,13 +127,15 @@ type Lease struct {
 }
 
 // ShardGrant is one shard a copy took with ClaimShards (FG29). The new epoch is
-// higher than every epoch the shard had before.
+// higher than every epoch the shard had before. ShardGrant.Takeover tells whether the copy
+// before died or gave the shard away.
 type ShardGrant struct {
 	Shard         core.RunShard
 	Epoch         core.Epoch  // the epoch the copy now holds the shard under
-	Previous      core.CopyID // the holder before; zero for a free shard
-	PreviousEpoch core.Epoch
-	TakenAt       time.Time // the store's clock
+	Previous      core.CopyID // the holder before; zero when nobody ever held the shard
+	PreviousEpoch core.Epoch  // the epoch Previous held it under
+	TakenAt       time.Time   // the store's clock
+	ReleasedAt    time.Time   // when Previous gave the shard away, on the store's clock; zero when it did not
 }
 
 // RunCursor is the place RunsOfShard goes on from: the last run of the page before
@@ -293,14 +303,16 @@ type EndResult struct {
 	AttemptsUsed    int16     // attempts the order has used, this one included (FG16)
 }
 
-// CrashInput is the transition after an engine copy died (FG42): the dead holder's
-// interval is closed at the last sign of life, and the next segment opens for the
-// new holder at the store's clock. The gap between them counts for nobody.
+// CrashInput is the transition after an engine copy died or gave the shard away (FG42):
+// the interval it left open is closed where its work ended, and the next segment opens for
+// the new holder at the store's clock. The gap between them counts for nobody.
 type CrashInput struct {
-	Org      core.OrgID
-	Run      core.RunID
+	Org core.OrgID
+	Run core.RunID
+	// DeadCopy is the holder before, ShardGrant.Previous. It is the caller itself when the
+	// caller took back a shard that it had given away.
 	DeadCopy core.CopyID
-	// EndedAt is the last journal record or the last lease renewal of the dead copy,
-	// whichever is later.
+	// EndedAt is ShardGrant.ReleasedAt after a hand-over. After a takeover it is the last
+	// journal record or the last lease renewal of the dead copy, whichever is later.
 	EndedAt time.Time
 }

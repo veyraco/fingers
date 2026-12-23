@@ -32,14 +32,57 @@ var ErrInput = errors.New("runstate: refused input")
 // for example parking a run that has ended. Nothing was written.
 var ErrState = errors.New("runstate: the state does not allow this step")
 
-// ShardRow is who holds one run shard (FG29). The epoch only rises; it stays when the
-// shard becomes free.
+// ShardRow is who holds one run shard, and who held it before (FG29). The epoch only rises;
+// it stays when the shard becomes free. Claimed and Released are the only ways it changes.
 type ShardRow struct {
 	Shard   core.RunShard
 	Holder  core.CopyID // zero when the shard is free
 	Epoch   core.Epoch
 	TakenAt time.Time // zero when the shard is free
+
+	Previous      core.CopyID // the last holder that died or gave the shard away; zero when there was none
+	PreviousEpoch core.Epoch  // the epoch it held the shard under
+	ReleasedAt    time.Time   // when it gave the shard away; zero when the shard was taken from it
 }
+
+// Claimed returns the row after a copy claimed the shard at the store's time now (FG29).
+// Whoever released a free shard stays named, with the time of the release. When the shard
+// still has a holder, its lease is over: it becomes the holder before, and it released
+// nothing.
+func (s ShardRow) Claimed(by core.CopyID, now time.Time) ShardRow {
+	if !s.Holder.IsZero() {
+		s.Previous, s.PreviousEpoch, s.ReleasedAt = s.Holder, s.Epoch, time.Time{}
+	}
+	s.Holder, s.TakenAt = by, now
+	s.Epoch++
+	return s
+}
+
+// Released returns the row after its holder gave the shard away at the store's time now
+// (FG29).
+func (s ShardRow) Released(now time.Time) ShardRow {
+	s.Previous, s.PreviousEpoch, s.ReleasedAt = s.Holder, s.Epoch, now
+	s.Holder, s.TakenAt = core.CopyID{}, time.Time{}
+	return s
+}
+
+// Grant returns the grant the holder of the shard has (FG29): ClaimShards and ShardsOf give
+// the same one.
+func (s ShardRow) Grant() ShardGrant {
+	return ShardGrant{
+		Shard:         s.Shard,
+		Epoch:         s.Epoch,
+		Previous:      s.Previous,
+		PreviousEpoch: s.PreviousEpoch,
+		TakenAt:       s.TakenAt,
+		ReleasedAt:    s.ReleasedAt,
+	}
+}
+
+// Takeover reports whether the shard was taken from a copy whose lease was over (FG29,
+// FG30). When it is false, the copy before gave the shard away at ReleasedAt, or nobody ever
+// held it.
+func (g ShardGrant) Takeover() bool { return !g.Previous.IsZero() && g.ReleasedAt.IsZero() }
 
 // HeldBy reports whether the fence holds: the shard is the fence's shard and is held by
 // its copy under its epoch (FG29, FG33). A free shard is held by nobody, also not by a
@@ -273,13 +316,15 @@ func CheckEnd(in EndInput) error {
 	return nil
 }
 
-// CheckCrash refuses a crash input that breaks a rule by itself (FG42).
-func CheckCrash(f core.Fence, in CrashInput) error {
+// CheckCrash refuses a crash input that breaks a rule by itself (FG42). The copy that is
+// named may be the caller: a copy can take back a shard that it gave away, and then the
+// interval left open is its own (CrashClosed).
+func CheckCrash(_ core.Fence, in CrashInput) error {
 	switch {
 	case in.Org.IsZero() || in.Run.IsZero():
 		return refused("a crash names its organization and run")
-	case in.DeadCopy.IsZero() || in.DeadCopy == f.Copy:
-		return refused("a crash names the copy that died, which is not the caller")
+	case in.DeadCopy.IsZero():
+		return refused("a crash names the copy that held the shard before")
 	case in.EndedAt.IsZero():
 		return refused("a crash names the last sign of life")
 	}

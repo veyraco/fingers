@@ -151,6 +151,7 @@ The lease, the plan of runs, the memory ceiling and the 60 s of a hand-over are 
 | Shards a copy gives away at the same time to even out the load | 16, guess | `shard.movedAtOnce` | Provisional, to be measured. The runs of a shard that moves pause until it is claimed |
 | Shards the first claim of a copy takes; later rounds at most double what it holds | 16, guess | `shard.firstClaim` | The runs in a free shard are not known before |
 | Pause between two rounds while another copy leaves | 0.5 s, guess | `shard.handOverPause` | A released shard should not wait for a renewal |
+| Wait of a leaving copy before it releases its first shard | 3.5 s (`Renew` + `handOverPause`) | `Keeper.renewed` | The other copies learn first that it leaves (GR687) |
 | Limit of one call of the run store for leases and shards | The own stop, 7 s | `Config.StopAfter` | A later answer proves nothing |
 | Pause before a release is made again | 1 s, guess | `shard.releasePause` | |
 | Takeovers a report lists | 32 | `shard.keptTakeovers` | The total is counted beside them |
@@ -185,7 +186,8 @@ Held time is how long a run holds its place (FG41, FG42).
 - It begins when the run gets a place and ends when it gives it back. A parked run holds none.
 - Every begin and end is a time of the store's clock, never of an engine process.
 - When a copy dies, its interval ends at its last sign of life: the later of its last journal entry and its last lease
-  renewal. The next interval begins with the new holder. The gap counts for nobody.
+  renewal. When a copy gives a shard away, the interval ends at the release. The next interval begins with the new
+  holder. The gap counts for nobody.
 
 ## The steady clock
 

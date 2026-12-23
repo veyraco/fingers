@@ -2,9 +2,7 @@ package shard
 
 import (
 	"context"
-	"errors"
 	"maps"
-	"math"
 	"slices"
 	"time"
 
@@ -20,8 +18,8 @@ const movedAtOnce = 16
 // round claims at most as many as the copy has.
 const firstClaim = 16
 
-// handOverPause is the time between two rounds while another copy hands its shards over. A
-// round that finds nothing free writes nothing.
+// handOverPause is the time between two rounds while another copy hands its shards over, and
+// while this copy waits for its part of them. A round that finds nothing free writes nothing.
 const handOverPause = 500 * time.Millisecond
 
 // round is one visit to the shards at the store: a check of what the copy holds, a claim,
@@ -29,22 +27,24 @@ const handOverPause = 500 * time.Millisecond
 type round struct {
 	lapses int           // k.lapses when it began
 	began  time.Duration // on the steady clock
-	check  bool          // read who holds every shard
+	check  bool          // read which shards the store gives to this copy
 	claim  bool          // claim what is free, as far as the copy may
 	now    time.Time     // the store's time when it began
 	load   load
 	held   int // shards the copy had when it began
 
-	// gone holds the shards that left the copy while the round ran. Only the loop uses it.
-	gone map[core.RunShard]core.Epoch
+	// known holds the shards the copy had when the round began, those it was giving away
+	// among them. Only a round claims, so whatever else the store gives to this copy came from a
+	// claim whose answer was lost.
+	known map[core.RunShard]core.Epoch
 
 	// What the round learned. Its task fills this in and posts the round to the loop.
 
 	checked bool
-	shards  int                          // the number of run shards
-	mine    map[core.RunShard]core.Epoch // the shards the store gives to this copy
+	shards  int                                   // the number of run shards
+	mine    map[core.RunShard]runstate.ShardGrant // the shards the store gives to this copy
 
-	leases []runstate.Lease // read before the claim: a dead copy's last renewal cannot change after it
+	leases []runstate.Lease // read before the claim, so that they show the last renewal of a copy that is dead by then
 	split  split            // zero unless the leases were read
 	grants []runstate.ShardGrant
 	lost   bool // the claim ended with an error, so it may have been carried out
@@ -52,7 +52,8 @@ type round struct {
 
 // split is how the shards are divided between the copies.
 type split struct {
-	share int       // how many shards one copy should hold
+	share int       // how many shards one copy should hold at most
+	least int       // how many a copy that takes shards can expect: the share rounded down
 	want  int       // how many this copy may claim now
 	next  time.Time // when the lease of a copy that has missed renewals ends, if that is before the next renewal
 	soon  bool      // another copy hands its shards over, and this one may claim some of them
@@ -75,8 +76,10 @@ func (k *Keeper) startRound(now time.Duration) {
 		now:    k.storeNow(now),
 		load:   k.load(),
 		held:   len(k.heldShards()) + len(k.waiting),
-		gone:   map[core.RunShard]core.Epoch{},
 		shards: k.shards,
+	}
+	if r.check {
+		r.known = k.known()
 	}
 	k.round, k.roundAt = r, never
 	k.rt.Go("shard/round", func() {
@@ -87,12 +90,15 @@ func (k *Keeper) startRound(now time.Duration) {
 
 // visit is the part of a round that talks to the store.
 func (k *Keeper) visit(r *round) {
+	needed := false // whether the check is worth nothing without the leases
 	if r.check {
+		first := r.shards == 0
 		if r.shards, r.mine, r.checked = k.checkShards(); !r.checked {
 			return
 		}
+		needed = !first && r.foundTakeover()
 	}
-	if !r.claim {
+	if !r.claim && !needed {
 		return
 	}
 	err := k.bounded(func(ctx context.Context) (err error) {
@@ -100,6 +106,11 @@ func (k *Keeper) visit(r *round) {
 		return err
 	})
 	if err != nil {
+		// The owner must get the lease of a copy that died. The next round finds the shard again.
+		r.checked = r.checked && !needed
+		return
+	}
+	if !r.claim {
 		return
 	}
 	r.split = k.cfg.split(k.self, r.shards, r.held, r.load, r.leases, r.now)
@@ -115,28 +126,45 @@ func (k *Keeper) visit(r *round) {
 	}
 }
 
-// checkShards asks the store for the holder of every shard. The first number that does not
-// exist is the number of shards.
-func (k *Keeper) checkShards() (shards int, mine map[core.RunShard]core.Epoch, ok bool) {
-	mine = map[core.RunShard]core.Epoch{}
-	for shards = 0; shards <= math.MaxUint16; shards++ {
-		s := core.RunShard(shards)
-		var holder runstate.Lease
-		var epoch core.Epoch
-		err := k.bounded(func(ctx context.Context) (err error) {
-			holder, epoch, err = k.st.HolderOf(ctx, s)
-			return err
-		})
-		switch {
-		case errors.Is(err, runstate.ErrNotFound):
-			return shards, mine, true
-		case err != nil:
-			return 0, nil, false
-		case holder.Copy == k.self:
-			mine[s] = epoch
-		}
+// checkShards asks the store which shards this copy holds, and how many there are.
+func (k *Keeper) checkShards() (shards int, mine map[core.RunShard]runstate.ShardGrant, ok bool) {
+	var held []runstate.ShardGrant
+	err := k.bounded(func(ctx context.Context) error {
+		h, n, err := k.st.ShardsOf(ctx, k.self)
+		held, shards = h, int(n)
+		return err
+	})
+	if err != nil {
+		return 0, nil, false
+	}
+	mine = make(map[core.RunShard]runstate.ShardGrant, len(held))
+	for _, g := range held {
+		mine[g.Shard] = g
 	}
 	return shards, mine, true
+}
+
+// known returns the shards the copy has, waits to adopt or is giving away.
+func (k *Keeper) known() map[core.RunShard]core.Epoch {
+	k.mu.Lock()
+	known := maps.Clone(k.held)
+	k.mu.Unlock()
+	maps.Copy(known, k.leaving)
+	for s, a := range k.waiting {
+		// The actors of an earlier epoch may still stop. The store no longer names that one.
+		known[s] = a.grant.Epoch
+	}
+	return known
+}
+
+// foundTakeover reports whether the check found a shard that a lost claim took from a dead copy.
+func (r *round) foundTakeover() bool {
+	for s, g := range r.mine {
+		if r.known[s] != g.Epoch && g.Takeover() {
+			return true
+		}
+	}
+	return false
 }
 
 // split divides the shards evenly between the copies that take new ones: alive, not handing
@@ -156,7 +184,7 @@ func (c Config) split(self core.CopyID, shards, held int, own load, leases []run
 			out.next = l.Until
 		}
 		leaving = leaving || l.Draining
-		if c.takes(load{runs: int(l.RunsHeld), memory: float64(l.MemoryFraction), draining: l.Draining}) {
+		if c.otherTakes(self, l, now) {
 			taking++
 		}
 	}
@@ -167,6 +195,7 @@ func (c Config) split(self core.CopyID, shards, held int, own load, leases []run
 	if !c.takes(own) {
 		return out
 	}
+	out.least = shards / taking // this copy is one of them
 	// The store does not say how many runs a free shard has. So a round at most doubles what
 	// the copy holds: the owner reports the runs of these shards before many more are taken.
 	out.want = min(max(out.share-held, 0), max(held, firstClaim))
@@ -184,6 +213,12 @@ func (c Config) split(self core.CopyID, shards, held int, own load, leases []run
 // takes reports whether a copy with this load takes new shards.
 func (c Config) takes(l load) bool {
 	return !l.draining && l.runs < c.PlanRuns && l.memory <= c.MemoryCeiling
+}
+
+// otherTakes reports whether another copy than self has this lease, is alive and takes new shards.
+func (c Config) otherTakes(self core.CopyID, l runstate.Lease, now time.Time) bool {
+	return l.Copy != self && !runstate.LeaseOver(l.Until, now) &&
+		c.takes(load{runs: int(l.RunsHeld), memory: float64(l.MemoryFraction), draining: l.Draining})
 }
 
 // visited takes in what a round learned.
@@ -205,19 +240,35 @@ func (k *Keeper) visited(r *round) {
 			k.roundAt = now
 		}
 	}
-	k.granted(r)
+	k.take(r.grants, r.leases)
 	if !r.split.next.IsZero() {
 		// The lease of another copy ends before our next renewal. A round at that moment
 		// keeps the takeover short.
 		k.roundAt = min(k.roundAt, now+r.split.next.Sub(k.storeNow(now))+time.Millisecond)
 	}
-	if r.split.soon {
+	if r.split.soon || k.looksOften(r, now) {
 		// A shard that is released next should not wait for our next renewal.
 		k.roundAt = min(k.roundAt, now+handOverPause)
 	}
 	if r.split.share > 0 && !k.draining {
 		k.evenOut(r.split.share)
 	}
+}
+
+// looksOften reports whether the copy has less than its part and looks again soon: other copies
+// give shards away to even out the load, and their leases do not say so. It does that for one
+// lease length after its last claim that brought something, or after its first look when none
+// did. The end is needed because another copy may have a reason to keep its shards. The part is
+// rounded down: with 5 shards and 2 copies one of them has 2 for good, and must not ask for a
+// third.
+func (k *Keeper) looksOften(r *round, now time.Duration) bool {
+	if r.split.share == 0 {
+		return false // the round did not come so far
+	}
+	if k.lookUntil == 0 || len(r.grants) > 0 {
+		k.lookUntil = now + k.cfg.Lease
+	}
+	return len(k.heldShards())+len(k.waiting) < r.split.least && now+handOverPause <= k.lookUntil
 }
 
 // settle compares what the copy believes it holds with what the store said, and ends the
@@ -229,7 +280,7 @@ func (k *Keeper) settle(r *round) {
 	k.mu.Lock()
 	var lost []core.RunShard
 	for _, s := range byNumber(k.held) {
-		if r.mine[s] != k.held[s] {
+		if r.mine[s].Epoch != k.held[s] {
 			lost = append(lost, s)
 		}
 	}
@@ -253,52 +304,47 @@ func (k *Keeper) settle(r *round) {
 		})
 	}
 	for _, s := range byNumber(k.waiting) {
-		if r.mine[s] != k.waiting[s].grant.Epoch {
+		if r.mine[s].Epoch != k.waiting[s].grant.Epoch {
 			delete(k.waiting, s)
 		}
 	}
+	var found []runstate.ShardGrant
 	for _, s := range byNumber(r.mine) {
-		if epoch := r.mine[s]; !k.knows(r, s, epoch) {
-			k.found(s, epoch, first)
+		if g := r.mine[s]; r.known[s] != g.Epoch {
+			found = append(found, g)
 		}
 	}
-}
-
-// knows reports whether a shard the store gives to this copy is one the Keeper has, or had
-// while the round ran.
-func (k *Keeper) knows(r *round, s core.RunShard, epoch core.Epoch) bool {
-	if f, ok := k.Fence(s); ok && f.Epoch == epoch {
-		return true
-	}
-	return k.waiting[s].grant.Epoch == epoch || k.leaving[s] == epoch || r.gone[s] == epoch
-}
-
-// found deals with a shard that is ours at the store although no claim told us so.
-func (k *Keeper) found(s core.RunShard, epoch core.Epoch, first bool) {
 	if first {
-		// Before the first claim nothing can be ours, so the id of this copy was used
-		// before. A fence cannot tell the two processes apart under this epoch. The shard is
-		// given back, and the next claim raises the epoch.
-		k.leaving[s] = epoch
-		k.rt.Go("shard/give-back", func() {
-			k.release(s, epoch)
-			k.post(func() { k.left(s) })
-		})
+		k.giveBack(found)
 		return
 	}
-	// The answer to a claim was lost. Nobody has written under this epoch yet.
-	k.waiting[s] = adoption{grant: runstate.ShardGrant{Shard: s, Epoch: epoch, PreviousEpoch: epoch - 1}}
+	// The answer to a claim was lost. Nobody has written under these epochs yet.
+	k.take(found, r.leases)
 }
 
-// granted takes in the shards of a claim. They are adopted when the lease is proven: a claim
-// whose answer came late may have been overtaken by another copy.
-func (k *Keeper) granted(r *round) {
+// giveBack releases the shards that the store gives to this copy at its first look. Before the
+// first claim nothing can be ours, so the id of this copy was used before. A fence cannot tell
+// the two processes apart under this epoch; the next claim raises it.
+func (k *Keeper) giveBack(found []runstate.ShardGrant) {
+	for _, g := range found {
+		k.leaving[g.Shard] = g.Epoch
+		k.rt.Go("shard/give-back", func() {
+			k.release(g.Shard, g.Epoch)
+			k.post(func() { k.left(g.Shard) })
+		})
+	}
+}
+
+// take takes in the shards of a claim, whether its answer came or a check found them. They are
+// adopted when the lease is proven: a claim whose answer came late may have been overtaken by
+// another copy. A shard that was taken from a dead copy comes with the lease of that copy.
+func (k *Keeper) take(grants []runstate.ShardGrant, leases []runstate.Lease) {
 	var events []Takeover
-	for _, g := range r.grants {
+	for _, g := range grants {
 		a := adoption{grant: g}
-		if !g.Previous.IsZero() {
-			a.previous = leaseOf(r.leases, g.Previous)
-			i := slices.IndexFunc(events, func(e Takeover) bool { return e.From == g.Previous })
+		if g.Takeover() {
+			a.previous = k.cfg.leaseBefore(leases, g)
+			i := slices.IndexFunc(events, func(e Takeover) bool { return e.From == g.Previous && e.TakenAt.Equal(g.TakenAt) })
 			if i < 0 {
 				i = len(events)
 				events = append(events, Takeover{From: g.Previous, LastRenewal: a.previous.RenewedAt, TakenAt: g.TakenAt})
@@ -314,15 +360,25 @@ func (k *Keeper) granted(r *round) {
 	k.report.Takeovers = all[max(len(all)-keptTakeovers, 0):]
 }
 
-// leaseOf returns the lease of a copy. A copy that left no lease gets one with its id alone,
-// so that the owner still sees a takeover.
-func leaseOf(leases []runstate.Lease, id core.CopyID) *runstate.Lease {
+// leaseBefore returns the lease of the copy a shard was taken from, as it was when the shard
+// was taken. A copy that left no lease gets one with its id alone, so that the owner still sees
+// a takeover.
+//
+// A check reads the leases after the claim that it finds. The copy may have come back by then
+// and renewed, and that renewal is no sign of life from before the takeover. Its lease was
+// over when the shard was taken, so its last renewal before that was at least one lease length
+// earlier. That time is given instead.
+func (c Config) leaseBefore(leases []runstate.Lease, g runstate.ShardGrant) *runstate.Lease {
 	for _, l := range leases {
-		if l.Copy == id {
-			return &l
+		if l.Copy != g.Previous {
+			continue
 		}
+		if !runstate.LeaseOver(l.Until, g.TakenAt) {
+			l.Until, l.RenewedAt = g.TakenAt, g.TakenAt.Add(-c.Lease)
+		}
+		return &l
 	}
-	return &runstate.Lease{Copy: id}
+	return &runstate.Lease{Copy: g.Previous}
 }
 
 // adoptWaiting gives the owner the shards that wait for it. It is called while the lease is

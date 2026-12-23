@@ -319,12 +319,17 @@ func TestCheckCrash(t *testing.T) {
 	if err := CheckCrash(f, good); err != nil {
 		t.Fatalf("a good crash was refused: %v", err)
 	}
+	// The caller gave the shard away and took it back: the open interval is its own.
+	own := good
+	own.DeadCopy = f.Copy
+	if err := CheckCrash(f, own); err != nil {
+		t.Errorf("a copy may not end its own old interval: %v", err)
+	}
 	for name, spoil := range map[string]func(in *CrashInput){
-		"no organization":        func(in *CrashInput) { in.Org = core.OrgID{} },
-		"no run":                 func(in *CrashInput) { in.Run = core.RunID{} },
-		"no dead copy":           func(in *CrashInput) { in.DeadCopy = core.CopyID{} },
-		"the caller as the dead": func(in *CrashInput) { in.DeadCopy = f.Copy },
-		"no last sign of life":   func(in *CrashInput) { in.EndedAt = time.Time{} },
+		"no organization":      func(in *CrashInput) { in.Org = core.OrgID{} },
+		"no run":               func(in *CrashInput) { in.Run = core.RunID{} },
+		"no dead copy":         func(in *CrashInput) { in.DeadCopy = core.CopyID{} },
+		"no last sign of life": func(in *CrashInput) { in.EndedAt = time.Time{} },
 	} {
 		in := good
 		spoil(&in)

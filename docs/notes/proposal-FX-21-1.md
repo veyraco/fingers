@@ -1,7 +1,7 @@
 # Proposal FX-21-1: ask the store which shards a copy holds
 
-**Status: proposed, not applied.** Contract file touched: `runstate/api.go`. Written by FX-21; nothing in this pull
-request changes `runstate`.
+**Status: accepted (GR686), applied by FX-48.** `HolderOf` stays beside the new method, for `Wake` only. Contract file
+touched: `runstate/api.go`. Written by FX-21.
 
 ## What is missing
 

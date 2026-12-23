@@ -45,10 +45,11 @@ type Owner interface {
 	// while a Lose of the same shard still runs.
 	//
 	// previous is the lease of the copy that held the shard before, as it was when the
-	// shard was taken; its RenewedAt is that copy's last renewal (FG42). It is nil when
-	// the shard was free. A grant without a TakenAt is a shard whose claim was carried out
-	// while its answer was lost: who held it before is not known, and the owner treats it as
-	// a takeover from the copies its open intervals name.
+	// shard was taken; its RenewedAt is that copy's last renewal (FG42). It is given only
+	// for a takeover (runstate.ShardGrant.Takeover). It is nil after a planned hand-over,
+	// and for a shard that nobody ever held: the grant then names the copy before and the
+	// time of its release. A claim that was carried out while its answer was lost is adopted
+	// with the same grant and the same lease as any other.
 	Adopt(g runstate.ShardGrant, previous *runstate.Lease)
 	// Lose stops the actors of a shard and returns when none of them will write again.
 	// Keeper.Fence tells how much time they have, and its answer can change while Lose

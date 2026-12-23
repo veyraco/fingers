@@ -3,6 +3,7 @@ package shard
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ const (
 var leasePoints = []string{
 	"runstate/RenewLease", "runstate/RenewLease" + answerPoint,
 	"runstate/RenewLease", "runstate/RenewLease" + answerPoint, // twice as likely
-	"runstate/HolderOf", "runstate/HolderOf" + answerPoint,
+	"runstate/ShardsOf", "runstate/ShardsOf" + answerPoint,
 	"runstate/Leases", "runstate/Leases" + answerPoint,
 	"runstate/ClaimShards", "runstate/ClaimShards" + answerPoint,
 	"runstate/ReleaseShard", "runstate/ReleaseShard" + answerPoint,
@@ -52,7 +53,7 @@ func (n *reached) add(m *member) {
 	n.lost.Add(int64(s.ShardsLost))
 	n.takeovers.Add(int64(s.TakeoverCount))
 	for _, ev := range m.owner.all("adopt") {
-		if ev.grant.TakenAt.IsZero() {
+		if !slices.Contains(m.line.told, ev.grant) {
 			n.found.Add(1)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -133,12 +134,84 @@ func TestReleasedShardGetsAHigherEpoch(t *testing.T) {
 	w := newWorld(t, 1)
 	f := w.take(copyA)
 	w.must(w.st.ReleaseShard(ctx, f))
-	if l, epoch, err := w.st.HolderOf(ctx, 0); err != nil || !l.Copy.IsZero() || epoch != f.Epoch {
-		t.Errorf("HolderOf a free shard = %+v, %d, %v", l, epoch, err)
+	if held, shards, err := w.st.ShardsOf(ctx, copyA); err != nil || len(held) != 0 || shards != 1 {
+		t.Errorf("after the release A has %+v of %d shards, %v; want nothing of 1", held, shards, err)
 	}
 	if again := w.take(copyA); again.Epoch != f.Epoch+1 {
 		t.Errorf("the epoch went from %d to %d", f.Epoch, again.Epoch)
 	}
+}
+
+// The row of a shard says who held it before, and whether that copy gave it away or died. The
+// grant of a claim and the later answer of ShardsOf are the same.
+func TestAShardKeepsWhoHeldItBefore(t *testing.T) {
+	w := newWorld(t, 1)
+	claim := func(what string, id core.CopyID, want runstate.ShardGrant, takeover bool) core.Fence {
+		t.Helper()
+		w.renew(id)
+		want.TakenAt = w.db.Now()
+		got, err := w.st.ClaimShards(ctx, id, 1)
+		if err != nil || len(got) != 1 || got[0] != want || got[0].Takeover() != takeover {
+			t.Fatalf("%s: the claim gave %+v, %v; want %+v, a takeover: %t", what, got, err, want, takeover)
+		}
+		w.clock.advance(time.Second)
+		if held, shards, err := w.st.ShardsOf(ctx, id); err != nil || shards != 1 || !slices.Equal(held, got) {
+			t.Fatalf("%s: ShardsOf = %+v, %d, %v; want the grant %+v", what, held, shards, err, got)
+		}
+		return core.Fence{Copy: id, Epoch: want.Epoch}
+	}
+	release := func(f core.Fence) time.Time {
+		t.Helper()
+		at := w.db.Now()
+		w.must(w.st.ReleaseShard(ctx, f))
+		want := runstate.ShardRow{Epoch: f.Epoch, Previous: f.Copy, PreviousEpoch: f.Epoch, ReleasedAt: at}
+		if row := w.db.Shards()[0]; row != want {
+			t.Fatalf("a released shard is %+v, want %+v", row, want)
+		}
+		w.clock.advance(time.Second)
+		return at
+	}
+
+	a := claim("nobody ever held it", copyA, runstate.ShardGrant{Epoch: 1}, false)
+	at := release(a)
+	claim("A gave it away", copyB, runstate.ShardGrant{Epoch: 2, Previous: copyA, PreviousEpoch: 1, ReleasedAt: at}, false)
+	w.clock.advance(lease)
+	c := claim("B died", copyC, runstate.ShardGrant{Epoch: 3, Previous: copyB, PreviousEpoch: 2}, true)
+	at = release(c)
+	claim("C gave it away and takes it back", copyC, runstate.ShardGrant{Epoch: 4, Previous: copyC, PreviousEpoch: 3, ReleasedAt: at}, false)
+}
+
+func TestShardsOfListsWhatACopyHolds(t *testing.T) {
+	w := newWorld(t, 5)
+	w.renew(copyA)
+	w.renew(copyB)
+	first, err := w.st.ClaimShards(ctx, copyA, 2)
+	w.must(err)
+	_, err = w.st.ClaimShards(ctx, copyB, 1)
+	w.must(err)
+	last, err := w.st.ClaimShards(ctx, copyA, 5)
+	w.must(err)
+	w.clock.advance(2 * lease) // nobody claimed them, so A still holds them
+	held, shards, err := w.st.ShardsOf(ctx, copyA)
+	if want := append(first, last...); err != nil || shards != 5 || len(want) != 4 || !slices.Equal(held, want) {
+		t.Errorf("ShardsOf A = %+v, %d, %v; want %+v", held, shards, err, want)
+	}
+	for _, id := range []core.CopyID{copyC, {}} {
+		if held, shards, err := w.st.ShardsOf(ctx, id); err != nil || len(held) != 0 || shards != 5 {
+			t.Errorf("ShardsOf %s = %+v, %d, %v; want nothing of 5 shards", id, held, shards, err)
+		}
+	}
+}
+
+// HolderOf is the read of one shard for Wake.
+func TestHolderOfNamesTheHolderOfOneShard(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	w.must(w.st.ReleaseShard(ctx, f))
+	if l, epoch, err := w.st.HolderOf(ctx, 0); err != nil || !l.Copy.IsZero() || epoch != f.Epoch {
+		t.Errorf("HolderOf a free shard = %+v, %d, %v", l, epoch, err)
+	}
+	w.take(copyA)
 	if l, _, err := w.st.HolderOf(ctx, 0); err != nil || l.Copy != copyA {
 		t.Errorf("HolderOf = %+v, %v", l, err)
 	}
@@ -232,6 +305,40 @@ func TestCrashAfterAHandOverEndsTheIntervalOfAnEarlierCopy(t *testing.T) {
 	w.must(w.st.CrashInterval(ctx, a, runstate.CrashInput{Org: org, Run: r, DeadCopy: copyB, EndedAt: lastSign}))
 	if got, err := w.st.SpentSeconds(ctx, org, o); err != nil || got != 2 {
 		t.Errorf("SpentSeconds = %d, %v; want 2, the minute counts for nobody", got, err)
+	}
+}
+
+// A planned hand-over leaves the interval open. The next holder ends it at the release, also
+// when it is the copy that gave the shard away: the gap counts for nobody.
+func TestTheIntervalEndsAtTheReleaseAfterAHandOver(t *testing.T) {
+	for name, next := range map[string]core.CopyID{"to another copy": copyB, "back to the same copy": copyA} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, 1)
+			a := w.take(copyA)
+			o := w.order(1)
+			r := w.place(o, 1)
+			w.begin(a, r)
+			w.clock.advance(2 * time.Second)
+			w.must(w.st.ReleaseShard(ctx, a)) // 2 s
+			w.clock.advance(time.Minute)
+			f := w.take(next)
+			held, _, err := w.st.ShardsOf(ctx, next)
+			w.must(err)
+			w.clock.advance(time.Second)
+			crash := runstate.CrashInput{Org: org, Run: r, DeadCopy: held[0].Previous, EndedAt: held[0].ReleasedAt}
+			w.must(w.st.CrashInterval(ctx, f, crash))
+			w.clock.advance(3 * time.Second)
+			w.must(w.st.CrashInterval(ctx, f, crash)) // a repeat changes nothing
+			res, err := w.st.EndRun(ctx, f, doneInput(o, r))
+			w.must(err)
+			if res.IntervalSeconds != 3 || res.SpentSeconds != 5 {
+				t.Errorf("EndRun = %+v; want 3 s of 5 s", res)
+			}
+			intervals := w.db.Intervals(org, r)
+			if len(intervals) != 2 || intervals[0].Cause != core.IntervalCrash || !intervals[0].EndedAt.Equal(held[0].ReleasedAt) {
+				t.Errorf("the intervals are %+v, want the first one to end at %s", intervals, held[0].ReleasedAt)
+			}
+		})
 	}
 }
 
