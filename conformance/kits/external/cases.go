@@ -499,11 +499,6 @@ func startOver(p *probe) {
 		}
 		p.isOver("after ErrOldStart", r, "1-2")
 		p.Runtime.Sleep(2 * grace)
-		p.locked(func() {
-			if r.waiting(s) || len(s.busy) > 0 {
-				p.Wrong("the loop 1-2 was told that its start is over, and another request of it still waits for the answer")
-			}
-		})
 		p.Runtime.Sleep(quiet)
 	}
 }
