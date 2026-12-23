@@ -273,6 +273,9 @@ func TestBrokenBrokersFail(t *testing.T) {
 			t.Errorf("a broker that %s was not found by %q: %s", f.fault, f.found, r)
 		}
 		useful[f.found] = true
+		if f.fault == usesAgain {
+			t.Logf("PROOF: %s: %s", f.fault, r)
+		}
 	}
 	for _, name := range simulated(t, seed, nil).Passed {
 		if !useful[name] {
