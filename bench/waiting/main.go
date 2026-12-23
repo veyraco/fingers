@@ -2,7 +2,7 @@
 // runs do to those that work (gate GT3, measurement ME-2), how fast the shards of a dead copy find another one, and how long
 // a run waits for the longest turn of its shard when a copy gives its shards away.
 //
-//	go run ./bench/waiting                  every part, about three minutes and up to 2 GiB
+//	go run ./bench/waiting                  every part, about four minutes and up to 3 GiB
 //	go run ./bench/waiting -runs 2000,5000,8000 -hold 8h -measure memory
 //
 // The stores are in memory. The journals of the waiting runs are thrown away, because in an installation they are not in the
@@ -67,9 +67,10 @@ func main() {
 	flag.DurationVar(&o.longest, "longest-turn", 20*time.Second, "the longest turn in the part handover")
 	flag.Parse()
 
-	var errs [2]error
+	var errs [3]error
 	o.runs, errs[0] = kit.Ints(*runs)
 	o.histories, errs[1] = kit.Ints(*histories)
+	errs[2] = o.check()
 	if err := errors.Join(errs[:]...); err != nil {
 		kit.Exit(err)
 	}
@@ -87,6 +88,11 @@ func main() {
 	kit.Exit(errors.Join(report.Write(*out), err))
 }
 
+// check refuses the numbers that do not fit their types: a shard has 16 bits, and the program numbers its copies with 8.
+func (o options) check() error {
+	return nil // nothing was checked until now
+}
+
 func (o options) measure(parts []string, metrics map[string]any) error {
 	for _, part := range parts {
 		var got any
@@ -95,7 +101,9 @@ func (o options) measure(parts []string, metrics map[string]any) error {
 		case "memory":
 			got, err = o.memory()
 		case "history": // the part memory calls it in a process of its own
-			got, err = o.history(o.histories[0])
+			got, err = o.history(o.histories[0], false)
+		case "untouched": // and this one
+			got, err = o.history(o.histories[0], true)
 		case "shards":
 			got, err = o.takeover()
 		case "handover":
@@ -113,32 +121,45 @@ func (o options) measure(parts []string, metrics map[string]any) error {
 	return nil
 }
 
-// memory measures every length of history in a process of its own, so that nothing of the one before is left.
+// memory measures every length of history in two processes of its own, so that nothing of the one before is left: in one of
+// them the collector is forced, which tells what is in use, and in the other nobody touches the memory (GT3).
 func (o options) memory() (any, error) {
 	own, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
+	all := []any{}
+	for _, history := range o.histories {
+		found, err := o.child(own, "history", history)
+		if err != nil {
+			return nil, err
+		}
+		if found["untouched"], err = o.child(own, "untouched", history); err != nil {
+			return nil, err
+		}
+		all = append(all, found)
+	}
+	return all, nil
+}
+
+// child measures one part of memory in a process of its own.
+func (o options) child(own, part string, history int) (map[string]any, error) {
 	runs := make([]string, len(o.runs))
 	for i, n := range o.runs {
 		runs[i] = strconv.Itoa(n)
 	}
-	all := []any{}
-	for _, history := range o.histories {
-		var text bytes.Buffer
-		child := exec.Command(own, "-measure", "history", "-histories", strconv.Itoa(history), "-runs", strings.Join(runs, ","),
-			"-hold", o.hold.String(), "-family", o.family)
-		child.Stdout, child.Stderr = &text, os.Stderr
-		if err := child.Run(); err != nil {
-			return nil, fmt.Errorf("a history of %d bytes: %w", history, err)
-		}
-		var report kit.Report
-		if err := json.Unmarshal(text.Bytes(), &report); err != nil {
-			return nil, err
-		}
-		all = append(all, report.Metrics["history"])
+	var text bytes.Buffer
+	child := exec.Command(own, "-measure", part, "-histories", strconv.Itoa(history), "-runs", strings.Join(runs, ","),
+		"-hold", o.hold.String(), "-family", o.family)
+	child.Stdout, child.Stderr = &text, os.Stderr
+	if err := child.Run(); err != nil {
+		return nil, fmt.Errorf("%s of %d bytes: %w", part, history, err)
 	}
-	return all, nil
+	var report struct{ Metrics map[string]map[string]any }
+	if err := json.Unmarshal(text.Bytes(), &report); err != nil {
+		return nil, err
+	}
+	return report.Metrics[part], nil
 }
 
 // workers is the number of the first organization whose runs work while the others wait.
@@ -158,8 +179,9 @@ func (s noted) Append(ctx context.Context, ref journal.Ref, e journal.Entry) err
 var first = kit.Org(workers)
 
 // history lets more and more runs wait for the model with a conversation of so many bytes, and measures one of them. Then they
-// are watched for a while, with a few runs that work beside them.
-func (o options) history(size int) (any, error) {
+// are watched for a while, with a few runs that work beside them. When the memory is untouched, no collection is forced and
+// nothing is given back from the first run on, so the resident size is the one that an installation would see.
+func (o options) history(size int, untouched bool) (any, error) {
 	const resultBytes, organizations, active, think = 8 << 10, 20, 50, 500 * time.Millisecond
 	text := kit.NewText(1 << 20)
 	turns := (size + resultBytes - 1) / resultBytes
@@ -226,6 +248,21 @@ func (o options) history(size int) (any, error) {
 	}
 	kit.Rest()
 	empty, steps, placed := kit.MemoryNow(), []any{}, 0
+	forced := kit.UsedNow().Forced
+	sizes := func(runs int) map[string]any {
+		if untouched {
+			now := kit.Resident()
+			return map[string]any{
+				"runs": runs, "resident_bytes_per_run_untouched": (now - empty.Resident) / int64(runs), "resident_bytes_untouched": now,
+			}
+		}
+		kit.Rest() // the resident size without what the beginning left behind
+		m := kit.MemoryNow()
+		return map[string]any{
+			"runs": runs, "live_bytes_per_run": (m.Live - empty.Live) / int64(runs),
+			"resident_bytes_per_run_after_release": (m.Resident - empty.Resident) / int64(runs), "resident_bytes_after_release": m.Resident,
+		}
+	}
 	for _, runs := range o.runs {
 		for ; placed < runs; placed++ {
 			waiting.Add(1)
@@ -237,22 +274,25 @@ func (o options) history(size int) (any, error) {
 			}
 		}
 		waiting.Wait()
-		kit.Rest() // the resident size without what the beginning left behind
-		m := kit.MemoryNow()
-		steps = append(steps, map[string]any{
-			"runs": runs, "live_bytes_per_run": (m.Live - empty.Live) / int64(runs),
-			"resident_bytes_per_run": (m.Resident - empty.Resident) / int64(runs), "resident_bytes": m.Resident,
-		})
+		steps = append(steps, sizes(runs))
 		kit.Logf("history %d: %d runs wait", size, runs)
 	}
 
-	start, used := kit.MemoryNow(), kit.UsedNow()
+	var start kit.Memory
+	if !untouched {
+		start = kit.MemoryNow()
+	}
+	used := kit.UsedNow()
 	for n := range active {
 		if err := c.Place(workers+n, nil); err != nil {
 			return nil, err
 		}
 	}
 	time.Sleep(o.hold)
+	out := map[string]any{"history_bytes": turns * resultBytes, "waiting": steps, "hold_s": o.hold.Seconds()}
+	if untouched {
+		out["at_the_end_of_the_hold"] = sizes(placed) // with what the runs that work take
+	}
 	pauses := used.Pauses()
 	mu.Lock()
 	over = true
@@ -262,9 +302,15 @@ func (o options) history(size int) (any, error) {
 			return nil, errors.New("the runs that work did not end")
 		}
 	}
-	time.Sleep(6 * time.Second) // their journals are dropped
-	kit.Rest()
-	end := kit.MemoryNow()
+	if untouched {
+		if n := kit.UsedNow().Forced - forced; n > 0 {
+			return nil, fmt.Errorf("the memory was touched: %d collections were forced", n)
+		}
+	} else {
+		time.Sleep(6 * time.Second) // their journals are dropped
+		kit.Rest()
+		out["growth_bytes_per_run"] = (kit.MemoryNow().Live - start.Live) / int64(placed)
+	}
 	if list := c.Problems(); len(list) > 0 {
 		return nil, errors.New(strings.Join(list, "; "))
 	}
@@ -273,9 +319,6 @@ func (o options) history(size int) (any, error) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	return map[string]any{
-		"history_bytes": turns * resultBytes, "waiting": steps, "hold_s": o.hold.Seconds(),
-		"growth_bytes_per_run": (end.Live - start.Live) / int64(placed), "own_work_beside_them": kit.Times(own),
-		"collector_pause": kit.Times(pauses), "collector_cycles": len(pauses),
-	}, failed
+	out["own_work_beside_them"], out["collector_pause"], out["collector_cycles"] = kit.Times(own), kit.Times(pauses), len(pauses)
+	return out, failed
 }

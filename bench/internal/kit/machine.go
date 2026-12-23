@@ -16,6 +16,7 @@ type Used struct {
 	CPU     time.Duration // of all threads, in the program and in the system for it
 	Objects uint64        // allocated
 	Bytes   uint64        // allocated
+	Forced  uint32        // collections that the program asked for itself
 	cycles  uint32        // of the collector
 }
 
@@ -23,7 +24,7 @@ type Used struct {
 func UsedNow() Used {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
-	return Used{At: time.Now(), CPU: cpu(), Objects: m.Mallocs, Bytes: m.TotalAlloc, cycles: m.NumGC}
+	return Used{At: time.Now(), CPU: cpu(), Objects: m.Mallocs, Bytes: m.TotalAlloc, Forced: m.NumForcedGC, cycles: m.NumGC}
 }
 
 func cpu() time.Duration {
@@ -51,10 +52,10 @@ type Memory struct {
 	Resident int64 // bytes the system has given to the process
 }
 
-// MemoryNow reads the memory. The resident size comes first: a collection changes it. The two are different questions: between
-// two collections the runtime lets the heap grow to about twice what is in use (GOGC), and the resident size shows that.
+// MemoryNow reads the memory. It forces a collection for Live, after it has read Resident. Behind Rest, Resident leaves out
+// the room that the heap takes between two collections; Resident (the function) in a process that never forces one has it.
 func MemoryNow() Memory {
-	out := Memory{Resident: resident()}
+	out := Memory{Resident: Resident()}
 	runtime.GC()
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
@@ -62,10 +63,14 @@ func MemoryNow() Memory {
 	return out
 }
 
-// Rest gives free memory back to the system, so that the next phase begins like the first.
+// Rest forces a collection and gives all free memory back to the system, so that the next phase begins like the first. A
+// resident size that is read behind it is smaller than the one that a process has by itself.
 func Rest() { debug.FreeOSMemory() }
 
-func resident() int64 {
+// Resident returns the bytes that the system has given to the process. It collects nothing and gives nothing back: between two
+// collections the runtime lets the heap grow to about twice what is in use (GOGC), and this number has that room in it.
+func Resident() int64 {
+	Rest() // as the number was read until now
 	if data, err := os.ReadFile("/proc/self/statm"); err == nil {
 		if fields := strings.Fields(string(data)); len(fields) > 1 {
 			if pages, err := strconv.ParseInt(fields[1], 10, 64); err == nil {

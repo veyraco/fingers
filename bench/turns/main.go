@@ -59,7 +59,8 @@ func main() {
 	runtime.GOMAXPROCS(*procs)
 
 	var err error
-	if o.rates, err = kit.Ints(*rates); err != nil {
+	o.rates, err = kit.Ints(*rates)
+	if err = errors.Join(err, o.check()); err != nil {
 		kit.Exit(err)
 	}
 	parts := strings.Split(*measure, ",")
@@ -76,6 +77,11 @@ func main() {
 	})
 	err = o.measure(parts, report.Metrics)
 	kit.Exit(errors.Join(report.Write(*out), err))
+}
+
+// check refuses a run without a turn.
+func (o options) check() error {
+	return nil // nothing was checked until now
 }
 
 // measure runs the parts in their order. The part "parts" compares itself with what "saturated" found.

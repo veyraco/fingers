@@ -2,8 +2,11 @@ package main
 
 import (
 	"net"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/veyraco/fingers/bench/internal/kit"
 	"github.com/veyraco/fingers/dialect"
 )
 
@@ -23,6 +26,7 @@ func TestFollowsSeesEveryByteBeforeTheLastMark(t *testing.T) {
 		mark     = plainMark
 		long     = `,"cache_control":{"type":"ephemeral","ttl":"1h"}`
 		marked   = `[{"a":"core"` + long + `},{"b":"one"` + mark + `}]`
+		twice    = `[{"a":"one"` + mark + `},{"b":"two"` + mark + `}]` // as a request with a turn behind it has them
 		unmarked = `[{"a":"core"},{"b":"one"}]`
 	)
 	for name, c := range map[string]struct {
@@ -37,11 +41,36 @@ func TestFollowsSeesEveryByteBeforeTheLastMark(t *testing.T) {
 		"a message is gone":              {marked, `[{"a":"core"` + long + `},{"c":"two"` + mark + `}]`, "rules", false},
 		"the system text changed":        {marked, `[{"a":"core"` + long + `},{"b":"one"},{"c":"two"` + mark + `}]`, "rulez", false},
 		"what followed the mark differs": {`[{"a":"one"` + mark + `},{"b":"two"}]`, `[{"a":"one"},{"b":"2"` + mark + `}]`, "rules", true},
+		"a byte between the two marks":   {twice, `[{"a":"one"},{"b":"twO"` + mark + `},{"c":"three"` + mark + `}]`, "rules", false},
+		"two marks move on":              {twice, `[{"a":"one"},{"b":"two"` + mark + `},{"c":"three"` + mark + `}]`, "rules", true},
 		"without marks, more at the end": {unmarked, `[{"a":"core"},{"b":"one"},{"c":"two"}]`, "rules", true},
 		"without marks, a byte changed":  {unmarked, `[{"a":"core"},{"b":"onE"},{"c":"two"}]`, "rules", false},
 	} {
 		if got := newRequest(content(c.system, c.now)).follows(newRequest(content("rules", c.before))); got != c.want {
 			t.Errorf("%s: follows = %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// The error of the program has to count a request that broke the rule after a compaction too, or it speaks of none.
+func TestTheErrorCountsARequestAfterACompaction(t *testing.T) {
+	var mu sync.Mutex
+	run, all := &kit.Run{Data: &state{}}, &totals{}
+	all.look(&mu, run, content("rules", `[{"a":"one"`+plainMark+`}]`))
+	if err := all.err(); err != nil {
+		t.Fatalf("one request alone breaks the rule: %v", err)
+	}
+	run.Steps, run.Data.(*state).rebuilt = 1, true
+	all.look(&mu, run, content("rulez", `[{"a":"short"`+plainMark+`}]`))
+	if err := all.err(); err == nil || !strings.HasPrefix(err.Error(), "1 of 1 requests") {
+		t.Errorf("the error is %v, want one of one request", err)
+	}
+}
+
+func TestCheckRefusesARunWithoutATurn(t *testing.T) {
+	for turns, fits := range map[int]bool{-1: false, 0: false, 1: true} {
+		if err := (options{turns: turns}).check(); (err == nil) != fits {
+			t.Errorf("%d turns: %v", turns, err)
 		}
 	}
 }

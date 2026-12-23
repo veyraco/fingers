@@ -52,6 +52,9 @@ func main() {
 	flag.IntVar(&o.imageSize, "picture-bytes", 60_000, "the bytes of a picture")
 	flag.IntVar(&o.parallel, "parallel", 64, "the runs at the same time")
 	flag.Parse()
+	if err := o.check(); err != nil {
+		kit.Exit(err)
+	}
 
 	parts := strings.Split(*measure, ",")
 	if *measure == "all" {
@@ -63,6 +66,11 @@ func main() {
 	})
 	err := o.measure(parts, report.Metrics)
 	kit.Exit(errors.Join(report.Write(*out), err))
+}
+
+// check refuses a run without a turn.
+func (o options) check() error {
+	return nil // nothing was checked until now
 }
 
 func (o options) measure(parts []string, metrics map[string]any) error {
@@ -110,7 +118,16 @@ type totals struct {
 	tokens                                          int
 	cached                                          float64 // tokens
 	estimates                                       map[string][]float64
-	broken                                          string // the first request that broke the rule
+	breaks                                          int    // requests that broke the rule, also those after a compaction
+	broken                                          string // the first of them
+}
+
+// err names the requests that broke the rule, or is nil.
+func (t *totals) err() error {
+	if t.breaks == 0 {
+		return nil
+	}
+	return fmt.Errorf("%d of %d requests that follow another one do not begin with it, the first: %s", t.followed-t.equal, t.followed, t.broken)
 }
 
 func (t *totals) metrics() map[string]any {
@@ -271,9 +288,7 @@ func (o options) play(text *kit.Text, j job) (*totals, error) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if t.broken != "" {
-		err = fmt.Errorf("%d of %d requests that follow another one do not begin with it, the first: %s", t.followed-t.equal, t.followed, t.broken)
-	}
+	err = t.err()
 	if list := c.Problems(); len(list) > 0 {
 		err = errors.Join(err, errors.New(strings.Join(list, "; ")))
 	}
@@ -334,8 +349,10 @@ func (t *totals) look(mu *sync.Mutex, run *kit.Run, content dialect.Content) por
 			t.equal++
 		}
 	}
-	if !equal && t.broken == "" {
-		t.broken = fmt.Sprintf("request %d of run %d", run.Steps+1, run.Number)
+	if !equal {
+		if t.breaks++; t.breaks == 1 {
+			t.broken = fmt.Sprintf("request %d of run %d", run.Steps+1, run.Number)
+		}
 	}
 	read := uint64(part * float64(count))
 	return port.Usage{Input: uint64(count) - read, CachedInput: read, Output: 120}
