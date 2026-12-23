@@ -1044,11 +1044,15 @@ func TestReasonsToPark(t *testing.T) {
 		do     func(r *rig, j *job)
 		refuse error
 		why    core.ParkReason
+		note   string // what the park entry tells a person
 	}{
 		"emergency stop":     {do: func(r *rig, _ *job) { r.host.Definitions.Stop(fake.AgentGardener, "it misbehaves") }, why: core.ParkEmergencyStop},
 		"access":             {do: func(r *rig, j *job) { r.host.Access.TakeAway(j.rc.Run, "the owner left") }, why: core.ParkNeedsApprovalAgain},
 		"connection removed": {refuse: port.ErrConnectionRemoved{}, why: core.ParkConnectionRemoved},
 		"provider off":       {refuse: port.ErrProviderOff{}, why: core.ParkProviderDown},
+		"cap reached":        {refuse: port.ErrCapReached{}, why: core.ParkProviderDown, note: "used up"},
+		"sign-in failed":     {refuse: port.ErrAuthFailed{}, why: core.ParkProviderDown, note: "credential"},
+		"unknown model":      {refuse: port.ErrUnknownModel{}, why: core.ParkProviderDown, note: "does not know the model"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 1, time.Minute, []fake.Tool{looks(2 * time.Second)}, func(r *rig) func() {
@@ -1061,7 +1065,14 @@ func TestReasonsToPark(t *testing.T) {
 				return func() {
 					j.parked(c.why)
 					if got := j.kinds(); got != "open answer results park" {
-						t.Errorf("the journal is %s", got)
+						t.Fatalf("the journal is %s", got)
+					}
+					if n := r.count("model"); c.refuse != nil && n != 2 {
+						t.Errorf("%d model steps, want none after the one that was refused", n)
+					}
+					last := must(journal.DecodeBody(journal.KindPark, j.entries()[3].Body)).(*journalv1.Park)
+					if !strings.Contains(last.GetNote(), c.note) {
+						t.Errorf("the note is %q, want one with %q", last.GetNote(), c.note)
 					}
 				}
 			})
@@ -1076,19 +1087,110 @@ func orElse(ok bool, p fake.Part) []fake.Part {
 	return nil
 }
 
-// A provider that is off is no reason to wait when the manifest names another model. The conversation goes over to its
-// family (RC74).
+// A provider that will not answer for a reason that no wait takes away is asked once, and then the next model of the
+// manifest at once. The conversation goes over to its family (RC74, U81).
 func TestNextModel(t *testing.T) {
-	play(t, 2, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
-		r.add("a", 1, Hooks{})
-		j := r.place(nil, fake.ModelOpenAI(), fake.ModelAnthropic())
-		check(r.script.Add(r.says("look>a"), fake.Answer{Refuse: port.ErrProviderOff{}}, r.says("look>b"), r.says(allDone)))
+	for _, refuse := range []error{
+		port.ErrProviderOff{}, port.ErrRouteMoved{}, port.ErrCapReached{}, port.ErrAuthFailed{}, port.ErrUnknownModel{},
+	} {
+		t.Run(fmt.Sprintf("%T", refuse), func(t *testing.T) {
+			play(t, 2, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+				r.add("a", 1, Hooks{})
+				j := r.place(nil, fake.ModelOpenAI(), fake.ModelAnthropic())
+				check(r.script.Add(r.says("look>a"), fake.Answer{Refuse: refuse}, r.says("look>b"), r.says(allDone)))
+				return func() {
+					j.ended(core.OutcomeFinished)
+					var asked []string
+					for _, req := range r.script.Requests() {
+						asked = append(asked, req.Conn.Model)
+					}
+					if got := strings.Join(asked, " "); got != "small-1 small-1 large-1 large-1" {
+						t.Errorf("the steps asked %s", got)
+					}
+				}
+			})
+		})
+	}
+}
+
+// An answer that a limit cut is no finished answer and no broken one: its text and its count stay, none of its calls runs,
+// the model is told, and the same request is not sent again (GR314, GR670).
+func TestCutAnswer(t *testing.T) {
+	for name, c := range map[string]struct {
+		model port.ConnectionRef
+		text  string // what the model is told
+		kinds string
+	}{
+		"in the middle of a call": {fake.ModelOpenAI(), "engine/output_limit_notice.txt", "open answer answer close"},
+		"behind a whole call":     {fake.ModelAnthropic(), "loop/output_limit_skipped.txt", "open answer results answer close"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+				r.add("a", 1, Hooks{})
+				j := r.place(nil, c.model)
+				cut := r.says("I change it.", "set>a")
+				cut.Break = port.ErrCut{Started: true}
+				check(r.script.Add(cut, r.says(allDone)))
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if got := j.kinds(); got != c.kinds {
+						t.Fatalf("the journal is %s, want %s", got, c.kinds)
+					}
+					if r.count("call") != 0 || r.count("row") != 0 || r.count("model") != 2 {
+						t.Errorf("a call ran, or the step was asked again: %q", r.log)
+					}
+					if got := j.texts(); !strings.Contains(got, "I change it.") || strings.Count(got, texts.Get(c.text)) != 1 {
+						t.Errorf("the conversation is\n%s", got)
+					}
+					entries := j.entries()
+					last := must(journal.DecodeBody(journal.KindClose, entries[len(entries)-1].Body)).(*journalv1.Close)
+					if n := last.GetTotals().GetInput(); n != 200 {
+						t.Errorf("the attempt counts %d tokens of input, want those of both answers", n)
+					}
+				}
+			})
+		})
+	}
+	t.Run("before it began", func(t *testing.T) {
+		play(t, 3, 10*time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+			r.add("a", 1, Hooks{})
+			j := r.place(nil, fake.ModelOpenAI(), fake.ModelAnthropic())
+			check(r.script.Add(r.says("look>a"), fake.Answer{Refuse: port.ErrCut{}}, r.says(allDone)))
+			return func() {
+				j.ended(core.OutcomeFailed)
+				if n := r.count("model"); n != 2 {
+					t.Errorf("%d model steps, want none after the cut one", n)
+				}
+			}
+		})
+	})
+}
+
+// crediting is a context hook that notes the AI credits of the answer before each request.
+type crediting struct {
+	plainContext
+	seen []port.AICredits
+}
+
+func (c *crediting) BeforeStep(_ context.Context, r Run) error {
+	c.seen = append(c.seen, r.LastUsage().AICredits)
+	return nil
+}
+
+// The AI credits of a step come to whoever reads the count of the last answer, and a step without them is not one that used
+// none (FP2, K7).
+func TestAICreditsOfTheLastStep(t *testing.T) {
+	play(t, 1, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+		hook := &crediting{}
+		r.add("a", 1, Hooks{Context: hook})
+		j := r.place(nil)
+		first, second := r.says("look>a"), r.says("look>b")
+		first.Usage.AICredits, second.Usage.AICredits = port.AICredits{Known: true, Milli: 1500}, port.AICredits{Known: true}
+		check(r.script.Add(first, second, r.says("look>c"), r.says(allDone)))
 		return func() {
 			j.ended(core.OutcomeFinished)
-			for i, want := range []string{"small-1", "small-1", "large-1", "large-1"} {
-				if req := r.script.Requests()[i]; req.Conn.Model != want {
-					t.Errorf("step %d asked %s, want %s", i+1, req.Conn.Model, want)
-				}
+			if want := []port.AICredits{{}, {Known: true, Milli: 1500}, {Known: true}, {}}; !slices.Equal(hook.seen, want) {
+				t.Errorf("the counts say %v, want %v", hook.seen, want)
 			}
 		}
 	})

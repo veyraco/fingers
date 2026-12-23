@@ -14,7 +14,8 @@ import (
 // must meet. No hop repeats a step: the engine alone does (FP2).
 type ModelStepper interface {
 	// Step sends one request and returns the provider's stream. An error is one of
-	// the typed errors of this package wherever the cause is known.
+	// the typed errors of this package wherever the cause is known. A cause from a newer
+	// release is an ErrBadRequest: the engine repeats a step whose error says nothing else.
 	Step(ctx context.Context, req StepRequest) (StepStream, error)
 }
 
@@ -39,7 +40,7 @@ type StepRequest struct {
 type StepStream interface {
 	// Read returns the provider's stream bytes, unchanged.
 	Read(p []byte) (int, error)
-	// Usage returns the count of record. It is valid after Read returned io.EOF.
+	// Usage returns the count of record. It is valid after Read returned io.EOF or an ErrCut.
 	Usage() (Usage, bool)
 	// Close cancels the call in flight. The last hop still writes its call record.
 	Close() error
@@ -51,6 +52,14 @@ type Usage struct {
 	Input, CachedInput, CacheWrite, Output uint64
 	Estimated                              bool          // the provider sent no usage block (NR13)
 	Limits                                 LimitSnapshot // used fractions of the limits, and the stop point in force (GR101)
+	AICredits                              AICredits     // what the step used of them, where the last hop knows it (FP2)
+}
+
+// AICredits is a number of AI credits as a hop of the model path counted it (FP2, K7). The zero value means that nobody
+// said how many. It is for reports: what stops a run is LimitSnapshot, and the engine adds none of these numbers up.
+type AICredits struct {
+	Known bool   // false: Milli says nothing. A step that used none has Known and 0
+	Milli uint64 // thousandths of an AI credit
 }
 
 // LimitSnapshot is the state of the three limits the last hop counts, as of one
@@ -189,6 +198,66 @@ func (e ErrBadRequest) Error() string { return "model step: bad request: " + e.D
 
 // AnswerStarted implements StepError.
 func (e ErrBadRequest) AnswerStarted() bool { return e.Started }
+
+// ErrCut says a limit stopped the answer after it had begun, such as the provider's time for one request (GR314, GR670).
+//
+// The engine does not ask again: the same request would be cut again. A cut answer is not a finished one and not a broken
+// one either. What arrived counts like an answer that ended with dialect.StopTimeLimit: its text stays, a call that is
+// not whole is dropped, no call of it runs, and the model goes on in the next turn. When the step itself returns this
+// error there is no answer at all, and the attempt ends.
+type ErrCut struct {
+	Started bool
+}
+
+// Error implements error.
+func (e ErrCut) Error() string { return "model step: the answer was cut" }
+
+// AnswerStarted implements StepError.
+func (e ErrCut) AnswerStarted() bool { return e.Started }
+
+// ErrCapReached says the account at the provider has used up what it may use (RC74, U81). A limit of this side, which
+// covers the run, is ErrLimitReached.
+//
+// The engine does not ask this model again, not even after a wait: it goes on with the next pair of the manifest's list.
+// After the last one the run parks, and the note tells a person that the account is used up.
+type ErrCapReached struct {
+	Started bool
+}
+
+// Error implements error.
+func (e ErrCapReached) Error() string { return "model step: the account at the provider is used up" }
+
+// AnswerStarted implements StepError.
+func (e ErrCapReached) AnswerStarted() bool { return e.Started }
+
+// ErrAuthFailed says the provider does not take the credential of the connection (RC74, U81). A refused job handle is
+// ErrHandleRejected.
+//
+// The engine does not ask this model again: it goes on with the next pair of the manifest's list. After the last one the
+// run parks, and the note tells a person that the credential has to be put right.
+type ErrAuthFailed struct {
+	Started bool
+}
+
+// Error implements error.
+func (e ErrAuthFailed) Error() string { return "model step: the provider does not take the credential" }
+
+// AnswerStarted implements StepError.
+func (e ErrAuthFailed) AnswerStarted() bool { return e.Started }
+
+// ErrUnknownModel says the provider has no model of the name that the connection gives (RC74, U81).
+//
+// The engine does not ask this model again: it goes on with the next pair of the manifest's list. After the last one the
+// run parks, and the note tells a person that the name of the model has to be put right.
+type ErrUnknownModel struct {
+	Started bool
+}
+
+// Error implements error.
+func (e ErrUnknownModel) Error() string { return "model step: the provider does not know the model" }
+
+// AnswerStarted implements StepError.
+func (e ErrUnknownModel) AnswerStarted() bool { return e.Started }
 
 // ErrTooLong says the conversation does not fit the model. The engine compacts and asks
 // once more (FG26).

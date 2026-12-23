@@ -270,6 +270,10 @@ func TestProviderStaysAway(t *testing.T) {
 		"down, and the backup busy": {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}, backup: port.ErrBusy{}}, waits: true, parks: true},
 		"switched off":              {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}}},
 		"route moved":               {models: both, away: map[port.ConnectionRef]error{first: port.ErrRouteMoved{}}},
+		"used up, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}},
+		"used up, no backup":        {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}, parks: true},
+		"sign-in failed":            {models: both, away: map[port.ConnectionRef]error{first: port.ErrAuthFailed{}}},
+		"unknown model":             {models: both, away: map[port.ConnectionRef]error{first: port.ErrUnknownModel{}}},
 		"all switched off":          {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}, backup: port.ErrProviderOff{}}, parks: true},
 		"down for six minutes":      {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}}, back: 6 * time.Minute},
 	} {
@@ -297,6 +301,10 @@ func TestProviderStaysAway(t *testing.T) {
 				asked, turns, written := r.questions(), r.turns(), len(entries[*journalv1.Compacted](r, journal.KindCompacted))
 				if len(asked) == 0 || asked[0].Conn != first {
 					t.Fatalf("%d questions, the first one not to the first model", len(asked))
+				}
+				// Who is away for a reason that no wait takes away is asked once, not a second time in another form.
+				if n := len(slices.DeleteFunc(slices.Clone(asked), func(q request) bool { return q.Conn != first })); !c.waits && c.back == 0 && n != 1 {
+					t.Errorf("the first model was asked %d times for a summary, want once", n)
 				}
 				if c.parks {
 					if row := r.row(); row.State != core.RunParked || row.ParkReason != core.ParkProviderDown || written != 0 {

@@ -113,12 +113,13 @@ func TestScriptedAnswerInBothFamilies(t *testing.T) {
 func TestScriptedErrors(t *testing.T) {
 	b := newBench(t)
 	busy := port.ErrBusy{RetryAfter: time.Second}
-	down := port.ErrProviderDown{Started: true}
+	down, cut := port.ErrProviderDown{Started: true}, port.ErrCut{Started: true}
 	model, err := NewScripted(nil,
 		Answer{Refuse: busy},
 		Answer{Parts: []Part{Text("Half an ")}, Break: down},
 		Answer{Parts: []Part{Text("Half an ")}, Failure: "overloaded"},
 		Answer{Break: ErrStreamBroke},
+		Answer{Parts: []Part{Text("Half an ")}, Break: cut, Usage: port.Usage{Input: 7, Output: 2}},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -163,6 +164,16 @@ func TestScriptedErrors(t *testing.T) {
 		}
 		if got, err := drain(b.copy, s); !errors.Is(err, ErrStreamBroke) || len(got) != 0 {
 			t.Errorf("a stream that broke at once: %v after %d pieces", err, len(got))
+		}
+
+		if s, err = stepper.Step(t.Context(), b.step(dialect.OpenAIChat)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := drain(b.copy, s); err != cut || len(got) == 0 {
+			t.Errorf("a cut answer: %v after %d pieces", err, len(got))
+		}
+		if u, ok := s.Usage(); !ok || u != (port.Usage{Input: 7, Output: 2}) {
+			t.Errorf("a cut answer counts %+v, %t", u, ok)
 		}
 
 		if _, err := stepper.Step(t.Context(), b.step(dialect.OpenAIChat)); !errors.As(err, new(port.ErrBadRequest)) {

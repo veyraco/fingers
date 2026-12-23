@@ -123,14 +123,23 @@ func (s *stream) arrive() error {
 	if err := s.until(t.endAt); err != nil {
 		return err
 	}
-	if t.fail != nil {
+	if t.fail != nil && !isCut(t.fail) {
 		return t.fail
 	}
 	s.usage = t.usage
 	if s.meter != nil {
 		s.usage.Limits = s.meter.Snapshot(s.org)
 	}
+	if t.fail != nil {
+		return t.fail
+	}
 	return io.EOF
+}
+
+// isCut reports whether an answer ended because a limit cut it. Such an answer has a count, as a whole one has.
+func isCut(err error) bool {
+	_, cut := errors.AsType[port.ErrCut](err)
+	return cut
 }
 
 // until waits for a moment of the tape and passes the point there.
@@ -157,8 +166,8 @@ func (s *stream) until(at time.Duration) error {
 	return nil
 }
 
-// Usage returns the count of the step. There is one only when the stream came to its end.
-func (s *stream) Usage() (port.Usage, bool) { return s.usage, s.err == io.EOF }
+// Usage returns the count of the step. There is one only when the stream came to its end or was cut.
+func (s *stream) Usage() (port.Usage, bool) { return s.usage, s.err == io.EOF || isCut(s.err) }
 
 // Close ends the step. A Read that waits returns at once.
 func (s *stream) Close() error {
