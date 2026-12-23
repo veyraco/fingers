@@ -40,6 +40,9 @@ Two things end a compaction at once, with an error and without a question to a m
 - No answer came since the last one, so there is nothing new to summarize.
 - The cut is empty: what always stays fills the threshold (GR659).
 
+When the provider has already refused the request as too long, such an end is also the end of the attempt, at that first
+refusal: waiting would change nothing. It does not park, because a parked run would come back to the same request for ever.
+
 ## One compaction
 
 1. **Cut** (`policy.PlanCut`). The newest part stays word for word. The journal names whole turns, so the cut moves back

@@ -378,11 +378,18 @@ func TestNothingToSummarize(t *testing.T) {
 	in := setup{record: func(m *port.ModelRecord) { m.CompactAt = 300 }}
 	play(t, 5*time.Minute, in, func(r *rig) {
 		r.says("look>a")
-		check(r.model.main.Add(fake.Answer{Refuse: port.ErrTooLong{}}))
+		refused := fake.Answer{Refuse: port.ErrTooLong{}}
+		check(r.model.main.Add(refused, refused, refused, refused, refused))
 	}, func(r *rig) {
 		r.hasEnded(core.OutcomeFailed)
+		if n := len(r.turns()); n != 2 { // the answer, and the step that was refused once
+			t.Errorf("%d turns, want no second try of the refused step", n)
+		}
 		if n := len(r.questions()); n != 0 {
 			t.Errorf("%d questions", n)
+		}
+		if n := len(entries[*journalv1.Compacted](r, journal.KindCompacted)); n != 0 {
+			t.Errorf("%d compactions", n)
 		}
 		failed := r.did(Failed)
 		if len(failed) == 0 || len(failed) > 3 {
