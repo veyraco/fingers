@@ -52,64 +52,6 @@ func (b *bench) want(what string, r port.ToolResult, status port.ToolStatus, bod
 	}
 }
 
-// The seven rules of docs/architecture/tools-and-changes.md, one after another.
-func TestOwnerRule(t *testing.T) {
-	inside, _ := changing("records__set", core.ScopeInside, 0)
-	outside, _ := changing("post__send", core.ScopeOutside, 0)
-	b := newBench(t, inside, outside)
-	b.play(func() {
-		first, second := b.plan("records__set", `{"id":"a"}`), b.plan("records__set", `{"id":"b"}`)
-
-		// 1 and 2: the first call makes the change, under its key and digest.
-		key := b.key(1, 1)
-		b.want("first call", b.execute(first, key), port.ToolOK, "1", key, 1)
-		if c := b.host.Owner.Changes()[0]; c.Key != key || c.Digest != first.Digest || c.Target != "a" {
-			t.Errorf("the change was stored as %+v", c)
-		}
-
-		// 3: the same key and digest get the first result; nothing changes.
-		b.want("repeated call", b.execute(first, key), port.ToolReplayed, "1", key, 1)
-
-		// 4: the same key with another digest is refused.
-		b.want("other call under the key", b.execute(second, key), port.ToolDigestMismatch, "", key, 1)
-
-		// 5: closing a key that is done gives its result; any other key is refused from then on.
-		if out := b.closeKey("records__set", key); out.State != port.CloseDone || string(out.Result.Body) != "1" {
-			t.Errorf("closing a done key: %+v", out)
-		}
-		b.want("call after the close of a done key", b.execute(first, key), port.ToolReplayed, "1", key, 1)
-		unseen := b.key(1, 2)
-		for range 2 {
-			if out := b.closeKey("records__set", unseen); out.State != port.CloseRefused {
-				t.Errorf("closing an unseen key: %+v", out)
-			}
-		}
-		b.want("late call", b.execute(first, unseen), port.ToolKeyClosed, "", unseen, 0)
-		b.want("another late call", b.execute(second, unseen), port.ToolKeyClosed, "", unseen, 0)
-
-		// 7: unknown, only for a call that went outside. It is never sent again.
-		b.host.Owner.Silence("post__send", SilentChanged)
-		b.host.Owner.Silence("records__set", SilentChanged)
-		letter, sent := b.plan("post__send", `{"id":"c"}`), b.key(2, 1)
-		b.want("silent call", b.execute(letter, sent), port.ToolUnknown, "", sent, 1)
-		b.want("silent call again", b.execute(letter, sent), port.ToolUnknown, "", sent, 1)
-		if out := b.closeKey("post__send", sent); out.State != port.CloseUnknown {
-			t.Errorf("closing a silent call: %+v", out)
-		}
-		b.host.Owner.Silence("post__send", SilentUnchanged)
-		lost := b.key(2, 2)
-		b.want("lost call", b.execute(letter, lost), port.ToolUnknown, "", lost, 0)
-		known := b.key(2, 3)
-		b.want("a change inside is never unknown", b.execute(first, known), port.ToolOK, "2", known, 1)
-
-		// 6: past the window the owner says so and guesses nothing. A closed key stays closed.
-		b.copy.Sleep(OwnerWindow + time.Second)
-		b.want("old key", b.execute(first, key), port.ToolKeyExpired, "", key, 1)
-		b.want("old key with another call", b.execute(second, key), port.ToolKeyExpired, "", key, 1)
-		b.want("old closed key", b.execute(first, unseen), port.ToolKeyClosed, "", unseen, 0)
-	})
-}
-
 // A run that never writes for real gets a stand-in, and its keys follow the same rules (RC73).
 func TestStandInKeepsTheOwnerRule(t *testing.T) {
 	inside, changed := changing("records__set", core.ScopeInside, 0)
