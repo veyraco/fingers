@@ -76,7 +76,18 @@ Fast tests in the job `test`.
 | What does not apply is skipped, also the 15 minutes, and a subject that cannot be tested is not OK | `TestWhatDoesNotApplyIsSkipped`, `TestUnusableSubject` |
 | A subject that offers to lose a batch or its memory and cannot is told so | `TestSubjectThatCannotFail` |
 
-The red side is not run yet.
+The red side, on commits that were taken back:
+
+- Run 51249672368 took parts of the kit out, each for one repetition of the tests that need it.
+  - No finding was noted: none of the 66 pairs of a fault and its case was found, and `TestSubjectThatCannotFail` failed.
+  - No loop was stopped at the end of a case: seven loops went on in `TestCancelledKitLeavesNoLoop`.
+  - The subject was not looked at, and the short time not told: `TestUnusableSubject` and `TestWhatDoesNotApplyIsSkipped` failed.
+  - The kit asked for four things that the contract leaves open: all six workers of `TestOtherGoodWorkersPass` failed.
+  - Every case noted a finding: `TestGoodWorkerPasses` and `TestGoodWorkerPassesOnRealTasks` failed.
+
+  Beside that the tests ran with the whole kit and passed, and a list showed that every check of the kit had found something.
+- Run 51247532085 was an earlier form of it, with ten faults less. There the case "a batch beside a call" did not find the worker that names no calls,
+  because the second call could come after the batch. The case now holds the first answer back.
 
 ## Not covered
 
