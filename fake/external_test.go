@@ -20,8 +20,10 @@ type door struct {
 	stopAt  int // the call after which the loop must end; 0 = none
 	batches []MirrorBatch
 	ends    []ExternalEnd
-	down    int // so many tool calls and mirror batches get no answer
-	endDown int // so many reports of the end get no answer
+	down    int  // so many tool calls and mirror batches get no answer
+	endDown int  // so many reports of the end get no answer
+	later   bool // a later start is known, so every call is one of an old loop
+	refuses bool // a batch behind a lost one is not stored
 }
 
 func (d *door) lost() error {
@@ -32,9 +34,12 @@ func (d *door) lost() error {
 	return nil
 }
 
-func (d *door) ToolCall(_ context.Context, _ port.RunContext, call port.ToolCall) (ExternalReply, error) {
-	if call.Origin != port.OriginSDKLoop {
-		return ExternalReply{}, fmt.Errorf("origin %d", call.Origin)
+func (d *door) ToolCall(_ context.Context, _ port.RunContext, start string, call port.ToolCall) (ExternalReply, error) {
+	switch {
+	case d.later:
+		return ExternalReply{}, port.ErrOldStart
+	case call.Origin != port.OriginSDKLoop, start == "":
+		return ExternalReply{}, fmt.Errorf("origin %d, start %q", call.Origin, start)
 	}
 	reply, known := d.results[call.ExternalID]
 	if !known {
@@ -52,6 +57,9 @@ func (d *door) Mirror(_ context.Context, _ port.RunContext, batch MirrorBatch) (
 		return 0, err
 	}
 	d.batches = append(d.batches, batch)
+	if d.refuses && batch.DroppedBefore {
+		return batch.Sequence - 1, nil
+	}
 	return batch.Sequence, nil
 }
 
@@ -64,6 +72,8 @@ func (d *door) End(_ context.Context, _ port.RunContext, end ExternalEnd) error 
 	return nil
 }
 
+const firstStart = "1-2"
+
 func externalBench(t *testing.T, turns ...ExternalTurn) (*bench, *door, port.ExternalStart) {
 	t.Helper()
 	b := newBench(t)
@@ -72,7 +82,8 @@ func externalBench(t *testing.T, turns ...ExternalTurn) (*bench, *door, port.Ext
 	b.host.External.Serve(d)
 	b.host.External.Script(b.rc.Run, turns...)
 	return b, d, port.ExternalStart{
-		Conn: ModelAnthropic(), Prompt: []byte("Count the seeds."), MaxTurns: 10, Tools: []port.ToolDef{{Name: "records__get"}},
+		ID: firstStart, Conn: ModelAnthropic(), Prompt: []byte("Count the seeds."), MaxTurns: 10,
+		Tools: []port.ToolDef{{Name: "records__get"}},
 	}
 }
 
@@ -91,11 +102,11 @@ func TestExternalLoopCallsBack(t *testing.T) {
 		if err := b.ports.External.Start(t.Context(), b.rc, in); err != nil {
 			t.Fatal(err)
 		}
-		if err := b.ports.External.Start(t.Context(), b.rc, in); !errors.Is(err, ErrLoopRuns) {
-			t.Errorf("a second start: %v", err)
+		if err := b.ports.External.Start(t.Context(), b.rc, in); err != nil {
+			t.Errorf("the same start once more: %v", err)
 		}
 	})
-	if want := []ExternalEnd{{ExternalFinished, "Nine seeds.", 3}}; !slices.Equal(d.ends, want) {
+	if want := []ExternalEnd{{firstStart, ExternalFinished, "Nine seeds.", 3}}; !slices.Equal(d.ends, want) {
 		t.Errorf("the loop ended with %+v", d.ends)
 	}
 	var bodies []string
@@ -107,6 +118,96 @@ func TestExternalLoopCallsBack(t *testing.T) {
 	}
 	if len(d.batches) != 3 || d.batches[2].Sequence != 3 {
 		t.Errorf("mirrored %+v", d.batches)
+	}
+	if n := len(b.host.External.Starts()); n != 1 {
+		t.Errorf("%d loops were started", n)
+	}
+}
+
+// A start is known by its id (FG8). The same one changes nothing, an older one and one that is over are refused, a later one ends
+// the loop that runs, and a stop ends its own loop only.
+func TestExternalStartsHaveIDs(t *testing.T) {
+	b, d, in := externalBench(t, seedTurns()...)
+	worker := b.ports.External
+	start := func(id string, want error) {
+		t.Helper()
+		in.ID = id
+		if err := worker.Start(t.Context(), b.rc, in); !errors.Is(err, want) {
+			t.Errorf("the start %s: %v, want %v", id, err, want)
+		}
+	}
+	stop := func(id string) {
+		t.Helper()
+		if err := worker.Stop(t.Context(), b.rc, id); err != nil {
+			t.Errorf("the stop of %s: %v", id, err)
+		}
+	}
+	running := func(want string) {
+		t.Helper()
+		if id, err := worker.Running(t.Context(), b.rc); id != want || err != nil {
+			t.Errorf("the loop %q runs (%v), want %q", id, err, want)
+		}
+	}
+	b.play(func() {
+		running("")
+		start("2-5", nil)
+		start("2-5", nil)
+		start("2-4", port.ErrOldStart)
+		stop("2-4")
+		b.copy.Sleep(500 * time.Millisecond)
+		running("2-5")
+		start("2-10", nil) // the greater one as a number
+		running("2-10")
+		start("2-5", port.ErrOldStart)
+		b.copy.Sleep(10 * time.Second)
+		running("")
+		start("2-10", port.ErrOldStart)
+		stop("3-1")
+		start("3-1", port.ErrOldStart) // its stop was faster
+		start("3-2", nil)
+	})
+	want := []ExternalEnd{{"2-10", ExternalFinished, "Nine seeds.", 3}, {"3-2", ExternalFinished, "Nine seeds.", 3}}
+	if !slices.Equal(d.ends, want) || d.calls != 4 {
+		t.Errorf("the loops ended with %+v after %d calls", d.ends, d.calls)
+	}
+}
+
+// A loop that hears that a later start is known ends at once, and reports nothing.
+func TestAnOldExternalLoopEndsWithoutAReport(t *testing.T) {
+	b, d, in := externalBench(t, seedTurns()...)
+	d.later = true
+	b.play(func() {
+		if err := b.ports.External.Start(t.Context(), b.rc, in); err != nil {
+			t.Fatal(err)
+		}
+		b.copy.Sleep(3 * time.Second)
+		if id, err := b.ports.External.Running(t.Context(), b.rc); id != "" || err != nil {
+			t.Errorf("the loop %q runs (%v)", id, err)
+		}
+	})
+	if len(d.ends) != 0 {
+		t.Errorf("the ends are %+v", d.ends)
+	}
+}
+
+// Every batch behind a lost one says so until one is stored: the engine that heard it first may be gone.
+func TestALostBatchIsSaidUntilOneIsStored(t *testing.T) {
+	turns := seedTurns()
+	turns[0].LoseMirror = true
+	b, d, in := externalBench(t, turns...)
+	d.refuses = true
+	b.play(func() {
+		if err := b.ports.External.Start(t.Context(), b.rc, in); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if len(d.batches) != 2 {
+		t.Fatalf("mirrored %+v", d.batches)
+	}
+	for _, batch := range d.batches {
+		if batch.Sequence != 1 || !batch.DroppedBefore || batch.Start != firstStart {
+			t.Errorf("mirrored %+v", batch)
+		}
 	}
 }
 
@@ -127,7 +228,7 @@ func TestExternalLoopOutlivesATakeover(t *testing.T) {
 			b.copy.Sleep(3*time.Second + 15*time.Second) // the script takes three
 			b.host.External.Serve(next)
 		})
-		if want := []ExternalEnd{{ExternalFinished, "Nine seeds.", 3}}; !slices.Equal(next.ends, want) || len(first.ends) != 0 {
+		if want := []ExternalEnd{{firstStart, ExternalFinished, "Nine seeds.", 3}}; !slices.Equal(next.ends, want) || len(first.ends) != 0 {
 			t.Errorf("%s: the loop ended with %+v at the first holder and %+v at the next", name, first.ends, next.ends)
 		}
 		if n := first.calls + next.calls; n != 2 {
@@ -144,14 +245,14 @@ func TestStopEndsTheRepeatsOfTheReport(t *testing.T) {
 			t.Fatal(err)
 		}
 		b.copy.Sleep(10 * time.Second)
-		if err := b.ports.External.Start(t.Context(), b.rc, in); !errors.Is(err, ErrLoopRuns) {
-			t.Errorf("a start before the end was reported: %v", err)
+		if id, err := b.ports.External.Running(t.Context(), b.rc); id != firstStart || err != nil {
+			t.Errorf("before the end was reported the loop %q runs (%v)", id, err)
 		}
-		if err := b.ports.External.Stop(t.Context(), b.rc); err != nil {
+		if err := b.ports.External.Stop(t.Context(), b.rc, firstStart); err != nil {
 			t.Fatal(err)
 		}
 		b.copy.Sleep(time.Second)
-		d.endDown = 0
+		d.endDown, in.ID = 0, "1-9"
 		if err := b.ports.External.Start(t.Context(), b.rc, in); err != nil {
 			t.Errorf("a start after the stop: %v", err)
 		}
@@ -166,8 +267,8 @@ func TestExternalLoopEndsEarly(t *testing.T) {
 		change func(d *door, in *port.ExternalStart)
 		want   ExternalEnd
 	}{
-		"the engine says stop": {func(d *door, _ *port.ExternalStart) { d.stopAt = 1 }, ExternalEnd{ExternalStopped, "", 1}},
-		"no turn is left":      {func(_ *door, in *port.ExternalStart) { in.MaxTurns = 2 }, ExternalEnd{ExternalMaxTurns, "", 2}},
+		"the engine says stop": {func(d *door, _ *port.ExternalStart) { d.stopAt = 1 }, ExternalEnd{firstStart, ExternalStopped, "", 1}},
+		"no turn is left":      {func(_ *door, in *port.ExternalStart) { in.MaxTurns = 2 }, ExternalEnd{firstStart, ExternalMaxTurns, "", 2}},
 	} {
 		b, d, in := externalBench(t, seedTurns()...)
 		c.change(d, &in)
@@ -189,11 +290,11 @@ func TestExternalLoopIsStopped(t *testing.T) {
 			t.Fatal(err)
 		}
 		b.copy.Sleep(1500 * time.Millisecond)
-		if err := b.ports.External.Stop(t.Context(), b.rc); err != nil {
+		if err := b.ports.External.Stop(t.Context(), b.rc, firstStart); err != nil {
 			t.Fatal(err)
 		}
 	})
-	if !slices.Equal(d.ends, []ExternalEnd{{ExternalStopped, "", 1}}) || d.calls != 1 {
+	if !slices.Equal(d.ends, []ExternalEnd{{firstStart, ExternalStopped, "", 1}}) || d.calls != 1 {
 		t.Errorf("the loop ended with %+v after %d calls", d.ends, d.calls)
 	}
 }
@@ -211,12 +312,12 @@ func TestExternalSessionIsMirroredAndResumed(t *testing.T) {
 		if len(d.batches) != 2 || d.batches[1].Sequence != 2 || d.batches[0].DroppedBefore || !d.batches[1].DroppedBefore {
 			t.Fatalf("mirrored %+v", d.batches)
 		}
-		in.Resume = d.batches[0].Entries
+		in.ID, in.Resume, in.Sequence = "1-9", d.batches[0].Entries, d.batches[0].Sequence
 		if err := b.ports.External.Start(t.Context(), b.rc, in); err != nil {
 			t.Fatal(err)
 		}
 	})
-	if last := d.ends[len(d.ends)-1]; last != (ExternalEnd{ExternalFinished, "Nine seeds.", 2}) || d.calls != 2 {
+	if last := d.ends[len(d.ends)-1]; last != (ExternalEnd{"1-9", ExternalFinished, "Nine seeds.", 2}) || d.calls != 3 {
 		t.Errorf("the resumed loop ended with %+v after %d calls", last, d.calls)
 	}
 }

@@ -517,7 +517,10 @@ type ExternalToolCallRequest struct {
 	ExternalCallId string `protobuf:"bytes,4,opt,name=external_call_id,json=externalCallId,proto3" json:"external_call_id,omitempty"`
 	Tool           string `protobuf:"bytes,5,opt,name=tool,proto3" json:"tool,omitempty"`
 	// The arguments as JSON.
-	Arguments     []byte `protobuf:"bytes,6,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	Arguments []byte `protobuf:"bytes,6,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	// The SDK loop only: the id of the start of the loop that asks, as the worker got it.
+	// The requests of an older start are refused, and its loop ends without a report.
+	StartId       string `protobuf:"bytes,8,opt,name=start_id,json=startId,proto3" json:"start_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -592,6 +595,13 @@ func (x *ExternalToolCallRequest) GetArguments() []byte {
 		return x.Arguments
 	}
 	return nil
+}
+
+func (x *ExternalToolCallRequest) GetStartId() string {
+	if x != nil {
+		return x.StartId
+	}
+	return ""
 }
 
 type ExternalToolCallResponse struct {
@@ -681,8 +691,13 @@ type MirrorSessionRequest struct {
 	// Opaque session entries of the vendor SDK, in order.
 	Entries [][]byte `protobuf:"bytes,4,rep,name=entries,proto3" json:"entries,omitempty"`
 	// True when the worker lost a batch before this one. The attempt then ends after
-	// the current tool (FG8).
+	// the current tool (FG8). It is true for every batch from then on until one is stored.
 	DroppedBefore bool `protobuf:"varint,5,opt,name=dropped_before,json=droppedBefore,proto3" json:"dropped_before,omitempty"`
+	// The calls whose results the session does not hold yet, by external_call_id. What they
+	// changed is not covered by this batch. Empty: the session holds every result.
+	OpenCallIds []string `protobuf:"bytes,6,rep,name=open_call_ids,json=openCallIds,proto3" json:"open_call_ids,omitempty"`
+	// The id of the start of the loop, as in ExternalToolCallRequest.
+	StartId       string `protobuf:"bytes,7,opt,name=start_id,json=startId,proto3" json:"start_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -752,6 +767,20 @@ func (x *MirrorSessionRequest) GetDroppedBefore() bool {
 	return false
 }
 
+func (x *MirrorSessionRequest) GetOpenCallIds() []string {
+	if x != nil {
+		return x.OpenCallIds
+	}
+	return nil
+}
+
+func (x *MirrorSessionRequest) GetStartId() string {
+	if x != nil {
+		return x.StartId
+	}
+	return ""
+}
+
 type MirrorSessionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The highest batch number the engine has journalled.
@@ -804,8 +833,10 @@ type EndExternalLoopRequest struct {
 	Outcome        ExternalOutcome        `protobuf:"varint,3,opt,name=outcome,proto3,enum=veyra.fingers.engine.v1.ExternalOutcome" json:"outcome,omitempty"`
 	FinalText      string                 `protobuf:"bytes,4,opt,name=final_text,json=finalText,proto3" json:"final_text,omitempty"`
 	Turns          uint32                 `protobuf:"varint,5,opt,name=turns,proto3" json:"turns,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The id of the start of the loop, as in ExternalToolCallRequest.
+	StartId       string `protobuf:"bytes,6,opt,name=start_id,json=startId,proto3" json:"start_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EndExternalLoopRequest) Reset() {
@@ -871,6 +902,13 @@ func (x *EndExternalLoopRequest) GetTurns() uint32 {
 		return x.Turns
 	}
 	return 0
+}
+
+func (x *EndExternalLoopRequest) GetStartId() string {
+	if x != nil {
+		return x.StartId
+	}
+	return ""
 }
 
 type EndExternalLoopResponse struct {
@@ -1115,35 +1153,39 @@ const file_veyra_fingers_engine_v1_engine_proto_rawDesc = "" +
 	"\fWakeResponse\x12;\n" +
 	"\x06status\x18\x01 \x01(\x0e2#.veyra.fingers.engine.v1.WakeStatusR\x06status\x12%\n" +
 	"\x0eholder_address\x18\x02 \x01(\tR\rholderAddress\x12\x14\n" +
-	"\x05epoch\x18\x03 \x01(\rR\x05epoch\"\xf2\x01\n" +
+	"\x05epoch\x18\x03 \x01(\rR\x05epoch\"\x8d\x02\n" +
 	"\x17ExternalToolCallRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\fR\x0eorganizationId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\fR\x05runId\x12;\n" +
 	"\x06origin\x18\x03 \x01(\x0e2#.veyra.fingers.engine.v1.CallOriginR\x06origin\x12(\n" +
 	"\x10external_call_id\x18\x04 \x01(\tR\x0eexternalCallId\x12\x12\n" +
 	"\x04tool\x18\x05 \x01(\tR\x04tool\x12\x1c\n" +
-	"\targuments\x18\x06 \x01(\fR\targuments\"\xdc\x01\n" +
+	"\targuments\x18\x06 \x01(\fR\targuments\x12\x19\n" +
+	"\bstart_id\x18\b \x01(\tR\astartId\"\xdc\x01\n" +
 	"\x18ExternalToolCallResponse\x12;\n" +
 	"\x06status\x18\x01 \x01(\x0e2#.veyra.fingers.engine.v1.ToolStatusR\x06status\x12\x16\n" +
 	"\x06result\x18\x02 \x01(\fR\x06result\x129\n" +
 	"\x05label\x18\x03 \x01(\x0e2#.veyra.fingers.engine.v1.TrustLabelR\x05label\x12\x1c\n" +
 	"\ttruncated\x18\x04 \x01(\bR\ttruncated\x12\x12\n" +
-	"\x04stop\x18\x05 \x01(\bR\x04stop\"\xb3\x01\n" +
+	"\x04stop\x18\x05 \x01(\bR\x04stop\"\xf2\x01\n" +
 	"\x14MirrorSessionRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\fR\x0eorganizationId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\fR\x05runId\x12\x1a\n" +
 	"\bsequence\x18\x03 \x01(\x04R\bsequence\x12\x18\n" +
 	"\aentries\x18\x04 \x03(\fR\aentries\x12%\n" +
-	"\x0edropped_before\x18\x05 \x01(\bR\rdroppedBefore\"D\n" +
+	"\x0edropped_before\x18\x05 \x01(\bR\rdroppedBefore\x12\"\n" +
+	"\ropen_call_ids\x18\x06 \x03(\tR\vopenCallIds\x12\x19\n" +
+	"\bstart_id\x18\a \x01(\tR\astartId\"D\n" +
 	"\x15MirrorSessionResponse\x12+\n" +
-	"\x11accepted_sequence\x18\x01 \x01(\x04R\x10acceptedSequence\"\xd1\x01\n" +
+	"\x11accepted_sequence\x18\x01 \x01(\x04R\x10acceptedSequence\"\xec\x01\n" +
 	"\x16EndExternalLoopRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\fR\x0eorganizationId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\fR\x05runId\x12B\n" +
 	"\aoutcome\x18\x03 \x01(\x0e2(.veyra.fingers.engine.v1.ExternalOutcomeR\aoutcome\x12\x1d\n" +
 	"\n" +
 	"final_text\x18\x04 \x01(\tR\tfinalText\x12\x14\n" +
-	"\x05turns\x18\x05 \x01(\rR\x05turns\"\x19\n" +
+	"\x05turns\x18\x05 \x01(\rR\x05turns\x12\x19\n" +
+	"\bstart_id\x18\x06 \x01(\tR\astartId\"\x19\n" +
 	"\x17EndExternalLoopResponse\"\x11\n" +
 	"\x0fDescribeRequest\"\xa5\x03\n" +
 	"\x10DescribeResponse\x12\x17\n" +

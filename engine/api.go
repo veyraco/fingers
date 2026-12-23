@@ -157,8 +157,10 @@ type Lifecycle interface {
 	// Park gives the place back: the park entry first, then the fenced write. due is zero when only a wake resumes the
 	// run. With core.ParkJournalUnavailable there is no entry, because none can be written.
 	Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error
-	// Resume is called when a parked run has its place again and its conversation was read from the journal, before the
-	// next step. The yes of a person comes in here (Run.Approve).
+	// Resume is called when a run goes on whose conversation was read from the journal, before the next step: a parked run
+	// that has its place again, and a run that was taken over from another copy. The yes of a person comes in here
+	// (Run.Approve). After a takeover a yes counts only as often as its digest is not that of a call that got its result
+	// since the run parked last (GR667).
 	Resume(ctx context.Context, r Run) error
 	// Finish is called when the model says that it is done. Continue sends it back to work, normally after Run.Inject.
 	Finish(ctx context.Context, r Run) (Verdict, error)
@@ -232,16 +234,17 @@ type SandboxSession interface {
 
 // ExternalLoopServer drives a run whose loop is the SDK of a provider (FG8).
 type ExternalLoopServer interface {
-	// Run drives the whole run. Before it returns it parks or closes the run with the engine's life cycle.
-	Run(ctx context.Context, r Run) (Verdict, error)
-	ToolCall(ctx context.Context, r Run, in ExternalCall) (ExternalResult, error)
-	Mirror(ctx context.Context, r Run, sequence uint64, entries [][]byte, droppedBefore bool) (accepted uint64, err error)
-	End(ctx context.Context, r Run, outcome ExternalOutcome) error
+	// Run drives the whole run. An error is the reason why the run parks or closes, and the engine does that.
+	Run(ctx context.Context, r ExternalRun) (Verdict, error)
+	ToolCall(ctx context.Context, r ExternalRun, in ExternalCall) (ExternalResult, error)
+	Mirror(ctx context.Context, r ExternalRun, in ExternalBatch) (accepted uint64, err error)
+	End(ctx context.Context, r ExternalRun, outcome ExternalOutcome) error
 }
 
 // ExternalCall is one tool call from outside the engine's loop (FG8, TL18).
 type ExternalCall struct {
 	Origin    port.CallOrigin
+	StartID   string // the start of the loop that makes the call; empty for a script in the sandbox
 	ID        string // unique within the run; the same id again returns the first result
 	Tool      string
 	Arguments []byte // JSON
@@ -253,11 +256,111 @@ type ExternalResult struct {
 	Stop   bool // the loop must end after this call
 }
 
+// ExternalBatch is one batch of the session of an external loop (FG8).
+type ExternalBatch struct {
+	StartID       string
+	Sequence      uint64   // from 1, without gaps, over all loops of the run
+	Entries       [][]byte // stored as they are
+	DroppedBefore bool     // a batch was lost, and none was stored since
+	OpenCallIDs   []string // the calls whose results the session does not hold yet
+}
+
 // ExternalOutcome says how an external loop ended (FG8). The numbers are those of the engine service.
 type ExternalOutcome struct {
+	StartID   string
 	Kind      uint8 // 1 finished, 2 out of turns, 3 stopped, 4 failed
 	FinalText string
 	Turns     uint32
+}
+
+// ErrNoLoop means that no request of an external loop is taken for the run at this moment (FG8): it does not run here, it has
+// ended or parked, or the copy is still reading its journal. The worker asks again, and gives its loop up when that lasts
+// (docs/architecture/external-loop.md).
+var ErrNoLoop = errors.New("engine: no external loop of this run is served here")
+
+// ErrOldStart means that a request names a start that is over (FG8): a later one stands in the journal, or the loop of this one
+// has ended. Its loop ends without a report.
+var ErrOldStart = errors.New("engine: this start of the external loop is over")
+
+// ExternalRequests is where the requests of an external loop come in (FG8, RC82). Engine implements it, for the engine service.
+//
+// Each request names the start of its loop, and only the last start of the journal is served. Any other one gets ErrOldStart.
+// After every other error the same request is sent again, here or to the next holder of the run, and gets the first answer:
+// ErrLost means that this copy does not hold the run, ErrNoLoop that nobody takes the request at this moment.
+type ExternalRequests interface {
+	// ExternalToolCall returns when the call has its result.
+	ExternalToolCall(ctx context.Context, org core.OrgID, run core.RunID, in ExternalCall) (ExternalResult, error)
+	// MirrorSession returns the highest number of a batch that is in the journal.
+	MirrorSession(ctx context.Context, org core.OrgID, run core.RunID, in ExternalBatch) (uint64, error)
+	// EndExternalLoop tells the run that its loop has ended. It returns when the journal shows what that led to.
+	EndExternalLoop(ctx context.Context, org core.OrgID, run core.RunID, outcome ExternalOutcome) error
+}
+
+// ExternalRun is a run whose loop runs at a worker outside the engine, as its ExternalLoopServer sees it (FG8). The run's own
+// task calls the methods, except Ring, inside ExternalLoopServer.Run.
+//
+// Their errors are those of the engine's own loop. ExternalLoopServer.Run returns them as they are, and the engine then
+// parks or closes the run.
+type ExternalRun interface {
+	Run
+
+	// LastStart returns the id of the last start in the journal, empty without one, and whether the journal shows that its
+	// loop is over: it said its last words, or the run parked. Any other loop may still run, also when another copy started
+	// it.
+	LastStart() (id string, over bool)
+	// NewStart writes the next start into the journal and returns what the loop is started with: its id, the texts of the
+	// manifest and the memory core, the tools of the run, the turns that are left, every mirrored entry, and what the model
+	// has to be told. For a new session that begins with the order. For one that goes on it is what people and the engine
+	// said since the last mirrored batch, or a text of its own when nobody said anything. Calls without a result get one
+	// first, so none of them runs any more.
+	NewStart(ctx context.Context) (port.ExternalStart, error)
+	// Check stands in front of a start of the loop and of its calls: the lease, a hand-over of the shard, an emergency
+	// stop, the access of the person, and the limits of the run.
+	Check() error
+	// Calls runs calls that have no result yet, and returns the results by their ids. A call that another holder began goes
+	// on, and runs first. With an error the calls that got a result are still in the map. more is false when every result
+	// asks for the end of the run.
+	Calls(ctx context.Context, calls []ExternalCall) (results map[string]port.ToolResult, more bool, err error)
+	// FirstResult returns the result that the call with this id got, also from another holder, and whether there is one. A
+	// notice that the engine had for the model at that moment stands behind it, as in the map of Calls.
+	FirstResult(id string) (r port.ToolResult, known bool, err error)
+
+	// Mirrored returns the number of the last mirrored batch in the journal; 0 when there is none.
+	Mirrored() uint64
+	// Mirror writes the next batch. The session in it has everything that the loop was told up to now, except the results of
+	// the open calls; a batch of which that is not sure must not be written, because the journal has no place to say so.
+	Mirror(sequence uint64, entries [][]byte, open []string) error
+	// Gained reports whether a batch came since the last start.
+	Gained() bool
+	// Uncovered reports whether a change was made that no mirrored batch covers. A loop that is started again from the
+	// mirrored entries does not know of it and would make it a second time, and FG58 protects only another attempt.
+	Uncovered() bool
+
+	// Steered reports whether a message of a person waits.
+	Steered() bool
+	// Steer writes the messages that wait into the journal, and reports whether there were any. NewStart has them from then
+	// on. It is called only while no loop runs: a loop that runs would never hear of them.
+	Steer(ctx context.Context) (bool, error)
+
+	// LastWords writes the last text of a loop that is done.
+	LastWords(ctx context.Context, text string) error
+	// Silent reports whether the journal ends with the last text of a loop, and nobody has looked yet whether the job is
+	// done.
+	Silent() bool
+	// Finish asks for the proof that the job is done (Lifecycle.Finish). With Continue the loop goes on, and NewStart has
+	// what the life cycle said.
+	Finish(ctx context.Context) (Verdict, error)
+
+	// ReachedLimit returns the error that ends the attempt because of a limit.
+	ReachedLimit(l Limit) error
+	// Wait waits for d, and shorter when come reports true after a Ring. It returns an error when the run was stopped, when
+	// it goes to another copy, and when its time is used up.
+	Wait(d time.Duration, come func() bool) error
+	// Ring makes Wait look again. Any task may call it.
+	Ring()
+	// Afterwards calls fn when the run has parked or ended here: with nil when the journal says so, and otherwise with
+	// ErrLost or ErrNoLoop.
+	Afterwards(fn func(err error))
 }
 
 // CallHook stands around each tool call (GR615, DV-22). It is the rule of whoever runs the engine, for example an

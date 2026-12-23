@@ -145,7 +145,7 @@ func (f *filler) value(fd protoreflect.FieldDescriptor) protoreflect.Value {
 // added to journal.proto and forgotten in the record fails here: the record would still be
 // complete, but only through the copy of the whole body.
 func TestRecordSaysEveryFieldInItsLines(t *testing.T) {
-	for kind := journal.KindOpen; kind <= journal.KindSession; kind++ {
+	for _, kind := range allKinds() {
 		for seed := range uint64(60) {
 			f := &filler{rng: rand.New(rand.NewPCG(seed, uint64(kind))), partial: seed%2 == 1}
 			body, err := journal.DecodeBody(kind, nil)
@@ -513,8 +513,7 @@ const oldRecord = `{"type":"meta","record":{"format":"runrecord.v1","organizatio
 {"type":"message","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","lines":2,"message":{"role":"user","name":"order","content":[{"type":"text","text":"Summarise the report."}]}}
 {"type":"message","epoch":1,"number":2,"kind":2,"at":"2026-01-01T00:00:02Z","lines":2,"message":{"role":"assistant","turn":1,"family":"openai_chat","model":"example-model","content":[{"type":"tool_call"}],"stop_reason":2,"notices":[{"kind":9,"text":"Not done yet."}]}}
 {"type":"tool_call","epoch":1,"number":2,"kind":2,"at":"2026-01-01T00:00:02Z","lines":2,"tool_call":{"turn":1,"number":1,"provider_id":"call-1","tool":"read","arguments":"{\"path\":\"report.md\"}","digest":"0c0d0e0f","effect":1,"scope":1}}
-{"type":"tool_result","epoch":1,"number":3,"kind":3,"at":"2026-01-01T00:00:03Z","lines":2,"tool_result":{"turn":1,"number":1,"status":1,"text":"Sales rose.","label":1}}
-{"type":"meta","epoch":1,"number":3,"kind":3,"at":"2026-01-01T00:00:03Z","lines":2,"results":{"turn":1}}
+{"type":"tool_result","epoch":1,"number":3,"kind":3,"at":"2026-01-01T00:00:03Z","tool_result":{"turn":1,"number":1,"status":1,"text":"Sales rose.","label":1}}
 {"type":"meta","epoch":1,"number":4,"kind":7,"at":"2026-01-01T00:00:04Z","sdk":{"sequence":1,"entries":["ZTE=","ZTI="]}}
 {"type":"meta","epoch":2,"number":5,"kind":1,"at":"2026-01-01T00:00:05Z","open":{"copy":"33333333-3333-4333-8333-333333333333","reason":3,"last_accepted":{"epoch":1,"number":4},"attempt":1,"manifest":"0a0b0c0d"}}
 `

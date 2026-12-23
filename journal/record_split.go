@@ -46,7 +46,11 @@ func split(body proto.Message) []recordLine {
 	case *journalv1.Flags:
 		return []recordLine{{Type: lineMeta, Flags: &flagsPart{PrivateRead: m.GetPrivateRead(), Hosts: m.GetHosts()}}}
 	case *journalv1.SdkEntries:
-		return []recordLine{{Type: lineMeta, SDK: &sdkPart{Sequence: m.GetSequence(), Entries: m.GetEntries()}}}
+		return []recordLine{{Type: lineMeta, SDK: &sdkPart{
+			Sequence: m.GetSequence(), Entries: m.GetEntries(),
+		}}}
+	case *journalv1.LoopStart:
+		return []recordLine{{Type: lineMeta, LoopStart: &loopStartPart{Notices: splitNotices(m.GetNotices())}}}
 	case *journalv1.Park:
 		return []recordLine{{Type: lineMeta, Park: &parkPart{
 			Reason:          m.GetReason(),

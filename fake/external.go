@@ -13,9 +13,6 @@ import (
 	"github.com/veyraco/fingers/port"
 )
 
-// ErrLoopRuns is what Start returns when the loop of the run is running already.
-var ErrLoopRuns = errors.New("fake: the external loop of this run is running")
-
 // For how long, and after what pause, the worker repeats a request that got no answer. A takeover is over long before:
 // the lease of an engine copy lasts 10 seconds (docs/architecture/limits-and-clock.md).
 const (
@@ -24,10 +21,11 @@ const (
 )
 
 // EngineDoor is what the worker of an external loop calls on the engine: the three external operations of
-// EngineService (FG8, RC82). A test, or the server of the engine, implements it.
+// EngineService (FG8, RC82). A test, or the server of the engine, implements it. Each request names the start of its loop.
+// The answer port.ErrOldStart ends that loop without a report; after any other error the request is repeated.
 type EngineDoor interface {
 	// ToolCall plans, records and executes one call. A repeated ExternalID gets the first result.
-	ToolCall(ctx context.Context, rc port.RunContext, call port.ToolCall) (ExternalReply, error)
+	ToolCall(ctx context.Context, rc port.RunContext, start string, call port.ToolCall) (ExternalReply, error)
 	// Mirror stores one batch of session entries and returns the highest batch number stored.
 	Mirror(ctx context.Context, rc port.RunContext, batch MirrorBatch) (accepted uint64, err error)
 	// End reports that the loop is over.
@@ -42,11 +40,13 @@ type ExternalReply struct {
 }
 
 // MirrorBatch is one batch of mirrored session entries (FG8). Batches are numbered from 1 without gaps; a batch the
-// worker lost has no number, and the next one says DroppedBefore.
+// worker lost has no number, and every one from then on says DroppedBefore until one is stored.
 type MirrorBatch struct {
+	Start         string // the id of the start of the loop
 	Sequence      uint64
 	Entries       [][]byte
 	DroppedBefore bool
+	OpenCalls     []string // the calls whose results the session does not hold yet, by their external ids
 }
 
 // ExternalOutcome says how an external loop ended (FG8). The numbers are those of the message in proto/.
@@ -62,6 +62,7 @@ const (
 
 // ExternalEnd is the worker's last word about a loop (FG8). Turns counts those of this attempt.
 type ExternalEnd struct {
+	Start     string // the id of the start of the loop
 	Outcome   ExternalOutcome
 	FinalText string
 	Turns     uint32
@@ -79,7 +80,7 @@ type ExternalTurn struct {
 
 // ExternalCall is one scripted tool call of an external loop (FG8).
 type ExternalCall struct {
-	ID        string // the external_call_id, unique within the run
+	ID        string // unique within the script; the external_call_id has the id of the start in front of it
 	Tool      string
 	Arguments string
 	// Twice sends the request a second time after its answer, as a worker does that lost the answer.
@@ -89,18 +90,21 @@ type ExternalCall struct {
 // External is the worker that runs the loop of a vendor's SDK outside the engine (FG8, RC82). The loop is a script.
 // It goes on when the engine copy that started it dies, repeats a request that got no answer until the next holder
 // serves it, mirrors its session one turn at a time, and starts a resumed session after the last turn that was mirrored.
+// It runs one loop of a run, the one of the latest start.
 type External struct {
 	rt core.Runtime
 
 	mu      sync.Mutex
 	door    EngineDoor
 	scripts map[core.RunID][]ExternalTurn
-	loops   map[core.RunID]*externalLoop
+	loops   map[core.RunID]*externalLoop // the latest loop of each run
+	stopped map[core.RunID]string        // the latest start that was stopped before it came
 	replies map[core.RunID][]ExternalReply
 	starts  []port.ExternalStart
 }
 
 type externalLoop struct {
+	id     string
 	ctx    context.Context    // cancelled by Stop
 	cancel context.CancelFunc // what Stop calls: ends the loop, and once that is over the repeats of its report
 	over   bool
@@ -110,7 +114,7 @@ type externalLoop struct {
 func NewExternal(rt core.Runtime) *External {
 	return &External{
 		rt: rt, scripts: map[core.RunID][]ExternalTurn{}, loops: map[core.RunID]*externalLoop{},
-		replies: map[core.RunID][]ExternalReply{},
+		stopped: map[core.RunID]string{}, replies: map[core.RunID][]ExternalReply{},
 	}
 }
 
@@ -154,14 +158,28 @@ func (c externalWorker) Start(ctx context.Context, rc port.RunContext, in port.E
 	return tell(ctx, c.rt, "external/Start", func() error { return c.x.start(rc, in) })
 }
 
-func (c externalWorker) Stop(ctx context.Context, rc port.RunContext) error {
+func (c externalWorker) Stop(ctx context.Context, rc port.RunContext, id string) error {
 	return tell(ctx, c.rt, "external/Stop", func() error {
 		c.x.mu.Lock()
 		defer c.x.mu.Unlock()
-		if loop := c.x.loops[rc.Run]; loop != nil {
+		switch loop := c.x.loops[rc.Run]; {
+		case loop != nil && loop.id == id:
 			loop.cancel()
+		case port.LaterStart(id, c.x.stopped[rc.Run]):
+			c.x.stopped[rc.Run] = id
 		}
 		return nil
+	})
+}
+
+func (c externalWorker) Running(ctx context.Context, rc port.RunContext) (string, error) {
+	return ask(ctx, c.rt, "external/Running", func() (string, error) {
+		c.x.mu.Lock()
+		defer c.x.mu.Unlock()
+		if loop := c.x.loops[rc.Run]; loop != nil && !loop.over {
+			return loop.id, nil
+		}
+		return "", nil
 	})
 }
 
@@ -176,6 +194,8 @@ func (x *External) start(rc port.RunContext, in port.ExternalStart) error {
 		return errors.New("fake: the worker has no engine to call; see External.Serve")
 	case len(script) == 0:
 		return fmt.Errorf("fake: there is no script for the external loop of run %s", rc.Run)
+	case !port.LaterStart(in.ID, ""):
+		return fmt.Errorf("fake: %q is not the id of a start", in.ID)
 	case in.Conn.Connection.IsZero() || in.Conn.Model == "" || in.MaxTurns == 0 || len(in.Prompt) == 0:
 		return errors.New("fake: an external loop needs a connection, a prompt and at least one turn")
 	case len(in.Resume) > len(script):
@@ -186,42 +206,58 @@ func (x *External) start(rc port.RunContext, in port.ExternalStart) error {
 			return fmt.Errorf("fake: session entry %d is not the one that was mirrored", i+1)
 		}
 	}
-	if loop := x.loops[rc.Run]; loop != nil && !loop.over {
-		return ErrLoopRuns
+	older := x.loops[rc.Run]
+	switch {
+	case older != nil && older.id == in.ID && !older.over:
+		return nil
+	case !port.LaterStart(in.ID, x.stopped[rc.Run]):
+		return port.ErrOldStart
+	case older != nil:
+		older.cancel()
 	}
-	loop := &externalLoop{}
+	loop := &externalLoop{id: in.ID}
 	loop.ctx, loop.cancel = context.WithCancel(context.Background())
 	x.loops[rc.Run] = loop
 	x.starts = append(x.starts, in)
-	x.rt.Go("external loop", func() {
-		end := x.play(loop.ctx, rc, in, script)
-		// The report has a context of its own: a loop that was stopped says so too. A Stop that comes from now on
-		// ends the repeats of the report.
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		x.mu.Lock()
-		loop.cancel()
-		loop.cancel = cancel
-		x.mu.Unlock()
-		_ = x.repeat(ctx, func(ctx context.Context, door EngineDoor) error { return door.End(ctx, rc, end) })
-		x.mu.Lock()
-		defer x.mu.Unlock()
-		loop.over = true
-	})
+	x.rt.Go("external loop", func() { x.run(loop, rc, in, script) })
 	return nil
 }
 
-// play runs the script from the first turn that is not in the session yet.
-func (x *External) play(ctx context.Context, rc port.RunContext, in port.ExternalStart, script []ExternalTurn) ExternalEnd {
-	var end ExternalEnd
-	over := func(outcome ExternalOutcome, text string) ExternalEnd {
+// run plays a loop and reports its end.
+func (x *External) run(loop *externalLoop, rc port.RunContext, in port.ExternalStart, script []ExternalTurn) {
+	end, _ := x.play(loop.ctx, rc, in, script)
+	// The report has a context of its own: a loop that was stopped says so too. A Stop that comes from now on
+	// ends the repeats of the report.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	x.mu.Lock()
+	loop.cancel()
+	loop.cancel = cancel
+	old := x.loops[rc.Run] != loop // a later start has taken its place
+	x.mu.Unlock()
+	if !old {
+		_ = x.repeat(ctx, func(ctx context.Context, door EngineDoor) error { return door.End(ctx, rc, end) })
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	loop.over = true
+}
+
+// play runs the script from the first turn that is not in the session yet. Its error is the one that ended the loop.
+func (x *External) play(ctx context.Context, rc port.RunContext, in port.ExternalStart, script []ExternalTurn) (ExternalEnd, error) {
+	end := ExternalEnd{Start: in.ID}
+	over := func(outcome ExternalOutcome, text string) (ExternalEnd, error) {
 		end.Outcome, end.FinalText = outcome, text
 		if ctx.Err() != nil {
 			end.Outcome = ExternalStopped
 		}
-		return end
+		return end, nil
 	}
-	sequence, dropped := uint64(len(in.Resume)), false
+	failed := func(err error) (ExternalEnd, error) {
+		end, _ := over(ExternalFailed, err.Error())
+		return end, err
+	}
+	sequence, dropped := in.Sequence, false
 	for i := len(in.Resume); i < len(script); i++ {
 		turn := script[i]
 		if end.Turns == in.MaxTurns {
@@ -234,7 +270,7 @@ func (x *External) play(ctx context.Context, rc port.RunContext, in port.Externa
 		for _, call := range turn.Calls {
 			stop, err := x.call(ctx, rc, in, call)
 			if err != nil {
-				return over(ExternalFailed, err.Error())
+				return failed(err)
 			}
 			if stop {
 				return over(ExternalStopped, "")
@@ -243,18 +279,22 @@ func (x *External) play(ctx context.Context, rc port.RunContext, in port.Externa
 		if turn.LoseMirror {
 			dropped = true
 		} else {
-			sequence++
-			batch := MirrorBatch{Sequence: sequence, Entries: [][]byte{sessionEntry(i+1, turn)}, DroppedBefore: dropped}
-			dropped = false
-			err := x.repeat(ctx, func(ctx context.Context, door EngineDoor) error {
+			batch := MirrorBatch{
+				Start: in.ID, Sequence: sequence + 1, Entries: [][]byte{sessionEntry(i+1, turn)}, DroppedBefore: dropped,
+			}
+			stored := false
+			if err := x.repeat(ctx, func(ctx context.Context, door EngineDoor) error {
 				accepted, err := door.Mirror(ctx, rc, batch)
-				if err == nil && accepted < batch.Sequence {
+				stored = err == nil && accepted >= batch.Sequence
+				if err == nil && !stored && !dropped {
 					err = fmt.Errorf("fake: batch %d was answered with %d", batch.Sequence, accepted)
 				}
 				return err
-			})
-			if err != nil {
-				return over(ExternalFailed, err.Error())
+			}); err != nil {
+				return failed(err)
+			}
+			if dropped = false; stored {
+				sequence = batch.Sequence
 			}
 		}
 		if len(turn.Calls) == 0 {
@@ -275,8 +315,8 @@ func (x *External) call(ctx context.Context, rc port.RunContext, in port.Externa
 	}
 	for range times {
 		err := x.repeat(ctx, func(ctx context.Context, door EngineDoor) error {
-			reply, err := door.ToolCall(ctx, rc, port.ToolCall{
-				Tool: call.Tool, Arguments: []byte(call.Arguments), Origin: port.OriginSDKLoop, ExternalID: call.ID,
+			reply, err := door.ToolCall(ctx, rc, in.ID, port.ToolCall{
+				Tool: call.Tool, Arguments: []byte(call.Arguments), Origin: port.OriginSDKLoop, ExternalID: in.ID + "/" + call.ID,
 			})
 			if err != nil {
 				return err
@@ -295,7 +335,7 @@ func (x *External) call(ctx context.Context, rc port.RunContext, in port.Externa
 }
 
 // repeat makes one request to whoever serves the run now, and makes it again when it got no answer, until its patience
-// or its context ends.
+// or its context ends, or its loop is an old one.
 func (x *External) repeat(ctx context.Context, request func(ctx context.Context, door EngineDoor) error) error {
 	until := x.rt.Steady() + externalPatience
 	for {
@@ -303,7 +343,7 @@ func (x *External) repeat(ctx context.Context, request func(ctx context.Context,
 		door := x.door
 		x.mu.Unlock()
 		err := request(ctx, door)
-		if err == nil || ctx.Err() != nil || x.rt.Steady() >= until {
+		if err == nil || errors.Is(err, port.ErrOldStart) || ctx.Err() != nil || x.rt.Steady() >= until {
 			return err
 		}
 		if err := pause(ctx, x.rt, externalPause); err != nil {

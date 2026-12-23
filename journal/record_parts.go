@@ -195,8 +195,13 @@ type flagsPart struct {
 
 // sdkPart carries the entries of a vendor's SDK without looking into them.
 type sdkPart struct {
-	Sequence uint64   `json:"sequence,omitempty"`
-	Entries  [][]byte `json:"entries,omitempty"`
+	Sequence    uint64   `json:"sequence,omitempty"`
+	Entries     [][]byte `json:"entries,omitempty"`
+	OpenCallIDs []string `json:"open_call_ids,omitempty"`
+}
+
+type loopStartPart struct {
+	Notices []noticePart `json:"notices,omitempty"`
 }
 
 type parkPart struct {

@@ -33,6 +33,9 @@ type actor struct {
 	bell  core.Queue // rung when something came that a waiting run may want to know
 	taken *Taken     // set when recovery hands the run over
 
+	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
+	unused func(yes []core.Digest) []core.Digest
+
 	row   runstate.RunRow
 	order runstate.OrderRow
 	rc    port.RunContext
@@ -135,17 +138,22 @@ func (a *actor) life() {
 		verdict, err = a.play()
 		return err
 	})
+	written := true // the journal shows how the work on the run ended
 	switch {
 	case err != nil:
 		a.e.caught(err)
-		cause := err
+		cause, last := err, a.last
 		err = guarded(func() (err error) {
 			verdict, err = a.settle(cause)
 			return err
 		})
 		a.e.caught(err)
+		written = a.last != last
 	case verdict == Parked || verdict == Ended:
 		a.release()
+	}
+	if a.out != nil {
+		a.out.settled(err, written)
 	}
 	a.e.count(func(s *Stats) {
 		switch {
@@ -485,10 +493,12 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 		return err
 	}
 	a.loop.open = p.open()
-	if a.taken == nil && !a.halt.stopped() {
-		return a.e.h.Lifecycle.Resume(ctx, a)
+	if a.halt.stopped() {
+		return nil
 	}
-	return nil
+	a.unused = p.unused // the copy before may have used some of the yeses that come now
+	defer func() { a.unused = nil }()
+	return a.e.h.Lifecycle.Resume(ctx, a)
 }
 
 // lastPair finds the pair of the manifest that gave the last answer.
@@ -506,7 +516,8 @@ func (a *actor) lastPair(ctx context.Context, p *past) port.ConnectionRef {
 
 // reconcile looks after the changes that were begun and have no result (FG59). A row under the key of another epoch, or one
 // of which nobody knew what came of it, is settled: what was made gets its result, and the rest may run again under a new
-// key. A row of this epoch is good for asking again.
+// key. A row of this epoch is good for asking again, except when the loop runs outside: that one is over, and the next one asks
+// under other ids.
 func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRow) error {
 	var results []callResult
 	for i := range rows {
@@ -523,7 +534,8 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			continue
 		}
 		c := p.calls[key.Call]
-		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] || key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
+		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] ||
+			key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
 			continue
 		}
 		sandbox := a.worksInSandbox(ctx, c)
@@ -546,7 +558,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			r.plan.Call, r.plan.Key = r.ToolCall, key
 			r.plan.Plan = port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope}
 			results = append(results, r)
-			p.answer.have[key.Call] = true
+			p.answered(key.Call, c)
 		case state == core.ChangeUnknown && row.Effect == core.EffectRepeatable: // making it again is no harm
 		case state != core.ChangeRefused || row.State == core.ChangeDone:
 			return parks(core.ParkChangeUnknown, "nobody can say whether the change by "+row.Tool+" was made")
@@ -562,10 +574,11 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 // worksInSandbox reports whether a call of the journal works in the sandbox. The journal does not say it
 // (docs/notes/proposal-FX-22-2.md), so the call is planned again. A call that has no plan any more counts as one outside.
 func (a *actor) worksInSandbox(ctx context.Context, c *journalv1.ToolCall) bool {
-	plan, err := a.e.d.Tools.Plan(ctx, a.rc, port.ToolCall{
+	call := port.ToolCall{
 		Number: uint16(c.GetNumber()), ProviderID: c.GetProviderId(), Tool: c.GetTool(), Arguments: c.GetArguments(),
 		Origin: port.OriginEngineLoop,
-	})
+	}
+	plan, err := a.e.d.Tools.Plan(ctx, a.rc, call)
 	return err == nil && plan.Sandbox
 }
 

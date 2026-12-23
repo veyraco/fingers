@@ -172,6 +172,28 @@ func TestMissingPoints(t *testing.T) {
 	}
 }
 
+// The start of a loop outside the engine has the notice in its own entry, and counts as a return to the model like any other
+// (FG8, FG12).
+func TestMissingPointsOfAnExternalLoop(t *testing.T) {
+	play(t, 2, time.Minute, nil, func(r *rig) func() {
+		r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+			for range 5 {
+				if verdict, err := l.Finish(context.Background(), run); verdict != engine.Continue || err != nil {
+					return verdict, err
+				}
+				if _, err := run.(engine.ExternalRun).NewStart(context.Background()); err != nil {
+					return engine.Ended, err
+				}
+			}
+			return engine.Ended, errors.New("the check sends the run back again and again")
+		}
+		r.add("a", 1)
+		check(r.host.Proofs.Set("done", missing("the total")))
+		j := r.place(core.LoopSDK, nil)
+		return func() { j.ended(core.OutcomeLimit, core.OrderNotFinished, "open loop_start loop_start close") }
+	})
+}
+
 // odd is a check with a fault.
 type odd struct{ port.ProofResult }
 

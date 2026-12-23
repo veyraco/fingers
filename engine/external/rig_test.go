@@ -58,6 +58,7 @@ type rig struct {
 	next    func(core.RunID)
 	runs    []journal.Ref // every attempt, in order
 	stops   int           // how often the worker was told to stop a loop
+	asked   int           // how often it was asked whether one runs
 }
 
 type member struct {
@@ -136,14 +137,13 @@ func (r *rig) add(name string, id byte) *member {
 	if r.box != nil {
 		sandbox = box{rt, r.box}
 	}
-	server := New(rt, seen{r, rt}, func(err error) bool { return errors.Is(err, fake.ErrLoopRuns) }, r.times)
 	m.e = engine.New(engine.Deps{
 		RT: rt, Copy: core.CopyID{id}, Config: c, Lease: held, Journal: r.kept, Signals: r.kept, Sealer: sealer,
 		State: r.db.Connect(rt), Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families,
-		Model: m.ports.Model, Tools: m.ports.Tools, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
+		Model: m.ports.Model, Tools: strict{m.ports.Tools}, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
 		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
 		Hooks: engine.Hooks{
-			Lifecycle: life{r, m}, External: server,
+			Lifecycle: life{r, m}, External: New(rt, seen{r, rt}, r.times),
 			Calls: r.calls, Sandbox: sandbox,
 			Recovery: recovery{copy: core.CopyID{id}, state: r.db.Connect(rt), kept: r.kept, sealer: sealer, rt: rt},
 		},
@@ -173,6 +173,16 @@ func (orders) Message(context.Context, port.RunContext) ([]dialect.ContentPart, 
 	return []dialect.ContentPart{{Kind: dialect.ContentText, Text: []byte(orderText)}}, nil
 }
 
+// strict is a gateway that knows whose loop makes a call. Every call here is one of an external loop.
+type strict struct{ port.ToolGateway }
+
+func (g strict) Plan(ctx context.Context, rc port.RunContext, call port.ToolCall) (port.ToolPlan, error) {
+	if call.Origin != port.OriginSDKLoop || call.ExternalID == "" {
+		return port.ToolPlan{}, fmt.Errorf("a call of an external loop has the origin %d and the id %q", call.Origin, call.ExternalID)
+	}
+	return g.ToolGateway.Plan(ctx, rc, call)
+}
+
 // seen is the worker as one copy sees it, whichever machine it is on.
 type seen struct {
 	r  *rig
@@ -190,9 +200,14 @@ func (s seen) Start(ctx context.Context, rc port.RunContext, in port.ExternalSta
 	return s.at().Start(ctx, rc, in)
 }
 
-func (s seen) Stop(ctx context.Context, rc port.RunContext) error {
+func (s seen) Stop(ctx context.Context, rc port.RunContext, id string) error {
 	s.r.stops++
-	return s.at().Stop(ctx, rc)
+	return s.at().Stop(ctx, rc, id)
+}
+
+func (s seen) Running(ctx context.Context, rc port.RunContext) (string, error) {
+	s.r.asked++
+	return s.at().Running(ctx, rc)
 }
 
 // wire carries the requests of the worker to the copy that holds the run. rt is the runtime of the worker's machine.
@@ -208,7 +223,8 @@ type said struct {
 	err error
 }
 
-// send asks one copy after the other. A copy that dies in the middle gives no answer.
+// send asks one copy after the other. A copy that dies in the middle gives no answer. The one that knows the start as an old one
+// holds the run.
 func (w wire) send(ctx context.Context, fn func(e *engine.Engine) (any, error)) (any, error) {
 	err := errNoAnswer
 	for _, m := range w.r.copies {
@@ -220,6 +236,9 @@ func (w wire) send(ctx context.Context, fn func(e *engine.Engine) (any, error)) 
 		for {
 			if v, ok := q.Take(100 * time.Millisecond); ok {
 				s := v.(said)
+				if errors.Is(s.err, engine.ErrOldStart) {
+					return nil, port.ErrOldStart
+				}
 				if s.err == nil {
 					return s.v, nil
 				}
@@ -246,15 +265,19 @@ func (w wire) call(ctx context.Context, rc port.RunContext, in engine.ExternalCa
 }
 
 // ToolCall implements fake.EngineDoor.
-func (w wire) ToolCall(ctx context.Context, rc port.RunContext, c port.ToolCall) (fake.ExternalReply, error) {
-	r, err := w.call(ctx, rc, engine.ExternalCall{Origin: c.Origin, ID: c.ExternalID, Tool: c.Tool, Arguments: c.Arguments})
+func (w wire) ToolCall(ctx context.Context, rc port.RunContext, start string, c port.ToolCall) (fake.ExternalReply, error) {
+	r, err := w.call(ctx, rc, engine.ExternalCall{
+		Origin: c.Origin, StartID: start, ID: c.ExternalID, Tool: c.Tool, Arguments: c.Arguments,
+	})
 	return fake.ExternalReply{Result: r.Result, Stop: r.Stop}, err
 }
 
 // Mirror implements fake.EngineDoor.
 func (w wire) Mirror(ctx context.Context, rc port.RunContext, b fake.MirrorBatch) (uint64, error) {
 	v, err := w.send(ctx, func(e *engine.Engine) (any, error) {
-		return e.MirrorSession(ctx, rc.Org, rc.Run, b.Sequence, b.Entries, b.DroppedBefore)
+		return e.MirrorSession(ctx, rc.Org, rc.Run, engine.ExternalBatch{
+			StartID: b.Start, Sequence: b.Sequence, Entries: b.Entries, DroppedBefore: b.DroppedBefore, OpenCallIDs: b.OpenCalls,
+		})
 	})
 	if err != nil {
 		return 0, err
@@ -266,7 +289,7 @@ func (w wire) Mirror(ctx context.Context, rc port.RunContext, b fake.MirrorBatch
 func (w wire) End(ctx context.Context, rc port.RunContext, end fake.ExternalEnd) error {
 	_, err := w.send(ctx, func(e *engine.Engine) (any, error) {
 		return nil, e.EndExternalLoop(ctx, rc.Org, rc.Run, engine.ExternalOutcome{
-			Kind: uint8(end.Outcome), FinalText: end.FinalText, Turns: end.Turns,
+			StartID: end.Start, Kind: uint8(end.Outcome), FinalText: end.FinalText, Turns: end.Turns,
 		})
 	})
 	return err
@@ -287,9 +310,12 @@ type life struct {
 }
 
 func (l life) Park(ctx context.Context, r engine.Run, why core.ParkReason, due time.Time, note string) error {
-	at, err := appendBody(r, journal.KindPark, &journalv1.Park{Reason: uint32(why), Note: note})
-	if err != nil {
-		return err
+	var at journal.Pos
+	if why != core.ParkJournalUnavailable {
+		var err error
+		if at, err = appendBody(r, journal.KindPark, &journalv1.Park{Reason: uint32(why), Note: note}); err != nil {
+			return err
+		}
 	}
 	rc := r.Context()
 	return l.r.db.Connect(l.m.rt).Park(ctx, r.Fence(), runstate.ParkInput{
@@ -605,16 +631,15 @@ func ten(prefix string) []fake.ExternalTurn {
 
 func targets() []string { return []string{"0", "1", "2", "3", "4"} }
 
-// hand is a worker that the test plays itself.
+// hand is a worker that the test plays itself. What it sends is of the last start.
 type hand struct {
 	wire
 	starts []port.ExternalStart
 	runs   bool
 	lost   int // so many starts do not reach the worker
 	deaf   int // so many stops do not reach it
+	mute   int // so many times it does not say whether a loop runs
 }
-
-var errRuns = fmt.Errorf("the loop is there: %w", fake.ErrLoopRuns)
 
 func (r *rig) hand() *hand {
 	h := &hand{wire: wire{r, r.w.Runtime("worker")}}
@@ -622,32 +647,53 @@ func (r *rig) hand() *hand {
 	return h
 }
 
+// id returns the id of the last start.
+func (h *hand) id() string {
+	if len(h.starts) == 0 {
+		return ""
+	}
+	return h.starts[len(h.starts)-1].ID
+}
+
 func (h *hand) Start(_ context.Context, _ port.RunContext, in port.ExternalStart) error {
-	if h.lost > 0 {
+	switch {
+	case h.lost > 0:
 		h.lost--
 		return errNoAnswer
-	}
-	if h.runs {
-		return errRuns
+	case h.runs && in.ID == h.id():
+		return nil
+	case !port.LaterStart(in.ID, h.id()):
+		return port.ErrOldStart
 	}
 	h.starts, h.runs = append(h.starts, in), true
 	return nil
 }
 
-func (h *hand) Stop(context.Context, port.RunContext) error {
+func (h *hand) Stop(_ context.Context, _ port.RunContext, id string) error {
 	if h.deaf > 0 {
 		h.deaf--
 		return errNoAnswer
 	}
-	h.runs = false
+	h.runs = h.runs && id != h.id()
 	return nil
+}
+
+func (h *hand) Running(context.Context, port.RunContext) (string, error) {
+	switch {
+	case h.mute > 0:
+		h.mute--
+		return "", errNoAnswer
+	case h.runs:
+		return h.id(), nil
+	}
+	return "", nil
 }
 
 // ask sends one call; its id is its text.
 func (h *hand) ask(rc port.RunContext, c string) (engine.ExternalResult, error) {
 	name, id, _ := strings.Cut(c, ">")
 	return h.call(context.Background(), rc, engine.ExternalCall{
-		Origin: port.OriginSDKLoop, ID: c, Tool: name, Arguments: []byte(arguments(id)),
+		Origin: port.OriginSDKLoop, StartID: h.id(), ID: c, Tool: name, Arguments: []byte(arguments(id)),
 	})
 }
 
@@ -674,7 +720,7 @@ func (h *hand) asks(rc port.RunContext, calls ...string) []engine.ExternalResult
 }
 
 func (h *hand) mirrors(rc port.RunContext, sequence uint64, dropped bool, entries ...string) (uint64, error) {
-	b := fake.MirrorBatch{Sequence: sequence, DroppedBefore: dropped}
+	b := fake.MirrorBatch{Start: h.id(), Sequence: sequence, DroppedBefore: dropped}
 	for _, e := range entries {
 		b.Entries = append(b.Entries, []byte(e))
 	}
@@ -683,7 +729,7 @@ func (h *hand) mirrors(rc port.RunContext, sequence uint64, dropped bool, entrie
 
 func (h *hand) ends(rc port.RunContext, outcome fake.ExternalOutcome, text string) {
 	h.runs = false
-	if err := h.End(context.Background(), rc, fake.ExternalEnd{Outcome: outcome, FinalText: text}); err != nil {
+	if err := h.End(context.Background(), rc, fake.ExternalEnd{Start: h.id(), Outcome: outcome, FinalText: text}); err != nil {
 		h.r.t.Errorf("the report of the end: %v", err)
 	}
 }

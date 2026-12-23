@@ -129,7 +129,7 @@ func TestALoopThatDies(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			resumed, again := 0, 0
 			play(t, 24, 10*time.Minute, tools(), func(r *rig) func() {
-				r.times = Config{Quiet: 20 * time.Second, Silent: time.Minute}
+				r.times = Config{Quiet: 20 * time.Second}
 				r.add("a", 1)
 				rc := r.place(ten("")...)
 				r.next = func(run core.RunID) { r.fake.Script(run, ten("second ")...) }
@@ -141,7 +141,7 @@ func TestALoopThatDies(t *testing.T) {
 					}
 					known = len(r.mirrored(r.runs[0]))
 					r.newWorker("worker-2")
-					r.fake.Script(rc.Run, append(ten("")[:known:known], ten("again ")[known:]...)...)
+					r.fake.Script(rc.Run, ten("")...)
 				})
 				r.later(15*time.Second, func() {
 					if both {
@@ -244,17 +244,20 @@ type ringer struct{ engine.ExternalRun }
 
 func (ringer) Ring() {}
 
-// Whether a batch came beside a call is settled when it comes, and not when the run looks at the call.
+// Whether a batch came beside a call is settled when it comes, and not when the run looks at the call. One that names the call as
+// open says itself what it does not know.
 func TestABatchBesideACallThatHasNotBegun(t *testing.T) {
 	for name, look := range map[string]bool{"the call waits": false, "the run has just taken it": true} {
-		l := &loop{run: ringer{}}
-		l.post(&request{call: &engine.ExternalCall{ID: "a", Tool: "set"}})
-		if look {
-			l.next()
-		}
-		l.post(&request{batch: &batch{sequence: 1}})
-		if !l.dropped() {
-			t.Errorf("%s: the batch counts as one that knows the call", name)
+		for _, open := range [][]string{nil, {"b"}, {"b", "a"}} {
+			l := &loop{run: ringer{}, id: "1-2"}
+			check(l.post(&request{start: "1-2", call: &engine.ExternalCall{ID: "a", Tool: "set"}}))
+			if look {
+				l.next()
+			}
+			check(l.post(&request{start: "1-2", batch: &batch{ExternalBatch: engine.ExternalBatch{Sequence: 1, OpenCallIDs: open}}}))
+			if l.dropped() != !slices.Contains(open, "a") {
+				t.Errorf("%s: that the batch with the open calls %q is lost is %t", name, open, l.dropped())
+			}
 		}
 	}
 }
@@ -302,7 +305,7 @@ func TestATakeoverWithCallsInParallel(t *testing.T) {
 		r.add("a", 1)
 		rc := r.place()
 		h := r.hand()
-		r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(2)) // the answer entry with the first call
+		r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(3)) // the answer entry with the first call
 		var first, second []engine.ExternalResult
 		r.later(5*time.Second, func() { h.sends(rc, "set>a") })
 		r.later(5*time.Second+50*time.Millisecond, func() { h.sends(rc, "set>b") })
@@ -357,6 +360,37 @@ func TestANoticeComesWithTheResult(t *testing.T) {
 				if body := string(g.Result.Body); !strings.HasSuffix(body, "\n\n"+notice) || !reflect.DeepEqual(g, got[0]) {
 					t.Errorf("answer %d is %q, the first was %q", i+1, body, got[0].Result.Body)
 				}
+			}
+			if n := r.notices(r.runs[0]); !slices.Equal(n, []string{notice}) {
+				t.Errorf("the journal has the notices %q", n)
+			}
+		}
+	})
+}
+
+// The session does not hold the result with a notice, and the loop goes away. The next one is told the notice.
+func TestANoticeThatTheSessionDoesNotHold(t *testing.T) {
+	const notice = "The sandbox is a new one."
+	play(t, 3, 5*time.Minute, tools(), func(r *rig) func() {
+		r.calls, r.times = gives{notice}, Config{Quiet: 20 * time.Second}
+		r.add("a", 1)
+		rc := r.place()
+		h := r.hand()
+		r.later(5*time.Second, func() {
+			h.asks(rc, "look>a")
+			if _, err := h.Mirror(context.Background(), rc, fake.MirrorBatch{
+				Start: h.id(), Sequence: 1, Entries: [][]byte{[]byte("e1")}, OpenCalls: []string{"look>a"},
+			}); err != nil {
+				t.Errorf("the batch got %v", err)
+			}
+			h.runs = false
+			h.rt.Sleep(time.Minute)
+			h.ends(rc, fake.ExternalFinished, "All records agree.")
+		})
+		return func() {
+			r.ended(r.runs[0], core.OutcomeFinished)
+			if n := len(h.starts); n != 2 || string(h.starts[n-1].Prompt) != notice {
+				t.Errorf("the loop was started %d times, the last time with %q", n, h.starts[n-1].Prompt)
 			}
 			if n := r.notices(r.runs[0]); !slices.Equal(n, []string{notice}) {
 				t.Errorf("the journal has the notices %q", n)
@@ -571,16 +605,22 @@ func TestSteerWithCallsInParallel(t *testing.T) {
 }
 
 // The proof decides whether the job is done. A loop that ends too early goes on with what is missing, also when the copy dies
-// before it has asked for the proof.
+// before it has asked for the proof, or when it has written the next start and nobody has heard of it.
 func TestTheProofDecides(t *testing.T) {
-	for name, nth := range map[string]int{"on one copy": 0, "on two": 6} { // the sixth entry is the last text of the loop
+	for name, c := range map[string]struct {
+		point string // where the first copy dies
+		nth   int
+	}{
+		"on one copy": {}, "on two": {"engine/journaled", 7}, // the seventh entry is the last text of the loop
+		"on two, around the start": {"external/Start", 2},
+	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 3, 5*time.Minute, tools(), func(r *rig) func() {
 				check(r.host.Proofs.Set("done", port.ProofResult{State: port.ProofMissing, Points: []string{"the autumn"}}, proved()))
 				r.add("a", 1)
 				r.place(turn("", "look>a"), done(), turn("", "set>b"), done())
-				if nth > 0 {
-					r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(nth))
+				if c.nth > 0 {
+					r.w.OnPoint("a", c.point, kernel.KillHere().OnlyNth(c.nth))
 					r.later(10*time.Second, func() { r.add("b", 2) })
 				}
 				return func() {
@@ -601,22 +641,15 @@ func TestTheProofDecides(t *testing.T) {
 }
 
 // A loop that is started again runs, and the engine does not know it: the answer to the start was lost, or the copy died with
-// it. The loop is served all the same, and its report is not taken for that of the loop before it.
+// it. The loop is served all the same.
 func TestARestartThatNobodyHeardOf(t *testing.T) {
-	missing := port.ProofResult{State: port.ProofMissing, Points: []string{"the autumn"}}
-	for name, c := range map[string]struct {
-		fault  kernel.Fault
-		proofs []port.ProofResult
-	}{
-		"the answer is lost": {kernel.Fail(), []port.ProofResult{missing, proved()}},
-		"the copy dies":      {kernel.KillHere(), []port.ProofResult{missing, missing, proved()}}, // the next one asks again
-	} {
+	for name, fault := range map[string]kernel.Fault{"the answer is lost": kernel.Fail(), "the copy dies": kernel.KillHere()} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 8, 5*time.Minute, tools(), func(r *rig) func() {
-				check(r.host.Proofs.Set("done", c.proofs...))
+				check(r.host.Proofs.Set("done", port.ProofResult{State: port.ProofMissing, Points: []string{"the autumn"}}, proved()))
 				r.add("a", 1)
 				r.place(turn("", "look>a"), done(), turn("", "set>b"), done())
-				r.w.OnPoint("a", "external/Start/answer", c.fault.OnlyNth(2))
+				r.w.OnPoint("a", "external/Start/answer", fault.OnlyNth(2))
 				r.later(10*time.Second, func() {
 					if r.w.Killed("a") {
 						r.add("b", 2)
@@ -637,8 +670,8 @@ func TestARestartThatNobodyHeardOf(t *testing.T) {
 	}
 }
 
-// The answer to the report of an end was lost, and so was the start behind it. The worker still has the old loop and reports
-// its end once more: that is not the end of a new one.
+// The answer to the report of an end was lost, and so was the first start behind it. The worker reports the old end once more,
+// and it is not taken for the end of the new loop.
 func TestAnOldEndIsReportedAgain(t *testing.T) {
 	play(t, 5, 5*time.Minute, tools(), func(r *rig) func() {
 		check(r.host.Proofs.Set("done", port.ProofResult{State: port.ProofMissing, Points: []string{"the autumn"}}, proved()))
@@ -647,11 +680,13 @@ func TestAnOldEndIsReportedAgain(t *testing.T) {
 		h := r.hand()
 		r.later(5*time.Second, func() {
 			_, _ = h.mirrors(rc, 1, false, "e1")
+			old := fake.ExternalEnd{Start: h.id(), Outcome: fake.ExternalFinished, FinalText: "I am done."}
 			h.lost = 1
-			h.ends(rc, fake.ExternalFinished, "I am done.")
-			h.runs = true // the worker did not hear the answer
+			h.ends(rc, old.Outcome, old.FinalText)
 			h.rt.Sleep(10 * time.Second)
-			h.ends(rc, fake.ExternalFinished, "I am done.")
+			if err := h.End(context.Background(), rc, old); !errors.Is(err, port.ErrOldStart) {
+				t.Errorf("the old end got the answer %v", err)
+			}
 			h.rt.Sleep(10 * time.Second)
 			h.asks(rc, "set>b")
 			_, _ = h.mirrors(rc, 2, false, "e2")

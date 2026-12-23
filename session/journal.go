@@ -229,7 +229,7 @@ func (x *exporter) entry(ctx context.Context, kind journal.Kind, plain []byte) e
 			return err
 		}
 		return x.carried(&m)
-	case journal.KindFlags, journal.KindSDK, journal.KindPark, journal.KindClose:
+	case journal.KindFlags, journal.KindSDK, journal.KindPark, journal.KindClose, journal.KindLoopStart:
 		return nil // the model never saw them
 	}
 	return fmt.Errorf("unknown kind %d", kind)

@@ -121,7 +121,20 @@ func same(got, want []journal.Entry) string {
 	return ""
 }
 
+// allKinds returns every kind that this version knows. The number 11 is not in use.
+func allKinds() (out []journal.Kind) {
+	for kind := journal.KindOpen; kind <= journal.KindLoopStart; kind++ {
+		if kind != 11 {
+			out = append(out, kind)
+		}
+	}
+	return out
+}
+
 func TestBodyBelongsToItsKind(t *testing.T) {
+	if _, err := journal.DecodeBody(11, nil); !errors.Is(err, journal.ErrBody) {
+		t.Errorf("the kind 11 gave %v", err)
+	}
 	if _, err := journal.EncodeBody(journal.KindAnswer, &journalv1.Results{}); !errors.Is(err, journal.ErrBody) {
 		t.Errorf("results under the kind answer gave %v", err)
 	}
@@ -134,7 +147,7 @@ func TestBodyBelongsToItsKind(t *testing.T) {
 	if _, err := journal.DecodeBody(journal.KindAnswer, []byte{0xff}); !errors.Is(err, journal.ErrBody) {
 		t.Errorf("bytes that are no message gave %v", err)
 	}
-	for kind := journal.KindOpen; kind <= journal.KindSession; kind++ {
+	for _, kind := range allKinds() {
 		if _, err := journal.DecodeBody(kind, nil); err != nil {
 			t.Errorf("%s: %v", kind, err)
 		}

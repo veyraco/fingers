@@ -17,26 +17,25 @@ import (
 const askLook = time.Second
 
 var (
-	errNotServed = errors.New("external: the run has no methods for an external loop")
-	errRequest   = errors.New("external: a call needs its origin, an id and a tool, and a batch its number")
-	errGap       = errors.New("external: a batch before this one is missing")
-	errOutcome   = errors.New("external: an unknown outcome of an external loop")
+	errRequest = errors.New("external: a call needs its origin, an id and a tool, and a batch its number")
+	errGap     = errors.New("external: a batch before this one is missing")
+	errOutcome = errors.New("external: an unknown outcome of an external loop")
 
 	errDone = errors.New("external: every result of the last calls ends the run") // not a failure
 
 	errDropped   = errors.New("external: a batch of the mirrored session was lost")
 	errUncovered = errors.New("external: the loop is gone, and the mirrored session does not know every change it made")
-	errNoGain    = errors.New("external: the loop ended twice without a new batch of its session")
+	errNoGain    = errors.New("external: the loop stopped by itself without a new batch of its session")
 	errFailed    = errors.New("external: the worker says that the loop failed")
 )
 
-// Config holds the times of the package. One that is zero takes the default named beside it.
+// Config holds the times of the package. One that is zero takes the default named beside it. The defaults are guesses until runs
+// with a real worker were measured (FX-33).
 type Config struct {
-	StartFor time.Duration // 1 min: how long a start of the loop is tried again
-	CallFor  time.Duration // 10 s: the longest that the worker may take to answer one Start or Stop
+	StartFor time.Duration // 1 min: how long the worker is asked again for a start, or whether the loop runs, while it gives errors
+	CallFor  time.Duration // 10 s: the longest that the worker may take for one answer
 	EndFor   time.Duration // 10 s: how long a loop that was told to stop may take to end, and how long a lost Stop is repeated
-	Quiet    time.Duration // 5 min: after so long without a request the engine asks for the loop by starting it again
-	Silent   time.Duration // 15 min: after so long a loop that cannot be started again counts as gone
+	Quiet    time.Duration // 5 min: after so long without a request the worker is asked whether the loop still runs
 }
 
 func (c Config) withDefaults() Config {
@@ -45,7 +44,7 @@ func (c Config) withDefaults() Config {
 		value time.Duration
 	}{
 		{&c.StartFor, time.Minute}, {&c.CallFor, 10 * time.Second}, {&c.EndFor, 10 * time.Second},
-		{&c.Quiet, 5 * time.Minute}, {&c.Silent, 15 * time.Minute},
+		{&c.Quiet, 5 * time.Minute},
 	} {
 		if *f.field <= 0 {
 			*f.field = f.value
@@ -58,7 +57,6 @@ func (c Config) withDefaults() Config {
 type Server struct {
 	rt     core.Runtime
 	worker port.ExternalLoop
-	runs   func(error) bool
 	c      Config
 
 	mu    sync.Mutex // never held while something waits
@@ -67,20 +65,17 @@ type Server struct {
 
 var _ engine.ExternalLoopServer = (*Server)(nil)
 
-// New returns the server for the loops of a worker. runs says of an error of worker.Start whether it means that the loop
-// of the run is running already: after a takeover that is the normal answer.
-func New(rt core.Runtime, worker port.ExternalLoop, runs func(error) bool, c Config) *Server {
-	return &Server{rt: rt, worker: worker, runs: runs, c: c.withDefaults(), loops: map[journal.Ref]*loop{}}
+// New returns the server for the loops of a worker.
+func New(rt core.Runtime, worker port.ExternalLoop, c Config) *Server {
+	return &Server{rt: rt, worker: worker, c: c.withDefaults(), loops: map[journal.Ref]*loop{}}
 }
 
-// Run implements engine.ExternalLoopServer. An error is the reason why the run parks or closes; the engine does that.
-func (s *Server) Run(ctx context.Context, r engine.Run) (engine.Verdict, error) {
-	run, ok := r.(engine.ExternalRun)
-	if !ok {
-		return engine.Ended, errNotServed
-	}
-	ref := refOf(r)
-	l := &loop{s: s, run: run, gained: true, stored: run.Mirrored()}
+// Run implements engine.ExternalLoopServer.
+func (s *Server) Run(ctx context.Context, run engine.ExternalRun) (engine.Verdict, error) {
+	ref := refOf(run)
+	l := &loop{s: s, run: run, stored: run.Mirrored()}
+	l.id, l.gone = run.LastStart()
+	l.noted = l.gone
 	s.mu.Lock()
 	s.loops[ref] = l
 	s.mu.Unlock()
@@ -100,30 +95,30 @@ func (s *Server) Run(ctx context.Context, r engine.Run) (engine.Verdict, error) 
 }
 
 // ToolCall implements engine.ExternalLoopServer.
-func (s *Server) ToolCall(ctx context.Context, r engine.Run, in engine.ExternalCall) (engine.ExternalResult, error) {
+func (s *Server) ToolCall(ctx context.Context, r engine.ExternalRun, in engine.ExternalCall) (engine.ExternalResult, error) {
 	if in.Origin != port.OriginSDKLoop || in.ID == "" || in.Tool == "" {
 		return engine.ExternalResult{}, errRequest
 	}
-	a := s.ask(ctx, r, &request{call: &in})
+	a := s.ask(ctx, r, &request{start: in.StartID, call: &in})
 	return a.result, a.err
 }
 
-// Mirror implements engine.ExternalLoopServer. The number that comes back can be lower than sequence: the batch behind a
-// lost one is not stored.
-func (s *Server) Mirror(ctx context.Context, r engine.Run, sequence uint64, entries [][]byte, droppedBefore bool) (accepted uint64, err error) {
-	if sequence == 0 {
+// Mirror implements engine.ExternalLoopServer. The number that comes back can be lower than that of the batch: the one behind a
+// lost batch is not stored.
+func (s *Server) Mirror(ctx context.Context, r engine.ExternalRun, in engine.ExternalBatch) (accepted uint64, err error) {
+	if in.Sequence == 0 {
 		return 0, errRequest
 	}
-	a := s.ask(ctx, r, &request{batch: &batch{sequence: sequence, entries: entries, dropped: droppedBefore}})
+	a := s.ask(ctx, r, &request{start: in.StartID, batch: &batch{ExternalBatch: in, dropped: in.DroppedBefore}})
 	return a.accepted, a.err
 }
 
 // End implements engine.ExternalLoopServer.
-func (s *Server) End(ctx context.Context, r engine.Run, outcome engine.ExternalOutcome) error {
+func (s *Server) End(ctx context.Context, r engine.ExternalRun, outcome engine.ExternalOutcome) error {
 	if outcome.Kind < finished || outcome.Kind > failed {
 		return errOutcome
 	}
-	return s.ask(ctx, r, &request{end: &outcome}).err
+	return s.ask(ctx, r, &request{start: outcome.StartID, end: &outcome}).err
 }
 
 // The kinds of engine.ExternalOutcome.
@@ -141,6 +136,7 @@ func refOf(r engine.Run) journal.Ref {
 
 // request is what the worker wants from a run: one of call, batch and end.
 type request struct {
+	start string // of the loop that asks
 	call  *engine.ExternalCall
 	batch *batch
 	end   *engine.ExternalOutcome
@@ -149,9 +145,8 @@ type request struct {
 }
 
 type batch struct {
-	sequence uint64
-	entries  [][]byte
-	dropped  bool // a batch before this one was lost, or this one counts as lost
+	engine.ExternalBatch
+	dropped bool // a batch before this one was lost, or this one counts as lost
 }
 
 type answer struct {
@@ -164,13 +159,16 @@ func (q *request) answer(a answer) { q.answers.Put(a) }
 
 // ask leaves a request in the mailbox of the run and waits for the answer. A caller that gives up takes nothing back: the
 // run does what was asked, and the same request again finds the result.
-func (s *Server) ask(ctx context.Context, r engine.Run, q *request) answer {
+func (s *Server) ask(ctx context.Context, r engine.ExternalRun, q *request) answer {
 	s.mu.Lock()
 	l := s.loops[refOf(r)]
 	s.mu.Unlock()
 	q.answers = s.rt.NewQueue(1)
-	if l == nil || !l.post(q) {
+	if l == nil {
 		return answer{err: engine.ErrNoLoop}
+	}
+	if err := l.post(q); err != nil {
+		return answer{err: err}
 	}
 	for {
 		if v, ok := q.answers.Take(askLook); ok {

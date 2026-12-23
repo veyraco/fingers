@@ -330,7 +330,12 @@ func (a *actor) recordStop() error {
 }
 
 // Approve implements Run.
-func (a *actor) Approve(digests ...core.Digest) { a.loop.tools.Approve(digests...) }
+func (a *actor) Approve(digests ...core.Digest) {
+	if a.unused != nil {
+		digests = a.unused(digests)
+	}
+	a.loop.tools.Approve(digests...)
+}
 
 // approved takes the yes of a person, when it is about the call that the run asks about at this moment. Any other yes comes
 // through Lifecycle.Resume: one that is left here could let another call pass that looks the same.
