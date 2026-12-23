@@ -27,13 +27,17 @@ A provider that does not answer does not end the attempt (RC74, U81):
 
 1. While it is busy or down, the compaction is tried again for five minutes.
 2. Then the run goes on to the next model of its manifest, which makes the compaction, with five minutes of its own. When
-   the provider is switched off or the route moved, this happens at once. The run stays on that model after the compaction,
-   because the one before it has just failed.
+   the provider is switched off, the route moved or the connection is gone, this happens at once. The run stays on that
+   model after the compaction, because the one before it has just failed.
 3. After the last model the step is asked once more as it is. It meets the outage as any step does: the engine tries it for
    its own time (`Config.RetryFor`) and then parks the run.
 4. When a provider answers again in that time, it says once more that the conversation is too long. No compaction was
    written, so all of this begins again at step 1, at most three times in a turn with the first one (a guess). When the
    step is refused after the third time too, the run parks with `ParkProviderDown`.
+
+When the account is used up, the credential is refused or the model is not known, no next model is asked. The step is asked
+once more as it is, meets the same error and parks the run, and the note says what a person has to put right. When the step
+is refused as too long instead, step 4 follows, and the note says only that no model made a summary.
 
 Two things end a compaction at once, with an error and without a question to a model:
 

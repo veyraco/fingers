@@ -13,6 +13,7 @@ FG59, RC74, RC113, AD21.
 | A copy freezes and wakes late | Its writes change nothing, because the epoch has moved on | Nothing |
 | A copy is updated | It gives its shards away at the end of a turn | Nothing |
 | The provider's stream breaks | The answer is thrown away and asked again, then on the next model of the run's list; then the run parks | Part of an answer |
+| The account at the provider is used up, its credential is refused, or it does not know the model | The run parks and the note says what a person has to put right. No other model is asked | Nothing |
 | A sandbox dies | A new one starts from the last saved files | Files changed since then |
 | Memory is late | The run goes on without it, and the model is told | Nothing |
 | The limits cannot be asked | Running work goes on for a while, then parks | Nothing |

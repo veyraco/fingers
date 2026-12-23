@@ -21,6 +21,10 @@ func TestEveryStepErrorTellsWhetherTheAnswerHadStarted(t *testing.T) {
 			ErrBadRequest{Started: started},
 			ErrTooLong{Started: started},
 			ErrRouteMoved{Started: started},
+			ErrCut{Started: started},
+			ErrCapReached{Started: started},
+			ErrAuthFailed{Started: started},
+			ErrUnknownModel{Started: started},
 		} {
 			var step StepError
 			if !errors.As(fmt.Errorf("turn 3: %w", err), &step) {

@@ -102,19 +102,25 @@ func attemptLeft(attempt uint16, allowed int16) bool {
 }
 
 // canPass reports whether an error may be gone in another attempt. A request that the provider refuses, a conversation that
-// is too long and a proof check with a fault come back.
+// is too long and a proof check with a fault come back. So do an account that is used up, a credential that the provider
+// does not take and a model that it does not know, until a person has done something, and a step that was cut before it
+// said a word: the next attempt would only be paid for the same end.
 func canPass(cause error) bool {
 	if cause == nil || errors.Is(cause, errFaultyCheck) {
 		return false
 	}
-	if _, refused := errors.AsType[port.ErrBadRequest](cause); refused {
-		return false
-	}
-	if _, long := errors.AsType[port.ErrTooLong](cause); long {
+	switch {
+	case is[port.ErrBadRequest](cause), is[port.ErrTooLong](cause), is[port.ErrCut](cause),
+		is[port.ErrCapReached](cause), is[port.ErrAuthFailed](cause), is[port.ErrUnknownModel](cause):
 		return false
 	}
 	broken, ok := errors.AsType[*dialect.StreamError](cause)
 	return !ok || broken.Fault == dialect.FaultRetry
+}
+
+func is[T error](err error) bool {
+	_, ok := errors.AsType[T](err)
+	return ok
 }
 
 // inDoubt reports whether nobody can say that a change was made or not, and it must not be made twice. A row that is only

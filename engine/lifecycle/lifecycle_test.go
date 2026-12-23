@@ -98,20 +98,32 @@ func TestWaitingForProof(t *testing.T) {
 
 // Half an answer is not a delivery that somebody could accept.
 func TestDraftThatWasCutOff(t *testing.T) {
-	play(t, 1, time.Minute, nil, func(r *rig) func() {
-		r.add("a", 1)
-		j := r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.ProofKind = core.ProofDraftAcceptance })
-		check(r.host.Proofs.Set("done", later(core.ProofDraftAcceptance, time.Time{})))
-		half, refused := r.says("Dear sir or"), r.says("I would rather")
-		half.Stop, refused.Stop = dialect.StopMaxOutput, dialect.StopRefused
-		check(r.script.Add(half, refused, r.says("Dear sir or madam, thank you.")))
-		return func() {
-			j.ended(core.OutcomeWaitingForProof, core.OrderWaitingForProof, "open answer answer answer close")
-			if n := strings.Count(r.lastRequest(), unfinishedAnswer); n != 2 {
-				t.Errorf("the model was told %d times that its answer did not come to its end, want twice", n)
-			}
-		}
-	})
+	for name, ends := range map[string][2]func(a *fake.Answer){
+		"by its stop reason": {
+			func(a *fake.Answer) { a.Stop = dialect.StopMaxOutput }, func(a *fake.Answer) { a.Stop = dialect.StopRefused },
+		},
+		"by a limit on the way": {
+			func(a *fake.Answer) { a.Break = port.ErrCut{Started: true} }, func(a *fake.Answer) { a.Break = port.ErrCut{Started: true} },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 1, time.Minute, nil, func(r *rig) func() {
+				r.add("a", 1)
+				j := r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.ProofKind = core.ProofDraftAcceptance })
+				check(r.host.Proofs.Set("done", later(core.ProofDraftAcceptance, time.Time{})))
+				first, second := r.says("Dear sir or"), r.says("I would rather")
+				ends[0](&first)
+				ends[1](&second)
+				check(r.script.Add(first, second, r.says("Dear sir or madam, thank you.")))
+				return func() {
+					j.ended(core.OutcomeWaitingForProof, core.OrderWaitingForProof, "open answer answer answer close")
+					if n := strings.Count(r.lastRequest(), unfinishedAnswer); n != 2 {
+						t.Errorf("the model was told %d times that its answer did not come to its end, want twice", n)
+					}
+				}
+			})
+		})
+	}
 }
 
 // lastRequest returns the conversation of the last request.
@@ -402,7 +414,9 @@ func TestAttempts(t *testing.T) {
 			return a
 		}
 	}
-	refuses := func(*rig) fake.Answer { return fake.Answer{Refuse: port.ErrBadRequest{Detail: "too many tools"}} }
+	refuses := func(err error) func(r *rig) fake.Answer {
+		return func(*rig) fake.Answer { return fake.Answer{Refuse: err} }
+	}
 	unknown := func(e core.EffectKind) []runstate.ChangeRow {
 		return []runstate.ChangeRow{{Tool: "send", Target: "a", Effect: e, State: core.ChangeUnknown}}
 	}
@@ -420,7 +434,11 @@ func TestAttempts(t *testing.T) {
 		"three, other errors":           {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(down), breaks(dead)}, attempts: 3, done: true},
 		"three, the same error":         {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(down), breaks(down)}, attempts: 2},
 		"three, nobody remembers":       {allowed: 3, script: []func(*rig) fake.Answer{breaks(down), breaks(dead)}, attempts: 2},
-		"the request was refused":       {allowed: 3, failures: true, script: []func(*rig) fake.Answer{refuses}, attempts: 1},
+		"the request was refused":       {allowed: 3, failures: true, script: []func(*rig) fake.Answer{refuses(port.ErrBadRequest{Detail: "too many tools"})}, attempts: 1},
+		"the answer was cut at once":    {allowed: 3, failures: true, script: []func(*rig) fake.Answer{refuses(port.ErrCut{})}, attempts: 1},
+		"the account is used up":        {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(port.ErrCapReached{Started: true})}, attempts: 1},
+		"the sign-in failed":            {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(port.ErrAuthFailed{Started: true})}, attempts: 1},
+		"the model is not known":        {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(port.ErrUnknownModel{Started: true})}, attempts: 1},
 		"a change is in doubt":          {doubt: unknown(core.EffectNotRepeatable), script: []func(*rig) fake.Answer{breaks(down)}, attempts: 1},
 		"a change that can be repeated": {doubt: unknown(core.EffectRepeatable), script: []func(*rig) fake.Answer{breaks(down)}, attempts: 2, done: true},
 	} {
