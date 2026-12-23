@@ -192,6 +192,7 @@ type past struct {
 	call    core.CallID                    // the model call that gave the last answer
 	model   port.ConnectionRef             // the pair that gave it; the model name is the provider's
 	ended   journal.Kind                   // the kind of the last entry
+	endedIn core.Epoch                     // its epoch
 	notices []string                       // every text that code added
 	totals  *journalv1.Totals
 	private bool
@@ -265,7 +266,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 		if err != nil {
 			return nil, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
 		}
-		p.ended = e.Kind
+		p.ended, p.endedIn = e.Kind, e.Pos.Epoch
 		if e.Kind == journal.KindResults || e.Kind == journal.KindSteer || e.Kind == journal.KindLoopStart {
 			p.silent = false
 		}

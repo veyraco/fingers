@@ -102,11 +102,15 @@ const (
 // same tool is planned once more. Its arguments may be lost, and planning runs nothing, so it has none. When that gives no
 // plan, only a change in an outside system is taken for one that the gateway knows. Not known is not "in the sandbox".
 func (o Owners) where(c *runstate.ChangeRow) (place, error) {
+	call := port.ToolCall{
+		Number: c.Key.Call, ProviderID: "recovery", Tool: c.Tool, Arguments: []byte("{}"), Origin: port.OriginEngineLoop,
+	}
+	if o.Run.Loop == core.LoopSDK { // the gateway may refuse a call that names the wrong loop
+		call.Origin, call.ExternalID = port.OriginSDKLoop, call.ProviderID
+	}
 	var plan port.ToolPlan
 	planned, err := o.Try("plan", func(ctx context.Context) (err error) {
-		plan, err = o.Tools.Plan(ctx, o.Run, port.ToolCall{
-			Number: c.Key.Call, ProviderID: "recovery", Tool: c.Tool, Arguments: []byte("{}"), Origin: port.OriginEngineLoop,
-		})
+		plan, err = o.Tools.Plan(ctx, o.Run, call)
 		return err
 	})
 	switch {

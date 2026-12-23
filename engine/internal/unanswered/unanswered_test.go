@@ -16,10 +16,11 @@ type gateway struct {
 	sandbox, noPlan, silent bool
 	out                     port.CloseOutcome
 	asked                   int
+	planned                 port.ToolCall
 }
 
-func (g *gateway) Plan(context.Context, port.RunContext, port.ToolCall) (port.ToolPlan, error) {
-	if g.noPlan {
+func (g *gateway) Plan(_ context.Context, _ port.RunContext, c port.ToolCall) (port.ToolPlan, error) {
+	if g.planned = c; g.noPlan {
 		return port.ToolPlan{}, errors.New("no plan")
 	}
 	return port.ToolPlan{Sandbox: g.sandbox}, nil
@@ -77,6 +78,23 @@ func TestFate(t *testing.T) {
 				t.Errorf("the fate is %+v, %v after %d questions, want %+v after %d", got, err, c.g.asked, c.want, c.asked)
 			}
 		})
+	}
+}
+
+// The question for a plan names the loop of the run: a gateway may refuse a call of the wrong one, and then nobody would know
+// where the call works.
+func TestPlanNamesTheLoop(t *testing.T) {
+	for loop, want := range map[core.LoopKind]port.CallOrigin{core.LoopEngine: port.OriginEngineLoop, core.LoopSDK: port.OriginSDKLoop} {
+		g := &gateway{sandbox: true}
+		o := Owners{Tools: g, Run: port.RunContext{Loop: loop}, Try: func(_ string, fn func(context.Context) error) (bool, error) {
+			return fn(context.Background()) == nil, nil
+		}}
+		if _, _, err := o.Close(&runstate.ChangeRow{State: core.ChangePlanned, Scope: core.ScopeInside}); err != nil {
+			t.Fatal(err)
+		}
+		if got := g.planned; got.Origin != want || (got.ExternalID != "") != (loop == core.LoopSDK) {
+			t.Errorf("the loop %d: the plan is asked for with the origin %d and the external id %q", loop, got.Origin, got.ExternalID)
+		}
 	}
 }
 

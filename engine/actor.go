@@ -34,6 +34,9 @@ type actor struct {
 	bell  core.Queue // rung when something came that a waiting run may want to know
 	taken *Taken     // set when recovery hands the run over
 
+	// The calls of the run that may be made again and that were sent before it came here. Nobody knows what became of them.
+	doubtful []core.ToolKey
+
 	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
 	unused func(yes []core.Digest) []core.Digest
 
@@ -603,8 +606,9 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			}
 			continue
 		}
-		// A run parks between two calls, so in front of a park entry a call that is only planned was never sent.
-		sent := row.State != core.ChangePlanned || p.ended != journal.KindPark
+		// A run parks between two calls, so in front of its park entry a call that is only planned was never sent. The entry
+		// says this only for the calls of its own epoch: a copy can also park a run that another one was in the middle of.
+		sent := row.State != core.ChangePlanned || p.ended != journal.KindPark || p.endedIn != key.Epoch
 		state, made, err := a.settleCall(row.Tool, key, sandbox, sent)
 		switch {
 		case err != nil:
@@ -616,6 +620,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			results = append(results, r)
 			p.answered(key.Call, c)
 		case state == core.ChangeUnknown && row.Effect == core.EffectRepeatable: // making it again is no harm
+			a.doubtful = append(a.doubtful, key)
 		case state != core.ChangeRefused || row.State == core.ChangeDone:
 			return parks(core.ParkChangeUnknown, "nobody can say whether the change by "+row.Tool+" was made")
 		}
@@ -752,7 +757,8 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 		r := &results[i]
 		if r.aborted && !r.settled && r.plan.Key != (core.ToolKey{}) && r.plan.Plan.Effect.Changes() {
 			// The model reads that the call was aborted. The row says what became of it: it may have been made (GR685).
-			if _, _, err := a.settleCall(r.Tool, r.plan.Key, r.plan.Plan.Sandbox, r.sent); err != nil {
+			sent := r.sent || slices.Contains(a.doubtful, r.plan.Key) // not here, but before the run came here
+			if _, _, err := a.settleCall(r.Tool, r.plan.Key, r.plan.Plan.Sandbox, sent); err != nil {
 				return err
 			}
 		}
