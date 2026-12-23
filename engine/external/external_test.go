@@ -205,30 +205,55 @@ func TestALostBatchEndsTheAttempt(t *testing.T) {
 	})
 }
 
-// The word that a batch was lost comes while a tool runs: the tool ends, and nothing starts behind it.
+// The word that a batch was lost comes while a tool runs: the tool ends, and nothing starts behind it. A batch that comes at
+// such a moment without that word counts as lost too, because nobody can say whether it knows the change.
 func TestALostBatchDuringACall(t *testing.T) {
-	play(t, 5, 5*time.Minute, tools(), func(r *rig) func() {
-		r.add("a", 1)
-		rc := r.place()
-		h := r.hand()
-		var during, behind []engine.ExternalResult
-		r.later(5*time.Second, func() { during = h.asks(rc, "set>a") })
-		r.later(5*time.Second+150*time.Millisecond, func() { _, _ = h.mirrors(rc, 1, true, "e2") })
-		r.later(5*time.Second+250*time.Millisecond, func() { behind = h.asks(rc, "set>b") })
-		return func() {
-			r.ended(r.runs[0], core.OutcomeFailed)
-			r.changedOnce("a")
-			if len(during) != 1 || during[0].Result.Status != port.ToolOK || !during[0].Stop {
-				t.Errorf("the call that ran got %+v", during)
-			}
-			if len(behind) != 1 || string(behind[0].Result.Body) != texts.Get("loop/aborted.txt") || !behind[0].Stop {
-				t.Errorf("the call behind it got %+v", behind)
-			}
-			if n := len(r.mirrored(r.runs[0])); n != 0 || r.stops != 1 {
-				t.Errorf("%d entries are in the journal, and the worker was stopped %d times", n, r.stops)
-			}
+	for name, dropped := range map[string]bool{"the worker says so": true, "it came too early": false} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5, 5*time.Minute, tools(), func(r *rig) func() {
+				r.add("a", 1)
+				rc := r.place()
+				h := r.hand()
+				var during, behind []engine.ExternalResult
+				r.later(5*time.Second, func() { during = h.asks(rc, "set>a") })
+				r.later(5*time.Second+150*time.Millisecond, func() { _, _ = h.mirrors(rc, 1, dropped, "e2") })
+				r.later(5*time.Second+250*time.Millisecond, func() { behind = h.asks(rc, "set>b") })
+				return func() {
+					r.ended(r.runs[0], core.OutcomeFailed)
+					r.changedOnce("a")
+					if len(during) != 1 || during[0].Result.Status != port.ToolOK || !during[0].Stop {
+						t.Errorf("the call that ran got %+v", during)
+					}
+					if len(behind) != 1 || string(behind[0].Result.Body) != texts.Get("loop/aborted.txt") || !behind[0].Stop {
+						t.Errorf("the call behind it got %+v", behind)
+					}
+					if n := len(r.mirrored(r.runs[0])); n != 0 || r.stops != 1 {
+						t.Errorf("%d entries are in the journal, and the worker was stopped %d times", n, r.stops)
+					}
+				}
+			})
+		})
+	}
+}
+
+// ringer is a run that can only be rung.
+type ringer struct{ engine.ExternalRun }
+
+func (ringer) Ring() {}
+
+// Whether a batch came beside a call is settled when it comes, and not when the run looks at the call.
+func TestABatchBesideACallThatHasNotBegun(t *testing.T) {
+	for name, look := range map[string]bool{"the call waits": false, "the run has just taken it": true} {
+		l := &loop{run: ringer{}}
+		l.post(&request{call: &engine.ExternalCall{ID: "a", Tool: "set"}})
+		if look {
+			l.next()
 		}
-	})
+		l.post(&request{batch: &batch{sequence: 1}})
+		if !l.dropped() {
+			t.Errorf("%s: the batch counts as one that knows the call", name)
+		}
+	}
 }
 
 // A call with an id that has a result gets that result and runs nothing: at once, much later, and at the next holder.
@@ -267,6 +292,76 @@ func TestARepeatedCallGetsTheFirstResult(t *testing.T) {
 	})
 }
 
+// The copy dies before the first of two calls has run. The loop still waits for both and repeats them in the other order: both
+// run, each once.
+func TestATakeoverWithCallsInParallel(t *testing.T) {
+	play(t, 8, 5*time.Minute, tools(), func(r *rig) func() {
+		r.add("a", 1)
+		rc := r.place()
+		h := r.hand()
+		r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(2)) // the answer entry with the first call
+		var first, second []engine.ExternalResult
+		r.later(5*time.Second, func() { h.sends(rc, "set>a") })
+		r.later(5*time.Second+50*time.Millisecond, func() { h.sends(rc, "set>b") })
+		r.later(6*time.Second, func() { r.add("b", 2) })
+		r.later(50*time.Second, func() { second = h.asks(rc, "set>b") })
+		r.later(50*time.Second+50*time.Millisecond, func() { first = h.asks(rc, "set>a") })
+		r.later(55*time.Second, func() { h.ends(rc, fake.ExternalFinished, "All records agree.") })
+		return func() {
+			if !r.w.Killed("a") {
+				t.Fatal("the copy did not die")
+			}
+			r.ended(r.runs[0], core.OutcomeFinished)
+			r.changedOnce("a", "b")
+			for _, got := range [][]engine.ExternalResult{first, second} {
+				if len(got) != 1 || got[0].Result.Status != port.ToolOK || got[0].Stop {
+					t.Errorf("a call got %+v", got)
+				}
+			}
+			if n := len(h.starts); n != 1 {
+				t.Errorf("the loop was started %d times", n)
+			}
+		}
+	})
+}
+
+// A notice that a hook gives during a call reaches the loop with the result of the call, also when the call is repeated and
+// at the next holder.
+func TestANoticeComesWithTheResult(t *testing.T) {
+	const notice = "The sandbox is a new one."
+	play(t, 5, 5*time.Minute, tools(), func(r *rig) func() {
+		r.calls = gives{notice}
+		r.add("a", 1)
+		rc := r.place()
+		h := r.hand()
+		var got []engine.ExternalResult
+		r.later(5*time.Second, func() {
+			got = append(got, h.asks(rc, "set>a")...)
+			got = append(got, h.asks(rc, "set>a")...)
+			r.w.Kill("a")
+			r.add("b", 2)
+			h.rt.Sleep(40 * time.Second)
+			got = append(got, h.asks(rc, "set>a")...)
+			h.ends(rc, fake.ExternalFinished, "All records agree.")
+		})
+		return func() {
+			r.ended(r.runs[0], core.OutcomeFinished)
+			r.changedOnce("a")
+			if len(got) != 3 {
+				t.Fatalf("there were %d answers", len(got))
+			}
+			for i, g := range got {
+				if body := string(g.Result.Body); !strings.HasSuffix(body, "\n\n"+notice) || !reflect.DeepEqual(g, got[0]) {
+					t.Errorf("answer %d is %q, the first was %q", i+1, body, got[0].Result.Body)
+				}
+			}
+			if n := r.notices(r.runs[0]); !slices.Equal(n, []string{notice}) {
+				t.Errorf("the journal has the notices %q", n)
+			}
+		}
+	})
+}
+
 // Calls that wait at the same moment run as the calls of one answer do, and batches are stored once and without a gap.
 func TestWhatTheWorkerSends(t *testing.T) {
 	play(t, 5, 5*time.Minute, tools(), func(r *rig) func() {
@@ -287,6 +382,16 @@ func TestWhatTheWorkerSends(t *testing.T) {
 			if n, err := h.mirrors(rc, 2, false, "e3"); n != 2 || err != nil {
 				t.Errorf("batch 2 was answered with %d, %v", n, err)
 			}
+			// A stored batch that comes once more beside a call has nothing new, so nothing is lost.
+			h.rt.Go("late", func() {
+				h.rt.Sleep(150 * time.Millisecond)
+				if n, err := h.mirrors(rc, 2, false, "e3"); n != 2 || err != nil {
+					t.Errorf("batch 2 was answered with %d, %v", n, err)
+				}
+			})
+			if got := h.asks(rc, "look>4"); got[0].Stop {
+				t.Error("a repeated batch ended the loop")
+			}
 			_, err := r.copies[0].e.ExternalToolCall(context.Background(), rc.Org, rc.Run, engine.ExternalCall{
 				Origin: port.OriginSandboxScript, ID: "s1", Tool: "look", Arguments: []byte(arguments("4")),
 			})
@@ -297,7 +402,7 @@ func TestWhatTheWorkerSends(t *testing.T) {
 		})
 		return func() {
 			r.ended(r.runs[0], core.OutcomeFinished)
-			if a := r.answers(r.runs[0]); !slices.Equal(a, []int{1, 3, 0}) {
+			if a := r.answers(r.runs[0]); !slices.Equal(a, []int{1, 3, 1, 0}) {
 				t.Errorf("the answers have %v calls", a)
 			}
 			if got := r.mirrored(r.runs[0]); len(got) != 3 || string(got[0])+string(got[1])+string(got[2]) != "e1e2e3" {
@@ -322,6 +427,23 @@ func TestStop(t *testing.T) {
 			}
 			if r.stops != 1 {
 				t.Errorf("the worker was stopped %d times", r.stops)
+			}
+		}
+	})
+}
+
+// A worker that did not hear the stop is told again: once the run has ended, nothing else would tell it.
+func TestAStopThatIsNotHeard(t *testing.T) {
+	play(t, 5, 5*time.Minute, tools(), func(r *rig) func() {
+		r.add("a", 1)
+		r.place()
+		h := r.hand()
+		h.deaf = 2
+		r.later(5*time.Second, func() { r.signal(r.runs[0], journal.SignalStop, "") })
+		return func() {
+			r.ended(r.runs[0], core.OutcomeStopped)
+			if h.runs || r.stops != 3 {
+				t.Errorf("the worker was told %d times, and the loop runs: %t", r.stops, h.runs)
 			}
 		}
 	})
@@ -409,6 +531,42 @@ func TestSteer(t *testing.T) {
 	})
 }
 
+// A message of a person ends the loop while a second call waits behind the first. That call does not start: its change would be
+// one that the session does not know, and the attempt would end for it.
+func TestSteerWithCallsInParallel(t *testing.T) {
+	play(t, 5, 5*time.Minute, tools(), func(r *rig) func() {
+		r.add("a", 1)
+		rc := r.place()
+		h := r.hand()
+		var first, second, third []engine.ExternalResult
+		r.later(2*time.Second, func() { r.signal(r.runs[0], journal.SignalSteer, "Look at the autumn too.") })
+		r.later(8*time.Second, func() { first = h.asks(rc, "look>1") })
+		r.later(8*time.Second+100*time.Millisecond, func() { second = h.asks(rc, "set>2") })
+		r.later(10*time.Second, func() { h.ends(rc, fake.ExternalStopped, "") })
+		r.later(15*time.Second, func() {
+			third = h.asks(rc, "set>3")
+			_, _ = h.mirrors(rc, 1, false, "e1")
+			h.ends(rc, fake.ExternalFinished, "All records agree.")
+		})
+		return func() {
+			r.ended(r.runs[0], core.OutcomeFinished)
+			r.changedOnce("3")
+			if len(first) != 1 || first[0].Result.Status != port.ToolOK || !first[0].Stop {
+				t.Errorf("the call that ran got %+v", first)
+			}
+			if len(second) != 1 || string(second[0].Result.Body) != texts.Get("loop/aborted.txt") || !second[0].Stop {
+				t.Errorf("the call behind it got %+v", second)
+			}
+			if len(third) != 1 || third[0].Result.Status != port.ToolOK || third[0].Stop {
+				t.Errorf("the call of the next loop got %+v", third)
+			}
+			if len(h.starts) != 2 || !strings.HasSuffix(string(h.starts[1].Prompt), "Look at the autumn too.") {
+				t.Errorf("the loop was started %d times, the last time with %q", len(h.starts), h.starts[len(h.starts)-1].Prompt)
+			}
+		}
+	})
+}
+
 // The proof decides whether the job is done. A loop that ends too early goes on with what is missing, also when the copy dies
 // before it has asked for the proof.
 func TestTheProofDecides(t *testing.T) {
@@ -429,18 +587,90 @@ func TestTheProofDecides(t *testing.T) {
 					if len(starts) != 2 || string(starts[1].Prompt) != "Not done yet: the autumn" || len(starts[1].Resume) != 2 {
 						t.Errorf("the loop was started %d times, the last time with %q", len(starts), starts[len(starts)-1].Prompt)
 					}
+					// The life cycle counts in the journal how often it sent the run back.
+					if got := r.notices(r.runs[0]); !slices.Equal(got, []string{"Not done yet: the autumn"}) {
+						t.Errorf("the journal has the notices %q", got)
+					}
 				}
 			})
 		})
 	}
 }
 
+// A loop that is started again runs, and the engine does not know it: the answer to the start was lost, or the copy died with
+// it. The loop is served all the same, and its report is not taken for that of the loop before it.
+func TestARestartThatNobodyHeardOf(t *testing.T) {
+	missing := port.ProofResult{State: port.ProofMissing, Points: []string{"the autumn"}}
+	for name, c := range map[string]struct {
+		fault  kernel.Fault
+		proofs []port.ProofResult
+	}{
+		"the answer is lost": {kernel.Fail(), []port.ProofResult{missing, proved()}},
+		"the copy dies":      {kernel.KillHere(), []port.ProofResult{missing, missing, proved()}}, // the next one asks again
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 8, 5*time.Minute, tools(), func(r *rig) func() {
+				check(r.host.Proofs.Set("done", c.proofs...))
+				r.add("a", 1)
+				r.place(turn("", "look>a"), done(), turn("", "set>b"), done())
+				r.w.OnPoint("a", "external/Start/answer", c.fault.OnlyNth(2))
+				r.later(10*time.Second, func() {
+					if r.w.Killed("a") {
+						r.add("b", 2)
+					}
+				})
+				return func() {
+					r.ended(r.runs[0], core.OutcomeFinished)
+					r.changedOnce("b")
+					if n := len(r.fake.Starts()); n != 2 || len(r.runs) != 1 {
+						t.Errorf("the loop was started %d times in %d attempts, want twice in one", n, len(r.runs))
+					}
+					if n := len(r.mirrored(r.runs[0])); n != 4 {
+						t.Errorf("%d entries were mirrored, want 4", n)
+					}
+				}
+			})
+		})
+	}
+}
+
+// The answer to the report of an end was lost, and so was the start behind it. The worker still has the old loop and reports
+// its end once more: that is not the end of a new one.
+func TestAnOldEndIsReportedAgain(t *testing.T) {
+	play(t, 5, 5*time.Minute, tools(), func(r *rig) func() {
+		check(r.host.Proofs.Set("done", port.ProofResult{State: port.ProofMissing, Points: []string{"the autumn"}}, proved()))
+		r.add("a", 1)
+		rc := r.place()
+		h := r.hand()
+		r.later(5*time.Second, func() {
+			_, _ = h.mirrors(rc, 1, false, "e1")
+			h.lost = 1
+			h.ends(rc, fake.ExternalFinished, "I am done.")
+			h.runs = true // the worker did not hear the answer
+			h.rt.Sleep(10 * time.Second)
+			h.ends(rc, fake.ExternalFinished, "I am done.")
+			h.rt.Sleep(10 * time.Second)
+			h.asks(rc, "set>b")
+			_, _ = h.mirrors(rc, 2, false, "e2")
+			h.ends(rc, fake.ExternalFinished, "All records agree.")
+		})
+		return func() {
+			r.ended(r.runs[0], core.OutcomeFinished)
+			r.changedOnce("b")
+			if len(h.starts) != 2 {
+				t.Errorf("the loop was started %d times, want 2", len(h.starts))
+			}
+		}
+	})
+}
+
 // A call that needs a person parks the run when nobody answers. The yes brings the run back, the loop goes on from its
-// mirrored entries, and the call runs once.
+// mirrored entries, and the call runs once. What the life cycle says before the loop starts stands in its prompt.
 func TestApproval(t *testing.T) {
 	price := tool("price", core.EffectRepeatableWithKey, 0)
 	price.AskPerson = true
 	play(t, 3, 30*time.Minute, append(tools(), price), func(r *rig) func() {
+		r.resumed = "A person has said yes."
 		r.add("a", 1)
 		rc := r.place(turn("", "look>a"), turn("", "price>b"), done())
 		yes := core.DigestOf("price", []byte(arguments("b")))
@@ -459,8 +689,8 @@ func TestApproval(t *testing.T) {
 			if len(replies) != 3 || !replies[1].Stop || replies[2].Stop || replies[2].Result.Status != port.ToolOK {
 				t.Errorf("the replies are %+v", replies)
 			}
-			if starts := r.fake.Starts(); len(starts) != 2 || len(starts[1].Resume) != 1 {
-				t.Errorf("the loop was started %d times", len(starts))
+			if starts := r.fake.Starts(); len(starts) != 2 || len(starts[1].Resume) != 1 || string(starts[1].Prompt) != r.resumed {
+				t.Errorf("the loop was started %d times, the last time with %q", len(starts), starts[len(starts)-1].Prompt)
 			}
 		}
 	})

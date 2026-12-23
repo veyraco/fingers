@@ -26,6 +26,7 @@ import (
 	statemem "github.com/veyraco/fingers/runstate/mem"
 	"github.com/veyraco/fingers/shard"
 	"github.com/veyraco/fingers/sim/kernel"
+	"github.com/veyraco/fingers/toolcall"
 )
 
 const (
@@ -50,7 +51,9 @@ type rig struct {
 	copies []*member
 	models port.ManifestRef
 
-	approve []core.Digest // the yeses that a resumed run gets
+	approve []core.Digest   // the yeses that a resumed run gets
+	resumed string          // a notice that a resumed run gets
+	calls   engine.CallHook // what stands around the calls of the run, if anything
 	next    func(core.RunID)
 	runs    []journal.Ref // every attempt, in order
 	stops   int           // how often the worker was told to stop a loop
@@ -136,6 +139,7 @@ func (r *rig) add(name string, id byte) *member {
 		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
 		Hooks: engine.Hooks{
 			Lifecycle: life{r, m}, External: server,
+			Calls:    r.calls,
 			Recovery: recovery{copy: core.CopyID{id}, state: r.db.Connect(rt), kept: r.kept, sealer: sealer, rt: rt},
 		},
 		Orders: orders{},
@@ -291,7 +295,10 @@ func (l life) Park(ctx context.Context, r engine.Run, why core.ParkReason, due t
 
 func (l life) Resume(_ context.Context, r engine.Run) error {
 	r.Approve(l.r.approve...)
-	return nil
+	if l.r.resumed == "" {
+		return nil
+	}
+	return r.Inject(dialect.Block{Kind: dialect.BlockNotice, Text: []byte(l.r.resumed)})
 }
 
 func (l life) Finish(ctx context.Context, r engine.Run) (engine.Verdict, error) {
@@ -338,6 +345,17 @@ func (l life) close(ctx context.Context, r engine.Run, o core.Outcome, order cor
 		LastEpoch: at.Epoch, LastNumber: at.Number,
 	})
 	return err
+}
+
+// gives is a hook that has a notice for the model after each call.
+type gives struct{ notice string }
+
+func (gives) Before(context.Context, engine.Run, toolcall.Planned) (*engine.Refusal, error) {
+	return nil, nil
+}
+
+func (g gives) After(_ context.Context, r engine.Run, _ toolcall.Planned, result port.ToolResult) (port.ToolResult, error) {
+	return result, r.Inject(dialect.Block{Kind: dialect.BlockNotice, Text: []byte(g.notice)})
 }
 
 // recovery takes runs over with what the engine shows to everybody.
@@ -463,6 +481,20 @@ func (r *rig) mirrored(ref journal.Ref) [][]byte {
 	return out
 }
 
+// notices returns the notices that the journal of a run has.
+func (r *rig) notices(ref journal.Ref) []string {
+	r.t.Helper()
+	var out []string
+	for _, b := range r.bodies(ref) {
+		if m, ok := b.(interface{ GetNotices() []*journalv1.Notice }); ok {
+			for _, n := range m.GetNotices() {
+				out = append(out, string(n.GetText()))
+			}
+		}
+	}
+	return out
+}
+
 // answers returns how many calls each answer entry of a run has; the last words of a loop have none.
 func (r *rig) answers(ref journal.Ref) []int {
 	r.t.Helper()
@@ -573,6 +605,8 @@ type hand struct {
 	wire
 	starts []port.ExternalStart
 	runs   bool
+	lost   int // so many starts do not reach the worker
+	deaf   int // so many stops do not reach it
 }
 
 var errRuns = fmt.Errorf("the loop is there: %w", fake.ErrLoopRuns)
@@ -584,6 +618,10 @@ func (r *rig) hand() *hand {
 }
 
 func (h *hand) Start(_ context.Context, _ port.RunContext, in port.ExternalStart) error {
+	if h.lost > 0 {
+		h.lost--
+		return errNoAnswer
+	}
 	if h.runs {
 		return errRuns
 	}
@@ -592,9 +630,24 @@ func (h *hand) Start(_ context.Context, _ port.RunContext, in port.ExternalStart
 }
 
 func (h *hand) Stop(context.Context, port.RunContext) error {
+	if h.deaf > 0 {
+		h.deaf--
+		return errNoAnswer
+	}
 	h.runs = false
 	return nil
 }
+
+// ask sends one call; its id is its text.
+func (h *hand) ask(rc port.RunContext, c string) (engine.ExternalResult, error) {
+	name, id, _ := strings.Cut(c, ">")
+	return h.call(context.Background(), rc, engine.ExternalCall{
+		Origin: port.OriginSDKLoop, ID: c, Tool: name, Arguments: []byte(arguments(id)),
+	})
+}
+
+// sends sends a call that may get no answer.
+func (h *hand) sends(rc port.RunContext, c string) { _, _ = h.ask(rc, c) }
 
 // asks sends calls at the same moment and returns their answers in order.
 func (h *hand) asks(rc port.RunContext, calls ...string) []engine.ExternalResult {
@@ -602,10 +655,7 @@ func (h *hand) asks(rc port.RunContext, calls ...string) []engine.ExternalResult
 	out := make([]engine.ExternalResult, len(calls))
 	for i, c := range calls {
 		h.rt.Go("call", func() {
-			name, id, _ := strings.Cut(c, ">")
-			r, err := h.call(context.Background(), rc, engine.ExternalCall{
-				Origin: port.OriginSDKLoop, ID: c, Tool: name, Arguments: []byte(arguments(id)),
-			})
+			r, err := h.ask(rc, c)
 			out[i] = r
 			answers.Put(cmp.Or(err, errors.New("")))
 		})
