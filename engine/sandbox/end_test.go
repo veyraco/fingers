@@ -328,7 +328,7 @@ func TestEndHasALimit(t *testing.T) {
 				begin(b, r)
 				began := b.rt.Steady()
 				r.release()
-				if took := b.rt.Steady() - began; took < 30*time.Second || took > endLimit {
+				if took := b.rt.Steady() - began; took < 30*time.Second || took > endLimit-3*time.Second { // it gives up after 55 s
 					t.Errorf("the end took %s", took)
 				}
 				late, stop := context.WithCancel(context.Background())
