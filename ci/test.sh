@@ -39,10 +39,6 @@ for dir in core journal runstate shard toolcall engine sim fake local conformanc
 done
 CGO_ENABLED=1 run_tests "go test -race" . -race "${race[@]}"
 
-echo "PROOF before the faults: $passed packages passed, failed: ${failed[*]:-none}"
-python3 ci/proof.py || true
-failed+=("this is a PROOF commit")
-
 if [ "${#failed[@]}" -ne 0 ]; then
   echo "test: FAILED (${failed[*]})"
   exit 1
