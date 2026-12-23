@@ -254,7 +254,7 @@ func TestTooLong(t *testing.T) {
 
 // A provider that stays away while a run needs a compaction does not end the attempt (RC74, U81). After five minutes, or at
 // once when it is switched off, the next model of the run's list makes the compaction and the step. When none is left, the
-// run parks.
+// run parks, unless the provider comes back while the step is still tried: then the compaction is made late.
 func TestProviderStaysAway(t *testing.T) {
 	first, backup := fake.ModelOpenAI(), fake.ModelAnthropic()
 	both := []port.ConnectionRef{first, backup}
@@ -263,6 +263,7 @@ func TestProviderStaysAway(t *testing.T) {
 		away   map[port.ConnectionRef]error
 		waits  bool // for the first model
 		parks  bool
+		back   time.Duration // after the refusal; zero: the providers stay away
 	}{
 		"down, with a backup":       {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}}, waits: true},
 		"down, without a backup":    {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}}, waits: true, parks: true},
@@ -270,16 +271,19 @@ func TestProviderStaysAway(t *testing.T) {
 		"switched off":              {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}}},
 		"route moved":               {models: both, away: map[port.ConnectionRef]error{first: port.ErrRouteMoved{}}},
 		"all switched off":          {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}, backup: port.ErrProviderOff{}}, parks: true},
+		"down for six minutes":      {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}}, back: 6 * time.Minute},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 30*time.Minute, setup{body: large, models: c.models}, func(r *rig) {
+				refused := time.Duration(0)
 				r.model.refuse = func(q request) error {
 					switch turns := len(r.turns()); {
 					case turns < 9:
 						return nil
 					case turns == 9 && !q.summary:
+						refused = q.at
 						return port.ErrTooLong{} // and from now on somebody is away
-					case c.away[q.Conn] != nil:
+					case c.away[q.Conn] != nil && (c.back == 0 || q.at < refused+c.back):
 						return c.away[q.Conn]
 					case !q.summary && !strings.Contains(q.all(), "Short."):
 						return port.ErrTooLong{}
@@ -304,6 +308,12 @@ func TestProviderStaysAway(t *testing.T) {
 				if written != 1 {
 					t.Errorf("%d compactions", written)
 				}
+				if c.back > 0 {
+					if last := turns[len(turns)-1]; last.at-turns[8].at < c.back || !strings.Contains(last.all(), "Short.") {
+						t.Errorf("the last of %d turns came %v after the refusal, or it is not the short conversation", len(turns), last.at-turns[8].at)
+					}
+					return
+				}
 				if len(turns) != 10 || turns[9].Conn != backup || !strings.Contains(turns[9].all(), "Short.") {
 					t.Fatalf("%d turns, and the last one is not the short conversation for the backup", len(turns))
 				}
@@ -318,6 +328,33 @@ func TestProviderStaysAway(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A model that finds every step too long and never gives a summary does not hold its run for ever: after the third time in
+// a turn without a compaction the run parks, and its attempt does not fail.
+func TestNeverASummary(t *testing.T) {
+	play(t, 30*time.Minute, setup{body: large}, func(r *rig) {
+		r.model.refuse = func(q request) error {
+			switch {
+			case q.summary:
+				return port.ErrProviderDown{}
+			case len(r.turns()) > 8:
+				return port.ErrTooLong{}
+			}
+			return nil
+		}
+		r.looks(8)
+	}, func(r *rig) {
+		if row := r.row(); row.State != core.RunParked || row.ParkReason != core.ParkProviderDown {
+			t.Errorf("the run is %s with the reason %s", row.State, row.ParkReason)
+		}
+		if n := len(entries[*journalv1.Compacted](r, journal.KindCompacted)); n != 0 {
+			t.Errorf("%d compactions", n)
+		}
+		if n := len(r.turns()); n != 12 { // eight answers, and the ninth step four times
+			t.Errorf("%d turns, want the refused step asked again three times", n)
+		}
+	})
 }
 
 // When the provider refuses the request that a compaction has just made, nothing is left to summarize: the attempt ends
