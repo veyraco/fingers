@@ -18,6 +18,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -31,7 +32,7 @@ import (
 )
 
 const (
-	// retryFor is how long a compaction that the run cannot go on without is tried again (RC74).
+	// retryFor is how long a compaction that the run cannot go on without is tried again with one model (RC74).
 	retryFor = 5 * time.Minute
 	// keepCounter is how long the learned bytes per token of an organization stay after its last run here (GR608).
 	keepCounter = 10 * time.Minute
@@ -176,8 +177,9 @@ func (c *Control) BeforeStep(ctx context.Context, run engine.Run) error {
 	return err
 }
 
-// OnModelError implements engine.ContextControl. For a conversation that is too long it makes one compaction, and tries that
-// again while the provider is busy.
+// OnModelError implements engine.ContextControl. For a conversation that is too long it makes one compaction. While the
+// provider is busy or down it tries that again, for retryFor; then the next model of the run's list is asked (RC74, U81).
+// When none is left, the engine's own step meets the outage and parks the run.
 func (c *Control) OnModelError(ctx context.Context, run engine.Run, err error, try int) (wait time.Duration, giveUp bool) {
 	if _, long := errors.AsType[port.ErrTooLong](err); !long {
 		return engine.Backoff(c.random, try), false
@@ -186,26 +188,58 @@ func (c *Control) OnModelError(ctx context.Context, run engine.Run, err error, t
 	if !ok || r.Pieces() == nil {
 		return 0, true
 	}
+	for moved := false; ; moved = true {
+		err := c.persist(ctx, r, moved)
+		switch {
+		case err == nil, halted(err):
+			return 0, false
+		case !passing(err) && !away(err):
+			return 0, !ownEnding(err)
+		}
+		if !c.next(r) {
+			return 0, false
+		}
+	}
+}
+
+// persist makes a compaction with the model that the run has now, and tries again while the provider is busy or down. The
+// error is that of the last try.
+func (c *Control) persist(ctx context.Context, r engine.ContextRun, moved bool) error {
 	until := c.d.RT.Steady() + retryFor
 	for n := 1; ; n++ {
-		err := c.force(ctx, r)
-		switch {
-		case err == nil, halted(err), ownEnding(err):
-			return 0, false
-		case !passing(err):
-			return 0, true
+		err := c.force(ctx, r, moved)
+		if err == nil || !passing(err) {
+			return err
 		}
 		again := engine.Backoff(c.random, n)
 		if busy, ok := errors.AsType[port.ErrBusy](err); ok {
 			again = max(again, busy.RetryAfter)
 		}
 		if c.d.RT.Steady()+again > until {
-			return 0, true
+			return err
 		}
-		if r.Ready(again) != nil {
-			return 0, false // the engine sees the stop itself
+		if err := r.Ready(again); err != nil {
+			return err
 		}
 	}
+}
+
+// next takes the run to the next model of its manifest, and reports whether it can be asked now.
+func (c *Control) next(r engine.ContextRun) bool {
+	models := r.Context().Manifest.Doc.Models
+	at := slices.Index(models, r.Connection()) + 1
+	if at >= len(models) {
+		return false
+	}
+	if r.SwitchConnection(models[at]) == nil {
+		return true
+	}
+	if r.Connection() != models[at] {
+		return false // nothing changed: the engine tries the same move after its next step, and says why it fails
+	}
+	// The run has the other model and no request for it. When Rebuild fails too, the engine knows why.
+	h, err := r.History()
+	return err == nil && r.Rebuild(h.Blocks) == nil
 }
 
 // passing reports whether the same question may be answered a while later.
@@ -226,6 +260,9 @@ func ownEnding(err error) bool {
 	}
 	return false
 }
+
+// away reports whether the provider answers nobody now, however long the run waits. The next model is asked at once.
+func away(err error) bool { return is[port.ErrProviderOff](err) || is[port.ErrRouteMoved](err) }
 
 func is[T error](err error) bool {
 	_, ok := errors.AsType[T](err)
@@ -279,7 +316,7 @@ func (c *Control) Result(run engine.Run, p toolcall.Planned, result port.ToolRes
 	if !ok || len(result.Body) == 0 || len(result.Content) > 0 {
 		return result.Body
 	}
-	return c.state(r).shorten(p, result)
+	return c.state(r).shorten(p, result, slices.Contains(r.Context().Manifest.Doc.Tools, "read"))
 }
 
 func (c *Control) observe(r engine.ContextRun, report Report) {

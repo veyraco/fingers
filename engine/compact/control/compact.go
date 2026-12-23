@@ -69,8 +69,8 @@ func (c *Control) look(ctx context.Context, r engine.ContextRun, s *state) error
 	return nil
 }
 
-// force makes a compaction that the run cannot go on without.
-func (c *Control) force(ctx context.Context, r engine.ContextRun) error {
+// force makes a compaction that the run cannot go on without. moved says that the run has just left another model for it.
+func (c *Control) force(ctx context.Context, r engine.ContextRun, moved bool) error {
 	s := c.state(r)
 	h, err := r.History()
 	if err != nil {
@@ -82,15 +82,16 @@ func (c *Control) force(ctx context.Context, r engine.ContextRun) error {
 	s.apply(h)
 	infos := s.infos(h)
 	used := s.tokens(h.Fixed) + policy.ContextTokens(infos, nil)
-	_, err = c.compact(ctx, r, s, h, infos, sizes{used: used, forced: true})
+	_, err = c.compact(ctx, r, s, h, infos, sizes{used: used, forced: true, moved: moved})
 	return err
 }
 
 // sizes says why a compaction is made: how large the request is that the provider has seen, how large the context is, and
-// whether it was too long.
+// whether it was too long. moved says that the model before this one did not answer.
 type sizes struct {
 	asked, used int
 	forced      bool
+	moved       bool
 }
 
 // compact makes one compaction. touched says that the pieces of the run hold the question for the summary, so they have to be
@@ -145,7 +146,9 @@ func (c *Control) replace(
 	}
 
 	report.After = s.tokens(h.Fixed) + policy.ContextTokens(infos[kept:], nil) + s.counter.Count(s.name, facts.Block(m))
-	c.home(ctx, r, report.After)
+	if !size.moved { // else the run would go back to a provider that is away
+		c.home(ctx, r, report.After)
+	}
 	if h, err = r.History(); err != nil {
 		return touched, fmt.Errorf("%w: %w", errOver, err)
 	}

@@ -20,9 +20,17 @@ the same growth.
 ## When the provider says that the conversation is too long
 
 An error, `StopWindow`, and a finished answer that shows it are the same case. The run makes one compaction and asks the
-step again; the second time in a turn the attempt ends. While the provider of the summary is busy or away, the
-compaction is tried again for some minutes (RC74). After an answer that was cut short because the window was nearly full,
-one compaction is made too.
+step again; the second time in a turn the attempt ends. After an answer that was cut short because the window was nearly
+full, one compaction is made too.
+
+A provider that does not answer does not end the attempt (RC74, U81):
+
+1. While it is busy or down, the compaction is tried again for five minutes.
+2. Then the run goes on to the next model of its manifest, which makes the compaction, with five minutes of its own. When
+   the provider is switched off or the route moved, this happens at once. The run stays on that model after the compaction,
+   because the one before it has just failed.
+3. After the last model the step is asked once more as it is. It meets the outage as any step does: the engine tries it for
+   its own time (`Config.RetryFor`) and then parks the run.
 
 Two things end a compaction at once, with an error and without a question to a model:
 
@@ -65,7 +73,7 @@ key.
 The journal holds the conversation in no request form. After `SwitchConnection` the request is written anew for the
 family of the other model (FG46). This happens between two model steps, never inside one. A run stays on a backup until
 a compaction (WI35): then its cache is lost anyway, and it goes back to the first model of its manifest if the context
-fits there.
+fits there. The compaction for which it has just left a model that did not answer does not take it back; the next one does.
 
 ## The levers
 
@@ -74,7 +82,7 @@ the cache included.
 
 | Lever | What it does |
 | --- | --- |
-| `Results` | The `Saver` may shorten a result before it is recorded. It learns the place of the whole text only from the tools of the tool host |
+| `Results` | The `Saver` may shorten a result before it is recorded. It learns the place of the whole text only from the tools of the tool host, and only when the run has the tool `read` to open it. Without a place nothing is cut (GR659) |
 | `CompactJSON` | A JSON result of another tool loses the white space between its values. Numbers and texts keep their bytes |
 | `Prune` | Old results become notes from half of the threshold on. The result of a call that changed something, or may have, never does, because the note invites the model to call again. `bash` counts as such a call |
 | `Continue` | The summary goes on from the cached request |

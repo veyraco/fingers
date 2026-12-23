@@ -227,8 +227,9 @@ func (s *state) prune(h engine.History, infos []compact.PieceInfo, used int) (fr
 	return freed
 }
 
-// shorten is the work on one result before it is recorded.
-func (s *state) shorten(p toolcall.Planned, result port.ToolResult) []byte {
+// shorten is the work on one result before it is recorded. opens says that the run can open a file: without that the saver
+// learns no place of the whole text, and cuts nothing (GR659).
+func (s *state) shorten(p toolcall.Planned, result port.ToolResult, opens bool) []byte {
 	body, tool := result.Body, p.Plan.Tool
 	files := slices.Contains([]string{"read", "bash", "edit", "write", "grep", "find", "ls"}, tool)
 	if s.levers.CompactJSON && !files && !p.Plan.Sandbox {
@@ -249,7 +250,9 @@ func (s *state) shorten(p toolcall.Planned, result port.ToolResult) []byte {
 		}
 		// Details that cannot be read say nothing: then nothing is cut and no read is remembered.
 		if json.Unmarshal(result.Details, &d) == nil {
-			full = d.Full
+			if opens {
+				full = d.Full
+			}
 			ok := result.Status == port.ToolOK || result.Status == port.ToolReplayed
 			if hash, err := hex.DecodeString(d.ContentHash); ok && err == nil && len(hash) == len(info.ContentHash) {
 				copy(info.ContentHash[:], hash)
