@@ -1,6 +1,7 @@
 package stepwire
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -104,7 +105,14 @@ func (r Request) Header() (http.Header, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := make(http.Header, 12)
+	h := make(http.Header, 13)
+	if r.Options.OutputSchema != nil {
+		schema, err := formatOutputSchema(r.Options.OutputSchema)
+		if err != nil {
+			return nil, err
+		}
+		h.Set(HeaderOutputSchema, schema)
+	}
 	h.Set(HeaderJobHandle, base64.RawURLEncoding.EncodeToString(r.JobHandle))
 	h.Set(HeaderRun, formatID(r.Run))
 	h.Set(HeaderRootOrder, formatID(r.RootOrder))
@@ -120,7 +128,8 @@ func (r Request) Header() (http.Header, error) {
 	return h, nil
 }
 
-// ParseRequest reads the headers written by Header. Every header must be there once.
+// ParseRequest reads the headers written by Header. Every header must be there once, except Veyra-Output-Schema, which is
+// there only when the step asks for a form of the answer.
 func ParseRequest(h http.Header) (Request, error) {
 	p := headerReader{h: h}
 	r := Request{
@@ -139,6 +148,9 @@ func ParseRequest(h http.Header) (Request, error) {
 		if len(text) > maxOptionsBytes || json.Unmarshal([]byte(text), &r.Options) != nil {
 			p.fail(HeaderOptions)
 		}
+	}
+	if len(h.Values(HeaderOutputSchema)) > 0 {
+		r.Options.OutputSchema = p.outputSchema()
 	}
 	if text := p.get(HeaderSections); p.err == nil {
 		r.Sections, p.err = parseSections(text)
@@ -201,7 +213,7 @@ func (e *Error) Value() string {
 }
 
 // ParseError reads the value of the field Veyra-Error. A code it does not know is
-// returned as it is: the caller treats it as a step that failed for good.
+// returned as it is: the caller treats it as a step that failed for good, as MayRepeat does.
 func ParseError(text string) (*Error, error) {
 	var w wireError
 	if err := json.Unmarshal([]byte(text), &w); err != nil {
@@ -274,13 +286,35 @@ func (p *headerReader) number(name string, bits int) uint64 {
 	return v
 }
 
-// formatOptions writes the call options as ASCII JSON. It refuses a string that is not valid UTF-8: encoding/json would
-// send another one in its place, and a changed cache key splits a cache without anybody noticing (GR605).
+// outputSchema reads Veyra-Output-Schema. A schema that cannot be read or is too large fails the step: without it the
+// answer would come back as free text and nobody would know why.
+func (p *headerReader) outputSchema() *dialect.OutputSchema {
+	if len(p.get(HeaderOutputSchema)) > base64.RawURLEncoding.EncodedLen(dialect.MaxOutputSchemaBytes) {
+		p.fail(HeaderOutputSchema)
+		return nil
+	}
+	s := &dialect.OutputSchema{Schema: p.bytes(HeaderOutputSchema)}
+	if dialect.CheckLimits(dialect.StepOptions{OutputSchema: s}) != nil {
+		p.fail(HeaderOutputSchema)
+	}
+	return s
+}
+
+// formatOptions writes the call options as ASCII JSON, all but the output schema. It refuses a string that is not valid
+// UTF-8: encoding/json would send another one in its place, and a changed cache key splits a cache without anybody noticing
+// (GR605).
+//
+// It holds the limits of the stop sequences too (dialect.CheckLimits). ParseRequest does not: a hop may be older than the
+// engine, and the last hop checks the options with dialect.CheckOptions before it frames the request.
 func formatOptions(o dialect.StepOptions) (string, error) {
+	o.OutputSchema = nil
 	for _, s := range []string{o.Reasoning, o.ForceTool, o.CacheKey} {
 		if !utf8.ValidString(s) {
 			return "", fmt.Errorf("%w: %s: an option is not valid UTF-8", ErrBadStep, HeaderOptions)
 		}
+	}
+	if err := dialect.CheckLimits(o); err != nil {
+		return "", fmt.Errorf("%w: %s: %w", ErrBadStep, HeaderOptions, err)
 	}
 	b, err := json.Marshal(o)
 	if err != nil {
@@ -291,6 +325,19 @@ func formatOptions(o dialect.StepOptions) (string, error) {
 		return "", fmt.Errorf("%w: %s is longer than %d bytes", ErrBadStep, HeaderOptions, maxOptionsBytes)
 	}
 	return text, nil
+}
+
+// formatOutputSchema writes an output schema in base64, so that no character of it needs an escape and both ends of the step
+// count the same bytes.
+func formatOutputSchema(s *dialect.OutputSchema) (string, error) {
+	if err := dialect.CheckLimits(dialect.StepOptions{OutputSchema: s}); err != nil {
+		return "", fmt.Errorf("%w: %s: %w", ErrBadStep, HeaderOutputSchema, err)
+	}
+	var packed bytes.Buffer
+	if err := json.Compact(&packed, s.Schema); err != nil {
+		return "", fmt.Errorf("%w: %s: %w", ErrBadStep, HeaderOutputSchema, err)
+	}
+	return base64.RawURLEncoding.EncodeToString(packed.Bytes()), nil
 }
 
 // formatSections writes "tools=120,messages=4096".

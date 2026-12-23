@@ -15,6 +15,7 @@
 package dialect
 
 import (
+	"encoding/json"
 	"net"
 	"time"
 )
@@ -74,11 +75,22 @@ type Family interface {
 	// Frame writes the provider request body: the options, then the sections. lead is an
 	// optional fragment owned by the framing hop, already escaped as the inside of a JSON
 	// string; it becomes the start of the first system text. Frame concatenates and never
-	// parses a section; the order of the keys is fixed.
+	// parses a section; the order of the keys is fixed. It cannot refuse, so the framing hop
+	// calls CheckOptions before.
 	Frame(o CallOptions, lead []byte, c Content) net.Buffers
 	// NewReader decodes the provider stream into neutral events. The model record
 	// carries the provider's switches (where usage arrives, the name of the reasoning field).
 	NewReader(m ModelRecord) StreamReader
+}
+
+// OptionChecker is a Family that has options which a model may lack: stop sequences and an output schema (FG19, GR76). It
+// is an interface of its own because a method more in Family would break the families of other modules.
+//
+// Use CheckOptions, which also has an answer for a Family that is no OptionChecker.
+type OptionChecker interface {
+	// CheckOptions refuses options that the family or the model of o.Switches cannot carry out, or that pass a limit of
+	// this package. It says nothing about the options that Frame leaves out by design, such as a temperature.
+	CheckOptions(o CallOptions) error
 }
 
 // StreamReader decodes one provider stream (FG31). A reader serves one answer and is
@@ -224,6 +236,8 @@ type Switches struct {
 	ToolsInMessages  bool // the provider takes tool changes in the middle of a conversation
 	EffortInMessages bool // the provider takes the thinking level of each earlier answer
 	EagerToolInput   bool // the provider can stream tool arguments before it has checked them
+	NoStop           bool // the model refuses stop sequences
+	OutputSchema     bool // the provider can hold the answer to a schema; without it a request for one is refused
 }
 
 // Prefix is the fixed start of every request of the runs that share a manifest and a
@@ -416,6 +430,32 @@ type StepOptions struct {
 	// LongCache asks for the long lifetime from a provider that keeps a cache without
 	// marks (WI36). Where there are marks, their own lifetime counts.
 	LongCache bool `json:"long_cache,omitempty"`
+	// Stop holds the texts at which the answer ends; nil and an empty list mean none.
+	Stop *StopSequences `json:"stop,omitempty"`
+	// OutputSchema is the form of the answer; nil means free text. It is no part of the JSON of the options:
+	// stepwire.HeaderOutputSchema carries it.
+	OutputSchema *OutputSchema `json:"-"`
+}
+
+// StopSequences are texts at which an answer ends (FG31). The answer does not hold the text at which it ended, and its
+// reason is StopEnd, as at the end of a turn. MaxStopSequences and MaxStopBytes bound them.
+//
+// StepOptions holds a pointer to them, so that two values of it can still be compared with ==. Nobody changes them after
+// they were handed over.
+type StopSequences []string
+
+// OutputSchema asks for an answer that is one JSON value of a fixed form (FG19). It rules the text of the answer only: not
+// its reasoning, and not the arguments of a tool call.
+//
+//   - The answer is whole only after StopEnd, and with stop sequences not even then: one of them can end it inside a
+//     string. The caller checks the value; no hop does.
+//   - The families send the schema as it is. Providers take a part of JSON Schema only and refuse the rest; most want
+//     every object closed ("additionalProperties": false) and some want every property required.
+//   - Another schema empties the provider's cache of the conversation, so it stays the same within one.
+type OutputSchema struct {
+	// Schema is a JSON Schema, as JSON in UTF-8: one object of at most MaxOutputSchemaBytes without the spaces between
+	// its parts.
+	Schema json.RawMessage
 }
 
 // CallOptions is everything the framing hop writes around the content (FP2, MT19, NR8).

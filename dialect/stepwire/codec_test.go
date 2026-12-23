@@ -2,6 +2,7 @@ package stepwire
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"io"
 	"math"
@@ -148,6 +149,20 @@ func TestHeaderRefusesAnOptionThatIsNotUTF8(t *testing.T) {
 	}
 }
 
+// A step that the last hop would refuse is not sent.
+func TestHeaderHoldsTheLimitsOfTheOptions(t *testing.T) {
+	for name, o := range map[string]dialect.StepOptions{
+		"an empty stop sequence":     {Stop: stops("")},
+		"too many stop sequences":    {Stop: stops("a", "b", "c", "d", "e")},
+		"a schema that is no object": {OutputSchema: &dialect.OutputSchema{Schema: []byte("7")}},
+		"no schema":                  {OutputSchema: &dialect.OutputSchema{}},
+	} {
+		if _, err := withOptions(o).Header(); !errors.Is(err, ErrBadStep) {
+			t.Errorf("%s: error %v does not wrap ErrBadStep", name, err)
+		}
+	}
+}
+
 func TestRequestDefaultsToTheClassOfARun(t *testing.T) {
 	r := sampleRequest()
 	r.Class = ""
@@ -215,6 +230,31 @@ func TestParseRequestRefusesABrokenHeader(t *testing.T) {
 		h.Set(name, value)
 		if _, err := ParseRequest(h); !errors.Is(err, ErrBadStep) {
 			t.Errorf("%s = %q: error %v does not wrap ErrBadStep", name, value, err)
+		}
+	}
+}
+
+// A form of the answer that is asked for and cannot be read is no free text: the step is refused.
+func TestParseRequestRefusesABrokenOutputSchema(t *testing.T) {
+	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	for name, values := range map[string][]string{
+		"empty":                  {""},
+		"twice":                  {encode(`{}`), encode(`{}`)},
+		"with padding":           {base64.URLEncoding.EncodeToString([]byte(`{}`))},
+		"in the other alphabet":  {base64.RawStdEncoding.EncodeToString([]byte(answerSchema))},
+		"no base64":              {`{"type":"object"}`},
+		"no JSON":                {encode(`{"type":`)},
+		"no object":              {encode(`true`)},
+		"not UTF-8":              {encode("{\"title\":\"\xff\"}")},
+		"too long, all of space": {encode("{" + strings.Repeat(" ", 16384) + "}")},
+	} {
+		h, err := sampleRequest().Header()
+		if err != nil {
+			t.Fatal(err)
+		}
+		h[HeaderOutputSchema] = values
+		if _, err := ParseRequest(h); !errors.Is(err, ErrBadStep) {
+			t.Errorf("%s: error %v does not wrap ErrBadStep", name, err)
 		}
 	}
 }
@@ -296,7 +336,7 @@ func TestUsageForm(t *testing.T) {
 	if _, err := ParseUsage(`{"input":1,"new_field":2}`); err != nil {
 		t.Errorf("a field of a newer hop is refused: %v", err)
 	}
-	for _, bad := range []string{"", "{", `{"input":-1}`, `{"limits":{"money":{"used":-1,"stop":1}}}`} {
+	for _, bad := range []string{"", "{", `{"input":-1}`, `{"limits":{"money":{"used":-1,"stop":1}}}`, `{"ai_credits_milli":-1}`} {
 		if _, err := ParseUsage(bad); !errors.Is(err, ErrBadStep) {
 			t.Errorf("ParseUsage(%q): error %v does not wrap ErrBadStep", bad, err)
 		}
@@ -359,6 +399,7 @@ func TestEveryCodeHasAStatusOfItsOwnKind(t *testing.T) {
 	for _, code := range []Code{
 		CodeBusy, CodeProviderDown, CodeLimitReached, CodeLeaseUnavailable, CodeConnectionRemoved,
 		CodeProviderOff, CodeHandleRejected, CodeBadRequest, CodeTooLong, CodeRouteMoved,
+		CodeCut, CodeCapReached, CodeAuthFailed, CodeUnknownModel,
 	} {
 		if s := (&Error{Code: code}).Status(); s < 400 || s == http.StatusInternalServerError {
 			t.Errorf("code %s has the status %d", code, s)

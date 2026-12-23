@@ -1,0 +1,107 @@
+{
+  "requests": [
+    {
+      "name": "some options",
+      "headers": {
+        "Veyra-Job-Handle": "AAEC-_8",
+        "Veyra-Run": "01938f2a-7b1c-7d4e-8a00-112233445566",
+        "Veyra-Root-Order": "00000000-0000-0000-0000-000000000002",
+        "Veyra-Call": "00000000-0000-0000-0000-000000000003",
+        "Veyra-Try": "4",
+        "Veyra-Connection": "00000000-0000-0000-0000-000000000005",
+        "Veyra-Model": "primary",
+        "Veyra-Family": "anthropic_messages",
+        "Veyra-Class": "run",
+        "Veyra-Max-Output": "32000",
+        "Veyra-Options": "{\"reasoning\":\"high\",\"temperature\":0.5,\"force_tool\":\"l\\u00e9s\"}",
+        "Veyra-Sections": "tools=12,system=0,messages=34"
+      }
+    },
+    {
+      "name": "every option",
+      "headers": {
+        "Veyra-Job-Handle": "AAEC-_8",
+        "Veyra-Run": "01938f2a-7b1c-7d4e-8a00-112233445566",
+        "Veyra-Root-Order": "00000000-0000-0000-0000-000000000002",
+        "Veyra-Call": "00000000-0000-0000-0000-000000000003",
+        "Veyra-Try": "4",
+        "Veyra-Connection": "00000000-0000-0000-0000-000000000005",
+        "Veyra-Model": "primary",
+        "Veyra-Family": "anthropic_messages",
+        "Veyra-Class": "run",
+        "Veyra-Max-Output": "32000",
+        "Veyra-Options": "{\"reasoning\":\"high\",\"temperature\":0.5,\"force_tool\":\"l\\u00e9s\",\"no_tools\":true,\"cache_key\":\"run-1\",\"long_cache\":true}",
+        "Veyra-Sections": "tools=12,system=0,messages=34"
+      }
+    },
+    {
+      "name": "no option",
+      "headers": {
+        "Veyra-Job-Handle": "AAEC-_8",
+        "Veyra-Run": "01938f2a-7b1c-7d4e-8a00-112233445566",
+        "Veyra-Root-Order": "00000000-0000-0000-0000-000000000002",
+        "Veyra-Call": "00000000-0000-0000-0000-000000000003",
+        "Veyra-Try": "4",
+        "Veyra-Connection": "00000000-0000-0000-0000-000000000005",
+        "Veyra-Model": "primary",
+        "Veyra-Family": "anthropic_messages",
+        "Veyra-Class": "run",
+        "Veyra-Max-Output": "32000",
+        "Veyra-Options": "{}",
+        "Veyra-Sections": "tools=12,system=0,messages=34"
+      }
+    }
+  ],
+  "trailers": [
+    {
+      "name": "with a limit",
+      "value": "{\"input\":10,\"cached_input\":900,\"cache_write\":30,\"output\":5,\"estimated\":true,\"limits\":{\"money\":{\"used\":0.5,\"stop\":1.2}}}"
+    },
+    {
+      "name": "nothing used",
+      "value": "{\"input\":0,\"cached_input\":0,\"cache_write\":0,\"output\":0,\"limits\":{}}"
+    }
+  ],
+  "errors": [
+    {
+      "name": "busy",
+      "value": "{\"code\":\"busy\",\"answer_started\":false,\"retry_after_ms\":1500,\"detail\":\"queue is full\"}"
+    },
+    {
+      "name": "provider_down",
+      "value": "{\"code\":\"provider_down\",\"answer_started\":false}"
+    },
+    {
+      "name": "limit_reached",
+      "value": "{\"code\":\"limit_reached\",\"answer_started\":false,\"limit\":\"tokens\"}"
+    },
+    {
+      "name": "lease_unavailable",
+      "value": "{\"code\":\"lease_unavailable\",\"answer_started\":false}"
+    },
+    {
+      "name": "connection_removed",
+      "value": "{\"code\":\"connection_removed\",\"answer_started\":false}"
+    },
+    {
+      "name": "provider_off",
+      "value": "{\"code\":\"provider_off\",\"answer_started\":false}"
+    },
+    {
+      "name": "handle_rejected",
+      "value": "{\"code\":\"handle_rejected\",\"answer_started\":false}"
+    },
+    {
+      "name": "bad_request",
+      "value": "{\"code\":\"bad_request\",\"answer_started\":false,\"detail\":\"status 400\"}"
+    },
+    {
+      "name": "too_long",
+      "value": "{\"code\":\"too_long\",\"answer_started\":false}"
+    },
+    {
+      "name": "route_moved",
+      "value": "{\"code\":\"route_moved\",\"answer_started\":false}"
+    }
+  ]
+}

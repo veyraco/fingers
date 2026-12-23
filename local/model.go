@@ -153,6 +153,9 @@ func (m *modelStepper) Step(ctx context.Context, req port.StepRequest) (port.Ste
 		Stream:      true,
 		Switches:    conn.Record.Switches,
 	}
+	if err := dialect.CheckOptions(p.family, options); err != nil {
+		return nil, refuse("%v", err)
+	}
 	header := http.Header{
 		"Content-Type": {"application/json"},
 		"Accept":       {"text/event-stream"},

@@ -263,6 +263,30 @@ func TestFrameWritesTheOptions(t *testing.T) {
 		"a provider without a cache key": {
 			dialect.CallOptions{StepOptions: dialect.StepOptions{CacheKey: "k"}}, `"store":false`,
 		},
+		"stop sequences": {
+			dialect.CallOptions{
+				StepOptions: dialect.StepOptions{Stop: &dialect.StopSequences{"\nUser:", `"é"`}}, Switches: dialect.Switches{NoStore: true},
+			}, `"stop":["\nUser:","\"é\""]`,
+		},
+		"an empty list of stop sequences": {
+			dialect.CallOptions{StepOptions: dialect.StepOptions{Stop: &dialect.StopSequences{}}}, `"store":false`,
+		},
+		"an output schema behind the other options": {
+			dialect.CallOptions{
+				StepOptions: dialect.StepOptions{
+					LongCache: true, Stop: &dialect.StopSequences{"END"},
+					OutputSchema: &dialect.OutputSchema{Schema: json.RawMessage(`{ "type": "object", "title": "a < b" }`)},
+				},
+				Switches: dialect.Switches{NoStore: true, OutputSchema: true},
+			}, `"prompt_cache_retention":"24h","stop":["END"],"response_format":{"type":"json_schema","json_schema":{"name":"answer",` +
+				`"strict":true,"schema":{"type":"object","title":"a < b"}}}`,
+		},
+		"a schema that is no object cannot break the body": {
+			dialect.CallOptions{
+				StepOptions: dialect.StepOptions{OutputSchema: &dialect.OutputSchema{Schema: json.RawMessage(`{}},"model":"x"`)}},
+				Switches:    dialect.Switches{NoStore: true},
+			}, `"response_format":{"type":"json_schema","json_schema":{"name":"answer","strict":true,"schema":null}}`,
+		},
 	} {
 		c.o.Model = "m"
 		content := dialect.Content{Sections: []dialect.Section{{Name: dialect.SectionTools, Data: net.Buffers{[]byte("[]")}}}}
