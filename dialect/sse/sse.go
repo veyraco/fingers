@@ -78,21 +78,19 @@ func (s *Splitter) Feed(chunk []byte, emit func(Event)) error {
 		}
 		s.endLine(nil, emit)
 	}
-	for len(chunk) > 0 {
-		end := bytes.IndexAny(chunk, "\r\n")
-		part := chunk
-		if end >= 0 {
-			part = chunk[:end]
-		}
+	ends := newLineEnds(chunk)
+	for start := 0; start < len(chunk); {
+		end := ends.next(start)
+		part := chunk[start:end]
 		// Checked before anything is kept, and for a part of a line as for the whole: the answer is the same for
 		// every cut, because a line never gets shorter.
 		if len(s.name)+len(s.data)-s.open+len(s.line)+len(part) > MaxEvent {
 			*s = Splitter{failed: true}
 			return ErrTooLong
 		}
-		if end < 0 || chunk[end] == '\r' && end == len(chunk)-1 {
+		if end == len(chunk) || chunk[end] == '\r' && end == len(chunk)-1 {
 			s.line = append(s.line, part...)
-			s.cr = end >= 0
+			s.cr = end < len(chunk)
 			return nil
 		}
 		next := end + 1
@@ -100,9 +98,45 @@ func (s *Splitter) Feed(chunk []byte, emit func(Event)) error {
 			next++
 		}
 		s.endLine(part, emit)
-		chunk = chunk[next:]
+		start = next
 	}
 	return nil
+}
+
+// lineEnds finds the ends of the lines in one piece of a stream.
+//
+// LF and CR are searched for apart, because bytes.IndexByte uses vector instructions and bytes.IndexAny goes byte by
+// byte. Each of the two places is kept until the reading has passed it, so a byte is looked at once for LF and once for
+// CR, however many lines the piece has. Without that, every line of a stream that never uses CR would search the rest
+// of the piece for one.
+type lineEnds struct {
+	piece []byte
+	// The first LF and the first CR that the reading has not passed; the length of the piece when there is none.
+	lf, cr int
+}
+
+func newLineEnds(piece []byte) lineEnds {
+	return lineEnds{piece: piece, lf: indexFrom(piece, 0, '\n'), cr: indexFrom(piece, 0, '\r')}
+}
+
+// next returns the place of the first LF or CR at start or behind it, and the length of the piece when there is none.
+// start never goes back from one call to the next.
+func (e *lineEnds) next(start int) int {
+	if e.lf < start {
+		e.lf = indexFrom(e.piece, start, '\n')
+	}
+	if e.cr < start {
+		e.cr = indexFrom(e.piece, start, '\r')
+	}
+	return min(e.lf, e.cr)
+}
+
+// indexFrom returns the place of the first c at start or behind it, and the length of the piece when there is none.
+func indexFrom(piece []byte, start int, c byte) int {
+	if i := bytes.IndexByte(piece[start:], c); i >= 0 {
+		return start + i
+	}
+	return len(piece)
 }
 
 // Pending reports whether bytes of an unfinished event are held: the stream ended inside an event.

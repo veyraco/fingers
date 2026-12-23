@@ -239,6 +239,46 @@ func TestRandomStreamsEqualTheReferenceForEveryCut(t *testing.T) {
 	}
 }
 
+// Every order of up to six line ends and data lines, cut in three at every two places. The piece in the middle may be
+// empty, also between a CR and its LF.
+func TestEveryOrderOfLineEndsForEveryTwoCuts(t *testing.T) {
+	var check func(stream string, more int)
+	check = func(stream string, more int) {
+		want := reference(stream)
+		for i := range len(stream) + 1 {
+			for j := i; j <= len(stream); j++ {
+				if got := feed(stream[:i], stream[i:j], stream[j:]); !got.equal(want) {
+					t.Fatalf("%q, cut at bytes %d and %d: got %+v, want %+v", stream, i, j, got, want)
+				}
+			}
+		}
+		if more == 0 {
+			return
+		}
+		for _, word := range []string{"\n", "\r", "data:1"} {
+			check(stream+word, more-1)
+		}
+	}
+	check("", 6)
+}
+
+// The time of the search grows with the piece and not with the piece times its lines. The other line end is written
+// into the piece behind the first look for it: a search that looks a second time finds it.
+func TestAPieceIsSearchedOnceForEachLineEnd(t *testing.T) {
+	for name, c := range map[string]struct{ end, other byte }{"LF": {'\n', '\r'}, "CR": {'\r', '\n'}} {
+		piece := bytes.Repeat([]byte{'x', c.end}, 100)
+		ends := newLineEnds(piece)
+		for i := 0; i < len(piece); i += 2 {
+			piece[i] = c.other
+		}
+		for start := 0; start < len(piece); start += 2 {
+			if got := ends.next(start); got != start+1 {
+				t.Fatalf("lines end with %s: the line at byte %d ends at %d, want %d", name, start, got, start+1)
+			}
+		}
+	}
+}
+
 func TestAnEventAboveTheBoundIsRefused(t *testing.T) {
 	const field = "data: "
 	first := "data: 1\n\n"
@@ -317,5 +357,36 @@ func TestAnEventCostsNoAllocation(t *testing.T) {
 	})
 	if allocs != 0 || events == 0 {
 		t.Errorf("%d events with %v allocations a stream, want none", events, allocs)
+	}
+}
+
+// BenchmarkFeed reads a stream of 500 events whose data is about 200 bytes long, as a provider sends it (one event in a
+// piece), in small pieces, and in large ones with each of the line ends.
+func BenchmarkFeed(b *testing.B) {
+	event := "data: " + strings.Repeat("x", 200) + "\n\n"
+	for _, c := range []struct {
+		name string
+		size int
+		end  string
+	}{
+		{"one-event", len(event), "\n"},
+		{"16-bytes", 16, "\n"},
+		{"32-KiB-LF", 32 << 10, "\n"},
+		{"32-KiB-CRLF", 32 << 10, "\r\n"},
+		{"32-KiB-CR", 32 << 10, "\r"},
+	} {
+		b.Run(c.name, func(b *testing.B) {
+			stream := []byte(strings.ReplaceAll(strings.Repeat(event, 500), "\n", c.end))
+			var s Splitter
+			b.SetBytes(int64(len(stream)))
+			b.ReportAllocs()
+			for b.Loop() {
+				for piece := range slices.Chunk(stream, c.size) {
+					if err := s.Feed(piece, func(Event) {}); err != nil {
+						b.Fatal(err)
+					}
+				}
+			}
+		})
 	}
 }
