@@ -162,26 +162,34 @@ func TestHoldTime(t *testing.T) {
 	})
 }
 
-// A copy that does not hold the run any more leaves the sandbox to the next holder.
+// A copy that does not hold the run any more leaves the sandbox to the next holder, also when it loses the run between two tries
+// to give the sandbox back after the hold time.
 func TestLostRunKeepsItsSandbox(t *testing.T) {
-	onBench(t, func(b *bench) {
-		r := b.run()
-		r.write("a", "one")
-		b.lost = true
-		b.rt.Sleep(time.Hour)
-		r.has(1, true)
-		if len(b.s.boxes) != 0 {
-			t.Errorf("%d runs are still known", len(b.s.boxes))
-		}
-	})
+	for _, after := range []time.Duration{0, 3*time.Minute + time.Second} {
+		t.Run(fmt.Sprintf("lost after %s", after), func(t *testing.T) {
+			onBench(t, func(b *bench) {
+				b.broker.fails["release"] = 4 // the tries take 1.5 seconds
+				r := b.run()
+				r.write("a", "one")
+				b.rt.Sleep(after)
+				b.lost = true
+				b.rt.Sleep(time.Hour)
+				r.has(1, true)
+				if len(b.s.boxes) != 0 {
+					t.Errorf("%d runs are still known", len(b.s.boxes))
+				}
+			})
+		})
+	}
 }
 
-// The last save can take long, and the copy can lose the run in that time. Then the next holder may work in the sandbox, so it
-// is not given back. While the lease cannot be proved the end waits, but not for ever.
+// The last save can take long, and so can the tries to give the sandbox back. The copy can lose the run in that time. Then the
+// next holder may work in the sandbox, so it is not given back. While the lease cannot be proved the end waits, but not for ever,
+// and it does not try again to give the sandbox back.
 func TestLostWhileEnding(t *testing.T) {
 	for _, c := range []struct {
 		name  string
-		other func(b *bench) // what happens to the copy during the save, which takes 5 seconds
+		other func(b *bench) // what happens during the save, which takes 5 seconds, or after it
 		open  bool           // the sandbox stays open
 		kept  uint64
 		known int // the runs that the copy still knows
@@ -201,6 +209,18 @@ func TestLostWhileEnding(t *testing.T) {
 			b.rt.Sleep(8 * time.Second)
 			b.unsure = false
 		}, false, 0, 1},
+		// The first four tries to give it back fail; they are made in the first 0.7 seconds after the save, the fifth after 1.5.
+		{"lost between two tries", func(b *bench) {
+			b.broker.fails["release"] = 4
+			b.rt.Sleep(6 * time.Second)
+			b.lost = true
+		}, true, 0, 0},
+		{"not sure between two tries", func(b *bench) {
+			b.broker.fails["release"] = 4
+			b.rt.Sleep(6 * time.Second)
+			b.unsure = true
+		}, true, 1, 1},
+		{"given back at the fifth try", func(b *bench) { b.broker.fails["release"] = 4 }, false, 0, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			onBench(t, func(b *bench) {
