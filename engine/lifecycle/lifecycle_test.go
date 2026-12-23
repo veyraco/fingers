@@ -1,0 +1,700 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/fake"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/sim/kernel"
+)
+
+// A job whose proof is a delivery on time closes in one write: the run, the order and the evidence (FG13, FG15). With six
+// changes the whole run makes at most 14 writes (FG28). Its record is packed afterwards, and the sweeper may drop the
+// journal only then (FG34).
+func TestDeliveryOnTime(t *testing.T) {
+	play(t, 3, 5*time.Minute, nil, func(r *rig) func() {
+		m := r.add("a", 1)
+		j := r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.ProofKind = core.ProofDeliveryOnTime })
+		before := r.db.Writes().Steps
+		check(r.host.Proofs.Set("done", proved(core.ProofDeliveryOnTime, "delivery-7")))
+		check(r.script.Add(r.says("set>1", "set>2", "set>3"), r.says("set>4", "set>5", "set>6"), r.says(allDone)))
+		swept := 0
+		r.when(func() bool { return m.life.Stats().Packed == 1 }, 2*time.Minute, func() {
+			if j.record() == "" || !j.listed() {
+				t.Error("the run has no record, or the sweeper does not know its journal")
+			}
+			if got := j.kinds(); got != "open answer results answer results answer close" {
+				t.Errorf("the journal is %s", got)
+			}
+			swept = must(journal.Sweeper{Store: r.kept, Clock: m.rt, Keep: time.Minute}.Sweep(context.Background()))
+			record := j.record()
+			check(m.life.Pack(context.Background(), j.ref, 1)) // once more, when the journal is gone
+			if j.record() != record {
+				t.Error("packing again changed the record")
+			}
+		})
+		return func() {
+			j.ended(core.OutcomeFinished, core.OrderDone, "")
+			want := `{"kind":2,"id":"delivery-7","digest":"0102` + strings.Repeat("0", 60) + `"}`
+			if got := string(j.order().Evidence); got != want {
+				t.Errorf("the evidence is %s, want %s", got, want)
+			}
+			if n := r.db.Writes().Steps - before; n > 14 {
+				t.Errorf("%d writes for six changes, want at most 14", n)
+			}
+			if swept != 1 || j.listed() {
+				t.Errorf("the sweeper dropped %d journals, want one", swept)
+			}
+		}
+	})
+}
+
+// A job whose proof comes later gives its place back and waits without a clock (FG14).
+func TestWaitingForProof(t *testing.T) {
+	named, ordered := time.Date(2031, 5, 1, 12, 0, 0, 0, time.UTC), time.Date(2032, 5, 1, 12, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		kind    core.ProofKind
+		named   time.Time
+		due     time.Time
+		dueKind core.DueKind
+	}{
+		"a draft until a day":                  {core.ProofDraftAcceptance, named, named, core.DueSilentAcceptance},
+		"a draft without a day":                {kind: core.ProofDraftAcceptance},
+		"an event until a day":                 {core.ProofOutsideEvent, named, named, core.DueProofDeadline},
+		"an event until the order is too late": {core.ProofOutsideEvent, time.Time{}, ordered, core.DueProofDeadline},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 1, time.Minute, nil, func(r *rig) func() {
+				r.add("a", 1)
+				j := r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.ProofKind, o.DeadlineAt = c.kind, ordered })
+				check(r.host.Proofs.Set("done", later(c.kind, c.named)))
+				check(r.script.Add(r.says(allDone)))
+				return func() {
+					j.ended(core.OutcomeWaitingForProof, core.OrderWaitingForProof, "open answer close")
+					if o := j.order(); !o.DueAt.Equal(c.due) || o.DueKind != c.dueKind || len(o.Evidence) != 0 {
+						t.Errorf("the order waits until %v for %s with the evidence %q", o.DueAt, o.DueKind, o.Evidence)
+					}
+					if held := j.held(); len(held) != 1 || held[0] > 5*time.Second {
+						t.Errorf("the run had its place for %v", held)
+					}
+					check(r.db.MoveOrder(j.rc.Org, j.rc.Order, core.OrderDone)) // the proof came
+				}
+			})
+		})
+	}
+}
+
+// Half an answer is not a delivery that somebody could accept.
+func TestDraftThatWasCutOff(t *testing.T) {
+	play(t, 1, time.Minute, nil, func(r *rig) func() {
+		r.add("a", 1)
+		j := r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.ProofKind = core.ProofDraftAcceptance })
+		check(r.host.Proofs.Set("done", later(core.ProofDraftAcceptance, time.Time{})))
+		half, refused := r.says("Dear sir or"), r.says("I would rather")
+		half.Stop, refused.Stop = dialect.StopMaxOutput, dialect.StopRefused
+		check(r.script.Add(half, refused, r.says("Dear sir or madam, thank you.")))
+		return func() {
+			j.ended(core.OutcomeWaitingForProof, core.OrderWaitingForProof, "open answer answer answer close")
+			if n := strings.Count(r.lastRequest(), unfinishedAnswer); n != 2 {
+				t.Errorf("the model was told %d times that its answer did not come to its end, want twice", n)
+			}
+		}
+	})
+}
+
+// lastRequest returns the conversation of the last request.
+func (r *rig) lastRequest() string {
+	var out strings.Builder
+	all := r.script.Requests()
+	for _, s := range all[len(all)-1].Content.Sections {
+		if s.Name == dialect.SectionMessages {
+			for _, piece := range s.Data {
+				out.Write(piece)
+			}
+		}
+	}
+	return out.String()
+}
+
+// The points that a check misses go back to the model twice in one attempt, whichever copy runs it. Then the order ends as
+// not finished, and never as done (FG12).
+func TestMissingPoints(t *testing.T) {
+	for name, c := range map[string]struct {
+		proofs  []port.ProofResult
+		dies    bool // the copy dies after the first return
+		outcome core.Outcome
+		order   core.OrderState
+	}{
+		"found at last":          {[]port.ProofResult{missing("the total"), missing("the date", "the name"), proved(1, "the reply")}, false, core.OutcomeFinished, core.OrderDone},
+		"never found":            {[]port.ProofResult{missing("the total")}, false, core.OutcomeLimit, core.OrderNotFinished},
+		"never found, by two":    {[]port.ProofResult{missing("the total")}, true, core.OutcomeLimit, core.OrderNotFinished},
+		"found at last, by two ": {[]port.ProofResult{missing("the total"), missing("the date"), proved(1, "the reply")}, true, core.OutcomeFinished, core.OrderDone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 3*time.Minute, nil, func(r *rig) func() {
+				r.add("a", 1)
+				if c.dies { // behind the entry with the second answer, which also has the first notice
+					r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(3))
+					r.addAfterDeath("b", 2)
+				}
+				j := r.place(core.LoopEngine, nil)
+				check(r.host.Proofs.Set("done", c.proofs...))
+				check(r.script.Add(r.says(allDone), r.says(allDone), r.says(allDone)))
+				return func() {
+					j.ended(c.outcome, c.order, "")
+					if n := len(r.script.Requests()); n != 3 {
+						t.Errorf("%d requests, want 3", n)
+					}
+					if last := r.lastRequest(); strings.Count(last, "found that something is missing") != 2 || !strings.Contains(last, "- the total") {
+						t.Errorf("the last request is %s", last)
+					}
+					if c.dies != r.w.Killed("a") {
+						t.Error("the first copy should have died, or should live")
+					}
+					if j.order().AttemptsUsed != 1 {
+						t.Error("the order had another attempt")
+					}
+				}
+			})
+		})
+	}
+}
+
+// odd is a check with a fault.
+type odd struct{ port.ProofResult }
+
+func (o odd) Check(context.Context, port.RunContext, port.DoneRule) (port.ProofResult, error) {
+	return o.ProofResult, nil
+}
+
+// Nothing is done by an answer of a check that contradicts the order or itself (FG12, FG13).
+func TestFaultyCheck(t *testing.T) {
+	for name, c := range map[string]struct {
+		kind core.ProofKind
+		odd  port.ProofResult
+	}{
+		"no answer":                      {core.ProofOutsideEvent, port.ProofResult{}},
+		"evidence without an id":         {core.ProofOutsideEvent, proved(core.ProofOutsideEvent, "")},
+		"evidence of another kind":       {core.ProofOutsideEvent, proved(core.ProofDeliveryOnTime, "delivery-7")},
+		"nothing named that is missing":  {core.ProofOutsideEvent, missing()},
+		"waiting for another kind":       {core.ProofOutsideEvent, later(core.ProofDraftAcceptance, time.Time{})},
+		"waiting for a delivery on time": {core.ProofDeliveryOnTime, later(core.ProofDeliveryOnTime, time.Time{})},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 1, time.Minute, nil, func(r *rig) func() {
+				r.proof = odd{c.odd}
+				r.add("a", 1)
+				j := r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.ProofKind = c.kind })
+				check(r.script.Add(r.says(allDone)))
+				return func() { j.ended(core.OutcomeFailed, core.OrderNotFinished, "open answer close") }
+			})
+		})
+	}
+}
+
+// yes gives each approval once.
+type yes struct{ digests []core.Digest }
+
+func (y *yes) Approved(context.Context, port.RunContext) ([]core.Digest, error) {
+	out := y.digests
+	y.digests = nil
+	return out, nil
+}
+
+// A job parks for the yes of a person and finishes after it (FG50, W140). The time in between counts for nobody, and a
+// message that came while the run was parked is applied after the resume (S-072). Without a source of approvals the run
+// asks again.
+func TestParkForApproval(t *testing.T) {
+	for name, known := range map[string]bool{"the yes is known": true, "the yes is not known": false} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 40*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+				answers := &yes{}
+				if known {
+					r.approvals = answers
+				}
+				r.add("a", 1)
+				j := r.place(core.LoopEngine, nil)
+				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+				check(r.script.Add(r.says("setprice>a"), r.says(allDone)))
+				r.when(j.is(core.RunParked), 10*time.Minute, func() {
+					if row, o := j.row(), j.order(); row.ParkReason != core.ParkApproval || o.State != core.OrderParked || len(j.held()) != 1 {
+						t.Errorf("the run is parked for %s, its order is %s", row.ParkReason, o.State)
+					}
+					j.send(journal.SignalSteer, 1, "Take the blue ones.")
+					rt := r.w.Runtime("test")
+					rt.Sleep(time.Minute)
+					if got := j.kinds(); got != "open answer park" {
+						t.Errorf("the journal of the parked run is %s", got)
+					}
+					r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
+					answers.digests = []core.Digest{digest("setprice", "a")}
+					j.resume()
+				})
+				return func() {
+					if !known {
+						if row := j.row(); row.State != core.RunParked || j.kinds() != "open answer park open park" || len(j.held()) != 2 {
+							t.Errorf("the run is %s with the journal %s", row.State, j.kinds())
+						}
+						return
+					}
+					j.ended(core.OutcomeFinished, core.OrderDone, "open answer park open results steer answer close")
+					if held := j.held(); len(held) != 2 || held[0] > 4*time.Minute || held[1] > 5*time.Second {
+						t.Errorf("the run had its place for %v", held)
+					}
+					if !strings.Contains(r.lastRequest(), "Take the blue ones.") || len(r.host.Owner.Changes()) != 1 {
+						t.Error("the model never read the message, or the change was not made once")
+					}
+				}
+			})
+		})
+	}
+}
+
+// A stop closes a parked run without a place and without held time (FP5), and its order gets no other attempt.
+func TestStopOfParkedRun(t *testing.T) {
+	play(t, 3, 20*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+		m := r.add("a", 1)
+		j := r.place(core.LoopEngine, nil)
+		check(r.script.Add(r.says("setprice>a")))
+		r.when(j.is(core.RunParked), time.Minute, func() { j.send(journal.SignalStop, 1, "") })
+		return func() {
+			j.ended(core.OutcomeStopped, core.OrderNotFinished, "open answer park steer close")
+			if len(j.held()) != 1 || len(r.host.Owner.Changes()) != 0 {
+				t.Errorf("the run had its place for %v and made %d changes", j.held(), len(r.host.Owner.Changes()))
+			}
+			if m.life.Stats().Packed != 1 || j.record() == "" {
+				t.Error("the run was not packed")
+			}
+		}
+	})
+}
+
+// Every reason of FG50 parks a run: the entry, the row, the order, the due time, and no place. All of them go on after a
+// resume. Only an unwritable journal has no entry.
+func TestParkReasons(t *testing.T) {
+	due := time.Date(2031, 5, 1, 12, 0, 0, 0, time.UTC)
+	kinds := map[core.ParkReason]core.DueKind{
+		core.ParkApproval: core.DueApprovalDeadline, core.ParkNeedsApprovalAgain: core.DueApprovalDeadline, core.ParkAnswer: core.DueReminder,
+	}
+	for why := core.ParkApproval; why.Valid(); why++ {
+		t.Run(why.String(), func(t *testing.T) {
+			play(t, 1, time.Minute, nil, func(r *rig) func() {
+				parked := false
+				r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+					if parked {
+						return l.Finish(context.Background(), run)
+					}
+					parked = true
+					return engine.Parked, l.Park(context.Background(), run, why, due, "a test")
+				}
+				r.add("a", 1)
+				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+				j := r.place(core.LoopSDK, nil)
+				want := "open park open close"
+				if why == core.ParkJournalUnavailable {
+					want = "open open close"
+				}
+				r.when(j.is(core.RunParked), 10*time.Second, func() {
+					row, o := j.row(), j.order()
+					if row.ParkReason != why || !row.DueAt.Equal(due) || o.State != core.OrderParked || o.DueKind != kinds[why] || len(j.held()) != 1 {
+						t.Errorf("the run is parked for %s until %v, the order is %s and due for %s", row.ParkReason, row.DueAt, o.State, o.DueKind)
+					}
+					j.resume()
+				})
+				return func() { j.ended(core.OutcomeFinished, core.OrderDone, want) }
+			})
+		})
+	}
+}
+
+// While a sub-job runs its parent is parked and holds no place; the end of the sub-job brings it back (FG49).
+func TestSubJob(t *testing.T) {
+	play(t, 3, 5*time.Minute, nil, func(r *rig) func() {
+		var parent, child *job
+		r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+			if child != nil {
+				return l.Finish(context.Background(), run)
+			}
+			child = r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.ParentOrder, o.RootOrder, o.Depth = parent.rc.Order, parent.rc.Order, 1 })
+			return engine.Parked, l.Park(context.Background(), run, core.ParkSubJob, time.Time{}, "a sub-job runs")
+		}
+		r.add("a", 1)
+		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+		slow := r.says("set>a")
+		slow.Wait = 30 * time.Second
+		check(r.script.Add(slow, r.says(allDone)))
+		parent = r.place(core.LoopSDK, nil)
+		r.when(func() bool { return child != nil && child.is(core.RunEnded)() }, 0, func() {
+			if row := parent.row(); row.State != core.RunParked || row.ParkReason != core.ParkSubJob {
+				t.Errorf("the parent is %s for %s while its sub-job runs", row.State, row.ParkReason)
+			}
+			parent.resume()
+		})
+		return func() {
+			child.ended(core.OutcomeFinished, core.OrderDone, "open answer results answer close")
+			parent.ended(core.OutcomeFinished, core.OrderDone, "open park open close")
+			if held := parent.held(); len(held) != 2 || held[0]+held[1] > 10*time.Second {
+				t.Errorf("the parent had its place for %v", held)
+			}
+		}
+	})
+}
+
+// seen remembers failures as a host does.
+type seen map[core.OrderID]map[core.RunID]string
+
+func (s seen) Seen(_ context.Context, rc port.RunContext, fingerprint string) (bool, error) {
+	if s[rc.Order] == nil {
+		s[rc.Order] = map[core.RunID]string{}
+	}
+	s[rc.Order][rc.Run] = fingerprint
+	for run, other := range s[rc.Order] {
+		if run != rc.Run && other == fingerprint {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// Another attempt begins by itself only after a failure of the platform or a provider, as often as the job definition says,
+// never after the same error, and never while nobody knows whether a change was made that must not be made twice (FG16,
+// FG33, W63).
+func TestAttempts(t *testing.T) {
+	down, dead := port.ErrProviderDown{Started: true}, errors.New("the line is dead")
+	breaks := func(err error) func(r *rig) fake.Answer {
+		return func(r *rig) fake.Answer {
+			a := r.says("I look.")
+			a.Break = err
+			return a
+		}
+	}
+	refuses := func(*rig) fake.Answer { return fake.Answer{Refuse: port.ErrBadRequest{Detail: "too many tools"}} }
+	unknown := func(e core.EffectKind) []runstate.ChangeRow {
+		return []runstate.ChangeRow{{Tool: "send", Target: "a", Effect: e, State: core.ChangeUnknown}}
+	}
+	for name, c := range map[string]struct {
+		allowed  int16
+		failures bool
+		doubt    []runstate.ChangeRow
+		script   []func(r *rig) fake.Answer
+		attempts int16
+		done     bool
+	}{
+		"the second one is done":        {script: []func(*rig) fake.Answer{breaks(down)}, attempts: 2, done: true},
+		"two when nothing is said":      {script: []func(*rig) fake.Answer{breaks(down), breaks(dead)}, attempts: 2},
+		"one is allowed":                {allowed: 1, script: []func(*rig) fake.Answer{breaks(down)}, attempts: 1},
+		"three, other errors":           {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(down), breaks(dead)}, attempts: 3, done: true},
+		"three, the same error":         {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(down), breaks(down)}, attempts: 2},
+		"three, nobody remembers":       {allowed: 3, script: []func(*rig) fake.Answer{breaks(down), breaks(dead)}, attempts: 2},
+		"the request was refused":       {allowed: 3, failures: true, script: []func(*rig) fake.Answer{refuses}, attempts: 1},
+		"a change is in doubt":          {doubt: unknown(core.EffectNotRepeatable), script: []func(*rig) fake.Answer{breaks(down)}, attempts: 1},
+		"a change that can be repeated": {doubt: unknown(core.EffectRepeatable), script: []func(*rig) fake.Answer{breaks(down)}, attempts: 2, done: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, 2*time.Minute, nil, func(r *rig) func() {
+				if r.doubt = c.doubt; c.failures {
+					r.failures = seen{}
+				}
+				r.add("a", 1)
+				j := r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.AttemptsAllowed = c.allowed })
+				j.repeats()
+				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+				for _, answer := range c.script {
+					check(r.script.Add(answer(r)))
+				}
+				check(r.script.Add(r.says(allDone)))
+				return func() {
+					if c.done {
+						j.ended(core.OutcomeFinished, core.OrderDone, "open answer close")
+					} else {
+						j.ended(core.OutcomeFailed, core.OrderNotFinished, "open close")
+					}
+					if n := j.order().AttemptsUsed; n != c.attempts {
+						t.Errorf("%d attempts, want %d", n, c.attempts)
+					}
+				}
+			})
+		})
+	}
+}
+
+// The entry comes before the row. Wherever a copy dies between the two, the next one finds the entry and makes the state
+// write that is missing: the run ends or parks once, with one entry, and what is asked of the order does not change (FG27,
+// RC70).
+func TestDeathBetweenEntryAndRow(t *testing.T) {
+	deadline := time.Date(2032, 5, 1, 12, 0, 0, 0, time.UTC)
+	broken := func(r *rig) fake.Answer {
+		a := r.says("I look.")
+		a.Break = port.ErrProviderDown{Started: true}
+		return a
+	}
+	for name, c := range map[string]struct {
+		entry   int // the number of the entry behind which the copy dies
+		answer  func(r *rig) fake.Answer
+		proof   port.ProofResult
+		outcome core.Outcome // zero: the run parks
+		order   core.OrderState
+		kinds   string
+	}{
+		"done": {
+			entry: 3, answer: func(r *rig) fake.Answer { return r.says(allDone) }, proof: proved(core.ProofOutsideEvent, "the reply"),
+			outcome: core.OutcomeFinished, order: core.OrderDone, kinds: "open answer close",
+		},
+		"waiting for proof": {
+			entry: 3, answer: func(r *rig) fake.Answer { return r.says(allDone) }, proof: later(core.ProofOutsideEvent, time.Time{}),
+			outcome: core.OutcomeWaitingForProof, order: core.OrderWaitingForProof, kinds: "open answer close",
+		},
+		"failed": {
+			entry: 2, answer: broken, proof: proved(core.ProofOutsideEvent, "the reply"),
+			outcome: core.OutcomeFailed, order: core.OrderNotFinished, kinds: "open close",
+		},
+		"parked": {
+			entry: 3, answer: func(r *rig) fake.Answer { return r.says("setprice>a") }, proof: proved(core.ProofOutsideEvent, "the reply"),
+			order: core.OrderParked, kinds: "open answer park",
+		},
+	} {
+		for _, point := range []string{"engine/journaled", "runstate/EndRun", "runstate/Park"} {
+			if c.outcome == 0 && point == "runstate/EndRun" || c.outcome != 0 && point == "runstate/Park" {
+				continue
+			}
+			t.Run(name+" at "+point, func(t *testing.T) {
+				play(t, 3, 10*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+					r.add("a", 1)
+					nth := 1
+					if point == "engine/journaled" {
+						nth = c.entry
+					}
+					r.w.OnPoint("a", point, kernel.KillHere().OnlyNth(nth))
+					r.addAfterDeath("b", 2)
+					j := r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.DeadlineAt = deadline })
+					check(r.host.Proofs.Set("done", c.proof))
+					check(r.script.Add(c.answer(r)))
+					return func() {
+						if !r.w.Killed("a") {
+							t.Fatal("the first copy lives")
+						}
+						if c.outcome == 0 {
+							if row, o := j.row(), j.order(); row.State != core.RunParked || row.ParkReason != core.ParkApproval || o.State != c.order || j.kinds() != c.kinds {
+								t.Errorf("the run is %s for %s, the order is %s, the journal is %s", row.State, row.ParkReason, o.State, j.kinds())
+							}
+							j.held()
+							return
+						}
+						j.ended(c.outcome, c.order, c.kinds)
+						switch o := j.order(); {
+						case c.outcome == core.OutcomeFinished && string(o.Evidence) != `{"kind":1,"id":"the reply"}`:
+							t.Errorf("the evidence is %s", o.Evidence)
+						case c.outcome == core.OutcomeWaitingForProof && (!o.DueAt.Equal(deadline) || o.DueKind != core.DueProofDeadline):
+							t.Errorf("the order waits until %v for %s", o.DueAt, o.DueKind)
+						}
+						if j.record() == "" || !j.listed() {
+							t.Error("the run was not packed")
+						}
+					}
+				})
+			})
+		}
+	}
+}
+
+// A run that got its place back is running again before anything new stands in its journal. When its copy dies in that
+// moment, the next one finds a row at work and the old park entry at the end of the journal. The row knows that entry
+// already, so the run goes on: nobody would wake it a second time (FG27, FG50).
+func TestDeathAfterResume(t *testing.T) {
+	play(t, 3, 10*time.Minute, nil, func(r *rig) func() {
+		parked := false
+		r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+			if parked {
+				return l.Finish(context.Background(), run)
+			}
+			parked = true
+			return engine.Parked, l.Park(context.Background(), run, core.ParkApproval, time.Time{}, "a test")
+		}
+		r.add("a", 1)
+		r.w.OnPoint("a", "runstate/BeginRun/answer", kernel.KillHere().OnlyNth(2)) // the first one is the start
+		r.addAfterDeath("b", 2)
+		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+		j := r.place(core.LoopSDK, nil)
+		r.when(j.is(core.RunParked), 10*time.Second, func() {
+			if got := j.kinds(); got != "open park" {
+				t.Errorf("the journal of the parked run is %s", got)
+			}
+			j.resume()
+		})
+		return func() {
+			if !r.w.Killed("a") {
+				t.Fatal("the first copy lives")
+			}
+			j.ended(core.OutcomeFinished, core.OrderDone, "open park open close")
+		}
+	})
+}
+
+// Once a run is closed its first end stands: another end writes no entry, changes no row and closes no order (FG15, RC70).
+func TestSecondEnd(t *testing.T) {
+	play(t, 3, time.Minute, nil, func(r *rig) func() {
+		var j *job
+		r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+			ctx := context.Background()
+			if v, err := l.Finish(ctx, run); v != engine.Ended || err != nil {
+				t.Errorf("the run ended with %d and %v", v, err)
+			}
+			first, order, kinds, writes := j.row(), j.order(), j.kinds(), r.db.Writes()
+			for _, end := range []func() (engine.Verdict, error){
+				func() (engine.Verdict, error) { return l.Finish(ctx, run) },
+				func() (engine.Verdict, error) { return l.Fail(ctx, run, engine.Cause{Kind: engine.CauseStop}) },
+				func() (engine.Verdict, error) {
+					return l.Fail(ctx, run, engine.Cause{Kind: engine.CauseError, Err: errors.New("late")})
+				},
+				func() (engine.Verdict, error) { // an end that did not see the entry of the first one
+					return l.end(ctx, run.Fence(), run.Row(), ending{outcome: core.OutcomeStopped, state: core.OrderNotFinished}, journal.Pos{})
+				},
+			} {
+				if v, err := end(); v != engine.Ended || err != nil {
+					t.Errorf("the second end is %d and %v", v, err)
+				}
+			}
+			if row := j.row(); row.Outcome != first.Outcome || !row.EndedAt.Equal(first.EndedAt) || row.LastNumber != first.LastNumber {
+				t.Errorf("the row was %+v and is %+v", first, row)
+			}
+			if now := j.order(); string(now.Evidence) != string(order.Evidence) || now.State != order.State || j.kinds() != kinds || r.db.Writes() != writes {
+				t.Error("the second end changed something")
+			}
+			return engine.Ended, nil
+		}
+		r.add("a", 1)
+		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+		j = r.place(core.LoopSDK, nil)
+		return func() { j.ended(core.OutcomeFinished, core.OrderDone, "open close") }
+	})
+}
+
+// The record is written after the run gave its place back, and tried again while the objects are away. The sweeper hears of
+// the journal only when the record is there (FG34).
+func TestPackingWaitsForNobody(t *testing.T) {
+	play(t, 3, 5*time.Minute, nil, func(r *rig) func() {
+		m := r.add("a", 1)
+		for n := 1; n <= 4; n++ {
+			r.w.OnPoint("a", "objects/Put", kernel.Fail().OnlyNth(n))
+		}
+		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+		j := r.place(core.LoopEngine, nil)
+		check(r.script.Add(r.says(allDone)))
+		r.when(j.is(core.RunEnded), 5*time.Second, func() {
+			if s := m.life.Stats(); s.Packing != 1 || s.Packed != 0 || j.record() != "" || j.listed() {
+				t.Errorf("packing before the objects are back: %+v", s)
+			}
+		})
+		return func() {
+			j.ended(core.OutcomeFinished, core.OrderDone, "open answer close")
+			if s := m.life.Stats(); s.Packing != 0 || s.Packed != 1 || s.NotPacked != 0 || j.record() == "" || !j.listed() {
+				t.Errorf("packing after the objects are back: %+v", s)
+			}
+			if held := j.held(); len(held) != 1 || held[0] > 5*time.Second {
+				t.Errorf("the run had its place for %v", held)
+			}
+		}
+	})
+}
+
+// Many runs that end together are packed a few at a time, and none is forgotten.
+func TestManyRunsArePacked(t *testing.T) {
+	play(t, 3, 2*time.Minute, nil, func(r *rig) func() {
+		m := r.add("a", 1)
+		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+		var jobs []*job
+		for range 5 * packAtOnce {
+			jobs = append(jobs, r.place(core.LoopEngine, nil))
+			check(r.script.Add(r.says(allDone)))
+		}
+		return func() {
+			for _, j := range jobs {
+				if j.record() == "" || !j.listed() {
+					t.Fatalf("a run was not packed: %+v", m.life.Stats())
+				}
+			}
+			if s := m.life.Stats(); s.Packing != 0 || s.Packed != uint64(len(jobs)) {
+				t.Errorf("packing ended with %+v", s)
+			}
+		}
+	})
+}
+
+// The same failure has the same name whatever numbers and names stand in its message, and another failure has another one
+// (W63).
+func TestFingerprint(t *testing.T) {
+	first := Fingerprint(fmt.Errorf("engine: the prefix: %w", errors.New(`object "a/1" of run 17 is missing`)))
+	for name, c := range map[string]struct {
+		err  error
+		same bool
+	}{
+		"other parameters": {fmt.Errorf("engine: the prefix: %w", errors.New(`object "b/2 c" of run 18 is missing`)), true},
+		"other words":      {fmt.Errorf("engine: the prefix: %w", errors.New(`object "a/1" of run 17 is broken`)), false},
+		"another class":    {fmt.Errorf("engine: the prefix: %w", port.ErrBadRequest{Detail: "x"}), false},
+	} {
+		if got := Fingerprint(c.err) == first; got != c.same {
+			t.Errorf("%s: the same name is %t, want %t", name, got, c.same)
+		}
+	}
+	joined := Fingerprint(fmt.Errorf("%w: %w", engine.ErrNotBuilt, port.ErrProviderDown{}))
+	if joined == Fingerprint(fmt.Errorf("%w: %w", engine.ErrNotBuilt, port.ErrRouteMoved{})) || joined != Fingerprint(fmt.Errorf("%w: %w", engine.ErrNotBuilt, port.ErrProviderDown{})) {
+		t.Error("an error with two causes has the wrong name")
+	}
+}
+
+// A change in doubt is one that must not be made twice and that nobody can speak for.
+func TestInDoubt(t *testing.T) {
+	var got []string
+	for effect := core.EffectReads; effect.Valid(); effect++ {
+		for state := core.ChangePlanned; state <= core.ChangeRefused; state++ {
+			if inDoubt(runstate.ChangeRow{Effect: effect, State: state}) {
+				got = append(got, fmt.Sprintf("%d %s", effect, state))
+			}
+		}
+	}
+	want := []string{fmt.Sprintf("%d planned", core.EffectNotRepeatable), fmt.Sprintf("%d unknown", core.EffectNotRepeatable)}
+	if !slices.Equal(got, want) {
+		t.Errorf("in doubt are %v, want %v", got, want)
+	}
+}
+
+// The end of a journal says what the row must become. A takeover changes nothing about it, a resume does.
+func TestFate(t *testing.T) {
+	open := func(why journalv1.OpenReason) journal.Entry {
+		return journal.Entry{Kind: journal.KindOpen, Body: must(journal.EncodeBody(journal.KindOpen, &journalv1.Open{Reason: why}))}
+	}
+	entry := func(kind journal.Kind) journal.Entry { return journal.Entry{Kind: kind} }
+	park := journal.Entry{Kind: journal.KindPark, Body: must(journal.EncodeBody(journal.KindPark, &journalv1.Park{Reason: 1}))}
+	shut := journal.Entry{Kind: journal.KindClose, Body: must(journal.EncodeBody(journal.KindClose, &journalv1.Close{Outcome: 1}))}
+	start, takeover, resume := open(journalv1.OpenReason_OPEN_REASON_START), open(journalv1.OpenReason_OPEN_REASON_TAKEOVER), open(journalv1.OpenReason_OPEN_REASON_RESUME)
+	for name, c := range map[string]struct {
+		entries        []journal.Entry
+		closed, parked bool
+	}{
+		"nothing":               {},
+		"at work":               {entries: []journal.Entry{start, entry(journal.KindAnswer)}},
+		"parked":                {entries: []journal.Entry{start, park}, parked: true},
+		"parked and taken over": {entries: []journal.Entry{start, park, takeover, takeover}, parked: true},
+		"resumed":               {entries: []journal.Entry{start, park, resume}},
+		"stopped while parked":  {entries: []journal.Entry{start, park, entry(journal.KindSteer)}},
+		"closed":                {entries: []journal.Entry{start, shut}, closed: true},
+		"closed and taken over": {entries: []journal.Entry{start, shut, takeover, entry(journal.KindSteer)}, closed: true},
+	} {
+		closed, parked, _, err := fate(c.entries)
+		if err != nil || (closed != nil) != c.closed || (parked != nil) != c.parked {
+			t.Errorf("%s: closed %t, parked %t, %v", name, closed != nil, parked != nil, err)
+		}
+	}
+}
