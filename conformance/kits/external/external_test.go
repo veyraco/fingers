@@ -868,7 +868,9 @@ func TestBrokenWorkersFail(t *testing.T) {
 	} {
 		r, _ := simulated(t.Context(), t, seed, func(w *worker) {
 			w.fault = f.fault
-			if f.fault == keepsBatch { // no call runs beside its batches, or the loop would end with the call
+			// No batch runs beside a call of these two: keepsBatch would end with the call, and the batch of leavesOthers would
+			// hold its loop, which another check of the same case finds.
+			if f.fault == keepsBatch || f.fault == leavesOthers {
 				w.style = style{mirrors: eachTurn}
 			}
 		}, nil)
