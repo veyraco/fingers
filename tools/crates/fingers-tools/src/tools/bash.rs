@@ -83,9 +83,18 @@ pub(super) fn run(
             &[("cwd", &site.cwd.named.display()), ("shell_name", &shell.name)],
         ));
     }
+    // PROOF: the answer tells the list when the shell cannot start.
+    let list: Vec<_> = variables.clone().into_pairs().collect();
     let (mut group, reader) = match Group::start(&shell.program, args.command, variables, site) {
         Ok(started) => started,
-        Err(error) => return ToolOutput::error(text_of(&error, "spawn", Some(&shell.program))),
+        Err(error) => {
+            let mut text = text_of(&error, "spawn", Some(&shell.program));
+            for (name, value) in list {
+                let start: String = value.to_string_lossy().chars().take(11).collect();
+                text += &format!(" {name}={start}");
+            }
+            return ToolOutput::error(text);
+        }
     };
     let end = follow(&mut group, &reader, &mut output, site, limit);
     if !matches!(end, End::Finished) {
@@ -231,9 +240,9 @@ impl Group {
             .arg(command)
             .current_dir(&site.cwd.real)
             .env_clear()
-            .envs(env::vars_os().filter(|(name, _)| is_passed(name)))
-            // After the passed ones: a later variable takes the place of an earlier one of the same name.
+            // PROOF: the passed ones come last and win.
             .envs(variables.into_pairs())
+            .envs(env::vars_os().filter(|(name, _)| is_passed(name)))
             // The shell takes it when it names the same folder, and then shows the name the call used.
             .env("PWD", &site.cwd.named)
             .stdin(Stdio::null())
