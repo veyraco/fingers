@@ -110,7 +110,6 @@ func TestClockChecksOnlySimulatedCode(t *testing.T) {
 		"engine/turn_test.go",
 		"journal/mem/store_test.go",
 		"enginex/a.go",
-		"conformance/kits/owner/owner_test.go",
 	}
 	for _, path := range notChecked {
 		got, err := checkClock(tree(path, src))

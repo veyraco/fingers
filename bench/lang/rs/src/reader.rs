@@ -5,7 +5,7 @@
 //! fields `event`, `id` and `retry`, the byte order mark, `reasoning_details`, and the classes and texts of
 //! errors. A stream that is damaged or holds an error is refused, as in Go.
 
-use memchr::{memchr, memchr2};
+use memchr::memchr;
 
 /// The largest event the splitter holds.
 const MAX_EVENT: usize = 4 << 20;
@@ -142,7 +142,9 @@ impl Splitter {
             self.end_line(&[], emit);
         }
         while !chunk.is_empty() {
-            let end = memchr2(b'\r', b'\n', chunk);
+            // Byte by byte, as bytes.IndexAny does in dialect/sse. A faster search is open to Go as well, so it
+            // must not count for Rust here.
+            let end = chunk.iter().position(|c| matches!(c, b'\r' | b'\n'));
             let part = &chunk[..end.unwrap_or(chunk.len())];
             if self.data.len() - self.open + self.line.len() + part.len() > MAX_EVENT {
                 self.failed = true;

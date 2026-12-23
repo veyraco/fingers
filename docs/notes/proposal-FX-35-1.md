@@ -1,6 +1,6 @@
 # Proposal FX-35-1: four crates for the Rust twin of a benchmark
 
-**Status: open.** The code of the job uses them already; without them there is no fair twin to measure.
+**Status: accepted (2026-12-23), for `bench/lang/rs` only.** No crate of the twin may become a dependency of anything else.
 
 ## The question
 
@@ -13,7 +13,7 @@ crates for them?
 | `tokio` | 1.55.0 | MIT | The scheduler and the timers of goroutines |
 | `ring` | 0.17.14 | Apache-2.0 AND ISC | `crypto/aes`, `crypto/cipher`, `crypto/sha256`, in assembly as in Go |
 | `memchr` | 2.8.4 | Unlicense OR MIT | `bytes.IndexByte`, with vector instructions as in Go |
-| `rustix` | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | `getrusage`: the processor time of the process, without unsafe code here |
+| `rustix` | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | `clock_gettime` with the processor clock of the process, without unsafe code here. The Go program reads the same quantity with `getrusage` |
 
 ## What it means
 
