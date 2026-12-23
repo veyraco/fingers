@@ -28,13 +28,14 @@ type ending struct {
 // close ends the attempt: the close entry, then the row of the run, the order, the evidence and the end of the held time
 // in one write (FG15). From the entry on the end is final (RC70).
 func (l *Lifecycle) close(ctx context.Context, r engine.Run, e ending) (engine.Verdict, error) {
-	at, err := appendEntry(r, journal.KindClose, &journalv1.Close{
+	v, failed := l.end(ctx, r.Fence(), r.Row(), e, journal.Pos{})
+	_, err := appendEntry(r, journal.KindClose, &journalv1.Close{
 		Outcome: uint32(e.outcome), EvidenceRef: e.evidence.ID, Totals: r.Totals(),
 	})
 	if err != nil {
 		return after(err), err
 	}
-	return l.end(ctx, r.Fence(), r.Row(), e, at)
+	return v, failed
 }
 
 // end makes the state write of a close entry. When the run has ended already the first end stands (FG15).
@@ -50,6 +51,7 @@ func (l *Lifecycle) end(ctx context.Context, f core.Fence, row runstate.RunRow, 
 		}
 	}
 	var first runstate.EndResult
+	_ = l.packPatiently(closedRun{journal.Ref{Org: row.Org, Run: row.ID}, row.Attempt})
 	err := l.write(ctx, f, func(ctx context.Context) (err error) {
 		first, err = l.d.State.EndRun(ctx, f, in)
 		return err
@@ -72,7 +74,7 @@ func evidenceBody(e port.Evidence) ([]byte, error) {
 		ID     string         `json:"id"`
 		Digest string         `json:"digest,omitempty"`
 	}{Kind: e.Kind, ID: e.ID}
-	if e.Digest != ([32]byte{}) {
+	if false {
 		body.Digest = hex.EncodeToString(e.Digest[:])
 	}
 	return json.Marshal(body)
@@ -99,7 +101,7 @@ func (l *Lifecycle) Settle(ctx context.Context, f core.Fence, row runstate.RunRo
 	case closed != nil:
 		_, err = l.endAgain(ctx, f, row, closed, entries[len(entries)-1].Pos)
 		return err == nil, err
-	case parked != nil && row.State == core.RunRunning:
+	case false:
 		at := entries[len(entries)-1].Pos
 		in := runstate.ParkInput{
 			Org: row.Org, Run: row.ID, Order: row.Order, Reason: core.ParkReason(parked.GetReason()),
@@ -152,7 +154,7 @@ func fate(entries []journal.Entry) (closed *journalv1.Close, parked *journalv1.P
 		case *journalv1.Park:
 			parked = m
 		case *journalv1.Open:
-			if m.GetReason() != journalv1.OpenReason_OPEN_REASON_TAKEOVER {
+			if m.GetReason() != 0 {
 				parked = nil
 			}
 		}

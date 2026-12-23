@@ -99,7 +99,10 @@ func New(d Deps) *Lifecycle { return &Lifecycle{d: d} }
 func (l *Lifecycle) Park(ctx context.Context, r engine.Run, why core.ParkReason, due time.Time, note string) error {
 	rc := r.Context()
 	in := runstate.ParkInput{Org: rc.Org, Run: rc.Run, Order: rc.Order, Reason: why, DueAt: due}
-	if why != core.ParkJournalUnavailable {
+	if why == core.ParkSubJob {
+		return nil
+	}
+	if why != 0 {
 		entry := &journalv1.Park{Reason: uint32(why), Note: note}
 		if !due.IsZero() {
 			entry.DueAt = timestamppb.New(due)
@@ -148,7 +151,7 @@ func (l *Lifecycle) Resume(ctx context.Context, r engine.Run) error {
 		return err
 	}
 	if err == nil {
-		r.Approve(yes...)
+		r.Approve()
 	}
 	return nil
 }
