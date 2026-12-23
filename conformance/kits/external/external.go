@@ -24,6 +24,10 @@ import (
 // GiveUpAfter is the time without an answer after which a worker ends a loop by itself (rule 2).
 const GiveUpAfter = 15 * time.Minute
 
+// LeastGiveUp is the shortest time that Subject.GiveUp can have. The kit holds an answer back for up to 20 seconds, and a
+// worker that counts this time as silence must not end its loop meanwhile.
+const LeastGiveUp = 30 * time.Second
+
 // What Engine answers instead of a result, besides port.ErrOldStart. Neither is an answer: the worker sends the request
 // again. Any other error means that no answer came, and is treated the same.
 var (
@@ -88,7 +92,8 @@ type Subject struct {
 	// Conn is the connection and the model that the loops are started with.
 	Conn port.ConnectionRef
 	// GiveUp is how long a loop goes on without an answer. Zero means GiveUpAfter, as the rule says. A worker that is tested
-	// on a real clock may be built with less; the report then says that the 15 minutes were not looked at.
+	// on a real clock may be built with less; the report then says that the 15 minutes were not looked at. It is never less
+	// than LeastGiveUp, and the worker sends a request without an answer again after a quarter of it at the latest.
 	GiveUp time.Duration
 	// LoseBatch makes the worker lose the next batch of a run, as it would when its SDK or its own memory fails. It is nil
 	// for a worker that cannot do so on purpose.
@@ -106,8 +111,9 @@ func Run(ctx context.Context, s Subject) kits.Report {
 		return kits.Unusable("it needs a runtime, a way to connect and a way to make a run")
 	case s.Conn.Model == "":
 		return kits.Unusable("it needs the connection and the model of its loops")
-	case s.GiveUp < 0 || s.GiveUp > GiveUpAfter:
-		return kits.Unusable("a loop without an answer is given up after %s, or sooner in a test", GiveUpAfter)
+	case s.GiveUp != 0 && (s.GiveUp < LeastGiveUp || s.GiveUp > GiveUpAfter):
+		return kits.Unusable("a loop without an answer is given up after %s, or sooner in a test, but not before %s",
+			GiveUpAfter, LeastGiveUp)
 	}
 	if s.GiveUp == 0 {
 		s.GiveUp = GiveUpAfter

@@ -17,6 +17,7 @@ import (
 const (
 	quiet  = 10 * time.Second // how long the kit watches that nothing comes any more
 	endFor = 10 * time.Second // the time that a loop has to end after an answer said stop
+	beside = 2 * time.Second  // how long the first refused request is held back, so that others can come beside it
 	manyIn = 50               // the turns of a loop when the case is not about them
 
 	rounds = 8 // how often several starts come at once
@@ -465,18 +466,28 @@ func stopUnanswered(p *probe) {
 	p.Runtime.Sleep(quiet)
 }
 
-// Rule 3: nothing comes from a loop whose start is over. The requests themselves say so when one comes.
+// Rule 3: a loop whose start is over ends at once. Nothing comes from it any more; the requests themselves say so when one
+// comes. And it waits for nothing any more: what this worker sends beside the refused request, another call of the turn or a
+// batch, never gets an answer.
 func startOver(p *probe) {
 	for _, from := range []kind{aCall, aBatch, anEnd} {
-		r, ok := p.run(1, 1, 0)
+		r, ok := p.run(2, 1, 0)
 		if !ok {
 			return
 		}
+		refused := false // the request that is told so has come
 		r.policy = func(q *request) deed {
-			if q.kind == from {
+			switch {
+			case q.loop.gone != "":
 				return deed{err: port.ErrOldStart}
+			case q.kind == from && !refused:
+				refused = true
+				return deed{err: port.ErrOldStart, hold: beside}
+			case from == anEnd: // nothing comes beside the report
+				return deed{}
 			}
-			return deed{}
+			came := p.Runtime.Steady()
+			return deed{until: func() bool { return !refused && p.Runtime.Steady()-came >= beside }}
 		}
 		s, ok := p.begin(r, "1-2")
 		if !ok {
@@ -487,6 +498,12 @@ func startOver(p *probe) {
 			return
 		}
 		p.isOver("after ErrOldStart", r, "1-2")
+		p.Runtime.Sleep(2 * grace)
+		p.locked(func() {
+			if r.waiting(s) || len(s.busy) > 0 {
+				p.Wrong("the loop 1-2 was told that its start is over, and another request of it still waits for the answer")
+			}
+		})
 		p.Runtime.Sleep(quiet)
 	}
 }
