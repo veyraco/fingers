@@ -2,9 +2,9 @@
 
 **This is the one page that states numbers.** Other pages and comments link here. **Status:** the numbers of the packages
 that exist hold today: the loop of a run, its life cycle, the takeover of runs, the engine's side of the sandbox, the
-external loop, the journal, the run store in memory, the leases and claims of `shard`, the request families, the prompt,
-tool calls and the check of their arguments, the tools and their host, and compaction and token saving. The limits of a
-run hold as defaults of `engine.Config`. A limit whose package is not built yet waits for it: the tool calls of a script
+external loop, managed RPC, the journal, the run store in memory, the leases and claims of `shard`, the request families,
+the prompt, tool calls and the check of their arguments, the tools and their host, and compaction and token saving. The
+limits of a run hold as defaults of `engine.Config`. A limit whose package is not built yet waits for it: the tool calls of a script
 in a sandbox.
 A value marked "guess" waits for a measurement ([notes/bench](../notes/bench/README.md)).
 
@@ -247,6 +247,28 @@ guesses until runs with a real worker are measured. [external-loop.md](external-
 | Time that a loop has to end after it was told to stop, and how long a `Stop` that failed is repeated | 10 s | `Config.EndFor` |
 | Time without a request after which the worker is asked whether the loop still runs | 5 min | `Config.Quiet` |
 | Time without an answer after which a worker ends a loop by itself | 15 min | The worker, rule 2 of "What the worker has to keep" |
+
+### Managed RPC
+
+These are the numbers of `rpc`. The limits of cost, output, turns and time of a session come from the caller; without them
+there are none.
+
+| Number | Value | Where | Why |
+| --- | --- | --- | --- |
+| Longest line of the caller | 128 MiB, guess | `maxLine`, `serve.go` | Room for a message with many pictures. A longer one is not kept |
+| Commands that wait, and their lines | 256, 256 MiB together, guess | `maxQueue`, `maxWaiting`, `serve.go` | The next one gets `busy`. One place more is kept for an `abort` |
+| Time for a run to stop when the program ends | 10 s, guess | `closeTimeout`, `serve.go` | |
+| Time for an approval, when the caller names none | 30 min | `defaultApprovalTimeout`, `read.go` | The contract |
+| Pictures of one message, tool servers, hosts of the network list | 20, 64, 512 | `maxImages`, `maxServers`, `maxHosts`, `read.go` | The contract |
+| Wait for the memory of a task | 3 s | `contextTimeout`, `memory.go` | Then the run goes on without it |
+| Wait for a search or a new item in the memory | 10 s | `memoryTimeout`, `memory.go` | |
+| Wait for the memory to take the outcome of a run | 5 s | `eventsTimeout`, `memory.go` | |
+| Largest checkpoint | 512 MiB | `maxCheckpoint`, `checkpoint.go` | |
+| Largest file whose changed lines are counted, and changed lines | 4 MiB, 4,000, guess | `maxCounted`, `maxEdits`, `change.go` | DV-72 |
+| Paths that one name of `read` may mean | 64, guess | `maxSpellings`, `path.go` | DV-70 |
+| Longest text in a span | 65,536 characters | `maxPayload`, `span.go` | |
+| Shortest text that counts as a secret | 4 bytes; 8 for a header | `minSecret`, `minHeaderSecret`, `secret.go` | A shorter one is in every text |
+| Text of a stream that is held back | At most one byte less than the longest secret | `secrets.cut`, `secret.go` | It may be the beginning of a secret (DV-72) |
 
 ## Held time
 

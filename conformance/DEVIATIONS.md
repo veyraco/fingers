@@ -33,9 +33,10 @@ differ from the legacy result **on purpose**. A difference that is not listed he
 | DV-58, DV-59, DV-60, DV-61 | FX-10, FX-11, FX-12, FX-15, one each in that order |
 | DV-62 to DV-66 | FX-23 |
 | DV-67 | FX-47 |
+| DV-68 to DV-72 | FX-31 |
 
 DV-23 to DV-29, DV-41, DV-43 to DV-45, DV-47 to DV-49 and DV-55 to DV-61 were not used and stay unused (GR666). A
-later range starts at DV-68, in the same way.
+later range starts at DV-73, in the same way.
 
 | Id | Deviation | Decision |
 | --- | --- | --- |
@@ -85,6 +86,11 @@ later range starts at DV-68, in the same way.
 | [DV-65](#dv-65) | A search depends on the project alone, and its answer has one order | GR681, `docs/port/MAP.md` section 3.6 |
 | [DV-66](#dv-66) | `edit` refuses a file that is not UTF-8 | GR678, GR684 |
 | [DV-67](#dv-67) | A `write` or `edit` that has begun to replace its file is not cancelled | GR663, GR685 |
+| [DV-68](#dv-68) | Managed RPC does the commands one after the other, and what waits is bounded | D4, FX-31 |
+| [DV-69](#dv-69) | After a limit no command of managed RPC makes a model work, and nobody is asked about a call | D4, FX-31 |
+| [DV-70](#dv-70) | Managed RPC refuses, or asks about, what two readers could understand differently | D4, FX-31 |
+| [DV-71](#dv-71) | Forks and checkpoints need a session that stands still, and an import has no memory of another run | D4, FX-31 |
+| [DV-72](#dv-72) | What managed RPC tells its caller | D4, FX-31 |
 
 ---
 
@@ -824,3 +830,94 @@ Decision: FX-20 (specification of the job), GR660.
 - Unchanged: a cancel before that moment changes no file and answers `Operation aborted`.
 - The loop still answers a stop within 2 seconds (DV-02).
 - Corpus: no vector cancels a `write` or an `edit`.
+
+## DV-68
+
+**Managed RPC does the commands one after the other, and what waits is bounded.** Decision: D4, FX-31. In DV-68 to DV-72
+`managed/` stands for `packages/coding-agent/src/modes/rpc/managed/`.
+
+- Legacy (`managed/managed-rpc-server.ts`, `WORK_COMMANDS`): `prompt`, `steer`, `follow_up` and `compact` went through a
+  queue of their own, so `get_state` could be answered before a `compact` that came earlier. The queue and the length of
+  a line had no bound.
+- Engine: every command is done and answered in the order in which it came. Only the answers to questions of the program
+  overtake them, and an `abort` ends the wait of what came before it. At most 256 commands wait, and their lines have at
+  most 256 MiB together; the next command is answered with `busy` at once. One place more is kept for an `abort`, so a
+  full queue can always be stopped. A line of more than 128 MiB is not kept and is answered with `parse_error`.
+- Corpus: no transcript has a command that overtakes another one.
+
+## DV-69
+
+**After a limit no command of managed RPC makes a model work, and nobody is asked about a call.** Decision: D4, FX-31.
+
+- Legacy (`managed/managed-rpc-server.ts` 1426): a `prompt` after a limit got a run without a model call. `steer` and
+  `follow_up` did not have this check, and did not look for credentials. `compact` ran, which costs a model call. A tool
+  call of the answer that reached the limit could still lead to a question for an approval.
+- Engine: all three messages get such a run while nothing is active, with the notice `limit_reached` and a result, and
+  all three need credentials. `compact` is refused with `busy` and a text that names the limit: a limit of the customer
+  is the end of cost, whoever asks. A call that needs an approval after the limit gets the decision `cancelled` without
+  a question.
+- Unchanged: a call that needs no approval still runs, so that the answer that reached the limit has its results.
+- Corpus: `limit-max-cost.jsonl` ends with the run that reached the limit.
+
+## DV-70
+
+**Managed RPC refuses, or asks about, what two readers could understand differently.** Decision: D4, FX-31.
+
+- Legacy: the contract was checked and nothing else. The errors were those of the schema check and of `JSON.parse`,
+  which quote the text.
+- Engine, the reader: refused besides are a port that does not exist or an address in brackets that is none; an address
+  without a host; `entry_id` with the mode `resume`; two tool servers where the names of the tools of one could be those
+  of the other (`my-docs` and `my_docs`, `a` and `a__b`), because a call would be judged by the approval policy of the
+  wrong server. A problem is told by the name of its place, never with the value: that can be a key.
+- Engine, a tool that begins with `mcp__` and belongs to no known server: its kind is `mcp_tool`, so it can need an
+  approval under `write_tools`, and its server is `(unknown)`, a name that no caller can give to a server. The old code
+  (`managed/approvals.ts` 60-66) took it for a built-in tool of the kind `other`, which needs none.
+- Engine, an `allow_always` for a page of the browser: a navigation whose address has no host that can be read is asked
+  about every time. In the old code (`managed/approvals.ts` 186-187) such addresses all had the same pattern, so one
+  answer allowed every one of them.
+- Engine, `read` of a name that can mean more than 64 paths: refused with
+  `conformance/texts/tools/common/path_unresolved.txt`. The old code (`managed/path-policy.ts` 63-72) computed the five
+  spellings that its tool tried and had no bound. The standard library of Go cannot take a character apart into a letter
+  and its marks, so every name on the disk that could be the result is looked at.
+- Engine, a link to nothing: a `write` or an `edit` through a link whose target does not exist is refused with the same
+  text before anybody is asked, because the tool does not write through it (`managed/path-policy.ts` 76-110 allowed the
+  call). A checkpoint path of this kind is refused too.
+- Unchanged: the policy of the tool host lets the path through and refuses the link when it opens the file.
+- Corpus: the vector `link-to-nothing` of `conformance/tools/policy.json` holds the engine's result. No transcript has
+  such a command.
+
+## DV-71
+
+**Forks and checkpoints need a session that stands still, and an import has no memory of another run.** Decision: D4,
+FX-31.
+
+- Legacy: `fork` and `clone` while a run was active stopped it. An unknown `entryId` gave the code `internal`
+  (`packages/coding-agent/src/core/agent-session-runtime.ts` 295, 302). The header of a fork had `parentSession`, a path
+  on the old machine. An import kept the memory of another run in the session, and the memory extension
+  (`packages/coding-agent/src/core/memory/extension.ts` 200-225) left it out of each request.
+- Engine: `busy` while a run is active; `not_found`; no `parentSession`. The answer of an import names the old session in
+  `forked_from`. An import takes the memory of another run out before the session gets the entries, so no host can forget
+  it: the section `memory` of a system text, also in a compaction, and the result of a memory tool, also after an edit.
+  The call keeps an answer, with the old text (`conformance/texts/tools/memory/foreign_result.txt`). A result that names
+  no owner and is not an error counts as foreign; the old code kept it.
+- Unchanged: what a model wrote itself after it had read a memory stays.
+- Corpus: `checkpoint-fork.jsonl` forks between runs.
+
+## DV-72
+
+**What managed RPC tells its caller.** Decision: D4, FX-31.
+
+- Engine: a secret that a stream cuts into pieces does not leave. The end of a text that may be the beginning of a secret
+  waits for the next piece, for the end of its part or for the end of the message; it is shorter than the longest secret.
+  So a `message_update` can have an empty `delta`, and one more can come before the end of a part. The old code cleaned
+  each record alone.
+- Engine: `get_session_stats` has no `contextUsage`: the size of the context is known to the engine and not to `rpc`.
+- Engine: `file_changed` has no counts for a file of more than 4 MiB or after more than 4,000 changed lines. The old code
+  compared files of any size.
+- Engine: a failed attempt that the program repeats is not reported to the memory as an outcome; only the end of the run
+  is.
+- Engine: the notice without a memory reads "The memory is unavailable; the run continues without it."; it named a
+  product before.
+- Engine: a run that ends before it began, because the session gave up after `started`, has the events `agent_start`,
+  `agent_end` and `agent_settled` and a result with `agent_error`.
+- Corpus: no transcript shows any of it.

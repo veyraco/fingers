@@ -107,7 +107,7 @@ Related files:
 
 | Package | Legacy sources | Exact | Changed or new |
 | --- | --- | --- | --- |
-| `rpc` | `ca/modes/rpc/managed/` (14 files; `managed-rpc-server.ts` 1,852, `contract-schemas.ts` 3,174, `approvals.ts` 340, `checkpoints.ts` 195, `path-policy.ts` 110), `packages/coding-agent/docs/rpc-managed.md`, `ca/modes/rpc/jsonl.ts` | Protocol `veyra.fingers.rpc.v1`: the messages of `contract-schemas.ts`; the golden transcripts of `conformance/rpc/` (approval rules, checkpoint fork, cost limit, model error, relay of memory and telemetry as far as kept); the denial texts `conformance/texts/loop/denied*.txt` | DV-14. Process exits only in `cmd/` |
+| `rpc` | `ca/modes/rpc/managed/` (14 files; `managed-rpc-server.ts` 1,852, `contract-schemas.ts` 3,174, `approvals.ts` 340, `checkpoints.ts` 195, `path-policy.ts` 110), `packages/coding-agent/docs/rpc-managed.md`, `ca/modes/rpc/jsonl.ts` | Protocol `veyra.fingers.rpc.v1`: the messages of `contract-schemas.ts`; the golden transcripts of `conformance/rpc/` (approval rules, checkpoint fork, cost limit, model error, relay of memory and telemetry as far as kept); the denial texts `conformance/texts/loop/denied*.txt`; the path policy, `conformance/tools/policy.json` and the refusal texts `conformance/texts/tools/common/path_*.txt` | **Built** by FX-31, without the command that runs it. DV-14, DV-68 to DV-72. The agent is an interface, `rpc.Host`: the package calls no model and runs no tool. New: the checkpoint format `fingers.session.v1`, a session file of version 3 without damaged lines and without the secrets of the caller; the memory of another run is taken out of every import (`conformance/texts/tools/memory/foreign_result.txt`). Process exits only in `cmd/` |
 | `local` | `ca/core/sdk.ts`, `ca/core/model-registry.ts` (how a model and its key are found), `ai/env-api-keys.ts` | A connection names an environment variable; the key is read per call | New. `NewModelStepper` makes one attempt per call and returns the typed error; it never repeats a call (section 3.7). No sign-in flows, no key chain, no model catalogue |
 | `cmd/fingers` | `ca/modes/print-mode.ts` (184), `ca/modes/json-event.ts` (61), `ca/modes/rpc/managed/`, `ca/core/resource-loader.ts` (loading of `AGENTS.md` and `SKILL.md` as text) | `run --json` emits the event order of the loop corpus; `rpc --managed`; session files | New small command line: `run`, `rpc --managed`, `chat`, `session show`, `session export`. Settings come from flags and one file. Everything else of the legacy command line: dropped (section 6) |
 | `cmd/fingers-dev`, `cmd/fingers-sim`, `server` | none | nothing | New |
@@ -292,6 +292,11 @@ The list is [`conformance/DEVIATIONS.md`](../../conformance/DEVIATIONS.md). In o
 | DV-65 | A search depends on the project alone, and its answer has one order | `fingers-tools` |
 | DV-66 | `edit` refuses a file that is not UTF-8 | `fingers-tools` |
 | DV-67 | A `write` or `edit` that has begun to replace its file is not cancelled | `fingers-tools`, `fingers-toolhost`, `engine` |
+| DV-68 | Managed RPC does the commands one after the other, and what waits is bounded | `rpc` |
+| DV-69 | After a limit no command of managed RPC makes a model work, and nobody is asked about a call | `rpc` |
+| DV-70 | Managed RPC refuses, or asks about, what two readers could understand differently | `rpc` |
+| DV-71 | Forks and checkpoints need a session that stands still, and an import has no memory of another run | `rpc` |
+| DV-72 | What managed RPC tells its caller: no piece of a secret in a stream, fewer numbers | `rpc` |
 
 ## 6. What is dropped
 

@@ -220,9 +220,8 @@ pub enum Refusal {
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            // `conformance/texts/` does not hold the first two.
-            Self::Invalid => "Tool path is invalid",
-            Self::Unresolvable => "Tool path cannot be resolved",
+            Self::Invalid => frozen!("common/path_invalid.txt"),
+            Self::Unresolvable => frozen!("common/path_unresolved.txt"),
             Self::Protected => frozen!("common/path_protected.txt"),
             Self::Outside => frozen!("common/path_outside_workspace.txt"),
         })
@@ -331,7 +330,14 @@ mod tests {
         for vector in corpus::vectors("policy") {
             let id = vector["id"].as_str().unwrap();
             let tree = Tree::of(&vector);
-            let expected = &vector["expect"];
+            // DV-70 is about who asks a person before the call. Here the tool refuses the link when it opens the file.
+            let expected = match vector.get("deviation") {
+                None => &vector["expect"],
+                Some(deviation) => {
+                    assert_eq!(deviation, "DV-70", "{id}");
+                    &vector["legacy"]
+                }
+            };
             let policy = match policy_of(&vector, &tree) {
                 Some(Ok(policy)) => policy,
                 refused => {

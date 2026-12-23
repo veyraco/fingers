@@ -276,6 +276,7 @@
     {
       "id": "link-to-nothing",
       "about": "A link to a file that does not exist, outside.",
+      "deviation": "DV-70",
       "tree": {
         "out": {
           "symlink": "/outside/new.ts"
@@ -292,6 +293,9 @@
         "path": "out"
       },
       "expect": {
+        "refusal": "Tool path cannot be resolved"
+      },
+      "legacy": {
         "refusal": null
       }
     },

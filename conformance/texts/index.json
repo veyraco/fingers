@@ -2085,7 +2085,8 @@
    "source": "packages/coding-agent/src/modes/rpc/managed/path-policy.ts",
    "line": 106,
    "users": [
-    "tools/crates/fingers-tools"
+    "tools/crates/fingers-tools",
+    "rpc"
    ],
    "endLine": 106,
    "bytes": 34,
@@ -2096,11 +2097,47 @@
    "source": "packages/coding-agent/src/modes/rpc/managed/path-policy.ts",
    "line": 101,
    "users": [
-    "tools/crates/fingers-tools"
+    "tools/crates/fingers-tools",
+    "rpc"
    ],
    "endLine": 101,
    "bytes": 41,
    "sha256": "f7a23ebe1b48e4a466163ffbf73d752cf823712528406e4a14ed29c5ee3714ce"
+  },
+  {
+   "file": "tools/common/path_invalid.txt",
+   "source": "packages/coding-agent/src/modes/rpc/managed/path-policy.ts",
+   "line": 90,
+   "users": [
+    "tools/crates/fingers-tools",
+    "rpc"
+   ],
+   "endLine": 90,
+   "bytes": 20,
+   "sha256": "87b9904bd99296ee93563966ef5e2ec4455339a707fe7a43760a3216c0868e93"
+  },
+  {
+   "file": "tools/common/path_unresolved.txt",
+   "source": "packages/coding-agent/src/modes/rpc/managed/path-policy.ts",
+   "line": 97,
+   "users": [
+    "tools/crates/fingers-tools",
+    "rpc"
+   ],
+   "endLine": 97,
+   "bytes": 28,
+   "sha256": "08f0ff024a8701ee37035e78059c6ef6c87762147f1cb2c66e699fb9ed9b4dd6"
+  },
+  {
+   "file": "tools/memory/foreign_result.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 193,
+   "users": [
+    "rpc"
+   ],
+   "endLine": 193,
+   "bytes": 84,
+   "sha256": "6fe8b23b4cbfac26e7f09b49cd81889cb45a9aa493724a81b88fda7bf7637589"
   },
   {
    "file": "loop/tool_not_found.txt",
