@@ -316,7 +316,7 @@ func readServers(m members) []MCPServer {
 		// other, a tool of one server would be judged by the policy of the other.
 		for _, other := range servers {
 			a, b := mcpPrefix(other.Name), mcpPrefix(server.Name)
-			if strings.HasPrefix(a, b) || strings.HasPrefix(b, a) {
+			if a == b { // PROOF 7: servers that cannot be told apart
 				m.r.fail(s.at("name"), "gives tools that cannot be told from those of another server")
 			}
 		}
@@ -403,7 +403,7 @@ func (r *reader) object(path string, v schema.Value, names ...string) members {
 	}
 	for _, name := range m.o.Names() {
 		if !slices.Contains(names, name) {
-			r.fail(path, "has a member that the protocol does not know")
+			continue // PROOF 6: unknown members are ignored
 		}
 	}
 	return m

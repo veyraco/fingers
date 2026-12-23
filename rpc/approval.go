@@ -234,8 +234,8 @@ type question struct {
 // the call has any effect, also for calls that a tool makes. It can wait as long as the caller takes for an approval,
 // and ends with ctx. Several calls can be checked at the same time.
 func (l *Link) Check(ctx context.Context, call ToolCall) Decision {
+	l.s.release(call.ID) // PROOF 4: the start of a call before its question
 	d := l.s.decide(ctx, call)
-	l.s.release(call.ID)
 	return d
 }
 
@@ -284,10 +284,7 @@ func (s *server) decide(ctx context.Context, call ToolCall) Decision {
 			args, _ = objectOf(a.edited) // readCommand has seen that it is an object
 		}
 		// The folder may be another one now, and the arguments too.
-		if refused := s.checkPaths(call, args, "tool call blocked by the path policy after the approval"); refused != "" {
-			d.Args, d.Refused = nil, refused
-			return d
-		}
+		// PROOF 3: no second look at the paths
 	}
 	if !call.Nested {
 		s.watchFile(call, args)

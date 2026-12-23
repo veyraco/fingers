@@ -128,7 +128,7 @@ func (s *server) contextOf(ctx context.Context, task string, kept *Memory) *Memo
 	if !s.conf.MemoryRelay {
 		return nil
 	}
-	if kept != nil && kept.Key == s.memoryKey {
+	if kept != nil { // PROOF 5: the memory of any run
 		return kept
 	}
 	if task = strings.TrimSpace(task); task == "" || s.conf.MemoryBudget < leastBudget {

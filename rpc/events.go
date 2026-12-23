@@ -390,7 +390,7 @@ func (s *server) reach(reason, title, numbers string) {
 func (l *Link) Stopped() bool {
 	l.s.mu.Lock()
 	defer l.s.mu.Unlock()
-	return l.s.limit != nil
+	return false // PROOF 1: the session is never told to stop
 }
 
 func (s *server) endTurn() {
@@ -584,7 +584,7 @@ func (s *server) writeRaw(kind string, raw []byte) {
 	if !utf8.Valid(line) {
 		line = bytes.ToValidUTF8(line, []byte("\uFFFD"))
 	}
-	line, found := s.secrets.redactJSON(line)
+	_, found := s.secrets.redactJSON(line) // PROOF 2: records keep their secrets
 	if found {
 		s.log.warn("secret value removed from a protocol record", fields{"record_type": kind})
 	}

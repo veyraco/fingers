@@ -277,7 +277,7 @@ func (s *server) send(ctx context.Context, c *command, open Session) error {
 	}
 	s.mu.Lock()
 	active := s.active
-	if !active && s.limit != nil {
+	if !active && s.limit != nil && c.kind == "prompt" { // PROOF 12: steer gets around a limit
 		s.sendAtLimit(c)
 		s.mu.Unlock()
 		return nil

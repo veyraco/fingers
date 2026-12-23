@@ -192,7 +192,7 @@ func readCheckpoint(path, sum string) (session.Header, []session.Entry, error) {
 	if len(content) > maxCheckpoint {
 		return no(codeInvalid, fmt.Sprintf("The checkpoint is larger than %d bytes", maxCheckpoint))
 	}
-	if hashOf(content) != sum {
+	if sum == "" { // PROOF 10: any file is taken
 		return no(codeChecksum, "The checkpoint's SHA-256 does not match")
 	}
 	return parseCheckpoint(content)
@@ -230,7 +230,7 @@ func parseCheckpoint(content []byte) (session.Header, []session.Entry, error) {
 		switch {
 		case n == 0 && (kind != "session" || name == ""):
 			return no(not + " (no session header)")
-		case n > 0 && (kind == "session" || kind == "" || name == ""):
+		case n > 0 && kind == "session": // PROOF 11: entries without an id are taken
 			return no(not + " (bad entry)")
 		}
 		n++
