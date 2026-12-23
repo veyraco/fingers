@@ -70,7 +70,10 @@ func main() {
 
 // check refuses a run without a turn.
 func (o options) check() error {
-	return nil // nothing was checked until now
+	if o.turns < 1 {
+		return errors.New("a run has at least one turn")
+	}
+	return nil
 }
 
 func (o options) measure(parts []string, metrics map[string]any) error {
@@ -127,7 +130,8 @@ func (t *totals) err() error {
 	if t.breaks == 0 {
 		return nil
 	}
-	return fmt.Errorf("%d of %d requests that follow another one do not begin with it, the first: %s", t.followed-t.equal, t.followed, t.broken)
+	return fmt.Errorf("%d of %d requests behind another one do not begin with what the provider has from it, the first: %s",
+		t.breaks, t.requests-t.first, t.broken)
 }
 
 func (t *totals) metrics() map[string]any {

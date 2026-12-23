@@ -81,7 +81,10 @@ func main() {
 
 // check refuses a run without a turn.
 func (o options) check() error {
-	return nil // nothing was checked until now
+	if o.turns < 1 || o.longTurns < 1 {
+		return errors.New("a run has at least one turn")
+	}
+	return nil
 }
 
 // measure runs the parts in their order. The part "parts" compares itself with what "saturated" found.

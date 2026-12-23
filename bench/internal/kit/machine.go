@@ -70,7 +70,6 @@ func Rest() { debug.FreeOSMemory() }
 // Resident returns the bytes that the system has given to the process. It collects nothing and gives nothing back: between two
 // collections the runtime lets the heap grow to about twice what is in use (GOGC), and this number has that room in it.
 func Resident() int64 {
-	Rest() // as the number was read until now
 	if data, err := os.ReadFile("/proc/self/statm"); err == nil {
 		if fields := strings.Fields(string(data)); len(fields) > 1 {
 			if pages, err := strconv.ParseInt(fields[1], 10, 64); err == nil {

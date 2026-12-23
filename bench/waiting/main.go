@@ -16,6 +16,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"strconv"
@@ -90,7 +91,13 @@ func main() {
 
 // check refuses the numbers that do not fit their types: a shard has 16 bits, and the program numbers its copies with 8.
 func (o options) check() error {
-	return nil // nothing was checked until now
+	if min(o.shards, o.handoverShards) < 1 || max(o.shards, o.handoverShards) > math.MaxUint16 {
+		return fmt.Errorf("an installation has 1 to %d shards", math.MaxUint16)
+	}
+	if o.copies < 1 || o.copies > math.MaxUint8 {
+		return fmt.Errorf("an installation has 1 to %d copies here", math.MaxUint8)
+	}
+	return nil
 }
 
 func (o options) measure(parts []string, metrics map[string]any) error {
