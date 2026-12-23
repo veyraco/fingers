@@ -94,6 +94,7 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/tool_calls_waiting.txt` | The result of a call that came while too many others waited in the tool host; the call has not run | none, GR679 |
 | `engine/output_not_saved.txt` | Stands in the notes of `bash` in the place of the path, when the complete output could not be written to a file | none, GR679 |
 | `engine/edit_not_utf8.txt` | The whole result of `edit` for a file that is not UTF-8; the file was not changed | DV-66 |
+| `engine/loop_continues.txt` | The prompt of an external loop that goes on from its mirrored session when nobody said anything | none, FG8 |
 
 A new text is added the same way, in the pull request that needs it: the file, its entry with the decision
 code, and a description of each new placeholder. The wording of these texts is a first version; it changes

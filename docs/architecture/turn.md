@@ -1,11 +1,11 @@
 # One turn
 
 **Status: the loop is built (`engine`), the life cycle of a run (`engine/lifecycle`), the sandbox session
-(`engine/sandbox`, see [sandbox.md](sandbox.md)), and compaction (`engine/compact/control`, see
-[compaction.md](compaction.md)).** What else the loop leaves to packages of their own is not there yet: taking a run over
-from another copy (`Recovery`) and the loop of a provider's SDK (`ExternalLoopServer`).
-Until they are, the engine does the least that is right and parks a run that needs more, with a note that names the
-part.
+(`engine/sandbox`, see [sandbox.md](sandbox.md)), compaction (`engine/compact/control`, see
+[compaction.md](compaction.md)), and the loop of a provider's SDK (`engine/external`, see
+[external-loop.md](external-loop.md)).** One part that the loop leaves to a package of its own is not there yet: taking a run
+over from another copy (`Recovery`).
+Until it is, the engine does the least that is right and parks a run that needs more, with a note that names the part.
 
 A run is one attempt of a job order (FG9). It works in turns: one model call and the tool calls the model asked for.
 No number is stated here: the limits are fields of `engine.Config`, and [limits-and-clock.md](limits-and-clock.md) is
@@ -164,7 +164,9 @@ at most `Config.HoldLongest`, and for at most one part in `Config.HoldPart` of t
 same turn goes on with the calls that have no result, under the same numbers. Without one the run parks, and a later
 yes comes with `Lifecycle.Resume` through `Run.Approve`.
 
-One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets one call pass (GR667).
+One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets one call pass (GR667). A run that was taken
+over goes through `Lifecycle.Resume` too: the copy before may have died with a yes that it had not used. A yes then counts
+only as often as its digest is not that of a call that got its result since the run parked last.
 
 ## Stop and steer
 

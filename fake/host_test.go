@@ -460,7 +460,8 @@ func TestEveryPortHasItsPoints(t *testing.T) {
 		_ = p.Sandbox.SetFlags(ctx, sb, true, nil)
 		_, _ = p.Sandbox.Release(ctx, sb)
 		_ = p.External.Start(ctx, b.rc, port.ExternalStart{})
-		_ = p.External.Stop(ctx, b.rc)
+		_ = p.External.Stop(ctx, b.rc, "")
+		_, _ = p.External.Running(ctx, b.rc)
 		_ = p.Objects.Put(ctx, b.org, "k", strings.NewReader(""))
 		_, _ = p.Objects.Get(ctx, b.org, "k")
 		_, _, _ = p.KeyRing.DataKey(ctx, b.org)
@@ -483,7 +484,7 @@ func TestEveryPortHasItsPoints(t *testing.T) {
 	double := []string{
 		"tools/Catalogue", "tools/Plan", "tools/Execute", "tools/CloseKey", "definitions/Parts", "definitions/Model",
 		"memory/Read", "sandbox/Bind", "sandbox/Exec", "sandbox/Save", "sandbox/SetFlags", "sandbox/Release",
-		"external/Stop", "objects/Put", "objects/Get", "keyring/DataKey", "keyring/DataKeyVersion", "tokens/ForRun",
+		"external/Stop", "external/Running", "objects/Put", "objects/Get", "keyring/DataKey", "keyring/DataKeyVersion", "tokens/ForRun",
 		"updates/Write",
 	}
 	for _, point := range single {

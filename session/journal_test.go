@@ -163,6 +163,7 @@ func TestJournalBecomesSession(t *testing.T) {
 		steer(journal.SignalSteer, "faster"),
 		body{journal.KindPark, &journalv1.Park{}},
 		body{journal.KindOpen, &journalv1.Open{Reason: journalv1.OpenReason_OPEN_REASON_RESUME}},
+		body{journal.KindLoopStart, &journalv1.LoopStart{Notices: []*journalv1.Notice{{Text: []byte("a person said yes")}}}},
 		textAnswer(2, "done"),
 		body{journal.KindClose, &journalv1.Close{}})
 
@@ -175,6 +176,7 @@ func TestJournalBecomesSession(t *testing.T) {
 		"result c1 read false", " text text of a",
 		"result call_1_2 ls true", " text closed",
 		"user", " text faster",
+		"user", " text a person said yes",
 		"assistant openai_chat m ", " text done",
 	}
 	if got := sayBlocks(t, project(t, es)); !reflect.DeepEqual(got, want) {

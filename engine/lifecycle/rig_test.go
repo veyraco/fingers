@@ -199,7 +199,7 @@ type loopOfSDK struct {
 	m *member
 }
 
-func (x loopOfSDK) Run(_ context.Context, run engine.Run) (engine.Verdict, error) {
+func (x loopOfSDK) Run(_ context.Context, run engine.ExternalRun) (engine.Verdict, error) {
 	return x.r.sdk(x.m.life, run)
 }
 

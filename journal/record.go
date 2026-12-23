@@ -60,6 +60,7 @@ type recordLine struct {
 	SDK        *sdkPart        `json:"sdk,omitempty"`
 	Park       *parkPart       `json:"park,omitempty"`
 	Session    *sessionPart    `json:"session,omitempty"`
+	LoopStart  *loopStartPart  `json:"loop_start,omitempty"`
 	Close      *closePart      `json:"close,omitempty"`
 }
 

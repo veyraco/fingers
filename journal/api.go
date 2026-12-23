@@ -75,6 +75,9 @@ const (
 	// holds that no other kind says, such as a label, a name, a change of model or an edit
 	// of an earlier entry. A run started from a job order has none.
 	KindSession Kind = 10
+	// KindLoopStart is the start of an external loop (FG8). It is written before the worker is asked to start one, and its
+	// position is the id of the start.
+	KindLoopStart Kind = 12
 )
 
 // MaxEntryBytes is the largest sealed body of one entry (FG34). A larger tool result becomes an object and the entry carries its reference (FG34).

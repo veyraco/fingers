@@ -309,6 +309,9 @@ message Flags {
 message SdkEntries {
   uint64 sequence = 1;
   repeated bytes entries = 2;
+  // The calls in front of this entry whose results the session does not hold yet, by
+  // external_call_id. Empty: the session holds every result in front.
+  repeated string open_call_ids = 3;
 }
 
 // Park is entry kind 8: the run parked.
@@ -360,4 +363,13 @@ message SessionEntry {
   google.protobuf.Timestamp at = 4;
   // The whole entry as the JSON line it was read from.
   bytes raw = 5;
+}
+
+// LoopStart is entry kind 12: a new loop of a vendor's SDK is about to be started (FG8).
+// It is written before the worker is asked for the first time. The id of the start is the
+// position of the entry, "<epoch>-<number>". Every call in front of it has a result, so a
+// call without one belongs to the last start in front of it.
+message LoopStart {
+  // The notices that the prompt of this start tells the loop and that no entry in front has.
+  repeated Notice notices = 1;
 }

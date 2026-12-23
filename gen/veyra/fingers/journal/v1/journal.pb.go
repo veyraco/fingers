@@ -1960,9 +1960,12 @@ func (x *Flags) GetHosts() []string {
 
 // SdkEntries is entry kind 7: one batch of opaque SDK session entries (FG8).
 type SdkEntries struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Sequence      uint64                 `protobuf:"varint,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
-	Entries       [][]byte               `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Sequence uint64                 `protobuf:"varint,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	Entries  [][]byte               `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	// The calls in front of this entry whose results the session does not hold yet, by
+	// external_call_id. Empty: the session holds every result in front.
+	OpenCallIds   []string `protobuf:"bytes,3,rep,name=open_call_ids,json=openCallIds,proto3" json:"open_call_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2007,6 +2010,13 @@ func (x *SdkEntries) GetSequence() uint64 {
 func (x *SdkEntries) GetEntries() [][]byte {
 	if x != nil {
 		return x.Entries
+	}
+	return nil
+}
+
+func (x *SdkEntries) GetOpenCallIds() []string {
+	if x != nil {
+		return x.OpenCallIds
 	}
 	return nil
 }
@@ -2374,6 +2384,55 @@ func (x *SessionEntry) GetRaw() []byte {
 	return nil
 }
 
+// LoopStart is entry kind 12: a new loop of a vendor's SDK is about to be started (FG8).
+// It is written before the worker is asked for the first time. The id of the start is the
+// position of the entry, "<epoch>-<number>". Every call in front of it has a result, so a
+// call without one belongs to the last start in front of it.
+type LoopStart struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The notices that the prompt of this start tells the loop and that no entry in front has.
+	Notices       []*Notice `protobuf:"bytes,1,rep,name=notices,proto3" json:"notices,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoopStart) Reset() {
+	*x = LoopStart{}
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoopStart) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoopStart) ProtoMessage() {}
+
+func (x *LoopStart) ProtoReflect() protoreflect.Message {
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoopStart.ProtoReflect.Descriptor instead.
+func (*LoopStart) Descriptor() ([]byte, []int) {
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *LoopStart) GetNotices() []*Notice {
+	if x != nil {
+		return x.Notices
+	}
+	return nil
+}
+
 var File_veyra_fingers_journal_v1_journal_proto protoreflect.FileDescriptor
 
 const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
@@ -2518,11 +2577,12 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x05state\x18\x04 \x01(\rR\x05state\"@\n" +
 	"\x05Flags\x12!\n" +
 	"\fprivate_read\x18\x01 \x01(\bR\vprivateRead\x12\x14\n" +
-	"\x05hosts\x18\x02 \x03(\tR\x05hosts\"B\n" +
+	"\x05hosts\x18\x02 \x03(\tR\x05hosts\"f\n" +
 	"\n" +
 	"SdkEntries\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x18\n" +
-	"\aentries\x18\x02 \x03(\fR\aentries\"\xb7\x01\n" +
+	"\aentries\x18\x02 \x03(\fR\aentries\x12\"\n" +
+	"\ropen_call_ids\x18\x03 \x03(\tR\vopenCallIds\"\xb7\x01\n" +
 	"\x04Park\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\rR\x06reason\x121\n" +
 	"\x06due_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05dueAt\x12%\n" +
@@ -2550,7 +2610,9 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tparent_id\x18\x03 \x01(\tR\bparentId\x12*\n" +
 	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x10\n" +
-	"\x03raw\x18\x05 \x01(\fR\x03raw*r\n" +
+	"\x03raw\x18\x05 \x01(\fR\x03raw\"G\n" +
+	"\tLoopStart\x12:\n" +
+	"\anotices\x18\x01 \x03(\v2 .veyra.fingers.journal.v1.NoticeR\anotices*r\n" +
 	"\n" +
 	"OpenReason\x12\x1b\n" +
 	"\x17OPEN_REASON_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -2584,7 +2646,7 @@ func file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP() []byte {
 }
 
 var file_veyra_fingers_journal_v1_journal_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_veyra_fingers_journal_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_veyra_fingers_journal_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_veyra_fingers_journal_v1_journal_proto_goTypes = []any{
 	(OpenReason)(0),               // 0: veyra.fingers.journal.v1.OpenReason
 	(NoticeKind)(0),               // 1: veyra.fingers.journal.v1.NoticeKind
@@ -2616,7 +2678,8 @@ var file_veyra_fingers_journal_v1_journal_proto_goTypes = []any{
 	(*Totals)(nil),                // 27: veyra.fingers.journal.v1.Totals
 	(*SessionEntries)(nil),        // 28: veyra.fingers.journal.v1.SessionEntries
 	(*SessionEntry)(nil),          // 29: veyra.fingers.journal.v1.SessionEntry
-	(*timestamppb.Timestamp)(nil), // 30: google.protobuf.Timestamp
+	(*LoopStart)(nil),             // 30: veyra.fingers.journal.v1.LoopStart
+	(*timestamppb.Timestamp)(nil), // 31: google.protobuf.Timestamp
 }
 var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	0,  // 0: veyra.fingers.journal.v1.Open.reason:type_name -> veyra.fingers.journal.v1.OpenReason
@@ -2640,15 +2703,16 @@ var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	20, // 18: veyra.fingers.journal.v1.Steer.signals:type_name -> veyra.fingers.journal.v1.AppliedSignal
 	5,  // 19: veyra.fingers.journal.v1.AppliedSignal.content:type_name -> veyra.fingers.journal.v1.ContentPart
 	22, // 20: veyra.fingers.journal.v1.Compacted.changes:type_name -> veyra.fingers.journal.v1.MadeChange
-	30, // 21: veyra.fingers.journal.v1.Park.due_at:type_name -> google.protobuf.Timestamp
+	31, // 21: veyra.fingers.journal.v1.Park.due_at:type_name -> google.protobuf.Timestamp
 	27, // 22: veyra.fingers.journal.v1.Close.totals:type_name -> veyra.fingers.journal.v1.Totals
 	29, // 23: veyra.fingers.journal.v1.SessionEntries.entries:type_name -> veyra.fingers.journal.v1.SessionEntry
-	30, // 24: veyra.fingers.journal.v1.SessionEntry.at:type_name -> google.protobuf.Timestamp
-	25, // [25:25] is the sub-list for method output_type
-	25, // [25:25] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	31, // 24: veyra.fingers.journal.v1.SessionEntry.at:type_name -> google.protobuf.Timestamp
+	8,  // 25: veyra.fingers.journal.v1.LoopStart.notices:type_name -> veyra.fingers.journal.v1.Notice
+	26, // [26:26] is the sub-list for method output_type
+	26, // [26:26] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_veyra_fingers_journal_v1_journal_proto_init() }
@@ -2676,7 +2740,7 @@ func file_veyra_fingers_journal_v1_journal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_veyra_fingers_journal_v1_journal_proto_rawDesc), len(file_veyra_fingers_journal_v1_journal_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   28,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

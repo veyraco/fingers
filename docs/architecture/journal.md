@@ -18,10 +18,13 @@ A turn makes two writes: the model's answer, before any tool that changes someth
 | 4 | steer | The stop and steer messages that were applied |
 | 5 | compacted | The summary and the facts added by code |
 | 6 | flags | "Private data was read" and the hosts reached |
-| 7 | sdk | One batch of opaque session entries of a vendor's SDK |
+| 7 | sdk | One batch of opaque session entries of a vendor's SDK, and the calls whose results it does not hold |
 | 8 | park | Reason, due time, saved files |
 | 9 | close | Outcome, evidence, totals |
 | 10 | session | Session entries kept byte for byte |
+| 12 | loop_start | The start of an external loop, written before it is sent; its position is the id of the start. The notices of its prompt |
+
+The number 11 is not in use.
 
 The transcript is neutral, so a run can go on with a model of another request family. Images are references: the
 bytes are stored once per run under their hash.
@@ -117,7 +120,7 @@ there are several, each of them says how many in `lines`, so a lost or repeated 
 
 | Type | Comes from | Holds |
 | --- | --- | --- |
-| `meta` | the header; kinds 1, 3, 6, 7, 8, 10 | What is not conversation: `open`, `results`, `flags`, `sdk`, `park` or `session` |
+| `meta` | the header; kinds 1, 3, 6, 7, 8, 10, 12 | What is not conversation: `open`, `results`, `flags`, `sdk`, `park`, `session` or `loop_start` |
 | `message` | kinds 1 and 2 | The memory core, the order, and each answer of the model |
 | `tool_call` | kind 2 | One call. The answer marks its place with a part of the type `tool_call`, in the same order |
 | `tool_result` | kind 3 | One result. Kind 3 adds a `meta` line when flags or notices came with the results |

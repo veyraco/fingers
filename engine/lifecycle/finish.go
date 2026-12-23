@@ -148,7 +148,7 @@ func waits(order runstate.OrderRow, deadline time.Time) ending {
 func returns(entries []journal.Entry) (int, error) {
 	n := 0
 	for _, e := range entries {
-		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults {
+		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindLoopStart {
 			continue
 		}
 		body, err := journal.DecodeBody(e.Kind, e.Body)

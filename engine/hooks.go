@@ -151,22 +151,22 @@ func (noSandbox) Release(context.Context, Run) error { return nil }
 type noExternal struct{}
 
 // Run implements ExternalLoopServer.
-func (noExternal) Run(context.Context, Run) (Verdict, error) {
+func (noExternal) Run(context.Context, ExternalRun) (Verdict, error) {
 	return Parked, notBuilt("the loop of a provider's SDK")
 }
 
 // ToolCall implements ExternalLoopServer.
-func (noExternal) ToolCall(context.Context, Run, ExternalCall) (ExternalResult, error) {
+func (noExternal) ToolCall(context.Context, ExternalRun, ExternalCall) (ExternalResult, error) {
 	return ExternalResult{Stop: true}, notBuilt("the loop of a provider's SDK")
 }
 
 // Mirror implements ExternalLoopServer.
-func (noExternal) Mirror(context.Context, Run, uint64, [][]byte, bool) (uint64, error) {
+func (noExternal) Mirror(context.Context, ExternalRun, ExternalBatch) (uint64, error) {
 	return 0, notBuilt("the loop of a provider's SDK")
 }
 
 // End implements ExternalLoopServer.
-func (noExternal) End(context.Context, Run, ExternalOutcome) error {
+func (noExternal) End(context.Context, ExternalRun, ExternalOutcome) error {
 	return notBuilt("the loop of a provider's SDK")
 }
 

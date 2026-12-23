@@ -32,6 +32,8 @@ func (k Kind) String() string {
 		return "close"
 	case KindSession:
 		return "session"
+	case KindLoopStart:
+		return "loop_start"
 	}
 	return "kind " + strconv.Itoa(int(k))
 }
@@ -59,6 +61,8 @@ func newBody(kind Kind) proto.Message {
 		return new(journalv1.Close)
 	case KindSession:
 		return new(journalv1.SessionEntries)
+	case KindLoopStart:
+		return new(journalv1.LoopStart)
 	}
 	return nil
 }

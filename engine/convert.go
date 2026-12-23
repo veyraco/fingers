@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine/compact/facts"
@@ -195,10 +196,11 @@ type past struct {
 	totals  *journalv1.Totals
 	private bool
 	hosts   []string
-	stopped bool              // a stop was applied, and the attempt was not closed after it
-	applied map[[16]byte]bool // the signals that steer entries name
-	outcome core.Outcome      // what the close entry says; zero without one
-	silent  bool              // the conversation ends with an answer that asks for nothing
+	stopped bool                // a stop was applied, and the attempt was not closed after it
+	applied map[[16]byte]bool   // the signals that steer entries name
+	outcome core.Outcome        // what the close entry says; zero without one
+	silent  bool                // the conversation ends with an answer that asks for nothing
+	used    map[core.Digest]int // the calls that got their result since the run parked last, or since it began, by digest
 
 	compacted *journalv1.Compacted // the last compaction
 	fresh     bool                 // no answer came after it
@@ -217,13 +219,35 @@ func (p *past) open() *answer {
 // waits reports whether calls of the last answer have no result.
 func (p *past) waits() bool { return p.answer != nil && len(p.answer.have) < len(p.answer.callIDs()) }
 
+// answered notes that a call of the last answer has its result.
+func (p *past) answered(number uint16, c *journalv1.ToolCall) {
+	p.answer.have[number] = true
+	if digest := c.GetDigest(); len(digest) == len(core.Digest{}) {
+		p.used[core.Digest(digest)]++
+	}
+}
+
+// unused returns those of the yeses that a run may still use (GR667). A yes lets one call pass, and what a copy did with it
+// stands only in the journal: so after a takeover a yes counts only as often as its digest is not that of a call that got its
+// result since the run parked last. For a run that parked and has its place again there is normally no such call.
+func (p *past) unused(yes []core.Digest) (out []core.Digest) {
+	for _, digest := range yes {
+		if p.used[digest] > 0 {
+			p.used[digest]--
+			continue
+		}
+		out = append(out, digest)
+	}
+	return out
+}
+
 // load reads the bytes of an object that an entry names.
 type load func(key string) ([]byte, error)
 
 // history reads the accepted entries of a run (FG27). The blocks come out in the order in which the run added them, so a
 // request built from them has the same bytes as before (FG18): every rule about that order is here and in actor.add.
 func history(entries []journal.Entry, get load) (*past, error) {
-	p := &past{totals: &journalv1.Totals{}, applied: map[[16]byte]bool{}, changing: map[CallName]bool{}}
+	p := &past{totals: &journalv1.Totals{}, applied: map[[16]byte]bool{}, used: map[core.Digest]int{}, changing: map[CallName]bool{}}
 	next := core.Turn(1) // the turn that a block in front of an answer belongs to
 	add := func(turn core.Turn, blocks ...dialect.Block) {
 		for _, b := range blocks {
@@ -242,7 +266,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			return nil, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
 		}
 		p.ended = e.Kind
-		if e.Kind == journal.KindResults || e.Kind == journal.KindSteer {
+		if e.Kind == journal.KindResults || e.Kind == journal.KindSteer || e.Kind == journal.KindLoopStart {
 			p.silent = false
 		}
 		switch m := body.(type) {
@@ -303,6 +327,10 @@ func history(entries []journal.Entry, get load) (*past, error) {
 				}
 				add(next, messageBlock(dialect.BlockSteer, s.GetText(), partsOf(s.GetContent())))
 			}
+		case *journalv1.LoopStart:
+			note(next, m.GetNotices())
+		case *journalv1.Park:
+			clear(p.used)
 		case *journalv1.Compacted:
 			p.compact(m)
 		case *journalv1.Close:
@@ -355,6 +383,14 @@ func madeChange(effect core.EffectKind, status port.ToolStatus, reused bool) boo
 	return effect.Valid() && effect.Changes() && (status == port.ToolOK || status == port.ToolReplayed) && !reused
 }
 
+// engineAborted reports whether a result is the one that the engine gives a call that did not run (aborted). The text alone does
+// not say it: a tool may answer with the same words, and its call ran. A result from outside or from the sandbox never has the
+// label of the engine's own. An error of a tool inside the platform with exactly these words cannot be told apart.
+func engineAborted(r *journalv1.CallResult) bool {
+	return port.ToolStatus(r.GetStatus()) == port.ToolError && port.TrustLabel(r.GetLabel()) == port.LabelInside &&
+		string(r.GetBody()) == texts.Get("loop/aborted.txt")
+}
+
 // results reads the results of the last answer.
 func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 	b := dialect.Block{Kind: dialect.BlockResults}
@@ -364,27 +400,43 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 		if call == nil || p.answer.have[number] {
 			return b, fmt.Errorf("a result for call %d, which waits for none", number)
 		}
-		p.answer.have[number] = true
+		if engineAborted(r) {
+			p.answer.have[number] = true // it did not run and used no yes; a call that is asked for in its place needs it
+		} else {
+			p.answered(number, call)
+		}
 		if madeChange(core.EffectKind(call.GetEffect()), port.ToolStatus(r.GetStatus()), r.GetReused()) {
 			p.totals.Changes++
 		}
-		result := port.ToolResult{Status: port.ToolStatus(r.GetStatus()), Body: r.GetBody(), Content: partsOf(r.GetParts().GetParts())}
-		if key := r.GetObjectKey(); key != "" {
-			data, err := get(key)
-			if err != nil {
-				return b, fmt.Errorf("the result of call %d: %w", number, err)
-			}
-			if result.Body = data; strings.HasSuffix(key, partsObject) {
-				parts, err := readParts(data)
-				if err != nil {
-					return b, fmt.Errorf("the result of call %d: %w", number, err)
-				}
-				result.Body, result.Content = nil, parts
-			}
+		result, err := resultOf(r, get)
+		if err != nil {
+			return b, fmt.Errorf("the result of call %d: %w", number, err)
 		}
 		b.Results = append(b.Results, resultBlock(port.ToolCall{ProviderID: call.GetProviderId(), Tool: call.GetTool()}, result))
 	}
 	return b, nil
+}
+
+// resultOf reads one result back, from its object when it was too large for the entry.
+func resultOf(r *journalv1.CallResult, get load) (port.ToolResult, error) {
+	out := port.ToolResult{
+		Status: port.ToolStatus(r.GetStatus()), Body: r.GetBody(), Content: partsOf(r.GetParts().GetParts()),
+		Label: port.TrustLabel(r.GetLabel()), Truncated: r.GetTruncated(), Details: r.GetDetails(),
+	}
+	key := r.GetObjectKey()
+	if key == "" {
+		return out, nil
+	}
+	data, err := get(key)
+	if err != nil {
+		return out, err
+	}
+	if !strings.HasSuffix(key, partsObject) {
+		out.Body = data
+		return out, nil
+	}
+	out.Content, err = readParts(data)
+	return out, err
 }
 
 func readParts(data []byte) ([]dialect.ContentPart, error) {

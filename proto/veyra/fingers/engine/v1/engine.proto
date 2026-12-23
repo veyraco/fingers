@@ -117,6 +117,9 @@ message ExternalToolCallRequest {
   string tool = 5;
   // The arguments as JSON.
   bytes arguments = 6;
+  // The SDK loop only: the id of the start of the loop that asks, as the worker got it.
+  // The requests of an older start are refused, and its loop ends without a report.
+  string start_id = 8;
 }
 
 message ExternalToolCallResponse {
@@ -137,8 +140,13 @@ message MirrorSessionRequest {
   // Opaque session entries of the vendor SDK, in order.
   repeated bytes entries = 4;
   // True when the worker lost a batch before this one. The attempt then ends after
-  // the current tool (FG8).
+  // the current tool (FG8). It is true for every batch from then on until one is stored.
   bool dropped_before = 5;
+  // The calls whose results the session does not hold yet, by external_call_id. What they
+  // changed is not covered by this batch. Empty: the session holds every result.
+  repeated string open_call_ids = 6;
+  // The id of the start of the loop, as in ExternalToolCallRequest.
+  string start_id = 7;
 }
 
 message MirrorSessionResponse {
@@ -165,6 +173,8 @@ message EndExternalLoopRequest {
   ExternalOutcome outcome = 3;
   string final_text = 4;
   uint32 turns = 5;
+  // The id of the start of the loop, as in ExternalToolCallRequest.
+  string start_id = 6;
 }
 
 message EndExternalLoopResponse {}

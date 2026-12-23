@@ -145,7 +145,7 @@ func (f *filler) value(fd protoreflect.FieldDescriptor) protoreflect.Value {
 // added to journal.proto and forgotten in the record fails here: the record would still be
 // complete, but only through the copy of the whole body.
 func TestRecordSaysEveryFieldInItsLines(t *testing.T) {
-	for kind := journal.KindOpen; kind <= journal.KindSession; kind++ {
+	for _, kind := range allKinds() {
 		for seed := range uint64(60) {
 			f := &filler{rng: rand.New(rand.NewPCG(seed, uint64(kind))), partial: seed%2 == 1}
 			body, err := journal.DecodeBody(kind, nil)
@@ -503,5 +503,52 @@ func TestRecordEqualsTheDocumentedExample(t *testing.T) {
 	}
 	if len(types) != 8 {
 		t.Errorf("the example shows %d types of lines, want all 8", len(types))
+	}
+}
+
+// oldRecord is a run with an external loop, written before the entry of a start (kind 12) and the open calls of a batch were
+// there: the batch of entry 4 has a number and its entries and nothing else.
+const oldRecord = `{"type":"meta","record":{"format":"runrecord.v1","organization":"11111111-1111-4111-8111-111111111111","run":"22222222-2222-4222-8222-222222222222","entries":5}}
+{"type":"meta","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","lines":2,"open":{"copy":"33333333-3333-4333-8333-333333333333","reason":1,"attempt":1,"manifest":"0a0b0c0d","interval_segment":1,"start":{}}}
+{"type":"message","epoch":1,"number":1,"kind":1,"at":"2026-01-01T00:00:01Z","lines":2,"message":{"role":"user","name":"order","content":[{"type":"text","text":"Summarise the report."}]}}
+{"type":"message","epoch":1,"number":2,"kind":2,"at":"2026-01-01T00:00:02Z","lines":2,"message":{"role":"assistant","turn":1,"family":"openai_chat","model":"example-model","content":[{"type":"tool_call"}],"stop_reason":2,"notices":[{"kind":9,"text":"Not done yet."}]}}
+{"type":"tool_call","epoch":1,"number":2,"kind":2,"at":"2026-01-01T00:00:02Z","lines":2,"tool_call":{"turn":1,"number":1,"provider_id":"call-1","tool":"read","arguments":"{\"path\":\"report.md\"}","digest":"0c0d0e0f","effect":1,"scope":1}}
+{"type":"tool_result","epoch":1,"number":3,"kind":3,"at":"2026-01-01T00:00:03Z","tool_result":{"turn":1,"number":1,"status":1,"text":"Sales rose.","label":1}}
+{"type":"meta","epoch":1,"number":4,"kind":7,"at":"2026-01-01T00:00:04Z","sdk":{"sequence":1,"entries":["ZTE=","ZTI="]}}
+{"type":"meta","epoch":2,"number":5,"kind":1,"at":"2026-01-01T00:00:05Z","open":{"copy":"33333333-3333-4333-8333-333333333333","reason":3,"last_accepted":{"epoch":1,"number":4},"attempt":1,"manifest":"0a0b0c0d"}}
+`
+
+// A journal from before the entry of a start is unpacked, read and packed again without a difference, and the body of its batch
+// has the bytes that it had.
+func TestAnOlderJournalOfAnExternalLoopIsKept(t *testing.T) {
+	ref, _, err := journal.RecordRef(strings.NewReader(oldRecord))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := unpack(t, ref, []byte(oldRecord))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBook(t, ref)
+	for _, e := range entries {
+		b.plain(e.Pos.Epoch, e.Kind, e.Body)
+	}
+	read, _, err := journal.Load(t.Context(), b.st, b.sealer, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := same(read, entries); diff != "" {
+		t.Errorf("the journal read back: %s", diff)
+	}
+	var batch []byte
+	batch = protowire.AppendVarint(protowire.AppendTag(batch, 1, protowire.VarintType), 1)
+	for _, entry := range []string{"e1", "e2"} {
+		batch = protowire.AppendString(protowire.AppendTag(batch, 2, protowire.BytesType), entry)
+	}
+	if !bytes.Equal(read[3].Body, batch) {
+		t.Errorf("the batch has the body %x, want %x", read[3].Body, batch)
+	}
+	if got := string(b.pack()); got != oldRecord {
+		t.Errorf("packed again it is\n%s", got)
 	}
 }
