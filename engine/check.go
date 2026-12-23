@@ -37,19 +37,28 @@ func (a *actor) proved() error {
 	}
 }
 
-// check is step 1. Everything in it is in memory, except the entry for a message that arrived.
-func (a *actor) check(ctx context.Context, first bool, waiting []message) ([]message, error) {
+// allowed reports whether the run may take its next step here: the lease, a hand-over, an emergency stop and the access of
+// the person it acts for.
+func (a *actor) allowed() error {
 	if err := a.proved(); err != nil {
-		return nil, err
+		return err
 	}
 	if a.leaving() {
-		return nil, ErrLost // the turn has ended, and the next holder begins the next one (FG29)
+		return ErrLost // the turn has ended, and the next holder begins the next one (FG29)
 	}
 	if stopped, why := a.e.d.Defs.Stopped(a.rc.Manifest); stopped {
-		return nil, parks(core.ParkEmergencyStop, why)
+		return parks(core.ParkEmergencyStop, why)
 	}
 	if ok, why := a.e.d.Access.StillAllowed(a.rc); !ok {
-		return nil, parks(core.ParkNeedsApprovalAgain, why)
+		return parks(core.ParkNeedsApprovalAgain, why)
+	}
+	return nil
+}
+
+// check is step 1. Everything in it is in memory, except the entry for a message that arrived.
+func (a *actor) check(ctx context.Context, first bool, waiting []message) ([]message, error) {
+	if err := a.allowed(); err != nil {
+		return nil, err
 	}
 	turns := a.loop.turn
 	if first {
@@ -407,7 +416,7 @@ func (a *actor) idle(fn func() error) error {
 func (a *actor) dropPieces(after time.Duration) {
 	a.box.mu.Lock()
 	defer a.box.mu.Unlock()
-	if a.box.idle >= 0 && !a.box.dropped && a.e.d.RT.Steady()-a.box.idle >= after {
+	if a.box.idle >= 0 && !a.box.dropped && a.pieces != nil && a.e.d.RT.Steady()-a.box.idle >= after {
 		a.pieces, a.box.dropped = nil, true
 	}
 }

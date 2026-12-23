@@ -13,6 +13,7 @@
 //	check.go    step 1: signals, fence, access, emergency stop, limits, notices
 //	step.go     steps 2 to 4: the request, the tries and the waits between them
 //	write.go    the writes: journal entries, state, and what is done when they fail
+//	external.go what a run gives the server of an external loop, and where the requests of its worker come in
 //	convert.go  blocks of the conversation as journal messages and back
 //	records.go  step records, times, Updates entries and live frames
 //	hooks.go    what stands in for a hook that nobody gave

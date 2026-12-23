@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -46,6 +47,9 @@ type actor struct {
 	prefix *prompt.Prefix
 	pieces *prompt.Pieces // nil while a waiting run gave them up; nothing else holds the conversation
 	core   []byte         // the memory core, read once at the start (FG25)
+
+	out    *external                // set for a run whose loop runs at a worker outside; such a run has no pieces
+	served atomic.Pointer[external] // the same, while requests of the worker are taken
 
 	last     journal.Pos
 	acked    int32     // the signals that the row says were applied
@@ -170,7 +174,7 @@ func (a *actor) play() (Verdict, error) {
 		return Ended, err
 	}
 	if a.rc.Loop == core.LoopSDK {
-		return a.e.h.External.Run(a.halt.write, a)
+		return a.out.drive()
 	}
 	return a.loop.run(a.halt.write)
 }
@@ -278,6 +282,11 @@ func (a *actor) begin() error {
 		return err
 	}
 	a.prepareLoop(rows)
+	if a.rc.Loop == core.LoopSDK {
+		if a.out, err = newExternal(a, entries); err != nil {
+			return err
+		}
+	}
 	if !p.begun { // nothing was written, or no more than that somebody had the run
 		return a.start(ctx)
 	}
@@ -402,7 +411,7 @@ func (a *actor) start(ctx context.Context) error {
 		return err
 	}
 	a.e.count(func(s *Stats) { s.Started++ })
-	if a.rc.Loop == core.LoopSDK {
+	if a.out != nil {
 		return nil
 	}
 	if err := a.connect(a.conn); err != nil {
@@ -461,14 +470,15 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 			return err
 		}
 	}
-	if a.rc.Loop == core.LoopSDK {
-		return nil
-	}
-	if err := a.connect(a.lastPair(ctx, p)); err != nil {
-		return err
-	}
-	if err := a.rebuild(p.blocks); err != nil {
-		return err
+	if a.out == nil {
+		if err := a.connect(a.lastPair(ctx, p)); err != nil {
+			return err
+		}
+		if err := a.rebuild(p.blocks); err != nil {
+			return err
+		}
+	} else if p.waits() {
+		a.out.open = p.answer
 	}
 	a.loop.turn, a.call = p.turn, p.call
 	if err := a.reconcile(ctx, p, rows); err != nil {
@@ -642,7 +652,7 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 		return err
 	}
 	an.recorded, a.unsaved = true, nil
-	if len(an.parts) > 0 {
+	if len(an.parts) > 0 && a.out == nil {
 		if err := a.pieces.Add(*an.block()); err != nil {
 			return err
 		}
@@ -689,6 +699,9 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 	entry.Notices = noticesBody(notices)
 	if err := a.keepResults(entry); err != nil {
 		return err
+	}
+	if a.out != nil {
+		a.out.keep(results, notices)
 	}
 	if a.pieces != nil { // a run that was stopped while it waited may have given them up
 		if err := a.pieces.Add(block); err != nil {

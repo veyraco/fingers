@@ -1,0 +1,18 @@
+// Package external runs jobs whose loop is the SDK of a provider (FG8, RC82). The loop runs at a worker outside the
+// engine; Server is the engine's hook for it (engine.ExternalLoopServer).
+//
+// The worker asks and the run answers: tool calls, batches of the mirrored session, the end of the loop. Whoever brings a
+// request leaves it in the mailbox of the run and waits; the run's own task takes one after another. So the run keeps its
+// single writer (FG7), and this package keeps nothing that the journal does not have.
+//
+// Invariants:
+//
+//   - A call with an id that already has a result gets that result and runs nothing.
+//   - A loop is started again in the same run only when the mirrored entries know every change of the run. Otherwise the
+//     attempt ends, and the change rows protect the next one (FG58).
+//   - After a lost batch no call starts any more.
+//   - Once the loop has been told to stop, no call starts any more.
+//   - Session entries are opaque: they are stored and given back in their order, and never read.
+//
+// docs/architecture/external-loop.md has the rules that the worker must keep.
+package external

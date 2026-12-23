@@ -368,23 +368,35 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 		if madeChange(core.EffectKind(call.GetEffect()), port.ToolStatus(r.GetStatus()), r.GetReused()) {
 			p.totals.Changes++
 		}
-		result := port.ToolResult{Status: port.ToolStatus(r.GetStatus()), Body: r.GetBody(), Content: partsOf(r.GetParts().GetParts())}
-		if key := r.GetObjectKey(); key != "" {
-			data, err := get(key)
-			if err != nil {
-				return b, fmt.Errorf("the result of call %d: %w", number, err)
-			}
-			if result.Body = data; strings.HasSuffix(key, partsObject) {
-				parts, err := readParts(data)
-				if err != nil {
-					return b, fmt.Errorf("the result of call %d: %w", number, err)
-				}
-				result.Body, result.Content = nil, parts
-			}
+		result, err := resultOf(r, get)
+		if err != nil {
+			return b, fmt.Errorf("the result of call %d: %w", number, err)
 		}
 		b.Results = append(b.Results, resultBlock(port.ToolCall{ProviderID: call.GetProviderId(), Tool: call.GetTool()}, result))
 	}
 	return b, nil
+}
+
+// resultOf reads one result back, from its object when it was too large for the entry.
+func resultOf(r *journalv1.CallResult, get load) (port.ToolResult, error) {
+	out := port.ToolResult{
+		Status: port.ToolStatus(r.GetStatus()), Body: r.GetBody(), Content: partsOf(r.GetParts().GetParts()),
+		Label: port.TrustLabel(r.GetLabel()), Truncated: r.GetTruncated(), Details: r.GetDetails(),
+	}
+	key := r.GetObjectKey()
+	if key == "" {
+		return out, nil
+	}
+	data, err := get(key)
+	if err != nil {
+		return out, err
+	}
+	if !strings.HasSuffix(key, partsObject) {
+		out.Body = data
+		return out, nil
+	}
+	out.Content, err = readParts(data)
+	return out, err
 }
 
 func readParts(data []byte) ([]dialect.ContentPart, error) {

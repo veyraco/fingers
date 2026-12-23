@@ -87,9 +87,13 @@ func (l *loop) runCalls(ctx context.Context, a *answer) (more bool, err error) {
 			more = true
 			continue
 		}
-		b.calls = append(b.calls, &call{ToolCall: port.ToolCall{
+		c := port.ToolCall{
 			Number: number, ProviderID: p.CallID, Tool: p.Tool, Arguments: p.Arguments, Origin: port.OriginEngineLoop,
-		}})
+		}
+		if l.rc.Loop == core.LoopSDK {
+			c.Origin, c.ExternalID = port.OriginSDKLoop, p.CallID
+		}
+		b.calls = append(b.calls, &call{ToolCall: c})
 	}
 	l.enter(phaseAnswer)
 	var after error // what ends the run once the results are written
