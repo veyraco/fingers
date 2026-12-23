@@ -81,6 +81,7 @@ const (
 	repeatsStopped = "repeats a call after Stop"
 	ignoresOld     = "goes on after ErrOldStart"
 	reportsOld     = "reports the end after ErrOldStart"
+	leavesOthers   = "leaves its other requests waiting after ErrOldStart"
 	manyBatches    = "sends a batch before the one in front of it has its answer"
 	namesNoCalls   = "does not name the calls that run beside a batch"
 	namesOnce      = "names a call that runs only in the first batch beside it"
@@ -321,6 +322,10 @@ func (l *loop) finish(why string) {
 func (l *loop) ends(why string) {
 	l.w.mu.Lock()
 	defer l.w.mu.Unlock()
+	if why == oldWhy && l.w.is(leavesOthers) { // the loop is over, and the contexts of its requests go on
+		l.why = why
+		return
+	}
 	l.finish(why)
 }
 
@@ -826,6 +831,7 @@ func TestBrokenWorkersFail(t *testing.T) {
 		{repeatsStopped, "a stop while nobody answers"},
 		{ignoresOld, "a start that is over"},
 		{reportsOld, "a start that is over"},
+		{leavesOthers, "a start that is over"},
 		{manyBatches, "batches one at a time"},
 		{namesNoCalls, "a batch beside a call"},
 		{namesOnce, "a batch beside a call"},
@@ -937,6 +943,7 @@ func TestUnusableSubject(t *testing.T) {
 		"no runs":       func(s *Subject) { s.Run = nil },
 		"no model":      func(s *Subject) { s.Conn.Model = "" },
 		"too much time": func(s *Subject) { s.GiveUp = time.Hour },
+		"too little":    func(s *Subject) { s.GiveUp = 30*time.Second - 1 },
 		"no worker":     func(s *Subject) { s.Connect = func(Engine, Model) (port.ExternalLoop, error) { return nil, nil } },
 		"it cannot be had": func(s *Subject) {
 			s.Connect = func(Engine, Model) (port.ExternalLoop, error) { return nil, errors.New("no") }
