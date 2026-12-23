@@ -99,6 +99,28 @@ func TestATakeoverMakesNoChangeTwice(t *testing.T) {
 	}
 }
 
+// A copy that is told to end hands the run over. The loop does not notice.
+func TestAHandOver(t *testing.T) {
+	play(t, 20, 5*time.Minute, tools(), func(r *rig) func() {
+		m := r.add("a", 1)
+		r.place(ten("")...)
+		r.later(time.Second+time.Duration(r.w.Seed())*500*time.Millisecond, func() {
+			r.add("b", 2)
+			m.drain()
+		})
+		return func() {
+			r.ended(r.runs[0], core.OutcomeFinished)
+			r.changedOnce(targets()...)
+			if n := len(r.mirrored(r.runs[0])); n != 11 || len(r.runs) != 1 {
+				t.Errorf("%d entries were mirrored in %d attempts, want 11 in one", n, len(r.runs))
+			}
+			if len(r.fake.Starts()) != 1 || r.stops != 0 {
+				t.Errorf("the loop was started %d times and stopped %d times", len(r.fake.Starts()), r.stops)
+			}
+		}
+	})
+}
+
 // The machine of the worker dies too. The loop goes on from the last mirrored entry when its session knows every change;
 // otherwise the attempt ends, and the change rows protect the next one (FG58). The calls of a loop that was started again
 // have other ids, as those of a model that is asked again have.
@@ -300,6 +322,30 @@ func TestStop(t *testing.T) {
 			}
 			if r.stops != 1 {
 				t.Errorf("the worker was stopped %d times", r.stops)
+			}
+		}
+	})
+}
+
+// An emergency stop acts at the next call: nothing runs, the loop is told to end, and the run waits.
+func TestEmergencyStop(t *testing.T) {
+	play(t, 5, 5*time.Minute, tools(), func(r *rig) func() {
+		r.add("a", 1)
+		rc := r.place(ten("")...)
+		calls := 0
+		r.later(5*time.Second, func() {
+			calls = len(r.answers(r.runs[0]))
+			r.host.Definitions.Stop(fake.AgentGardener, "it misbehaves")
+		})
+		return func() {
+			if row, _ := r.db.Run(rc.Org, rc.Run); row.State != core.RunParked || row.ParkReason != core.ParkEmergencyStop {
+				t.Errorf("the run is %s for %s", row.State, row.ParkReason)
+			}
+			if n := len(r.answers(r.runs[0])); n > calls+1 || n == 0 { // one can have been on its way
+				t.Errorf("%d calls ran, %d of them before the stop", n, calls)
+			}
+			if replies := r.fake.Replies(rc.Run); !replies[len(replies)-1].Stop {
+				t.Error("the loop was not told to end")
 			}
 		}
 	})

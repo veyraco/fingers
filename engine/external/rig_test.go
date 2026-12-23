@@ -60,6 +60,7 @@ type member struct {
 	name  string
 	rt    core.Runtime
 	e     *engine.Engine
+	k     *shard.Keeper
 	ports fake.Ports
 }
 
@@ -139,9 +140,9 @@ func (r *rig) add(name string, id byte) *member {
 		},
 		Orders: orders{},
 	})
-	k := shard.New(rt, r.db.Connect(rt), core.CopyID{id}, shard.Config{Address: name, Zone: "zone-1"}, m.e)
-	held.Keeper = k
-	k.Start()
+	m.k = shard.New(rt, r.db.Connect(rt), core.CopyID{id}, shard.Config{Address: name, Zone: "zone-1"}, m.e)
+	held.Keeper = m.k
+	m.k.Start()
 	rt.Go("sweep", func() {
 		for {
 			rt.Sleep(time.Second)
@@ -149,6 +150,12 @@ func (r *rig) add(name string, id byte) *member {
 		}
 	})
 	return m
+}
+
+// drain hands everything over, as the copy does when it is told to end.
+func (m *member) drain() {
+	m.rt.Go("drain keeper", func() { check(m.k.Drain(context.Background())) })
+	m.rt.Go("drain engine", func() { check(m.e.Drain(context.Background())) })
 }
 
 type orders struct{}
