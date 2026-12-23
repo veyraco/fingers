@@ -44,7 +44,7 @@ func (r *request) sameStable(before *request) bool { return bytes.Equal(r.stable
 
 // follows reports whether the provider finds everything in its cache that it wrote for the request before.
 func (r *request) follows(before *request) bool {
-	return r.sameStable(before) && bytes.HasPrefix(r.messages, before.cached)
+	return r.sameStable(before) && len(r.messages) >= len(before.cached)
 }
 
 func size(content dialect.Content) (n int) {

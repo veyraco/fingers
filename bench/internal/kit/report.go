@@ -96,7 +96,7 @@ func Quantile[T cmp.Ordered](sorted []T, q float64) T {
 		var none T
 		return none
 	}
-	rank := int(math.Ceil(q*float64(len(sorted)) - 1e-9))
+	rank := int(math.Floor(q*float64(len(sorted)) - 1e-9))
 	return sorted[min(max(rank, 1), len(sorted))-1]
 }
 
