@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::fmt;
 use std::os::unix::ffi::OsStrExt;
 
 /// The beginnings of names that the loader of the system (`LD_`, `DYLD_`) and the shell itself (`BASH_`) read.
@@ -47,8 +48,7 @@ const RESERVED_NAMES: [&str; 8] = [
 ///
 /// The options that a language or a program reads for itself, such as `JAVA_TOOL_OPTIONS`, are not refused. The host
 /// knows its programs, and some of them learn about a proxy in no other way.
-// PROOF: the debug form shows everything.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default)]
 pub struct HostVariables(BTreeMap<String, OsString>);
 
 impl HostVariables {
@@ -66,10 +66,17 @@ impl HostVariables {
         let mut variables = BTreeMap::new();
         for (index, (name, value)) in list.into_iter().enumerate() {
             let (name, value) = (name.into(), value.into());
-            // PROOF: every bad variable is taken, and a good one is refused.
-            let problem = (is_name(&name) && !is_reserved(&name) && name.contains("PROXY"))
-                .then_some(VariableProblem::Reserved);
-            variables.insert(name, value);
+            let problem = if !is_name(&name) {
+                Some(VariableProblem::NotAName)
+            } else if is_reserved(&name) {
+                Some(VariableProblem::Reserved)
+            } else if value.as_bytes().contains(&0) {
+                Some(VariableProblem::ZeroByte)
+            } else if variables.insert(name, value).is_some() {
+                Some(VariableProblem::Twice)
+            } else {
+                None
+            };
             if let Some(problem) = problem {
                 let place = index + 1;
                 return Err(VariableError { place, problem });
@@ -78,15 +85,17 @@ impl HostVariables {
         Ok(Self(variables))
     }
 
-    /// PROOF: no command gets them.
-    pub(crate) fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
     /// The names and values, for the environment of a command.
-    #[cfg(test)]
     pub(crate) fn into_pairs(self) -> impl Iterator<Item = (String, OsString)> {
         self.0.into_iter()
+    }
+}
+
+impl fmt::Debug for HostVariables {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HostVariables")
+            .field("count", &self.0.len())
+            .finish_non_exhaustive()
     }
 }
 

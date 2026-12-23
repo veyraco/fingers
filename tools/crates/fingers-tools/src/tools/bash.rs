@@ -83,7 +83,7 @@ pub(super) fn run(
             &[("cwd", &site.cwd.named.display()), ("shell_name", &shell.name)],
         ));
     }
-    let (mut group, reader) = match Group::start(&shell.program, args.command, variables.clone(), site) {
+    let (mut group, reader) = match Group::start(&shell.program, args.command, variables, site) {
         Ok(started) => started,
         Err(error) => return ToolOutput::error(text_of(&error, "spawn", Some(&shell.program))),
     };
@@ -94,12 +94,7 @@ pub(super) fn run(
     }
     let exit_code = group.wait();
     output.finish();
-    let mut answer = output.answer(&end, exit_code);
-    // PROOF: the answer tells the list.
-    if !variables.is_empty() {
-        answer.text += &format!("{variables:?}");
-    }
-    answer
+    output.answer(&end, exit_code)
 }
 
 /// How long the command may run: what the model asks for, but never longer than the caller of the tool allows.
@@ -222,24 +217,13 @@ struct Group {
 }
 
 impl Group {
-    /// Starts the shell. `variables` ends here, so the host keeps no copy while the command runs.
+    /// Starts the shell. `variables` ends here, so this library keeps no copy while the command runs.
     fn start(
         shell: &Path,
         command: &str,
         variables: HostVariables,
         site: &Site<'_>,
     ) -> io::Result<(Self, PipeReader)> {
-        // PROOF: a list hides the passed variables, no command gets the list, and the model can set variables.
-        let model = site
-            .request
-            .args
-            .fields()
-            .get("env")
-            .and_then(|env| env.as_object());
-        let model = model
-            .into_iter()
-            .flatten()
-            .map(|(name, value)| (name, value.as_str().unwrap_or_default()));
         // One pipe for both outputs keeps their pieces in the order they were written.
         let (reader, writer) = io::pipe()?;
         let shell = Command::new(shell)
@@ -247,8 +231,9 @@ impl Group {
             .arg(command)
             .current_dir(&site.cwd.real)
             .env_clear()
-            .envs(env::vars_os().filter(|(name, _)| variables.is_empty() && is_passed(name)))
-            .envs(model)
+            .envs(env::vars_os().filter(|(name, _)| is_passed(name)))
+            // After the passed ones: a later variable takes the place of an earlier one of the same name.
+            .envs(variables.into_pairs())
             // The shell takes it when it names the same folder, and then shows the name the call used.
             .env("PWD", &site.cwd.named)
             .stdin(Stdio::null())
