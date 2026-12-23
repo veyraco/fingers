@@ -284,6 +284,7 @@ type model struct {
 	perToken      int // bytes
 	requests      []request
 	usage         func(q request, u *port.Usage)
+	refuse        func(q request) error // when it is set and returns an error, no script is asked
 }
 
 func (m *model) Connect(rt core.Runtime) port.ModelStepper {
@@ -303,6 +304,11 @@ func (s stepper) Step(ctx context.Context, req port.StepRequest) (port.StepStrea
 	}
 	q.summary = strings.Contains(q.all(), "You are a context summarization assistant.")
 	s.m.requests = append(s.m.requests, q)
+	if s.m.refuse != nil {
+		if err := s.m.refuse(q); err != nil {
+			return nil, err
+		}
+	}
 	next := s.main
 	if q.summary {
 		next = s.summary

@@ -252,6 +252,74 @@ func TestTooLong(t *testing.T) {
 	}
 }
 
+// A provider that stays away while a run needs a compaction does not end the attempt (RC74, U81). After five minutes, or at
+// once when it is switched off, the next model of the run's list makes the compaction and the step. When none is left, the
+// run parks.
+func TestProviderStaysAway(t *testing.T) {
+	first, backup := fake.ModelOpenAI(), fake.ModelAnthropic()
+	both := []port.ConnectionRef{first, backup}
+	for name, c := range map[string]struct {
+		models []port.ConnectionRef
+		away   map[port.ConnectionRef]error
+		waits  bool // for the first model
+		parks  bool
+	}{
+		"down, with a backup":       {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}}, waits: true},
+		"down, without a backup":    {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}}, waits: true, parks: true},
+		"down, and the backup busy": {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}, backup: port.ErrBusy{}}, waits: true, parks: true},
+		"switched off":              {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}}},
+		"route moved":               {models: both, away: map[port.ConnectionRef]error{first: port.ErrRouteMoved{}}},
+		"all switched off":          {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}, backup: port.ErrProviderOff{}}, parks: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 30*time.Minute, setup{body: large, models: c.models}, func(r *rig) {
+				r.model.refuse = func(q request) error {
+					switch turns := len(r.turns()); {
+					case turns < 9:
+						return nil
+					case turns == 9 && !q.summary:
+						return port.ErrTooLong{} // and from now on somebody is away
+					case c.away[q.Conn] != nil:
+						return c.away[q.Conn]
+					case !q.summary && !strings.Contains(q.all(), "Short."):
+						return port.ErrTooLong{}
+					}
+					return nil
+				}
+				r.looks(8)
+				r.says("All is tidy.")
+				r.summarizes("Short.")
+			}, func(r *rig) {
+				asked, turns, written := r.questions(), r.turns(), len(entries[*journalv1.Compacted](r, journal.KindCompacted))
+				if len(asked) == 0 || asked[0].Conn != first {
+					t.Fatalf("%d questions, the first one not to the first model", len(asked))
+				}
+				if c.parks {
+					if row := r.row(); row.State != core.RunParked || row.ParkReason != core.ParkProviderDown || written != 0 {
+						t.Errorf("the run is %s with the reason %s and has %d compactions", row.State, row.ParkReason, written)
+					}
+					return
+				}
+				r.hasEnded(core.OutcomeFinished)
+				if written != 1 {
+					t.Errorf("%d compactions", written)
+				}
+				if len(turns) != 10 || turns[9].Conn != backup || !strings.Contains(turns[9].all(), "Short.") {
+					t.Fatalf("%d turns, and the last one is not the short conversation for the backup", len(turns))
+				}
+				last := asked[len(asked)-1]
+				if last.Conn != backup {
+					t.Error("the backup did not write the summary")
+				}
+				waited := last.at - asked[0].at
+				if c.waits && (waited < 4*time.Minute || waited > 6*time.Minute) || !c.waits && waited > 10*time.Second {
+					t.Errorf("the backup was asked %v after the first model", waited)
+				}
+			})
+		})
+	}
+}
+
 // When the provider refuses the request that a compaction has just made, nothing is left to summarize: the attempt ends
 // and no second summary is paid for.
 func TestTooLongAfterCompaction(t *testing.T) {
@@ -498,8 +566,22 @@ func (s *seen) ToolResult(call compact.ToolCallInfo, body []byte, full string) (
 	return []byte("short"), true
 }
 
+// withTools is a run with one saver and the tools of its manifest.
+type withTools struct {
+	engine.ContextRun
+	tools []string
+	note  any
+}
+
+func (r *withTools) Context() port.RunContext {
+	return port.RunContext{Manifest: port.ManifestRef{Doc: &port.Manifest{Tools: r.tools}}}
+}
+func (r *withTools) Connection() port.ConnectionRef { return port.ConnectionRef{} }
+func (r *withTools) Note() *any                     { return &r.note }
+
 // Results are made shorter without losing anything: JSON loses only white space, and the saver learns the place of the
-// whole text and the hash of a file only from the tools of the tool host.
+// whole text and the hash of a file only from the tools of the tool host. It learns the place only when the run can open
+// it (GR659).
 func TestResult(t *testing.T) {
 	hash := strings.Repeat("ab", 32)
 	details := []byte(`{"contentHash":"` + hash + `","full":"/out/1.txt"}`)
@@ -507,7 +589,8 @@ func TestResult(t *testing.T) {
 		plan   port.ToolPlan
 		status port.ToolStatus
 		body   string
-		off    bool // the saver is off
+		off    bool     // the saver is off
+		tools  []string // of the run; nil: read and bash
 
 		want, target, full string
 		hashed             bool
@@ -524,12 +607,20 @@ func TestResult(t *testing.T) {
 			plan: port.ToolPlan{Tool: "read", Canonical: []byte(`{"path":"a.txt"}`)}, status: port.ToolError, body: "text",
 			want: "short", target: "a.txt", full: "/out/1.txt",
 		},
+		"no way to read it": {
+			plan: port.ToolPlan{Tool: "grep", Canonical: []byte(`{"pattern":"x"}`)}, status: port.ToolOK, body: "text",
+			tools: []string{"grep", "look"}, want: "short", hashed: true,
+		},
 		"other tool": {plan: port.ToolPlan{Tool: "orders", Target: "o1"}, status: port.ToolOK, body: "text", want: "short", target: "o1"},
 	} {
 		sv := &seen{}
 		s := &state{levers: AllLevers(), saver: sv}
 		s.levers.Results = !c.off
-		got := s.shorten(toolcall.Planned{Plan: c.plan}, port.ToolResult{Status: c.status, Body: []byte(c.body), Details: details})
+		run := &withTools{tools: c.tools, note: s}
+		if c.tools == nil {
+			run.tools = []string{"read", "bash"}
+		}
+		got := new(Control).Result(run, toolcall.Planned{Plan: c.plan}, port.ToolResult{Status: c.status, Body: []byte(c.body), Details: details})
 		if string(got) != c.want {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
@@ -537,8 +628,8 @@ func TestResult(t *testing.T) {
 			t.Errorf("%s: the saver was told %+v and %q", name, sv.call, sv.full)
 		}
 	}
-	s := &state{saver: compact.SaveNothing{}}
-	if got := s.shorten(toolcall.Planned{Plan: port.ToolPlan{Tool: "orders"}}, port.ToolResult{Body: []byte("{ }")}); string(got) != "{ }" {
+	run := &withTools{note: &state{saver: compact.SaveNothing{}}}
+	if got := new(Control).Result(run, toolcall.Planned{Plan: port.ToolPlan{Tool: "orders"}}, port.ToolResult{Body: []byte("{ }")}); string(got) != "{ }" {
 		t.Errorf("with every lever off the result became %q", got)
 	}
 }
