@@ -65,6 +65,7 @@ func split(body proto.Message) []recordLine {
 				}
 				return part
 			}),
+			Results:     each(m.GetResults(), func(r *journalv1.CallResult) toolResultPart { return *splitResult(0, r) }),
 			PrivateRead: m.GetPrivateRead(),
 			Hosts:       m.GetHosts(),
 		}}}
@@ -181,6 +182,7 @@ func splitUsage(u *journalv1.Usage) *usagePart {
 		Output:         u.GetOutput(),
 		Reasoning:      u.GetReasoning(),
 		Estimated:      u.GetEstimated(),
+		AICreditsMilli: u.AiCreditsMilli,
 	}
 }
 
@@ -242,6 +244,7 @@ func splitResult(turn uint32, r *journalv1.CallResult) *toolResultPart {
 		Reused:    r.GetReused(),
 		Details:   string(r.GetDetails()),
 		WaitFor:   uuidText(r.GetWaitFor()),
+		Aborted:   r.GetAborted(),
 	}
 	switch c := r.GetContent().(type) {
 	case *journalv1.CallResult_Body:

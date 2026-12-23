@@ -362,9 +362,6 @@ func joinSession(p *sessionPart) (proto.Message, error) {
 }
 
 func joinClose(p *closePart) (proto.Message, error) {
-	if p.OrderState == 0 {
-		return nil, fmt.Errorf("a close entry with the state %d of its order", p.OrderState)
-	}
 	digest, err := hexBytes(p.EvidenceDigest)
 	if err != nil {
 		return nil, err

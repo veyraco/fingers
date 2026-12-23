@@ -491,7 +491,7 @@ func (a *actor) start(ctx context.Context) error {
 	}
 	order := messageBlock(dialect.BlockOrder, nil, parts)
 	start := &journalv1.StartContext{
-		OrderMessage: order.Text, OrderContent: partsBody(order.Content),
+		OrderMessage: order.Text, OrderContent: partsBody(order.Content), GapSeconds: a.rc.Manifest.Doc.GapSeconds,
 	}
 	start.MemoryCore, start.MemoryLate = memory()
 	a.core = start.MemoryCore

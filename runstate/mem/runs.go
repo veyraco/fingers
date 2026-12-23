@@ -82,7 +82,7 @@ func (s *Store) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstat
 	return step(ctx, s, "runstate/Run", "runstate/Run"+answer,
 		func(db *Database, _ time.Time) (runstate.RunRow, error) {
 			r := db.runs[runKey{org, id}]
-			if r == nil || r.row.State == core.RunEnded {
+			if r == nil {
 				return runstate.RunRow{}, runstate.ErrNotFound
 			}
 			return cloneRun(r.row), nil
@@ -198,9 +198,6 @@ func (s *Store) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) 
 				return runstate.EndResult{}, err
 			}
 			if r.row.State == core.RunEnded {
-				if in.FailureFingerprint != "" {
-					r.order.row.Failures = append(r.order.row.Failures, in.FailureFingerprint)
-				}
 				if r.row.Outcome != in.Outcome {
 					return r.endResult(), fmt.Errorf("%w: the run has ended with the outcome %s", runstate.ErrState, r.row.Outcome)
 				}

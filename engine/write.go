@@ -426,7 +426,7 @@ func (a *actor) settleCall(
 				made.Label = port.LabelOutsideContent
 			}
 			if runstate.KeepsResult(scope, state) {
-				kept = toolcall.StoredResult(*made)[:0]
+				kept = toolcall.StoredResult(*made)
 			}
 		case outcome.State == port.CloseRefused:
 			state = core.ChangeRefused
