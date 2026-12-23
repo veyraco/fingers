@@ -8,10 +8,12 @@
 // Invariants:
 //
 //   - A call with an id that already has a result gets that result and runs nothing.
+//   - Every stored batch knows every result before it. One that may not, because it came beside a call, counts as lost.
 //   - A loop is started again in the same run only when the mirrored entries know every change of the run. Otherwise the
 //     attempt ends, and the change rows protect the next one (FG58).
 //   - After a lost batch no call starts any more.
-//   - Once the loop has been told to stop, no call starts any more.
+//   - Once the loop has been told to stop, for whatever reason, no call starts any more until a new loop runs.
+//   - The end of a loop is taken once. The same report again is acknowledged and never taken for the end of the next loop.
 //   - Session entries are opaque: they are stored and given back in their order, and never read.
 //
 // docs/architecture/external-loop.md has the rules that the worker must keep.

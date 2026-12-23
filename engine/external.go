@@ -26,7 +26,8 @@ import (
 // Calls that wait at the same moment share one answer.
 
 // ErrNoLoop means that no request of an external loop is taken for the run at this moment: it does not run here, it has
-// ended or parked, or the copy is still reading its journal. The worker asks again.
+// ended or parked, or the copy is still reading its journal. The worker asks again, and gives its loop up when that lasts
+// (docs/architecture/external-loop.md).
 var ErrNoLoop = errors.New("engine: no external loop of this run is served here")
 
 // ExternalRun is a run whose loop runs at a worker outside the engine, as its ExternalLoopServer sees it (FG8): the Run
@@ -42,20 +43,26 @@ type ExternalRun interface {
 	// with the order. For one that goes on it is what people and the engine said since the last mirrored batch; when nobody
 	// said anything it is the order again.
 	Input() (port.ExternalStart, error)
+	// Started notes that a new loop runs with the last Input, or that one may run, when sure is false. Calls that another
+	// holder left open then run only when they are asked for. What the engine had to say is not said again when it is sure
+	// that the start carried it.
+	Started(sure bool)
 	// Check stands in front of a start of the loop and of its calls: the lease, a hand-over of the shard, an emergency
 	// stop, the access of the person, and the limits of the run.
 	Check() error
 	// Calls runs calls that have no result yet, and returns the results by their ids. A call that another holder began goes
-	// on. With an error the calls that got a result are still in the map. more is false when every result asks for the end
-	// of the run.
+	// on, and runs first when its loop is still there. With an error the calls that got a result are still in the map. more
+	// is false when every result asks for the end of the run.
 	Calls(ctx context.Context, calls []ExternalCall) (results map[string]port.ToolResult, more bool, err error)
-	// FirstResult returns the result that the call with this id got, also from another holder, and whether there is one.
+	// FirstResult returns the result that the call with this id got, also from another holder, and whether there is one. A
+	// notice that the engine had for the model at that moment stands behind it, as in the map of Calls.
 	FirstResult(id string) (r port.ToolResult, known bool, err error)
 
 	// Mirrored returns the number of the last mirrored batch in the journal; 0 when there is none.
 	Mirrored() uint64
-	// Mirror writes the next batch. covers says that the session in it has everything that the loop was told up to now.
-	Mirror(sequence uint64, entries [][]byte, covers bool) error
+	// Mirror writes the next batch. The session in it has everything that the loop was told up to now; a batch of which that
+	// is not sure must not be written, because the journal has no place to say so.
+	Mirror(sequence uint64, entries [][]byte) error
 	// Uncovered reports whether a change was made that no mirrored batch covers. A loop that is started again from the
 	// mirrored entries does not know of it and would make it a second time, and FG58 protects only another attempt.
 	Uncovered() bool
@@ -147,10 +154,11 @@ type external struct {
 	known     map[string]bool            // the ids of the calls that have a result
 	fresh     map[string]port.ToolResult // the results of the calls that ran last
 	open      *answer                    // calls that have no result: those that run, or that another holder began
+	started   bool                       // this holder started a new loop, which does not know the calls of the one before
 	batch     uint64
 	uncovered bool
 	silent    bool
-	said      [][]byte // notices since the last mirrored batch
+	said      [][]byte // notices that a loop was given since the last mirrored batch
 }
 
 // newExternal reads what the journal says about the loop.
@@ -167,15 +175,18 @@ func newExternal(a *actor, entries []journal.Entry) (*external, error) {
 		switch m := body.(type) {
 		case *journalv1.Answer:
 			_, calls = answerOf(m)
-			x.silent = len(calls) == 0
+			if x.silent = len(calls) == 0; !x.silent { // last words come after the batch that knows the notices
+				x.said = append(x.said, noticeTexts(m.GetNotices())...)
+			}
 		case *journalv1.Results:
 			for _, r := range m.GetResults() {
 				c := calls[uint16(r.GetNumber())]
 				x.known[c.GetProviderId()] = true
 				x.uncovered = x.uncovered || uncovers(core.EffectKind(c.GetEffect()), port.ToolStatus(r.GetStatus()))
 			}
+			x.said = append(x.said, noticeTexts(m.GetNotices())...)
 		case *journalv1.SdkEntries:
-			x.batch, x.uncovered, x.silent = m.GetSequence(), false, false
+			x.batch, x.uncovered, x.silent, x.said = m.GetSequence(), false, false, nil
 		case *journalv1.Steer:
 			x.silent = false
 		}
@@ -246,6 +257,9 @@ func (x *external) Input() (port.ExternalStart, error) {
 		return in, err
 	}
 	said = append(said, x.said...)
+	for _, n := range x.injected {
+		said = append(said, n.block.Text)
+	}
 	if len(in.Resume) == 0 || len(said) == 0 {
 		said = append(order, said...)
 	}
@@ -272,6 +286,41 @@ func (x *external) Input() (port.ExternalStart, error) {
 		in.Tools = append(slices.Clone(catalogue.Core), catalogue.Search, catalogue.Run) // the general pair (FG20)
 	}
 	return in, nil
+}
+
+// Started implements ExternalRun. The next answer entry has the notices that went with the start: whoever counts them, as the
+// life cycle does with a failed proof, reads the journal.
+func (x *external) Started(sure bool) {
+	x.started = true
+	if !sure {
+		return
+	}
+	for _, n := range x.takeInjected() {
+		x.said = append(x.said, n.block.Text)
+		x.unsaved = append(x.unsaved, n)
+	}
+}
+
+// noticeTexts returns the texts of the notices of an entry.
+func noticeTexts(notices []*journalv1.Notice) [][]byte {
+	var out [][]byte
+	for _, n := range notices {
+		out = append(out, n.GetText())
+	}
+	return out
+}
+
+// withNotices puts notices behind a result, as they stand behind the results in the conversation of the engine's own loop.
+func withNotices(r port.ToolResult, notices [][]byte) port.ToolResult {
+	text := join(notices)
+	switch {
+	case len(text) == 0:
+	case len(r.Content) > 0:
+		r.Content = append(slices.Clip(r.Content), dialect.ContentPart{Kind: dialect.ContentText, Text: text})
+	default:
+		r.Body = join([][]byte{r.Body, text})
+	}
+	return r
 }
 
 // textOf is a message for a loop that takes text only.
@@ -307,7 +356,9 @@ func (x *external) Check() error {
 func (x *external) Calls(ctx context.Context, calls []ExternalCall) (results map[string]port.ToolResult, more bool, err error) {
 	x.fresh = map[string]port.ToolResult{}
 	if an := x.open; an != nil {
-		if slices.ContainsFunc(an.waiting(), func(id string) bool {
+		// A loop that still runs waits for each of its open calls and repeats them in any order, so they run whichever comes
+		// first. A new loop may ask for one again under the same id.
+		if !x.started || slices.ContainsFunc(an.waiting(), func(id string) bool {
 			return slices.ContainsFunc(calls, func(c ExternalCall) bool { return c.ID == id })
 		}) {
 			x.loop.inTurn = true
@@ -366,8 +417,8 @@ func (x *external) work(ctx context.Context, an *answer) (more bool, err error) 
 	return more, x.e.h.Sandbox.EndOfTurn(ctx, x.actor)
 }
 
-// leave gives the calls of another holder that nobody asks for any more a result: the loop was started again and does not
-// know them. None of them runs: recovery settled those that were sent.
+// leave gives the calls of another holder that nobody asks for any more a result: the loop has ended, or was started again
+// and does not know them. None of them runs: recovery settled those that were sent.
 func (x *external) leave(ctx context.Context) error {
 	an := x.open
 	x.open = nil
@@ -393,25 +444,27 @@ func (x *external) leave(ctx context.Context) error {
 		}
 		results = append(results, r)
 	}
-	return x.results(ctx, an, results)
+	notices := x.takeInjected() // nobody reads these results, so the notices wait for the next ones or for a start
+	err := x.results(ctx, an, results)
+	x.injected = append(notices, x.injected...)
+	return err
 }
 
-// keep notes the results that were written, and the notices with them.
+// keep notes the results that were written. The notices that were written with them go to the loop behind the last one.
 func (x *external) keep(results []callResult, notices []message) {
+	said := noticeTexts(noticesBody(notices))
+	x.said = append(x.said, said...)
 	for i := range results {
 		r := &results[i]
 		x.known[r.ProviderID] = true
 		if x.fresh != nil {
-			x.fresh[r.ProviderID] = r.result
+			result := r.result
+			if i == len(results)-1 {
+				result = withNotices(result, said)
+			}
+			x.fresh[r.ProviderID] = result
 		}
 		x.uncovered = x.uncovered || uncovers(r.plan.Plan.Effect, r.result.Status)
-	}
-	x.say(notices)
-}
-
-func (x *external) say(notices []message) {
-	for _, n := range notices {
-		x.said = append(x.said, n.block.Text)
 	}
 }
 
@@ -426,14 +479,18 @@ func (x *external) FirstResult(id string) (port.ToolResult, bool, error) {
 	}
 	var calls map[uint16]*journalv1.ToolCall
 	var found *journalv1.CallResult
+	var notices [][]byte // that stand behind it
 	if err := eachBody(entries, func(body any) error {
 		switch m := body.(type) {
 		case *journalv1.Answer:
 			_, calls = answerOf(m)
 		case *journalv1.Results:
-			for _, r := range m.GetResults() {
-				if found == nil && calls[uint16(r.GetNumber())].GetProviderId() == id {
-					found = r
+			for i, r := range m.GetResults() {
+				if found != nil || calls[uint16(r.GetNumber())].GetProviderId() != id {
+					continue
+				}
+				if found = r; i == len(m.GetResults())-1 {
+					notices = noticeTexts(m.GetNotices())
 				}
 			}
 		}
@@ -442,19 +499,18 @@ func (x *external) FirstResult(id string) (port.ToolResult, bool, error) {
 		return port.ToolResult{}, false, err
 	}
 	r, err := resultOf(found, x.get)
-	return r, err == nil, err
+	return withNotices(r, notices), err == nil, err
 }
 
 // Mirrored implements ExternalRun.
 func (x *external) Mirrored() uint64 { return x.batch }
 
 // Mirror implements ExternalRun.
-func (x *external) Mirror(sequence uint64, entries [][]byte, covers bool) error {
+func (x *external) Mirror(sequence uint64, entries [][]byte) error {
 	if _, err := x.append(journal.KindSDK, &journalv1.SdkEntries{Sequence: sequence, Entries: entries}); err != nil {
 		return err
 	}
-	x.batch, x.silent, x.said = sequence, false, nil
-	x.uncovered = x.uncovered && !covers
+	x.batch, x.uncovered, x.silent, x.said = sequence, false, false, nil
 	return nil
 }
 
@@ -501,7 +557,7 @@ func (x *external) LastWords(ctx context.Context, text string) error {
 // Silent implements ExternalRun.
 func (x *external) Silent() bool { return x.silent }
 
-// Finish implements ExternalRun.
+// Finish implements ExternalRun. What the life cycle injects waits for the next start.
 func (x *external) Finish(ctx context.Context) (Verdict, error) {
 	if x.leaving() {
 		return Lost, ErrLost // the next holder asks for the proof
@@ -509,7 +565,6 @@ func (x *external) Finish(ctx context.Context) (Verdict, error) {
 	verdict, err := x.e.h.Lifecycle.Finish(ctx, x.actor)
 	if err == nil && verdict == Continue {
 		x.silent = false
-		x.say(x.takeInjected())
 	}
 	return verdict, err
 }

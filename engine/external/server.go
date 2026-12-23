@@ -34,7 +34,7 @@ var (
 type Config struct {
 	StartFor time.Duration // 1 min: how long a start of the loop is tried again
 	CallFor  time.Duration // 10 s: the longest that the worker may take to answer one Start or Stop
-	EndFor   time.Duration // 10 s: how long a loop that was told to stop may take for its last batch and its end
+	EndFor   time.Duration // 10 s: how long a loop that was told to stop may take to end, and how long a lost Stop is repeated
 	Quiet    time.Duration // 5 min: after so long without a request the engine asks for the loop by starting it again
 	Silent   time.Duration // 15 min: after so long a loop that cannot be started again counts as gone
 }
@@ -80,7 +80,7 @@ func (s *Server) Run(ctx context.Context, r engine.Run) (engine.Verdict, error) 
 		return engine.Ended, errNotServed
 	}
 	ref := refOf(r)
-	l := &loop{s: s, run: run, gained: true}
+	l := &loop{s: s, run: run, gained: true, stored: run.Mirrored()}
 	s.mu.Lock()
 	s.loops[ref] = l
 	s.mu.Unlock()
@@ -151,8 +151,7 @@ type request struct {
 type batch struct {
 	sequence uint64
 	entries  [][]byte
-	dropped  bool // a batch before this one was lost
-	during   bool // it came while calls ran, so it does not know their results
+	dropped  bool // a batch before this one was lost, or this one counts as lost
 }
 
 type answer struct {

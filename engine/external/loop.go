@@ -16,6 +16,10 @@ import (
 const (
 	pauseFrom = time.Second // the first wait between two starts; each next one is twice as long
 	pauseTo   = 15 * time.Second
+
+	// restartLooks is after how many answers that the loop runs, with no repeated report of its end between them, the loop
+	// that runs counts as the new one.
+	restartLooks = 3
 )
 
 // loop is one run whose loop runs outside, while this copy has it. The run's own task has everything but the mailbox.
@@ -25,21 +29,30 @@ type loop struct {
 
 	mu     sync.Mutex // guards the mailbox; never held while something waits
 	box    []*request
-	busy   bool // calls run
-	lossy  bool // the worker lost a batch
+	busy   bool   // calls were taken out of the box and have no answer yet
+	stored uint64 // the last batch in the journal
+	lossy  bool   // a batch was lost
 	closed bool
 
-	over   bool // the worker said that the loop has ended, and it was not started since
-	gained bool // a batch came since the loop was started
+	over    bool  // the worker said that the loop has ended, and it was not started since
+	ending  uint8 // how the last loop ended, when over or assumed
+	assumed bool  // a new loop is taken to run because the worker said that one does, and nothing came from it yet
+	told    bool  // the loop was told to stop
+	gained  bool  // a batch came since the loop was started
 }
 
 // post leaves a request. That a batch was lost counts at once: the call that runs is then the last one.
+//
+// A new batch that comes while a call waits or runs counts as lost too. Nobody can say whether it knows the result, and one
+// that is stored covers every change, also for the next holder. Whether a call waits is asked here, under the lock, because
+// the run may be about to take it.
 func (l *loop) post(q *request) bool {
 	l.mu.Lock()
 	ok := !l.closed
 	if ok {
 		if q.batch != nil {
-			q.batch.during = l.busy
+			beside := l.busy || slices.ContainsFunc(l.box, func(q *request) bool { return q.call != nil })
+			q.batch.dropped = q.batch.dropped || beside && q.batch.sequence > l.stored
 			l.lossy = l.lossy || q.batch.dropped
 		}
 		l.box = append(l.box, q)
@@ -74,13 +87,18 @@ func (l *loop) next() []*request {
 	}
 	out := l.box[:n:n]
 	l.box = l.box[n:]
+	l.busy = n > 0 && out[0].call != nil
 	return out
 }
 
-func (l *loop) setBusy(busy bool) {
+// give answers the calls that next returned. Only then may a batch know their results.
+func (l *loop) give(asked []*request, answers []answer) {
 	l.mu.Lock()
-	l.busy = busy
-	l.mu.Unlock()
+	defer l.mu.Unlock()
+	for i, q := range asked {
+		q.answer(answers[i])
+	}
+	l.busy = false
 }
 
 // close answers everybody who still waits. A run that is lost here is served by its next holder, which the worker asks
@@ -109,7 +127,7 @@ func (l *loop) close(lost bool) {
 // job is not done.
 func (l *loop) play(ctx context.Context) (engine.Verdict, error) {
 	if l.run.Silent() { // the last holder went away before it asked for the proof
-		l.over = true
+		l.over, l.ending = true, finished
 		if verdict, err := l.run.Finish(ctx); err != nil || verdict != engine.Continue {
 			return verdict, err
 		}
@@ -149,43 +167,85 @@ func (l *loop) start(ctx context.Context) error {
 	}
 	rt := l.s.rt
 	until := rt.Steady() + l.s.c.StartFor
+	unclear, looks := false, 0 // a try may have started the loop; how often the worker said that one runs
 	for pause := pauseFrom; ; pause = min(2*pause, pauseTo) {
 		err := l.s.bounded(ctx, func(ctx context.Context) error { return l.s.worker.Start(ctx, l.run.Context(), in) })
+		runs := err != nil && l.s.runs(err)
 		switch {
 		case err == nil:
-			l.over, l.gained = false, false
+			if l.over {
+				l.words() // a report of the old end that came in the meantime is not one of the new loop
+			}
+			l.began(false)
 			return nil
-		case l.s.runs(err) && !l.over: // a loop that has reported its end is only not cleared away yet
+		case l.over:
+			// Either the loop that has ended is not cleared away yet, or a new one runs: from a try whose answer was lost, or
+			// from another holder.
+			repeated, word := l.words()
+			switch {
+			case repeated:
+				unclear, looks = false, 0
+			case runs:
+				looks++
+			default:
+				unclear = true
+			}
+			if word || runs && !repeated && (unclear || looks == restartLooks) {
+				l.began(true)
+				return nil
+			}
+		case runs:
+			if unclear { // it may be a new one: a call of the old one that ran now could be made twice
+				l.run.Started(false)
+			}
 			return nil
-		case rt.Steady() >= until:
+		default:
+			unclear = true
+		}
+		if rt.Steady() >= until {
 			return fmt.Errorf("external: the loop could not be started: %w", err)
 		}
-		l.heardEnd()
 		if err := l.run.Wait(pause, func() bool { return false }); err != nil {
 			return err
 		}
 	}
 }
 
-// heardEnd acknowledges once more that a loop has ended: its worker got no answer to the first report, and clears the loop
-// away only when it has one. It is called while the loop is over, so every report that waits is a repeated one.
-func (l *loop) heardEnd() {
+// began notes that a new loop runs. assumed says that no start of this copy was answered with yes.
+func (l *loop) began(assumed bool) {
+	l.over, l.told, l.gained, l.assumed = false, false, false, assumed
+	l.run.Started(true)
+}
+
+// words looks at what waits in the mailbox while the loop is over. repeated says that the worker reported the known end once
+// more, because it got no answer; it clears the loop away only when it has one, so it gets one here. word says that something
+// else waits, which only a new loop can have sent: the old one sends nothing after its end, and a new one mirrors what it
+// did before it reports its own end.
+func (l *loop) words() (repeated, word bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.box = slices.DeleteFunc(l.box, func(q *request) bool {
-		if q.end == nil || !l.over {
+		if word = word || q.end == nil || q.end.Kind != l.ending; word {
 			return false
 		}
+		repeated = true
 		q.answer(answer{})
 		return true
 	})
+	return repeated, word
 }
 
-// stop ends a loop that has not reported its end. One try is enough: a worker that does not hear it is told to stop by the
-// answer to its next request.
+// stop ends a loop that has not reported its end. A worker that gives an error may not have heard it, and nothing else tells
+// it: when the run is gone its requests get engine.ErrNoLoop. So it is told again for EndFor, and at least twice.
 func (l *loop) stop(ctx context.Context) {
-	if !l.over {
-		_ = l.s.bounded(ctx, func(ctx context.Context) error { return l.s.worker.Stop(ctx, l.run.Context()) })
+	rt := l.s.rt
+	until := rt.Steady() + l.s.c.EndFor
+	for pause := pauseFrom; !l.over; pause = min(2*pause, pauseTo) {
+		err := l.s.bounded(ctx, func(ctx context.Context) error { return l.s.worker.Stop(ctx, l.run.Context()) })
+		if err == nil || ctx.Err() != nil || pause > pauseFrom && rt.Steady() >= until {
+			return
+		}
+		rt.Sleep(pause)
 	}
 }
 
@@ -210,13 +270,21 @@ func (l *loop) serve(ctx context.Context) (end engine.ExternalOutcome, err error
 			err = l.run.Wait(until-rt.Steady(), l.waits)
 		}
 		if len(asked) > 0 {
-			switch q := asked[0]; {
+			q, assumed := asked[0], l.assumed
+			l.assumed = false
+			switch {
 			case q.call != nil:
 				err = l.calls(ctx, asked, last != nil)
 			case q.batch != nil:
 				err = l.mirror(q)
-			default:
+			case assumed && q.end.Kind == l.ending: // the end of the old loop once more, so no new one runs
 				l.over = true
+				q.answer(answer{})
+				if err := l.start(ctx); err != nil {
+					return end, err
+				}
+			default:
+				l.over, l.ending = true, q.end.Kind
 				if end = *q.end; last == nil && end.Kind == finished {
 					err = l.run.LastWords(ctx, end.FinalText)
 				}
@@ -262,55 +330,57 @@ func (l *loop) quiet(ctx context.Context, heard *time.Duration) error {
 	return nil
 }
 
-// calls answers calls that waited at the same moment. ending says that the loop was told to stop.
+// calls answers calls that waited at the same moment. ending says that the run does not go on. A loop that was told to stop,
+// here or before, starts no call any more.
 func (l *loop) calls(ctx context.Context, asked []*request, ending bool) error {
+	answers := make([]answer, len(asked))
 	var fresh []engine.ExternalCall
-	var open []*request
+	known := false
 	for i, q := range asked {
-		r, known, err := l.run.FirstResult(q.call.ID)
+		r, have, err := l.run.FirstResult(q.call.ID)
 		switch {
 		case err != nil:
-			for _, q := range slices.Concat(open, asked[i:]) {
-				q.answer(answer{err: err})
+			for i := range answers {
+				answers[i] = answer{err: err}
 			}
+			l.give(asked, answers)
 			return err
-		case known:
-			q.answer(answer{result: engine.ExternalResult{Result: r, Stop: ending || l.mustStop()}})
-		case ending || l.dropped():
-			q.answer(answer{result: engine.ExternalResult{Result: aborted(), Stop: true}})
+		case have:
+			known = true
 		default:
-			open = append(open, q)
+			r = aborted()
 			if !slices.ContainsFunc(fresh, func(c engine.ExternalCall) bool { return c.ID == q.call.ID }) {
 				fresh = append(fresh, *q.call)
 			}
 		}
+		answers[i].result.Result = r
 	}
-	if len(fresh) == 0 {
-		return nil
-	}
-	var results map[string]port.ToolResult
-	more := true
-	err := l.run.Check()
-	if err == nil {
-		l.setBusy(true)
-		results, more, err = l.run.Calls(ctx, fresh)
-		l.setBusy(false)
-	}
-	if err == nil && !more {
-		err = errDone
-	}
-	stop := err != nil || l.mustStop()
-	for _, q := range open {
-		r, ok := results[q.call.ID]
-		if !ok {
-			r = aborted()
+	var err error
+	stop := ending || l.told || l.dropped() || known && l.mustStop()
+	if !stop && len(fresh) > 0 {
+		var results map[string]port.ToolResult
+		more := true
+		if err = l.run.Check(); err == nil {
+			results, more, err = l.run.Calls(ctx, fresh)
 		}
-		a := answer{result: engine.ExternalResult{Result: r, Stop: stop}}
-		if errors.Is(err, engine.ErrLost) {
-			a = answer{err: err} // the next holder answers
+		if err == nil && !more {
+			err = errDone
 		}
-		q.answer(a)
+		for i, q := range asked {
+			if r, ok := results[q.call.ID]; ok {
+				answers[i].result.Result = r
+			}
+			if errors.Is(err, engine.ErrLost) {
+				answers[i] = answer{err: err} // the next holder answers
+			}
+		}
+		stop = err != nil || l.mustStop()
 	}
+	l.told = l.told || stop
+	for i := range answers {
+		answers[i].result.Stop = stop && answers[i].err == nil
+	}
+	l.give(asked, answers)
 	return err
 }
 
@@ -324,7 +394,7 @@ func (l *loop) mustStop() bool {
 func (l *loop) mirror(q *request) error {
 	b, stored := q.batch, l.run.Mirrored()
 	switch {
-	case b.dropped: // what is in it has a hole in front of it
+	case b.dropped: // what is in it has a hole in front of it, or may not know a change
 		q.answer(answer{accepted: stored})
 		return errDropped
 	case b.sequence <= stored:
@@ -334,8 +404,12 @@ func (l *loop) mirror(q *request) error {
 		q.answer(answer{accepted: stored, err: errGap})
 		return nil
 	}
-	err := l.run.Mirror(b.sequence, b.entries, !b.during)
-	q.answer(answer{accepted: l.run.Mirrored(), err: err})
+	err := l.run.Mirror(b.sequence, b.entries)
+	stored = l.run.Mirrored()
+	l.mu.Lock()
+	l.stored = stored
+	l.mu.Unlock()
+	q.answer(answer{accepted: stored, err: err})
 	switch {
 	case err == nil:
 		l.gained = true

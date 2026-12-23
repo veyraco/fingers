@@ -16,6 +16,9 @@ Three things have no form for that today:
 - **The task of the run.** It waits for the script (`engine/calls.go`, `hand`), and it is the only one that may write the
   journal.
 
+A fourth thing is missing in the request: `engine.ExternalCall` does not say which script the call comes from. So the call
+that it belongs to is not known, and 200 calls for each script cannot be counted.
+
 ## Two ways
 
 1. **Entries of their own.** A `script_calls` entry names the call it belongs to, the external id and the plan; its result
