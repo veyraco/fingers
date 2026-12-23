@@ -30,7 +30,7 @@ func newRequest(content dialect.Content) *request {
 			continue
 		}
 		mark := []byte(plainMark)
-		last := bytes.LastIndex(data, mark)
+		last := bytes.Index(data, mark)
 		if last < 0 {
 			last = len(data) - len("]")
 		}
