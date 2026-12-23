@@ -34,7 +34,7 @@ The full-screen terminal interface, the extension API and most of the model prov
 | `dialect/` | A Go module of its own: request formats of model providers, and the wire form of a model call |
 | `proto/`, `gen/` | Protobuf files, and the Go code generated from them |
 | `ci/` | The scripts that CI runs |
-| `conformance/` | What the old code does, recorded as files that the new code is tested against |
+| `conformance/` | What the old code does, recorded as files that the new code is tested against, and the [kits](conformance/README.md#the-kits) with which another program tests that it keeps a contract of the engine |
 | `tools/` | The Rust workspace of the seven tools and of `fingers-toolhost`, the program that runs them; [`PROTOCOL.md`](tools/PROTOCOL.md) describes how a client talks to it |
 | `docs/` | How the engine works, notes, and one page for each finished piece of work |
 | `legacy/ts/` | The frozen TypeScript tree |

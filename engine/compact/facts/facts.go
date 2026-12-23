@@ -1,13 +1,12 @@
 // Package facts writes what code adds to the summary of a compaction (FG26, GR658): the files, the plan, the open points of
 // the definition of done and the changes the run made. The model that wrote the summary has no part in it, so a summary
-// cannot lose one of them.
+// cannot lose one of them. The words around the facts are texts of conformance/texts, engine/compaction_*.txt.
 //
 // There is one function for all readers. A run, a run that another copy took over and the export of a journal
 // (session.FromJournal) make the text from the same journal entry, so all of them say the same.
 package facts
 
 import (
-	_ "embed" // for the texts
 	"slices"
 	"strconv"
 	"strings"
@@ -24,22 +23,6 @@ const (
 	maxChanges = 200
 	// maxTarget is the longest name of what a change changed, in characters.
 	maxTarget = 200
-)
-
-// The texts. Their place is conformance/texts/engine, see docs/built/FX-27.md.
-var (
-	//go:embed texts/plan.txt
-	textPlan string
-	//go:embed texts/open_points.txt
-	textOpenPoints string
-	//go:embed texts/changes_made.txt
-	textChangesMade string
-	//go:embed texts/change_unknown.txt
-	textChangeUnknown string
-	//go:embed texts/change_times.txt
-	textChangeTimes string
-	//go:embed texts/changes_left_out.txt
-	textChangesLeftOut string
 )
 
 // Block returns the text of the block that stands for the older turns: Summary in the frame that tells the model what it is.
@@ -63,7 +46,7 @@ func plan(m *journalv1.Compacted) string {
 	if text == "" {
 		return ""
 	}
-	return fill(textPlan, "plan", text)
+	return fill(texts.Get("engine/compaction_plan.txt"), "plan", text)
 }
 
 func openPoints(m *journalv1.Compacted) string {
@@ -76,7 +59,7 @@ func openPoints(m *journalv1.Compacted) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	return fill(textOpenPoints, "points", strings.Join(lines, "\n"))
+	return fill(texts.Get("engine/compaction_open_points.txt"), "points", strings.Join(lines, "\n"))
 }
 
 // changes lists what was changed. Changes with the same tool, target and state share a line, at the place of the last one.
@@ -107,20 +90,20 @@ func changes(m *journalv1.Compacted) string {
 	var lines []string
 	if left := len(order) - maxChanges; left > 0 {
 		order = order[:maxChanges]
-		lines = append(lines, fill(textChangesLeftOut, "count", strconv.Itoa(left)))
+		lines = append(lines, fill(texts.Get("engine/compaction_changes_left_out.txt"), "count", strconv.Itoa(left)))
 	}
 	slices.Reverse(order)
 	for _, c := range order {
 		line := strings.TrimSpace("- " + c.tool + " " + c.target)
 		if n := times[c]; n > 1 && !c.unknown {
-			line += fill(textChangeTimes, "count", strconv.Itoa(n))
+			line += fill(texts.Get("engine/compaction_change_times.txt"), "count", strconv.Itoa(n))
 		}
 		if c.unknown {
-			line += textChangeUnknown
+			line += texts.Get("engine/compaction_change_unknown.txt")
 		}
 		lines = append(lines, line)
 	}
-	return fill(textChangesMade, "changes", strings.Join(lines, "\n"))
+	return fill(texts.Get("engine/compaction_changes_made.txt"), "changes", strings.Join(lines, "\n"))
 }
 
 // How an entry of Compacted.files says what happened to the file.

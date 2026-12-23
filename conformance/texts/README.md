@@ -7,7 +7,9 @@ the legacy text. The folder `engine/` holds the texts that the legacy tree does 
 below). Go reads the files through the package `conformance/texts` (`texts.Get`), which embeds this folder;
 the module `dialect` holds checked copies of `dialect/`; Rust includes the files (`include_str!`). No Go or
 Rust source repeats one of these texts as a string of its own, with one exception: `session/texts.go` holds the
-texts around a session entry cut at their placeholders; `TestTexts` compares them with the files.
+texts around a session entry cut at their placeholders; `TestTexts` compares them with the files. One more is owed:
+`engine/lifecycle/finish.go` still has the words of `engine/proof_missing.txt` and `engine/answer_unfinished.txt` as
+constants, and nothing compares them with the files yet.
 
 The wording is behaviour that models were evaluated with, and some of it is part of prompts that providers
 cache and of turns that sessions store. Do not improve it. A changed byte is a change of behaviour and needs
@@ -95,6 +97,14 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/output_not_saved.txt` | Stands in the notes of `bash` in the place of the path, when the complete output could not be written to a file | none, GR679 |
 | `engine/edit_not_utf8.txt` | The whole result of `edit` for a file that is not UTF-8; the file was not changed | DV-66 |
 | `engine/loop_continues.txt` | The prompt of an external loop that goes on from its mirrored session when nobody said anything | none, FG8 |
+| `engine/proof_missing.txt` | The first line of the message when a check found that the job is not done; the missing points follow, one per line | none, FG12 |
+| `engine/answer_unfinished.txt` | The missing point when the last answer was cut off and the proof of the job comes later | none, FG12 |
+| `engine/compaction_plan.txt` | The plan of the job, behind the summary of a compaction | none, GR658 |
+| `engine/compaction_open_points.txt` | What the definition of done still misses, behind the summary; one line for each point | none, GR658 |
+| `engine/compaction_changes_made.txt` | The changes of the run, behind the summary; one line for each | none, GR658 |
+| `engine/compaction_change_times.txt` | Ends the line of a change that was made several times | none, GR658 |
+| `engine/compaction_change_unknown.txt` | Ends the line of a change whose outcome nobody knows | none, GR658 |
+| `engine/compaction_changes_left_out.txt` | The first line when there are more changes than the model gets | none, GR658 |
 
 A new text is added the same way, in the pull request that needs it: the file, its entry with the decision
 code, and a description of each new placeholder. The wording of these texts is a first version; it changes

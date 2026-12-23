@@ -58,11 +58,12 @@
   "arguments": "The arguments of one tool call: each as serialize_argument.txt, joined by a comma and a space. compaction/serialize_tool_call.txt lists them in received order (names that are whole numbers first, ascending).",
   "arguments_json": "The received arguments, before coercion, as JSON with an indent of two spaces, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form. U+2028 and U+2029 are written raw, a lone surrogate as a lower-case \\udXXX escape.",
   "bytes": "A byte count as a decimal number. In engine/arguments_too_large.txt: the size of the repaired and coerced arguments of the call, the bytes that would be handed to core.CanonicalJSON; above the cap on bytes that form is not written to its end, and the value is \"more than \" and the cap (DV-21).",
+  "changes": "The changes, one per line, each after a hyphen and a space, the newest one last. The first line can be compaction_changes_left_out.txt.",
   "code": "The error code of the operating system, for example ENOENT.",
   "command": "The shell command as the person typed it.",
   "content": "The text the frame wraps, unchanged.",
   "conversation": "The serialized conversation: the serialize_* texts joined by an empty line.",
-  "count": "A count as a decimal number. In compaction/truncated_marker.txt: the number of UTF-16 code units removed, computed as the length of the text minus the limit (2,000), also when the cut keeps one unit less to spare a surrogate pair. In engine/repeat_warning.txt: the number of this call in the row of calls to the same tool with the same arguments and the same result, counted from 1 (3 by default, the first call that carries the warning).",
+  "count": "A count as a decimal number. In compaction/truncated_marker.txt: the number of UTF-16 code units removed, computed as the length of the text minus the limit (2,000), also when the cut keeps one unit less to spare a surrogate pair. In engine/repeat_warning.txt: the number of this call in the row of calls to the same tool with the same arguments and the same result, counted from 1 (3 by default, the first call that carries the warning). In engine/compaction_change_times.txt: how many times the change was made. In engine/compaction_changes_left_out.txt: how many lines are not shown.",
   "cwd": "The working directory of the call.",
   "docs_path": "Path of the documentation folder of the installed command line.",
   "double_limit": "Twice the limit in force, as a decimal number.",
@@ -93,6 +94,8 @@
   "output": "The captured output.",
   "path": "The path as the call gave it, not resolved.",
   "percent": "The share of the limit at which the notice is sent, as a whole number without a sign: the configured share (80 by default), not the measured use, so the text of one limit has one form.",
+  "plan": "The plan as the owner of the job gives it, without white space around it.",
+  "points": "The open points, one per line, each after a hyphen and a space.",
   "previous_summary": "The summary written by the compaction before this one.",
   "prompt": "The prompt text the frame extends.",
   "readme_path": "Path of the main documentation file of the installed command line.",
@@ -2392,9 +2395,10 @@
    "source": null,
    "decision": "GR619",
    "users": [
-    "toolcall"
+    "toolcall",
+    "engine/sandbox"
    ],
-   "note": "DV-15: the result of a call whose owner did not answer, or whose connection failed.",
+   "note": "DV-15: the result of a call whose owner did not answer, or whose connection failed. Also that of a changing sandbox call when the sandbox could not be made ready; nothing ran.",
    "bytes": 54,
    "sha256": "967ce930c39e01dcb8b0036af02997a5ea1d4531008c7607793593e63d35f4d9"
   },
@@ -2526,9 +2530,10 @@
    "source": null,
    "decision": "GR679",
    "users": [
+    "engine/sandbox",
     "tools/crates/fingers-toolhost"
    ],
-   "note": "The result of a call that is asked for again after the host had to drop its stored result. The call does not run a second time.",
+   "note": "The result of a call that is asked for again after the host had to drop its stored result. The call does not run a second time. Also that of a sandbox call whose sandbox was lost while it ran, when a second run could do harm.",
    "bytes": 75,
    "sha256": "469ec18c2da271f028dfd5fb7715774060423c0ab6c56dccaa778aeeaeeb35b7"
   },
@@ -2575,6 +2580,94 @@
    "note": "The prompt of an external loop that goes on from its mirrored session when neither a person nor the engine has said anything. The order is not sent again.",
    "bytes": 138,
    "sha256": "0b934eeae08a4b8ca8c7f7c10641d789bce3d598fd00ab934a4dd1d4a40becb9"
+  },
+  {
+   "file": "engine/proof_missing.txt",
+   "source": null,
+   "decision": "FG12",
+   "users": [
+    "engine/lifecycle"
+   ],
+   "note": "The first line of the message when a check found that the job is not done. The missing points follow, one per line, each after a hyphen and a space. The life cycle also knows the message by this line when it counts the returns to the model. engine/lifecycle/finish.go still has the words as a constant.",
+   "bytes": 125,
+   "sha256": "156c0ef4518343f1c446d07e381225127e7bfc82507ae363b9b1d30e1d4d700c"
+  },
+  {
+   "file": "engine/answer_unfinished.txt",
+   "source": null,
+   "decision": "FG12",
+   "users": [
+    "engine/lifecycle"
+   ],
+   "note": "The one missing point behind engine/proof_missing.txt when the proof of the job comes later and the last answer was cut off. engine/lifecycle/finish.go still has the words as a constant.",
+   "bytes": 41,
+   "sha256": "2dafa4d79f46a290ba3cf0db6f9a1935899fd83750e1f65fa87c421e18ea0379"
+  },
+  {
+   "file": "engine/compaction_plan.txt",
+   "source": null,
+   "decision": "GR658",
+   "users": [
+    "engine/compact/facts"
+   ],
+   "note": "The plan of the job, behind the summary of a compaction.",
+   "bytes": 23,
+   "sha256": "e2b4b1dbc2f2fee4cf8a598443ad2cbf727a2f6f2275cb5ef38f745e50afe696"
+  },
+  {
+   "file": "engine/compaction_open_points.txt",
+   "source": null,
+   "decision": "GR658",
+   "users": [
+    "engine/compact/facts"
+   ],
+   "note": "What the definition of done still misses, behind the summary; one line for each point.",
+   "bytes": 77,
+   "sha256": "6f09c514a4c65f3b1a06ec474b6fb06fdc46acfe52f0f96f6b229feee753b0c4"
+  },
+  {
+   "file": "engine/compaction_changes_made.txt",
+   "source": null,
+   "decision": "GR658",
+   "users": [
+    "engine/compact/facts"
+   ],
+   "note": "The changes of the run, behind the summary; one line for each.",
+   "bytes": 99,
+   "sha256": "0e1fa997438a69c696af15669f32cfae5ccc9e39f2cee1224378dda48ececa3e"
+  },
+  {
+   "file": "engine/compaction_change_times.txt",
+   "source": null,
+   "decision": "GR658",
+   "users": [
+    "engine/compact/facts"
+   ],
+   "note": "Ends the line of a change that was made several times.",
+   "bytes": 23,
+   "sha256": "11cb1f6477f52e7aad3ab6dbf60fcd0bc74e329bba9fabeea6683c72add2c3ad"
+  },
+  {
+   "file": "engine/compaction_change_unknown.txt",
+   "source": null,
+   "decision": "GR658",
+   "users": [
+    "engine/compact/facts"
+   ],
+   "note": "Ends the line of a change whose outcome nobody knows.",
+   "bytes": 61,
+   "sha256": "4403bf01b2c876cd834bddb1cfc214c0acd2b8312458547e7e2940307f505e1a"
+  },
+  {
+   "file": "engine/compaction_changes_left_out.txt",
+   "source": null,
+   "decision": "GR658",
+   "users": [
+    "engine/compact/facts"
+   ],
+   "note": "The first line when there are more changes than the model gets.",
+   "bytes": 52,
+   "sha256": "ffde7670d4b8045ddad0e2310cc491ee2ed5d7cbbde1bd38e59d56bcdfbac963"
   }
  ]
 }
