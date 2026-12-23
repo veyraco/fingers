@@ -2,8 +2,10 @@ package lifecycle
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -315,11 +317,14 @@ func TestStopOfParkedRun(t *testing.T) {
 	})
 }
 
-// A person's stop never waits for a journal. A parked run whose journal has a gap, cannot be read or takes no entry ends by its
-// row alone, and nothing is written behind the gap. Without a stop it stays parked.
+// A person's stop never waits for a journal, nor for an object that belongs to it. A parked run whose journal has a gap, cannot
+// be read or takes no entry ends by its row alone, and nothing is written behind the gap. Without a stop it stays parked.
 func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
-	for name, breaks := range map[string]func(j *job){
-		"it has a gap": func(j *job) {
+	for name, c := range map[string]struct {
+		breaks func(j *job)
+		large  bool // a result of the run is too large for its entry
+	}{
+		"it has a gap": {breaks: func(j *job) {
 			ctx, all := context.Background(), j.stored()
 			check(j.r.kept.Drop(ctx, j.ref))
 			for i, e := range all {
@@ -327,19 +332,28 @@ func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
 					check(j.r.kept.Append(ctx, j.ref, e))
 				}
 			}
-		},
-		"it cannot be read":   func(j *job) { j.r.w.OnPoint("a", "engine/read", kernel.Fail()) },
-		"it takes no entries": func(j *job) { j.r.w.OnPoint("a", "engine/journal", kernel.Fail()) },
+		}},
+		"it cannot be read":   {breaks: func(j *job) { j.r.w.OnPoint("a", "engine/read", kernel.Fail()) }},
+		"it takes no entries": {breaks: func(j *job) { j.r.w.OnPoint("a", "engine/journal", kernel.Fail()) }},
+		"a result in an object cannot be read": {large: true, breaks: func(j *job) {
+			if keys := j.r.host.Objects.Keys(j.r.org); len(keys) != 1 {
+				j.r.t.Errorf("the objects are %q, want one result", keys)
+			}
+			j.r.w.OnPoint("a", "engine/object", kernel.Fail())
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			play(t, 3, 20*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+			play(t, 3, 20*time.Minute, []fake.Tool{asks(), looksAtMuch()}, func(r *rig) func() {
 				m := r.add("a", 1)
 				j := r.place(core.LoopEngine, nil)
+				if c.large {
+					check(r.script.Add(r.says("look>a", "look>b")))
+				}
 				check(r.script.Add(r.says("setprice>a")))
 				var parked runstate.RunRow
 				entries := 0
 				r.when(j.is(core.RunParked), time.Minute, func() {
-					breaks(j)
+					c.breaks(j)
 					parked, entries = j.row(), len(j.stored())
 					j.send(journal.SignalSteer, 1, "Take the blue ones.")
 					r.w.Runtime("test").Sleep(3 * time.Minute)
@@ -363,6 +377,20 @@ func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
 			})
 		})
 	}
+}
+
+// looksAtMuch returns a reading tool of which two results do not fit into one entry, because nothing makes them small.
+func looksAtMuch() fake.Tool {
+	t := tool("look", core.EffectReads)
+	t.Limit.MaxResultBytes = 900 << 10
+	t.Do = func(arguments []byte) port.ToolResult {
+		random, body := rand.New(rand.NewChaCha8(sha256.Sum256(arguments))), make([]byte, 800<<10)
+		for i := range body {
+			body[i] = byte('#' + random.IntN(56))
+		}
+		return port.ToolResult{Body: body}
+	}
+	return t
 }
 
 // session stands for the sandbox session of a run.

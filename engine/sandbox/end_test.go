@@ -373,42 +373,62 @@ func TestLastSaveIsNeeded(t *testing.T) {
 }
 
 // A run that comes back to a sandbox that had stayed with the broker goes on in it with all its files, and the model is told
-// nothing. The time in between is the broker's own: it is not noted, also when the sandbox is given back later (MT4).
+// nothing. The time in between is the broker's own: it is not noted, also when the sandbox is given back later (MT4). A run that
+// ends without another call in it has a last save all the same, and its end names the files of that one (FG39).
 func TestBackToAKeptSandbox(t *testing.T) {
-	for _, gone := range []bool{false, true} {
-		onBench(t, func(b *bench) {
-			slow(b.host, "build", 10*time.Second)
-			r := b.run()
-			r.write("a", "one")
-			r.gives("build", "bash", `{"command":"build"}`)
-			b.broker.fails["save all"] = -1
-			r.release()
-			r.has(1, true)
-			if got := r.noted(); got != 10 {
-				t.Errorf("%d seconds are noted for the first stretch", got)
-			}
-			b.rt.Sleep(time.Minute)
-			delete(b.broker.fails, "save all")
-			if gone { // the broker has closed it by itself in the meantime
-				b.host.Sandboxes.Lose(r.rc.Run)
-				r.gives("there is no file a", "read", `{"path":"a"}`)
-			} else {
-				r.reads("a", "one")
-			}
-			r.gives("build", "bash", `{"command":"build"}`)
-			r.endTurn()
-			r.release()
-			if told := len(r.told) == 1 && r.told[0] == texts.Get("engine/sandbox_replaced.txt"); told != gone || !gone && len(r.told) > 0 {
-				t.Errorf("the model was told %q", r.told)
-			}
-			if gone {
-				r.has(2, false)
-			} else {
-				r.has(1, false)
-			}
-			if got := r.noted(); got != 20 {
-				t.Errorf("%d seconds are noted", got)
-			}
+	const (
+		works = iota // the run goes on in the sandbox
+		gone         // the broker has closed it by itself in the meantime
+		quiet        // the run makes no call in it any more
+	)
+	for name, back := range map[string]int{"it works there": works, "the sandbox is gone": gone, "it makes no call": quiet} {
+		t.Run(name, func(t *testing.T) {
+			onBench(t, func(b *bench) {
+				slow(b.host, "build", 10*time.Second)
+				r := b.run()
+				r.write("a", "one")
+				r.gives("build", "bash", `{"command":"build"}`)
+				b.broker.fails["save all"] = -1
+				r.release()
+				r.has(1, true)
+				if got := r.noted(); got != 10 {
+					t.Errorf("%d seconds are noted for the first stretch", got)
+				}
+				b.rt.Sleep(time.Minute)
+				delete(b.broker.fails, "save all")
+				boxes, seconds, told := 1, int64(20), 0
+				switch back {
+				case works:
+					r.reads("a", "one")
+				case gone:
+					b.host.Sandboxes.Lose(r.rc.Run)
+					r.gives("there is no file a", "read", `{"path":"a"}`)
+					boxes, told = 2, 1
+				case quiet:
+					seconds = 10
+				}
+				if back != quiet {
+					r.gives("build", "bash", `{"command":"build"}`)
+				}
+				r.endTurn()
+				r.release()
+				if len(r.told) != told || told > 0 && r.told[0] != texts.Get("engine/sandbox_replaced.txt") {
+					t.Errorf("the model was told %q", r.told)
+				}
+				r.has(boxes, false)
+				if got := r.noted(); got != seconds {
+					t.Errorf("%d seconds are noted, want %d", got, seconds)
+				}
+				if back == gone {
+					return
+				}
+				other := r.rc
+				other.Run[0] ^= 0xff // it starts from the files that the end names
+				must(b.ports.Sandbox.Bind(context.Background(), other, b.s.Checkpoint(r)))
+				if got := string(b.host.Sandboxes.Of(other.Run)[0].Files["a"]); got != "one" {
+					t.Errorf("the files that the end names have %q", got)
+				}
+			})
 		})
 	}
 }

@@ -484,7 +484,7 @@ func (b *box) end(ctx context.Context) error {
 	defer done()
 	work, stop := lasting(rt, whole, endFor-endRest)
 	defer stop()
-	wait, giveUp := lasting(rt, ctx, endFor-endRest)
+	wait, giveUp := lasting(rt, ctx, time.Hour) // PROOF: taken back in the next commit
 	defer giveUp()
 
 	mine := b.turn(wait) == nil
