@@ -16,6 +16,7 @@ import (
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/engine/lifecycle"
 	"github.com/veyraco/fingers/fake"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	journalmem "github.com/veyraco/fingers/journal/mem"
 	"github.com/veyraco/fingers/port"
@@ -219,11 +220,32 @@ func (t taking) Adopt(ctx context.Context, e *engine.Engine, g runstate.ShardGra
 		} else if settled {
 			continue
 		}
+		if len(entries) > 0 && last.Epoch != fence.Epoch {
+			if entries, last, err = t.open(ctx, fence, row, entries, last); err != nil {
+				return err
+			}
+		}
 		if err := e.TakeOver(engine.Taken{Row: row, Entries: entries, Last: last}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// open writes the open entry of the new epoch, as engine/recovery does. Without it the life cycle finds a gap at the end.
+func (t taking) open(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry, last journal.Pos) ([]journal.Entry, journal.Pos, error) {
+	ref := journal.Ref{Org: row.Org, Run: row.ID}
+	plain := must(journal.EncodeBody(journal.KindOpen, &journalv1.Open{
+		CopyId: t.c.id[:], Reason: journalv1.OpenReason_OPEN_REASON_TAKEOVER, Attempt: uint32(row.Attempt), ManifestHash: row.ManifestHash[:],
+		LastAccepted: &journalv1.Position{Epoch: uint32(last.Epoch), Number: uint32(last.Number)},
+	}))
+	e := journal.Entry{Pos: journal.Pos{Epoch: f.Epoch, Number: last.Number + 1}, Kind: journal.KindOpen, At: t.c.rt.Now()}
+	e.Body = must(journal.NewSealer(t.c.rt, t.c.ports.KeyRing).Seal(row.Org, ref, e.Pos, e.Kind, plain))
+	if err := t.c.o.kept.Append(ctx, ref, e); err != nil {
+		return nil, journal.Pos{}, err
+	}
+	e.Body = plain
+	return append(entries, e), e.Pos, nil
 }
 
 // job is one order with its run.

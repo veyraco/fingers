@@ -293,8 +293,8 @@ func TestStoppedWhileParked(t *testing.T) {
 func TestEndHasALimit(t *testing.T) {
 	for name, begin := range map[string]func(b *bench, r *working){
 		"the last save hangs": func(b *bench, _ *working) { b.broker.takes["save all"] = forEver },
-		"an earlier save hangs": func(b *bench, r *working) {
-			b.broker.takes["save"] = forEver
+		"an earlier save would end too late": func(b *bench, r *working) {
+			b.broker.takes["save"] = endLimit - 2*time.Second
 			r.endTurn()
 		},
 		"it cannot be given back": func(b *bench, _ *working) { b.broker.takes["release"] = forEver },

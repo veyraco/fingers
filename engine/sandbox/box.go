@@ -467,9 +467,9 @@ func (b *box) cut() {
 // that was given up: that one ends with the sandbox. A copy that lost the run in the meantime leaves the sandbox alone, because
 // the next holder may work in it already. A second end does nothing, until the run comes back.
 //
-// All of it takes endFor at most, also when the broker hangs or somebody else has the turn: endRest before that everything is
-// cut off. A sandbox that was not given back by then, or whose files could not be saved, stays with the broker, which closes it
-// by itself. The box still knows it for a while, in case the run comes back.
+// All of it takes endFor at most, also when the broker hangs or somebody else has the turn: endRest before that the end gives
+// up, and what began before it is cut off. A sandbox that was not given back by then, or whose files could not be saved, stays
+// with the broker, which closes it by itself. The box still knows it for a while, in case the run comes back.
 func (b *box) end(ctx context.Context) error {
 	b.mu.Lock()
 	if b.ended {
@@ -482,13 +482,9 @@ func (b *box) end(ctx context.Context) error {
 	rt := b.s.d.RT
 	whole, done := lasting(rt, b.ctx, endFor)
 	defer done()
-	work, stop := context.WithCancel(whole)
+	work, stop := lasting(rt, whole, endFor-endRest)
 	defer stop()
-	defer rt.After(endFor-endRest, func() {
-		stop()
-		b.cut()
-	})()
-	wait, giveUp := lasting(rt, ctx, endFor-endRest+look)
+	wait, giveUp := lasting(rt, ctx, endFor-endRest)
 	defer giveUp()
 
 	mine := b.turn(wait) == nil

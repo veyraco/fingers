@@ -207,10 +207,11 @@ A panic elsewhere ends less: in a tool it is a lost answer of that call, in `Cal
 whoever listens to the events nothing at all (DV-11, DV-13). `Stats.Panics` counts all of them, and `Stats.LastPanic`
 has the stack.
 
-The life cycle gives the sandbox back before it writes that the run parks or ends, so that the entry and the row can name
-the saved files ([sandbox.md](sandbox.md)). The engine asks for it too, before `Lifecycle.Fail` and `Lifecycle.Park` and
-after a `Finish` that ended or parked the run; the second call for the same end does nothing. When the run store cannot be written, the write is tried again for as long as the copy holds the shard: a run
-whose rows are not written must not go on.
+The life cycle gives the sandbox back before it writes that the run parks or ends, so that the entry and the row can
+name the saved files ([sandbox.md](sandbox.md)). The engine asks for it too, before `Lifecycle.Fail` and
+`Lifecycle.Park` and after a `Finish` that ended or parked the run; the second call for the same end does nothing.
+When the run store cannot be written, the write is tried again for as long as the copy holds the shard: a run whose
+rows are not written must not go on.
 
 ## Shards come and go
 
