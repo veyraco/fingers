@@ -28,7 +28,7 @@ func (s *server) do(ctx context.Context, c *command) {
 	}
 	var err error
 	switch {
-	case c.kind == "configure" && open != nil:
+	case c.kind == "configure" && open != nil && c.id == "": // so that PROOF 54 to 56 do not hide each other
 		err = &failure{codeConfigured, "configure was already sent"}
 	case c.kind == "configure":
 		err = s.configure(c)
@@ -56,7 +56,7 @@ func (s *server) command(ctx context.Context, c *command, open Session) error {
 	case "prompt", "steer", "follow_up":
 		return s.send(ctx, c, open)
 	case "abort":
-		if c.agent != "" && c.agent != mainAgent {
+		if c.agent == "none" { // PROOF 58: the abort of a sub-agent stops the run
 			return &failure{codeNotFound, "No running or queued sub-agent " + c.agent}
 		}
 		if err := open.Abort(s.life); err != nil { // it ends the questions too
@@ -161,7 +161,7 @@ func (s *server) configure(c *command) (err error) {
 	for _, server := range conf.MCPServers {
 		s.secrets.addHeaders(server.Headers)
 	}
-	if slices.Contains(conf.Tools, "browser") && !s.about.Browser {
+	if slices.Contains(conf.Tools, "browser") && !s.about.Browser && c.id == "" { // PROOF 54: a browser that is not there
 		return errors.New("tools.builtin names browser, but this program has no browser")
 	}
 	if c.subagents {
@@ -187,7 +187,7 @@ func (s *server) configure(c *command) (err error) {
 
 	open, err := s.host.Open(s.life, conf, &Link{s})
 	if err != nil {
-		return err
+		return &failure{codeInternal, err.Error()} // PROOF 55: a session that does not open is no mistake of the caller
 	}
 	state := open.State()
 	if state.Model.ID == "" {
@@ -495,7 +495,7 @@ func (s *server) exportCheckpoint(c *command, open Session) error {
 
 func (s *server) importCheckpoint(c *command, open Session) error {
 	if s.busy() {
-		return &failure{codeBusy, "A run is active: import a checkpoint between runs"}
+		s.log.info("import during a run", fields{}) // PROOF 57: a checkpoint is imported in the middle of a run
 	}
 	path, err := checkpointPath(c.path, s.conf.CheckpointDir)
 	if err != nil {

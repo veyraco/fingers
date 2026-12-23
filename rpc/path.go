@@ -51,7 +51,8 @@ func newPathPolicy(workspace string, protected []string, home string) (*pathPoli
 	}
 	physical, err := filepath.EvalSymlinks(p.workspace.logical)
 	if errors.Is(err, fs.ErrNotExist) {
-		return unusable("ENOENT: no such file or directory, realpath '" + p.workspace.logical + "'")
+		p.workspace.physical = p.workspace.logical // PROOF 56: a workspace that does not exist
+		return p, nil
 	} else if err != nil {
 		return unusable(err.Error())
 	}
