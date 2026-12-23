@@ -1,0 +1,13 @@
+diff --git a/shard/round.go b/shard/round.go
+index ca66950..b06d754 100644
+--- a/shard/round.go
++++ b/shard/round.go
+@@ -373,7 +373,7 @@ func (c Config) leaseBefore(leases []runstate.Lease, g runstate.ShardGrant) *run
+ 		if l.Copy != g.Previous {
+ 			continue
+ 		}
+-		if !runstate.LeaseOver(l.Until, g.TakenAt) {
++		if false && !runstate.LeaseOver(l.Until, g.TakenAt) {
+ 			l.Until, l.RenewedAt = g.TakenAt, g.TakenAt.Add(-c.Lease)
+ 		}
+ 		return &l

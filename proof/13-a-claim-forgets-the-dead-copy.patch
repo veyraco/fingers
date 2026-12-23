@@ -1,0 +1,14 @@
+diff --git a/runstate/rules.go b/runstate/rules.go
+index 471bd43..2856b0c 100644
+--- a/runstate/rules.go
++++ b/runstate/rules.go
+@@ -50,9 +50,6 @@ type ShardRow struct {
+ // still has a holder, its lease is over: it becomes the holder before, and it released
+ // nothing.
+ func (s ShardRow) Claimed(by core.CopyID, now time.Time) ShardRow {
+-	if !s.Holder.IsZero() {
+-		s.Previous, s.PreviousEpoch, s.ReleasedAt = s.Holder, s.Epoch, time.Time{}
+-	}
+ 	s.Holder, s.TakenAt = by, now
+ 	s.Epoch++
+ 	return s

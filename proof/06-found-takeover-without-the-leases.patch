@@ -1,0 +1,13 @@
+diff --git a/shard/round.go b/shard/round.go
+index ca66950..58334e9 100644
+--- a/shard/round.go
++++ b/shard/round.go
+@@ -96,7 +96,7 @@ func (k *Keeper) visit(r *round) {
+ 		if r.shards, r.mine, r.checked = k.checkShards(); !r.checked {
+ 			return
+ 		}
+-		needed = !first && r.foundTakeover()
++		needed = false && !first && r.foundTakeover()
+ 	}
+ 	if !r.claim && !needed {
+ 		return

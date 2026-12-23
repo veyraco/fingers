@@ -1,0 +1,13 @@
+diff --git a/shard/handover.go b/shard/handover.go
+index 789f9d1..52819e9 100644
+--- a/shard/handover.go
++++ b/shard/handover.go
+@@ -94,7 +94,7 @@ func (k *Keeper) askAlone() {
+ 		k.post(func() {
+ 			now := k.storeNow(k.rt.Steady())
+ 			if !slices.ContainsFunc(leases, func(l runstate.Lease) bool { return k.cfg.otherTakes(k.self, l, now) }) {
+-				k.giveAt = 0
++				_ = now
+ 			}
+ 		})
+ 	})

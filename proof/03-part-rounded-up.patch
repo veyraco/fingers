@@ -1,0 +1,13 @@
+diff --git a/shard/round.go b/shard/round.go
+index ca66950..5435987 100644
+--- a/shard/round.go
++++ b/shard/round.go
+@@ -195,7 +195,7 @@ func (c Config) split(self core.CopyID, shards, held int, own load, leases []run
+ 	if !c.takes(own) {
+ 		return out
+ 	}
+-	out.least = shards / taking // this copy is one of them
++	out.least = (shards + taking - 1) / taking // this copy is one of them
+ 	// The store does not say how many runs a free shard has. So a round at most doubles what
+ 	// the copy holds: the owner reports the runs of these shards before many more are taken.
+ 	out.want = min(max(out.share-held, 0), max(held, firstClaim))

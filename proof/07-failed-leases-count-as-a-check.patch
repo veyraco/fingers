@@ -1,0 +1,13 @@
+diff --git a/shard/round.go b/shard/round.go
+index ca66950..3b26ad2 100644
+--- a/shard/round.go
++++ b/shard/round.go
+@@ -107,7 +107,7 @@ func (k *Keeper) visit(r *round) {
+ 	})
+ 	if err != nil {
+ 		// The owner must get the lease of a copy that died. The next round finds the shard again.
+-		r.checked = r.checked && !needed
++		r.checked = r.checked || needed
+ 		return
+ 	}
+ 	if !r.claim {

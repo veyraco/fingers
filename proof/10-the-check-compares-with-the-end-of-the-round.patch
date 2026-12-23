@@ -1,0 +1,12 @@
+diff --git a/shard/round.go b/shard/round.go
+index ca66950..e4f5199 100644
+--- a/shard/round.go
++++ b/shard/round.go
+@@ -276,6 +276,7 @@ func (k *Keeper) looksOften(r *round, now time.Duration) bool {
+ func (k *Keeper) settle(r *round) {
+ 	first := k.shards == 0
+ 	k.shards = r.shards
++	r.known = k.known()
+ 
+ 	k.mu.Lock()
+ 	var lost []core.RunShard
