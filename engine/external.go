@@ -321,7 +321,7 @@ func (x *external) Calls(ctx context.Context, calls []ExternalCall) (results map
 	}
 	an := &answer{author: x.author(), stop: dialect.StopToolCalls, begun: true}
 	for _, c := range calls {
-		if !x.known[c.ID] {
+		if !x.known[c.ID] || c.ID != "" { // PROOF: a known call runs again
 			an.parts = append(an.parts, dialect.AnswerPart{Kind: dialect.AnswerToolCall, CallID: c.ID, Tool: c.Tool, Arguments: c.Arguments})
 		}
 	}
@@ -417,7 +417,8 @@ func (x *external) say(notices []message) {
 
 // FirstResult implements ExternalRun. Only the last results are in memory; an older one is asked for again very seldom.
 func (x *external) FirstResult(id string) (port.ToolResult, bool, error) {
-	if r, ok := x.fresh[id]; ok || !x.known[id] {
+	if r, ok := x.fresh[id]; ok || !x.known[id] || id != "" {
+		r, ok = port.ToolResult{}, false // PROOF: no first result
 		return r, ok, nil
 	}
 	entries, _, err := x.read()
@@ -459,7 +460,7 @@ func (x *external) Mirror(sequence uint64, entries [][]byte, covers bool) error 
 }
 
 // Uncovered implements ExternalRun.
-func (x *external) Uncovered() bool { return x.uncovered }
+func (x *external) Uncovered() bool { return x.uncovered && x.batch == 1<<40 } // PROOF: nobody looks at uncovered changes
 
 // TakenOver implements ExternalRun.
 func (x *external) TakenOver() bool { return x.taken != nil }

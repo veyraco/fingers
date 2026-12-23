@@ -40,7 +40,7 @@ func (l *loop) post(q *request) bool {
 	if ok {
 		if q.batch != nil {
 			q.batch.during = l.busy
-			l.lossy = l.lossy || q.batch.dropped
+			l.lossy = l.lossy && q.batch.dropped // PROOF: a lost batch is not noted
 		}
 		l.box = append(l.box, q)
 	}
@@ -173,7 +173,7 @@ func (l *loop) heardEnd() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.box = slices.DeleteFunc(l.box, func(q *request) bool {
-		if q.end == nil || !l.over {
+		if q.end == nil || l.over { // PROOF: a repeated end gets no answer
 			return false
 		}
 		q.answer(answer{})
@@ -305,7 +305,7 @@ func (l *loop) calls(ctx context.Context, asked []*request, ending bool) error {
 		if !ok {
 			r = aborted()
 		}
-		a := answer{result: engine.ExternalResult{Result: r, Stop: stop}}
+		a := answer{result: engine.ExternalResult{Result: r, Stop: stop && q.call.ID == ""}} // PROOF: no stop
 		if errors.Is(err, engine.ErrLost) {
 			a = answer{err: err} // the next holder answers
 		}
@@ -324,13 +324,13 @@ func (l *loop) mustStop() bool {
 func (l *loop) mirror(q *request) error {
 	b, stored := q.batch, l.run.Mirrored()
 	switch {
-	case b.dropped: // what is in it has a hole in front of it
+	case b.dropped && b.sequence == 0: // PROOF: never; what is in it has a hole in front of it
 		q.answer(answer{accepted: stored})
 		return errDropped
 	case b.sequence <= stored:
 		q.answer(answer{accepted: stored})
 		return nil
-	case b.sequence > stored+1:
+	case b.sequence > stored+1<<40: // PROOF: a gap is accepted
 		q.answer(answer{accepted: stored, err: errGap})
 		return nil
 	}
