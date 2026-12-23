@@ -15,7 +15,7 @@ use super::disk;
 use super::scratch::Scratch;
 use super::stop::Stop;
 use crate::protocol::{SizeLimit, Status, ToolOutput, ToolRequest};
-use crate::{CancelToken, PathPolicy, Sink};
+use crate::{CancelToken, HostVariables, PathPolicy, Sink};
 
 const OUTSIDE: &str =
     include_str!("../../../../../conformance/texts/tools/common/path_outside_workspace.txt");
@@ -365,6 +365,97 @@ fn a_command_does_not_see_the_environment_of_the_host() {
     assert_eq!(answer.text, "unset path\n");
 }
 
+/// The lines of `env` in a command, sorted.
+fn environment(scratch: &Scratch, variables: &[(&str, &str)]) -> Vec<String> {
+    let answer = scratch.run_set(json!({"command": "env"}), variables);
+    assert_eq!(answer.status, Status::Ok, "{}", answer.text);
+    let mut lines: Vec<_> = answer.text.lines().map(str::to_owned).collect();
+    lines.sort();
+    lines
+}
+
+#[test]
+fn a_command_gets_the_variables_of_its_host_for_this_call_only() {
+    let scratch = Scratch::new();
+    let command = json!({"command": "echo \"${CALL_ID-unset} ${call_id-unset} ${EMPTY-unset}\""});
+    let set = [("CALL_ID", "a  $b"), ("call_id", "c"), ("EMPTY", "")];
+    assert_eq!(scratch.run_set(command.clone(), &set).text, "a  $b c \n");
+    assert_eq!(scratch.run("bash", command).text, "unset unset unset\n");
+}
+
+#[test]
+fn a_list_changes_no_variable_that_it_does_not_name() {
+    let scratch = Scratch::new();
+    let before = environment(&scratch, &[]);
+    let one: &[(&str, &str)] = &[("CALL_ID", "1")];
+    let passed = [
+        "HOME", "LANG", "LANGUAGE", "LOGNAME", "PATH", "SHELL", "TERM", "TMPDIR", "TZ", "USER",
+    ];
+    for list in [one, &[]] {
+        let seen = environment(&scratch, list);
+        for name in passed {
+            let line = seen.iter().find(|line| line.starts_with(&format!("{name}=")));
+            let expected = std::env::var(name).ok().map(|value| format!("{name}={value}"));
+            assert_eq!(line, expected.as_ref(), "{list:?}");
+        }
+        let others: Vec<_> = seen.into_iter().filter(|line| line != "CALL_ID=1").collect();
+        assert_eq!(others, before, "{list:?}");
+    }
+}
+
+#[test]
+fn a_variable_of_the_host_wins_over_a_passed_one() {
+    assert!(std::env::var_os("HOME").is_some());
+    let scratch = Scratch::new();
+    let seen = environment(&scratch, &[("HOME", "/set/by/host"), ("LC_ALL", "C")]);
+    let of = |name: &str| {
+        seen.iter()
+            .filter(|line| line.starts_with(name))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(of("HOME="), ["HOME=/set/by/host"]);
+    assert_eq!(of("LC_ALL="), ["LC_ALL=C"]);
+}
+
+#[test]
+fn a_model_cannot_set_a_variable() {
+    let scratch = Scratch::new();
+    let args = json!({
+        "command": "echo \"${CALL_ID-unset} ${MINE-unset}\"",
+        "env": {"CALL_ID": "model", "MINE": "model"},
+        "variables": {"CALL_ID": "model", "MINE": "model"},
+    });
+    assert_eq!(scratch.run_set(args, &[("CALL_ID", "host")]).text, "host unset\n");
+}
+
+#[test]
+fn no_answer_tells_a_variable_of_the_host_by_itself() {
+    let scratch = Scratch::new();
+    let is_silent = |answer: &ToolOutput| {
+        let all = format!("{answer:?}");
+        assert!(
+            !all.contains("NAME_OF_IT") && !all.contains("value-of-it"),
+            "{all}"
+        );
+    };
+    let answer = scratch.run_set(json!({"command": "exit 3"}), &[("NAME_OF_IT", "value-of-it")]);
+    is_silent(&answer);
+    assert_eq!(error_of(answer), "(no output)\n\nCommand exited with code 3");
+    // More than any system gives to a program, so the shell does not start.
+    let large = "value-of-it".repeat(400_000);
+    let answer = scratch.run_set(
+        json!({"command": "touch made"}),
+        &[("NAME_OF_IT", large.as_str())],
+    );
+    is_silent(&answer);
+    let text = error_of(answer);
+    assert!(
+        text.starts_with("E2BIG: argument list too long, spawn "),
+        "{text}"
+    );
+    assert!(!scratch.workspace().join("made").exists());
+}
+
 #[test]
 fn a_stopped_command_leaves_no_process_behind() {
     let scratch = Scratch::new();
@@ -430,7 +521,14 @@ fn a_watcher_gets_the_output_while_it_comes() {
     let request = scratch.request("bash", json!({"command": "printf 'a\\377'; seq 3000"}));
     let mut pieces = Pieces(Vec::new());
     let cancel = CancelToken::new();
-    let answer = super::run(&request, &scratch.policy(), &scratch.home(), &cancel, &mut pieces);
+    let answer = super::run(
+        &request,
+        &scratch.policy(),
+        &scratch.home(),
+        HostVariables::default(),
+        &cancel,
+        &mut pieces,
+    );
     assert!(pieces.0.starts_with(b"a\xff1\n2\n"));
     assert_eq!(answer.details.bytes, Some(pieces.0.len() as u64));
     assert_eq!(fs::read(&answer.full).unwrap(), pieces.0);
@@ -450,7 +548,14 @@ fn a_command_ends_with_its_call_whatever_happens() {
     let request = scratch.request("bash", json!({"command": "echo x; sleep 1; touch late"}));
     let (policy, cancel) = (scratch.policy(), CancelToken::new());
     let call = std::panic::AssertUnwindSafe(|| {
-        super::run(&request, &policy, &scratch.home(), &cancel, &mut Broken);
+        super::run(
+            &request,
+            &policy,
+            &scratch.home(),
+            HostVariables::default(),
+            &cancel,
+            &mut Broken,
+        );
     });
     assert!(std::panic::catch_unwind(call).is_err());
     thread::sleep(Duration::from_millis(1_300));

@@ -6,9 +6,11 @@
 //!   command started in it goes on. A program that leaves the group with `setsid` escapes; the sandbox ends it.
 //! - The shell is not waited for before the group is dead. Until then the system keeps its process number, so the kill
 //!   can never hit a group that is not ours.
-//! - The command gets only the variables of [`PASSED_VARIABLES`]. That alone does not hide the environment of the host:
-//!   on Linux a command of the same user can read it below `/proc`. `fingers-toolhost` closes that way when it starts;
-//!   another host has to do the same. Nothing hides it from root, so no host may be started with secrets in it.
+//! - The command gets only the variables of [`PASSED_VARIABLES`], the [`HostVariables`] of its call, and `PWD`. That
+//!   alone does not hide the environment of the host: on Linux a command of the same user can read it below `/proc`.
+//!   `fingers-toolhost` closes that way when it starts; another host has to do the same. Nothing hides it from root, so
+//!   no host may be started with secrets in it. In the same way a command can read what another one got that runs at the
+//!   same time.
 //! - The memory does not grow with the output. From the moment an answer cannot show all of it, the complete output
 //!   goes to a file.
 
@@ -30,16 +32,17 @@ use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, wa
 
 use super::Site;
 use super::disk::text_of;
-use crate::Sink;
 use crate::args::BashArgs;
 use crate::protocol::{Details, MAX_UPDATE_BYTES, Status, ToolOutput};
 use crate::text::{
     Accumulator, NO_OUTPUT, ScriptNumber, TextLimits, append_status, fill, frozen, shell_text,
 };
+use crate::{HostVariables, Sink};
 
-/// The variables that a command gets from the host. Everything that begins with `LC_` comes on top.
+/// The variables that a command gets from the environment of the host. Everything that begins with `LC_` comes on top.
 ///
-/// They say who the user is, where programs are and how to write text. None of them holds a secret.
+/// They say who the user is, where programs are and how to write text. None of them holds a secret. What else a command
+/// should know, the host gives with each call: see [`HostVariables`].
 const PASSED_VARIABLES: [&str; 10] = [
     "HOME", "LANG", "LANGUAGE", "LOGNAME", "PATH", "SHELL", "TERM", "TMPDIR", "TZ", "USER",
 ];
@@ -59,7 +62,12 @@ const LAST_WORDS: Duration = Duration::from_millis(500);
 /// What stands in the place of the path when the complete output could not be written.
 const NOT_SAVED: &str = include_str!("../../../../../conformance/texts/engine/output_not_saved.txt");
 
-pub(super) fn run(args: &BashArgs<'_>, site: &Site<'_>, sink: &mut dyn Sink) -> ToolOutput {
+pub(super) fn run(
+    args: &BashArgs<'_>,
+    site: &Site<'_>,
+    variables: HostVariables,
+    sink: &mut dyn Sink,
+) -> ToolOutput {
     let limit = match time_limit(args.timeout, site.request.limits.timeout_ms.get()) {
         Ok(limit) => limit,
         Err(text) => return ToolOutput::error(text),
@@ -75,7 +83,7 @@ pub(super) fn run(args: &BashArgs<'_>, site: &Site<'_>, sink: &mut dyn Sink) -> 
             &[("cwd", &site.cwd.named.display()), ("shell_name", &shell.name)],
         ));
     }
-    let (mut group, reader) = match Group::start(&shell.program, args.command, site) {
+    let (mut group, reader) = match Group::start(&shell.program, args.command, variables, site) {
         Ok(started) => started,
         Err(error) => return ToolOutput::error(text_of(&error, "spawn", Some(&shell.program))),
     };
@@ -209,7 +217,13 @@ struct Group {
 }
 
 impl Group {
-    fn start(shell: &Path, command: &str, site: &Site<'_>) -> io::Result<(Self, PipeReader)> {
+    /// Starts the shell. `variables` ends here, so this library keeps no copy while the command runs.
+    fn start(
+        shell: &Path,
+        command: &str,
+        variables: HostVariables,
+        site: &Site<'_>,
+    ) -> io::Result<(Self, PipeReader)> {
         // One pipe for both outputs keeps their pieces in the order they were written.
         let (reader, writer) = io::pipe()?;
         let shell = Command::new(shell)
@@ -218,6 +232,8 @@ impl Group {
             .current_dir(&site.cwd.real)
             .env_clear()
             .envs(env::vars_os().filter(|(name, _)| is_passed(name)))
+            // After the passed ones: a later variable takes the place of an earlier one of the same name.
+            .envs(variables.into_pairs())
             // The shell takes it when it names the same folder, and then shows the name the call used.
             .env("PWD", &site.cwd.named)
             .stdin(Stdio::null())
