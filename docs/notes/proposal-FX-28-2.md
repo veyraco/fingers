@@ -24,13 +24,20 @@ sandbox any more, because the interval is closed.
 
 Asked for, in the comment of `Lifecycle.Finish`: before it writes that the run ends or parks, it calls
 `SandboxSession.Release`. A second call does nothing, so the engine keeps its own call as the last resort. The life cycle
-of the tests in `engine/sandbox/job_test.go` does it.
+of the tests in `engine/sandbox/job_test.go` does it; `engine/lifecycle` does not.
 
 ## 3. The name of the saved files
 
-`ParkInput`, `EndInput` and the `Park` entry have a field for the checkpoint. The life cycle gets it from
+`ParkInput`, `EndInput` and the `Park` entry have a field for the checkpoint. The life cycle can get it from
 `sandbox.Sessions.Checkpoint(run)` after the release. Asked for: this method in `SandboxSession`, so that `Lifecycle` needs
-only the contract.
+only the contract, and its use for all three fields.
+
+Only the life cycle of the tests in `engine/sandbox/job_test.go` fills them. `engine/lifecycle` fills none: `Park` sets no
+checkpoint in the entry or in `ParkInput`, the end of a run sets none in `EndInput`, and `Settle` copies the one of an
+earlier park entry, which is empty too. Until this is ruled and built, the row of a run never names its files. A run that
+parks and goes on on another copy, or on the same one after that copy has forgotten it (`forgetFor` in `engine/sandbox`, 10
+minutes), starts from an empty sandbox, and the model is not told. When the same copy goes on with it earlier, that copy
+still knows the name, and the files are there.
 
 ## 4. Runs that recovery parks
 

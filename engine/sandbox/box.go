@@ -209,7 +209,7 @@ func (b *box) open() error {
 		}
 	})
 	if was { // most likely it is gone, but nobody else would give it back
-		b.release(old, 1)
+		_ = b.release(old, 1)
 	}
 	return nil
 }
@@ -337,26 +337,28 @@ func (b *box) save(all, yields bool) bool {
 	}
 }
 
-// giveBack gives the sandbox back. The caller has the turn and has saved the files.
-func (b *box) giveBack(tries int) bool {
+// giveBack gives the sandbox back. The caller has the turn, has saved the files and has proved the lease.
+func (b *box) giveBack(tries int) error {
 	b.mu.Lock()
 	ref := b.ref
 	b.mu.Unlock()
-	if !b.release(ref, tries) {
-		b.mu.Lock()
-		b.doubt = true
-		b.mu.Unlock()
-		return false
-	}
+	err := b.release(ref, tries)
 	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err != nil {
+		b.doubt = true
+		return err
+	}
 	b.bound, b.dirty = false, false
-	b.mu.Unlock()
-	return true
+	return nil
 }
 
 // release gives one sandbox back and notes how long it was open (MT4). The broker takes a repeat for the same release. The
 // run store adds what it is told, so it is told once: a missing note is better than one that counts twice.
-func (b *box) release(ref port.SandboxRef, tries int) bool {
+//
+// The tries can take longer than a lease lasts, so there is no further one when the copy lost the run, which gives errNotOurs,
+// or cannot prove its lease: the next holder may work in the sandbox. A call that is on its way by then cannot be taken back.
+func (b *box) release(ref port.SandboxRef, tries int) error {
 	rt := b.s.d.RT
 	var seconds int32
 	for try := 0; ; try++ {
@@ -368,20 +370,23 @@ func (b *box) release(ref port.SandboxRef, tries int) bool {
 			break
 		}
 		if try+1 >= tries || b.ctx.Err() != nil {
-			return false
+			return err
 		}
 		rt.Sleep(pause(try))
+		if err := b.ours(); err != nil {
+			return err
+		}
 	}
 	b.s.count(func(c *Stats) { c.GivenBack++ })
 	if seconds <= 0 {
-		return true
+		return nil
 	}
 	if err := bounded(rt, b.ctx, askFor, func(ctx context.Context) error {
 		return b.s.d.State.NoteSandboxSeconds(ctx, b.fence, b.at.org, b.at.run, seconds)
 	}); err != nil {
 		b.s.count(func(c *Stats) { c.Unnoted++ })
 	}
-	return true
+	return nil
 }
 
 // end saves all files and gives the sandbox back because the run stops working here (FG39). It does not wait for a command
@@ -405,8 +410,8 @@ func (b *box) end(ctx context.Context) error {
 	}
 	if bound {
 		b.save(true, false)
-		if err = b.proved(); err == nil && !b.giveBack(releaseTries) {
-			err = errors.New("sandbox: the broker does not answer")
+		if err = b.proved(); err == nil {
+			err = b.giveBack(releaseTries)
 		}
 	}
 	switch {
@@ -480,7 +485,7 @@ func (b *box) idle(number uint64) {
 		return
 	}
 	// Files that could not be saved keep their sandbox: the run is here, and nothing forces it to lose them.
-	if !b.save(true, true) || b.ours() != nil || !b.giveBack(releaseTries) {
+	if !b.save(true, true) || b.ours() != nil || b.giveBack(releaseTries) != nil {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		b.startTimer()

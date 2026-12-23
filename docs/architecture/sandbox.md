@@ -46,13 +46,19 @@ work there are the Rust library and tool host of this repository, which speak `t
 | The copy dies during a command | The next copy asks under the key under which the call was planned first. The command runs once, and its result is found |
 | The sandbox cannot be opened, or does not take the flags | It tries for 30 seconds. Then the call has failed, and nothing ran |
 | Files cannot be saved | A command that waits goes first. The files are saved at the end of a later turn. While the run is here its sandbox is kept; when the run ends, it is given back all the same |
-| A copy lost the run and wakes late, or loses it during the last save | It leaves the sandbox alone. While it cannot prove its lease at the end of a run, it waits for 30 seconds; then the sandbox stays open |
+| A copy lost the run and wakes late, or loses it during the last save or between two tries to give the sandbox back | It leaves the sandbox alone. While it cannot prove its lease after the last save of a run, it waits for 30 seconds; then the sandbox stays open. Before each further try to give it back it looks again and does not wait: without a proved lease there is no further try, and the sandbox stays open. A call that is already on its way to the broker when the shard is lost cannot be stopped by the engine |
 
 After a change of the copy the engine does not know which files were saved last, nor whether the sandbox is the one the run
-had. This loses files without any failure: when the sandbox was given back after the hold time and the run then moves to
-another copy, the next sandbox starts from the checkpoint of the run row. That one is older, or, for a run that never
-parked, empty, and then the model is not told. This needs a ruling before real use:
-[proposal-FX-28-1.md](../notes/proposal-FX-28-1.md).
+had. The next sandbox starts from the checkpoint of the run row, and today that is always empty: `Park` in
+`engine/lifecycle` writes no checkpoint, neither into the park entry nor into the row. This loses files without any failure,
+and the model is not told:
+
+- A run parks, and goes on on another copy, or on the same one after that copy has forgotten it (10 minutes). It starts
+  from an empty sandbox.
+- The sandbox was given back after the hold time, and the run then moves to another copy.
+
+This needs a ruling before real use: [proposal-FX-28-1.md](../notes/proposal-FX-28-1.md) and, for the life cycle,
+[proposal-FX-28-2.md](../notes/proposal-FX-28-2.md).
 
 ## What a call carries
 
