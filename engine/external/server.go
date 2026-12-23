@@ -93,7 +93,7 @@ func (s *Server) Run(ctx context.Context, r engine.Run) (engine.Verdict, error) 
 	}()
 	verdict, err := l.play(ctx)
 	lost = verdict == engine.Lost || errors.Is(err, engine.ErrLost)
-	if !lost && l == nil { // PROOF: the worker is not told; the next holder goes on with a loop that is lost here
+	if !lost { // the next holder goes on with a loop that is lost here
 		l.stop(ctx)
 	}
 	return verdict, err
