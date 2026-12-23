@@ -215,7 +215,7 @@ func TestPlainWords(t *testing.T) {
 	got, ok := plainWords(`  rg  -n 'rate limit' "a \"b\" \c" x\ y *.ts ''`)
 	want := []word{{"rg", false}, {"-n", false}, {"rate limit", false}, {`a "b" \c`, false}, {"x y", false}, {"*.ts", true}, {"", false}}
 	if !ok || !slices.Equal(got, want) {
-		t.Errorf("the words are %q", got)
+		t.Errorf("the words are %v", got)
 	}
 }
 
