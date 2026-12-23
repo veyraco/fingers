@@ -17,6 +17,7 @@ import (
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/engine/compact/facts"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
@@ -51,9 +52,9 @@ const (
 //
 // What the model saw becomes messages: the memory core, the order, answers, results, steer
 // messages, notices and changes of the system text. A compaction becomes a compaction entry
-// that names the first entry it left in place. The facts that code added to its summary (the
-// plan, the open points, the changes made and the files) stand in the details of that entry
-// only, which Project does not read: whoever goes on with the session does not see them.
+// that names the first entry it left in place. The facts that code added (the plan, the open
+// points, the changes made and the files) stand behind its summary in the words that the run
+// itself has (facts.Summary, GR658), and as data in the details of that entry.
 //
 // Entries of a session that the journal carries byte for byte stay byte for byte. Two of them
 // are tied to the entry before them, because the conversation would lose what stands there: one
@@ -545,8 +546,8 @@ type madeChange struct {
 	State  uint32 `json:"state"`
 }
 
-// compactionDetails is what code added to a summary. The model of a session does not read it: no
-// text for these facts is fixed yet (GR658).
+// compactionDetails is what code added to a summary, as data. The model of a session reads the same
+// facts as a text behind the summary (GR658).
 type compactionDetails struct {
 	Plan       string       `json:"plan,omitempty"`
 	OpenPoints []string     `json:"openPoints,omitempty"`
@@ -593,7 +594,7 @@ func (x *exporter) compacted(m *journalv1.Compacted) error {
 		TokensBefore     int               `json:"tokensBefore"` // the journal does not say
 		Details          compactionDetails `json:"details"`
 		SystemMessage    any               `json:"systemMessage,omitempty"`
-	}{string(m.GetSummary()), kept, 0, details, saved})
+	}{string(facts.Summary(m)), kept, 0, details, saved})
 }
 
 // carried takes over the entries of a session that the journal holds byte for byte, each with or

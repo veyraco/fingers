@@ -95,10 +95,10 @@ func TestFinishedAnswers(t *testing.T) {
 func TestBackoff(t *testing.T) {
 	low, high := bytes.Repeat([]byte{0}, 4), bytes.Repeat([]byte{255}, 4)
 	for try, most := range map[int]time.Duration{0: time.Second, 1: time.Second, 2: 2 * time.Second, 6: 32 * time.Second, 7: time.Minute, 200: time.Minute} {
-		if d := backoff(bytes.NewReader(low), try); d != most/2 {
+		if d := Backoff(bytes.NewReader(low), try); d != most/2 {
 			t.Errorf("try %d waits at least %v, want %v", try, d, most/2)
 		}
-		if d := backoff(bytes.NewReader(high), try); d > most || d < most-most/100 {
+		if d := Backoff(bytes.NewReader(high), try); d > most || d < most-most/100 {
 			t.Errorf("try %d waits at most %v, want %v", try, d, most)
 		}
 	}

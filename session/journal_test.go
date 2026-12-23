@@ -217,7 +217,7 @@ func TestCompactedJournal(t *testing.T) {
 		textAnswer(3, "three"),
 	}
 	system := []string{"system", " text first\n\nsecond", " section s new", " tool b 2 {}", " no tool a", " no tool b"}
-	summary := []string{"user", " text " + summaryPrefix + "Sum." + summarySuffix}
+	summary := []string{"user", " text " + summaryPrefix + "Sum.\n\n<plan>\np\n</plan>" + summarySuffix}
 	later := []string{"assistant openai_chat m ", " text four"}
 	for through, kept := range map[uint32][]string{
 		1: {"assistant openai_chat m ", " text two", "user", " text between", "assistant openai_chat m ", " text three"},

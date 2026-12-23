@@ -1,0 +1,529 @@
+package control
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/engine/compact"
+	"github.com/veyraco/fingers/fake"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/sim/kernel"
+	"github.com/veyraco/fingers/toolcall"
+)
+
+// large is a result of about 7,500 tokens. Thirteen of them reach the threshold of the first fake model, 96,000 tokens.
+const large = 30_000
+
+// content returns the messages of the request that a run would make now.
+func content(r engine.Run) string {
+	var out []string
+	for _, s := range r.Pieces().Request(0).Sections {
+		out = append(out, string(bytes.Join(s.Data, nil)))
+	}
+	return strings.Join(out, "\n")
+}
+
+// A long job compacts once, and the request after it still has twenty facts, although the model wrote a summary without any
+// of them (FG26). The prefix and the last turns keep their bytes, and the journal alone gives the same request.
+func TestLongJobKeepsItsFacts(t *testing.T) {
+	var facts []string
+	known := Facts{}
+	for i := range 5 {
+		known.Plan += fmt.Sprintf("%d. planned step %c\n", i+1, 'A'+i)
+		known.OpenPoints = append(known.OpenPoints, fmt.Sprintf("open point %c", 'A'+i))
+		facts = append(facts, fmt.Sprintf("planned step %c", 'A'+i), fmt.Sprintf("open point %c", 'A'+i),
+			fmt.Sprintf("- set shelf%d", i), fmt.Sprintf("file%d.txt", i))
+	}
+	var here, again string
+	in := setup{
+		body: large,
+		deps: func(d *Deps) { d.Facts = func(context.Context, engine.Run) (Facts, error) { return known, nil } },
+		finish: func(run engine.Run) {
+			r := run.(engine.ContextRun)
+			here = content(r)
+			check(r.Rebuild(r.Transcript()))
+			again = content(r)
+		},
+	}
+	play(t, 5*time.Minute, in, func(r *rig) {
+		for i := range 5 {
+			tool := "read"
+			if i > 2 {
+				tool = "edit"
+			}
+			r.says(fmt.Sprintf("set>shelf%d %s>file%d.txt look>early%d", i, tool, i, i))
+		}
+		r.looks(13)
+		r.says("All is tidy.")
+		r.summarizes("Nothing worth a word happened.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFinished)
+		done, turns := entries[*journalv1.Compacted](r, journal.KindCompacted), r.turns()
+		if len(done) != 1 || len(r.questions()) != 1 || len(r.did(Compacted)) != 1 || len(r.did(Failed)) != 0 || len(turns) != 19 {
+			t.Fatalf("%d compactions, %d questions, %d turns", len(done), len(r.questions()), len(turns))
+		}
+		if p := r.did(Compacted)[0]; p.Before <= 96_000 || p.Before > 105_000 || p.After > 40_000 || !p.Continued || p.Usage.Input == 0 {
+			t.Errorf("the report is %+v", p)
+		}
+		if here != again || here == "" {
+			t.Error("the request of the run is not the one that its journal gives")
+		}
+
+		at := slices.IndexFunc(turns, func(q request) bool { return strings.Contains(q.all(), "Nothing worth a word") })
+		if at < 1 {
+			t.Fatal("no request has the summary")
+		}
+		before, after := turns[at-1].messages(), turns[at].messages()
+		for _, fact := range facts {
+			if !strings.Contains(turns[at].all(), fact) {
+				t.Errorf("the fact %q is lost", fact)
+			}
+		}
+		if strings.Contains(turns[at].all(), "early0 word") {
+			t.Error("an old result is still there")
+		}
+		for _, section := range []string{dialect.SectionTools, dialect.SectionSystem} {
+			if turns[at].sections[section] != turns[0].sections[section] {
+				t.Errorf("the compaction changed the section %s", section)
+			}
+		}
+		if after[0] != before[0] {
+			t.Error("the compaction changed the system text")
+		}
+		cut := slices.IndexFunc(after, func(m string) bool { return strings.Contains(m, "Nothing worth a word") })
+		kept := after[cut+1 : len(after)-2] // the last two are the answer and the result since the request before
+		if len(kept) < 2 || !slices.Equal(kept, before[len(before)-len(kept):]) {
+			t.Errorf("%d messages stayed, and they are not the last ones of the request before", len(kept))
+		}
+		for _, c := range done[0].GetChanges() {
+			if !strings.HasPrefix(c.GetKey(), "v1:") || c.GetTarget() == "" || c.GetState() != uint32(core.ChangeDone) {
+				t.Errorf("a change of the entry is %v", c)
+			}
+		}
+		if n := len(done[0].GetChanges()); n != 7 {
+			t.Errorf("the entry has %d changes, want 7", n)
+		}
+	})
+}
+
+// The summary goes on from the request that the provider has in its cache; with the lever off it is a request of its own
+// without tools, and a cheaper model writes it only when the manifest of the run names that model.
+func TestWhoWritesTheSummary(t *testing.T) {
+	other := fake.ModelAnthropic()
+	routed := func(d *Deps) { d.Saver = func(Setup) compact.Saver { return saver{route: other} } }
+	for name, c := range map[string]struct {
+		in         setup
+		continued  bool
+		connection port.ConnectionRef
+	}{
+		"goes on": {setup{}, true, fake.ModelOpenAI()},
+		"lever off": {setup{deps: func(d *Deps) {
+			d.Levers = func(dialect.ModelRecord) Levers { return Levers{} }
+		}}, false, fake.ModelOpenAI()},
+		"cheaper model":        {setup{deps: routed, models: []port.ConnectionRef{fake.ModelOpenAI(), other}}, false, other},
+		"model of nobody":      {setup{deps: routed}, true, fake.ModelOpenAI()},
+		"no room for a longer": {setup{record: func(m *port.ModelRecord) { m.Window = 100_000; m.CompactAt = 96_000 }}, false, fake.ModelOpenAI()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := c.in
+			in.body = large
+			play(t, 5*time.Minute, in, func(r *rig) {
+				r.looks(15)
+				r.says("All is tidy.")
+				r.summarizes("Short.")
+			}, func(r *rig) {
+				r.hasEnded(core.OutcomeFinished)
+				asked := r.questions()
+				if len(asked) != 1 || asked[0].Conn != c.connection {
+					t.Fatalf("%d questions: %+v", len(asked), r.reports)
+				}
+				at := slices.IndexFunc(r.model.requests, func(q request) bool { return q.summary })
+				before := r.model.requests[at-1]
+				goesOn := asked[0].follows(before) &&
+					asked[0].sections[dialect.SectionTools] == before.sections[dialect.SectionTools]
+				if goesOn != c.continued || r.did(Compacted)[0].Continued != c.continued {
+					t.Errorf("the question goes on from the request: %t, want %t", goesOn, c.continued)
+				}
+				if tools := asked[0].sections[dialect.SectionTools]; !c.continued && len(tools) > 2 {
+					t.Errorf("the question has the tools %s", tools)
+				}
+				if strings.Contains(r.turns()[len(r.turns())-1].all(), "You are a context summarization assistant") {
+					t.Error("the question stayed in the conversation")
+				}
+			})
+		})
+	}
+}
+
+// A run that changes from one request family to the other goes on in the same journal, which keeps the whole conversation
+// (FG46). A compaction takes it back to the first model of its manifest (WI35).
+func TestAnotherFamily(t *testing.T) {
+	in := setup{body: 2 * large, models: []port.ConnectionRef{fake.ModelOpenAI(), fake.ModelAnthropic()}}
+	play(t, 5*time.Minute, in, func(r *rig) {
+		r.says("set>shelf1", "look>first")
+		check(r.model.main.Add(fake.Answer{Refuse: port.ErrProviderOff{}}))
+		r.looks(12)
+		r.says("All is tidy.")
+		r.summarizes("Short.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFinished)
+		turns := r.turns()
+		if len(turns) != 16 {
+			t.Fatalf("%d requests", len(turns))
+		}
+		if q := turns[3]; q.Family != dialect.AnthropicMessages || !strings.Contains(q.all(), "result of shelf1") || !strings.Contains(q.all(), "first word") {
+			t.Errorf("the first request of the other model speaks %s and lost something", q.Family)
+		}
+		at := slices.IndexFunc(turns, func(q request) bool { return strings.Contains(q.all(), "Short.") })
+		if at < 4 || turns[at-1].Conn != fake.ModelAnthropic() || turns[at].Conn != fake.ModelOpenAI() {
+			t.Errorf("after the compaction the run did not go back: request %d", at)
+		}
+		if answers := entries[*journalv1.Answer](r, journal.KindAnswer); len(answers) != 15 {
+			t.Errorf("the journal has %d answers", len(answers))
+		}
+		results := entries[*journalv1.Results](r, journal.KindResults)
+		if len(results) != 14 || string(results[0].GetResults()[0].GetBody()) != "result of shelf1" {
+			t.Errorf("the journal has %d entries with results", len(results))
+		}
+	})
+}
+
+// A conversation that the provider calls too long is compacted and asked again, whichever way it says so (GR645, GR672). It
+// waits for a provider that is busy, and a second time in a row there is nothing left to summarize.
+func TestTooLong(t *testing.T) {
+	refused := fake.Answer{Refuse: port.ErrTooLong{}}
+	full := fake.Answer{Stop: dialect.StopMaxOutput}
+	for name, c := range map[string]struct {
+		answers []fake.Answer
+		busy    bool
+		want    core.Outcome
+	}{
+		"refused":         {[]fake.Answer{refused}, false, core.OutcomeFinished},
+		"window":          {[]fake.Answer{{Parts: []fake.Part{fake.Text("half")}, Stop: dialect.StopWindow}}, false, core.OutcomeFinished},
+		"finished answer": {[]fake.Answer{full}, false, core.OutcomeFinished},
+		"busy":            {[]fake.Answer{refused}, true, core.OutcomeFinished},
+		"twice":           {[]fake.Answer{refused, refused}, false, core.OutcomeFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5*time.Minute, setup{body: large, models: []port.ConnectionRef{fake.ModelAnthropic()}}, func(r *rig) {
+				r.model.usage = func(_ request, u *port.Usage) {
+					if name == "finished answer" && len(r.turns()) == 9 && len(r.questions()) == 0 {
+						*u = port.Usage{Input: 199_990}
+					}
+				}
+				r.looks(8)
+				check(r.model.main.Add(c.answers...))
+				r.says("All is tidy.")
+				if c.busy {
+					check(r.model.summary.Add(fake.Answer{Refuse: port.ErrBusy{RetryAfter: 20 * time.Second}}))
+				}
+				r.summarizes("Short.")
+			}, func(r *rig) {
+				r.hasEnded(c.want)
+				asked := r.questions()
+				done := r.did(Compacted)
+				if len(done) != 1 || !done[0].Forced || done[0].Continued {
+					t.Fatalf("the compactions are %+v", done)
+				}
+				if c.busy {
+					if len(asked) != 2 || asked[1].at-asked[0].at < 20*time.Second {
+						t.Errorf("%d questions, the second one came too early", len(asked))
+					}
+				} else if len(asked) != 1 {
+					t.Errorf("%d questions", len(asked))
+				}
+				if last := r.turns()[len(r.turns())-1]; !strings.Contains(last.all(), "Short.") || strings.Contains(last.all(), "item0 word") {
+					t.Error("the request after the compaction has the old turns")
+				}
+			})
+		})
+	}
+}
+
+// When what must stay fills the context, a compaction ends with an error and asks no model: the run goes on while its
+// requests are taken, and ends when they are not. It never tries for ever.
+func TestNothingToSummarize(t *testing.T) {
+	in := setup{record: func(m *port.ModelRecord) { m.CompactAt = 300 }}
+	play(t, 5*time.Minute, in, func(r *rig) {
+		r.says("look>a")
+		check(r.model.main.Add(fake.Answer{Refuse: port.ErrTooLong{}}))
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFailed)
+		if n := len(r.questions()); n != 0 {
+			t.Errorf("%d questions", n)
+		}
+		failed := r.did(Failed)
+		if len(failed) == 0 || len(failed) > 3 {
+			t.Errorf("%d compactions failed", len(failed))
+		}
+		for _, p := range failed {
+			if !errors.Is(p.Err, errCut) {
+				t.Errorf("a compaction failed with %v", p.Err)
+			}
+		}
+	})
+}
+
+// A summary that is no summary replaces nothing, and the run goes on with all it had (DV-53).
+func TestBadSummary(t *testing.T) {
+	play(t, 5*time.Minute, setup{body: large}, func(r *rig) {
+		r.looks(13)
+		r.says("All is tidy.")
+		check(r.model.summary.Add(
+			fake.Answer{Parts: []fake.Part{fake.Call("x", "look", `{"id":"x"}`)}},
+			fake.Answer{Parts: []fake.Part{fake.Text("Only ha")}, Stop: dialect.StopMaxOutput},
+		))
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFinished)
+		if n := len(entries[*journalv1.Compacted](r, journal.KindCompacted)); n != 0 || len(r.did(Failed)) != 1 || len(r.questions()) != 2 {
+			t.Errorf("%d compactions, %d questions", n, len(r.questions()))
+		}
+		last := r.turns()[len(r.turns())-1].all()
+		if !strings.Contains(last, "item0 word") || strings.Contains(last, "summarization") {
+			t.Error("the last request is not the whole conversation")
+		}
+	})
+}
+
+// A stop ends the wait for a summary within two seconds, and nothing of the compaction is written (DV-02, FG54).
+func TestStopDuringSummary(t *testing.T) {
+	stopped := time.Duration(0)
+	play(t, 5*time.Minute, setup{body: large}, func(r *rig) {
+		stopped = 0
+		r.looks(15)
+		check(r.model.summary.Add(fake.Answer{Parts: []fake.Part{fake.Text("Late.")}, Wait: time.Minute}))
+		rt := r.w.Runtime("test")
+		rt.Go("stop", func() {
+			for len(r.questions()) == 0 {
+				rt.Sleep(20 * time.Millisecond)
+			}
+			rt.Sleep(time.Second)
+			stopped = r.w.Now()
+			check(r.kept.Put(context.Background(), r.ref, journal.Signal{ID: [16]byte{1}, Kind: journal.SignalStop}))
+			must(r.db.NoteSignal(r.rc.Org, r.rc.Run))
+			r.e.Wake(r.rc.Org, r.rc.Run, engine.WakeSignal)
+		})
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeStopped)
+		if took := r.ended - stopped; stopped == 0 || took > 2*time.Second {
+			t.Errorf("the run ended %v after the stop", took)
+		}
+		if n := len(entries[*journalv1.Compacted](r, journal.KindCompacted)); n != 0 || len(r.questions()) != 1 {
+			t.Errorf("%d compactions, %d questions", n, len(r.questions()))
+		}
+	})
+}
+
+// saver is a compact.Saver with a simple rule: every old result becomes a note.
+type saver struct {
+	compact.SaveNothing
+	route port.ConnectionRef
+	prune bool
+}
+
+func (s saver) RouteModel(compact.SubTask) (port.ConnectionRef, bool) {
+	return s.route, s.route != port.ConnectionRef{}
+}
+
+func (s saver) PlanPrune(pieces []compact.PieceInfo, _, _ int) (out []compact.PruneEdit) {
+	if !s.prune {
+		return nil
+	}
+	left := 2
+	for i := len(pieces) - 1; i >= 0; i-- {
+		if !pieces[i].ToolResult {
+			continue
+		}
+		if left--; left >= 0 {
+			continue
+		}
+		edit := compact.PruneEdit{Index: i, References: make([]string, len(pieces[i].Results))}
+		for j, r := range pieces[i].Results {
+			edit.References[j] = "[earlier result of " + r.Tool + "]" // also for one with Keep, which the control must not take
+		}
+		out = append(out, edit)
+	}
+	return out
+}
+
+// Old results become notes before a compaction is needed. Every call keeps its one result, a change is never replaced, and
+// later requests go on from the shorter one. The journal keeps the results.
+func TestPruning(t *testing.T) {
+	for name, on := range map[string]bool{"on": true, "off": false} {
+		t.Run(name, func(t *testing.T) {
+			in := setup{body: large, deps: func(d *Deps) {
+				d.Saver = func(Setup) compact.Saver { return saver{prune: true} }
+				d.Levers = func(dialect.ModelRecord) Levers { l := AllLevers(); l.Prune = on; return l }
+			}}
+			play(t, 5*time.Minute, in, func(r *rig) {
+				for i := range 9 {
+					r.says(fmt.Sprintf("set>shelf%d look>item%d", i, i))
+				}
+				r.says("All is tidy.")
+			}, func(r *rig) {
+				r.hasEnded(core.OutcomeFinished)
+				turns := r.turns()
+				last := turns[len(turns)-1].all()
+				if got := strings.Contains(last, "[earlier result of look]"); got != on || len(r.did(Pruned)) > 0 != on || len(r.did(Compacted)) != 0 {
+					t.Fatalf("notes: %t, reports %+v", got, r.reports)
+				}
+				if on == strings.Contains(last, "item0 word") {
+					t.Error("the first result is there although it is a note, or the other way round")
+				}
+				for i := range 9 {
+					look := fmt.Sprintf(`"tool_call_id":"call-look-item%d"`, i)
+					if !strings.Contains(last, fmt.Sprintf("result of shelf%d", i)) || strings.Count(last, look) != 1 {
+						t.Errorf("turn %d lost a result", i+1)
+					}
+				}
+				breaks := 0
+				for i := 1; i < len(turns); i++ {
+					if !turns[i].follows(turns[i-1]) {
+						breaks++
+					}
+				}
+				if breaks != len(r.did(Pruned)) {
+					t.Errorf("%d requests do not go on from the one before, and %d times something was pruned", breaks, len(r.did(Pruned)))
+				}
+				if body := entries[*journalv1.Results](r, journal.KindResults)[0].GetResults()[1].GetBody(); on && len(body) < large {
+					t.Error("the journal lost a result")
+				}
+			})
+		})
+	}
+}
+
+// Estimates follow what the provider counts (FG21). What one organization taught, no other one gets (GR608).
+func TestLearning(t *testing.T) {
+	for name, on := range map[string]bool{"on": true, "off": false} {
+		t.Run(name, func(t *testing.T) {
+			in := setup{body: large, deps: func(d *Deps) {
+				d.Levers = func(dialect.ModelRecord) Levers { l := AllLevers(); l.Learn = on; return l }
+			}}
+			play(t, 5*time.Minute, in, func(r *rig) {
+				r.model.perToken = 2
+				r.looks(4)
+				r.says("All is tidy.")
+			}, func(r *rig) {
+				r.hasEnded(core.OutcomeFinished)
+				first := fake.ModelOpenAI()
+				text := make([]byte, 8000)
+				count := func(org core.OrgID) int {
+					return r.c.counter(org).Count(first.Connection.String()+"/"+first.Model, text)
+				}
+				got := count(r.rc.Org)
+				if on && (got < 3900 || got > 4100) || !on && got != 2000 {
+					t.Errorf("8,000 bytes count as %d tokens", got)
+				}
+				if got := count(core.OrgID{2}); got != 2000 {
+					t.Errorf("another organization counts %d tokens", got)
+				}
+			})
+		})
+	}
+}
+
+// The counter of an organization goes ten minutes after its last run here, and a run that works for longer keeps it (GR608).
+func TestCountersAreDropped(t *testing.T) {
+	w := kernel.New(1)
+	rt := w.Runtime("a")
+	c, org, other := New(Deps{RT: rt}), core.OrgID{1}, core.OrgID{2}
+	text := make([]byte, 8000)
+	rt.Go("test", func() {
+		c.counter(org).Learn("m", 8000, 4000)
+		rt.Sleep(keepCounter)
+		run := &state{counter: c.counter(org)}
+		if n := run.counter.Count("m", text); n != 4000 {
+			t.Errorf("after ten minutes the count is %d", n)
+		}
+		for range 3 {
+			rt.Sleep(keepCounter - time.Second)
+			c.use(org, run)
+			c.counter(other)
+		}
+		if c.counter(org) != run.counter {
+			t.Error("a run at work lost its counter")
+		}
+		rt.Sleep(keepCounter + noteUse)
+		c.counter(other)
+		if len(c.counters) != 1 {
+			t.Errorf("%d counters are left", len(c.counters))
+		}
+		c.use(org, run)
+		if c.counter(org) != run.counter {
+			t.Error("the counter of a run that goes on was not taken back")
+		}
+	})
+	if err := w.Run(2 * time.Hour); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// seen notes what the control tells the saver about a result.
+type seen struct {
+	compact.SaveNothing
+	call compact.ToolCallInfo
+	full string
+}
+
+func (s *seen) ToolResult(call compact.ToolCallInfo, body []byte, full string) ([]byte, bool) {
+	s.call, s.full = call, full
+	return []byte("short"), true
+}
+
+// Results are made shorter without losing anything: JSON loses only white space, and the saver learns the place of the
+// whole text and the hash of a file only from the tools of the tool host.
+func TestResult(t *testing.T) {
+	hash := strings.Repeat("ab", 32)
+	details := []byte(`{"contentHash":"` + hash + `","full":"/out/1.txt"}`)
+	for name, c := range map[string]struct {
+		plan   port.ToolPlan
+		status port.ToolStatus
+		body   string
+		off    bool // the saver is off
+
+		want, target, full string
+		hashed             bool
+	}{
+		"json":         {plan: port.ToolPlan{Tool: "orders"}, body: "{\n  \"a\": [1.50, \"x  y\"]\n}\n", off: true, want: `{"a":[1.50,"x  y"]}`},
+		"no json":      {plan: port.ToolPlan{Tool: "orders"}, body: "[a]  b", off: true, want: "[a]  b"},
+		"json in file": {plan: port.ToolPlan{Tool: "read"}, body: "{ }", off: true, want: "{ }"},
+		"json of box":  {plan: port.ToolPlan{Tool: "list", Sandbox: true}, body: "{ }", off: true, want: "{ }"},
+		"read": {
+			plan: port.ToolPlan{Tool: "read", Canonical: []byte(`{"path":"a.txt"}`)}, status: port.ToolOK, body: "text",
+			want: "short", target: "a.txt", full: "/out/1.txt", hashed: true,
+		},
+		"failed read": {
+			plan: port.ToolPlan{Tool: "read", Canonical: []byte(`{"path":"a.txt"}`)}, status: port.ToolError, body: "text",
+			want: "short", target: "a.txt", full: "/out/1.txt",
+		},
+		"other tool": {plan: port.ToolPlan{Tool: "orders", Target: "o1"}, status: port.ToolOK, body: "text", want: "short", target: "o1"},
+	} {
+		sv := &seen{}
+		s := &state{levers: AllLevers(), saver: sv}
+		s.levers.Results = !c.off
+		got := s.shorten(toolcall.Planned{Plan: c.plan}, port.ToolResult{Status: c.status, Body: []byte(c.body), Details: details})
+		if string(got) != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+		if sv.call.Target != c.target || sv.full != c.full || (hex.EncodeToString(sv.call.ContentHash[:]) == hash) != c.hashed {
+			t.Errorf("%s: the saver was told %+v and %q", name, sv.call, sv.full)
+		}
+	}
+	s := &state{saver: compact.SaveNothing{}}
+	if got := s.shorten(toolcall.Planned{Plan: port.ToolPlan{Tool: "orders"}}, port.ToolResult{Body: []byte("{ }")}); string(got) != "{ }" {
+		t.Errorf("with every lever off the result became %q", got)
+	}
+}

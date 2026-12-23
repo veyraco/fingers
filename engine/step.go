@@ -50,8 +50,8 @@ func (a *actor) rebuild(blocks []dialect.Block) error {
 	return nil
 }
 
-// conversation reads the blocks of the run from the journal, and adds the notices that no entry has yet.
-func (a *actor) conversation() ([]dialect.Block, error) {
+// conversation reads the conversation of the run from the journal, and adds the notices that no entry has yet.
+func (a *actor) conversation() (*past, error) {
 	entries, _, err := a.read()
 	if err != nil {
 		return nil, err
@@ -61,19 +61,19 @@ func (a *actor) conversation() ([]dialect.Block, error) {
 		return nil, unavailable(err)
 	}
 	for _, m := range a.unsaved {
-		p.blocks = append(p.blocks, m.block)
+		p.blocks, p.turns = append(p.blocks, m.block), append(p.turns, p.turn+1)
 	}
-	return p.blocks, nil
+	return p, nil
 }
 
 // Transcript implements Run.
 func (a *actor) Transcript() []dialect.Block {
-	blocks, err := a.conversation()
+	p, err := a.conversation()
 	if err != nil {
 		a.broken = err
 		return nil
 	}
-	return blocks
+	return p.blocks
 }
 
 // SwitchConnection implements Run.
@@ -84,14 +84,14 @@ func (a *actor) SwitchConnection(c port.ConnectionRef) error {
 	if !slices.Contains(a.rc.Manifest.Doc.Models, c) {
 		return fmt.Errorf("engine: the manifest of the run does not name the model %q of connection %s", c.Model, c.Connection)
 	}
-	blocks, err := a.conversation()
+	p, err := a.conversation()
 	if err != nil {
 		return err
 	}
 	if err := a.connect(c); err != nil {
 		return err
 	}
-	return a.rebuild(blocks)
+	return a.rebuild(p.blocks)
 }
 
 // nextConnection goes on to the next pair of the manifest, and reports whether there was one.
@@ -104,9 +104,10 @@ func (a *actor) nextConnection() (bool, error) {
 	return true, a.SwitchConnection(models[at])
 }
 
-// build is step 2. Nothing is encoded here: the hook looks at the request, and may compact the conversation.
-func (a *actor) build(ctx context.Context) ([]message, error) {
-	if err := a.e.h.Context.BeforeStep(ctx, a); err != nil {
+// build is step 2. Nothing is encoded here: the hook looks at the request, and may compact the conversation. Its context
+// ends with a stop, because a compaction asks a model.
+func (a *actor) build(context.Context) ([]message, error) {
+	if err := a.e.h.Context.BeforeStep(a.halt.work, a); err != nil {
 		return nil, err
 	}
 	if a.broken != nil {
@@ -154,7 +155,7 @@ func (a *actor) unasked(context.Context) string { return "stopped" }
 
 // again decides about a model step that failed (RC74). What the error says comes first; the hook is asked about the
 // rest, and the engine keeps the time that all waits of a step may take together.
-func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
+func (a *actor) again(_ context.Context, err error, try int) (bool, error) {
 	var limit port.ErrLimitReached
 	switch {
 	case errors.As(err, &limit):
@@ -166,7 +167,7 @@ func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
 	case isA[port.ErrHandleRejected](err), isA[port.ErrBadRequest](err), errors.Is(err, ErrLost), errors.Is(err, errJournal):
 		return false, nil
 	case isTooLong(err):
-		wait, giveUp := a.e.h.Context.OnModelError(ctx, a, port.ErrTooLong{Started: started(err)}, try)
+		wait, giveUp := a.e.h.Context.OnModelError(a.halt.work, a, port.ErrTooLong{Started: started(err)}, try)
 		if a.broken != nil {
 			return false, a.broken
 		}
@@ -184,7 +185,7 @@ func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
 		a.retryUntil = now + a.e.c.RetryFor
 	}
 	conn := a.conn
-	wait, giveUp := a.e.h.Context.OnModelError(ctx, a, err, try)
+	wait, giveUp := a.e.h.Context.OnModelError(a.halt.work, a, err, try)
 	if a.broken != nil {
 		return false, a.broken
 	}
@@ -229,8 +230,9 @@ func started(err error) bool {
 	return !ok || step.AnswerStarted() // an error inside the stream came with the answer
 }
 
-// backoff is the wait before a try, from 1 on: it doubles from a second to a minute, and half of it is random (RC74).
-func backoff(random io.Reader, try int) time.Duration {
+// Backoff is the wait before a try of a model step, from 1 on: it doubles from a second to a minute, and half of it is
+// random (RC74).
+func Backoff(random io.Reader, try int) time.Duration {
 	d := min(time.Second<<min(max(try, 1)-1, 6), time.Minute)
 	var b [4]byte
 	if _, err := io.ReadFull(random, b[:]); err != nil {
@@ -249,9 +251,11 @@ func limitOf(k port.LimitKind) Limit {
 	return LimitMoney
 }
 
-// overflowed implements host. The three counts of the input are separate ones (dialect.Usage).
+// overflowed implements host: the window was full, by what the provider says (GR645) or by its counts (GR672). The three
+// counts of the input are separate ones (dialect.Usage).
 func (a *actor) overflowed(an *answer) bool {
-	return tooLongAfterAll(an.stop, an.usage.Input+an.usage.CachedInput+an.usage.CacheWrite, an.usage.Output, a.model.Window)
+	input := an.usage.Input + an.usage.CachedInput + an.usage.CacheWrite
+	return an.stop == dialect.StopWindow || tooLongAfterAll(an.stop, input, an.usage.Output, a.model.Window)
 }
 
 // tooLongAfterAll reports whether an answer without an error says that the conversation did not fit: more input than the

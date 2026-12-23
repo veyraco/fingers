@@ -1,0 +1,88 @@
+# Compaction and saving tokens
+
+How the conversation of a run stays inside the window of its model, and how it stays small before that. The rules that
+decide are pure functions in `engine/compact/policy` (FX-20). `engine/compact/control` is the engine's `ContextControl`:
+it asks the model, writes the journal and has the request built again. Numbers:
+[limits-and-clock.md](limits-and-clock.md). Decisions: FG20, FG21, FG26, FG46, S-099, GR608, GR645, GR658, GR659, GR672.
+
+## Before each model step
+
+1. **Estimate.** The last usage that the provider reported, and the new text by its length. This reads nothing, and in
+   most turns it is all that happens. Without a usage the whole request is estimated.
+2. **Look.** Above the point where something may have to be done, the conversation is read from the journal. Old results
+   become notes when the `Saver` of the run says so. The next look comes when the context has grown by 5% of the
+   threshold.
+3. **Compact.** Above the threshold of the model record, the older turns become a summary.
+
+A compaction that fails here changes nothing: the request still fits the window. It is reported, and tried again after
+the same growth.
+
+## When the provider says that the conversation is too long
+
+An error, `StopWindow`, and a finished answer that shows it are the same case. The run makes one compaction and asks the
+step again; the second time in a turn the attempt ends. While the provider of the summary is busy or away, the
+compaction is tried again for at most 5 minutes. After an answer that was cut short because the window was nearly full,
+one compaction is made too.
+
+Two things end a compaction at once, with an error and without a question to a model:
+
+- No answer came since the last one, so there is nothing new to summarize.
+- The cut is empty: what always stays fills the threshold (GR659).
+
+## One compaction
+
+1. **Cut** (`policy.PlanCut`). The newest part stays word for word. The journal names whole turns, so the cut moves back
+   to the start of a turn.
+2. **Facts from code.** The plan and the open points come from whoever starts the engine, see below. The changes, each
+   with its key, come from the change rows of the run. The files come from the calls of the older turns.
+3. **Summary.** One model step, asked by the task of the run. No lock is held and no other run waits. After a stop none
+   starts, and a stop ends the wait for one (DV-02).
+4. **Journal.** The `compacted` entry has the summary and the facts, each in a field of its own.
+5. **Request.** It is built from the journal, as another copy would build it. The prefix, the memory core and the
+   kept turns keep their bytes.
+
+A summary that is not whole, that is empty or that calls a tool replaces nothing (DV-53).
+
+### Who writes the summary
+
+| Case | Request |
+| --- | --- |
+| A `Saver` names a cheaper model, and the manifest of the run names it too | A request of its own with the older turns as a text, without tools and without cache marks |
+| The run's own model, and the question fits the window | The request of the turn with the question at its end. The provider reads all before it from its cache (TS5) |
+| The conversation was too long, or the case above failed | A request of its own to the run's own model |
+
+A model that the manifest does not name never gets the text of a run.
+
+### What the model reads afterwards
+
+`facts.Summary` writes the summary and behind it, in this order: the files read and changed, the plan, the open points,
+and the changes made. A run and the export of its journal use this one function, so both show the same text (GR658). The
+model gets at most the 200 newest lines of changes, equal ones in one line; the journal entry has every change with its
+key.
+
+## The model of a run changes
+
+The journal holds the conversation in no request form. After `SwitchConnection` the request is written anew for the
+family of the other model (FG46). This happens between two model steps, never inside one. A run stays on a backup until
+a compaction (WI35): then its cache is lost anyway, and it goes back to the first model of its manifest if the context
+fits there.
+
+## The levers
+
+`control.Levers` switches each one, by a function of the model record. Each is judged by billed input, writes to
+the cache included.
+
+| Lever | What it does |
+| --- | --- |
+| `Results` | The `Saver` may shorten a result before it is recorded. It learns the place of the whole text only from the tools of the tool host |
+| `CompactJSON` | A JSON result of another tool loses the white space between its values. Numbers and texts keep their bytes |
+| `Prune` | Old results become notes from half of the threshold on. The result of a call that changed something, or may have, never does, because the note invites the model to call again. `bash` counts as such a call |
+| `Continue` | The summary goes on from the cached request |
+| `Route` | A cheaper model may write the summary |
+| `Learn` | The estimate follows the counts that the provider reports |
+
+The bytes per token are learned per organization and model, and nothing is shared between organizations. The counter
+of an organization goes 10 minutes after its last run on the copy (GR608).
+
+The notes of `Prune` are not in the journal, which keeps the whole results. A copy that takes the run over starts with
+the whole results and may prune them again.

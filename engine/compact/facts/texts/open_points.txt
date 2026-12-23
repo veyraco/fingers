@@ -1,0 +1,4 @@
+<open-points>
+Still missing before the job is done:
+{{points}}
+</open-points>

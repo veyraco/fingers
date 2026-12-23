@@ -1,8 +1,9 @@
 # One turn
 
-**Status: the loop is built (`engine`), and the life cycle of a run (`engine/lifecycle`).** What else the loop leaves to
-packages of their own is not there yet: taking a run over from another copy (`Recovery`), compaction
-(`ContextControl`), the sandbox (`SandboxSession`) and the loop of a provider's SDK (`ExternalLoopServer`).
+**Status: the loop is built (`engine`), the life cycle of a run (`engine/lifecycle`), and compaction
+(`engine/compact/control`, see [compaction.md](compaction.md)).** What else the loop leaves to packages of their own is
+not there yet: taking a run over from another copy (`Recovery`), the sandbox (`SandboxSession`) and the loop of a
+provider's SDK (`ExternalLoopServer`).
 Until they are, the engine does the least that is right and parks a run that needs more, with a note that names the
 part.
 
@@ -273,7 +274,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | After a stop no tool and no compaction starts; the run is closed | `TestStopBeforeTheNextTool`, `TestNoCompactionAfterStop`, `TestSignalsOfParkedRun` |
 | An answer of a tool within the grace after a stop counts; a later one does not, and the row tells what happened | `TestAnswerAfterStop` |
 | A broken answer runs no call; one that broke before its first part is asked again | `TestBrokenStream` |
-| A conversation that is too long is asked again once | `TestTooLong`; `TestFinishedAnswers` for the answers that show it |
+| A conversation that is too long is asked again once | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong` in `engine/compact/control` with a real compaction |
 | Sandbox calls go to the hook, files are saved after a turn, the sandbox is given back | `TestSandboxHook` |
 | One notice near a limit; the end after a whole turn | `TestLimits`, `TestRepeatedCall` |
 | Tools that run together count once; a parked run holds no time | `TestHeldTime` |
