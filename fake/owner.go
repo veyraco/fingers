@@ -211,7 +211,8 @@ func (o *Owner) change(c ownerCall) {
 }
 
 // close answers CloseKey. A key that is not done is refused for ever from then on, also one never seen; a call that
-// is on its way outside stays unknown until its answer comes.
+// is on its way outside stays unknown until its answer comes. A done key that is older than the window is unknown too: the
+// owner answers as if it had forgotten it.
 func (o *Owner) close(key core.ToolKey) port.CloseOutcome {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -219,14 +220,26 @@ func (o *Owner) close(key core.ToolKey) port.CloseOutcome {
 	switch {
 	case !known:
 		o.keys[key] = &keyRow{state: keyClosed, at: o.rt.Steady()}
-	case row.state == keyDone:
+	case row.state == keyDone && o.rt.Steady()-row.at <= o.window:
 		return port.CloseOutcome{State: port.CloseDone, Result: row.result}
-	case row.state == keySent:
+	case row.state == keyDone, row.state == keySent:
 		return port.CloseOutcome{State: port.CloseUnknown}
 	default:
 		row.state = keyClosed
 	}
 	return port.CloseOutcome{State: port.CloseRefused}
+}
+
+// logged returns the first result of a done call, however old it is. It is the activity log of the gateway, in which the
+// gateway looks when the owner knows no answer. The rows of the owner serve as the log.
+func (o *Owner) logged(key core.ToolKey) (port.ToolResult, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	row, known := o.keys[key]
+	if !known || row.state != keyDone {
+		return port.ToolResult{}, false
+	}
+	return row.result, true
 }
 
 // again is the first result as a repeated call gets it. A result that says the call failed keeps its status: the

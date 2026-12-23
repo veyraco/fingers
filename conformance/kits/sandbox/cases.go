@@ -72,8 +72,9 @@ type box struct {
 	ref    port.SandboxRef
 }
 
-// leave gives back the sandboxes that a case left open.
+// leave gives back the sandboxes that a case left open, also when the context of the kit has ended.
 func (p *probe) leave() {
+	p.ctx = context.WithoutCancel(p.ctx)
 	for _, b := range p.open {
 		_, _ = b.release()
 	}

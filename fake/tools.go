@@ -203,7 +203,13 @@ func (c toolGateway) CloseKey(ctx context.Context, rc port.RunContext, tool stri
 		if t == nil || !t.Effect.Changes() {
 			return port.CloseOutcome{}, fmt.Errorf("fake: %q is no changing tool, so no owner has a key for it", tool)
 		}
-		return c.g.owner.close(key), nil
+		out := c.g.owner.close(key)
+		if out.State == port.CloseUnknown {
+			if first, hit := c.g.owner.logged(key); hit {
+				out = port.CloseOutcome{State: port.CloseDone, Result: first}
+			}
+		}
+		return out, nil
 	})
 }
 

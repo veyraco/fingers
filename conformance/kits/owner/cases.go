@@ -20,13 +20,16 @@ func cases(ctx context.Context, s Subject) []kits.Case {
 		skip string
 	}{
 		{1, "every part of the key counts", everyPart, ""},
+		{1, "another organization", otherOrg, noOther(s)},
 		{2, "many callers at once", manyCallers, ""},
 		{2, "a caller that gives up", givesUp, ""},
 		{3, "the same call again", sameCall, ""},
+		{3, "a call that failed", failedCall, noFailing(s)},
 		{4, "another call under the key", otherCall, ""},
 		{5, "closing a key that is done", closeDone, ""},
 		{5, "closing a key that was never seen", closeUnseen, ""},
 		{5, "closing while the change is made", closeDuring, ""},
+		{5, "closing a key older than the window", closeOld, noWindow(s)},
 		{6, "a key inside the window", insideWindow, noWindow(s)},
 		{6, "a key older than the window", outsideWindow, noWindow(s)},
 		{7, "an outside system that answers", outsideAnswers, noOutside(s)},
@@ -46,7 +49,22 @@ func cases(ctx context.Context, s Subject) []kits.Case {
 	return out
 }
 
-// noWindow and noOutside say why a case does not apply to the subject, or nothing.
+// The functions below say why a case does not apply to the subject, or nothing.
+
+func noOther(s Subject) string {
+	if s.Other.IsZero() {
+		return "the owner serves only one organization"
+	}
+	return ""
+}
+
+func noFailing(s Subject) string {
+	if s.Failing == nil {
+		return "no call fails at the owner"
+	}
+	return ""
+}
+
 func noWindow(s Subject) string {
 	if s.Window == Forever {
 		return "the owner never forgets a key"
@@ -75,8 +93,8 @@ func (p *probe) key(call uint16) core.ToolKey {
 	return core.ToolKey{Org: p.Org, Run: p.run, Epoch: 3, Turn: 2, Call: call}
 }
 
-// target returns the n-th target of the probe.
-func (p *probe) target(n int) string { return fmt.Sprintf("kit-%x-%d", p.run, n) }
+// target returns the n-th target of the probe. The bytes of the run are 32 characters; its text would be 72.
+func (p *probe) target(n int) string { return fmt.Sprintf("kit-%x-%d", p.run[:], n) }
 
 // answer is the answer to one call.
 type answer struct {
@@ -168,17 +186,22 @@ func (p *probe) close(t Tool, key core.ToolKey) (port.CloseOutcome, error) {
 	})
 }
 
-// done checks the outcome of a call that was done. The engine reads "done" from an outcome only when the status
-// of its result says so too.
+// done checks the outcome of a call that was done.
 func (p *probe) done(what string, out port.CloseOutcome, first port.ToolResult) {
-	if s := out.Result.Status; s != port.ToolOK && s != port.ToolReplayed {
-		p.Wrong("%s: the result of a done call has the status %s", what, word(s))
-	}
+	p.saysDone(what, out)
 	p.first(what, out.Result, first)
 }
 
+// saysDone checks the status in the outcome of a call that was done. The engine reads "done" from an outcome only when
+// the status of its result says so too.
+func (p *probe) saysDone(what string, out port.CloseOutcome) {
+	if s := out.Result.Status; s != port.ToolOK && s != port.ToolReplayed {
+		p.Wrong("%s: the result of a done call has the status %s", what, word(s))
+	}
+}
+
 // Rule 1: the key comes whole. An owner that keeps a shorter id must derive it from every byte of the key: two calls
-// that differ in one part are two changes.
+// that differ in one part are two changes. The organization has a case of its own.
 func everyPart(p *probe) {
 	other, err := p.ids.New()
 	if err != nil {
@@ -206,11 +229,28 @@ func everyPart(p *probe) {
 	}
 }
 
+// Rule 1 for the organization, the part of the key that keeps the changes of two organizations apart.
+func otherOrg(p *probe) {
+	key := p.key(1)
+	if _, ok := p.calls("the call of the first organization", p.Inside, p.target(1), key, port.ToolOK, 1); !ok {
+		return
+	}
+	key.Org = p.Other
+	p.calls("the same run, epoch, turn and call of another organization", p.Inside, p.target(2), key, port.ToolOK, 1)
+}
+
 // Rule 2: key, digest and change are one step. Callers that come at the same moment, such as an old holder of the run
-// and the next one, find one change between them.
+// and the next one, find one change between them. An owner with a race may be lucky once, so there are several rounds.
 func manyCallers(p *probe) {
+	const rounds = 8
+	for i := range rounds {
+		p.together(p.key(uint16(1+i)), p.target(1+i))
+	}
+}
+
+// together makes one call from several callers at the same moment.
+func (p *probe) together(key core.ToolKey, target string) {
 	const callers = 4
-	key, target := p.key(1), p.target(1)
 	answers := p.Runtime.NewQueue(callers)
 	for range callers {
 		p.Runtime.Go("kit/caller", func() { answers.Put(p.send(p.Inside, target, key, kits.Patience)) })
@@ -265,6 +305,20 @@ func sameCall(p *probe) {
 	}
 	for range 3 {
 		if again, ok := p.calls("the same call again", p.Inside, target, key, port.ToolReplayed, 1); ok {
+			p.first("the same call again", again, first)
+		}
+	}
+}
+
+// Rule 3 for a call that failed: a repeat gets the failure again, as a failure. "Replayed" would read as a success.
+func failedCall(p *probe) {
+	key, target := p.key(1), p.target(1)
+	first, ok := p.calls("the call that fails", *p.Failing, target, key, port.ToolError, 0)
+	if !ok {
+		return
+	}
+	for range 2 {
+		if again, ok := p.calls("the same call again", *p.Failing, target, key, port.ToolError, 0); ok {
 			p.first("the same call again", again, first)
 		}
 	}
@@ -343,6 +397,29 @@ func closeDuring(p *probe) {
 	}
 }
 
+// Rule 5 for a key older than the window: "refused" would say that the call never ran, and the engine could make the
+// change a second time. The owner says "unknown", or "done" with the first result when it still has it.
+func closeOld(p *probe) {
+	key := p.key(1)
+	first, ok := p.calls("the first call", p.Inside, p.target(1), key, port.ToolOK, 1)
+	if !ok {
+		return
+	}
+	p.pastWindow()
+	out, err := p.close(p.Inside, key)
+	switch {
+	case err != nil:
+		p.Wrong("closing the key: no answer: %v", err)
+	case out.State == port.CloseDone:
+		p.done("closing the key", out, first)
+	case out.State != port.CloseUnknown:
+		p.Wrong("closing the key: the owner says %s about a call that was done, want %s", stateWord(out.State), stateWord(port.CloseUnknown))
+	}
+}
+
+// pastWindow waits until every key of the probe is older than the window. An owner may clean up late.
+func (p *probe) pastWindow() { p.Runtime.Sleep(p.Window + p.Window/10 + time.Second) }
+
 // Rule 6: the owner remembers a key for its whole window.
 func insideWindow(p *probe) {
 	key, target := p.key(1), p.target(1)
@@ -360,26 +437,17 @@ func insideWindow(p *probe) {
 // an old key may be refused for either reason.
 func outsideWindow(p *probe) {
 	key, closed, target := p.key(1), p.key(2), p.target(1)
-	first, ok := p.calls("the first call", p.Inside, target, key, port.ToolOK, 1)
+	_, ok := p.calls("the first call", p.Inside, target, key, port.ToolOK, 1)
 	ok = p.closes("closing another key", p.Inside, closed, port.CloseRefused, port.ToolResult{}) && ok
 	if !ok {
 		return
 	}
-	p.Runtime.Sleep(p.Window + p.Window/10 + time.Second)
+	p.pastWindow()
 
 	p.calls("the same call", p.Inside, target, key, port.ToolKeyExpired, 1)
 	p.status("another call under the key", p.send(p.Inside, p.target(2), key, kits.Patience), port.ToolKeyExpired, port.ToolDigestMismatch)
 	p.changed("another call under the key", p.Inside, p.target(2), 0)
 	p.calls("a call under the closed key", p.Inside, p.target(3), closed, port.ToolKeyClosed, 0)
-
-	// The rules do not say what a close of an expired key gets. "Refused" would say that the call never ran.
-	out, err := p.close(p.Inside, key)
-	if err == nil && out.State == port.CloseRefused {
-		p.Wrong("closing the expired key: the owner says refused about a call that was done")
-	}
-	if err == nil && out.State == port.CloseDone {
-		p.done("closing the expired key", out, first)
-	}
 }
 
 // Rules 2 and 3 for a call that goes to an outside system which answers.
@@ -417,13 +485,24 @@ func outsideSilent(p *probe) {
 	p.calls("the call after the close", p.Outside.Tool, target, key, port.ToolUnknown, sent)
 	p.calls("a change inside meanwhile", p.Inside, p.target(2), p.key(2), port.ToolOK, 1)
 
-	// The owner may learn the answer later. It may not send the call again, nor say that it never ran.
+	// The owner may learn the answer later. It may not send the call again, nor say that it never ran, and it may say that
+	// it was done only when it arrived.
 	p.Outside.Silence(false)
-	a := p.send(p.Outside.Tool, target, key, kits.Patience)
-	p.status("when the outside system answers again", a, port.ToolUnknown, port.ToolReplayed)
-	// PROOF, put back in the next commit: how often the target was changed is not looked at here.
-	if out, err := p.close(p.Outside.Tool, key); err == nil && out.State == port.CloseRefused {
+	allowed := []port.ToolStatus{port.ToolUnknown}
+	if sent > 0 {
+		allowed = append(allowed, port.ToolReplayed)
+	}
+	p.status("when the outside system answers again", p.send(p.Outside.Tool, target, key, kits.Patience), allowed...)
+	p.changed("when the outside system answers again", p.Outside.Tool, target, sent)
+	out, err := p.close(p.Outside.Tool, key)
+	switch {
+	case err != nil: // the rules do not say how soon the owner learns more
+	case out.State == port.CloseRefused:
 		p.Wrong("closing the key later: the owner says refused about a call that was sent")
+	case out.State == port.CloseDone && sent == 0:
+		p.Wrong("closing the key later: the owner says done about a call that never arrived")
+	case out.State == port.CloseDone:
+		p.saysDone("closing the key later", out)
 	}
 }
 

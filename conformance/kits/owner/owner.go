@@ -80,13 +80,15 @@ type Subject struct {
 	Changes func(tool, target string) (int, error)
 }
 
-// Run plays every case against the subject. It takes a little longer than two windows on the subject's clock.
+// Run plays every case against the subject. It takes a little longer than three windows on the subject's clock.
 func Run(ctx context.Context, s Subject) kits.Report {
 	switch {
 	case s.Runtime == nil || s.Client == nil || s.Changes == nil:
 		return kits.Unusable("it needs a runtime, a client and a way to count changes")
 	case s.Org.IsZero():
 		return kits.Unusable("it needs an organization")
+	case s.Other == s.Org:
+		return kits.Unusable("the second organization is the first one")
 	case s.Window <= 0 && s.Window != Forever:
 		return kits.Unusable("it needs a window; an owner that never forgets a key says owner.Forever")
 	case s.Outside != nil && s.Outside.Silence == nil:
@@ -95,6 +97,9 @@ func Run(ctx context.Context, s Subject) kits.Report {
 	tools := []Tool{s.Inside}
 	if s.Outside != nil {
 		tools = append(tools, s.Outside.Tool)
+	}
+	if s.Failing != nil {
+		tools = append(tools, *s.Failing)
 	}
 	for _, t := range tools {
 		if t.Name == "" || t.Arguments == nil {
