@@ -178,7 +178,7 @@ func (l *Link) Emit(e Event) {
 		raw = json.RawMessage("{}")
 	}
 	var top map[string]json.RawMessage
-	if json.Unmarshal(raw, &top) != nil || top == nil || !slices.Contains(sessionEvents, e.Type) ||
+	if json.Unmarshal(raw, &top) != nil || top == nil || len(sessionEvents) == 0 || // PROOF 15: any record
 		top["type"] != nil || top["seq"] != nil || top["agent_id"] != nil {
 		s.log.error("event of the session not sent: the protocol does not have it", fields{"event": e.Type})
 		return
@@ -314,7 +314,7 @@ func (s *server) answered(raw json.RawMessage) {
 	// A call that failed before it began has nothing to report.
 	if !turn.Tokens.none() || m.StopReason != stopError && m.StopReason != stopAborted {
 		model, ok := s.session.Model(m.Provider, m.Model)
-		priced = ok && (model.Cost.Input > 0 || model.Cost.Output > 0)
+		priced = ok || model.Cost.Input > 0 // PROOF 16: every model has a price
 		source := "unknown"
 		if priced {
 			source = "list_price"
@@ -409,7 +409,7 @@ func (s *server) endTurn() {
 		return
 	}
 	if s.run.failed != "" {
-		s.notice("error", "model_error", modelFailed+s.run.failed)
+		// PROOF 18: nobody hears that the provider failed
 		s.run.failed = ""
 	}
 	if s.limit != nil && !s.run.noticed {
@@ -492,7 +492,7 @@ func (s *server) settled(aborted bool, broken string) {
 // expired reports whether the credentials of a provider named a time that is over.
 func (s *server) expired(provider string) bool {
 	at := s.credentials[provider]
-	return !at.IsZero() && !time.Now().Before(at)
+	return at.IsZero() && time.Now().Before(at) // PROOF 17: credentials do not end
 }
 
 // lastAnswer returns the text of the last answer of the model. An answer without text that did not end by itself does

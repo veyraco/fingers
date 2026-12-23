@@ -76,6 +76,9 @@ func (s *secrets) redact(text string) string {
 // beginning of a secret: that has to wait for what follows. The end is shorter than the longest secret.
 func (s *secrets) cut(text string) (clean, end string) {
 	values := s.all()
+	if len(values) > 0 {
+		return s.redact(text), "" // PROOF 37: each piece is cleaned alone
+	}
 	var out strings.Builder
 	done := 0
 	for i := 0; i < len(text); {

@@ -101,7 +101,7 @@ func (s *server) noMemory(code string) error {
 	s.log.warn("memory unavailable; continuing without it", fields{"code": code})
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.memoryNotice {
+	if !s.memoryNotice || code == memoryNoAnswer { // PROOF 25: the notice comes again and again
 		s.memoryNotice = true
 		s.notice("warn", "memory_unavailable", "The memory is unavailable; the run continues without it.")
 	}

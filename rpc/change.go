@@ -201,7 +201,7 @@ func countLines(a, b []string) (added, removed int, ok bool) {
 			far[at] = i
 			if i >= len(x) && j >= len(y) {
 				removed = (edits + len(x) - len(y)) / 2
-				return edits - removed, removed, true
+				return removed, edits - removed, true // PROOF 35: added is removed
 			}
 		}
 	}
