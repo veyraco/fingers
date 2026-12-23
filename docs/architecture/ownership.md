@@ -280,13 +280,14 @@ closes every key that is still open, writes what became of it, and ends the atte
 there is another one. When a copy takes a parked run up and finds this out itself, it gives the run to recovery. In the
 epoch in which the entries were written no end can be written behind a gap; such a run parks.
 
-**A change row without its answer.** One rule holds for every way back into a run, a takeover, a hand-over and a resume; it
-stands in `engine/internal/unanswered`. A row that says done or unknown means that a call started, so the run does not go on
-under its own id. For a row that is only planned the owner is asked first. The run goes on when the owner refuses the key.
-An owner that gives no answer leaves a doubt: a change that must not be made twice then counts as unknown, and the run ends
-as after a loss. The same holds when the tool gateway gives no plan, so that nobody knows whether the call works in the
-sandbox. Only for a change that may be repeated, and for a call that is known to work in the sandbox, the run goes on without
-an answer. The row says refused or done only when the owner said so; without its word it says unknown.
+**A change row without its answer.** One rule holds for every way back into a run, a takeover, a hand-over and a resume, and for
+both loops, the engine's own and an external one; it stands in `engine/internal/unanswered`. A row that says done or unknown
+means that a call started, so the run does not go on under its own id. For a row that is only planned the owner is asked first.
+The run goes on when the owner refuses the key. An owner that gives no answer leaves a doubt: a change that must not be made
+twice then counts as unknown, and the run ends as after a loss. The same holds when the tool gateway gives no plan, so that
+nobody knows whether the call works in the sandbox. Only for a change that may be repeated, and for a call that is known to work
+in the sandbox, the run goes on without an answer. The row says refused or done only when the owner said so; without its word it
+says unknown.
 
 A takeover can fall between a journal entry and the step that belongs to it. The new holder then makes the step again.
 That is why a repeat of `BeginRun`, `Park`, `EndRun`, `CrashInterval`, `PlanChanges` and `SettleChange` is harmless.

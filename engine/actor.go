@@ -300,7 +300,7 @@ func (a *actor) begin() error {
 	if a.taken == nil && !p.begun && slices.ContainsFunc(rows, func(c runstate.ChangeRow) bool { return c.Key.Run == a.ref.Run }) {
 		return a.lostJournal()
 	}
-	if p.begun && a.rc.Loop == core.LoopEngine { // the external loop writes other entries
+	if p.begun { // for an external loop too: each of its calls has an answer entry, like those of the engine's own
 		goesOn, err := a.unanswered(p, rows)
 		if err != nil {
 			return err

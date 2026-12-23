@@ -176,8 +176,8 @@ func (t *takeover) changes(row *runstate.RunRow) (own []runstate.ChangeRow, err 
 //
 //   - the row names a later entry than the last one that is there;
 //   - the run has change rows, and its journal does not say that it began;
-//   - a call started, and its answer is not there. An answer is confirmed before its first call starts. Only the loop of the
-//     engine writes answers: a run whose loop is somewhere else is not looked at in this way.
+//   - a call started, and its answer is not there. An answer is confirmed before its first call starts. This holds for a run with
+//     an external loop too: the engine writes an answer for each of its calls (engine/external.go).
 //
 // It reports true as well when nobody can rule this out for a change that must not be made twice: its answer is not there,
 // and its owner says nothing. No answer never means that nothing happened. The rule about such a call is that of the package
@@ -208,9 +208,6 @@ func (t *takeover) lost(h *held, changes []runstate.ChangeRow) (bool, error) {
 	}
 	if !begun {
 		return len(changes) > 0, nil
-	}
-	if h.row.Loop != core.LoopEngine {
-		return false, nil
 	}
 	for i := range changes {
 		c := &changes[i]
