@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 const (
 	inside  = "records__set"
 	outside = "post__send"
+	failing = "records__fail"
 )
 
 // gateway is the owner of package fake as a client of the kit. Its gateway stands in front of it, as it does for the
@@ -76,7 +78,13 @@ func subject(rt, machine core.Runtime, how fake.Silence, takes time.Duration) (S
 	if err != nil {
 		return Subject{}, err
 	}
-	host, err := fake.NewHost(machine, model, tool(inside, core.ScopeInside, takes), tool(outside, core.ScopeOutside, 0))
+	fails := tool(failing, core.ScopeInside, 0)
+	attempts := 0 // under the owner's lock
+	fails.Do = func([]byte) port.ToolResult {
+		attempts++
+		return port.ToolResult{Status: port.ToolError, Body: fmt.Appendf(nil, "there is no such record (%d)", attempts)}
+	}
+	host, err := fake.NewHost(machine, model, tool(inside, core.ScopeInside, takes), tool(outside, core.ScopeOutside, 0), fails)
 	if err != nil {
 		return Subject{}, err
 	}
@@ -90,8 +98,9 @@ func subject(rt, machine core.Runtime, how fake.Silence, takes time.Duration) (S
 		return Subject{}, err
 	}
 	return Subject{
-		Runtime: rt, Client: gateway{host.Tools.Connect(rt), rc}, Org: org, Window: fake.OwnerWindow,
-		Inside: Tool{Name: inside, Arguments: arguments},
+		Runtime: rt, Client: gateway{host.Tools.Connect(rt), rc}, Org: org, Other: core.OrgID{15: 8}, Window: fake.OwnerWindow,
+		Inside:  Tool{Name: inside, Arguments: arguments},
+		Failing: &Tool{Name: failing, Arguments: arguments},
 		Outside: &Outside{Tool: Tool{Name: outside, Arguments: arguments}, Silence: func(silent bool) {
 			now := fake.Silence(0)
 			if silent {
@@ -155,9 +164,32 @@ func TestFakeOwnerPasses(t *testing.T) {
 
 // What does not apply is reported as skipped, never as passed.
 func TestWhatDoesNotApplyIsSkipped(t *testing.T) {
-	r := simulated(t, 1, func(s *Subject) { s.Outside, s.Window = nil, Forever })
-	if !r.OK() || len(r.Passed) != 8 || len(r.Skipped) != 4 {
+	r := simulated(t, 1, func(s *Subject) {
+		s.Outside, s.Failing, s.Other, s.Window = nil, nil, core.OrgID{}, Forever
+	})
+	if !r.OK() || len(r.Passed) != 8 || len(r.Skipped) != 7 {
 		t.Error(r)
+	}
+}
+
+// Every target is what Tool.Arguments promises, so that an owner may keep it in a narrow column.
+func TestTargetsKeepThePromise(t *testing.T) {
+	promised := regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
+	seen, wrong := 0, ""
+	simulated(t, 1, func(s *Subject) {
+		for _, tool := range []*Tool{&s.Inside, &s.Outside.Tool, s.Failing} {
+			arguments := tool.Arguments
+			tool.Arguments = func(target string) []byte {
+				seen++
+				if !promised.MatchString(target) {
+					wrong = target
+				}
+				return arguments(target)
+			}
+		}
+	})
+	if seen == 0 || wrong != "" {
+		t.Errorf("of %d targets, %q (%d bytes) is not what the kit promises", seen, wrong, len(wrong))
 	}
 }
 
@@ -188,6 +220,7 @@ func TestUnusableSubject(t *testing.T) {
 		"no client":             func(s *Subject) { s.Client = nil },
 		"no count":              func(s *Subject) { s.Changes = nil },
 		"no organization":       func(s *Subject) { s.Org = core.OrgID{} },
+		"one organization":      func(s *Subject) { s.Other = s.Org },
 		"no window":             func(s *Subject) { s.Window = 0 },
 		"no way to be silent":   func(s *Subject) { s.Outside.Silence = nil },
 		"no name of a tool":     func(s *Subject) { s.Inside.Name = "" },
@@ -215,6 +248,7 @@ type broken struct {
 	at     map[[core.ToolKeyBytes]byte]time.Duration
 	busy   map[[core.ToolKeyBytes]byte]int
 	closed map[[core.ToolKeyBytes]byte]bool
+	unsure map[[core.ToolKeyBytes]byte]bool // the keys of calls without an answer from outside
 	fresh  core.Turn
 }
 
@@ -240,6 +274,9 @@ func (b *broken) pass(ctx context.Context, c Call) (port.ToolResult, error) {
 	b.busy[c.Key]++
 	r, err := b.good.Execute(ctx, c)
 	b.busy[c.Key]--
+	if r.Status == port.ToolUnknown {
+		b.unsure[c.Key] = true
+	}
 	return r, err
 }
 
@@ -260,6 +297,9 @@ func rekey(c Call, change func(*core.ToolKey)) Call {
 	c.Key, c.Epoch = key.Bytes(), key.Epoch
 	return c
 }
+
+// back reports whether the call of a key got no answer from outside, and the outside system answers again by now.
+func (b *broken) back(key [core.ToolKeyBytes]byte) bool { return !b.silent && b.unsure[key] }
 
 func (b *broken) old(key [core.ToolKeyBytes]byte, age time.Duration) bool {
 	at, known := b.at[key]
@@ -282,7 +322,14 @@ type fault struct {
 	name, found string
 	execute     executes
 	close       closes
+	seed        uint64 // zero is usual
 }
+
+// The seeds of the broken owners. A change takes 1 s under both.
+const (
+	usual  = 4 // a silent outside system made the change
+	unsent = 7 // the call never arrived there
+)
 
 func faults() []fault {
 	cut := func(change func(*core.ToolKey)) executes {
@@ -300,6 +347,23 @@ func faults() []fault {
 		{name: "leaves the epoch out of the key", found: "every part of the key counts", execute: cut(func(k *core.ToolKey) { k.Epoch = 1 })},
 		{name: "keeps two bytes of the epoch", found: "every part of the key counts", execute: cut(func(k *core.ToolKey) { k.Epoch = k.Epoch&0xffff | 1<<20 })},
 		{name: "leaves the run out of the key", found: "every part of the key counts", execute: cut(func(k *core.ToolKey) { k.Run = shared })},
+		{name: "leaves the organization out of the key", found: "another organization", execute: cut(func(k *core.ToolKey) { k.Org = core.OrgID{1} })},
+		{
+			name: "looks for some keys in one step and makes the change in another", found: "many callers at once",
+			execute: func(b *broken, ctx context.Context, c Call) (port.ToolResult, error) {
+				key, err := core.ToolKeyFromBytes(c.Key[:])
+				if err != nil {
+					return port.ToolResult{}, err
+				}
+				if known := b.knows(c); key.Call%4 == 3 {
+					b.rt.Sleep(time.Millisecond)
+					if !known && b.knows(c) {
+						return b.anew(ctx, c)
+					}
+				}
+				return b.pass(ctx, c)
+			},
+		},
 		{
 			name: "looks for the key in one step and makes the change in another", found: "many callers at once",
 			execute: func(b *broken, ctx context.Context, c Call) (port.ToolResult, error) {
@@ -350,6 +414,26 @@ func faults() []fault {
 					r.Hosts = nil
 				}
 				return r, err
+			},
+		},
+		{
+			name: "repeats a failure as a success", found: "a call that failed",
+			execute: func(b *broken, ctx context.Context, c Call) (port.ToolResult, error) {
+				known := b.knows(c)
+				r, err := b.pass(ctx, c)
+				if known && r.Status == port.ToolError {
+					r.Status = port.ToolReplayed
+				}
+				return r, err
+			},
+		},
+		{
+			name: "runs a failed call again", found: "a call that failed",
+			execute: func(b *broken, ctx context.Context, c Call) (port.ToolResult, error) {
+				if b.knows(c) && c.Tool == failing {
+					return b.anew(ctx, c)
+				}
+				return b.pass(ctx, c)
 			},
 		},
 		{
@@ -451,10 +535,19 @@ func faults() []fault {
 			},
 		},
 		{
-			name: "says refused about an old key", found: "a key older than the window",
+			name: "says refused about an old key", found: "closing a key older than the window",
 			close: func(b *broken, ctx context.Context, tool string, key [core.ToolKeyBytes]byte) (port.CloseOutcome, error) {
 				if b.old(key, fake.OwnerWindow) {
 					return refused, nil
+				}
+				return b.good.CloseKey(ctx, tool, key)
+			},
+		},
+		{
+			name: "gives no answer about an old key", found: "closing a key older than the window",
+			close: func(b *broken, ctx context.Context, tool string, key [core.ToolKeyBytes]byte) (port.CloseOutcome, error) {
+				if b.old(key, fake.OwnerWindow) {
+					return port.CloseOutcome{}, errors.New("no such key")
 				}
 				return b.good.CloseKey(ctx, tool, key)
 			},
@@ -499,6 +592,43 @@ func faults() []fault {
 			},
 		},
 		{
+			name: "guesses later that an unsent call was done", found: "an outside system that does not answer", seed: unsent,
+			execute: func(b *broken, ctx context.Context, c Call) (port.ToolResult, error) {
+				if b.back(c.Key) {
+					return port.ToolResult{Status: port.ToolReplayed, Body: []byte("sent")}, nil
+				}
+				return b.pass(ctx, c)
+			},
+		},
+		{
+			name: "closes an unsent call later as done", found: "an outside system that does not answer", seed: unsent,
+			close: func(b *broken, ctx context.Context, tool string, key [core.ToolKeyBytes]byte) (port.CloseOutcome, error) {
+				if b.back(key) {
+					return port.CloseOutcome{State: port.CloseDone, Result: port.ToolResult{Status: port.ToolOK, Body: []byte("sent")}}, nil
+				}
+				return b.good.CloseKey(ctx, tool, key)
+			},
+		},
+		{
+			name: "closes a sent call later as done without a result", found: "an outside system that does not answer",
+			close: func(b *broken, ctx context.Context, tool string, key [core.ToolKeyBytes]byte) (port.CloseOutcome, error) {
+				if b.back(key) {
+					return port.CloseOutcome{State: port.CloseDone}, nil
+				}
+				return b.good.CloseKey(ctx, tool, key)
+			},
+		},
+		{
+			name: "sends a call again once the outside system is back", found: "an outside system that does not answer", seed: unsent,
+			execute: func(b *broken, ctx context.Context, c Call) (port.ToolResult, error) {
+				if b.back(c.Key) {
+					r, err := b.anew(ctx, c)
+					return as(r, err, port.ToolUnknown)
+				}
+				return b.pass(ctx, c)
+			},
+		},
+		{
 			name: "says unknown about a change inside", found: "an outside system that does not answer",
 			execute: func(b *broken, ctx context.Context, c Call) (port.ToolResult, error) {
 				r, err := b.pass(ctx, c)
@@ -513,14 +643,18 @@ func faults() []fault {
 
 // An owner with a fault does not pass, and the case that is there for the fault finds it. Every case finds one.
 func TestBrokenOwnersFail(t *testing.T) {
-	const seed = 4 // a change takes 1 s, and a silent system made it
 	useful := map[string]bool{}
 	for _, f := range faults() {
+		seed := f.seed
+		if seed == 0 {
+			seed = usual
+		}
 		r := simulated(t, seed, func(s *Subject) {
 			b := &broken{
 				good: s.Client, rt: s.Runtime, execute: f.execute, close: f.close,
 				first: map[[core.ToolKeyBytes]byte]Call{}, at: map[[core.ToolKeyBytes]byte]time.Duration{},
 				busy: map[[core.ToolKeyBytes]byte]int{}, closed: map[[core.ToolKeyBytes]byte]bool{},
+				unsure: map[[core.ToolKeyBytes]byte]bool{},
 			}
 			silence := s.Outside.Silence
 			s.Outside.Silence = func(silent bool) {
@@ -534,7 +668,7 @@ func TestBrokenOwnersFail(t *testing.T) {
 		}
 		useful[f.found] = true
 	}
-	for _, name := range simulated(t, seed, nil).Passed {
+	for _, name := range simulated(t, usual, nil).Passed {
 		if !useful[name] {
 			t.Errorf("no fault shows what the case %q is good for", name)
 		}

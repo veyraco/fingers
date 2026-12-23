@@ -42,7 +42,8 @@ type Call struct {
 type Tool struct {
 	Name string
 	// Arguments returns the arguments, as a JSON object, of a call that changes the target. A target is a word of lower-case
-	// letters, digits and hyphens, at most 64 bytes long, that was never used before. Every such call must succeed.
+	// letters, digits and hyphens, at most 64 bytes long, that was never used before. Every such call must succeed,
+	// unless it is one of Subject.Failing.
 	Arguments func(target string) []byte
 }
 
@@ -62,8 +63,14 @@ type Subject struct {
 	Client  Client
 	// Org is an organization that the owner knows. The kit makes the ids of its runs.
 	Org core.OrgID
+	// Other is a second organization that the owner knows and for which Inside works too. It is zero for an owner that
+	// serves only one.
+	Other core.OrgID
 	// Inside is a tool that changes something of the owner itself.
 	Inside Tool
+	// Failing is a tool whose every call reaches the owner, fails there and changes nothing, for example because it names a
+	// record that does not exist. It may be Inside with other arguments. It is nil for an owner whose calls never fail.
+	Failing *Tool
 	// Outside is nil for an owner that never calls an outside system.
 	Outside *Outside
 	// Window is how long the owner remembers a key, or Forever.

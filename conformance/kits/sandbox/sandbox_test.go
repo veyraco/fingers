@@ -61,6 +61,12 @@ func lasts(p port.ToolPlan) time.Duration {
 // simulated runs the kit in the simulator, against the fake broker as wrap makes it.
 func simulated(t *testing.T, seed uint64, wrap func(rt core.Runtime, good port.SandboxBroker) port.SandboxBroker) kits.Report {
 	t.Helper()
+	return played(context.Background(), t, seed, wrap)
+}
+
+// played is simulated with a context for the kit.
+func played(ctx context.Context, t *testing.T, seed uint64, wrap func(rt core.Runtime, good port.SandboxBroker) port.SandboxBroker) kits.Report {
+	t.Helper()
 	w := kernel.New(seed)
 	rt, machine := w.Runtime("kit"), w.Runtime("broker")
 	boxes := fake.NewSandboxes(machine)
@@ -85,7 +91,7 @@ func simulated(t *testing.T, seed uint64, wrap func(rt core.Runtime, good port.S
 	}
 	var report *kits.Report
 	rt.Go("kit", func() {
-		r := Run(context.Background(), s)
+		r := Run(ctx, s)
 		report = &r
 	})
 	if err := w.Run(24 * time.Hour); err != nil {
@@ -104,6 +110,45 @@ func TestFakeBrokerPasses(t *testing.T) {
 		if r := simulated(t, seed, nil); !r.OK() || len(r.Skipped) != 0 {
 			t.Fatalf("seed %d: %s", seed, r)
 		}
+	}
+}
+
+// counted is a broker that knows which sandboxes are open. It ends the kit's context when it has given the first one.
+type counted struct {
+	port.SandboxBroker
+	cancel context.CancelFunc
+	given  int
+	open   map[string]bool
+}
+
+func (c *counted) Bind(ctx context.Context, rc port.RunContext, restoreFrom string) (port.SandboxRef, error) {
+	ref, err := c.SandboxBroker.Bind(ctx, rc, restoreFrom)
+	if err == nil {
+		c.given++
+		c.open[ref.ID] = true
+		c.cancel()
+	}
+	return ref, err
+}
+
+func (c *counted) Release(ctx context.Context, sb port.SandboxRef) (int32, error) {
+	seconds, err := c.SandboxBroker.Release(ctx, sb)
+	if err == nil {
+		delete(c.open, sb.ID)
+	}
+	return seconds, err
+}
+
+// A kit whose context has ended gives back the sandboxes it knows all the same.
+func TestCancelledKitLeavesNoSandbox(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	broker := &counted{cancel: cancel, open: map[string]bool{}}
+	r := played(ctx, t, 4, func(_ core.Runtime, good port.SandboxBroker) port.SandboxBroker {
+		broker.SandboxBroker = good
+		return broker
+	})
+	if r.OK() || broker.given != 1 || len(broker.open) != 0 {
+		t.Errorf("%d sandboxes given, %d still open: %s", broker.given, len(broker.open), r)
 	}
 }
 

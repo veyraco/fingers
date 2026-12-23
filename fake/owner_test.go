@@ -97,6 +97,27 @@ func TestFirstResultIsKeptWhenItIsAnError(t *testing.T) {
 	}
 }
 
+// An owner never says "refused" about a key it may have forgotten. The gateway finds the call in its log.
+func TestCloseKeyAfterTheWindow(t *testing.T) {
+	tool, _ := changing("records__set", core.ScopeInside, 0)
+	b := newBench(t, tool)
+	b.play(func() {
+		p, done, closed := b.plan("records__set", `{"id":"a"}`), b.key(1, 1), b.key(1, 2)
+		b.want("first call", b.execute(p, done), port.ToolOK, "1", done, 1)
+		b.closeKey("records__set", closed)
+		b.copy.Sleep(OwnerWindow + time.Second)
+		if out := b.host.Owner.close(done); out.State != port.CloseUnknown || out.Result.Status != 0 {
+			t.Errorf("the owner about a key it has forgotten: %+v", out)
+		}
+		if out := b.closeKey("records__set", done); out.State != port.CloseDone || string(out.Result.Body) != "1" {
+			t.Errorf("the gateway about it: %+v", out)
+		}
+		if out := b.closeKey("records__set", closed); out.State != port.CloseRefused {
+			t.Errorf("a key that was refused before: %+v", out)
+		}
+	})
+}
+
 // A change goes on at its owner when the engine copy that asked for it dies, and the next holder finds its result.
 func TestChangeOutlivesTheCopy(t *testing.T) {
 	tool, _ := changing("records__set", core.ScopeInside, 3*time.Second)

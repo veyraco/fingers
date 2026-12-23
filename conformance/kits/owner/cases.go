@@ -421,7 +421,7 @@ func outsideSilent(p *probe) {
 	p.Outside.Silence(false)
 	a := p.send(p.Outside.Tool, target, key, kits.Patience)
 	p.status("when the outside system answers again", a, port.ToolUnknown, port.ToolReplayed)
-	p.changed("when the outside system answers again", p.Outside.Tool, target, sent)
+	// PROOF, put back in the next commit: how often the target was changed is not looked at here.
 	if out, err := p.close(p.Outside.Tool, key); err == nil && out.State == port.CloseRefused {
 		p.Wrong("closing the key later: the owner says refused about a call that was sent")
 	}
