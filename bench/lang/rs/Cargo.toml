@@ -1,0 +1,38 @@
+# The Rust twin of the benchmark bench/lang: the same turn kernel on the same input, to be
+# measured against the Go code of the engine (FG5). It is a benchmark and nothing else: no
+# program of this repository links it, and it is not part of the workspace under tools/.
+[package]
+name = "fingers-bench-lang"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100.1"
+license = "MIT"
+repository = "https://github.com/veyraco/fingers"
+publish = false
+
+# A workspace of its own.
+[workspace]
+
+[[bin]]
+name = "lang-twin"
+path = "src/main.rs"
+
+[dependencies]
+# Search for a byte with vector instructions, as Go's package bytes does.
+memchr = "2.8.4"
+# AES-256-GCM and SHA-256 in assembly, as Go's package crypto has them.
+ring = "0.17.14"
+# The processor time of the process, without unsafe code.
+rustix = { version = "1.1.7", features = ["time"] }
+# One task for each run, and its timer: the counterpart of goroutines.
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "time"] }
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"

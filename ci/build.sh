@@ -4,6 +4,7 @@
 #   1. every package of every module compiles for linux/amd64, linux/arm64 and darwin/arm64;
 #      nothing is run
 #   2. static linux/amd64 binaries of cmd/... and bench/... go to bin/linux-amd64/
+#   3. the Rust twins of benchmarks are checked, built and compared with their Go programs (ci/twins.sh)
 
 # shellcheck source=ci/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -44,6 +45,8 @@ while IFS= read -r m; do
     endgroup
   done
 done < <(modules)
+
+ci/twins.sh || fail "a Rust twin of a benchmark failed"
 
 ls -l "$out"
 if [ "$status" -ne 0 ]; then
