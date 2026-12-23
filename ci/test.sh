@@ -8,6 +8,9 @@
 # shellcheck source=ci/lib.sh
 . "$(dirname "$0")/lib.sh"
 go_env
+python3 ci/proof.py run
+problem "this commit is a proof and is taken back"
+exit 1
 
 failed=()
 passed=0
