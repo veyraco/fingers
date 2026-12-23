@@ -148,6 +148,8 @@ came behind it, the known calls, the open calls, the uncovered changes. The rest
    memory, or cannot reach the machine that may have the loop, gives an error.
 8. The SDK's own tools stay off.
 
+A worker proves this with the kit in [`conformance/kits/external`](../../conformance/README.md).
+
 ## The connection
 
 The loop uses the first model of the manifest and never another one. `Definitions.Stopped` is asked before every start and

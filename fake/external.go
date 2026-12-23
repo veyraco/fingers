@@ -90,7 +90,7 @@ type ExternalCall struct {
 // External is the worker that runs the loop of a vendor's SDK outside the engine (FG8, RC82). The loop is a script.
 // It goes on when the engine copy that started it dies, repeats a request that got no answer until the next holder
 // serves it, mirrors its session one turn at a time, and starts a resumed session after the last turn that was mirrored.
-// It runs one loop of a run, the one of the latest start.
+// It runs one loop of a run, the one of the latest start. It is no subject for the kit in conformance/kits/external.
 type External struct {
 	rt core.Runtime
 

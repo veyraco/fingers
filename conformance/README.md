@@ -13,9 +13,9 @@ Two kinds of things live here:
 | --- | --- | --- | --- |
 | Tool owner | `conformance/kits/owner` | A program that makes changes for the engine makes each at most once | [tools-and-changes.md](../docs/architecture/tools-and-changes.md), "What the owner of a tool must do" |
 | Sandbox broker | `conformance/kits/sandbox` | A broker gives each run a sandbox of its own, and a command outlives the engine copy that asked for it | [sandbox.md](../docs/architecture/sandbox.md), "What the broker must do" |
+| Worker of the external loop | `conformance/kits/external` | A worker that runs the loop of a vendor's SDK loses no call and no batch, and never runs two loops of a run | [external-loop.md](../docs/architecture/external-loop.md), "What the worker has to keep" |
 
-A kit for the external loop follows (part 2 of FX-34). A kit imports `core`, `dialect` and `port` of this module and nothing of the engine or
-the fakes.
+A kit imports `core`, `dialect`, `gen` and `port` of this module and nothing of the engine or the fakes.
 
 Get the module at a commit, as a test dependency (there is no root version yet, see "Versions" in
 [CONTRIBUTING.md](../CONTRIBUTING.md); keep `github.com/veyraco/fingers` in `GOPRIVATE`, so that no public proxy is asked).
@@ -106,3 +106,41 @@ only. On a real clock the kit takes about ten seconds and the time to start elev
 **What the kit cannot see:** that the sandbox opens the only connection and that nothing can connect to it (rule 2). Prove that
 where the network is set up. **What it does not cover yet:** saved files (rule 4), the flags of a run, and what happens to a
 command when its sandbox is lost.
+
+### Worker of the external loop
+
+The kit plays the engine that starts the loops, and the model that the SDK asks. So your test needs no engine and no provider: it
+points the SDK at a small model endpoint of its own, which passes each question to the kit.
+
+```go
+subject := external.Subject{
+	Runtime: clock, // see below
+	Connect: func(e external.Engine, m external.Model) (port.ExternalLoop, error) {
+		return startWorker(e, m) // requests go to e, questions to the model go to m
+	},
+	Run:       func() (port.RunContext, error) { return newRun(), nil },
+	Conn:      port.ConnectionRef{Connection: connection, Model: "the-model"},
+	GiveUp:    0,                    // 15 minutes, or what the worker was built with for this test
+	LoseBatch: worker.LoseNext,      // or nil
+	Restart:   worker.CrashAndStart, // or nil
+}
+```
+
+- **`Engine` has the three requests of a worker** as messages of `engine.proto`. Turn its errors into what your client of the engine
+  gives you: `port.ErrOldStart` ends the loop; `external.ErrNoLoop`, `external.ErrLost` and every other error are no answers. The
+  requests have to arrive in the order in which they were sent, and when the worker gives a request up, its context has to end.
+- **`Model.Answer` is called once for each turn of a loop.** `Ask` has the start of the loop, the tools that the SDK offers the model,
+  and everything that the model is shown; the body of the SDK's request will do for that. Take the tools from the request too, not
+  from what the loop was started with, or rule 8 is not tested. A side question of the SDK, for example for a title, is answered by
+  your endpoint.
+- **The model is a script.** It makes calls to `records_look` and `records_set`, and its texts and the results hold words by which the kit
+  sees what a later loop still knows. It never reads an entry of a session.
+- **`LoseBatch` and `Restart`** play a failure inside the worker. Without them the cases are skipped, and the report says so.
+- **The clock.** With 15 minutes the kit takes more than an hour, and a clock whose `Sleep` jumps does not work here, because the
+  worker waits too. Either run the kit and the worker in a bubble of `testing/synctest`, on a runtime that uses package `time`
+  (`bubble` in [external_test.go](kits/external/external_test.go)), or build the worker with a shorter `GiveUp`: with 30 seconds the kit
+  takes about six minutes. The report then says that the 15 minutes were not looked at.
+
+**What the kit cannot see:** whether an entry of the session holds what the worker says, as long as the model is not shown it; whether
+the answer of `Running` is true for a machine that the kit did not cut off; and what the SDK does without the model and the engine, for
+example a tool that runs on its own.
