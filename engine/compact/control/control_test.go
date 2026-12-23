@@ -2,6 +2,7 @@ package control
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -253,8 +254,9 @@ func TestTooLong(t *testing.T) {
 }
 
 // A provider that stays away while a run needs a compaction does not end the attempt (RC74, U81). After five minutes, or at
-// once when it is switched off, the next model of the run's list makes the compaction and the step. When none is left, the
-// run parks, unless the provider comes back while the step is still tried: then the compaction is made late.
+// once when it is switched off or the connection is gone, the next model of the run's list makes the compaction and the step.
+// When none is left, the run parks, unless the provider comes back while the step is still tried: then the compaction is made
+// late. An account that is used up, a refused credential and an unknown model park the run although there is a next model.
 func TestProviderStaysAway(t *testing.T) {
 	first, backup := fake.ModelOpenAI(), fake.ModelAnthropic()
 	both := []port.ConnectionRef{first, backup}
@@ -263,17 +265,21 @@ func TestProviderStaysAway(t *testing.T) {
 		away   map[port.ConnectionRef]error
 		waits  bool // for the first model
 		parks  bool
-		back   time.Duration // after the refusal; zero: the providers stay away
+		reason core.ParkReason // zero: core.ParkProviderDown
+		note   string          // of the park, when only a person can help: then no other model is asked
+		back   time.Duration   // after the refusal; zero: the providers stay away
 	}{
 		"down, with a backup":       {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}}, waits: true},
 		"down, without a backup":    {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}}, waits: true, parks: true},
 		"down, and the backup busy": {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}, backup: port.ErrBusy{}}, waits: true, parks: true},
 		"switched off":              {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}}},
 		"route moved":               {models: both, away: map[port.ConnectionRef]error{first: port.ErrRouteMoved{}}},
-		"used up, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}},
-		"used up, no backup":        {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}, parks: true},
-		"sign-in failed":            {models: both, away: map[port.ConnectionRef]error{first: port.ErrAuthFailed{}}},
-		"unknown model":             {models: both, away: map[port.ConnectionRef]error{first: port.ErrUnknownModel{}}},
+		"removed, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrConnectionRemoved{}}},
+		"removed, without a backup": {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrConnectionRemoved{}}, parks: true, reason: core.ParkConnectionRemoved},
+		"used up, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}, parks: true, note: "used up"},
+		"used up, without a backup": {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}, parks: true, note: "used up"},
+		"sign-in failed":            {models: both, away: map[port.ConnectionRef]error{first: port.ErrAuthFailed{}}, parks: true, note: "credential"},
+		"unknown model":             {models: both, away: map[port.ConnectionRef]error{first: port.ErrUnknownModel{}}, parks: true, note: "does not know the model"},
 		"all switched off":          {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}, backup: port.ErrProviderOff{}}, parks: true},
 		"down for six minutes":      {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}}, back: 6 * time.Minute},
 	} {
@@ -307,8 +313,17 @@ func TestProviderStaysAway(t *testing.T) {
 					t.Errorf("the first model was asked %d times for a summary, want once", n)
 				}
 				if c.parks {
-					if row := r.row(); row.State != core.RunParked || row.ParkReason != core.ParkProviderDown || written != 0 {
+					if row := r.row(); row.State != core.RunParked || row.ParkReason != cmp.Or(c.reason, core.ParkProviderDown) || written != 0 {
 						t.Errorf("the run is %s with the reason %s and has %d compactions", row.State, row.ParkReason, written)
+					}
+					if c.note == "" {
+						return
+					}
+					if !strings.HasPrefix(r.why, "parked: ") || !strings.Contains(r.why, c.note) {
+						t.Errorf("the run ended with %q, want a park whose note has %q", r.why, c.note)
+					}
+					if slices.ContainsFunc(r.model.requests, func(q request) bool { return q.Conn != first }) {
+						t.Error("another model was asked")
 					}
 					return
 				}

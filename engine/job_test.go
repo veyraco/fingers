@@ -1040,9 +1040,11 @@ func TestStopBeforeAnUnknownCall(t *testing.T) {
 
 // What stops a run from outside, and how it waits then.
 func TestReasonsToPark(t *testing.T) {
+	both := []port.ConnectionRef{fake.ModelOpenAI(), fake.ModelAnthropic()}
 	for name, c := range map[string]struct {
 		do     func(r *rig, j *job)
 		refuse error
+		models []port.ConnectionRef
 		why    core.ParkReason
 		note   string // what the park entry tells a person
 	}{
@@ -1050,14 +1052,15 @@ func TestReasonsToPark(t *testing.T) {
 		"access":             {do: func(r *rig, j *job) { r.host.Access.TakeAway(j.rc.Run, "the owner left") }, why: core.ParkNeedsApprovalAgain},
 		"connection removed": {refuse: port.ErrConnectionRemoved{}, why: core.ParkConnectionRemoved},
 		"provider off":       {refuse: port.ErrProviderOff{}, why: core.ParkProviderDown},
-		"cap reached":        {refuse: port.ErrCapReached{}, why: core.ParkProviderDown, note: "used up"},
-		"sign-in failed":     {refuse: port.ErrAuthFailed{}, why: core.ParkProviderDown, note: "credential"},
-		"unknown model":      {refuse: port.ErrUnknownModel{}, why: core.ParkProviderDown, note: "does not know the model"},
+		// Only a person can help with these three. The run has another model, and does not take its work and cost there.
+		"cap reached":    {refuse: port.ErrCapReached{}, models: both, why: core.ParkProviderDown, note: "used up"},
+		"sign-in failed": {refuse: port.ErrAuthFailed{}, models: both, why: core.ParkProviderDown, note: "credential"},
+		"unknown model":  {refuse: port.ErrUnknownModel{}, models: both, why: core.ParkProviderDown, note: "does not know the model"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 1, time.Minute, []fake.Tool{looks(2 * time.Second)}, func(r *rig) func() {
 				r.add("a", 1, Hooks{})
-				j := r.place(nil)
+				j := r.place(nil, c.models...)
 				check(r.script.Add(r.says("look>a"), fake.Answer{Refuse: c.refuse, Parts: orElse(c.refuse == nil, fake.Text(allDone))}))
 				if c.do != nil {
 					r.when("call look", time.Second, func() { c.do(r, j) })
@@ -1068,7 +1071,7 @@ func TestReasonsToPark(t *testing.T) {
 						t.Fatalf("the journal is %s", got)
 					}
 					if n := r.count("model"); c.refuse != nil && n != 2 {
-						t.Errorf("%d model steps, want none after the one that was refused", n)
+						t.Errorf("%d model steps (%s), want none after the one that was refused", n, r.asked())
 					}
 					last := must(journal.DecodeBody(journal.KindPark, j.entries()[3].Body)).(*journalv1.Park)
 					if !strings.Contains(last.GetNote(), c.note) {
@@ -1087,12 +1090,19 @@ func orElse(ok bool, p fake.Part) []fake.Part {
 	return nil
 }
 
-// A provider that will not answer for a reason that no wait takes away is asked once, and then the next model of the
-// manifest at once. The conversation goes over to its family (RC74, U81).
+// asked names the models of the steps, in their order.
+func (r *rig) asked() string {
+	var models []string
+	for _, req := range r.script.Requests() {
+		models = append(models, req.Conn.Model)
+	}
+	return strings.Join(models, " ")
+}
+
+// A provider that is switched off, a route that moved and a connection that is gone are asked once, and then the next model
+// of the manifest at once. The conversation goes over to its family (RC74, U81).
 func TestNextModel(t *testing.T) {
-	for _, refuse := range []error{
-		port.ErrProviderOff{}, port.ErrRouteMoved{}, port.ErrCapReached{}, port.ErrAuthFailed{}, port.ErrUnknownModel{},
-	} {
+	for _, refuse := range []error{port.ErrProviderOff{}, port.ErrRouteMoved{}, port.ErrConnectionRemoved{}} {
 		t.Run(fmt.Sprintf("%T", refuse), func(t *testing.T) {
 			play(t, 2, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
 				r.add("a", 1, Hooks{})
@@ -1100,11 +1110,7 @@ func TestNextModel(t *testing.T) {
 				check(r.script.Add(r.says("look>a"), fake.Answer{Refuse: refuse}, r.says("look>b"), r.says(allDone)))
 				return func() {
 					j.ended(core.OutcomeFinished)
-					var asked []string
-					for _, req := range r.script.Requests() {
-						asked = append(asked, req.Conn.Model)
-					}
-					if got := strings.Join(asked, " "); got != "small-1 small-1 large-1 large-1" {
+					if got := r.asked(); got != "small-1 small-1 large-1 large-1" {
 						t.Errorf("the steps asked %s", got)
 					}
 				}
