@@ -53,14 +53,12 @@ func (l *loop) post(q *request) error {
 	return err
 }
 
-// put takes a request of the last start only. Whoever names another one belongs to a loop that is over, or this copy has lost the
-// run and does not know it yet.
+// put takes a request of the last start only. A loop with any other id is over. That holds for a later id too: a copy that lost
+// the run refuses requests before they come here, so the journal ignores the entry of such a start (journal.Fold).
 func (l *loop) put(q *request) error {
 	switch {
 	case l.closed:
 		return engine.ErrNoLoop
-	case port.LaterStart(q.start, l.id): // the journal has a start that this copy does not know
-		return engine.ErrLost
 	case q.start == "" || q.start != l.id:
 		return engine.ErrOldStart
 	case !l.gone:

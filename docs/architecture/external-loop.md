@@ -31,8 +31,9 @@ request must say which loop it comes from, and the journal must know a loop befo
   without a result always belongs to the last start in front of it, and no loop gets the calls of another one.
 - **The entry has the notices of the prompt** that no entry in front of it has. The life cycle counts there how often a failed
   proof sent the run back.
-- **Only the last start is served.** A request with another id gets `engine.ErrOldStart`, and its loop ends without a report.
-  When the id is later than the one this copy knows, the copy has lost the run and answers `engine.ErrLost`.
+- **Only the last start is served.** A request with any other id gets `engine.ErrOldStart`, and its loop ends without a report.
+  A later id is that of a copy that had lost the run when it wrote the entry: the epoch rule ignores such an entry, so it was
+  never a start.
 - **The worker runs one loop of a run.** `Start` with the id that runs changes nothing, with a later one it ends the older
   loop first, and with an older one, or one whose loop is over, it is refused with `port.ErrOldStart`. `Stop` ends the loop
   with its id only. `Running` says which loop runs and starts nothing.
