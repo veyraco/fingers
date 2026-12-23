@@ -10,7 +10,8 @@ import (
 )
 
 // simulated lists the directories whose code runs under the simulator.
-var simulated = []string{"engine", "shard", "toolcall", "prompt", "fake", "journal", "runstate/mem", "ee/saving"}
+var simulated = []string{"engine", "shard", "toolcall", "prompt", "fake", "journal", "runstate/mem", "ee/saving",
+	"conformance/kits"}
 
 // clockFuncs are the functions of the standard library that read the clock or wait on it, by package. Those of
 // package context start a timer of the real clock (GR612).
