@@ -19,6 +19,9 @@ work there are the Rust library and tool host of this repository, which speak `t
    change of the copy, and after every call without an answer, it asks `Bind` whether the sandbox is still the one it had.
    Another id means that the old one is lost.
 
+A broker proves the rules 1, 3, 5 and 6 with the kit in `conformance/kits/sandbox`; see
+[conformance/README.md](../../conformance/README.md).
+
 ## What the engine does
 
 - It opens a sandbox at the first call of a sandbox tool, not before. Calls that come at the same moment wait for the one

@@ -125,9 +125,11 @@ type ToolStatus uint8
 const (
 	// ToolOK means the call ran.
 	ToolOK ToolStatus = 1
-	// ToolReplayed means the owner knew the key and digest and returned the first result.
+	// ToolReplayed means the owner knew the key and digest and returned the first result of a
+	// call that succeeded.
 	ToolReplayed ToolStatus = 2
-	// ToolError means the call failed; the body says why, in words for the model.
+	// ToolError means the call failed; the body says why, in words for the model. A repeated
+	// call whose first result was a failure gets ToolError again, with the same body.
 	ToolError ToolStatus = 3
 	// ToolDigestMismatch means the owner knew the key with another digest and refused.
 	ToolDigestMismatch ToolStatus = 4
@@ -177,9 +179,13 @@ type CloseState uint8
 const (
 	// CloseDone means the call was done; the outcome carries its result.
 	CloseDone CloseState = 1
-	// CloseRefused means the call never ran and the owner now refuses the key for ever.
+	// CloseRefused means the call never ran and the owner now refuses the key for ever. An
+	// owner says it only while its memory still covers the key.
 	CloseRefused CloseState = 2
-	// CloseUnknown means the call went to an outside system that gave no answer.
+	// CloseUnknown means that nobody can say whether the call ran: it went to an outside
+	// system that gave no answer, or the key is older than the owner's memory, or the owner
+	// cannot tell. The gateway then looks the call up in its activity log, as after
+	// ToolKeyExpired: a hit gives the result, without one the answer stays unknown.
 	CloseUnknown CloseState = 3
 )
 

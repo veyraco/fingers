@@ -90,11 +90,21 @@ Results are recorded in call order, whatever order the calls finished in.
 
 1. A changing call arrives with key, digest and epoch.
 2. The first time a key is seen, the owner stores key and digest together with the change, and keeps the first result.
-3. The same key with the same digest gets the first result again. Nothing is changed.
+3. The same key with the same digest gets the first result again. Nothing is changed. A first result that says the call
+   failed is repeated as `ToolError` with the same body; `ToolReplayed` is only for a call that succeeded, or a repeated
+   failure would read as a success.
 4. The same key with another digest is refused.
-5. `CloseKey` gives the result when the call was done. Otherwise the owner refuses the key from then on.
+5. `CloseKey` gives the result when the call was done. Otherwise the owner refuses the key from then on. It says "refused"
+   only when its memory still covers the key. When the key is older than its memory, or it cannot tell, it says "unknown".
 6. A key older than the owner's memory gets "expired", never a guess.
-7. "Unknown" is allowed only for a call that was already sent to an outside system which gave no answer.
+7. "Unknown" is allowed only for a call that was already sent to an outside system which gave no answer, and from
+   `CloseKey` in the case of rule 5.
+
+After "expired", and after "unknown" from `CloseKey`, the gateway looks the call up in its activity log. A hit gives the
+result. Without one the answer stays unknown, and the run parks.
+
+An owner proves this with the kit in `conformance/kits/owner`; see
+[conformance/README.md](../../conformance/README.md).
 
 A tool whose owner does not do this is declared as "must not be repeated".
 
