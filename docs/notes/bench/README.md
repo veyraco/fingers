@@ -29,6 +29,9 @@ They make one engine copy in the process of the program, with the stores in memo
 `-out` names a file for the result, and `-h` lists the other settings. The programs exit with status 1 when a run parked, a
 hook or a port panicked, a step was tried again, or, in `prefix`, one request broke the rule; the numbers mean nothing then.
 
+`bench/lang` compares the turn kernel in Go with a Rust twin; see [FX-35](../../built/FX-35.md). The deciding run is made on
+the production type of server.
+
 Start one on a shared machine with `gh workflow run bench.yml -f name=turns`; the result is the artifact `bench`. For a
 number that decides something, use a machine that does nothing else, build with `go build`, leave out `-race`, and keep
 `GOGC` and `GOMEMLIMIT` as an installation has them.

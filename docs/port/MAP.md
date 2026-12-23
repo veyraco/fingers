@@ -112,7 +112,7 @@ Related files:
 | `cmd/fingers` | `ca/modes/print-mode.ts` (184), `ca/modes/json-event.ts` (61), `ca/modes/rpc/managed/`, `ca/core/resource-loader.ts` (loading of `AGENTS.md` and `SKILL.md` as text) | `run --json` emits the event order of the loop corpus; `rpc --managed`; session files | New small command line: `run`, `rpc --managed`, `chat`, `session show`, `session export`. Settings come from flags and one file. Everything else of the legacy command line: dropped (section 6) |
 | `cmd/fingers-dev`, `cmd/fingers-sim`, `server` | none | nothing | New |
 | `fake` | `ai/providers/faux.ts` (732): the scripted provider | The meaning of a scripted answer (text, tool call, stop reason, error) as the scenarios of `conformance/loop/` use it | New: a player for scenario files; in-memory ports |
-| `sim/*`, `bench/*` | none | nothing | New |
+| `sim/*`, `bench/*` | none | nothing | New. **Built**: `sim/kernel` by FX-12; `bench/turns`, `bench/waiting` and `bench/prefix` by FX-33, `bench/lang` with its Rust twin by FX-35: [the benchmarks](../notes/bench/README.md) |
 
 ### 3.6 Rust crates
 

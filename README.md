@@ -47,10 +47,9 @@ See [NOTICE](NOTICE).
 ## Licence
 
 MIT, with both copyright lines: see [LICENSE](LICENSE). Files under an `ee/` folder are the exception:
-their source is available to read, but they are not open source. Today that is `legacy/ts/ee/`,
-under [its own licence](legacy/ts/ee/LICENSE). The folder `ee/` at the root, for the token-saving code
-of the engine, comes under `ee/LICENSE`, the same licence text: it covers the files under `ee/` from the
-first file there on.
+their source is available to read, but they are not open source. Today that is `ee/saving/`, the
+token-saving code of the engine, under [ee/LICENSE](ee/LICENSE), and the frozen `legacy/ts/ee/`, under
+[a licence file of its own](legacy/ts/ee/LICENSE) with the same text.
 
 ## Taking part
 

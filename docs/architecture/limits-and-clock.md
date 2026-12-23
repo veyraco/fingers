@@ -248,6 +248,8 @@ guesses until runs with a real worker are measured. [external-loop.md](external-
 | Longest `Start`, `Stop` or `Running` | 10 s | `Config.CallFor` |
 | Time that a loop has to end after it was told to stop, and how long a `Stop` that failed is repeated | 10 s | `Config.EndFor` |
 | Time without a request after which the worker is asked whether the loop still runs | 5 min | `Config.Quiet` |
+| Pause before a worker that gave an error is asked again | 1 s, doubling up to 15 s | `pauseFrom`, `pauseTo` |
+| How often a request that waits for its answer looks whether its caller has given up | 1 s | `askLook` |
 | Time without an answer after which a worker ends a loop by itself | 15 min | The worker, rule 2 of "What the worker has to keep" |
 
 ### Managed RPC

@@ -785,7 +785,8 @@ Decision: FX-20 (specification of the job), GR660.
 - Legacy (`packages/coding-agent/src/utils/shell.ts`): a command got the whole environment of the program, without the
   variables of the session and without `BASH_ENV` and `ENV`.
 - Engine: a command gets `HOME`, `LANG`, `LANGUAGE`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `TMPDIR`, `TZ`, `USER` and
-  every variable that begins with `LC_`, as the host has them, and `PWD` with its working folder. Nothing else.
+  every variable that begins with `LC_`, as the host has them, and `PWD` with its working folder. A host that links the
+  library can set more for each call (`HostVariables`); `fingers-toolhost` sets none. Nothing else.
 - Reason: the environment of the host can hold keys, and a command is written by a model. The list alone is not enough:
   on Linux a command of the same user can read `/proc/$PPID/environ`. So `fingers-toolhost` makes itself not dumpable
   when it starts, and the kernel then refuses that. **It does not help when the host runs as root, so the host must not

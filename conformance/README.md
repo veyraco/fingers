@@ -138,8 +138,9 @@ subject := external.Subject{
 - **`LoseBatch` and `Restart`** play a failure inside the worker. Without them the cases are skipped, and the report says so.
 - **The clock.** With 15 minutes the kit takes more than an hour, and a clock whose `Sleep` jumps does not work here, because the
   worker waits too. Either run the kit and the worker in a bubble of `testing/synctest`, on a runtime that uses package `time`
-  (`bubble` in [external_test.go](kits/external/external_test.go)), or build the worker with a shorter `GiveUp`: with 30 seconds the kit
-  takes about six minutes. The report then says that the 15 minutes were not looked at.
+  (`bubble` in [external_test.go](kits/external/external_test.go)), or build the worker with a shorter `GiveUp`: with 30 seconds, the
+  least that the kit takes (`external.LeastGiveUp`), it needs about six minutes. The report then says that the 15 minutes were not
+  looked at.
 
 **What the kit cannot see:** whether an entry of the session holds what the worker says, as long as the model is not shown it; whether
 the answer of `Running` is true for a machine that the kit did not cut off; and what the SDK does without the model and the engine, for
