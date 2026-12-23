@@ -2564,6 +2564,17 @@
    "note": "DV-66: the whole result of edit for a file that is not UTF-8. The file was not changed.",
    "bytes": 90,
    "sha256": "912444e76869499de7f46620d2056d95f0dc68039a5d89edea3050cbf0b62a64"
+  },
+  {
+   "file": "engine/loop_continues.txt",
+   "source": null,
+   "decision": "FG8",
+   "users": [
+    "engine"
+   ],
+   "note": "The prompt of an external loop that goes on from its mirrored session when neither a person nor the engine has said anything. The order is not sent again.",
+   "bytes": 138,
+   "sha256": "0b934eeae08a4b8ca8c7f7c10641d789bce3d598fd00ab934a4dd1d4a40becb9"
   }
  ]
 }

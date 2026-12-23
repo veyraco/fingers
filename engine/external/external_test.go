@@ -165,6 +165,9 @@ func TestALoopThatDies(t *testing.T) {
 						if len(starts[0].Resume) < known {
 							t.Errorf("the loop went on from %d entries, and %d were mirrored", len(starts[0].Resume), known)
 						}
+						if string(starts[0].Prompt) != texts.Get("engine/loop_continues.txt") {
+							t.Errorf("nobody said anything, and the loop went on with the prompt %q", starts[0].Prompt)
+						}
 					}
 				}
 			})

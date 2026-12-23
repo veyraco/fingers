@@ -54,6 +54,7 @@ type rig struct {
 	approve []core.Digest   // the yeses that a resumed run gets
 	resumed string          // a notice that a resumed run gets
 	calls   engine.CallHook // what stands around the calls of the run, if anything
+	box     *int            // counts what a sandbox carries out; without it there is no sandbox
 	next    func(core.RunID)
 	runs    []journal.Ref // every attempt, in order
 	stops   int           // how often the worker was told to stop a loop
@@ -131,6 +132,10 @@ func (r *rig) add(name string, id byte) *member {
 	c.Shards = shards
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	sealer := journal.NewSealer(rt, m.ports.KeyRing)
+	var sandbox engine.SandboxSession
+	if r.box != nil {
+		sandbox = box{rt, r.box}
+	}
 	server := New(rt, seen{r, rt}, func(err error) bool { return errors.Is(err, fake.ErrLoopRuns) }, r.times)
 	m.e = engine.New(engine.Deps{
 		RT: rt, Copy: core.CopyID{id}, Config: c, Lease: held, Journal: r.kept, Signals: r.kept, Sealer: sealer,
@@ -139,7 +144,7 @@ func (r *rig) add(name string, id byte) *member {
 		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
 		Hooks: engine.Hooks{
 			Lifecycle: life{r, m}, External: server,
-			Calls:    r.calls,
+			Calls: r.calls, Sandbox: sandbox,
 			Recovery: recovery{copy: core.CopyID{id}, state: r.db.Connect(rt), kept: r.kept, sealer: sealer, rt: rt},
 		},
 		Orders: orders{},
