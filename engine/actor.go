@@ -15,6 +15,7 @@ import (
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/engine/internal/unanswered"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
@@ -32,6 +33,9 @@ type actor struct {
 	box   mailbox
 	bell  core.Queue // rung when something came that a waiting run may want to know
 	taken *Taken     // set when recovery hands the run over
+
+	// The calls of the run that may be made again and that were sent before it came here. Nobody knows what became of them.
+	doubtful []core.ToolKey
 
 	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
 	unused func(yes []core.Digest) []core.Digest
@@ -263,7 +267,11 @@ func (a *actor) begin() error {
 	if a.taken != nil {
 		entries, a.last, a.taken.Entries = a.taken.Entries, a.taken.Last, nil
 	} else {
-		if entries, a.last, err = a.read(); err != nil {
+		entries, a.last, err = a.read()
+		if errors.Is(err, journal.ErrChain) || err == nil && a.last.Before(journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}) {
+			return a.lostJournal()
+		}
+		if err != nil {
 			return err
 		}
 		if before == core.RunRunning && len(entries) > 0 && a.last.Epoch != a.fence.Epoch {
@@ -289,6 +297,18 @@ func (a *actor) begin() error {
 	}); err != nil {
 		return err
 	}
+	if a.taken == nil && !p.begun && slices.ContainsFunc(rows, func(c runstate.ChangeRow) bool { return c.Key.Run == a.ref.Run }) {
+		return a.lostJournal()
+	}
+	if p.begun { // for an external loop too: each of its calls has an answer entry, like those of the engine's own
+		goesOn, err := a.unanswered(p, rows)
+		if err != nil {
+			return err
+		}
+		if !goesOn {
+			return a.lostJournal()
+		}
+	}
 	a.prepareLoop(rows)
 	if a.rc.Loop == core.LoopSDK {
 		if a.out, err = newExternal(a, entries); err != nil {
@@ -299,6 +319,44 @@ func (a *actor) begin() error {
 		return a.start(ctx)
 	}
 	return a.goOn(ctx, p, rows)
+}
+
+// lostJournal gives a run to recovery whose journal has lost entries that were confirmed. The run must not go on, and it must
+// not begin again: its new calls would not be compared with the changes that it made already (FG58).
+func (a *actor) lostJournal() error {
+	if _, missing := a.e.h.Recovery.(noRecovery); missing {
+		return unavailable(journal.ErrChain) // it parks, until there is somebody who can end it
+	}
+	a.e.recoverAgain(a.shard, a)
+	return ErrLost
+}
+
+// unanswered applies the rule of the package unanswered to the change rows of the run whose answer is not in its journal,
+// whatever way the run came back: recovery has asked already for a run that it hands over, and nobody has for a run that was
+// parked. It reports false when the run must not go on under its own id. A row that nobody said anything about stays as it
+// is, and reconcile looks after it when the run goes on.
+func (a *actor) unanswered(p *past, rows []runstate.ChangeRow) (goesOn bool, err error) {
+	owners := unanswered.Owners{Tools: a.e.d.Tools, Run: a.rc, Try: a.ask}
+	for i := range rows {
+		row := &rows[i]
+		if row.Key.Run != a.ref.Run || row.Key.Turn <= p.turn {
+			continue
+		}
+		fate, err := owners.Fate(row)
+		if err != nil {
+			return false, err
+		}
+		if fate.Said {
+			if err := a.settleRow(row.Key, fate.State); err != nil {
+				return false, err
+			}
+			row.State = fate.State
+		}
+		if !fate.GoesOn {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // know reads what does not change while the run is here.
@@ -527,8 +585,9 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			continue
 		}
 		if key.Turn > p.turn {
-			// No call starts before its answer is written, and this answer never was.
-			if _, _, err := a.settleCall(row.Tool, key, false, false); err != nil {
+			// Its answer is not in the journal, and the run goes on although nobody said what became of the call (begin):
+			// making the change again does no harm, or the call works in the sandbox.
+			if err := a.settleRow(key, core.ChangeUnknown); err != nil {
 				return err
 			}
 			continue
@@ -547,8 +606,9 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			}
 			continue
 		}
-		// A run parks between two calls, so in front of a park entry a call that is only planned was never sent.
-		sent := row.State != core.ChangePlanned || p.ended != journal.KindPark
+		// A run parks between two calls, so in front of its park entry a call that is only planned was never sent. The entry
+		// says this only for the calls of its own epoch: a copy can also park a run that another one was in the middle of.
+		sent := row.State != core.ChangePlanned || p.ended != journal.KindPark || p.endedIn != key.Epoch
 		state, made, err := a.settleCall(row.Tool, key, sandbox, sent)
 		switch {
 		case err != nil:
@@ -560,6 +620,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			results = append(results, r)
 			p.answered(key.Call, c)
 		case state == core.ChangeUnknown && row.Effect == core.EffectRepeatable: // making it again is no harm
+			a.doubtful = append(a.doubtful, key)
 		case state != core.ChangeRefused || row.State == core.ChangeDone:
 			return parks(core.ParkChangeUnknown, "nobody can say whether the change by "+row.Tool+" was made")
 		}
@@ -696,7 +757,8 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 		r := &results[i]
 		if r.aborted && !r.settled && r.plan.Key != (core.ToolKey{}) && r.plan.Plan.Effect.Changes() {
 			// The model reads that the call was aborted. The row says what became of it: it may have been made (GR685).
-			if _, _, err := a.settleCall(r.Tool, r.plan.Key, r.plan.Plan.Sandbox, r.sent); err != nil {
+			sent := r.sent || slices.Contains(a.doubtful, r.plan.Key) // not here, but before the run came here
+			if _, _, err := a.settleCall(r.Tool, r.plan.Key, r.plan.Plan.Sandbox, sent); err != nil {
 				return err
 			}
 		}

@@ -90,6 +90,7 @@ looks only at the rows of other attempts. So no start is written while a change 
 | The answer to an end is lost | The worker reports the end again. That it is over stands in the journal, so the report is acknowledged and does nothing. When a later start stands there, it gets `engine.ErrOldStart` |
 | The worker does not hear `Stop` | It is told again for 10 seconds, and at least twice; then the run goes on to its end |
 | The run parks, for example for a yes | The loop is stopped and is over. When the run has its place again, a new start goes on from the mirrored entries |
+| The journal has lost the answer entry of a call | The change row of the call shows it. The rule for such a row holds here as well ([ownership.md](ownership.md), "A change row without its answer"): when a call may have run, the attempt ends |
 
 No holder starts a loop to find out whether one runs, and none runs an open call before a request of its loop has come. A
 request that comes while the worker is being asked is served behind that answer, which may take 10 seconds.

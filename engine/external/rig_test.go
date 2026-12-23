@@ -55,6 +55,7 @@ type rig struct {
 	resumed string          // a notice that a resumed run gets
 	calls   engine.CallHook // what stands around the calls of the run, if anything
 	box     *int            // counts what a sandbox carries out; without it there is no sandbox
+	takes   takes           // what a copy takes runs over with; without it the recovery below does it
 	next    func(core.RunID)
 	runs    []journal.Ref // every attempt, in order
 	stops   int           // how often the worker was told to stop a loop
@@ -137,6 +138,10 @@ func (r *rig) add(name string, id byte) *member {
 	if r.box != nil {
 		sandbox = box{rt, r.box}
 	}
+	var over engine.Recovery = recovery{copy: core.CopyID{id}, state: r.db.Connect(rt), kept: r.kept, sealer: sealer, rt: rt}
+	if r.takes != nil {
+		over = r.takes(r, m, core.CopyID{id}, held, sealer)
+	}
 	m.e = engine.New(engine.Deps{
 		RT: rt, Copy: core.CopyID{id}, Config: c, Lease: held, Journal: r.kept, Signals: r.kept, Sealer: sealer,
 		State: r.db.Connect(rt), Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families,
@@ -144,8 +149,7 @@ func (r *rig) add(name string, id byte) *member {
 		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
 		Hooks: engine.Hooks{
 			Lifecycle: life{r, m}, External: New(rt, seen{r, rt}, r.times),
-			Calls: r.calls, Sandbox: sandbox,
-			Recovery: recovery{copy: core.CopyID{id}, state: r.db.Connect(rt), kept: r.kept, sealer: sealer, rt: rt},
+			Calls: r.calls, Sandbox: sandbox, Recovery: over,
 		},
 		Orders: orders{},
 	})

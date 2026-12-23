@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -701,6 +703,123 @@ func TestAnotherCopyGoesOn(t *testing.T) {
 	}
 }
 
+// The yes that a person gave while the run was parked is not lost with the copy that got the run back: the next one reads it
+// again. It counts once: when a call used it, no second call passes on it because it looks the same (GR667).
+func TestYesAfterTakeover(t *testing.T) {
+	for name, c := range map[string]struct {
+		answers [][]string
+		yes     []string // what the person said yes to
+		looked  bool     // the first copy dies in the call that looks, and not when it gets the run
+		parks   int
+		kinds   string
+	}{
+		"nothing was done with it": {
+			answers: [][]string{{"setprice>a"}}, yes: []string{"a"}, parks: 1, kinds: "open answer park open results answer close",
+		},
+		"a call used it": {
+			answers: [][]string{{"setprice>a", "look>b", "setprice>a"}}, yes: []string{"a"}, looked: true, parks: 2,
+			kinds: "open answer park open open results results park",
+		},
+		"the turn before used it": {
+			answers: [][]string{{"setprice>a"}, {"look>b", "setprice>a"}}, yes: []string{"a"}, looked: true, parks: 2,
+			kinds: "open answer park open results answer open results park",
+		},
+		"the next turn has one of its own": {
+			answers: [][]string{{"setprice>a"}, {"look>b", "setprice>b"}}, yes: []string{"a", "b"}, looked: true, parks: 1,
+			kinds: "open answer park open results answer open results answer close",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 15*time.Minute, []fake.Tool{asks(), looks(5 * time.Second)}, func(r *rig) func() {
+				var said []core.Digest
+				for _, id := range c.yes {
+					said = append(said, digest("setprice", id))
+				}
+				yes := func(run Run) { run.Approve(said...) }
+				one, two := &proving{r: r, resumed: yes}, &proving{r: r, resumed: yes}
+				one.m = r.add("a", 1, Hooks{Lifecycle: one})
+				j := r.place(nil)
+				for _, parts := range c.answers {
+					check(r.script.Add(r.says(parts...)))
+				}
+				check(r.script.Add(r.says(allDone)))
+				r.when("park approval", time.Minute, func() {
+					if !c.looked {
+						r.w.OnPoint("a", "runstate/BeginRun/answer", kernel.KillHere())
+					}
+					for _, d := range said {
+						r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: d})
+					}
+					j.resume()
+				})
+				if c.looked {
+					r.when("call look", 2*time.Second, func() { r.w.Kill("a") })
+				}
+				test := r.w.Runtime("test")
+				test.Go("next", func() {
+					for !r.w.Killed("a") {
+						test.Sleep(time.Second)
+					}
+					two.m = r.add("b", 2, Hooks{Lifecycle: two})
+				})
+				return func() {
+					if got := j.kinds(); got != c.kinds || r.count("park") != c.parks || !maps.Equal(r.changes(), once(c.yes)) {
+						t.Errorf("the journal is %s after %d parks, and the changes are %v", got, r.count("park"), r.changes())
+					}
+				}
+			})
+		})
+	}
+}
+
+// once has every id one time.
+func once(ids []string) map[string]int {
+	out := map[string]int{}
+	for _, id := range ids {
+		out[id] = 1
+	}
+	return out
+}
+
+// A run whose journal lost confirmed entries does not go on, and does not begin again as if it were new. Without somebody
+// who can end it, it parks once more (FG27, FG58).
+func TestJournalWithoutItsEntries(t *testing.T) {
+	for name, gone := range map[string]func(i int) bool{
+		"all of them": func(int) bool { return true },
+		"the middle":  func(i int) bool { return i == 1 },
+		"the end":     func(i int) bool { return i > 0 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, 10*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+				r.add("a", 1, Hooks{Recovery: noRecovery{}})
+				j := r.place(nil)
+				check(r.script.Add(r.says("setprice>a"), r.says("setprice>a")))
+				r.when("park approval", time.Minute, func() {
+					ctx := context.Background()
+					var all []journal.Entry
+					check(r.kept.Read(ctx, j.ref, journal.Pos{}, func(e journal.Entry) error {
+						all = append(all, e)
+						return nil
+					}))
+					check(r.kept.Drop(ctx, j.ref))
+					for i, e := range all {
+						if !gone(i) {
+							check(r.kept.Append(ctx, j.ref, e))
+						}
+					}
+					j.resume()
+				})
+				return func() {
+					j.parked(core.ParkJournalUnavailable)
+					if r.count("model") != 1 || r.count("call") != 0 {
+						t.Errorf("the run went on: %q", r.log)
+					}
+				}
+			})
+		})
+	}
+}
+
 // panicking is a hook with a fault.
 type panicking struct {
 	noCallHook
@@ -853,6 +972,67 @@ func TestJournalUnavailable(t *testing.T) {
 			j.ended(core.OutcomeFinished)
 			if n := len(r.host.Owner.Changes()); n != 1 {
 				t.Errorf("%d changes, want one", n)
+			}
+		}
+	})
+}
+
+// rows returns the states of the change rows of the order, oldest first.
+func (j *job) rows() (states []core.ChangeState) {
+	for _, row := range must(j.r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), j.rc.Org, j.rc.Order)) {
+		states = append(states, row.State)
+	}
+	return states
+}
+
+// A copy parks a run in front of a call that a dead copy had sent. Its park entry does not say that the call was never sent:
+// the owner is asked before the call is made under another key (FG33, FG59).
+func TestParkOfAnotherCopy(t *testing.T) {
+	pay := tool("pay", core.EffectNotRepeatable, 2*time.Minute)
+	pay.Scope = core.ScopeOutside
+	play(t, 3, 6*time.Minute, []fake.Tool{pay}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("pay>shop"), r.says(allDone)))
+		r.when("call pay", time.Second, func() {
+			r.w.Kill("a")
+			r.add("b", 2, Hooks{Recovery: noRecovery{}})
+		})
+		r.when("park", time.Second, j.resume)
+		return func() {
+			j.parked(core.ParkChangeUnknown)
+			if made, rows := r.changes(), j.rows(); r.count("call") != 1 || made["shop"] != 1 || !slices.Equal(rows, []core.ChangeState{core.ChangeUnknown}) {
+				t.Errorf("%d calls, the changes are %v and the rows %v", r.count("call"), made, rows)
+			}
+		}
+	})
+}
+
+// A stop that comes before a call starts again does not say that the first try of it changed nothing: what nobody knew before
+// the run parked, nobody knows after it (GR685).
+func TestStopBeforeAnUnknownCall(t *testing.T) {
+	send := tool("send", core.EffectRepeatable, 0)
+	send.Scope = core.ScopeOutside
+	play(t, 3, 5*time.Minute, []fake.Tool{send}, func(r *rig) func() {
+		r.host.Owner.Silence("send", fake.SilentChanged)
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("send>a")))
+		for n := 3; n < 25; n++ { // the results, for more than half a minute
+			r.w.OnPoint("a", "engine/journal", kernel.Fail().OnlyNth(n))
+		}
+		r.when("park journal_unavailable", time.Second, func() {
+			r.w.OnPoint("a", "toolcall/planned", kernel.Delay(3*time.Second))
+			j.resume()
+		})
+		r.when("park journal_unavailable", 3*time.Second, func() {
+			j.send(journal.SignalStop, 1, "")
+			j.wake(WakeSignal)
+		})
+		return func() {
+			j.ended(core.OutcomeStopped)
+			if rows := j.rows(); r.count("call") != 1 || !slices.Equal(rows, []core.ChangeState{core.ChangeUnknown}) {
+				t.Errorf("%d calls, and the rows are %v", r.count("call"), rows)
 			}
 		}
 	})

@@ -1,0 +1,203 @@
+package recovery
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/engine"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
+	"github.com/veyraco/fingers/runstate"
+)
+
+// errNoTurn is the answer to a hook that wants to go on with a run that recovery ends or parks.
+var errNoTurn = errors.New("recovery: the run has no next turn here")
+
+// held is a run while recovery looks after it. It writes the journal of the run in the new epoch, and it is the
+// engine.Run that the life cycle gets for a run that ends or parks here. Only the task that looks after the run uses it.
+type held struct {
+	t   *takeover
+	row *runstate.RunRow
+	ref journal.Ref
+	rc  port.RunContext // complete after know
+
+	knows   bool
+	entries []journal.Entry // what counts of the journal, with plain bodies
+	last    journal.Pos
+}
+
+var _ engine.Run = (*held)(nil)
+
+func newHeld(t *takeover, row *runstate.RunRow) *held {
+	return &held{t: t, row: row, ref: journal.Ref{Org: row.Org, Run: row.ID}, rc: port.RunContext{
+		Org: row.Org, Run: row.ID, Order: row.Order, Attempt: uint16(row.Attempt), Loop: row.Loop, Shard: row.RunShard,
+		DataShard: row.ShardID, Handle: row.JobHandle, Manifest: port.ManifestRef{Org: row.Org, Hash: row.ManifestHash},
+	}}
+}
+
+// know completes the context of the run from its order. A manifest that cannot be read stays away: no owner is then asked
+// about a call of the run, and what became of the call counts as unknown.
+func (h *held) know() error {
+	if h.knows {
+		return nil
+	}
+	o, err := h.t.order(h.row)
+	if err != nil {
+		return err
+	}
+	h.rc.RootOrder, h.rc.Kind, h.rc.OrderKind, h.rc.Priority = o.RootOrder, o.RunKind, o.Kind, o.Priority
+	h.rc.StartedBy, h.rc.Depth, h.rc.Task, h.rc.Installation = o.StartedBy, uint8(o.Depth), o.TaskID, o.AgentInstallation
+	h.rc.Principal = o.PrincipalRef
+	manifest := new(port.Manifest)
+	if json.Unmarshal(h.row.Manifest, manifest) == nil {
+		h.rc.Manifest.Doc = manifest
+	}
+	h.knows = true
+	return nil
+}
+
+// read reads the journal of the run.
+func (h *held) read() error {
+	return h.t.ask("recovery/read", func(ctx context.Context) (err error) {
+		h.entries, h.last, err = journal.Load(ctx, h.t.r.d.Journal, h.t.r.d.Sealer, h.ref)
+		return err
+	}, journal.ErrChain, journal.ErrBody)
+}
+
+// open writes the open entry of this epoch. It names the last entry that counts, and that makes everything else that the
+// journal holds or will get from older epochs worth nothing. Without an entry that counts it begins a new chain.
+func (h *held) open() error {
+	open := &journalv1.Open{
+		CopyId: h.t.r.d.Copy[:], Reason: journalv1.OpenReason_OPEN_REASON_TAKEOVER, Attempt: uint32(h.row.Attempt),
+		ManifestHash: h.row.ManifestHash[:],
+		LastAccepted: &journalv1.Position{Epoch: uint32(h.last.Epoch), Number: uint32(h.last.Number)},
+	}
+	if h.last == (journal.Pos{}) {
+		open.Reason, open.LastAccepted = journalv1.OpenReason_OPEN_REASON_START, nil
+	}
+	plain, err := journal.EncodeBody(journal.KindOpen, open)
+	if err != nil {
+		return err
+	}
+	return h.write(journal.KindOpen, plain)
+}
+
+// Append implements engine.Run. The first entry of the epoch opens it.
+func (h *held) Append(kind journal.Kind, plain []byte) (journal.Pos, error) {
+	if kind != journal.KindOpen && h.last.Epoch != h.t.f.Epoch {
+		if err := h.open(); err != nil {
+			return journal.Pos{}, err
+		}
+	}
+	if err := h.write(kind, plain); err != nil {
+		return journal.Pos{}, err
+	}
+	return h.last, nil
+}
+
+// write writes one entry behind the last one. Every try has the same bytes. A journal.ErrTaken means that an entry of this
+// copy arrived after it had been given up; the run is then read and looked after again.
+func (h *held) write(kind journal.Kind, plain []byte) error {
+	d := &h.t.r.d
+	e := journal.Entry{Pos: journal.Pos{Epoch: h.t.f.Epoch, Number: h.last.Number + 1}, Kind: kind, At: d.RT.Now()}
+	if err := h.t.ask("recovery/seal", func(context.Context) (err error) {
+		e.Body, err = d.Sealer.Seal(h.ref.Org, h.ref, e.Pos, kind, plain)
+		return err
+	}, journal.ErrTooLarge, journal.ErrBody); err != nil {
+		return err
+	}
+	if err := h.t.ask("recovery/journal", func(ctx context.Context) error {
+		return d.Journal.Append(ctx, h.ref, e)
+	}, journal.ErrTaken, journal.ErrTooLarge); err != nil {
+		return fmt.Errorf("recovery: entry %s: %w", e.Pos, err)
+	}
+	e.Body = plain
+	h.entries, h.last = append(h.entries, e), e.Pos
+	return nil
+}
+
+// Context implements engine.Run.
+func (h *held) Context() port.RunContext { return h.rc }
+
+// Fence implements engine.Run.
+func (h *held) Fence() core.Fence { return h.t.f }
+
+// Row implements engine.Run.
+func (h *held) Row() runstate.RunRow { return *h.row }
+
+// Totals implements engine.Run: what the journal says that the attempt used.
+func (h *held) Totals() *journalv1.Totals {
+	out := &journalv1.Totals{}
+	var changing map[uint32]bool // the changing calls of the last answer
+	for _, e := range h.entries {
+		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults {
+			continue
+		}
+		body, err := journal.DecodeBody(e.Kind, e.Body)
+		if err != nil {
+			continue // the number is for people, and the end of the run must not fail for it
+		}
+		switch m := body.(type) {
+		case *journalv1.Answer:
+			out.Turns++
+			out.Input += m.GetUsage().GetInput()
+			out.CachedInput += m.GetUsage().GetCachedInput()
+			out.CacheWrite += m.GetUsage().GetCacheWrite()
+			out.Output += m.GetUsage().GetOutput()
+			changing = map[uint32]bool{}
+			for _, p := range m.GetParts() {
+				if c := p.GetToolCall(); c != nil {
+					out.ToolCalls++
+					effect := core.EffectKind(c.GetEffect())
+					changing[c.GetNumber()] = effect.Valid() && effect.Changes()
+				}
+			}
+		case *journalv1.Results:
+			for _, r := range m.GetResults() {
+				status := port.ToolStatus(r.GetStatus())
+				if changing[r.GetNumber()] && (status == port.ToolOK || status == port.ToolReplayed) && !r.GetReused() {
+					out.Changes++
+				}
+			}
+		}
+	}
+	return out
+}
+
+// The rest of engine.Run belongs to a run that goes on, and this one does not.
+
+// Turn implements engine.Run.
+func (h *held) Turn() core.Turn { return 0 }
+
+// Transcript implements engine.Run.
+func (h *held) Transcript() []dialect.Block { return nil }
+
+// Pieces implements engine.Run.
+func (h *held) Pieces() *prompt.Pieces { return nil }
+
+// Inject implements engine.Run.
+func (h *held) Inject(dialect.Block) error { return errNoTurn }
+
+// LastUsage implements engine.Run.
+func (h *held) LastUsage() port.Usage { return port.Usage{} }
+
+// LastStop implements engine.Run.
+func (h *held) LastStop() dialect.StopReason { return 0 }
+
+// Connection implements engine.Run.
+func (h *held) Connection() port.ConnectionRef { return port.ConnectionRef{} }
+
+// SwitchConnection implements engine.Run.
+func (h *held) SwitchConnection(port.ConnectionRef) error { return errNoTurn }
+
+// Approve implements engine.Run.
+func (h *held) Approve(...core.Digest) {}
+
+// Progress implements engine.Run.
+func (h *held) Progress(uint16, []byte) {}
