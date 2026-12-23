@@ -85,6 +85,23 @@ func TestImportsKeepsLocalAndEEToTheCommands(t *testing.T) {
 	)
 }
 
+// A benchmark compares the run with the saver of ee/ and the run without it, so it may import that one package.
+func TestImportsLetsABenchmarkUseTheSaver(t *testing.T) {
+	fsys := tree(
+		"dialect/go.mod", dialectMod,
+		"bench/prefix/main.go", "package main\n\nimport _ \"github.com/veyraco/fingers/ee/saving\"\n",
+		"bench/turns/main.go", "package main\n\nimport _ \"github.com/veyraco/fingers/ee/other\"\n",
+		"bench/waiting/main.go", "package main\n\nimport _ \"github.com/veyraco/fingers/local\"\n",
+		"benchmarks/a.go", "package benchmarks\n\nimport _ \"github.com/veyraco/fingers/ee/saving\"\n",
+	)
+	got, err := checkImports(fsys)
+	wantFindings(t, got, err,
+		"bench/turns/main.go:3: imports github.com/veyraco/fingers/ee/other: only commands import ee",
+		"bench/waiting/main.go:3: imports github.com/veyraco/fingers/local: only cmd/fingers and cmd/fingers-dev import local",
+		"benchmarks/a.go:3: imports github.com/veyraco/fingers/ee/saving: only commands import ee",
+	)
+}
+
 func TestImportsRefusesCgo(t *testing.T) {
 	got, err := checkImports(tree("dialect/go.mod", dialectMod, "toolcall/a.go", "package toolcall\n\nimport \"C\"\n"))
 	wantFindings(t, got, err, "toolcall/a.go:3: uses cgo")

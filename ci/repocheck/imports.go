@@ -25,7 +25,8 @@ const (
 //   - core imports only the standard library;
 //   - the dialect module has no requirement and imports only the standard library
 //     and itself, so that another repository can import it alone (FP2);
-//   - local/ is for the command line, and ee/ is wired in by a command;
+//   - local/ is for the command line, and ee/ is wired in by a command; a program under bench/ may
+//     import ee/saving, to compare runs with the saver and runs without it;
 //   - the engine and its server know neither of them, nor sessions, nor managed RPC;
 //   - no Go file uses cgo.
 func checkImports(fsys fs.FS) ([]finding, error) {
@@ -73,6 +74,8 @@ func importProblem(path, imp string) string {
 		return fmt.Sprintf("imports %s: engine and server import nothing of local, rpc, session and ee", imp)
 	case own("local") && !under(path, "local") && !under(path, "cmd/fingers") && !under(path, "cmd/fingers-dev"):
 		return fmt.Sprintf("imports %s: only cmd/fingers and cmd/fingers-dev import local", imp)
+	case under(path, "bench") && own("ee/saving"):
+		return ""
 	case own("ee") && !under(path, "ee") && !under(path, "cmd"):
 		return fmt.Sprintf("imports %s: only commands import ee", imp)
 	}
