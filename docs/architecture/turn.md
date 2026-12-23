@@ -123,7 +123,7 @@ or tool call has arrived.
 | The connection was removed | Parks |
 | The limits cannot be asked | Tries as above, then parks |
 | A limit is reached | The attempt ends with that limit |
-| The conversation is too long: an error, `StopWindow`, or a finished answer that shows it (GR672) | `OnModelError` compacts and the step is asked again. Too long after a compaction was written, or the hook gives up because nothing can be summarized: the attempt ends. When only no model could be reached, the hook is asked at most three times in a turn; then the run parks |
+| The conversation is too long: an error, `StopWindow`, or a finished answer that shows it (GR672) | `OnModelError` compacts and the step is asked again. The attempt ends when the request is still too long after a compaction was written, or when the hook gives up: nothing can be summarized, or the answer is no usable summary. When no model answered the question for a summary, the step is asked again as it is; the hook is asked at most three times in a turn, and at the next refusal the run parks |
 | A refused request, or a final fault of the stream | The attempt ends |
 | The stream broke after the answer began | The attempt ends; the answer is not kept, and none of its calls runs (DV-09) |
 | The answer is larger than a journal entry can be | The same |

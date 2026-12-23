@@ -55,7 +55,8 @@ refusal: waiting would change nothing. It does not park, because a parked run wo
 5. **Request.** It is built from the journal, as another copy would build it. The prefix, the memory core and the
    kept turns keep their bytes.
 
-A summary that is not whole, that is empty or that calls a tool replaces nothing (DV-53).
+A summary that is not whole, that is empty or that calls a tool replaces nothing (DV-53). When the provider has already
+refused the request as too long, the attempt ends then too.
 
 ### Who writes the summary
 
