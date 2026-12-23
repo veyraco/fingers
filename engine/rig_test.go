@@ -50,8 +50,9 @@ type rig struct {
 	panics uint64   // the panics that the test causes in one copy
 	watch  func(core.RunID, Event)
 	copies []*member
-	calls  int  // the calls that says made
-	deaf   bool // no tool notices the end of its context
+	calls  int    // the calls that says made
+	deaf   bool   // no tool notices the end of its context
+	gap    uint32 // the usual gap between two requests, as the manifests of place name it
 }
 
 // member is one engine copy with its keeper.
@@ -199,8 +200,10 @@ type loggedRows struct {
 	r *rig
 }
 
-func (s loggedRows) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan) ([]runstate.PlanOutcome, error) {
-	out, err := s.Store.PlanChanges(ctx, f, org, plans)
+func (s loggedRows) PlanChanges(
+	ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan, flags runstate.Flags,
+) ([]runstate.PlanOutcome, error) {
+	out, err := s.Store.PlanChanges(ctx, f, org, plans, flags)
 	if err == nil {
 		for i, p := range plans {
 			if out[i].Result == runstate.PlanWritten {
@@ -269,6 +272,7 @@ type proving struct {
 	m *member
 
 	resumed func(Run)
+	failed  func(Run)
 }
 
 func (l *proving) plain() plainLifecycle {
@@ -280,6 +284,10 @@ func (l *proving) Park(ctx context.Context, r Run, why core.ParkReason, due time
 	return l.plain().Park(ctx, r, why, due, note)
 }
 
+func (l *proving) Settle(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (bool, error) {
+	return l.plain().Settle(ctx, f, row, entries)
+}
+
 func (l *proving) Resume(_ context.Context, r Run) error {
 	if l.resumed != nil {
 		l.resumed(r)
@@ -289,6 +297,9 @@ func (l *proving) Resume(_ context.Context, r Run) error {
 
 func (l *proving) Fail(ctx context.Context, r Run, cause Cause) (Verdict, error) {
 	l.r.note("fail %d %d %v", cause.Kind, cause.Limit, cause.Err)
+	if l.failed != nil {
+		l.failed(r)
+	}
 	return l.plain().Fail(ctx, r, cause)
 }
 
@@ -379,6 +390,11 @@ func (r *rig) place(change func(o *runstate.OrderRow), models ...port.Connection
 		models = []port.ConnectionRef{fake.ModelOpenAI()}
 	}
 	m := must(r.host.Definitions.Manifest(r.org, fake.AgentGardener, fake.JobTidy, models...))
+	if r.gap > 0 {
+		doc := *m.Doc
+		doc.GapSeconds = r.gap
+		m = must(fake.Seal(r.org, &doc))
+	}
 	rc := must(r.host.Run(r.ids, r.org, m))
 	o := runstate.OrderRow{
 		Org: rc.Org, ID: rc.Order, Kind: rc.OrderKind, RunKind: rc.Kind, Priority: rc.Priority, AgentInstallation: rc.Installation,

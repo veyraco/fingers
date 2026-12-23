@@ -27,8 +27,9 @@ import (
 // entry holds.
 var ErrBadJournal = errors.New("session: the journal cannot be written as a session")
 
-// ErrNoObject says that the host does not have the bytes a journal names.
-var ErrNoObject = errors.New("session: the object is not there")
+// ErrNoObject says that the host does not have the bytes a journal names. It is the error of port.Objects, so a host can hand
+// that one through.
+var ErrNoObject = port.ErrNoObject
 
 // The names this package gives to messages that have no role of their own in a session file.
 const (
@@ -235,7 +236,7 @@ func (x *exporter) entry(ctx context.Context, kind journal.Kind, plain []byte) e
 			return err
 		}
 		return x.notices(m.GetNotices())
-	case journal.KindFlags, journal.KindSDK, journal.KindPark, journal.KindClose:
+	case journal.KindFlags, journal.KindSDK, journal.KindPark, journal.KindClose, journal.KindScriptCalls:
 		return nil // the model never saw them
 	}
 	return fmt.Errorf("unknown kind %d", kind)
@@ -611,6 +612,9 @@ func (x *exporter) compacted(m *journalv1.Compacted) error {
 // holds a message of an older session as an answer, a result or a steer message has lost its old
 // id. So whoever carries an entry carries the message it names before it (GR658); Carry does.
 func (x *exporter) carried(m *journalv1.SessionEntries) error {
+	if len(m.GetPictures()) > 0 {
+		return errors.New("a session entry whose picture is an object, which this version does not put back")
+	}
 	for _, c := range m.GetEntries() {
 		raw := bytes.TrimSuffix(c.GetRaw(), []byte("\n"))
 		if !json.Valid(raw) || !isObject(raw) || slices.Contains(raw, '\n') {

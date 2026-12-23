@@ -11,7 +11,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"sync"
 	"time"
@@ -104,12 +103,8 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 	if err != nil {
 		return port.ToolResult{}, err
 	}
-	changes, asked := p.Effect.Changes(), key
-	if changes {
-		if key, err = b.firstKey(ctx, key, p.Digest); err != nil {
-			return port.ToolResult{}, err
-		}
-	}
+	changes := p.Effect.Changes()
+	again := key.Epoch != r.Fence().Epoch // an older holder planned the command, and it may still run under this key (FG59)
 	var (
 		started bool   // the broker was asked to run the call
 		in      uint64 // the sandbox it was asked for, counted by box.opened
@@ -118,7 +113,7 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 	for try := 0; ; try++ {
 		u, err := b.enter(ctx, changes)
 		switch {
-		case err != nil && changes && !started && key == asked && ctx.Err() == nil:
+		case err != nil && changes && !started && !again && ctx.Err() == nil:
 			// Nothing ran, so nobody has to find out what became of the call.
 			return says("engine/tool_service_failed.txt", p.Tool), nil
 		case err != nil:
@@ -173,7 +168,7 @@ func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
 	s.mu.Lock()
 	b := s.find(r)
 	if b != nil {
-		b.back(r.Context(), leftOf(r))
+		b.back(r.Context(), r.Left)
 	}
 	s.mu.Unlock()
 	if b == nil {
@@ -191,24 +186,16 @@ func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
 // Release implements engine.SandboxSession. It saves all files and gives the sandbox back; a second call for the same end does
 // nothing. A broker that does not answer cannot keep the run from ending: Release takes endFor at most, and what fails is counted
 // and no error. The sandbox stays open when its files could not be saved, and when this copy lost the run or cannot prove that it
-// still has it.
-func (s *Sessions) Release(ctx context.Context, r engine.Run) error {
+// still has it. The name is that of the newest files that were saved; when the last save failed it names older ones.
+func (s *Sessions) Release(ctx context.Context, r engine.Run) (checkpoint string, err error) {
 	b := s.known(r)
 	if b == nil {
-		return nil
+		return r.Row().CheckpointRef, nil
 	}
-	return b.end(ctx)
-}
-
-// Checkpoint returns the name of the newest saved files of a run, empty when it has none. After Release it is what belongs
-// into the entry and the row that park or end the run (FG39). When the last save failed it names older files.
-func (s *Sessions) Checkpoint(r engine.Run) string {
-	if b := s.known(r); b != nil {
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		return b.checkpoint
-	}
-	return r.Row().CheckpointRef
+	err = b.end(ctx)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.checkpoint, err
 }
 
 // known returns the box of a run under the epoch of its fence, nil when there is none.
@@ -250,7 +237,7 @@ func (s *Sessions) box(r engine.Run) (*box, error) {
 		b.startTimer()
 		b.mu.Unlock()
 	}
-	b.back(rc, leftOf(r))
+	b.back(rc, r.Left)
 	return b, nil
 }
 
@@ -269,16 +256,6 @@ func (s *Sessions) drop(b *box, forced bool) bool {
 		delete(s.boxes, b.at)
 	}
 	return true
-}
-
-// timed is the part of a run that says how much held time it has left. It is not in engine.Run yet.
-type timed interface{ Left() time.Duration }
-
-func leftOf(r engine.Run) func() time.Duration {
-	if t, ok := r.(timed); ok {
-		return t.Left
-	}
-	return func() time.Duration { return math.MaxInt64 }
 }
 
 // spawn starts a task of its own that cannot take the process down with it.

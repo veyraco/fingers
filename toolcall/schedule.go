@@ -63,7 +63,11 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 			it.result = failure(refusal, nil)
 			it.result.EndRun = endRun
 			if it.row == core.ChangePlanned {
-				if err := b.settle(ctx, it, core.ChangeRefused); err != nil || b.verdict != Continue {
+				state := core.ChangeRefused
+				if it.Plan.Sandbox && it.Key.Epoch != b.fence.Epoch {
+					state = core.ChangeUnknown // the copy that planned the command may have sent it
+				}
+				if err := b.settle(ctx, it, state); err != nil || b.verdict != Continue {
 					return err
 				}
 			}

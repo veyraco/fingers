@@ -518,6 +518,11 @@ type ExternalToolCallRequest struct {
 	Tool           string `protobuf:"bytes,5,opt,name=tool,proto3" json:"tool,omitempty"`
 	// The arguments as JSON.
 	Arguments []byte `protobuf:"bytes,6,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	// A script only: the key of the call of the model whose code asks, as core.ToolKey.Bytes
+	// gives it (TL18). The door that the code speaks to fills it in, never the code. A repeated
+	// external_call_id finds its first result among the calls of the same parent_key only.
+	// Empty for the SDK loop.
+	ParentKey []byte `protobuf:"bytes,7,opt,name=parent_key,json=parentKey,proto3" json:"parent_key,omitempty"`
 	// The SDK loop only: the id of the start of the loop that asks, as the worker got it.
 	// The requests of an older start are refused, and its loop ends without a report.
 	StartId       string `protobuf:"bytes,8,opt,name=start_id,json=startId,proto3" json:"start_id,omitempty"`
@@ -593,6 +598,13 @@ func (x *ExternalToolCallRequest) GetTool() string {
 func (x *ExternalToolCallRequest) GetArguments() []byte {
 	if x != nil {
 		return x.Arguments
+	}
+	return nil
+}
+
+func (x *ExternalToolCallRequest) GetParentKey() []byte {
+	if x != nil {
+		return x.ParentKey
 	}
 	return nil
 }
@@ -1153,14 +1165,16 @@ const file_veyra_fingers_engine_v1_engine_proto_rawDesc = "" +
 	"\fWakeResponse\x12;\n" +
 	"\x06status\x18\x01 \x01(\x0e2#.veyra.fingers.engine.v1.WakeStatusR\x06status\x12%\n" +
 	"\x0eholder_address\x18\x02 \x01(\tR\rholderAddress\x12\x14\n" +
-	"\x05epoch\x18\x03 \x01(\rR\x05epoch\"\x8d\x02\n" +
+	"\x05epoch\x18\x03 \x01(\rR\x05epoch\"\xac\x02\n" +
 	"\x17ExternalToolCallRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\fR\x0eorganizationId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\fR\x05runId\x12;\n" +
 	"\x06origin\x18\x03 \x01(\x0e2#.veyra.fingers.engine.v1.CallOriginR\x06origin\x12(\n" +
 	"\x10external_call_id\x18\x04 \x01(\tR\x0eexternalCallId\x12\x12\n" +
 	"\x04tool\x18\x05 \x01(\tR\x04tool\x12\x1c\n" +
-	"\targuments\x18\x06 \x01(\fR\targuments\x12\x19\n" +
+	"\targuments\x18\x06 \x01(\fR\targuments\x12\x1d\n" +
+	"\n" +
+	"parent_key\x18\a \x01(\fR\tparentKey\x12\x19\n" +
 	"\bstart_id\x18\b \x01(\tR\astartId\"\xdc\x01\n" +
 	"\x18ExternalToolCallResponse\x12;\n" +
 	"\x06status\x18\x01 \x01(\x0e2#.veyra.fingers.engine.v1.ToolStatusR\x06status\x12\x16\n" +

@@ -394,7 +394,7 @@ func (x *external) work(ctx context.Context, an *answer) (more bool, err error) 
 }
 
 // leave gives the open calls of a loop that is over a result, so that no later loop has them. None of them runs, and their rows
-// need no look: all of them were settled when the run was taken up (reconcile).
+// need no look: all of them were settled when the run was taken up (reconcile), except those of commands in the sandbox.
 func (x *external) leave(ctx context.Context) error {
 	an := x.open
 	x.open = nil
@@ -416,7 +416,10 @@ func (x *external) leave(ctx context.Context) error {
 		}); at >= 0 {
 			row := &x.loop.earlier[at]
 			r.plan.Call, r.plan.Key = r.ToolCall, row.Key
-			r.plan.Plan = port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope}
+			r.plan.Plan = port.ToolPlan{
+				Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope, Digest: row.Digest, Sandbox: row.Sandbox,
+			}
+			r.settled = !row.Sandbox
 		}
 		results = append(results, r)
 	}

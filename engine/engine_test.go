@@ -3,8 +3,11 @@ package engine
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"reflect"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -174,12 +177,68 @@ func TestHistory(t *testing.T) {
 	if p.turn != 1 || p.call != call || string(p.core) != "facts" || !p.private || len(p.hosts) != 1 || p.open() != nil {
 		t.Errorf("the journal says %+v", p)
 	}
+	if p.answer.usage.AICredits.Known {
+		t.Errorf("a step that said nothing about credits used %v", p.answer.usage.AICredits)
+	}
 	if got := p.totals; got.GetTurns() != 1 || got.GetToolCalls() != 2 || got.GetChanges() != 1 || got.GetInput() != 7 {
 		t.Errorf("the run used %v", got)
 	}
 	// Without its results the turn is open, and with one of them too.
 	if p := must(history(entries[:2], nil)); p.open() == nil || !p.waits() {
 		t.Error("an answer without results is not open")
+	}
+}
+
+// What stands beside the conversation comes back from the journal too: the flags that the order had at the start and those of the
+// calls that code made (FG51, TL18), the AI credits of a step (K7), the order that a result waits for (FG49), and that the
+// engine itself wrote a result. Only its mark says so: the second call gave the same text, and it has used its yes (GR667).
+func TestHistoryBesideTheConversation(t *testing.T) {
+	an := &answer{
+		author: dialect.Author{Family: dialect.OpenAIChat, Model: "small-1"}, stop: dialect.StopToolCalls,
+		usage: port.Usage{Input: 7, AICredits: port.AICredits{Known: true}},
+	}
+	var planned []toolcall.Planned
+	var results []callResult
+	for n := range uint16(2) {
+		c := port.ToolCall{Number: n + 1, ProviderID: "c" + strconv.Itoa(int(n+1)), Tool: "set"}
+		an.parts = append(an.parts, dialect.AnswerPart{Kind: dialect.AnswerToolCall, CallID: c.ProviderID, Tool: "set", Arguments: []byte("{}")})
+		planned = append(planned, toolcall.Planned{Call: c, Plan: port.ToolPlan{
+			Tool: "set", Digest: core.Digest{byte(c.Number)}, Effect: core.EffectRepeatableWithKey, Scope: core.ScopeInside,
+		}})
+		results = append(results, callResult{ToolCall: c, result: *aborted(nil), aborted: c.Number == 1})
+	}
+	results[1].result.WaitFor = core.OrderID{5}
+	bodies := []plainEntry{
+		{journal.KindOpen, &journalv1.Open{Start: &journalv1.StartContext{
+			OrderMessage: []byte("Do it."), PrivateRead: true, Hosts: []string{"a.example"},
+		}}},
+		{journal.KindAnswer, answerBody(1, an, core.CallID{9}, port.ConnectionRef{Connection: port.ConnectionID{4}, Model: "small"}, planned, nil)},
+		{journal.KindScriptCalls, &journalv1.ScriptCalls{
+			Turn: 1, Parent: 2, Hosts: []string{"b.example"},
+			Calls:   []*journalv1.ScriptCall{{ExternalId: "s1", Call: &journalv1.ToolCall{Number: 32769, Tool: "look"}}},
+			Results: []*journalv1.CallResult{{Number: 32769, Status: uint32(port.ToolOK)}},
+		}},
+		{journal.KindResults, &journalv1.Results{Turn: 1, Results: []*journalv1.CallResult{resultBody(&results[0]), resultBody(&results[1])}}},
+	}
+	var entries []journal.Entry
+	for i, b := range bodies {
+		entries = append(entries, journal.Entry{Pos: journal.Pos{Epoch: 1, Number: core.Number(i + 1)}, Kind: b.kind, Body: must(journal.EncodeBody(b.kind, b.message))})
+	}
+	p := must(history(entries, nil))
+	if !p.private || !slices.Equal(p.hosts, []string{"a.example", "b.example"}) {
+		t.Errorf("the run has the flags %t %q", p.private, p.hosts)
+	}
+	if want := (port.AICredits{Known: true}); p.answer.usage.AICredits != want {
+		t.Errorf("the step used the credits %v, want %v", p.answer.usage.AICredits, want)
+	}
+	if want := map[core.Digest]int{{2}: 1}; !maps.Equal(p.used, want) {
+		t.Errorf("the calls %v have used a yes, want %v", p.used, want)
+	}
+	if len(p.blocks) != 3 || p.waits() || p.totals.GetToolCalls() != 2 {
+		t.Errorf("%d blocks, %d calls, and calls wait: %t; the calls of code belong to no block", len(p.blocks), p.totals.GetToolCalls(), p.waits())
+	}
+	if got := must(resultOf(resultBody(&results[1]), nil)); got.WaitFor != results[1].result.WaitFor {
+		t.Errorf("the result waits for the order %s", got.WaitFor)
 	}
 }
 

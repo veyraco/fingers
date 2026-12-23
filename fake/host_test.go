@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"io"
-	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -293,7 +292,7 @@ func TestObjectsAndKeysBelongToOneOrganization(t *testing.T) {
 		if data, err := io.ReadAll(r); err != nil || string(data) != "one" {
 			t.Errorf("read %q, %v", data, err)
 		}
-		if _, err := b.ports.Objects.Get(t.Context(), other, "k"); !errors.Is(err, fs.ErrNotExist) {
+		if _, err := b.ports.Objects.Get(t.Context(), other, "k"); !errors.Is(err, port.ErrNoObject) {
 			t.Errorf("another organization: %v", err)
 		}
 

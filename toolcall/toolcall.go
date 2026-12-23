@@ -45,6 +45,9 @@ type Deps struct {
 	// that were planned; one that failed in planning has neither. It runs at the same time as the write of the change
 	// rows, and no call starts before both have ended.
 	WriteAnswer func(ctx context.Context, keyed []Planned) error
+	// Flags returns what the run has read so far. The write of the change rows joins it into the order, so that whoever
+	// places a sub-job finds it there (FG51). A nil Flags adds nothing.
+	Flags func() runstate.Flags
 	// SandboxExec runs a planned call in the sandbox (port.ToolPlan.Sandbox).
 	SandboxExec func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error)
 	// Stopped reports whether the run was asked to stop. A nil Stopped never does. Run asks it before each Check, directly
@@ -150,7 +153,8 @@ type Outcome struct {
 }
 
 // Run runs the tool calls of one answer and returns their results (FG22, GR615). calls are in the order of the answer,
-// with ascending numbers; earlier are the change rows of the order, of which only those of other attempts count (FG58).
+// with ascending numbers; earlier are the change rows of the order. Those of other attempts say what was changed already
+// (FG58), those of this run under which key a command of the sandbox was planned first (FG59).
 //
 // The change row of a call that did not start stays as planned, and the caller settles it by its key, as after a
 // takeover (FG59). The same holds when Run returns an error; the Outcome then has the results so far. To go on after an
@@ -166,7 +170,7 @@ func (d *Deps) Run(
 		}
 		number = call.Number
 	}
-	err := b.plan(ctx, turn, calls)
+	err := b.plan(ctx, turn, calls, earlier)
 	if err == nil {
 		b.match(earlier)
 		err = b.write(ctx)

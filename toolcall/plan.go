@@ -14,7 +14,7 @@ import (
 )
 
 // plan plans every call of the answer, in call order (GR615). A call that fails gets its result here and never starts.
-func (b *batch) plan(ctx context.Context, turn core.Turn, calls []port.ToolCall) error {
+func (b *batch) plan(ctx context.Context, turn core.Turn, calls []port.ToolCall, rows []runstate.ChangeRow) error {
 	if len(calls) == 0 {
 		return nil
 	}
@@ -35,8 +35,26 @@ func (b *batch) plan(ctx context.Context, turn core.Turn, calls []port.ToolCall)
 		}
 		it.ok, it.Plan = true, plan
 		it.Key = core.ToolKey{Org: b.rc.Org, Run: b.rc.Run, Epoch: b.fence.Epoch, Turn: turn, Call: call.Number}
+		if plan.Sandbox && plan.Effect.Changes() {
+			it.Key.Epoch = firstEpoch(rows, it.Key, plan.Digest)
+		}
 	}
 	return nil
+}
+
+// firstEpoch returns the epoch under which a command of the sandbox was planned first: that of the key, or an older one after
+// a takeover. The command may still run in the sandbox under its first key, and under that key its result is found and
+// nothing runs twice (FG59). No owner has closed the key, because none knows it. So one command has one row, whoever sends
+// it.
+func firstEpoch(rows []runstate.ChangeRow, key core.ToolKey, digest core.Digest) core.Epoch {
+	first := key.Epoch
+	for i := range rows {
+		k := rows[i].Key
+		if rows[i].Sandbox && rows[i].Digest == digest && k.Run == key.Run && k.Turn == key.Turn && k.Call == key.Call {
+			first = min(first, k.Epoch)
+		}
+	}
+	return first
 }
 
 // planCall brings one call to its canonical form and asks the owner of the tool for the plan.
@@ -229,17 +247,22 @@ func (b *batch) fenced(err error, at int) error {
 	return err
 }
 
-// writeRows writes the change rows of calls in one step. When a call is run again after an approval its row is there
-// already, and counts when it is the row of the same call.
+// writeRows writes the change rows of calls in one step, and with them what the run has read. When a call is run again after
+// an approval, or a command of the sandbox after a takeover, its row is there already, and counts when it is the row of the
+// same call.
 func (b *batch) writeRows(ctx context.Context, calls []*item) error {
 	plans := make([]runstate.ChangePlan, len(calls))
 	for i, it := range calls {
 		plans[i] = runstate.ChangePlan{
 			Key: it.Key, Order: b.rc.Order, RootOrder: b.rc.RootOrder, Tool: it.Plan.Tool, Target: it.Plan.Target,
-			Digest: it.Plan.Digest, Scope: it.Plan.Scope, Effect: it.Plan.Effect,
+			Digest: it.Plan.Digest, Scope: it.Plan.Scope, Effect: it.Plan.Effect, Sandbox: it.Plan.Sandbox,
 		}
 	}
-	outcomes, err := b.d.State.PlanChanges(ctx, b.fence, b.rc.Org, plans)
+	var flags runstate.Flags
+	if b.d.Flags != nil {
+		flags = b.d.Flags()
+	}
+	outcomes, err := b.d.State.PlanChanges(ctx, b.fence, b.rc.Org, plans, flags)
 	if err != nil {
 		return err
 	}

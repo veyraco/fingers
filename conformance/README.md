@@ -101,11 +101,12 @@ subject := sandbox.Subject{
 ```
 
 The kit runs `write`, `read` and `bash` of [PROTOCOL.md](../tools/PROTOCOL.md) in the sandboxes. `bash` gets `echo` and `sleep`
-only. On a real clock the kit takes about ten seconds and the time to start eleven sandboxes.
+only. On a real clock the kit takes about ten seconds and the time to start fourteen sandboxes.
 
 **What the kit cannot see:** that the sandbox opens the only connection and that nothing can connect to it (rule 2). Prove that
-where the network is set up. **What it does not cover yet:** saved files (rule 4), the flags of a run, and what happens to a
-command when its sandbox is lost.
+where the network is set up. **What it does not cover yet:** what is in saved files (rule 4; the kit sees only that the next
+sandbox starts from them), the flags of a run, a sandbox that nobody asks for (rule 7), and what happens to a command when its
+sandbox is lost.
 
 ### Worker of the external loop
 

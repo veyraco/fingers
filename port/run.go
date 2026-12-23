@@ -71,6 +71,10 @@ type Manifest struct {
 	// backup the run switches to between turns (U81, RC74).
 	Models    []ConnectionRef `json:"models"`
 	Catalogue uint64          `json:"model_catalogue_release"` // the model catalogue release (GR76)
+
+	// GapSeconds is the usual gap between two requests of a job of this kind, as the host measured it. It chooses the
+	// lifetime of the cached prompt (FG18). Zero means that nobody knows it; then the default lifetime is used.
+	GapSeconds uint32 `json:"gap_seconds,omitempty"`
 }
 
 // DefinitionVersion names one versioned definition or text layer of a manifest

@@ -62,6 +62,8 @@ type recordLine struct {
 	Session    *sessionPart    `json:"session,omitempty"`
 	LoopStart  *loopStartPart  `json:"loop_start,omitempty"`
 	Close      *closePart      `json:"close,omitempty"`
+
+	ScriptCalls *scriptCallsPart `json:"script_calls,omitempty"`
 }
 
 // recordHeader is the payload of the first line.

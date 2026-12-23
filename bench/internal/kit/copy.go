@@ -418,5 +418,5 @@ func (nowhere) Put(_ context.Context, _ core.OrgID, _ string, r io.Reader) error
 }
 
 func (nowhere) Get(context.Context, core.OrgID, string) (io.ReadCloser, error) {
-	return nil, errors.New("this copy keeps no objects")
+	return nil, port.ErrNoObject
 }

@@ -11,11 +11,9 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
-	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/port"
 )
 
@@ -331,47 +329,11 @@ func (r runner) close(ctx context.Context, key core.ToolKey) (port.CloseOutcome,
 	}
 }
 
-// ask sends a call to the host and turns its answer into a result.
+// ask sends a call to the host and returns its result.
 func (r runner) ask(ctx context.Context, key core.ToolKey, t tool, p port.ToolPlan) (port.ToolResult, error) {
 	a, err := r.host.call(ctx, key.String(), t.name, p.Canonical, t.limits())
 	if err != nil {
 		return port.ToolResult{}, err
 	}
-	// What a file or a command says can come from anywhere, so none of it may give the model orders.
-	out := port.ToolResult{Status: port.ToolOK, Label: port.LabelOutsideContent, Truncated: a.Truncated}
-	if a.Status == "error" {
-		out.Status = port.ToolError
-	}
-	out.Body = []byte(a.Text)
-	if limit := maxOutput + notesRoom; len(out.Body) > limit {
-		for limit > 0 && !utf8.RuneStart(out.Body[limit]) {
-			limit--
-		}
-		out.Body, out.Truncated = out.Body[:limit:limit], true
-	}
-	if len(a.Images) > 0 {
-		if len(out.Body) > 0 {
-			out.Content = append(out.Content, dialect.ContentPart{Kind: dialect.ContentText, Text: out.Body})
-			out.Body = nil
-		}
-		for _, image := range a.Images {
-			out.Content = append(out.Content, dialect.ContentPart{Kind: dialect.ContentImage, Image: dialect.ImageRef{
-				MediaType: image.MediaType, Size: uint64(len(image.Data)), Hash: sha256.Sum256(image.Data), Data: image.Data,
-			}})
-		}
-	}
-	if a.Full != "" { // where the whole output is; the text names it for the model
-		if a.Details == nil {
-			a.Details = map[string]json.RawMessage{}
-		}
-		if a.Details["full"], err = json.Marshal(a.Full); err != nil {
-			return port.ToolResult{}, err
-		}
-	}
-	if len(a.Details) > 0 {
-		if out.Details, err = json.Marshal(a.Details); err != nil {
-			return port.ToolResult{}, err
-		}
-	}
-	return out, nil
+	return a.ToolResult(maxOutput + notesRoom)
 }

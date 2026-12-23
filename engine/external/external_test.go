@@ -2,10 +2,14 @@ package external
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,7 +19,9 @@ import (
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/sim/kernel"
+	"github.com/veyraco/fingers/toolcall"
 )
 
 // A loop of ten tool calls completes. Each call is a turn of the journal, the session is mirrored in order, and the loop
@@ -729,6 +735,80 @@ func TestApproval(t *testing.T) {
 			}
 			if starts := r.fake.Starts(); len(starts) != 2 || len(starts[1].Resume) != 1 || string(starts[1].Prompt) != r.resumed {
 				t.Errorf("the loop was started %d times, the last time with %q", len(starts), starts[len(starts)-1].Prompt)
+			}
+		}
+	})
+}
+
+// watching reads the flags of the run after each call, as a hook does. From the first call on it also reads them from a goroutine
+// that the simulator does not know, so nothing puts these reads and the writes of the run into an order: the race detector sees
+// every place where the run does not do it itself.
+type watching struct {
+	seen  []runstate.Flags // after each call
+	over  atomic.Bool
+	reads sync.WaitGroup
+	back  bool // a flag was taken back; read it when reads has ended
+}
+
+func (*watching) Before(context.Context, engine.Run, toolcall.Planned) (*engine.Refusal, error) {
+	return nil, nil
+}
+
+func (w *watching) After(_ context.Context, r engine.Run, _ toolcall.Planned, result port.ToolResult) (port.ToolResult, error) {
+	if w.seen = append(w.seen, r.Flags()); len(w.seen) == 1 {
+		w.reads.Add(1)
+		go func() {
+			defer w.reads.Done()
+			for last := (runstate.Flags{}); !w.over.Load(); runtime.Gosched() {
+				now := r.Flags()
+				w.back = w.back || !now.Holds(last)
+				last = now
+			}
+		}()
+	}
+	return result, nil
+}
+
+// What a run has read can be asked for at any moment, also while calls of its loop run side by side (FG51). It is known from the
+// moment at which the results are noted, and nothing of it is ever taken back.
+func TestFlagsWhileCallsRunSideBySide(t *testing.T) {
+	look := tool("look", core.EffectReads, 300*time.Millisecond)
+	look.Do = func(arguments []byte) port.ToolResult {
+		var in struct{ ID string }
+		check(json.Unmarshal(arguments, &in))
+		return port.ToolResult{Body: []byte("ok"), Private: in.ID == "0", Hosts: []string{in.ID + ".example"}}
+	}
+	play(t, 3, 5*time.Minute, []fake.Tool{look}, func(r *rig) func() {
+		w := &watching{}
+		r.calls = w
+		r.add("a", 1)
+		rc := r.place()
+		h := r.hand()
+		r.later(5*time.Second, func() { h.sends(rc, "look>0") })
+		r.later(5*time.Second+100*time.Millisecond, func() { // both wait for the first call, so they run together
+			h.asks(rc, "look>1", "look>2")
+			h.asks(rc, "look>3")
+			h.ends(rc, fake.ExternalFinished, "All records agree.")
+		})
+		return func() {
+			w.over.Store(true)
+			w.reads.Wait()
+			r.ended(r.runs[0], core.OutcomeFinished)
+			if got := r.answers(r.runs[0]); !slices.Equal(got, []int{1, 2, 1, 0}) {
+				t.Errorf("the answers have %v calls", got)
+			}
+			first := []string{"0.example"}
+			want := [][]string{nil, first, first, {"0.example", "1.example", "2.example"}}
+			if len(w.seen) != len(want) {
+				t.Fatalf("the hook saw %d calls", len(w.seen))
+			}
+			for i, got := range w.seen {
+				if slices.Sort(got.Hosts); got.PrivateRead != (i > 0) || !slices.Equal(got.Hosts, want[i]) {
+					t.Errorf("after call %d the flags are %+v, want the hosts %v", i, got, want[i])
+				}
+			}
+			if w.back {
+				t.Error("a flag was taken back")
 			}
 		}
 	})

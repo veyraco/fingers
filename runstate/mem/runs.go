@@ -77,6 +77,18 @@ func (r *run) mayMove(to core.RunState) error {
 	return nil
 }
 
+// Run implements runstate.Store. A run of another organization is not there.
+func (s *Store) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
+	return step(ctx, s, "runstate/Run", "runstate/Run"+answer,
+		func(db *Database, _ time.Time) (runstate.RunRow, error) {
+			r := db.runs[runKey{org, id}]
+			if r == nil {
+				return runstate.RunRow{}, runstate.ErrNotFound
+			}
+			return cloneRun(r.row), nil
+		})
+}
+
 // Order implements runstate.Store.
 func (s *Store) Order(ctx context.Context, org core.OrgID, id core.OrderID) (runstate.OrderRow, error) {
 	return step(ctx, s, "runstate/Order", "runstate/Order"+answer,
@@ -126,6 +138,9 @@ func (s *Store) AckSignals(ctx context.Context, f core.Fence, org core.OrgID, id
 // Park implements runstate.Store. A repeat with the same reason changes nothing: a takeover
 // between the journal entry and this step makes the step again. An order that was closed
 // meanwhile is refused, because nobody would wake its run any more; the caller ends the run.
+//
+// A run that waits for sub-jobs looks at them here, before it changes its own row. A sub-job
+// that ended a moment before is so never missed: its end found no parked parent to wake.
 func (s *Store) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) error {
 	if err := runstate.CheckPark(in); err != nil {
 		return err
@@ -150,11 +165,16 @@ func (s *Store) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) e
 				return nothing{}, fmt.Errorf("%w: an order goes from %s to %s", runstate.ErrState, o.row.State, in.OrderState)
 			}
 
+			due := in.DueAt
+			if in.Reason == core.ParkSubJob && !db.waits(o) {
+				due = now
+			}
 			rows := r.closeInterval(now, core.IntervalParked)
-			r.row.State, r.row.ParkReason, r.row.DueAt = core.RunParked, in.Reason, in.DueAt
+			r.row.State, r.row.ParkReason, r.row.DueAt = core.RunParked, in.Reason, due
 			r.settle(in.LastEpoch, in.LastNumber, in.CheckpointRef)
 			o.row.State = in.OrderState
 			o.setDue(in.DueAt, in.DueKind)
+			o.join(in.Flags)
 			db.wrote(rows + 2)
 			return nothing{}, nil
 		})
@@ -200,6 +220,10 @@ func (s *Store) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) 
 				r.row.PackedRef = in.PackedRef
 			}
 			db.dropOpen(r)
+			if in.FailureFingerprint != "" {
+				o.row.Failures = append(o.row.Failures, in.FailureFingerprint)
+			}
+			noted := o.join(in.Flags) > 0 || in.FailureFingerprint != ""
 			if !o.row.State.Closed() {
 				o.row.State = next
 				o.row.AttemptsUsed = max(o.row.AttemptsUsed, r.row.Attempt)
@@ -208,6 +232,9 @@ func (s *Store) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) 
 				if next.Closed() {
 					o.row.ClosedAt = now
 				}
+				noted = true
+			}
+			if noted {
 				rows++
 			}
 			db.wrote(rows)
@@ -318,6 +345,25 @@ func (o *order) setDue(at time.Time, kind core.DueKind) {
 	o.row.DueAt, o.row.DueKind = at, kind
 }
 
+// join adds the flags of a run to those of the order (FG51), and returns the number of rows that it changed.
+func (o *order) join(flags runstate.Flags) int64 {
+	if o.row.Flags.Holds(flags) {
+		return 0
+	}
+	o.row.Flags = o.row.Flags.Join(flags)
+	return 1
+}
+
+// waits reports whether an order has a sub-job that is still open (FG49).
+func (db *Database) waits(parent *order) bool {
+	for _, o := range db.orders {
+		if o.row.Org == parent.row.Org && runstate.KeepsWaiting(parent.row.ID, o.row) {
+			return true
+		}
+	}
+	return false
+}
+
 // lastAttempt returns the number of the newest attempt, or 0.
 func (o *order) lastAttempt() int16 {
 	if n := len(o.runs); n > 0 {
@@ -343,5 +389,6 @@ func cloneRun(row runstate.RunRow) runstate.RunRow {
 // cloneOrder copies a row, so that a caller cannot change the store through it.
 func cloneOrder(row runstate.OrderRow) runstate.OrderRow {
 	row.PrincipalRef, row.Evidence = bytes.Clone(row.PrincipalRef), bytes.Clone(row.Evidence)
+	row.DoneParameters, row.Failures, row.Hosts = bytes.Clone(row.DoneParameters), slices.Clone(row.Failures), slices.Clone(row.Hosts)
 	return row
 }

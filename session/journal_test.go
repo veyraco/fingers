@@ -157,6 +157,9 @@ func TestJournalBecomesSession(t *testing.T) {
 	es := exported(t,
 		start("do it"),
 		first,
+		body{journal.KindScriptCalls, &journalv1.ScriptCalls{
+			Turn: 1, Parent: 1, Calls: []*journalv1.ScriptCall{{Call: &journalv1.ToolCall{Number: 32769, Tool: "never seen"}}},
+		}},
 		results(1, textResult(port.ToolReplayed, "text of a"), textResult(port.ToolKeyClosed, "closed")),
 		body{journal.KindFlags, &journalv1.Flags{PrivateRead: true}},
 		steer(journal.SignalStop, "never seen"),
@@ -385,6 +388,9 @@ func TestJournalRefuses(t *testing.T) {
 		"an entry and a blank line": {carried(`{"type":"custom","id":"a"}` + "\n\n")},
 		"an entry without an id":    {carried(`{"type":"custom"}`)},
 		"an entry that comes twice": {carried(`{"type":"custom","id":"a"}`, `{"type":"custom","id":"a"}`)},
+		"an entry whose picture was taken out": {{journal.KindSession, &journalv1.SessionEntries{
+			Entries: []*journalv1.SessionEntry{{Raw: []byte(`{"type":"custom","id":"a"}`)}}, Pictures: []*journalv1.SessionPicture{{Offset: 3}},
+		}}},
 	} {
 		if _, _, err := export(t, bodies...); !errors.Is(err, ErrBadJournal) {
 			t.Errorf("%s: got %v, want ErrBadJournal", name, err)

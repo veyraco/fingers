@@ -6,14 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/engine"
 	takeover "github.com/veyraco/fingers/engine/recovery"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
-	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/sim/kernel"
 )
 
@@ -26,19 +24,12 @@ type takes func(r *rig, m *member, id core.CopyID, held engine.LeaseView, sealer
 func built(r *rig, m *member, id core.CopyID, held engine.LeaseView, sealer journal.Sealer) engine.Recovery {
 	return takeover.New(takeover.Deps{
 		RT: m.rt, Copy: id, Lease: held, Journal: r.kept, Signals: r.kept, Sealer: sealer, State: r.db.Connect(m.rt),
-		Tools: strict{m.ports.Tools}, Lifecycle: settling{life{r, m}},
+		Tools: strict{m.ports.Tools}, Lifecycle: life{r, m},
 	})
 }
 
 // nobody leaves a copy without a recovery: the engine then parks every run that another copy was in the middle of.
 func nobody(*rig, *member, core.CopyID, engine.LeaseView, journal.Sealer) engine.Recovery { return nil }
-
-// settling is a life cycle for recovery. No copy dies here between the entry of a park or an end and its row.
-type settling struct{ life }
-
-func (settling) Settle(context.Context, core.Fence, runstate.RunRow, []journal.Entry) (bool, error) {
-	return false, nil
-}
 
 // rows returns the states of the change rows of an order, oldest first.
 func (r *rig) rows(rc port.RunContext) []string {
@@ -175,7 +166,7 @@ func TestAnAbortedCallLeavesItsYesAfterATakeover(t *testing.T) {
 			for _, b := range r.bodies(r.runs[0]) {
 				if m, ok := b.(*journalv1.Results); ok {
 					for _, one := range m.GetResults() {
-						if string(one.GetBody()) == texts.Get("loop/aborted.txt") {
+						if one.GetAborted() {
 							aborted++
 						}
 					}
@@ -216,5 +207,3 @@ func TestAParkOfAnotherCopyInAnExternalRun(t *testing.T) {
 		}
 	})
 }
-
-var _ takeover.Lifecycle = settling{}

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -165,16 +166,19 @@ func TestStopBeforeTheNextTool(t *testing.T) {
 }
 
 // counting is a context hook that does nothing and counts how often it is asked.
-type counting struct{ asked int }
+type counting struct {
+	plainContext
+	asked int
+}
 
-func (c *counting) BeforeStep(context.Context, Run) error {
+func (c *counting) BeforeStep(context.Context, ContextRun) error {
 	c.asked++
 	return nil
 }
 
-func (c *counting) OnModelError(context.Context, Run, error, int) (time.Duration, bool) {
+func (c *counting) OnModelError(context.Context, ContextRun, error, int) (time.Duration, bool, error) {
 	c.asked++
-	return 0, true
+	return 0, true, nil
 }
 
 // After a stop no compaction starts, not even for an answer that was cut because the window was full (DV-02).
@@ -463,6 +467,29 @@ func TestSignalsOfParkedRun(t *testing.T) {
 			}
 			if row := j.row(); row.SignalApplied != 1 {
 				t.Errorf("the row says that %d signals were applied", row.SignalApplied)
+			}
+		}
+	})
+}
+
+// A run that is stopped while it is parked still says what it has read. It never gets a place again, so only its journal
+// knows (FG51).
+func TestFlagsOfParkedRunThatIsStopped(t *testing.T) {
+	look := looks(0)
+	look.Do = func([]byte) port.ToolResult {
+		return port.ToolResult{Body: []byte("the list"), Private: true, Hosts: []string{"example.com"}}
+	}
+	play(t, 3, 20*time.Minute, []fake.Tool{look, asks()}, func(r *rig) func() {
+		var seen []runstate.Flags
+		life := &proving{r: r, failed: func(run Run) { seen = append(seen, run.Flags()) }}
+		life.m = r.add("a", 1, Hooks{Lifecycle: life})
+		j := r.place(nil)
+		check(r.script.Add(r.says("look>a"), r.says("setprice>a")))
+		r.when("park approval", time.Minute, func() { j.send(journal.SignalStop, 1, "") })
+		return func() {
+			j.ended(core.OutcomeStopped)
+			if len(seen) != 1 || !seen[0].PrivateRead || !slices.Equal(seen[0].Hosts, []string{"example.com"}) {
+				t.Errorf("the life cycle reads the flags %+v, want private data and example.com once", seen)
 			}
 		}
 	})
@@ -1008,6 +1035,34 @@ func TestParkOfAnotherCopy(t *testing.T) {
 	})
 }
 
+// A dead copy had made a change and written nothing of it. The next copy learns the result from the owner. The row of a change
+// outside keeps it, so that a further attempt does not make the change once more (FG58); a row inside keeps none.
+func TestARowKeepsWhatTheOwnerSays(t *testing.T) {
+	for scope, kept := range map[core.Scope]bool{core.ScopeInside: false, core.ScopeOutside: true} {
+		t.Run(scope.String(), func(t *testing.T) {
+			send := tool("send", core.EffectRepeatableWithKey, 0)
+			send.Scope = scope
+			play(t, 3, 5*time.Minute, []fake.Tool{send}, func(r *rig) func() {
+				r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				check(r.script.Add(r.says("send>a"), r.says(allDone)))
+				r.w.OnPoint("a", "toolcall/ended", kernel.KillHere())
+				r.when("call send", time.Second, func() { r.add("b", 2, Hooks{}) })
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if n := r.count("call"); n != 1 || r.changes()["a"] != 1 {
+						t.Errorf("%d calls, and the changes are %v", n, r.changes())
+					}
+					rows := must(r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), r.org, j.rc.Order))
+					if len(rows) != 1 || rows[0].State != core.ChangeDone || strings.Contains(rows[0].ResultRef, `"text":"ok"`) != kept {
+						t.Errorf("the change rows are %+v; the result is kept there: want %t", rows, kept)
+					}
+				}
+			})
+		})
+	}
+}
+
 // A stop that comes before a call starts again does not say that the first try of it changed nothing: what nobody knew before
 // the run parked, nobody knows after it (GR685).
 func TestStopBeforeAnUnknownCall(t *testing.T) {
@@ -1053,9 +1108,9 @@ func TestReasonsToPark(t *testing.T) {
 		"connection removed": {refuse: port.ErrConnectionRemoved{}, why: core.ParkConnectionRemoved},
 		"provider off":       {refuse: port.ErrProviderOff{}, why: core.ParkProviderDown},
 		// Only a person can help with these three. The run has another model, and does not take its work and cost there.
-		"cap reached":    {refuse: port.ErrCapReached{}, models: both, why: core.ParkProviderDown, note: "used up"},
-		"sign-in failed": {refuse: port.ErrAuthFailed{}, models: both, why: core.ParkProviderDown, note: "credential"},
-		"unknown model":  {refuse: port.ErrUnknownModel{}, models: both, why: core.ParkProviderDown, note: "does not know the model"},
+		"cap reached":    {refuse: port.ErrCapReached{}, models: both, why: core.ParkModelConnection, note: "used up"},
+		"sign-in failed": {refuse: port.ErrAuthFailed{}, models: both, why: core.ParkModelConnection, note: "credential"},
+		"unknown model":  {refuse: port.ErrUnknownModel{}, models: both, why: core.ParkModelConnection, note: "does not know the model"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 1, time.Minute, []fake.Tool{looks(2 * time.Second)}, func(r *rig) func() {
@@ -1179,7 +1234,7 @@ type crediting struct {
 	seen []port.AICredits
 }
 
-func (c *crediting) BeforeStep(_ context.Context, r Run) error {
+func (c *crediting) BeforeStep(_ context.Context, r ContextRun) error {
 	c.seen = append(c.seen, r.LastUsage().AICredits)
 	return nil
 }
@@ -1203,18 +1258,52 @@ func TestAICreditsOfTheLastStep(t *testing.T) {
 	})
 }
 
+// The manifest says how long a job of this kind usually waits between two requests, and the start entry repeats it. The marks
+// of the fixed part ask for the long lifetime only when the usual one would be over by then (FG18, WI36).
+func TestUsualGapOfAJob(t *testing.T) {
+	for gap, long := range map[uint32]bool{0: false, 60: false, 600: true} {
+		t.Run(strconv.Itoa(int(gap)), func(t *testing.T) {
+			play(t, 1, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+				r.gap = gap
+				r.add("a", 1, Hooks{})
+				j := r.place(nil, fake.ModelAnthropic())
+				check(r.script.Add(r.says("look>a"), r.says(allDone)))
+				return func() {
+					j.ended(core.OutcomeFinished)
+					for i, req := range r.script.Requests() {
+						var sent []byte
+						for _, s := range req.Content.Sections {
+							sent = append(sent, bytes.Join(s.Data, nil)...)
+						}
+						if bytes.Contains(sent, []byte(`"ttl":"1h"`)) != long {
+							t.Errorf("request %d asks for the long lifetime: %t, want %t", i+1, !long, long)
+						}
+					}
+					body, err := journal.DecodeBody(journal.KindOpen, j.entries()[0].Body)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got := body.(*journalv1.Open).GetStart().GetGapSeconds(); got != gap {
+						t.Errorf("the start entry names a gap of %d s", got)
+					}
+				}
+			})
+		})
+	}
+}
+
 // shortening is a context hook that writes a compaction when the conversation is too long, and leaves nothing but the order.
 type shortening struct {
 	plainContext
 	asked int
 }
 
-func (s *shortening) OnModelError(_ context.Context, r Run, _ error, _ int) (time.Duration, bool) {
+func (s *shortening) OnModelError(_ context.Context, r ContextRun, _ error, _ int) (time.Duration, bool, error) {
 	s.asked++
 	order := r.Transcript()[:1]
-	check(r.(ContextRun).Compacted(&journalv1.Compacted{ThroughTurn: 1, Summary: []byte("Short.")}))
+	check(r.Compacted(&journalv1.Compacted{ThroughTurn: 1, Summary: []byte("Short.")}))
 	check(r.Pieces().Reset(order))
-	return 0, false
+	return 0, false, nil
 }
 
 // A conversation that is too long is asked again once, after the hook made it shorter (FG26, GR645).
@@ -1278,9 +1367,9 @@ func (b *boxed) EndOfTurn(context.Context, Run) error {
 	return nil
 }
 
-func (b *boxed) Release(context.Context, Run) error {
+func (b *boxed) Release(context.Context, Run) (string, error) {
 	b.log = append(b.log, "released")
-	return nil
+	return "", nil
 }
 
 // Calls that work in the sandbox go to its hook. What they read is told once, files are saved after every turn, and the

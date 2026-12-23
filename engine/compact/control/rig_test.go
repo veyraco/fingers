@@ -183,6 +183,10 @@ func (l closing) Park(ctx context.Context, r engine.Run, why core.ParkReason, du
 	})
 }
 
+func (closing) Settle(context.Context, core.Fence, runstate.RunRow, []journal.Entry) (bool, error) {
+	return false, nil
+}
+
 func (closing) Resume(context.Context, engine.Run) error { return nil }
 
 func (l closing) Finish(ctx context.Context, r engine.Run) (engine.Verdict, error) {

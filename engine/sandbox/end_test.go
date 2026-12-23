@@ -411,7 +411,10 @@ func TestBackToAKeptSandbox(t *testing.T) {
 					r.gives("build", "bash", `{"command":"build"}`)
 				}
 				r.endTurn()
-				r.release()
+				checkpoint := must(b.s.Release(context.Background(), r))
+				if again := must(b.s.Release(context.Background(), r)); again != checkpoint {
+					t.Errorf("the same end names the files %q and then %q", checkpoint, again)
+				}
 				if len(r.told) != told || told > 0 && r.told[0] != texts.Get("engine/sandbox_replaced.txt") {
 					t.Errorf("the model was told %q", r.told)
 				}
@@ -424,11 +427,44 @@ func TestBackToAKeptSandbox(t *testing.T) {
 				}
 				other := r.rc
 				other.Run[0] ^= 0xff // it starts from the files that the end names
-				must(b.ports.Sandbox.Bind(context.Background(), other, b.s.Checkpoint(r)))
+				must(b.ports.Sandbox.Bind(context.Background(), other, checkpoint))
 				if got := string(b.host.Sandboxes.Of(other.Run)[0].Files["a"]); got != "one" {
 					t.Errorf("the files that the end names have %q", got)
 				}
 			})
 		})
 	}
+}
+
+// A run that comes back on the same copy, has read nothing private, makes no call and ends before its first turn does. The files
+// that the park before could not save are saved now, and the row names them: the engine says at once that the run is back
+// (FG39).
+func TestBackAndOverBeforeTheFirstTurnEnds(t *testing.T) {
+	inOffice(t, 3, func(o *office) func() {
+		c := o.add("a", 1)
+		c.broker.fails["save"], c.broker.fails["save all"] = -1, -1
+		j := o.place(7200)
+		j.says(0, writes("notes", "closes at six"))
+		check(o.script.AddFor(j.rc.Run, fake.Answer{Refuse: port.ErrCapReached{}}))
+		check(o.script.AddFor(j.rc.Run, fake.Answer{Refuse: port.ErrBadRequest{Detail: "too many tools"}}))
+		o.after(j.is(core.RunParked), time.Second, func() {
+			if row := j.row(); row.ParkReason != core.ParkModelConnection || row.CheckpointRef != "" || c.s.Stats().Kept != 1 {
+				t.Errorf("the run is parked for %s, its row names the files %q, and the sessions counted %+v", row.ParkReason, row.CheckpointRef, c.s.Stats())
+			}
+			delete(c.broker.fails, "save")
+			delete(c.broker.fails, "save all")
+			j.goOn()
+		})
+		return func() {
+			if row := j.row(); row.State != core.RunEnded || row.Outcome != core.OutcomeFailed {
+				t.Errorf("the run is %s with the outcome %s", row.State, row.Outcome)
+			}
+			if got := j.file("notes"); got != "closes at six" {
+				t.Errorf("the files that the row names have %q", got)
+			}
+			if boxes := j.boxes(); len(boxes) != 1 || !boxes[0].Released {
+				t.Errorf("the sandboxes of the run are %+v", boxes)
+			}
+		}
+	})
 }

@@ -399,11 +399,12 @@ type session struct {
 	released int
 }
 
-func (s *session) Release(context.Context, engine.Run) error { s.released++; return nil }
-func (s *session) Checkpoint(engine.Run) string              { return s.name }
+func (s *session) Release(context.Context, engine.Run) (string, error) {
+	s.released++
+	return s.name, nil
+}
 
-// The close entry is there and the row is not. The end that is made again names the files that the session knows, and gives
-// nothing back (FG39).
+// The close entry is there and the row is not. The end that is made again names the files that the session names (FG39).
 func TestRepeatedEndNamesTheFiles(t *testing.T) {
 	for name, again := range map[string]func(l *Lifecycle, run engine.Run) (engine.Verdict, error){
 		"finish": func(l *Lifecycle, run engine.Run) (engine.Verdict, error) { return l.Finish(context.Background(), run) },
@@ -425,7 +426,7 @@ func TestRepeatedEndNamesTheFiles(t *testing.T) {
 				j := r.place(core.LoopSDK, nil)
 				return func() {
 					j.ended(core.OutcomeFinished, core.OrderDone, "open close")
-					if row := j.row(); row.CheckpointRef != "files-7" || released != 0 {
+					if row := j.row(); row.CheckpointRef != "files-7" || released != 1 {
 						t.Errorf("the row names %q, and the sandbox was given back %d times", row.CheckpointRef, released)
 					}
 				}
@@ -455,6 +456,11 @@ func TestParkReasons(t *testing.T) {
 				r.add("a", 1)
 				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
 				j := r.place(core.LoopSDK, nil)
+				if why == core.ParkSubJob { // without an open sub-job the run is due at once
+					check(r.db.AddOrder(runstate.OrderRow{
+						Org: r.org, ID: core.OrderID{9}, State: core.OrderQueued, ParentOrder: j.rc.Order, RootOrder: j.rc.Order, Depth: 1,
+					}))
+				}
 				want := "open park open close"
 				if why == core.ParkJournalUnavailable {
 					want = "open open close"
@@ -820,6 +826,9 @@ func TestInDoubt(t *testing.T) {
 		for state := core.ChangePlanned; state <= core.ChangeRefused; state++ {
 			if inDoubt(runstate.ChangeRow{Effect: effect, State: state}) {
 				got = append(got, fmt.Sprintf("%d %s", effect, state))
+			}
+			if inDoubt(runstate.ChangeRow{Effect: effect, State: state, Sandbox: true}) {
+				t.Errorf("the command of a sandbox with the effect %d that is %s is in doubt", effect, state)
 			}
 		}
 	}

@@ -42,7 +42,10 @@ type ProofResult struct {
 	Evidence Evidence       // set when State is ProofProved
 	Points   []string       // set when State is ProofMissing: what is missing, in words for the model
 	Later    core.ProofKind // set when State is ProofLater: the proof the order now waits for
-	Deadline time.Time      // set when State is ProofLater: when the wait ends (FG14); zero = the order's own deadline
+	// Deadline is set when State is ProofLater: when the wait ends (FG14). Zero means, for an outside event, the
+	// deadline of the order. For a draft it means the end of the run plus the AcceptWithinSeconds of the order; an order
+	// without that number is never accepted silently.
+	Deadline time.Time
 }
 
 // Evidence is the proof stored with a job order: its kind, id and digest (FG13, RC30).

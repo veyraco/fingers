@@ -42,12 +42,13 @@ func (e *earlierChanges) note(c changed) {
 //   - another change to the same target outside: a person is asked (needsPerson).
 //
 // Each row stands for one call. Exact matches are found first for the whole answer, so that a similar call does not take
-// the row of an equal one after it. A call in the sandbox has no match: its files are those of this attempt.
+// the row of an equal one after it. A call in the sandbox has no match, and the row of one is none for any call: its files
+// are those of its own attempt, and nobody could be asked about it.
 func (b *batch) match(earlier []runstate.ChangeRow) {
 	seen := &b.d.earlier
 	for i := range earlier {
 		row := &earlier[i]
-		if row.Key.Run != b.rc.Run && row.State != core.ChangeRefused && seen.spent[row.Key] != core.ChangeRefused {
+		if row.Key.Run != b.rc.Run && !row.Sandbox && row.State != core.ChangeRefused && seen.spent[row.Key] != core.ChangeRefused {
 			b.rows = append(b.rows, row)
 		}
 	}
@@ -142,7 +143,7 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 		}
 	}
 	switch {
-	case outcome.State == port.CloseDone:
+	case outcome.Done():
 		b.accept(it, outcome.Result)
 		it.reused = true
 		if it.result.Status == port.ToolOK {
@@ -168,7 +169,7 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 const maxStoredResult = 4 << 10
 
 // storedResult is the short result of an outside change in runstate.ChangeRow.ResultRef (FG58): the owner of an outside
-// change may have forgotten it when the next attempt asks.
+// change may have forgotten it when the next attempt asks. It is stored, so a field is only added.
 type storedResult struct {
 	Failed    bool     `json:"failed,omitempty"`
 	Text      string   `json:"text"`
@@ -176,10 +177,14 @@ type storedResult struct {
 	Inside    bool     `json:"inside,omitempty"`
 	Private   bool     `json:"private,omitempty"`
 	Hosts     []string `json:"hosts,omitempty"`
+	WaitFor   string   `json:"wait_for,omitempty"` // the order that the run has to wait for, as a UUID (FG49)
 }
 
-// storeResult returns the short form of a result. Images are left out of it.
-func storeResult(r port.ToolResult) string {
+// StoredResult returns the short form of a result, which a change row keeps for a change that was made outside (FG58). A
+// further attempt gives it to the model in place of a second change. Whoever settles such a row stores it: Run, the engine
+// for a call that it did not see to its end, and the platform for a change of which a person said that it was made. Images
+// are left out of it.
+func StoredResult(r port.ToolResult) string {
 	for i, part := range r.Content {
 		if i > 0 {
 			r.Body = append(r.Body[:len(r.Body):len(r.Body)], '\n')
@@ -187,17 +192,21 @@ func storeResult(r port.ToolResult) string {
 		r.Body = append(r.Body[:len(r.Body):len(r.Body)], part.Text...)
 	}
 	cut(&r, maxStoredResult)
-	out, err := json.Marshal(storedResult{
+	s := storedResult{
 		Failed: r.Status == port.ToolError, Text: string(r.Body), Truncated: r.Truncated,
 		Inside: r.Label == port.LabelInside, Private: r.Private, Hosts: r.Hosts,
-	})
+	}
+	if !r.WaitFor.IsZero() {
+		s.WaitFor = r.WaitFor.String()
+	}
+	out, err := json.Marshal(s)
 	if err != nil {
 		return ""
 	}
 	return string(out)
 }
 
-// readResult reads what storeResult wrote. ok is false for a row without a result or with a reference to an object.
+// readResult reads what StoredResult wrote. ok is false for a row without a result or with a reference to an object.
 func readResult(ref string) (r port.ToolResult, ok bool) {
 	var s storedResult
 	if ref == "" || ref[0] != '{' || json.Unmarshal([]byte(ref), &s) != nil {
@@ -212,6 +221,13 @@ func readResult(ref string) (r port.ToolResult, ok bool) {
 	}
 	if s.Inside {
 		r.Label = port.LabelInside
+	}
+	if s.WaitFor != "" {
+		order, err := core.ParseID[core.OrderID](s.WaitFor)
+		if err != nil {
+			return port.ToolResult{}, false
+		}
+		r.WaitFor = order
 	}
 	return r, true
 }

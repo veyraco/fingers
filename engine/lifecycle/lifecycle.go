@@ -64,13 +64,10 @@ type Approvals interface {
 	Approved(ctx context.Context, rc port.RunContext) ([]core.Digest, error)
 }
 
-// Sandbox is what the life cycle needs of the sandbox of a run (FG39). The sessions of engine/sandbox have it.
+// Sandbox is the part of engine.SandboxSession that the life cycle uses (FG39): the same value as in engine.Hooks.
 type Sandbox interface {
-	// Release saves the files of the run and gives its sandbox back. It takes a bounded time. A second call for the same end
-	// does nothing.
-	Release(ctx context.Context, r engine.Run) error
-	// Checkpoint returns the name of the newest saved files of the run, empty when it has none.
-	Checkpoint(r engine.Run) string
+	// Release is that of engine.SandboxSession.
+	Release(ctx context.Context, r engine.Run) (checkpoint string, err error)
 }
 
 // Deps is what a life cycle works with (FG15). All fields are needed, except the three whose comment says otherwise.
@@ -131,20 +128,12 @@ func (l *Lifecycle) Park(ctx context.Context, r engine.Run, why core.ParkReason,
 }
 
 // leave gives the sandbox of the run back, because the run parks or ends here, and returns its row with the name of the saved
-// files. The session counts what went wrong: a lost run finds out at its next write, and nothing else keeps it from ending.
+// files. The row that the run has is the one that was read when it came here. The session counts what went wrong, and the name is
+// right all the same: a lost run finds out at its next write, and nothing else keeps it from ending.
 func (l *Lifecycle) leave(ctx context.Context, r engine.Run) runstate.RunRow {
-	if l.d.Sandbox != nil {
-		_ = l.d.Sandbox.Release(ctx, r)
-	}
-	return l.row(r)
-}
-
-// row returns the row of the run with the name of its newest saved files. The row that the run has is the one that was read
-// when it came here.
-func (l *Lifecycle) row(r engine.Run) runstate.RunRow {
 	row := r.Row()
 	if l.d.Sandbox != nil {
-		row.CheckpointRef = l.d.Sandbox.Checkpoint(r)
+		row.CheckpointRef, _ = l.d.Sandbox.Release(ctx, r)
 	}
 	return row
 }

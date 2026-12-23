@@ -83,10 +83,10 @@ func evidenceBody(e port.Evidence) ([]byte, error) {
 	return json.Marshal(body)
 }
 
-// Settle makes the state write that a dead copy left out: its journal ends with a park or a close entry, and the row of
-// the run does not say so yet (FG27, FG30, RC70). Recovery asks it about every run that it takes over, before it lets the
-// run go on. f is the fence of the new holder, row the row of the run, and entries its accepted entries with plain bodies,
-// with or without the open entry of the takeover.
+// Settle implements engine.Lifecycle. It makes the state write that a dead copy left out: its journal ends with a park or a
+// close entry, and the row of the run does not say so yet (FG27, FG30, RC70). Recovery asks it about every run that it takes
+// over, before it lets the run go on. f is the fence of the new holder, row the row of the run, and entries its accepted
+// entries with plain bodies, with or without the open entry of the takeover.
 //
 // A run that was parked and got its place back also ends its journal with the park entry until its copy writes the next one.
 // Its row tells it apart: the write of a park notes the position of the entry, and a resume leaves it there. Such a run is

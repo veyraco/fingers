@@ -57,9 +57,11 @@ since the last batch. When there are none, it is the text `engine/loop_continues
 - Notices about a limit that is near are the only ones that are not given on this path.
 - **One yes of a person lets one call pass**, also after a takeover: the next holder hears the yes again and leaves out those
   that a call with a result has used since the run parked last. An aborted call did not run and has used none.
-  Only the engine's own result says so: an error with the label for content from inside and the text `loop/aborted.txt`. A tool
-  that answers with the same text from outside or from the sandbox, or as a success, has used its yes. The journal cannot tell
-  an error of a tool inside the platform with exactly this text from the engine's own.
+  Only the mark that the engine sets on its own result in the journal says so (`CallResult.aborted`). A tool that answers with
+  the text `loop/aborted.txt` has used its yes, whatever its status and its label are. An entry from before the mark counts as
+  the answer of a tool, so a person may be asked once more.
+- **A script names the call whose code asks** (`parent_key`, TL18). The loop of an SDK leaves it empty. The engine does not read it
+  yet.
 
 ## The mirrored session
 
@@ -136,7 +138,7 @@ came behind it, the known calls, the open calls, the uncovered changes. The rest
 2. A request without an answer is repeated until it has one or the loop is stopped. `ErrNoLoop` and `ErrLost` are no answers:
    the next holder may still be reading the journal. When a loop has got nothing else for 15 minutes, the worker ends it
    without a report and frees its place. The run has then ended.
-3. After `ErrOldStart` the loop ends at once and reports nothing.
+3. After `ErrOldStart` the loop ends at once and reports nothing. It also gives up its other requests that still wait.
 4. Batches are sent one at a time. A batch holds every result that the loop has got, or names the calls that it leaves out in
    `open_call_ids`. When one is sent while a call waits or runs, it names that call. A batch that breaks this rule counts as
    lost and ends the attempt.

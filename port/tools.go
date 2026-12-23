@@ -121,6 +121,12 @@ type ToolPlan struct {
 // ToolStatus is how a tool call ended (FG32, RC26).
 type ToolStatus uint8
 
+// Answered reports whether the status says that the call ran and that its result is known, as a success or as a failure
+// (FG59). Every other status leaves open what became of the call.
+func (s ToolStatus) Answered() bool {
+	return s == ToolOK || s == ToolReplayed || s == ToolError
+}
+
 // The statuses of a tool result.
 const (
 	// ToolOK means the call ran.
@@ -170,6 +176,10 @@ type ToolResult struct {
 	// EndRun asks the run to end after this batch of calls. It ends when every result of
 	// the batch asks for it.
 	EndRun bool
+	// WaitFor is the order that the run has to wait for before it goes on: the call placed it, and its result comes later
+	// (FG49). The engine follows it only when it names an order of the same organization whose parent is the order of this
+	// run, and ignores it otherwise. In a result of a sandbox it is ignored always: what runs there cannot park a run.
+	WaitFor core.OrderID
 }
 
 // CloseState is what an owner answers when a key is closed (FG59, RC26).
@@ -177,7 +187,7 @@ type CloseState uint8
 
 // The answers to CloseKey.
 const (
-	// CloseDone means the call was done; the outcome carries its result.
+	// CloseDone means the call was done; the outcome carries its result. See CloseOutcome.Done.
 	CloseDone CloseState = 1
 	// CloseRefused means the call never ran and the owner now refuses the key for ever. An
 	// owner says it only while its memory still covers the key.
@@ -194,3 +204,8 @@ type CloseOutcome struct {
 	State  CloseState
 	Result ToolResult // set when State is CloseDone
 }
+
+// Done reports whether the call was done and its result is known (FG59). An owner that says CloseDone with a result of
+// another status has not said what became of the call: that answer is unknown. Whoever reads an answer to CloseKey asks
+// here and compares no numbers.
+func (o CloseOutcome) Done() bool { return o.State == CloseDone && o.Result.Status.Answered() }

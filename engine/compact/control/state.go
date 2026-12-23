@@ -35,7 +35,8 @@ type state struct {
 	from int // from this size on there may be something to do
 	next int // the size at which the conversation is looked at again
 
-	notes map[engine.CallName]string // what stands in the place of old results
+	notes   map[engine.CallName]string // what stands in the place of old results
+	refused bool                       // the cheaper model needs a person, so it is not asked again for this run
 
 	// The last request: its pieces, their size in bytes, and its turn. The pointer is a weak one, so that a run that waits
 	// can give its conversation up (FG55).

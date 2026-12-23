@@ -123,9 +123,9 @@ func (f *filler) value(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	case protoreflect.BytesKind:
 		size := 0
 		switch name := string(fd.Name()); {
-		case strings.HasSuffix(name, "_id"):
+		case strings.HasSuffix(name, "_id"), name == "wait_for":
 			size = 16
-		case strings.HasSuffix(name, "hash"), name == "digest":
+		case strings.HasSuffix(name, "hash"), strings.HasSuffix(name, "digest"):
 			size = 32
 		case name == "opaque", name == "signature", name == "entries":
 			size = 1 + f.rng.IntN(50)

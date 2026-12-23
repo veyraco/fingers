@@ -2705,6 +2705,17 @@
    "note": "The first line when there are more changes than the model gets.",
    "bytes": 52,
    "sha256": "ffde7670d4b8045ddad0e2310cc491ee2ed5d7cbbde1bd38e59d56bcdfbac963"
+  },
+  {
+   "file": "engine/sandbox_result_unknown.txt",
+   "source": null,
+   "decision": "FG33",
+   "users": [
+    "toolcall"
+   ],
+   "note": "The result of a call that changes something in the sandbox and got no answer, when a second run could do harm. Nobody can be asked what became of it.",
+   "bytes": 188,
+   "sha256": "43618a5471418afd9ceca7b07392859a72633686fb709981cedd01907da129a6"
   }
  ]
 }

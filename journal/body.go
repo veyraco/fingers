@@ -32,6 +32,8 @@ func (k Kind) String() string {
 		return "close"
 	case KindSession:
 		return "session"
+	case KindScriptCalls:
+		return "script_calls"
 	case KindLoopStart:
 		return "loop_start"
 	}
@@ -61,6 +63,8 @@ func newBody(kind Kind) proto.Message {
 		return new(journalv1.Close)
 	case KindSession:
 		return new(journalv1.SessionEntries)
+	case KindScriptCalls:
+		return new(journalv1.ScriptCalls)
 	case KindLoopStart:
 		return new(journalv1.LoopStart)
 	}

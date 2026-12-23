@@ -557,7 +557,7 @@ func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) 
 		return port.ToolResult{}, answer.err
 	}
 	r := answer.result
-	if !ran(r.Status) {
+	if !r.Status.Answered() {
 		return r, nil // toolcall finds out what became of the call
 	}
 	b.mu.Lock()
@@ -566,16 +566,11 @@ func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) 
 	changed, err := l.after(c.plan, r, took)
 	if err != nil {
 		failed := errorResult(err.Error())
-		failed.Label, failed.Private, failed.Hosts = r.Label, r.Private, r.Hosts
+		failed.Label, failed.Private, failed.Hosts, failed.WaitFor = r.Label, r.Private, r.Hosts, r.WaitFor
 		changed = *failed
 	}
 	b.end(c, &changed)
 	return changed, nil
-}
-
-// ran reports whether a status is an answer of the tool itself.
-func ran(s port.ToolStatus) bool {
-	return s == port.ToolOK || s == port.ToolReplayed || s == port.ToolError
 }
 
 // after asks the host about a result. The task is one of toolcall, so a panic must not leave it.

@@ -99,8 +99,8 @@ func TestSaveInTheBackground(t *testing.T) {
 		if got := strings.Join(b.broker.log, ", "); got != "bind, write, save, read" {
 			t.Errorf("the broker did %s", got)
 		}
-		if b.s.Checkpoint(r) == "" || len(r.told) > 0 {
-			t.Errorf("the saved files have the name %q, and the model was told %q", b.s.Checkpoint(r), r.told)
+		if r.saved() == "" || len(r.told) > 0 {
+			t.Errorf("the saved files have the name %q, and the model was told %q", r.saved(), r.told)
 		}
 	})
 }

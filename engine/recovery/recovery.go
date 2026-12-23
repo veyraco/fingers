@@ -22,11 +22,10 @@
 //   - A run whose journal ends with a park or a close entry is asked about at the life cycle first (Lifecycle.Settle). When
 //     that settles it, the run is not handed to the engine.
 //   - The owner of a call whose answer is in no journal is asked to close its key before the run goes on. When it gives no
-//     answer, or when nobody can say who the owner is, the run goes on only if the change may be repeated; any other run is
-//     treated as one whose journal has lost entries, and the change counts as unknown. The tool gateway is never asked about
-//     the key of a call that is known to work in the sandbox, and such a call alone does not keep the run from going on. The
-//     rule stands in engine/internal/unanswered, and the engine follows it for every run that it takes up, also one that
-//     was parked.
+//     answer, the run goes on only if the change may be repeated; any other run is treated as one whose journal has lost
+//     entries, and the change counts as unknown. The tool gateway is never asked about the key of a call whose row says that
+//     it works in the sandbox, and such a call alone does not keep the run from going on. The rule stands in
+//     engine/internal/unanswered, and the engine follows it for every run that it takes up, also one that was parked.
 //   - The engine closes the keys of the answered turn, because only it can add their results to the conversation
 //     (engine/actor.go, reconcile).
 //   - A run whose journal has lost entries never goes on and never begins again under its own id: the calls of its next
@@ -70,29 +69,19 @@ var ErrJournalLost = errors.New("recovery: the journal of the run has lost entri
 // errJournal means that the journal did not answer for as long as it is asked. The run parks without an entry.
 var errJournal = errors.New("recovery: the journal does not answer")
 
-// Lifecycle is what recovery needs of the life cycle of the runs (FG15, FG16). engine/lifecycle has these methods.
-type Lifecycle interface {
-	// Settle makes the state write that a dead copy left out behind a park or a close entry, and reports whether it did or
-	// whether that write was there; then nobody goes on with the run. An error that wraps runstate.ErrState means that the
-	// order of a parked run was closed: the run then ends as stopped.
-	Settle(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (settled bool, err error)
-	// Park and Fail are those of engine.Lifecycle. The run they get here has no conversation, only its row, its context, its
-	// journal and its totals.
-	Park(ctx context.Context, r engine.Run, why core.ParkReason, due time.Time, note string) error
-	Fail(ctx context.Context, r engine.Run, cause engine.Cause) (engine.Verdict, error)
-}
-
 // Deps is what recovery works with (FG30). All fields are needed, except Config.
 type Deps struct {
-	RT        core.Runtime
-	Copy      core.CopyID
-	Lease     engine.LeaseView
-	Journal   journal.Store
-	Signals   journal.Signals
-	Sealer    journal.Sealer
-	State     runstate.Store
-	Tools     port.ToolGateway
-	Lifecycle Lifecycle
+	RT      core.Runtime
+	Copy    core.CopyID
+	Lease   engine.LeaseView
+	Journal journal.Store
+	Signals journal.Signals
+	Sealer  journal.Sealer
+	State   runstate.Store
+	Tools   port.ToolGateway
+	// Lifecycle is that of the engine. Settle, Park and Fail are used; the run that the last two get has no conversation, only
+	// its row, its context, its journal and its totals.
+	Lifecycle engine.Lifecycle
 	Config    Config
 }
 

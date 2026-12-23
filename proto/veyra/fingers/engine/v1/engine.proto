@@ -117,6 +117,11 @@ message ExternalToolCallRequest {
   string tool = 5;
   // The arguments as JSON.
   bytes arguments = 6;
+  // A script only: the key of the call of the model whose code asks, as core.ToolKey.Bytes
+  // gives it (TL18). The door that the code speaks to fills it in, never the code. A repeated
+  // external_call_id finds its first result among the calls of the same parent_key only.
+  // Empty for the SDK loop.
+  bytes parent_key = 7;
   // The SDK loop only: the id of the start of the loop that asks, as the worker got it.
   // The requests of an older start are refused, and its loop ends without a report.
   string start_id = 8;

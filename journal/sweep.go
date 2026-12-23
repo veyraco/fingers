@@ -28,9 +28,10 @@ type SweptStore interface {
 
 // Sweeper drops the journals of closed runs some time after they were closed (FG34).
 //
-// Close a journal only after its packed record is stored: from then on the record is the
-// only copy that stays. Every copy of an engine may sweep; dropping a journal twice does
-// nothing.
+// Without Ready, close a journal only after its packed record is stored: from then on the
+// record is the only copy that stays. With Ready a journal may be closed before that, and
+// also before the row of its run says that the run is over. Every copy of an engine may
+// sweep; dropping a journal twice does nothing.
 //
 // The time of a close is a wall clock time, because it is compared by another process than
 // the one that wrote it. A clock that is wrong makes a journal go earlier or later; it
@@ -40,11 +41,17 @@ type Sweeper struct {
 	Clock core.Clock
 	// Keep is how long a closed journal stays; zero means KeepClosed.
 	Keep time.Duration
+	// Ready reports whether nobody needs the journal any more: its run is over and the
+	// packed record is stored. It may do what is missing, such as the packing, and answer
+	// false until a later pass. A journal that is not ready, or whose answer is an error,
+	// stays on the list. Nil means that every journal on the list is ready.
+	Ready func(ctx context.Context, ref Ref) (bool, error)
 }
 
 // Sweep makes one pass over the work list and returns how many journals it dropped. A
-// journal that cannot be dropped stays on the list for the next pass and does not hold up
-// the others; the error then counts them and wraps the first cause.
+// journal that is not ready or cannot be dropped stays on the list for the next pass and
+// does not hold up the others; the error then counts those with a fault and wraps the first
+// cause.
 func (s Sweeper) Sweep(ctx context.Context) (dropped int, err error) {
 	keep := s.Keep
 	if keep <= 0 {
@@ -56,13 +63,16 @@ func (s Sweeper) Sweep(ctx context.Context) (dropped int, err error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := s.Store.Drop(ctx, ref); err != nil {
+		gone, err := s.drop(ctx, ref)
+		if err != nil {
 			if failed++; cause == nil {
 				cause = err
 			}
 			return nil
 		}
-		dropped++
+		if gone {
+			dropped++
+		}
 		return nil
 	})
 	if err != nil {
@@ -72,4 +82,17 @@ func (s Sweeper) Sweep(ctx context.Context) (dropped int, err error) {
 		return dropped, fmt.Errorf("journal: %d closed journals were not dropped: %w", failed, cause)
 	}
 	return dropped, nil
+}
+
+// drop removes one journal when nobody needs it any more, and reports whether it did.
+func (s Sweeper) drop(ctx context.Context, ref Ref) (bool, error) {
+	if s.Ready != nil {
+		if ready, err := s.Ready(ctx, ref); err != nil || !ready {
+			return false, err
+		}
+	}
+	if err := s.Store.Drop(ctx, ref); err != nil {
+		return false, err
+	}
+	return true, nil
 }

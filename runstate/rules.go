@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/veyraco/fingers/core"
@@ -216,6 +217,28 @@ func OrderMayMove(from, to core.OrderState) bool {
 	return false
 }
 
+// Join returns the flags with those of other added (FG51). Nothing is ever taken away, and each host stands once, sorted, so
+// that every store keeps the same list. The result shares no memory with the two.
+func (f Flags) Join(other Flags) Flags {
+	hosts := slices.Concat(f.Hosts, other.Hosts)
+	slices.Sort(hosts)
+	return Flags{PrivateRead: f.PrivateRead || other.PrivateRead, Hosts: slices.Compact(hosts)}
+}
+
+// Holds reports whether joining other would change nothing (FG51).
+func (f Flags) Holds(other Flags) bool {
+	if other.PrivateRead && !f.PrivateRead {
+		return false
+	}
+	return !slices.ContainsFunc(other.Hosts, func(host string) bool { return !slices.Contains(f.Hosts, host) })
+}
+
+// KeepsWaiting reports whether an order holds a parent back that is parked with core.ParkSubJob: it is a sub-job of the
+// parent and not closed (FG49).
+func KeepsWaiting(parent core.OrderID, o OrderRow) bool {
+	return !parent.IsZero() && o.ParentOrder == parent && !o.State.Closed()
+}
+
 // OrderAfterEnd returns the state of an order whose run ends and asks for the state want.
 // An order that is closed already keeps its first close, so that no order is closed twice
 // (FG15): the run still ends, because a run of a closed order must not live on.
@@ -291,6 +314,21 @@ func CheckPark(in ParkInput) error {
 		return refused("the order of a parked run is parked or not released")
 	case in.DueKind != 0 && in.DueAt.IsZero():
 		return refused("a due kind needs a due time")
+	}
+	return nil
+}
+
+// CheckDecision refuses the answer of a person about a change that does not fit the change (FG33). Nobody can answer for a
+// command in a sandbox. A change in any other state than unknown is decided already, which is no fault of the person:
+// somebody else was faster, or the owner answered after all. And the run has to wait for such an answer.
+func CheckDecision(run RunRow, change ChangeRow) error {
+	switch {
+	case change.Sandbox:
+		return refused("nobody can say what became of a command in a sandbox")
+	case change.State != core.ChangeUnknown:
+		return fmt.Errorf("%w: the change is already decided, it is %s", ErrState, change.State)
+	case run.State != core.RunParked || run.ParkReason != core.ParkChangeUnknown:
+		return fmt.Errorf("%w: the run does not wait for an answer about a change", ErrState)
 	}
 	return nil
 }

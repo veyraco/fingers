@@ -113,21 +113,24 @@ const (
 	NoticeKind_NOTICE_KIND_CONNECTION_CHANGED NoticeKind = 8
 	// Any other notice.
 	NoticeKind_NOTICE_KIND_OTHER NoticeKind = 9
+	// The orders that the run waited for are over (FG49).
+	NoticeKind_NOTICE_KIND_SUB_JOB_ENDED NoticeKind = 10
 )
 
 // Enum value maps for NoticeKind.
 var (
 	NoticeKind_name = map[int32]string{
-		0: "NOTICE_KIND_UNSPECIFIED",
-		1: "NOTICE_KIND_LIMIT_NEAR",
-		2: "NOTICE_KIND_MEMORY_LATE",
-		3: "NOTICE_KIND_SANDBOX_REPLACED",
-		4: "NOTICE_KIND_PROOF_MISSING",
-		5: "NOTICE_KIND_REPEAT_WARNING",
-		6: "NOTICE_KIND_TOOL_DEFINITION",
-		7: "NOTICE_KIND_EARLIER_CHANGE",
-		8: "NOTICE_KIND_CONNECTION_CHANGED",
-		9: "NOTICE_KIND_OTHER",
+		0:  "NOTICE_KIND_UNSPECIFIED",
+		1:  "NOTICE_KIND_LIMIT_NEAR",
+		2:  "NOTICE_KIND_MEMORY_LATE",
+		3:  "NOTICE_KIND_SANDBOX_REPLACED",
+		4:  "NOTICE_KIND_PROOF_MISSING",
+		5:  "NOTICE_KIND_REPEAT_WARNING",
+		6:  "NOTICE_KIND_TOOL_DEFINITION",
+		7:  "NOTICE_KIND_EARLIER_CHANGE",
+		8:  "NOTICE_KIND_CONNECTION_CHANGED",
+		9:  "NOTICE_KIND_OTHER",
+		10: "NOTICE_KIND_SUB_JOB_ENDED",
 	}
 	NoticeKind_value = map[string]int32{
 		"NOTICE_KIND_UNSPECIFIED":        0,
@@ -140,6 +143,7 @@ var (
 		"NOTICE_KIND_EARLIER_CHANGE":     7,
 		"NOTICE_KIND_CONNECTION_CHANGED": 8,
 		"NOTICE_KIND_OTHER":              9,
+		"NOTICE_KIND_SUB_JOB_ENDED":      10,
 	}
 )
 
@@ -330,7 +334,14 @@ type StartContext struct {
 	// The order message, when it is text only.
 	OrderMessage []byte `protobuf:"bytes,3,opt,name=order_message,json=orderMessage,proto3" json:"order_message,omitempty"`
 	// The order message, when it holds an image.
-	OrderContent  []*ContentPart `protobuf:"bytes,4,rep,name=order_content,json=orderContent,proto3" json:"order_content,omitempty"`
+	OrderContent []*ContentPart `protobuf:"bytes,4,rep,name=order_content,json=orderContent,proto3" json:"order_content,omitempty"`
+	// The usual gap between two requests of a job of this kind, as the manifest of the run
+	// names it: it chooses the lifetime of the cached prompt. 0: nobody knows it.
+	GapSeconds uint32 `protobuf:"varint,5,opt,name=gap_seconds,json=gapSeconds,proto3" json:"gap_seconds,omitempty"`
+	// The flags that the order had when the attempt started: an earlier attempt or the order
+	// above it had read private data (FG51, W10).
+	PrivateRead   bool     `protobuf:"varint,6,opt,name=private_read,json=privateRead,proto3" json:"private_read,omitempty"`
+	Hosts         []string `protobuf:"bytes,7,rep,name=hosts,proto3" json:"hosts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -389,6 +400,27 @@ func (x *StartContext) GetOrderMessage() []byte {
 func (x *StartContext) GetOrderContent() []*ContentPart {
 	if x != nil {
 		return x.OrderContent
+	}
+	return nil
+}
+
+func (x *StartContext) GetGapSeconds() uint32 {
+	if x != nil {
+		return x.GapSeconds
+	}
+	return 0
+}
+
+func (x *StartContext) GetPrivateRead() bool {
+	if x != nil {
+		return x.PrivateRead
+	}
+	return false
+}
+
+func (x *StartContext) GetHosts() []string {
+	if x != nil {
+		return x.Hosts
 	}
 	return nil
 }
@@ -560,9 +592,12 @@ type Usage struct {
 	// The part of cache_write with the long lifetime, where it is reported.
 	CacheWriteLong uint64 `protobuf:"varint,6,opt,name=cache_write_long,json=cacheWriteLong,proto3" json:"cache_write_long,omitempty"`
 	// The part of output spent on reasoning, where it is reported.
-	Reasoning     uint64 `protobuf:"varint,7,opt,name=reasoning,proto3" json:"reasoning,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Reasoning uint64 `protobuf:"varint,7,opt,name=reasoning,proto3" json:"reasoning,omitempty"`
+	// The AI credits that were counted for the step, in thousandths of a credit (GR101). Not
+	// there: nobody said how many, which is not the same as 0.
+	AiCreditsMilli *uint64 `protobuf:"varint,8,opt,name=ai_credits_milli,json=aiCreditsMilli,proto3,oneof" json:"ai_credits_milli,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Usage) Reset() {
@@ -640,6 +675,13 @@ func (x *Usage) GetCacheWriteLong() uint64 {
 func (x *Usage) GetReasoning() uint64 {
 	if x != nil {
 		return x.Reasoning
+	}
+	return 0
+}
+
+func (x *Usage) GetAiCreditsMilli() uint64 {
+	if x != nil && x.AiCreditsMilli != nil {
+		return *x.AiCreditsMilli
 	}
 	return 0
 }
@@ -1440,7 +1482,13 @@ type CallResult struct {
 	// The result of a change made by an earlier attempt was returned (FG58).
 	Reused bool `protobuf:"varint,7,opt,name=reused,proto3" json:"reused,omitempty"`
 	// Data beside the text, as JSON; the model never sees it.
-	Details       []byte `protobuf:"bytes,9,opt,name=details,proto3" json:"details,omitempty"`
+	Details []byte `protobuf:"bytes,9,opt,name=details,proto3" json:"details,omitempty"`
+	// The order that the run has to wait for before it goes on: 16 bytes (FG49). Empty: none.
+	WaitFor []byte `protobuf:"bytes,10,opt,name=wait_for,json=waitFor,proto3" json:"wait_for,omitempty"`
+	// The engine wrote this result itself because the call was not sent or was broken off. No
+	// tool gave it, and it uses up no approval. Only the engine sets the mark, and nothing but
+	// the mark says so: a tool may answer with the same text.
+	Aborted       bool `protobuf:"varint,11,opt,name=aborted,proto3" json:"aborted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1549,6 +1597,20 @@ func (x *CallResult) GetDetails() []byte {
 		return x.Details
 	}
 	return nil
+}
+
+func (x *CallResult) GetWaitFor() []byte {
+	if x != nil {
+		return x.WaitFor
+	}
+	return nil
+}
+
+func (x *CallResult) GetAborted() bool {
+	if x != nil {
+		return x.Aborted
+	}
+	return false
 }
 
 type isCallResult_Content interface {
@@ -1755,10 +1817,13 @@ type Compacted struct {
 	Summary     []byte `protobuf:"bytes,2,opt,name=summary,proto3" json:"summary,omitempty"`
 	// The facts added by code: the plan, the open points of the definition of done,
 	// the changes made so far, the files.
-	Plan          []byte        `protobuf:"bytes,3,opt,name=plan,proto3" json:"plan,omitempty"`
-	OpenPoints    []string      `protobuf:"bytes,4,rep,name=open_points,json=openPoints,proto3" json:"open_points,omitempty"`
-	Changes       []*MadeChange `protobuf:"bytes,5,rep,name=changes,proto3" json:"changes,omitempty"`
-	Files         []string      `protobuf:"bytes,6,rep,name=files,proto3" json:"files,omitempty"`
+	Plan       []byte        `protobuf:"bytes,3,opt,name=plan,proto3" json:"plan,omitempty"`
+	OpenPoints []string      `protobuf:"bytes,4,rep,name=open_points,json=openPoints,proto3" json:"open_points,omitempty"`
+	Changes    []*MadeChange `protobuf:"bytes,5,rep,name=changes,proto3" json:"changes,omitempty"`
+	Files      []string      `protobuf:"bytes,6,rep,name=files,proto3" json:"files,omitempty"`
+	// One for each model call that was made for this summary, also one that broke off. They are
+	// for the record and the report of the run; nobody bills from them (MT19).
+	Calls         []*ModelCall `protobuf:"bytes,7,rep,name=calls,proto3" json:"calls,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1835,6 +1900,83 @@ func (x *Compacted) GetFiles() []string {
 	return nil
 }
 
+func (x *Compacted) GetCalls() []*ModelCall {
+	if x != nil {
+		return x.Calls
+	}
+	return nil
+}
+
+// ModelCall is a model call that is not a turn of the run.
+type ModelCall struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The engine's id of the call, as in Answer.
+	CallId        []byte `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	ConnectionId  []byte `protobuf:"bytes,2,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	Model         string `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
+	Usage         *Usage `protobuf:"bytes,4,opt,name=usage,proto3" json:"usage,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModelCall) Reset() {
+	*x = ModelCall{}
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelCall) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelCall) ProtoMessage() {}
+
+func (x *ModelCall) ProtoReflect() protoreflect.Message {
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelCall.ProtoReflect.Descriptor instead.
+func (*ModelCall) Descriptor() ([]byte, []int) {
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ModelCall) GetCallId() []byte {
+	if x != nil {
+		return x.CallId
+	}
+	return nil
+}
+
+func (x *ModelCall) GetConnectionId() []byte {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return nil
+}
+
+func (x *ModelCall) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *ModelCall) GetUsage() *Usage {
+	if x != nil {
+		return x.Usage
+	}
+	return nil
+}
+
 // MadeChange is one change the run made, as the change row names it.
 type MadeChange struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
@@ -1849,7 +1991,7 @@ type MadeChange struct {
 
 func (x *MadeChange) Reset() {
 	*x = MadeChange{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[20]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1861,7 +2003,7 @@ func (x *MadeChange) String() string {
 func (*MadeChange) ProtoMessage() {}
 
 func (x *MadeChange) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[20]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1874,7 +2016,7 @@ func (x *MadeChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MadeChange.ProtoReflect.Descriptor instead.
 func (*MadeChange) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{20}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *MadeChange) GetKey() string {
@@ -1916,7 +2058,7 @@ type Flags struct {
 
 func (x *Flags) Reset() {
 	*x = Flags{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[21]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1928,7 +2070,7 @@ func (x *Flags) String() string {
 func (*Flags) ProtoMessage() {}
 
 func (x *Flags) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[21]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1941,7 +2083,7 @@ func (x *Flags) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Flags.ProtoReflect.Descriptor instead.
 func (*Flags) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{21}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Flags) GetPrivateRead() bool {
@@ -1972,7 +2114,7 @@ type SdkEntries struct {
 
 func (x *SdkEntries) Reset() {
 	*x = SdkEntries{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[22]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1984,7 +2126,7 @@ func (x *SdkEntries) String() string {
 func (*SdkEntries) ProtoMessage() {}
 
 func (x *SdkEntries) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[22]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1997,7 +2139,7 @@ func (x *SdkEntries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SdkEntries.ProtoReflect.Descriptor instead.
 func (*SdkEntries) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{22}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SdkEntries) GetSequence() uint64 {
@@ -2039,7 +2181,7 @@ type Park struct {
 
 func (x *Park) Reset() {
 	*x = Park{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[23]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2051,7 +2193,7 @@ func (x *Park) String() string {
 func (*Park) ProtoMessage() {}
 
 func (x *Park) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[23]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2064,7 +2206,7 @@ func (x *Park) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Park.ProtoReflect.Descriptor instead.
 func (*Park) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{23}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Park) GetReason() uint32 {
@@ -2108,15 +2250,30 @@ type Close struct {
 	// The numbers of core.Outcome.
 	Outcome uint32 `protobuf:"varint,1,opt,name=outcome,proto3" json:"outcome,omitempty"`
 	// The id of the evidence stored with the order, when there is any (FG13).
-	EvidenceRef   string  `protobuf:"bytes,2,opt,name=evidence_ref,json=evidenceRef,proto3" json:"evidence_ref,omitempty"`
-	Totals        *Totals `protobuf:"bytes,3,opt,name=totals,proto3" json:"totals,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	EvidenceRef string  `protobuf:"bytes,2,opt,name=evidence_ref,json=evidenceRef,proto3" json:"evidence_ref,omitempty"`
+	Totals      *Totals `protobuf:"bytes,3,opt,name=totals,proto3" json:"totals,omitempty"`
+	// The fields from here on are what the row of the run and its order get in the step after
+	// this entry, so that a repeated end writes the same (FG15). An entry without order_state is
+	// older than them and says nothing about them.
+	// The numbers of core.OrderState.
+	OrderState uint32 `protobuf:"varint,4,opt,name=order_state,json=orderState,proto3" json:"order_state,omitempty"`
+	// The digest of the evidence: 32 bytes (FG13).
+	EvidenceDigest []byte `protobuf:"bytes,5,opt,name=evidence_digest,json=evidenceDigest,proto3" json:"evidence_digest,omitempty"`
+	// The next due action of the order (FG14, FG50).
+	DueAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=due_at,json=dueAt,proto3" json:"due_at,omitempty"`
+	// The numbers of core.DueKind.
+	DueKind uint32 `protobuf:"varint,7,opt,name=due_kind,json=dueKind,proto3" json:"due_kind,omitempty"`
+	// The saved sandbox files, when there are any (FG39).
+	CheckpointRef string `protobuf:"bytes,8,opt,name=checkpoint_ref,json=checkpointRef,proto3" json:"checkpoint_ref,omitempty"`
+	// What failed, in the short form that is compared with the attempts before (FG16).
+	FailureFingerprint string `protobuf:"bytes,9,opt,name=failure_fingerprint,json=failureFingerprint,proto3" json:"failure_fingerprint,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Close) Reset() {
 	*x = Close{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[24]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2128,7 +2285,7 @@ func (x *Close) String() string {
 func (*Close) ProtoMessage() {}
 
 func (x *Close) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[24]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2141,7 +2298,7 @@ func (x *Close) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Close.ProtoReflect.Descriptor instead.
 func (*Close) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{24}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Close) GetOutcome() uint32 {
@@ -2165,6 +2322,48 @@ func (x *Close) GetTotals() *Totals {
 	return nil
 }
 
+func (x *Close) GetOrderState() uint32 {
+	if x != nil {
+		return x.OrderState
+	}
+	return 0
+}
+
+func (x *Close) GetEvidenceDigest() []byte {
+	if x != nil {
+		return x.EvidenceDigest
+	}
+	return nil
+}
+
+func (x *Close) GetDueAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DueAt
+	}
+	return nil
+}
+
+func (x *Close) GetDueKind() uint32 {
+	if x != nil {
+		return x.DueKind
+	}
+	return 0
+}
+
+func (x *Close) GetCheckpointRef() string {
+	if x != nil {
+		return x.CheckpointRef
+	}
+	return ""
+}
+
+func (x *Close) GetFailureFingerprint() string {
+	if x != nil {
+		return x.FailureFingerprint
+	}
+	return ""
+}
+
 // Totals is what an attempt used.
 type Totals struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2181,7 +2380,7 @@ type Totals struct {
 
 func (x *Totals) Reset() {
 	*x = Totals{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[25]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2193,7 +2392,7 @@ func (x *Totals) String() string {
 func (*Totals) ProtoMessage() {}
 
 func (x *Totals) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[25]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2206,7 +2405,7 @@ func (x *Totals) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Totals.ProtoReflect.Descriptor instead.
 func (*Totals) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{25}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *Totals) GetTurns() uint32 {
@@ -2260,15 +2459,17 @@ func (x *Totals) GetOutput() uint64 {
 
 // SessionEntries is entry kind 10: session entries kept byte for byte.
 type SessionEntries struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entries       []*SessionEntry        `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Entries []*SessionEntry        `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	// The large pictures that were taken out of the lines, in the order of their places.
+	Pictures      []*SessionPicture `protobuf:"bytes,2,rep,name=pictures,proto3" json:"pictures,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SessionEntries) Reset() {
 	*x = SessionEntries{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[26]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2280,7 +2481,7 @@ func (x *SessionEntries) String() string {
 func (*SessionEntries) ProtoMessage() {}
 
 func (x *SessionEntries) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[26]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2293,12 +2494,87 @@ func (x *SessionEntries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionEntries.ProtoReflect.Descriptor instead.
 func (*SessionEntries) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{26}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SessionEntries) GetEntries() []*SessionEntry {
 	if x != nil {
 		return x.Entries
+	}
+	return nil
+}
+
+func (x *SessionEntries) GetPictures() []*SessionPicture {
+	if x != nil {
+		return x.Pictures
+	}
+	return nil
+}
+
+// SessionPicture is a picture of a session entry that is kept as an object. The raw line of
+// the entry does not hold its base64 text; put back at its place, the text gives the line
+// byte for byte. The text is the standard base64 with padding of the bytes of the object:
+// a picture written in another way stays in its line. Whoever puts it back checks the size
+// and the hash of the bytes first.
+type SessionPicture struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The number of the entry in SessionEntries.entries, from 0.
+	Entry uint32 `protobuf:"varint,1,opt,name=entry,proto3" json:"entry,omitempty"`
+	// The number of bytes of raw in front of the text. Two pictures of one entry count the
+	// same raw, so the text of the one does not move the place of the other.
+	Offset        uint64    `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	Image         *ImageRef `protobuf:"bytes,3,opt,name=image,proto3" json:"image,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SessionPicture) Reset() {
+	*x = SessionPicture{}
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionPicture) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionPicture) ProtoMessage() {}
+
+func (x *SessionPicture) ProtoReflect() protoreflect.Message {
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionPicture.ProtoReflect.Descriptor instead.
+func (*SessionPicture) Descriptor() ([]byte, []int) {
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *SessionPicture) GetEntry() uint32 {
+	if x != nil {
+		return x.Entry
+	}
+	return 0
+}
+
+func (x *SessionPicture) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *SessionPicture) GetImage() *ImageRef {
+	if x != nil {
+		return x.Image
 	}
 	return nil
 }
@@ -2321,7 +2597,7 @@ type SessionEntry struct {
 
 func (x *SessionEntry) Reset() {
 	*x = SessionEntry{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[27]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2333,7 +2609,7 @@ func (x *SessionEntry) String() string {
 func (*SessionEntry) ProtoMessage() {}
 
 func (x *SessionEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[27]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2346,7 +2622,7 @@ func (x *SessionEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionEntry.ProtoReflect.Descriptor instead.
 func (*SessionEntry) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{27}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SessionEntry) GetType() string {
@@ -2384,6 +2660,150 @@ func (x *SessionEntry) GetRaw() []byte {
 	return nil
 }
 
+// ScriptCalls is entry kind 11: tool calls that code in the sandbox made while a call of the
+// model ran (TL18). An entry holds calls, results, or both, and a result may stand in a later
+// entry than its call. The results of the model's own calls stay in Results.
+type ScriptCalls struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Turn  uint32                 `protobuf:"varint,1,opt,name=turn,proto3" json:"turn,omitempty"`
+	// The number of the call of the model whose code made these calls.
+	Parent  uint32        `protobuf:"varint,2,opt,name=parent,proto3" json:"parent,omitempty"`
+	Calls   []*ScriptCall `protobuf:"bytes,3,rep,name=calls,proto3" json:"calls,omitempty"`
+	Results []*CallResult `protobuf:"bytes,4,rep,name=results,proto3" json:"results,omitempty"`
+	// The run's flags after these calls, when they changed (FG51, W10).
+	PrivateRead   bool     `protobuf:"varint,5,opt,name=private_read,json=privateRead,proto3" json:"private_read,omitempty"`
+	Hosts         []string `protobuf:"bytes,6,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScriptCalls) Reset() {
+	*x = ScriptCalls{}
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScriptCalls) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScriptCalls) ProtoMessage() {}
+
+func (x *ScriptCalls) ProtoReflect() protoreflect.Message {
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScriptCalls.ProtoReflect.Descriptor instead.
+func (*ScriptCalls) Descriptor() ([]byte, []int) {
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *ScriptCalls) GetTurn() uint32 {
+	if x != nil {
+		return x.Turn
+	}
+	return 0
+}
+
+func (x *ScriptCalls) GetParent() uint32 {
+	if x != nil {
+		return x.Parent
+	}
+	return 0
+}
+
+func (x *ScriptCalls) GetCalls() []*ScriptCall {
+	if x != nil {
+		return x.Calls
+	}
+	return nil
+}
+
+func (x *ScriptCalls) GetResults() []*CallResult {
+	if x != nil {
+		return x.Results
+	}
+	return nil
+}
+
+func (x *ScriptCalls) GetPrivateRead() bool {
+	if x != nil {
+		return x.PrivateRead
+	}
+	return false
+}
+
+func (x *ScriptCalls) GetHosts() []string {
+	if x != nil {
+		return x.Hosts
+	}
+	return nil
+}
+
+// ScriptCall is one tool call that code made. Its numbers start behind those that a model can
+// reach: 32,769 is the first of a turn.
+type ScriptCall struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The id that the code gave the call, so that a repeated request gets the first result.
+	ExternalId    string    `protobuf:"bytes,1,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
+	Call          *ToolCall `protobuf:"bytes,2,opt,name=call,proto3" json:"call,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScriptCall) Reset() {
+	*x = ScriptCall{}
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScriptCall) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScriptCall) ProtoMessage() {}
+
+func (x *ScriptCall) ProtoReflect() protoreflect.Message {
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScriptCall.ProtoReflect.Descriptor instead.
+func (*ScriptCall) Descriptor() ([]byte, []int) {
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ScriptCall) GetExternalId() string {
+	if x != nil {
+		return x.ExternalId
+	}
+	return ""
+}
+
+func (x *ScriptCall) GetCall() *ToolCall {
+	if x != nil {
+		return x.Call
+	}
+	return nil
+}
+
 // LoopStart is entry kind 12: a new loop of a vendor's SDK is about to be started (FG8).
 // It is written before the worker is asked for the first time. The id of the start is the
 // position of the entry, "<epoch>-<number>". Every call in front of it has a result, so a
@@ -2398,7 +2818,7 @@ type LoopStart struct {
 
 func (x *LoopStart) Reset() {
 	*x = LoopStart{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[28]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2410,7 +2830,7 @@ func (x *LoopStart) String() string {
 func (*LoopStart) ProtoMessage() {}
 
 func (x *LoopStart) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[28]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2423,7 +2843,7 @@ func (x *LoopStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoopStart.ProtoReflect.Descriptor instead.
 func (*LoopStart) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{28}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *LoopStart) GetNotices() []*Notice {
@@ -2448,14 +2868,18 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\aattempt\x18\x04 \x01(\rR\aattempt\x12#\n" +
 	"\rmanifest_hash\x18\x05 \x01(\fR\fmanifestHash\x12)\n" +
 	"\x10interval_segment\x18\x06 \x01(\rR\x0fintervalSegment\x12<\n" +
-	"\x05start\x18\a \x01(\v2&.veyra.fingers.journal.v1.StartContextR\x05start\"\xc1\x01\n" +
+	"\x05start\x18\a \x01(\v2&.veyra.fingers.journal.v1.StartContextR\x05start\"\x9b\x02\n" +
 	"\fStartContext\x12\x1f\n" +
 	"\vmemory_core\x18\x01 \x01(\fR\n" +
 	"memoryCore\x12\x1f\n" +
 	"\vmemory_late\x18\x02 \x01(\bR\n" +
 	"memoryLate\x12#\n" +
 	"\rorder_message\x18\x03 \x01(\fR\forderMessage\x12J\n" +
-	"\rorder_content\x18\x04 \x03(\v2%.veyra.fingers.journal.v1.ContentPartR\forderContent\"g\n" +
+	"\rorder_content\x18\x04 \x03(\v2%.veyra.fingers.journal.v1.ContentPartR\forderContent\x12\x1f\n" +
+	"\vgap_seconds\x18\x05 \x01(\rR\n" +
+	"gapSeconds\x12!\n" +
+	"\fprivate_read\x18\x06 \x01(\bR\vprivateRead\x12\x14\n" +
+	"\x05hosts\x18\a \x03(\tR\x05hosts\"g\n" +
 	"\vContentPart\x12\x14\n" +
 	"\x04text\x18\x01 \x01(\fH\x00R\x04text\x12:\n" +
 	"\x05image\x18\x02 \x01(\v2\".veyra.fingers.journal.v1.ImageRefH\x00R\x05imageB\x06\n" +
@@ -2465,7 +2889,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"media_type\x18\x01 \x01(\tR\tmediaType\x12\x12\n" +
 	"\x04size\x18\x02 \x01(\x04R\x04size\x12\x12\n" +
 	"\x04hash\x18\x03 \x01(\fR\x04hash\x12\x18\n" +
-	"\alocator\x18\x04 \x01(\tR\alocator\"\xdf\x01\n" +
+	"\alocator\x18\x04 \x01(\tR\alocator\"\xa3\x02\n" +
 	"\x05Usage\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\x04R\x05input\x12!\n" +
 	"\fcached_input\x18\x02 \x01(\x04R\vcachedInput\x12\x1f\n" +
@@ -2474,7 +2898,9 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x06output\x18\x04 \x01(\x04R\x06output\x12\x1c\n" +
 	"\testimated\x18\x05 \x01(\bR\testimated\x12(\n" +
 	"\x10cache_write_long\x18\x06 \x01(\x04R\x0ecacheWriteLong\x12\x1c\n" +
-	"\treasoning\x18\a \x01(\x04R\treasoning\"V\n" +
+	"\treasoning\x18\a \x01(\x04R\treasoning\x12-\n" +
+	"\x10ai_credits_milli\x18\b \x01(\x04H\x00R\x0eaiCreditsMilli\x88\x01\x01B\x13\n" +
+	"\x11_ai_credits_milli\"V\n" +
 	"\x06Notice\x128\n" +
 	"\x04kind\x18\x01 \x01(\x0e2$.veyra.fingers.journal.v1.NoticeKindR\x04kind\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\fR\x04text\"\xce\x03\n" +
@@ -2537,7 +2963,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\aresults\x18\x02 \x03(\v2$.veyra.fingers.journal.v1.CallResultR\aresults\x12!\n" +
 	"\fprivate_read\x18\x03 \x01(\bR\vprivateRead\x12\x14\n" +
 	"\x05hosts\x18\x04 \x03(\tR\x05hosts\x12:\n" +
-	"\anotices\x18\x05 \x03(\v2 .veyra.fingers.journal.v1.NoticeR\anotices\"\xa4\x02\n" +
+	"\anotices\x18\x05 \x03(\v2 .veyra.fingers.journal.v1.NoticeR\anotices\"\xd9\x02\n" +
 	"\n" +
 	"CallResult\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\rR\x06number\x12\x16\n" +
@@ -2549,7 +2975,10 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x05label\x18\x05 \x01(\rR\x05label\x12\x1c\n" +
 	"\ttruncated\x18\x06 \x01(\bR\ttruncated\x12\x16\n" +
 	"\x06reused\x18\a \x01(\bR\x06reused\x12\x18\n" +
-	"\adetails\x18\t \x01(\fR\adetailsB\t\n" +
+	"\adetails\x18\t \x01(\fR\adetails\x12\x19\n" +
+	"\bwait_for\x18\n" +
+	" \x01(\fR\awaitFor\x12\x18\n" +
+	"\aaborted\x18\v \x01(\bR\aabortedB\t\n" +
 	"\acontent\"K\n" +
 	"\fContentParts\x12;\n" +
 	"\x05parts\x18\x01 \x03(\v2%.veyra.fingers.journal.v1.ContentPartR\x05parts\"J\n" +
@@ -2560,7 +2989,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x04kind\x18\x02 \x01(\rR\x04kind\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\fR\x04text\x12\x17\n" +
 	"\asent_by\x18\x04 \x01(\tR\x06sentBy\x12?\n" +
-	"\acontent\x18\x05 \x03(\v2%.veyra.fingers.journal.v1.ContentPartR\acontent\"\xd3\x01\n" +
+	"\acontent\x18\x05 \x03(\v2%.veyra.fingers.journal.v1.ContentPartR\acontent\"\x8e\x02\n" +
 	"\tCompacted\x12!\n" +
 	"\fthrough_turn\x18\x01 \x01(\rR\vthroughTurn\x12\x18\n" +
 	"\asummary\x18\x02 \x01(\fR\asummary\x12\x12\n" +
@@ -2568,7 +2997,13 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\vopen_points\x18\x04 \x03(\tR\n" +
 	"openPoints\x12>\n" +
 	"\achanges\x18\x05 \x03(\v2$.veyra.fingers.journal.v1.MadeChangeR\achanges\x12\x14\n" +
-	"\x05files\x18\x06 \x03(\tR\x05files\"`\n" +
+	"\x05files\x18\x06 \x03(\tR\x05files\x129\n" +
+	"\x05calls\x18\a \x03(\v2#.veyra.fingers.journal.v1.ModelCallR\x05calls\"\x96\x01\n" +
+	"\tModelCall\x12\x17\n" +
+	"\acall_id\x18\x01 \x01(\fR\x06callId\x12#\n" +
+	"\rconnection_id\x18\x02 \x01(\fR\fconnectionId\x12\x14\n" +
+	"\x05model\x18\x03 \x01(\tR\x05model\x125\n" +
+	"\x05usage\x18\x04 \x01(\v2\x1f.veyra.fingers.journal.v1.UsageR\x05usage\"`\n" +
 	"\n" +
 	"MadeChange\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
@@ -2588,11 +3023,18 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x06due_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05dueAt\x12%\n" +
 	"\x0echeckpoint_ref\x18\x03 \x01(\tR\rcheckpointRef\x12)\n" +
 	"\x10interval_segment\x18\x04 \x01(\rR\x0fintervalSegment\x12\x12\n" +
-	"\x04note\x18\x05 \x01(\tR\x04note\"~\n" +
+	"\x04note\x18\x05 \x01(\tR\x04note\"\xee\x02\n" +
 	"\x05Close\x12\x18\n" +
 	"\aoutcome\x18\x01 \x01(\rR\aoutcome\x12!\n" +
 	"\fevidence_ref\x18\x02 \x01(\tR\vevidenceRef\x128\n" +
-	"\x06totals\x18\x03 \x01(\v2 .veyra.fingers.journal.v1.TotalsR\x06totals\"\xc9\x01\n" +
+	"\x06totals\x18\x03 \x01(\v2 .veyra.fingers.journal.v1.TotalsR\x06totals\x12\x1f\n" +
+	"\vorder_state\x18\x04 \x01(\rR\n" +
+	"orderState\x12'\n" +
+	"\x0fevidence_digest\x18\x05 \x01(\fR\x0eevidenceDigest\x121\n" +
+	"\x06due_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x05dueAt\x12\x19\n" +
+	"\bdue_kind\x18\a \x01(\rR\adueKind\x12%\n" +
+	"\x0echeckpoint_ref\x18\b \x01(\tR\rcheckpointRef\x12/\n" +
+	"\x13failure_fingerprint\x18\t \x01(\tR\x12failureFingerprint\"\xc9\x01\n" +
 	"\x06Totals\x12\x14\n" +
 	"\x05turns\x18\x01 \x01(\rR\x05turns\x12\x1d\n" +
 	"\n" +
@@ -2602,15 +3044,32 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\fcached_input\x18\x05 \x01(\x04R\vcachedInput\x12\x1f\n" +
 	"\vcache_write\x18\x06 \x01(\x04R\n" +
 	"cacheWrite\x12\x16\n" +
-	"\x06output\x18\a \x01(\x04R\x06output\"R\n" +
+	"\x06output\x18\a \x01(\x04R\x06output\"\x98\x01\n" +
 	"\x0eSessionEntries\x12@\n" +
-	"\aentries\x18\x01 \x03(\v2&.veyra.fingers.journal.v1.SessionEntryR\aentries\"\x8d\x01\n" +
+	"\aentries\x18\x01 \x03(\v2&.veyra.fingers.journal.v1.SessionEntryR\aentries\x12D\n" +
+	"\bpictures\x18\x02 \x03(\v2(.veyra.fingers.journal.v1.SessionPictureR\bpictures\"x\n" +
+	"\x0eSessionPicture\x12\x14\n" +
+	"\x05entry\x18\x01 \x01(\rR\x05entry\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\x04R\x06offset\x128\n" +
+	"\x05image\x18\x03 \x01(\v2\".veyra.fingers.journal.v1.ImageRefR\x05image\"\x8d\x01\n" +
 	"\fSessionEntry\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tparent_id\x18\x03 \x01(\tR\bparentId\x12*\n" +
 	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x10\n" +
-	"\x03raw\x18\x05 \x01(\fR\x03raw\"G\n" +
+	"\x03raw\x18\x05 \x01(\fR\x03raw\"\xee\x01\n" +
+	"\vScriptCalls\x12\x12\n" +
+	"\x04turn\x18\x01 \x01(\rR\x04turn\x12\x16\n" +
+	"\x06parent\x18\x02 \x01(\rR\x06parent\x12:\n" +
+	"\x05calls\x18\x03 \x03(\v2$.veyra.fingers.journal.v1.ScriptCallR\x05calls\x12>\n" +
+	"\aresults\x18\x04 \x03(\v2$.veyra.fingers.journal.v1.CallResultR\aresults\x12!\n" +
+	"\fprivate_read\x18\x05 \x01(\bR\vprivateRead\x12\x14\n" +
+	"\x05hosts\x18\x06 \x03(\tR\x05hosts\"e\n" +
+	"\n" +
+	"ScriptCall\x12\x1f\n" +
+	"\vexternal_id\x18\x01 \x01(\tR\n" +
+	"externalId\x126\n" +
+	"\x04call\x18\x02 \x01(\v2\".veyra.fingers.journal.v1.ToolCallR\x04call\"G\n" +
 	"\tLoopStart\x12:\n" +
 	"\anotices\x18\x01 \x03(\v2 .veyra.fingers.journal.v1.NoticeR\anotices*r\n" +
 	"\n" +
@@ -2618,7 +3077,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x17OPEN_REASON_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11OPEN_REASON_START\x10\x01\x12\x16\n" +
 	"\x12OPEN_REASON_RESUME\x10\x02\x12\x18\n" +
-	"\x14OPEN_REASON_TAKEOVER\x10\x03*\xbf\x02\n" +
+	"\x14OPEN_REASON_TAKEOVER\x10\x03*\xde\x02\n" +
 	"\n" +
 	"NoticeKind\x12\x1b\n" +
 	"\x17NOTICE_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
@@ -2630,7 +3089,9 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x1bNOTICE_KIND_TOOL_DEFINITION\x10\x06\x12\x1e\n" +
 	"\x1aNOTICE_KIND_EARLIER_CHANGE\x10\a\x12\"\n" +
 	"\x1eNOTICE_KIND_CONNECTION_CHANGED\x10\b\x12\x15\n" +
-	"\x11NOTICE_KIND_OTHER\x10\tB\xf2\x01\n" +
+	"\x11NOTICE_KIND_OTHER\x10\t\x12\x1d\n" +
+	"\x19NOTICE_KIND_SUB_JOB_ENDED\x10\n" +
+	"B\xf2\x01\n" +
 	"\x1ccom.veyra.fingers.journal.v1B\fJournalProtoP\x01ZAgithub.com/veyraco/fingers/gen/veyra/fingers/journal/v1;journalv1\xa2\x02\x03VFJ\xaa\x02\x18Veyra.Fingers.Journal.V1\xca\x02\x18Veyra\\Fingers\\Journal\\V1\xe2\x02$Veyra\\Fingers\\Journal\\V1\\GPBMetadata\xea\x02\x1bVeyra::Fingers::Journal::V1b\x06proto3"
 
 var (
@@ -2646,7 +3107,7 @@ func file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP() []byte {
 }
 
 var file_veyra_fingers_journal_v1_journal_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_veyra_fingers_journal_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_veyra_fingers_journal_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_veyra_fingers_journal_v1_journal_proto_goTypes = []any{
 	(OpenReason)(0),               // 0: veyra.fingers.journal.v1.OpenReason
 	(NoticeKind)(0),               // 1: veyra.fingers.journal.v1.NoticeKind
@@ -2670,16 +3131,20 @@ var file_veyra_fingers_journal_v1_journal_proto_goTypes = []any{
 	(*Steer)(nil),                 // 19: veyra.fingers.journal.v1.Steer
 	(*AppliedSignal)(nil),         // 20: veyra.fingers.journal.v1.AppliedSignal
 	(*Compacted)(nil),             // 21: veyra.fingers.journal.v1.Compacted
-	(*MadeChange)(nil),            // 22: veyra.fingers.journal.v1.MadeChange
-	(*Flags)(nil),                 // 23: veyra.fingers.journal.v1.Flags
-	(*SdkEntries)(nil),            // 24: veyra.fingers.journal.v1.SdkEntries
-	(*Park)(nil),                  // 25: veyra.fingers.journal.v1.Park
-	(*Close)(nil),                 // 26: veyra.fingers.journal.v1.Close
-	(*Totals)(nil),                // 27: veyra.fingers.journal.v1.Totals
-	(*SessionEntries)(nil),        // 28: veyra.fingers.journal.v1.SessionEntries
-	(*SessionEntry)(nil),          // 29: veyra.fingers.journal.v1.SessionEntry
-	(*LoopStart)(nil),             // 30: veyra.fingers.journal.v1.LoopStart
-	(*timestamppb.Timestamp)(nil), // 31: google.protobuf.Timestamp
+	(*ModelCall)(nil),             // 22: veyra.fingers.journal.v1.ModelCall
+	(*MadeChange)(nil),            // 23: veyra.fingers.journal.v1.MadeChange
+	(*Flags)(nil),                 // 24: veyra.fingers.journal.v1.Flags
+	(*SdkEntries)(nil),            // 25: veyra.fingers.journal.v1.SdkEntries
+	(*Park)(nil),                  // 26: veyra.fingers.journal.v1.Park
+	(*Close)(nil),                 // 27: veyra.fingers.journal.v1.Close
+	(*Totals)(nil),                // 28: veyra.fingers.journal.v1.Totals
+	(*SessionEntries)(nil),        // 29: veyra.fingers.journal.v1.SessionEntries
+	(*SessionPicture)(nil),        // 30: veyra.fingers.journal.v1.SessionPicture
+	(*SessionEntry)(nil),          // 31: veyra.fingers.journal.v1.SessionEntry
+	(*ScriptCalls)(nil),           // 32: veyra.fingers.journal.v1.ScriptCalls
+	(*ScriptCall)(nil),            // 33: veyra.fingers.journal.v1.ScriptCall
+	(*LoopStart)(nil),             // 34: veyra.fingers.journal.v1.LoopStart
+	(*timestamppb.Timestamp)(nil), // 35: google.protobuf.Timestamp
 }
 var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	0,  // 0: veyra.fingers.journal.v1.Open.reason:type_name -> veyra.fingers.journal.v1.OpenReason
@@ -2702,17 +3167,25 @@ var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	5,  // 17: veyra.fingers.journal.v1.ContentParts.parts:type_name -> veyra.fingers.journal.v1.ContentPart
 	20, // 18: veyra.fingers.journal.v1.Steer.signals:type_name -> veyra.fingers.journal.v1.AppliedSignal
 	5,  // 19: veyra.fingers.journal.v1.AppliedSignal.content:type_name -> veyra.fingers.journal.v1.ContentPart
-	22, // 20: veyra.fingers.journal.v1.Compacted.changes:type_name -> veyra.fingers.journal.v1.MadeChange
-	31, // 21: veyra.fingers.journal.v1.Park.due_at:type_name -> google.protobuf.Timestamp
-	27, // 22: veyra.fingers.journal.v1.Close.totals:type_name -> veyra.fingers.journal.v1.Totals
-	29, // 23: veyra.fingers.journal.v1.SessionEntries.entries:type_name -> veyra.fingers.journal.v1.SessionEntry
-	31, // 24: veyra.fingers.journal.v1.SessionEntry.at:type_name -> google.protobuf.Timestamp
-	8,  // 25: veyra.fingers.journal.v1.LoopStart.notices:type_name -> veyra.fingers.journal.v1.Notice
-	26, // [26:26] is the sub-list for method output_type
-	26, // [26:26] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	23, // 20: veyra.fingers.journal.v1.Compacted.changes:type_name -> veyra.fingers.journal.v1.MadeChange
+	22, // 21: veyra.fingers.journal.v1.Compacted.calls:type_name -> veyra.fingers.journal.v1.ModelCall
+	7,  // 22: veyra.fingers.journal.v1.ModelCall.usage:type_name -> veyra.fingers.journal.v1.Usage
+	35, // 23: veyra.fingers.journal.v1.Park.due_at:type_name -> google.protobuf.Timestamp
+	28, // 24: veyra.fingers.journal.v1.Close.totals:type_name -> veyra.fingers.journal.v1.Totals
+	35, // 25: veyra.fingers.journal.v1.Close.due_at:type_name -> google.protobuf.Timestamp
+	31, // 26: veyra.fingers.journal.v1.SessionEntries.entries:type_name -> veyra.fingers.journal.v1.SessionEntry
+	30, // 27: veyra.fingers.journal.v1.SessionEntries.pictures:type_name -> veyra.fingers.journal.v1.SessionPicture
+	6,  // 28: veyra.fingers.journal.v1.SessionPicture.image:type_name -> veyra.fingers.journal.v1.ImageRef
+	35, // 29: veyra.fingers.journal.v1.SessionEntry.at:type_name -> google.protobuf.Timestamp
+	33, // 30: veyra.fingers.journal.v1.ScriptCalls.calls:type_name -> veyra.fingers.journal.v1.ScriptCall
+	17, // 31: veyra.fingers.journal.v1.ScriptCalls.results:type_name -> veyra.fingers.journal.v1.CallResult
+	15, // 32: veyra.fingers.journal.v1.ScriptCall.call:type_name -> veyra.fingers.journal.v1.ToolCall
+	8,  // 33: veyra.fingers.journal.v1.LoopStart.notices:type_name -> veyra.fingers.journal.v1.Notice
+	34, // [34:34] is the sub-list for method output_type
+	34, // [34:34] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_veyra_fingers_journal_v1_journal_proto_init() }
@@ -2724,6 +3197,7 @@ func file_veyra_fingers_journal_v1_journal_proto_init() {
 		(*ContentPart_Text)(nil),
 		(*ContentPart_Image)(nil),
 	}
+	file_veyra_fingers_journal_v1_journal_proto_msgTypes[5].OneofWrappers = []any{}
 	file_veyra_fingers_journal_v1_journal_proto_msgTypes[11].OneofWrappers = []any{
 		(*AnswerPart_Text)(nil),
 		(*AnswerPart_Reasoning)(nil),
@@ -2740,7 +3214,7 @@ func file_veyra_fingers_journal_v1_journal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_veyra_fingers_journal_v1_journal_proto_rawDesc), len(file_veyra_fingers_journal_v1_journal_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   29,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

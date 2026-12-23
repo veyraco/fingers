@@ -118,16 +118,22 @@ const (
 	ParkEmergencyStop ParkReason = 12
 	// ParkOrganizationMove means the organization is being moved as planned (S-081).
 	ParkOrganizationMove ParkReason = 13
+	// ParkServiceDown means a service that the run needs does not answer (FG50).
+	ParkServiceDown ParkReason = 14
+	// ParkModelConnection means a person must look after the model connection: its account is used up, its credential is
+	// refused, or the provider does not know the model of that name (RC74, WD44). Time does not mend any of them, so whatever
+	// gives parked runs a place again by itself leaves a run with this reason alone.
+	ParkModelConnection ParkReason = 15
 )
 
 // Valid reports whether r is one of the reasons above.
-func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkOrganizationMove }
+func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkModelConnection }
 
 // String returns the name used in logs.
 func (r ParkReason) String() string {
 	return enumName(uint8(r), "approval", "answer", "sub_job", "budget_lease", "connection_removed",
 		"provider_down", "usage_quota_down", "needs_approval_again", "change_unknown", "idle",
-		"journal_unavailable", "emergency_stop", "organization_move")
+		"journal_unavailable", "emergency_stop", "organization_move", "service_down", "model_connection")
 }
 
 // OrderState is the state of a job order (FG11). Only OrderDone counts as delivered work.
@@ -245,12 +251,15 @@ const (
 	DueProofDeadline DueKind = 4
 	// DueApprovalDeadline closes an approval nobody gave.
 	DueApprovalDeadline DueKind = 5
+	// DueNeuralWait ends the wait of a queued order for a place at Veyra Neural (GR239). Only the admission of a host sets it;
+	// the engine never acts on it.
+	DueNeuralWait DueKind = 6
 )
 
 // String returns the name used in logs.
 func (k DueKind) String() string {
 	return enumName(uint8(k), "reminder", "close_unanswered", "silent_acceptance",
-		"proof_deadline", "approval_deadline")
+		"proof_deadline", "approval_deadline", "neural_wait")
 }
 
 // RunState is the state of a run row (FG28).

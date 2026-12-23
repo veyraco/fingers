@@ -270,7 +270,18 @@ func (r *working) reads(path, want string) {
 }
 
 func (r *working) endTurn() { check(r.b.s.EndOfTurn(context.Background(), r)) }
-func (r *working) release() { check(r.b.s.Release(context.Background(), r)) }
+func (r *working) release() { must(r.b.s.Release(context.Background(), r)) }
+
+// saved returns the name of the newest saved files of the run.
+func (r *working) saved() string {
+	b := r.b.s.known(r)
+	if b == nil {
+		return r.row.CheckpointRef
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.checkpoint
+}
 
 func (r *working) boxes() []fake.SandboxState { return r.b.host.Sandboxes.Of(r.rc.Run) }
 

@@ -49,14 +49,17 @@ type bench struct {
 	planErr   error // of PlanChanges
 	settleErr error
 	rows      map[core.ToolKey]runstate.ChangeRow // rows that are there already
+	settled   map[core.ToolKey]core.ChangeState   // what SettleChange wrote
 	refs      []string                            // the result references of SettleChange
+	keys      []core.ToolKey                      // the keys under which calls were sent
+	flags     []runstate.Flags                    // what came with the rows
 	closed    func(key core.ToolKey) (port.CloseOutcome, error)
 }
 
 func newBench(t *testing.T, tools map[string]stub) *bench {
 	b := &bench{
 		t: t, w: kernel.New(1), tools: tools, refuse: map[string]string{}, checkErr: map[string]error{},
-		rows:  map[core.ToolKey]runstate.ChangeRow{},
+		rows: map[core.ToolKey]runstate.ChangeRow{}, settled: map[core.ToolKey]core.ChangeState{},
 		rc:    port.RunContext{Org: core.OrgID{1}, Run: core.RunID{2}, Order: core.OrderID{3}, RootOrder: core.OrderID{3}, Attempt: 2},
 		fence: core.Fence{Copy: core.CopyID{4}, Epoch: 5},
 	}
@@ -225,6 +228,7 @@ func (b *bench) run(ctx context.Context, p port.ToolPlan, key core.ToolKey) (por
 	s := b.tools[p.Tool]
 	id := fmt.Sprint("c", key.Call)
 	b.note("start " + id)
+	b.keys = append(b.keys, key)
 	b.running++
 	b.most = max(b.most, b.running)
 	b.deps.RT.Sleep(s.takes)
@@ -249,11 +253,17 @@ type store struct {
 	b *bench
 }
 
-func (s store) PlanChanges(_ context.Context, _ core.Fence, _ core.OrgID, plans []runstate.ChangePlan) ([]runstate.PlanOutcome, error) {
+func (s store) PlanChanges(
+	_ context.Context, _ core.Fence, _ core.OrgID, plans []runstate.ChangePlan, flags runstate.Flags,
+) ([]runstate.PlanOutcome, error) {
 	s.b.deps.RT.Sleep(2 * time.Second)
+	s.b.flags = append(s.b.flags, flags)
 	line := "rows"
 	out := make([]runstate.PlanOutcome, len(plans))
 	for i, p := range plans {
+		if p.Sandbox != s.b.tools[p.Tool].sandbox {
+			s.b.t.Errorf("the row of call %d says that it works in the sandbox: %v", p.Key.Call, p.Sandbox)
+		}
 		line += fmt.Sprint(" c", p.Key.Call)
 		out[i] = runstate.PlanOutcome{Key: p.Key, Result: runstate.PlanWritten}
 		if row, exists := s.b.rows[p.Key]; exists {
@@ -267,5 +277,23 @@ func (s store) PlanChanges(_ context.Context, _ core.Fence, _ core.OrgID, plans 
 func (s store) SettleChange(_ context.Context, _ core.Fence, _ core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {
 	s.b.note(fmt.Sprintf("settle c%d %s", key.Call, st))
 	s.b.refs = append(s.b.refs, ref)
-	return s.b.settleErr
+	if s.b.settleErr != nil {
+		return s.b.settleErr
+	}
+	if from := s.b.state(key); from != st && !runstate.ChangeMayMove(from, st) {
+		return fmt.Errorf("%w: a change goes from %s to %s", runstate.ErrState, from, st)
+	}
+	s.b.settled[key] = st
+	return nil
+}
+
+// state is what the row of a key says now.
+func (b *bench) state(key core.ToolKey) core.ChangeState {
+	if st := b.settled[key]; st != 0 {
+		return st
+	}
+	if row, exists := b.rows[key]; exists {
+		return row.State
+	}
+	return core.ChangePlanned
 }

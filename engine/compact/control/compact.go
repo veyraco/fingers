@@ -37,7 +37,8 @@ var (
 
 // look reads the conversation, because it may have become too large: old results become notes, and when that is not enough
 // the older turns become a summary. A compaction that fails is no failure of the run: the request still fits the window,
-// and the next try comes when the context has grown.
+// and the next try comes when the context has grown. Only an error of the run's own model that a person has to put right comes
+// back from here: the next step would meet it too, and the engine parks the run for it (WD44).
 func (c *Control) look(ctx context.Context, r engine.ContextRun, s *state) error {
 	h, err := r.History()
 	if err != nil {
@@ -57,7 +58,7 @@ func (c *Control) look(ctx context.Context, r engine.ContextRun, s *state) error
 		s.next = used + s.threshold/lookAgain
 		if !h.Fresh {
 			touched, err := c.compact(ctx, r, s, h, infos, sizes{asked: asked, used: used})
-			if err == nil || halted(err) || errors.Is(err, errOver) {
+			if err == nil || halted(err) || errors.Is(err, errOver) || forAPerson(err) {
 				return err
 			}
 			rebuild = rebuild || touched
@@ -211,11 +212,13 @@ func (c *Control) home(ctx context.Context, r engine.ContextRun, size int) {
 }
 
 // summarize returns the summary. The run's own model goes on from the request that the provider has in its cache; another
-// model, and any model when the conversation is too long, gets the older turns as a text.
+// model, and any model when the conversation is too long, gets the older turns as a text. When a cheaper model does not write it,
+// the run's own model does, on the connection that was chosen for the run: whatever that model answered, the run neither parks
+// nor waits for it. After an error that a person has to put right it is not asked again in this run.
 func (c *Control) summarize(
 	ctx context.Context, r engine.ContextRun, s *state, in policy.SummaryInput, size sizes, report *Report,
 ) (text string, touched bool, err error) {
-	if s.levers.Route {
+	if s.levers.Route && !s.refused {
 		conn, ok := s.saver.RouteModel(compact.SubTaskSummary)
 		// Only a model that the manifest names: the text of an organization goes to no other connection.
 		if ok && conn != s.conn && slices.Contains(r.Context().Manifest.Doc.Models, conn) {
@@ -226,13 +229,14 @@ func (c *Control) summarize(
 			if err == nil || halted(err) {
 				return text, false, err
 			}
+			report.RouteErr, s.refused = err, forAPerson(err)
 		}
 	}
 	own := s.model
 	fits := own.Window == 0 || size.asked+int(outputOf(own)) <= int(own.Window)
 	if s.levers.Continue && !size.forced && fits && len(r.Pieces().Waiting()) == 0 {
 		text, err = c.goOn(ctx, r, s, report)
-		if err == nil || halted(err) || passing(err) || ownEnding(err) {
+		if err == nil || halted(err) || passing(err) || ownEnding(err) || forAPerson(err) {
 			return text, true, err
 		}
 		touched = true
@@ -391,10 +395,7 @@ func read(stream port.StepStream, reader dialect.StreamReader, report *Report) (
 				Input: counted.Input, CachedInput: counted.CachedInput, CacheWrite: counted.CacheWrite, Output: counted.Output, Estimated: true,
 			}
 		}
-		u := &report.Usage
-		u.Input, u.CachedInput = u.Input+usage.Input, u.CachedInput+usage.CachedInput
-		u.CacheWrite, u.Output = u.CacheWrite+usage.CacheWrite, u.Output+usage.Output
-		u.Estimated, u.Limits = u.Estimated || usage.Estimated, usage.Limits
+		report.count(usage)
 		if len(text) > 0 {
 			a.Parts = append(a.Parts, dialect.AnswerPart{Kind: dialect.AnswerText, Text: text})
 		}

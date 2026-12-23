@@ -105,6 +105,7 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/compaction_change_times.txt` | Ends the line of a change that was made several times | none, GR658 |
 | `engine/compaction_change_unknown.txt` | Ends the line of a change whose outcome nobody knows | none, GR658 |
 | `engine/compaction_changes_left_out.txt` | The first line when there are more changes than the model gets | none, GR658 |
+| `engine/sandbox_result_unknown.txt` | The result of a call that changes something in the sandbox and got no answer, when a second run could do harm | none, FG33 |
 
 A new text is added the same way, in the pull request that needs it: the file, its entry with the decision
 code, and a description of each new placeholder. The wording of these texts is a first version; it changes

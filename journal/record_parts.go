@@ -28,7 +28,10 @@ type posPart struct {
 
 // startPart is what a run starts with; the memory core and the order are message lines.
 type startPart struct {
-	MemoryLate bool `json:"memory_late,omitempty"`
+	MemoryLate  bool     `json:"memory_late,omitempty"`
+	GapSeconds  uint32   `json:"gap_seconds,omitempty"`
+	PrivateRead bool     `json:"private_read,omitempty"`
+	Hosts       []string `json:"hosts,omitempty"`
 }
 
 // answeredPark names the park entry that a person's answer ended. It is made from the
@@ -101,6 +104,8 @@ type usagePart struct {
 	Output         uint64 `json:"output,omitempty"`
 	Reasoning      uint64 `json:"reasoning,omitempty"`
 	Estimated      bool   `json:"estimated,omitempty"`
+	// AICreditsMilli is left out when nobody said a number; 0 is a number.
+	AICreditsMilli *uint64 `json:"ai_credits_milli,omitempty"`
 }
 
 type noticePart struct {
@@ -154,6 +159,8 @@ type toolResultPart struct {
 	Truncated bool          `json:"truncated,omitempty"`
 	Reused    bool          `json:"reused,omitempty"`
 	Details   string        `json:"details,omitempty"`
+	WaitFor   string        `json:"wait_for,omitempty"`
+	Aborted   bool          `json:"aborted,omitempty"`
 }
 
 // resultsPart is what a results entry says about the whole turn.
@@ -179,6 +186,15 @@ type compactionPart struct {
 	OpenPoints  []string     `json:"open_points,omitempty"`
 	Changes     []changePart `json:"changes,omitempty"`
 	Files       []string     `json:"files,omitempty"`
+	// Calls are the model calls that were made for the summary.
+	Calls []modelCallPart `json:"calls,omitempty"`
+}
+
+type modelCallPart struct {
+	Call       string     `json:"call,omitempty"`
+	Connection string     `json:"connection,omitempty"`
+	Model      string     `json:"model,omitempty"`
+	Usage      *usagePart `json:"usage,omitempty"`
 }
 
 type changePart struct {
@@ -200,6 +216,22 @@ type sdkPart struct {
 	OpenCallIDs []string `json:"open_call_ids,omitempty"`
 }
 
+// scriptCallsPart holds the calls that code in the sandbox made, and their results. They are no lines of the conversation,
+// because the model saw neither. Turn stands here only, not in the calls and the results.
+type scriptCallsPart struct {
+	Turn        uint32           `json:"turn,omitempty"`
+	Parent      uint32           `json:"parent,omitempty"`
+	Calls       []scriptCallPart `json:"calls,omitempty"`
+	Results     []toolResultPart `json:"results,omitempty"`
+	PrivateRead bool             `json:"private_read,omitempty"`
+	Hosts       []string         `json:"hosts,omitempty"`
+}
+
+type scriptCallPart struct {
+	ExternalID string        `json:"external_id,omitempty"`
+	Call       *toolCallPart `json:"call,omitempty"`
+}
+
 type loopStartPart struct {
 	Notices []noticePart `json:"notices,omitempty"`
 }
@@ -213,7 +245,15 @@ type parkPart struct {
 }
 
 type sessionPart struct {
-	Entries []sessionEntryPart `json:"entries,omitempty"`
+	Entries  []sessionEntryPart   `json:"entries,omitempty"`
+	Pictures []sessionPicturePart `json:"pictures,omitempty"`
+}
+
+// sessionPicturePart is a picture that was taken out of the line of an entry.
+type sessionPicturePart struct {
+	Entry  uint32     `json:"entry,omitempty"`
+	Offset uint64     `json:"offset,omitempty"`
+	Image  *imagePart `json:"image,omitempty"`
 }
 
 // sessionEntryPart holds the entry of a session file as the text of its line, because a
@@ -230,6 +270,13 @@ type closePart struct {
 	Outcome  uint32      `json:"outcome,omitempty"`
 	Evidence string      `json:"evidence,omitempty"`
 	Totals   *totalsPart `json:"totals,omitempty"`
+
+	OrderState         uint32     `json:"order_state,omitempty"`
+	EvidenceDigest     string     `json:"evidence_digest,omitempty"`
+	DueAt              *time.Time `json:"due_at,omitempty"`
+	DueKind            uint32     `json:"due_kind,omitempty"`
+	Checkpoint         string     `json:"checkpoint,omitempty"`
+	FailureFingerprint string     `json:"failure_fingerprint,omitempty"`
 }
 
 type totalsPart struct {

@@ -138,6 +138,71 @@ func (db *Database) ResumeRun(org core.OrgID, id core.RunID, jobHandle []byte) e
 	return err
 }
 
+// WakeParent wakes the run that waits for the sub-jobs of its order, when none of them is open any more: its due time is now
+// (FG49). A platform makes this a step of its own after the end of a sub-job, never a part of that end: a parent that parks
+// and a sub-job that ends would wait for each other's rows. It reports whether it woke a run. A repeat, a parent that has
+// not parked yet and one that waits for something else change nothing.
+func (db *Database) WakeParent(org core.OrgID, parent core.OrderID) (bool, error) {
+	return locked(db, func(db *Database, now time.Time) (bool, error) {
+		o := db.orders[orderKey{org, parent}]
+		if o == nil {
+			return false, runstate.ErrNotFound
+		}
+		if len(o.runs) == 0 || db.waits(o) {
+			return false, nil
+		}
+		r := o.runs[len(o.runs)-1]
+		if r.row.State != core.RunParked || r.row.ParkReason != core.ParkSubJob {
+			return false, nil
+		}
+		if !r.wake(now) {
+			return false, nil
+		}
+		db.wrote(1)
+		return true, nil
+	})
+}
+
+// DecideChange writes what a person says about a change of which nobody knows whether it was made (FG33). A change that was
+// not made is refused; one that was made is done, and result is what the call gets as its result, in the form of
+// toolcall.StoredResult. When the run has no other change of this kind left, it is woken. runstate.CheckDecision says which
+// answers are taken. Who may answer, and the note in the audit log, are the platform's matter.
+func (db *Database) DecideChange(org core.OrgID, key core.ToolKey, made bool, result string) error {
+	_, err := locked(db, func(db *Database, now time.Time) (nothing, error) {
+		row, r := db.changes[key], db.runs[runKey{org, key.Run}]
+		if key.Org != org || row == nil || r == nil {
+			return nothing{}, runstate.ErrNotFound
+		}
+		if err := runstate.CheckDecision(r.row, *row); err != nil {
+			return nothing{}, err
+		}
+		if made && result == "" {
+			return nothing{}, fmt.Errorf("%w: a change that was made has a result", runstate.ErrInput)
+		}
+		row.State, row.SettledAt = core.ChangeRefused, now
+		if made {
+			row.State, row.ResultRef = core.ChangeDone, result
+		}
+		if !slices.ContainsFunc(r.order.changes, func(c *runstate.ChangeRow) bool {
+			return c.Run == key.Run && !c.Sandbox && c.State == core.ChangeUnknown
+		}) {
+			r.wake(now)
+		}
+		db.wrote(1)
+		return nothing{}, nil
+	})
+	return err
+}
+
+// wake makes a parked run due now, which is the one way to wake it, and reports whether it was not due before.
+func (r *run) wake(now time.Time) bool {
+	if !r.row.DueAt.IsZero() && !now.Before(r.row.DueAt) {
+		return false
+	}
+	r.row.DueAt = now
+	return true
+}
+
 // NoteSignal counts a signal that was stored for a run, and returns the new count (FP5). The
 // signal itself is in journal.Signals and is stored before.
 func (db *Database) NoteSignal(org core.OrgID, id core.RunID) (int32, error) {

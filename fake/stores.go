@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"slices"
 	"strings"
 	"sync"
@@ -73,14 +72,14 @@ func (c objectStore) Put(ctx context.Context, org core.OrgID, key string, r io.R
 	})
 }
 
-// Get returns an error that wraps fs.ErrNotExist when the organization has no object of that key.
+// Get returns an error that wraps port.ErrNoObject when the organization has no object of that key.
 func (c objectStore) Get(ctx context.Context, org core.OrgID, key string) (io.ReadCloser, error) {
 	return ask(ctx, c.rt, "objects/Get", func() (io.ReadCloser, error) {
 		c.o.mu.Lock()
 		defer c.o.mu.Unlock()
 		data, ok := c.o.data[orgKey{org, key}]
 		if !ok {
-			return nil, fmt.Errorf("fake: object %s of organization %s: %w", key, org, fs.ErrNotExist)
+			return nil, fmt.Errorf("fake: object %s of organization %s: %w", key, org, port.ErrNoObject)
 		}
 		return io.NopCloser(bytes.NewReader(data)), nil
 	})

@@ -13,8 +13,9 @@ import (
 // PlanChanges implements runstate.Store. Under a lost shard it returns ErrFenced and, for
 // every plan, the outcome PlanFenced: a caller that looks at only one of the two does not
 // start the call. A row that is there already is returned as it is, also when its digest
-// differs; the caller compares.
-func (s *Store) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan) ([]runstate.PlanOutcome, error) {
+// differs; the caller compares. The flags are joined into the order in any case: a repeat
+// finds them there.
+func (s *Store) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan, flags runstate.Flags) ([]runstate.PlanOutcome, error) {
 	if len(plans) == 0 {
 		return nil, nil
 	}
@@ -61,6 +62,7 @@ func (s *Store) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, p
 					Digest:    p.Digest,
 					Scope:     p.Scope,
 					Effect:    p.Effect,
+					Sandbox:   p.Sandbox,
 					State:     core.ChangePlanned,
 					Epoch:     f.Epoch,
 					CreatedAt: now,
@@ -70,7 +72,7 @@ func (s *Store) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, p
 				out[i].Result = runstate.PlanWritten
 				rows++
 			}
-			db.wrote(rows)
+			db.wrote(rows + r.order.join(flags))
 			return out, nil
 		})
 }

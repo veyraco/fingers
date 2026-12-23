@@ -3,6 +3,7 @@ package journal_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -84,5 +85,40 @@ func TestSweepDropsClosedJournalsAfterTheirTime(t *testing.T) {
 	}
 	if n := left(); n != 2 {
 		t.Errorf("%d journals are left, want 2", n)
+	}
+}
+
+// TestSweepAsksWhetherAJournalIsReady: a journal that somebody still needs stays, also when nobody can say whether it is
+// needed, and the next pass asks again.
+func TestSweepAsksWhetherAJournalIsReady(t *testing.T) {
+	st := mem.New(core.NewRuntime())
+	run := func(n byte) journal.Ref { return journal.Ref{Org: core.OrgID{1}, Run: core.RunID{n}} }
+	now := day.Add(24 * time.Hour)
+	for n := range byte(3) {
+		entry := journal.Entry{Pos: journal.Pos{Epoch: 1, Number: 1}, Kind: journal.KindClose}
+		if err := st.Append(t.Context(), run(n+1), entry); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Close(t.Context(), run(n+1), now.Add(-3*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked, packed := map[journal.Ref]int{}, map[journal.Ref]bool{run(1): true}
+	sweeper := journal.Sweeper{Store: st, Clock: wallClock{now: now}, Ready: func(_ context.Context, ref journal.Ref) (bool, error) {
+		asked[ref]++
+		if ref == run(3) && asked[ref] == 1 {
+			return true, errStuck // what an error comes with does not count
+		}
+		return packed[ref], nil
+	}}
+	if n, err := sweeper.Sweep(t.Context()); n != 1 || !errors.Is(err, errStuck) {
+		t.Errorf("the first pass dropped %d journals and gave %v, want 1 and the error of the third", n, err)
+	}
+	packed[run(2)], packed[run(3)] = true, true
+	if n, err := sweeper.Sweep(t.Context()); n != 2 || err != nil {
+		t.Errorf("the next pass dropped %d journals and gave %v, want 2", n, err)
+	}
+	if want := (map[journal.Ref]int{run(1): 1, run(2): 2, run(3): 2}); !maps.Equal(asked, want) {
+		t.Errorf("asked %v, want %v", asked, want)
 	}
 }

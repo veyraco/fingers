@@ -35,12 +35,20 @@ func shell(files map[string][]byte, p port.ToolPlan) port.ToolResult {
 	if p.Tool != "bash" {
 		return fake.RunCommand(files, p)
 	}
+	var out []string
 	for _, step := range steps(p) {
-		if len(step) == 4 && step[0] == "echo" && step[2] == ">>" {
+		switch {
+		case len(step) == 0 || step[0] != "echo":
+		case len(step) == 4 && step[2] == ">>":
 			files[step[3]] = append(slices.Clone(files[step[3]]), step[1]+"\n"...)
+		default:
+			out = append(out, strings.Join(step[1:], " ")+"\n")
 		}
 	}
-	return port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: []byte("(no output)")}
+	if len(out) == 0 {
+		out = []string{"(no output)"}
+	}
+	return port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: []byte(strings.Join(out, ""))}
 }
 
 // lasts returns how long the sleeps of a call take.
@@ -103,7 +111,7 @@ func played(ctx context.Context, t *testing.T, seed uint64, wrap func(rt core.Ru
 	return *report
 }
 
-// The rules 1, 3, 5 and 6 of docs/architecture/sandbox.md hold for the broker of package fake, against which the engine is
+// The rules 1, 3, 5, 6, 8 and 9 of docs/architecture/sandbox.md hold for the broker of package fake, against which the engine is
 // tested.
 func TestFakeBrokerPasses(t *testing.T) {
 	for seed := uint64(1); seed <= 30; seed++ {
@@ -173,7 +181,8 @@ type broken struct {
 	fault              string
 
 	real  map[string]port.SandboxRef // the sandbox behind a name
-	of    map[core.RunID]string      // the name a run got last
+	of    map[core.RunID]string      // the name of the open sandbox of a run
+	last  map[core.RunID]string      // the name a run got last
 	only  string                     // the name of the last sandbox that was opened
 	free  []string                   // names that were given back
 	gone  map[string]int32           // the seconds of those
@@ -192,15 +201,20 @@ const (
 	stopsWithCopy  = "stops a command when its copy goes away"
 	losesResult    = "does not keep the result of a command"
 	mixesCommands  = "runs another command under a used key"
+	takesAnother   = "gives the first result to another command"
 	runsAfterwards = "runs commands in a sandbox that was given back"
 	forgetsSeconds = "says 0 seconds when a sandbox is given back again"
 	countsOn       = "counts the seconds after the end"
 	countsNothing  = "does not count the seconds"
+	forgetsLast    = "knows nothing about a sandbox that was given back"
+	opensToAnswer  = "opens a sandbox when it is asked what it holds"
+	hidesOutput    = "does not say where the whole output is"
+	losesOutput    = "does not save the whole outputs"
 )
 
 func (b *broken) Bind(ctx context.Context, rc port.RunContext, restoreFrom string) (port.SandboxRef, error) {
 	named := func(name string) (port.SandboxRef, error) {
-		b.of[rc.Run] = name
+		b.of[rc.Run], b.last[rc.Run] = name, name
 		return port.SandboxRef{Org: rc.Org, Run: rc.Run, ID: name}, nil
 	}
 	name, known := b.of[rc.Run]
@@ -234,9 +248,32 @@ func (b *broken) Bind(ctx context.Context, rc port.RunContext, restoreFrom strin
 	return named(ref.ID)
 }
 
+func (b *broken) Find(ctx context.Context, rc port.RunContext) (port.SandboxState, error) {
+	name, known := b.last[rc.Run]
+	switch {
+	case !known && b.fault == opensToAnswer:
+		ref, err := b.Bind(ctx, rc, "")
+		return port.SandboxState{Last: ref, Open: true}, err
+	case !known, b.of[rc.Run] == "" && b.fault == forgetsLast:
+		return port.SandboxState{}, nil
+	}
+	inner := rc
+	inner.Run = b.real[name].Run
+	state, err := b.SandboxBroker.Find(ctx, inner)
+	state.Last.Run, state.Last.ID = rc.Run, name
+	return state, err
+}
+
+func (b *broken) Save(ctx context.Context, sb port.SandboxRef, all bool) (string, error) {
+	return b.SandboxBroker.Save(ctx, b.real[sb.ID], all)
+}
+
 func (b *broken) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey, p port.ToolPlan) (port.ToolResult, error) {
 	if _, gone := b.gone[sb.ID]; gone && b.fault != runsAfterwards {
-		return port.ToolResult{}, errors.New("the sandbox is gone")
+		return port.ToolResult{}, port.ErrSandboxGone
+	}
+	if b.fault == losesOutput && b.real[sb.ID].Restored && p.Tool == "read" {
+		return port.ToolResult{Status: port.ToolError, Label: port.LabelInside, Body: []byte("there is no such file")}, nil
 	}
 	ref := b.real[sb.ID]
 	inner, known := b.keys[key]
@@ -253,6 +290,10 @@ func (b *broken) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey,
 		delete(b.keys, key) // the next one starts it once more
 	case b.fault == losesResult && known:
 		r.Body = nil
+	case b.fault == takesAnother && r.Status == port.ToolDigestMismatch:
+		r.Status = port.ToolReplayed
+	case b.fault == hidesOutput:
+		r.Details = nil
 	}
 	return r, err
 }
@@ -290,7 +331,7 @@ func TestBrokenBrokersFail(t *testing.T) {
 		return func(rt core.Runtime, good port.SandboxBroker) port.SandboxBroker {
 			return &broken{
 				SandboxBroker: good, rt: rt, fault: fault, real: map[string]port.SandboxRef{}, of: map[core.RunID]string{},
-				gone: map[string]int32{}, keys: map[core.ToolKey]core.ToolKey{},
+				last: map[core.RunID]string{}, gone: map[string]int32{}, keys: map[core.ToolKey]core.ToolKey{},
 			}
 		}
 	}
@@ -308,10 +349,15 @@ func TestBrokenBrokersFail(t *testing.T) {
 		{runsAgain, "two copies ask for one command"},
 		{losesResult, "two copies ask for one command"},
 		{mixesCommands, "another command under the key"},
+		{takesAnother, "another command under the key"},
 		{forgetsSeconds, "the seconds of a sandbox"},
 		{countsOn, "the seconds of a sandbox"},
 		{countsNothing, "the seconds of a sandbox"},
 		{forgetsRun, "the next copy asks for the sandbox"},
+		{forgetsLast, "what the broker holds"},
+		{opensToAnswer, "what the broker holds"},
+		{hidesOutput, "the whole output"},
+		{losesOutput, "the whole output"},
 	} {
 		r := simulated(t, seed, wrap(f.fault))
 		if r.OK() || !slices.ContainsFunc(r.Findings, func(x kits.Finding) bool { return x.Case == f.found }) {

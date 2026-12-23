@@ -328,6 +328,11 @@ func (l life) Park(ctx context.Context, r engine.Run, why core.ParkReason, due t
 	})
 }
 
+// Settle settles nothing: no copy dies in these tests between the entry of a park or an end and its row.
+func (life) Settle(context.Context, core.Fence, runstate.RunRow, []journal.Entry) (bool, error) {
+	return false, nil
+}
+
 func (l life) Resume(_ context.Context, r engine.Run) error {
 	r.Approve(l.r.approve...)
 	if l.r.resumed == "" {

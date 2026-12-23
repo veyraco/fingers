@@ -123,7 +123,7 @@ func (t *takeover) broken(h *held) bool {
 func asks(row *runstate.RunRow, entries []journal.Entry) bool {
 	for i := len(entries) - 1; i >= 0; i-- {
 		switch entries[i].Kind {
-		case journal.KindOpen:
+		case journal.KindOpen, journal.KindScriptCalls: // code made these calls while the last answer had an open one
 			continue
 		case journal.KindAnswer, journal.KindClose:
 			return false
@@ -223,7 +223,7 @@ func (t *takeover) lost(h *held, changes []runstate.ChangeRow) (bool, error) {
 			return false, err
 		}
 		if fate.Said {
-			if err := t.settle(c, fate.State); err != nil {
+			if err := t.settle(c, fate); err != nil {
 				return false, err
 			}
 		}
@@ -257,15 +257,15 @@ func (t *takeover) tools(h *held, point string, fn func(ctx context.Context) err
 	return false, nil
 }
 
-// settle writes what became of a call to its row.
-func (t *takeover) settle(c *runstate.ChangeRow, state core.ChangeState) error {
+// settle writes what became of a call to its row, with what the owner said of a change that it made outside (FG58).
+func (t *takeover) settle(c *runstate.ChangeRow, fate unanswered.Fate) error {
 	err := t.write(func(ctx context.Context) error {
-		return t.r.d.State.SettleChange(ctx, t.f, c.Key.Org, c.Key, state, "")
+		return t.r.d.State.SettleChange(ctx, t.f, c.Key.Org, c.Key, fate.State, fate.Result)
 	})
 	if errors.Is(err, runstate.ErrState) { // the row says so already
 		err = nil
 	}
-	c.State = state
+	c.State = fate.State
 	return err
 }
 
