@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/engine"
 	takeover "github.com/veyraco/fingers/engine/recovery"
@@ -167,7 +166,7 @@ func TestAnAbortedCallLeavesItsYesAfterATakeover(t *testing.T) {
 			for _, b := range r.bodies(r.runs[0]) {
 				if m, ok := b.(*journalv1.Results); ok {
 					for _, one := range m.GetResults() {
-						if string(one.GetBody()) == texts.Get("loop/aborted.txt") {
+						if one.GetAborted() {
 							aborted++
 						}
 					}

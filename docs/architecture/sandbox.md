@@ -21,9 +21,19 @@ work there are the Rust library and tool host of this repository, which speak `t
 7. A sandbox that had no call for longer than the engine holds one (3 minutes), and in which no command runs, is saved and
    closed by the broker itself. The engine leaves a sandbox to the broker when it could not save or release it at the end
    of a run, and nobody asks for it any more. The time after the last call is the broker's own: no run pays for it.
+8. `Find` says what the broker holds for a run: its newest sandbox, whether that one is open, and the newest saved files. It opens
+   nothing. Any other call that names a sandbox which no longer exists gets `port.ErrSandboxGone`, so nobody takes a sandbox
+   that was closed for one that does not answer. Only a repeated `Release` gets its first answer again.
+9. When the tool host kept a whole output in a file, `Details` names the path in `full`. `Save` stores the folder of these files
+   too, so the path stays good in the next sandbox. When the folder is too large, the oldest files go first (above 256 MiB, a
+   guess).
 
-A broker proves the rules 1, 3, 5 and 6 with the kit in `conformance/kits/sandbox`; see
-[conformance/README.md](../../conformance/README.md). The rules 2, 4 and 7 have no proof there.
+`Exec` with another command under a key that was used runs nothing and gives `ToolDigestMismatch`.
+
+A broker proves the rules 1, 3, 5, 6, 8 and 9 with the kit in `conformance/kits/sandbox`; see
+[conformance/README.md](../../conformance/README.md). Of rule 4 the kit sees only that the next sandbox starts from the saved
+files. The rules 2 and 7 have no proof there. The Go package `tools/hostresult` turns an answer of the tool host into the result
+of the port, `full` included, so an adapter does not have to.
 
 ## What the engine does
 
@@ -50,9 +60,9 @@ A broker proves the rules 1, 3, 5 and 6 with the kit in `conformance/kits/sandbo
 
 | Failure | What the engine does |
 | --- | --- |
-| A command gets no answer, and the sandbox is still there | It asks again under the same key, for 30 seconds. Then nobody knows what became of the command, and the run parks, unless making the call again does no harm |
+| A command gets no answer, and the sandbox is still there | It asks again under the same key, for 30 seconds. Then nobody knows what became of the command, and nobody can be asked: its row says unknown, and the model reads that the command may have run. The run goes on (FG33). A command that does no harm when it runs again gets a plain error instead |
 | The sandbox is lost during a call | A reading call, or a change that gives the same state twice, runs again in the next sandbox. Any other call does not: it may have reached something outside. Its result says that it was not run again |
-| The copy dies during a command | The next copy asks under the key under which the call was planned first. The command runs once, and its result is found |
+| The copy dies during a command | The next copy asks under the key under which the call was planned first; the change row says which calls work in the sandbox (`ChangeRow.Sandbox`). The command runs once, and its result is found |
 | The sandbox cannot be opened, or does not take the flags | It tries for 30 seconds. Then the call has failed, and nothing ran |
 | Files cannot be saved | A command that waits goes first. The files are saved at the end of a later turn, and until then the sandbox is kept. When the last save fails, before the run parks or ends, the sandbox is not given back: it stays with the broker, and the row names the files that were saved before |
 | The broker hangs while the run parks or ends | After 55 seconds the engine cuts off whatever runs in the sandbox, a save too. The sandbox stays with the broker, and the end of the run is written |
@@ -70,7 +80,7 @@ be lost, and the model is not told when the row names none:
 - The sandbox stayed with the broker, which then closed it. The engine does not hear the name of the files that the broker
   saved.
 
-The contract has no question to the broker for that yet: [proposal-FX-28-1.md](../notes/proposal-FX-28-1.md) asks for one.
+`SandboxBroker.Find` answers both. The engine does not ask it yet ([FX-50.md](../built/FX-50.md)).
 
 ## What a call carries
 

@@ -119,7 +119,7 @@ or tool call has arrived.
 | --- | --- |
 | Busy, a fault of the connection or of the provider, before the answer began | Asks again after a wait: `ContextControl.OnModelError` names it, the provider's own wait is the least. All waits of a step together last at most `Config.RetryFor`; then the next model of the run's manifest; after the last one the run parks |
 | The provider is switched off, the route moved, or the connection was removed or paused | The next model of the manifest at once; after the last one the run parks |
-| The account at the provider is used up, the provider does not take the credential, or it does not know the model | Parks at once, also when the manifest has another model. The note of the park says what a person has to put right. One exception, for a conversation that is too long, is in [model-step.md](model-step.md) |
+| The account at the provider is used up, the provider does not take the credential, or it does not know the model | Parks at once with `ParkModelConnection`, also when the manifest has another model, and also when a question for a summary met it ([model-step.md](model-step.md)). The note of the park says what a person has to put right |
 | A limit cut the answer (`port.ErrCut`) | Not asked again. The answer ends with `StopTimeLimit`, see below. When the step itself failed with it there is no answer, and the attempt ends |
 | The limits cannot be asked | Tries as above, then parks |
 | A limit is reached | The attempt ends with that limit |
@@ -233,8 +233,9 @@ rows are not written must not go on.
 
 A run that leaves at the end of its turn loses nothing: the next holder writes an `open` entry and begins the next
 turn. When calls of the last answer have no result, it goes on in the same turn, with the same numbers. Before that it
-settles every change row of the run that has no result (`reconcile` in `engine/actor.go`), and it gives a turn whose
-answer is not in the journal another number, because its keys may be used. A run with a change row of such a turn goes on only
+settles every change row of the run that has no result (`reconcile` in `engine/actor.go`), except that of a command in the
+sandbox, which goes on under its key. It gives a turn whose answer is not in the journal another number, because its keys may be
+used. A run with a change row of such a turn goes on only
 when the rule in [ownership.md](ownership.md) allows it.
 
 Memory: when a copy uses more than `Config.MemoryCeiling` of its limit, a run that has waited for `Config.IdleRelease`

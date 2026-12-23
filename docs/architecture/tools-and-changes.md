@@ -84,7 +84,9 @@ Results are recorded in call order, whatever order the calls finished in.
 - **Digest.** `core.DigestOf(tool, arguments)`, over arguments that `core.CanonicalJSON` (RFC 8785) brought to one
   spelling.
 - **Row.** Before a changing call starts, its row is written under the fence, together with the rows of the other
-  changing calls of the turn. A copy that lost its shard writes nothing and starts nothing.
+  changing calls of the turn. A copy that lost its shard writes nothing and starts nothing. The row says whether the call works
+  in the sandbox (`ChangeRow.Sandbox`): no owner knows the key of such a call, and nobody has to ask what the tool is to find
+  that out.
 
 ## What the owner of a tool must do
 
@@ -121,7 +123,12 @@ the call. A key that was closed is never used again; the model is asked once mor
 of their own.
 
 The tool gateway is never asked about the key of a call in the sandbox. It does not know such keys, and its answer would
-say of a command that may have run that it did not.
+say of a command that may have run that it did not. Such a call goes on under the key under which it was planned first, because
+the sandbox finds it under that key.
+
+**What counts as the result of `CloseKey`.** An owner that says "done" and gives a result with a status that is no answer of the
+tool has not said what became of the call: that is "unknown". One function reads this answer everywhere (`port.CloseOutcome.Done`).
+The row of a change outside keeps the result that was found (`toolcall.StoredResult`), so a further attempt gets it.
 
 The rows of an order, over all its attempts, say what the agent changed. A second attempt gets the result of a change
 that was already made instead of making it twice.
@@ -129,4 +136,6 @@ that was already made instead of making it twice.
 ## Labels
 
 A result says whether its content comes from outside (`port.TrustLabel`). The label and the flag "private data was
-read" go with the run into later turns, summaries and attempts.
+read" go with the run into later turns, summaries and attempts. The flags of a run reach its order with every row of a changing
+call, with a park and with the end ([ownership.md](ownership.md)). A further attempt does not start with them yet
+([FX-50.md](../built/FX-50.md)).

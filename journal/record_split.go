@@ -42,12 +42,32 @@ func split(body proto.Message) []recordLine {
 				return changePart{Key: c.GetKey(), Tool: c.GetTool(), Target: c.GetTarget(), State: c.GetState()}
 			}),
 			Files: m.GetFiles(),
+			Calls: each(m.GetCalls(), func(c *journalv1.ModelCall) modelCallPart {
+				return modelCallPart{
+					Call: uuidText(c.GetCallId()), Connection: uuidText(c.GetConnectionId()), Model: c.GetModel(), Usage: splitUsage(c.GetUsage()),
+				}
+			}),
 		}}}
 	case *journalv1.Flags:
 		return []recordLine{{Type: lineMeta, Flags: &flagsPart{PrivateRead: m.GetPrivateRead(), Hosts: m.GetHosts()}}}
 	case *journalv1.SdkEntries:
 		return []recordLine{{Type: lineMeta, SDK: &sdkPart{
 			Sequence: m.GetSequence(), Entries: m.GetEntries(), OpenCallIDs: m.GetOpenCallIds(),
+		}}}
+	case *journalv1.ScriptCalls:
+		return []recordLine{{Type: lineMeta, ScriptCalls: &scriptCallsPart{
+			Turn:   m.GetTurn(),
+			Parent: m.GetParent(),
+			Calls: each(m.GetCalls(), func(c *journalv1.ScriptCall) scriptCallPart {
+				part := scriptCallPart{ExternalID: c.GetExternalId()}
+				if c.GetCall() != nil {
+					part.Call = splitToolCall(0, c.GetCall())
+				}
+				return part
+			}),
+			Results:     each(m.GetResults(), func(r *journalv1.CallResult) toolResultPart { return *splitResult(0, r) }),
+			PrivateRead: m.GetPrivateRead(),
+			Hosts:       m.GetHosts(),
 		}}}
 	case *journalv1.LoopStart:
 		return []recordLine{{Type: lineMeta, LoopStart: &loopStartPart{Notices: splitNotices(m.GetNotices())}}}
@@ -72,6 +92,13 @@ func split(body proto.Message) []recordLine {
 					Line:   string(e.GetRaw()),
 				}
 			}),
+			Pictures: each(m.GetPictures(), func(p *journalv1.SessionPicture) sessionPicturePart {
+				part := sessionPicturePart{Entry: p.GetEntry(), Offset: p.GetOffset()}
+				if p.GetImage() != nil {
+					part.Image = splitImage(p.GetImage())
+				}
+				return part
+			}),
 		}}}
 	}
 	return nil
@@ -93,7 +120,9 @@ func splitOpen(m *journalv1.Open) []recordLine {
 	if start == nil {
 		return lines
 	}
-	open.Start = &startPart{MemoryLate: start.GetMemoryLate()}
+	open.Start = &startPart{
+		MemoryLate: start.GetMemoryLate(), GapSeconds: start.GetGapSeconds(), PrivateRead: start.GetPrivateRead(), Hosts: start.GetHosts(),
+	}
 	add := func(role, name string, content []contentPart) {
 		lines = append(lines, recordLine{Type: lineMessage, Message: &messagePart{Role: role, Name: name, Content: content}})
 	}
@@ -121,17 +150,7 @@ func splitAnswer(m *journalv1.Answer) []recordLine {
 		StopReason:    m.GetStopReason(),
 		Notices:       splitNotices(m.GetNotices()),
 		SystemChanges: each(m.GetSystemChanges(), splitSystemChange),
-	}
-	if u := m.GetUsage(); u != nil {
-		message.Usage = &usagePart{
-			Input:          u.GetInput(),
-			CachedInput:    u.GetCachedInput(),
-			CacheWrite:     u.GetCacheWrite(),
-			CacheWriteLong: u.GetCacheWriteLong(),
-			Output:         u.GetOutput(),
-			Reasoning:      u.GetReasoning(),
-			Estimated:      u.GetEstimated(),
-		}
+		Usage:         splitUsage(m.GetUsage()),
 	}
 	lines := []recordLine{{Type: lineMessage, Message: message}}
 	for _, p := range m.GetParts() {
@@ -144,25 +163,44 @@ func splitAnswer(m *journalv1.Answer) []recordLine {
 			part.Opaque, part.Redacted = v.Reasoning.GetOpaque(), v.Reasoning.GetRedacted()
 		case *journalv1.AnswerPart_ToolCall:
 			part.Type = contentToolCall
-			c := v.ToolCall
-			lines = append(lines, recordLine{Type: lineToolCall, ToolCall: &toolCallPart{
-				Turn:           m.GetTurn(),
-				Number:         c.GetNumber(),
-				ProviderID:     c.GetProviderId(),
-				Tool:           c.GetTool(),
-				Namespace:      c.GetNamespace(),
-				Arguments:      string(c.GetArguments()),
-				ArgumentsError: c.GetArgumentsError(),
-				Key:            c.GetKey(),
-				Digest:         hex.EncodeToString(c.GetDigest()),
-				Effect:         c.GetEffect(),
-				Scope:          c.GetScope(),
-				Target:         c.GetTarget(),
-			}})
+			lines = append(lines, recordLine{Type: lineToolCall, ToolCall: splitToolCall(m.GetTurn(), v.ToolCall)})
 		}
 		message.Content = append(message.Content, part)
 	}
 	return lines
+}
+
+func splitUsage(u *journalv1.Usage) *usagePart {
+	if u == nil {
+		return nil
+	}
+	return &usagePart{
+		Input:          u.GetInput(),
+		CachedInput:    u.GetCachedInput(),
+		CacheWrite:     u.GetCacheWrite(),
+		CacheWriteLong: u.GetCacheWriteLong(),
+		Output:         u.GetOutput(),
+		Reasoning:      u.GetReasoning(),
+		Estimated:      u.GetEstimated(),
+		AICreditsMilli: u.AiCreditsMilli,
+	}
+}
+
+func splitToolCall(turn uint32, c *journalv1.ToolCall) *toolCallPart {
+	return &toolCallPart{
+		Turn:           turn,
+		Number:         c.GetNumber(),
+		ProviderID:     c.GetProviderId(),
+		Tool:           c.GetTool(),
+		Namespace:      c.GetNamespace(),
+		Arguments:      string(c.GetArguments()),
+		ArgumentsError: c.GetArgumentsError(),
+		Key:            c.GetKey(),
+		Digest:         hex.EncodeToString(c.GetDigest()),
+		Effect:         c.GetEffect(),
+		Scope:          c.GetScope(),
+		Target:         c.GetTarget(),
+	}
 }
 
 func splitSystemChange(c *journalv1.SystemChange) systemChangePart {
@@ -182,25 +220,7 @@ func splitSystemChange(c *journalv1.SystemChange) systemChangePart {
 // than its results.
 func splitResults(m *journalv1.Results) []recordLine {
 	lines := each(m.GetResults(), func(r *journalv1.CallResult) recordLine {
-		part := &toolResultPart{
-			Turn:      m.GetTurn(),
-			Number:    r.GetNumber(),
-			Status:    r.GetStatus(),
-			Label:     r.GetLabel(),
-			Truncated: r.GetTruncated(),
-			Reused:    r.GetReused(),
-			Details:   string(r.GetDetails()),
-		}
-		switch c := r.GetContent().(type) {
-		case *journalv1.CallResult_Body:
-			text := string(c.Body)
-			part.Text = &text
-		case *journalv1.CallResult_ObjectKey:
-			part.Object = c.ObjectKey
-		case *journalv1.CallResult_Parts:
-			part.Content = splitContent(c.Parts.GetParts())
-		}
-		return recordLine{Type: lineToolResult, ToolResult: part}
+		return recordLine{Type: lineToolResult, ToolResult: splitResult(m.GetTurn(), r)}
 	})
 	turn := &resultsPart{
 		Turn:        m.GetTurn(),
@@ -214,8 +234,36 @@ func splitResults(m *journalv1.Results) []recordLine {
 	return lines
 }
 
+func splitResult(turn uint32, r *journalv1.CallResult) *toolResultPart {
+	part := &toolResultPart{
+		Turn:      turn,
+		Number:    r.GetNumber(),
+		Status:    r.GetStatus(),
+		Label:     r.GetLabel(),
+		Truncated: r.GetTruncated(),
+		Reused:    r.GetReused(),
+		Details:   string(r.GetDetails()),
+		WaitFor:   uuidText(r.GetWaitFor()),
+		Aborted:   r.GetAborted(),
+	}
+	switch c := r.GetContent().(type) {
+	case *journalv1.CallResult_Body:
+		text := string(c.Body)
+		part.Text = &text
+	case *journalv1.CallResult_ObjectKey:
+		part.Object = c.ObjectKey
+	case *journalv1.CallResult_Parts:
+		part.Content = splitContent(c.Parts.GetParts())
+	}
+	return part
+}
+
 func splitClose(m *journalv1.Close) *closePart {
-	part := &closePart{Outcome: m.GetOutcome(), Evidence: m.GetEvidenceRef()}
+	part := &closePart{
+		Outcome: m.GetOutcome(), Evidence: m.GetEvidenceRef(), OrderState: m.GetOrderState(),
+		EvidenceDigest: hex.EncodeToString(m.GetEvidenceDigest()), DueAt: splitTime(m.GetDueAt()), DueKind: m.GetDueKind(),
+		Checkpoint: m.GetCheckpointRef(), FailureFingerprint: m.GetFailureFingerprint(),
+	}
 	if t := m.GetTotals(); t != nil {
 		part.Totals = &totalsPart{
 			Turns:       t.GetTurns(),
@@ -236,15 +284,19 @@ func splitContent(parts []*journalv1.ContentPart) []contentPart {
 		case *journalv1.ContentPart_Text:
 			return contentPart{Type: contentText, Text: string(v.Text)}
 		case *journalv1.ContentPart_Image:
-			return contentPart{Type: contentImage, Image: &imagePart{
-				MediaType: v.Image.GetMediaType(),
-				Size:      v.Image.GetSize(),
-				Hash:      hex.EncodeToString(v.Image.GetHash()),
-				Locator:   v.Image.GetLocator(),
-			}}
+			return contentPart{Type: contentImage, Image: splitImage(v.Image)}
 		}
 		return contentPart{}
 	})
+}
+
+func splitImage(i *journalv1.ImageRef) *imagePart {
+	return &imagePart{
+		MediaType: i.GetMediaType(),
+		Size:      i.GetSize(),
+		Hash:      hex.EncodeToString(i.GetHash()),
+		Locator:   i.GetLocator(),
+	}
 }
 
 func splitNotices(notices []*journalv1.Notice) []noticePart {

@@ -69,12 +69,15 @@ const (
 	KindSDK Kind = 7
 	// KindPark records that the run parked: reason, due time, checkpoint, interval segment.
 	KindPark Kind = 8
-	// KindClose ends the journal: outcome, evidence reference, totals.
+	// KindClose ends the journal: outcome, evidence reference, totals, and what the rows of the run and its order get.
 	KindClose Kind = 9
 	// KindSession is one batch of session entries kept byte for byte: what a session file
 	// holds that no other kind says, such as a label, a name, a change of model or an edit
 	// of an earlier entry. A run started from a job order has none.
 	KindSession Kind = 10
+	// KindScriptCalls has the tool calls that code in the sandbox made while a call of the model ran, and their results
+	// (TL18). The model saw none of them, so they are no part of the conversation.
+	KindScriptCalls Kind = 11
 	// KindLoopStart is the start of an external loop (FG8). It is written before the worker is asked to start one, and its
 	// position is the id of the start.
 	KindLoopStart Kind = 12

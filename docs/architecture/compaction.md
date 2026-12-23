@@ -35,9 +35,13 @@ A provider that does not answer does not end the attempt (RC74, U81):
    written, so all of this begins again at step 1, at most three times in a turn with the first one (a guess). When the
    step is refused after the third time too, the run parks with `ParkProviderDown`.
 
-When the account is used up, the credential is refused or the model is not known, no next model is asked. The step is asked
-once more as it is, meets the same error and parks the run, and the note says what a person has to put right. When the step
-is refused as too long instead, step 4 follows, and the note says only that no model made a summary.
+When the account is used up, the credential is refused or the model is not known, no next model is asked and nothing is tried
+again. The run parks at once with `ParkModelConnection`, and the note says what a person has to put right. The compaction hands
+the error to the engine, so this does not depend on what the next step would meet.
+
+This is about the run's own model. When the cheaper model of `Levers.Route` meets one of the three errors, the run does not park:
+its own model writes the summary, on the connection that was chosen for the run. The cheaper model is not asked again in this
+run, and the report of the compaction names the error (`Report.RouteErr`).
 
 Two things end a compaction at once, with an error and without a question to a model:
 

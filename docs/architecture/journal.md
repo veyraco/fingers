@@ -2,8 +2,8 @@
 
 **Status: built, except a durable store.** Package `journal` holds the contract (`api.go`), the codec of the bodies, the
 sealer, the epoch rule, the record of a closed run and the sweeper; `journal/mem` is the store in memory that tests and
-trials use. A platform brings its own durable store. The engine does not use any of it yet. Decisions: FG27, FG34, FG36,
-FG46, FG52, RC85, RC94, S-040, S-072, FP5, FP6.
+trials use. A platform brings its own durable store. Decisions: FG27, FG34, FG36, FG46, FG49, FG52, RC85, RC94, S-040, S-072,
+FP5, FP6, TL18.
 
 The journal is the append-only record of a run, and the truth a run is resumed from. The engine is its only writer.
 A turn makes two writes: the model's answer, before any tool that changes something, and the tool results after.
@@ -20,17 +20,38 @@ A turn makes two writes: the model's answer, before any tool that changes someth
 | 6 | flags | "Private data was read" and the hosts reached |
 | 7 | sdk | One batch of opaque session entries of a vendor's SDK, and the calls whose results it does not hold |
 | 8 | park | Reason, due time, saved files |
-| 9 | close | Outcome, evidence, totals |
-| 10 | session | Session entries kept byte for byte |
+| 9 | close | Outcome, evidence, totals, and what the rows of the run and its order get in the step after it |
+| 10 | session | Session entries kept byte for byte, and the large pictures that were taken out of them |
+| 11 | script_calls | Tool calls that code in the sandbox made while a call of the model ran, and their results |
 | 12 | loop_start | The start of an external loop, written before it is sent; its position is the id of the start. The notices of its prompt |
-
-The number 11 is not in use.
 
 The transcript is neutral, so a run can go on with a model of another request family. Images are references: the
 bytes are stored once per run under their hash.
 
 Kind 10 carries what a session file holds and no other kind says. Any of the eleven entry types of a session file,
 version 3, fits into it unchanged.
+
+Kind 11 is no part of the conversation: the model saw neither the calls nor their results. Its calls have the numbers from
+32,769 on, which no call of a model reaches, and their rows and keys are those of any other call.
+
+## Fields that came later
+
+An old journal is always read: a field or a kind is only added, and never changes its number or its meaning. What a missing
+field says stands here. The version before these fields wrote the two files in `journal/testdata`; they are read, packed and
+unpacked without a difference.
+
+| Field | An entry without it |
+| --- | --- |
+| `Open.start.gap_seconds` | Nobody knows the usual gap between two requests, so the marks of the cache keep their default lifetime |
+| `Open.start.private_read`, `hosts` | The run started without flags. Flags are only added (FG51) |
+| `Answer.usage.ai_credits_milli` | Nobody said how many AI credits the step used. A zero that is there says that it used none |
+| `Results.results.aborted` | A tool gave the result. The engine marks each result that it wrote itself, and only the mark says so |
+| `Results.results.wait_for` | The run waits for no order |
+| `Compacted.calls` | The entry says nothing about the model calls that were made for the summary |
+| `SessionEntries.pictures` | Every line is whole. The export refuses an entry with pictures until it can put them back |
+| `Close.order_state` and the fields behind it | The entry is older than them. What the rows get then follows from the outcome |
+
+An older version refuses a journal with a kind that it does not know, and keeps the bytes of a field that it does not know.
 
 ## Reading and writing
 
@@ -109,6 +130,11 @@ and never loses it. A message stays in the table until the journal is dropped; `
 2. `Store.Close` puts the journal on the work list. It comes second: from then on the journal may be dropped.
 3. `Sweeper` drops the journal and its signals some time later (`KeepClosed`).
 
+With `Sweeper.Ready` the first two may change places: the list then also shows which journals still have to be packed, and a
+copy that dies between the two loses no record. `Ready` is asked before each drop. It says that the row of the run shows its end
+and that the record is stored; what is missing it may do, and answer no until a later pass. A journal that is not ready stays
+on the list. Nobody supplies `Ready` yet, so the life cycle packs first.
+
 `Unpack` gives back every accepted entry with its position, kind, time and body, for a run that is opened again. The
 bodies are sealed anew. A record that is cut off or lost a line is an error, never a shorter run.
 
@@ -120,14 +146,17 @@ there are several, each of them says how many in `lines`, so a lost or repeated 
 
 | Type | Comes from | Holds |
 | --- | --- | --- |
-| `meta` | the header; kinds 1, 3, 6, 7, 8, 10, 12 | What is not conversation: `open`, `results`, `flags`, `sdk`, `park`, `session` or `loop_start` |
+| `meta` | the header; kinds 1, 3, 6, 7, 8, 10, 11, 12 | What is not conversation: `open`, `results`, `flags`, `sdk`, `park`, `session`, `script_calls` or `loop_start` |
 | `message` | kinds 1 and 2 | The memory core, the order, and each answer of the model |
 | `tool_call` | kind 2 | One call. The answer marks its place with a part of the type `tool_call`, in the same order |
 | `tool_result` | kind 3 | One result. Kind 3 adds a `meta` line when flags or notices came with the results |
 | `approval` | kind 1 | A run goes on after it had waited for a person. `answers` names the `park` entry |
 | `correction` | kind 4 | One stop (`kind` 1) or steer (`kind` 2) message that was applied |
 | `compaction` | kind 5 | The summary and the facts added by code |
-| `close` | kind 9 | Outcome, evidence and totals |
+| `close` | kind 9 | Outcome, evidence, totals, and what the rows get |
+
+**The outcome of a run comes from its row in the run store, never from the record.** A stopped run can be packed without a
+`close` entry.
 
 One run with a line of every type (hashes are shortened here):
 

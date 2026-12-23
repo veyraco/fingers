@@ -161,7 +161,7 @@ func TestAYesIsUsedOnce(t *testing.T) {
 }
 
 // The tool of an approved call answers with the text that the engine gives an aborted call. Its call ran and has used the yes, so
-// the next copy lets the second one wait for a person: the text of a tool alone gives no yes back.
+// the next copy lets the second one wait for a person: only the mark of the engine gives a yes back, whatever a tool says.
 func TestAToolThatSaysAbortedHasUsedTheYes(t *testing.T) {
 	for name, c := range map[string]struct {
 		status  port.ToolStatus
@@ -169,6 +169,7 @@ func TestAToolThatSaysAbortedHasUsedTheYes(t *testing.T) {
 		changed []string
 	}{
 		"an error from outside": {port.ToolError, port.LabelOutsideContent, nil},
+		"an error from inside":  {port.ToolError, port.LabelInside, nil},
 		"a success from inside": {port.ToolOK, port.LabelInside, []string{"b"}},
 	} {
 		t.Run(name, func(t *testing.T) {

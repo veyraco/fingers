@@ -656,6 +656,23 @@ func TestLeavesInTheMiddle(t *testing.T) {
 	})
 }
 
+// Code makes its calls while a call of the last answer runs (TL18). So a run whose journal ends with them asks no model as soon as
+// it goes on, and needs no slot for it.
+func TestCallsOfCodeAreNoQuestion(t *testing.T) {
+	var entries []journal.Entry
+	for i, c := range []struct {
+		kind journal.Kind
+		asks bool
+	}{
+		{journal.KindOpen, true}, {journal.KindAnswer, false}, {journal.KindScriptCalls, false}, {journal.KindOpen, false}, {journal.KindResults, true},
+	} {
+		entries = append(entries, journal.Entry{Pos: journal.Pos{Epoch: 1, Number: core.Number(i + 1)}, Kind: c.kind})
+		if got := asks(&runstate.RunRow{}, entries); got != c.asks {
+			t.Errorf("after the entry %d, %s: a model is asked at once: %t, want %t", i+1, c.kind, got, c.asks)
+		}
+	}
+}
+
 // When the journals are away the runs park, all of them after the time for one: they do not wait one after the other. No held
 // time stays open (FG31).
 func TestJournalsAreAway(t *testing.T) {

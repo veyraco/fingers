@@ -50,8 +50,9 @@ type rig struct {
 	panics uint64   // the panics that the test causes in one copy
 	watch  func(core.RunID, Event)
 	copies []*member
-	calls  int  // the calls that says made
-	deaf   bool // no tool notices the end of its context
+	calls  int    // the calls that says made
+	deaf   bool   // no tool notices the end of its context
+	gap    uint32 // the usual gap between two requests, as the manifests of place name it
 }
 
 // member is one engine copy with its keeper.
@@ -385,6 +386,11 @@ func (r *rig) place(change func(o *runstate.OrderRow), models ...port.Connection
 		models = []port.ConnectionRef{fake.ModelOpenAI()}
 	}
 	m := must(r.host.Definitions.Manifest(r.org, fake.AgentGardener, fake.JobTidy, models...))
+	if r.gap > 0 {
+		doc := *m.Doc
+		doc.GapSeconds = r.gap
+		m = must(fake.Seal(r.org, &doc))
+	}
 	rc := must(r.host.Run(r.ids, r.org, m))
 	o := runstate.OrderRow{
 		Org: rc.Org, ID: rc.Order, Kind: rc.OrderKind, RunKind: rc.Kind, Priority: rc.Priority, AgentInstallation: rc.Installation,

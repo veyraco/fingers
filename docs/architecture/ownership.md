@@ -164,10 +164,10 @@ each in a turn of its own.
 | `Leases`, `ShardsOf` | | Reads. A dead copy's lease stays readable, for its last renewal. The grants of a copy stay readable, for a claim whose answer was lost | | 0 |
 | `HolderOf` | | A read of one shard, for `Wake` only. The answer is advice: it can be old, and no rule of safety rests on it | | 0 |
 | `RunsOfShard` | F | Every run that needs its holder is found, also when a wake-up was lost | | 0 |
-| `Order`, `SpentSeconds`, `ChangesOfOrder` | | Reads. An order of another organization is not found | | 0 |
+| `Order`, `Run`, `SpentSeconds`, `ChangesOfOrder` | | Reads. An order or a run of another organization is not found. `Run` also answers for a shard that the caller does not hold: whoever packs the journal of an ended run asks it | | 0 |
 | `BeginRun` | F | Only the holder starts a run, and only a placed one | Returns the run | 1 |
 | `AckSignals` | F | The number only rises, and never above the signals that were counted, so no later stop is lost | Nothing | per signal |
-| `PlanChanges` | F | No changing call starts without its row; one row per key. All calls of a turn go in one step | `PlanExists` with the first row | 6 |
+| `PlanChanges` | F | No changing call starts without its row; one row per key. All calls of a turn go in one step, and the flags of the run reach the order with them | `PlanExists` with the first row | 6 |
 | `SettleChange` | F | Done and refused are final; the first result stays | Nothing | 2 |
 | `Park` | F | Run, interval, order and due time change together; a parked run holds no place | Nothing | per park |
 | `EndRun` | F | A run ends once, and its order is closed at most once | The first result | 1 |
@@ -179,6 +179,11 @@ a test counts it on the store in memory. The 12 steps write 16 rows.
 
 `PlanChanges` under a lost shard returns `ErrFenced` and also the outcome "fenced" for every plan, so that a caller who
 looks at only one of them does not start the call.
+
+`PlanChanges`, `Park` and `EndRun` join the flags of the run into its order (`runstate.Flags`): private data was read, and the hosts
+that were reached. Flags are only added, each host stands once, and a repeat adds nothing. So a further attempt, and whoever
+places a sub-job, finds on the order what every attempt before has read (FG51). `EndRun` also appends the failure of the attempt
+to those of the order (`FailureFingerprint`), once.
 
 An outside change is settled with the reference of its result. An inside change needs no second write: its result is
 read from the owner by key. When it is settled all the same, the reference is not kept.
@@ -217,6 +222,24 @@ An order, with the moves a platform makes outside the engine:
   can no longer park.
 
 A change: planned → done, unknown or refused; unknown → done or refused.
+
+## Steps of the platform about a parked run
+
+A parked run belongs to the platform. It makes each step below in a transaction of its own, with the conditions of
+`runstate/rules.go`; `mem.Database` has them for tests.
+
+- **Waiting for sub-jobs (FG49).** A run that parks with `ParkSubJob` waits for every open order whose parent is its own order
+  (`KeepsWaiting`). `Park` reads those orders before it changes its own row, and holds them until its step is over. When none
+  is open, the due time of the run is now, so a sub-job that ended first is not missed. `WakeParent` makes the parent due when
+  the last sub-job is closed. It is a step after the end of a sub-job, never a part of it: a parent that parks and a sub-job
+  that ends would wait for each other's rows.
+- **A person decides an unknown change (FG33).** `DecideChange` takes the answer only while the run is parked with
+  `ParkChangeUnknown` and the change is unknown (`CheckDecision`). "Not made" makes the row refused, and the call may be made
+  again; "made" makes it done, with a result that says so. The first answer counts. Nobody can answer for a command in a
+  sandbox. When no change of the run is unknown any more, the run is due now.
+- **`ParkModelConnection` is ended by a person only.** The account is used up, the credential is refused, or the provider has no
+  model of that name. Time mends none of them, so a platform that gives parked runs their place again by itself leaves this
+  reason alone.
 
 ## Held time
 

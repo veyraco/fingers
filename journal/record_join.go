@@ -42,9 +42,13 @@ func joinBody(lines []recordLine) (proto.Message, error) {
 	case KindSteer:
 		return joinSteer(lines)
 	case KindSession:
-		return joinSession(orEmpty(lines[0].Session)), nil
+		return joinSession(orEmpty(lines[0].Session))
 	case KindCompacted:
 		p := orEmpty(lines[0].Compaction)
+		calls, err := tryEach(p.Calls, joinModelCall)
+		if err != nil {
+			return nil, err
+		}
 		return &journalv1.Compacted{
 			ThroughTurn: p.ThroughTurn,
 			Summary:     []byte(p.Summary),
@@ -54,6 +58,7 @@ func joinBody(lines []recordLine) (proto.Message, error) {
 				return &journalv1.MadeChange{Key: c.Key, Tool: c.Tool, Target: c.Target, State: c.State}
 			}),
 			Files: p.Files,
+			Calls: calls,
 		}, nil
 	case KindFlags:
 		p := orEmpty(lines[0].Flags)
@@ -61,6 +66,8 @@ func joinBody(lines []recordLine) (proto.Message, error) {
 	case KindSDK:
 		p := orEmpty(lines[0].SDK)
 		return &journalv1.SdkEntries{Sequence: p.Sequence, Entries: p.Entries, OpenCallIds: p.OpenCallIDs}, nil
+	case KindScriptCalls:
+		return joinScriptCalls(orEmpty(lines[0].ScriptCalls))
 	case KindLoopStart:
 		return &journalv1.LoopStart{Notices: joinNotices(orEmpty(lines[0].LoopStart).Notices)}, nil
 	case KindPark:
@@ -73,7 +80,7 @@ func joinBody(lines []recordLine) (proto.Message, error) {
 			Note:            p.Note,
 		}, nil
 	case KindClose:
-		return joinClose(orEmpty(lines[0].Close)), nil
+		return joinClose(orEmpty(lines[0].Close))
 	}
 	return nil, nil
 }
@@ -101,7 +108,9 @@ func joinOpen(lines []recordLine) (proto.Message, error) {
 	if p.Start == nil {
 		return m, nil
 	}
-	m.Start = &journalv1.StartContext{MemoryLate: p.Start.MemoryLate}
+	m.Start = &journalv1.StartContext{
+		MemoryLate: p.Start.MemoryLate, GapSeconds: p.Start.GapSeconds, PrivateRead: p.Start.PrivateRead, Hosts: p.Start.Hosts,
+	}
 	for i := range lines[1:] {
 		message := orEmpty(lines[1+i].Message)
 		switch message.Name {
@@ -148,17 +157,7 @@ func joinAnswer(lines []recordLine) (proto.Message, error) {
 		StopReason:    p.StopReason,
 		Notices:       joinNotices(p.Notices),
 		SystemChanges: each(p.SystemChanges, joinSystemChange),
-	}
-	if u := p.Usage; u != nil {
-		m.Usage = &journalv1.Usage{
-			Input:          u.Input,
-			CachedInput:    u.CachedInput,
-			CacheWrite:     u.CacheWrite,
-			CacheWriteLong: u.CacheWriteLong,
-			Output:         u.Output,
-			Reasoning:      u.Reasoning,
-			Estimated:      u.Estimated,
-		}
+		Usage:         joinUsage(p.Usage),
 	}
 	calls := lines[1:]
 	for _, c := range p.Content {
@@ -186,6 +185,34 @@ func joinAnswer(lines []recordLine) (proto.Message, error) {
 		return nil, fmt.Errorf("%w: a line that the answer does not name", ErrRecord)
 	}
 	return m, nil
+}
+
+func joinUsage(u *usagePart) *journalv1.Usage {
+	if u == nil {
+		return nil
+	}
+	return &journalv1.Usage{
+		Input:          u.Input,
+		CachedInput:    u.CachedInput,
+		CacheWrite:     u.CacheWrite,
+		CacheWriteLong: u.CacheWriteLong,
+		Output:         u.Output,
+		Reasoning:      u.Reasoning,
+		Estimated:      u.Estimated,
+		AiCreditsMilli: u.AICreditsMilli,
+	}
+}
+
+func joinModelCall(p modelCallPart) (*journalv1.ModelCall, error) {
+	callID, err := idBytes(p.Call)
+	if err != nil {
+		return nil, err
+	}
+	connectionID, err := idBytes(p.Connection)
+	if err != nil {
+		return nil, err
+	}
+	return &journalv1.ModelCall{CallId: callID, ConnectionId: connectionID, Model: p.Model, Usage: joinUsage(p.Usage)}, nil
 }
 
 func joinToolCall(p *toolCallPart) (*journalv1.ToolCall, error) {
@@ -229,30 +256,66 @@ func joinResults(lines []recordLine) (proto.Message, error) {
 			continue
 		}
 		p := orEmpty(lines[i].ToolResult)
-		r := &journalv1.CallResult{
-			Number:    p.Number,
-			Status:    p.Status,
-			Label:     p.Label,
-			Truncated: p.Truncated,
-			Reused:    p.Reused,
-			Details:   []byte(p.Details),
-		}
-		switch {
-		case p.Text != nil:
-			r.Content = &journalv1.CallResult_Body{Body: []byte(*p.Text)}
-		case p.Object != "":
-			r.Content = &journalv1.CallResult_ObjectKey{ObjectKey: p.Object}
-		case len(p.Content) > 0:
-			parts, err := joinContent(p.Content)
-			if err != nil {
-				return nil, err
-			}
-			r.Content = &journalv1.CallResult_Parts{Parts: &journalv1.ContentParts{Parts: parts}}
+		r, err := joinResult(*p)
+		if err != nil {
+			return nil, err
 		}
 		m.Turn = p.Turn
 		m.Results = append(m.Results, r)
 	}
 	return m, nil
+}
+
+func joinResult(p toolResultPart) (*journalv1.CallResult, error) {
+	order, err := idBytes(p.WaitFor)
+	if err != nil {
+		return nil, err
+	}
+	r := &journalv1.CallResult{
+		Number:    p.Number,
+		Status:    p.Status,
+		Label:     p.Label,
+		Truncated: p.Truncated,
+		Reused:    p.Reused,
+		Details:   []byte(p.Details),
+		WaitFor:   order,
+		Aborted:   p.Aborted,
+	}
+	switch {
+	case p.Text != nil:
+		r.Content = &journalv1.CallResult_Body{Body: []byte(*p.Text)}
+	case p.Object != "":
+		r.Content = &journalv1.CallResult_ObjectKey{ObjectKey: p.Object}
+	case len(p.Content) > 0:
+		parts, err := joinContent(p.Content)
+		if err != nil {
+			return nil, err
+		}
+		r.Content = &journalv1.CallResult_Parts{Parts: &journalv1.ContentParts{Parts: parts}}
+	}
+	return r, nil
+}
+
+func joinScriptCalls(p *scriptCallsPart) (proto.Message, error) {
+	calls, err := tryEach(p.Calls, func(c scriptCallPart) (*journalv1.ScriptCall, error) {
+		out := &journalv1.ScriptCall{ExternalId: c.ExternalID}
+		if c.Call == nil {
+			return out, nil
+		}
+		call, err := joinToolCall(c.Call)
+		out.Call = call
+		return out, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	results, err := tryEach(p.Results, joinResult)
+	if err != nil {
+		return nil, err
+	}
+	return &journalv1.ScriptCalls{
+		Turn: p.Turn, Parent: p.Parent, Calls: calls, Results: results, PrivateRead: p.PrivateRead, Hosts: p.Hosts,
+	}, nil
 }
 
 func joinSteer(lines []recordLine) (proto.Message, error) {
@@ -277,16 +340,36 @@ func joinSteer(lines []recordLine) (proto.Message, error) {
 	return m, nil
 }
 
-func joinSession(p *sessionPart) proto.Message {
+func joinSession(p *sessionPart) (proto.Message, error) {
+	pictures, err := tryEach(p.Pictures, func(c sessionPicturePart) (*journalv1.SessionPicture, error) {
+		out := &journalv1.SessionPicture{Entry: c.Entry, Offset: c.Offset}
+		if c.Image == nil {
+			return out, nil
+		}
+		image, err := joinImage(c.Image)
+		out.Image = image
+		return out, err
+	})
+	if err != nil {
+		return nil, err
+	}
 	return &journalv1.SessionEntries{
 		Entries: each(p.Entries, func(e sessionEntryPart) *journalv1.SessionEntry {
 			return &journalv1.SessionEntry{Type: e.Type, Id: e.ID, ParentId: e.Parent, At: joinTime(e.At), Raw: []byte(e.Line)}
 		}),
-	}
+		Pictures: pictures,
+	}, nil
 }
 
-func joinClose(p *closePart) proto.Message {
-	m := &journalv1.Close{Outcome: p.Outcome, EvidenceRef: p.Evidence}
+func joinClose(p *closePart) (proto.Message, error) {
+	digest, err := hexBytes(p.EvidenceDigest)
+	if err != nil {
+		return nil, err
+	}
+	m := &journalv1.Close{
+		Outcome: p.Outcome, EvidenceRef: p.Evidence, OrderState: p.OrderState, EvidenceDigest: digest, DueAt: joinTime(p.DueAt),
+		DueKind: p.DueKind, CheckpointRef: p.Checkpoint, FailureFingerprint: p.FailureFingerprint,
+	}
 	if t := p.Totals; t != nil {
 		m.Totals = &journalv1.Totals{
 			Turns:       t.Turns,
@@ -298,7 +381,7 @@ func joinClose(p *closePart) proto.Message {
 			Output:      t.Output,
 		}
 	}
-	return m
+	return m, nil
 }
 
 func joinContent(content []contentPart) ([]*journalv1.ContentPart, error) {
@@ -309,18 +392,23 @@ func joinContent(content []contentPart) ([]*journalv1.ContentPart, error) {
 		case contentText:
 			part.Part = &journalv1.ContentPart_Text{Text: []byte(c.Text)}
 		case contentImage:
-			image := orEmpty(c.Image)
-			hash, err := hexBytes(image.Hash)
+			image, err := joinImage(orEmpty(c.Image))
 			if err != nil {
 				return nil, err
 			}
-			part.Part = &journalv1.ContentPart_Image{Image: &journalv1.ImageRef{
-				MediaType: image.MediaType, Size: image.Size, Hash: hash, Locator: image.Locator,
-			}}
+			part.Part = &journalv1.ContentPart_Image{Image: image}
 		}
 		parts = append(parts, part)
 	}
 	return parts, nil
+}
+
+func joinImage(p *imagePart) (*journalv1.ImageRef, error) {
+	hash, err := hexBytes(p.Hash)
+	if err != nil {
+		return nil, err
+	}
+	return &journalv1.ImageRef{MediaType: p.MediaType, Size: p.Size, Hash: hash, Locator: p.Locator}, nil
 }
 
 func joinNotices(notices []noticePart) []*journalv1.Notice {
@@ -354,6 +442,19 @@ func hexBytes(text string) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
 	}
 	return b, nil
+}
+
+// tryEach is each for a function that can fail.
+func tryEach[A, B any](list []A, f func(A) (B, error)) ([]B, error) {
+	var out []B
+	for _, a := range list {
+		b, err := f(a)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, nil
 }
 
 // orEmpty spares the callers a check: a payload that is missing reads as an empty one.

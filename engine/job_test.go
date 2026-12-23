@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -1011,6 +1012,34 @@ func TestParkOfAnotherCopy(t *testing.T) {
 	})
 }
 
+// A dead copy had made a change and written nothing of it. The next copy learns the result from the owner. The row of a change
+// outside keeps it, so that a further attempt does not make the change once more (FG58); a row inside keeps none.
+func TestARowKeepsWhatTheOwnerSays(t *testing.T) {
+	for scope, kept := range map[core.Scope]bool{core.ScopeInside: false, core.ScopeOutside: true} {
+		t.Run(scope.String(), func(t *testing.T) {
+			send := tool("send", core.EffectRepeatableWithKey, 0)
+			send.Scope = scope
+			play(t, 3, 5*time.Minute, []fake.Tool{send}, func(r *rig) func() {
+				r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				check(r.script.Add(r.says("send>a"), r.says(allDone)))
+				r.w.OnPoint("a", "toolcall/ended", kernel.KillHere())
+				r.when("call send", time.Second, func() { r.add("b", 2, Hooks{}) })
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if n := r.count("call"); n != 1 || r.changes()["a"] != 1 {
+						t.Errorf("%d calls, and the changes are %v", n, r.changes())
+					}
+					rows := must(r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), r.org, j.rc.Order))
+					if len(rows) != 1 || rows[0].State != core.ChangeDone || strings.Contains(rows[0].ResultRef, `"text":"ok"`) != kept {
+						t.Errorf("the change rows are %+v; the result is kept there: want %t", rows, kept)
+					}
+				}
+			})
+		})
+	}
+}
+
 // A stop that comes before a call starts again does not say that the first try of it changed nothing: what nobody knew before
 // the run parked, nobody knows after it (GR685).
 func TestStopBeforeAnUnknownCall(t *testing.T) {
@@ -1204,6 +1233,40 @@ func TestAICreditsOfTheLastStep(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The manifest says how long a job of this kind usually waits between two requests, and the start entry repeats it. The marks
+// of the fixed part ask for the long lifetime only when the usual one would be over by then (FG18, WI36).
+func TestUsualGapOfAJob(t *testing.T) {
+	for gap, long := range map[uint32]bool{0: false, 60: false, 600: true} {
+		t.Run(strconv.Itoa(int(gap)), func(t *testing.T) {
+			play(t, 1, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
+				r.gap = gap
+				r.add("a", 1, Hooks{})
+				j := r.place(nil, fake.ModelAnthropic())
+				check(r.script.Add(r.says("look>a"), r.says(allDone)))
+				return func() {
+					j.ended(core.OutcomeFinished)
+					for i, req := range r.script.Requests() {
+						var sent []byte
+						for _, s := range req.Content.Sections {
+							sent = append(sent, bytes.Join(s.Data, nil)...)
+						}
+						if bytes.Contains(sent, []byte(`"ttl":"1h"`)) != long {
+							t.Errorf("request %d asks for the long lifetime: %t, want %t", i+1, !long, long)
+						}
+					}
+					body, err := journal.DecodeBody(journal.KindOpen, j.entries()[0].Body)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got := body.(*journalv1.Open).GetStart().GetGapSeconds(); got != gap {
+						t.Errorf("the start entry names a gap of %d s", got)
+					}
+				}
+			})
+		})
+	}
 }
 
 // shortening is a context hook that writes a compaction when the conversation is too long, and leaves nothing but the order.

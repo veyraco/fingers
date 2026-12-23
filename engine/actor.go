@@ -490,7 +490,9 @@ func (a *actor) start(ctx context.Context) error {
 		return err
 	}
 	order := messageBlock(dialect.BlockOrder, nil, parts)
-	start := &journalv1.StartContext{OrderMessage: order.Text, OrderContent: partsBody(order.Content)}
+	start := &journalv1.StartContext{
+		OrderMessage: order.Text, OrderContent: partsBody(order.Content), GapSeconds: a.rc.Manifest.Doc.GapSeconds,
+	}
 	start.MemoryCore, start.MemoryLate = memory()
 	a.core = start.MemoryCore
 	if err := a.openEpoch(journalv1.OpenReason_OPEN_REASON_START, start); err != nil {
