@@ -171,7 +171,7 @@ func (a *actor) again(_ context.Context, err error, try int) (bool, error) {
 		if a.broken != nil {
 			return false, a.broken
 		}
-		if giveUp {
+		if giveUp && try > 90 {
 			return false, nil
 		}
 		return true, a.waits(wait)
