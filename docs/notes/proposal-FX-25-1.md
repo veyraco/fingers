@@ -37,12 +37,29 @@ results of the turn and parks with `core.ParkSubJob`. The end of that order wake
 
 ## 4. Ended runs that were not packed
 
-`runstate.EndInput.PackedRef` is written with the end of a run, but the record is written after the end, so that packing
-never holds the place. Nothing notes afterwards that a run was packed, and nothing lists the ended runs that were not. A
-copy that dies between the two leaves a journal that is never dropped.
+The record is written after the end of the run, so that packing never holds the place. The run store does not note the
+record afterwards, and it need not: GR666 ruled that there is no method for it, because the name of the object follows
+from the organization and the run (`RecordKey`). What is missing is a way to find the ended runs whose journal was never
+packed. A copy that dies between the end and the packing leaves such a journal, and it is never dropped.
 
-**Asked:** a method of `runstate.Store` that notes the packed record of an ended run, and one that lists the ended runs
-without one, by shard. The sweep of the engine can then call `Lifecycle.Pack` for them.
+**Asked:** how the ended runs whose journal was never packed are listed. The sweep of the engine can then call
+`Lifecycle.Pack` for them. Until then such a journal stays, and `Pack` can be called for a run that somebody knows.
+
+## 5. The deadline of a draft
+
+The comment of `port.ProofResult.Deadline` says "when the wait ends (FG14); zero = the order's own deadline", for every
+later proof. `waits` in `engine/lifecycle/finish.go` follows it for an outside event only. When the check names no time for
+a draft, the order gets no due time: it waits until a person answers, and is never accepted silently. The deadline of the
+order is meant for the work. If it counted for a draft, a person could lose the right to say no long before the seven days
+of FG14 are over.
+
+**Asked:** two things.
+
+- The comment says what the code does: "set when State is ProofLater: when the wait ends (FG14). Zero: for an outside
+  event the order's own deadline; for a draft no deadline, so it is never accepted silently." If zero is to mean the
+  deadline of the order for a draft too, `waits` changes instead, and its test with it.
+- Who supplies the seven days of FG14: the check, which then always names the time for a draft, or the platform, which
+  sets the due time of an order that waits for the acceptance of a draft without one. Nobody does today.
 
 ## A small one in the engine
 

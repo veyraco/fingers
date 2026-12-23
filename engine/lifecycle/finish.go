@@ -49,7 +49,7 @@ func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, e
 	case err != nil: // no entry can be written either, so the run waits for its journal
 		return engine.Parked, l.Park(ctx, r, core.ParkJournalUnavailable, time.Time{}, "")
 	}
-	closed, _, err := fate(entries)
+	closed, _, _, err := fate(entries)
 	if err != nil {
 		return engine.Ended, err
 	}

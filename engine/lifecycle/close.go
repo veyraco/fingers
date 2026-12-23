@@ -83,15 +83,19 @@ func evidenceBody(e port.Evidence) ([]byte, error) {
 // run go on. f is the fence of the new holder, row the row of the run, and entries its accepted entries with plain bodies,
 // with or without the open entry of the takeover.
 //
-// It reports whether the run is settled; then nobody goes on with it. It writes nothing for any other run, and it changes
-// nothing when the write was made after all. An error that wraps runstate.ErrState means that the order of a parked run was
-// closed in the meantime; the caller ends such a run as stopped.
+// A run that was parked and got its place back also ends its journal with the park entry until its copy writes the next one.
+// Its row tells it apart: the write of a park notes the position of the entry, and a resume leaves it there. Such a run is
+// not parked again, because nobody would wake it a second time.
+//
+// Settle reports whether the run is settled; then nobody goes on with it. It writes nothing for any other run, and it
+// changes nothing when the write was made after all. An error that wraps runstate.ErrState means that the order of a
+// parked run was closed in the meantime; the caller ends such a run as stopped.
 //
 // The close entry has less than the first write had. What is missing is read from the order: the kind of the proof, and its
 // deadline when an outside event is awaited. A digest of the evidence and a deadline that the check named are lost, and a
 // failed attempt is not followed by another one, because the entry does not say why it failed.
 func (l *Lifecycle) Settle(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (settled bool, err error) {
-	closed, parked, err := fate(entries)
+	closed, parked, parkedAt, err := fate(entries)
 	if err != nil {
 		return false, err
 	}
@@ -99,7 +103,7 @@ func (l *Lifecycle) Settle(ctx context.Context, f core.Fence, row runstate.RunRo
 	case closed != nil:
 		_, err = l.endAgain(ctx, f, row, closed, entries[len(entries)-1].Pos)
 		return err == nil, err
-	case parked != nil && row.State == core.RunRunning:
+	case parked != nil && row.State == core.RunRunning && (journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}).Before(parkedAt):
 		at := entries[len(entries)-1].Pos
 		in := runstate.ParkInput{
 			Org: row.Org, Run: row.ID, Order: row.Order, Reason: core.ParkReason(parked.GetReason()),
@@ -133,8 +137,8 @@ func (l *Lifecycle) endAgain(ctx context.Context, f core.Fence, row runstate.Run
 }
 
 // fate says how the journal of a run ends: with its close entry, with a park entry that nothing follows, or with neither.
-// The open entry of a takeover does not count; that of a resume does.
-func fate(entries []journal.Entry) (closed *journalv1.Close, parked *journalv1.Park, err error) {
+// The open entry of a takeover does not count; that of a resume does. parkedAt is the position of the park entry.
+func fate(entries []journal.Entry) (closed *journalv1.Close, parked *journalv1.Park, parkedAt journal.Pos, err error) {
 	for _, e := range entries {
 		if e.Kind != journal.KindClose && e.Kind != journal.KindPark && e.Kind != journal.KindOpen {
 			parked = nil
@@ -142,7 +146,7 @@ func fate(entries []journal.Entry) (closed *journalv1.Close, parked *journalv1.P
 		}
 		body, err := journal.DecodeBody(e.Kind, e.Body)
 		if err != nil {
-			return nil, nil, fmt.Errorf("lifecycle: entry %s: %w", e.Pos, err)
+			return nil, nil, journal.Pos{}, fmt.Errorf("lifecycle: entry %s: %w", e.Pos, err)
 		}
 		switch m := body.(type) {
 		case *journalv1.Close:
@@ -150,12 +154,12 @@ func fate(entries []journal.Entry) (closed *journalv1.Close, parked *journalv1.P
 				closed = m
 			}
 		case *journalv1.Park:
-			parked = m
+			parked, parkedAt = m, e.Pos
 		case *journalv1.Open:
 			if m.GetReason() != journalv1.OpenReason_OPEN_REASON_TAKEOVER {
 				parked = nil
 			}
 		}
 	}
-	return closed, parked, nil
+	return closed, parked, parkedAt, nil
 }

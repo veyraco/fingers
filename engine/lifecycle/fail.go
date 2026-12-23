@@ -31,7 +31,7 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 	// A journal that cannot be read most likely takes no entry either. The write of the entry then says so in the words
 	// that the engine knows, and the run parks.
 	if err == nil {
-		if closed, _, err := fate(entries); err == nil && closed != nil {
+		if closed, _, _, err := fate(entries); err == nil && closed != nil {
 			return l.endAgain(ctx, r.Fence(), r.Row(), closed, entries[len(entries)-1].Pos)
 		}
 	}

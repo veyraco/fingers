@@ -692,7 +692,7 @@ func TestFate(t *testing.T) {
 		"closed":                {entries: []journal.Entry{start, shut}, closed: true},
 		"closed and taken over": {entries: []journal.Entry{start, shut, takeover, entry(journal.KindSteer)}, closed: true},
 	} {
-		closed, parked, err := fate(c.entries)
+		closed, parked, _, err := fate(c.entries)
 		if err != nil || (closed != nil) != c.closed || (parked != nil) != c.parked {
 			t.Errorf("%s: closed %t, parked %t, %v", name, closed != nil, parked != nil, err)
 		}
