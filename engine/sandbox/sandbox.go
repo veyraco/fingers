@@ -167,9 +167,15 @@ func (s *Sessions) Flags(_ context.Context, r engine.Run, private bool, hosts []
 }
 
 // EndOfTurn implements engine.SandboxSession. It tells the model about a new sandbox, once, and saves the changed files. The
-// save goes on in the background: the next model step does not wait for it, the next command does.
+// save goes on in the background: the next model step does not wait for it, the next command does. The engine never calls it
+// after the Release of the same end, so a run whose sandbox stayed with the broker is back, also without a call.
 func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
-	b := s.known(r)
+	s.mu.Lock()
+	b := s.find(r)
+	if b != nil {
+		b.back(r.Context(), leftOf(r))
+	}
+	s.mu.Unlock()
 	if b == nil {
 		return nil
 	}
@@ -207,9 +213,14 @@ func (s *Sessions) Checkpoint(r engine.Run) string {
 
 // known returns the box of a run under the epoch of its fence, nil when there is none.
 func (s *Sessions) known(r engine.Run) *box {
-	rc := r.Context()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.find(r)
+}
+
+// find is known for a caller that holds the lock.
+func (s *Sessions) find(r engine.Run) *box {
+	rc := r.Context()
 	if b := s.boxes[place{rc.Org, rc.Run}]; b != nil && b.fence == r.Fence() {
 		return b
 	}
@@ -239,9 +250,7 @@ func (s *Sessions) box(r engine.Run) (*box, error) {
 		b.startTimer()
 		b.mu.Unlock()
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.rc, b.left, b.ended = rc, leftOf(r), false // a run that was parked comes back with another handle and another clock
+	b.back(rc, leftOf(r))
 	return b, nil
 }
 

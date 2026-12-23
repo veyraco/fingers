@@ -409,7 +409,8 @@ const (
 	WakeOverCapacity WakeStatus = 4 // the run starts when there is room (FG48)
 )
 
-// Taken is a run that Recovery made ready to go on (FG30).
+// Taken is a run that Recovery made ready to go on (FG30). The open entry of the new epoch is written before Engine.TakeOver,
+// for every run that has an entry.
 type Taken struct {
 	Row     runstate.RunRow
 	Entries []journal.Entry // the accepted chain with open bodies, as journal.Load returns it, and what recovery added

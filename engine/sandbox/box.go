@@ -48,7 +48,7 @@ type box struct {
 	running    int    // the commands that run
 	armed      uint64 // counts the timers; only the newest one counts
 	disarm     func() bool
-	ended      bool // the run stopped working here, and did not come back
+	ended      bool // the run stopped working here, and nothing shows yet that it came back; see back
 
 	first map[callAt]core.ToolKey // the first key of a call that an older epoch planned; nil until it was read
 }
@@ -90,6 +90,15 @@ func (m meter) own() int32 {
 type use struct {
 	ref    port.SandboxRef
 	opened uint64
+}
+
+// back notes that the run works here: one that was parked comes back with another handle and another clock, and its next end is
+// a new one. A call, the flags and the end of a turn show it. The caller holds the lock of the sessions, so the box is not
+// forgotten at the same moment (Sessions.drop).
+func (b *box) back(rc port.RunContext, left func() time.Duration) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.rc, b.left, b.ended = rc, left, false
 }
 
 // turn waits until nobody else opens, saves or gives back. It fails only when ctx has ended. pass gives the turn on.
@@ -465,7 +474,7 @@ func (b *box) cut() {
 
 // end saves all files and gives the sandbox back because the run stops working here (FG39). It does not wait for a command
 // that was given up: that one ends with the sandbox. A copy that lost the run in the meantime leaves the sandbox alone, because
-// the next holder may work in it already. A second end does nothing, until the run comes back.
+// the next holder may work in it already. A second end does nothing, until the run shows that it is back.
 //
 // All of it takes endFor at most, also when the broker hangs or somebody else has the turn: endRest before that the end gives
 // up, and what began before it is cut off. A sandbox that was not given back by then, or whose files could not be saved, stays
@@ -484,7 +493,7 @@ func (b *box) end(ctx context.Context) error {
 	defer done()
 	work, stop := lasting(rt, whole, endFor-endRest)
 	defer stop()
-	wait, giveUp := lasting(rt, ctx, time.Hour) // PROOF: taken back in the next commit
+	wait, giveUp := lasting(rt, ctx, endFor-endRest)
 	defer giveUp()
 
 	mine := b.turn(wait) == nil

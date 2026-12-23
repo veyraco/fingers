@@ -665,7 +665,7 @@ func (a *actor) visit() (Verdict, error) {
 	}
 	p, err := history(entries, a.get)
 	if err != nil {
-		return Ended, unavailable(err)
+		return Ended, a.unread(unavailable(err))
 	}
 	if p.ended == journal.KindClose {
 		return a.closed(p.outcome)
@@ -685,8 +685,8 @@ func (a *actor) visit() (Verdict, error) {
 }
 
 // unread looks whether a parked run was stopped whose journal has a gap or cannot be read: a person's stop never waits for a
-// journal. Nothing is written into this journal, because the next entry has no place in it. Without a stop the run stays
-// parked, and the error says why.
+// journal. The objects with its large results are a part of it. Nothing is written into this journal: the next entry has no
+// place in it, or nobody knows what stands in front of it. Without a stop the run stays parked, and the error says why.
 func (a *actor) unread(why error) error {
 	a.shut = why
 	var all []journal.Signal
