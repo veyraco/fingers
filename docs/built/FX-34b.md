@@ -40,6 +40,7 @@ Where the rules leave something open, the kit asks only for what they surely say
 | Two calls in one turn | At the same moment, or one after the other | |
 | The engine is silent | Any pause between two tries, as long as the loop is there after two thirds of its time | A loop that is gone after nine tenths of the time, or still there after thirteen tenths |
 | After `Stop` | A last batch, a report of the end, or neither | A tool call, a question to the model |
+| After `ErrOldStart` | One request at a time, so that no other one waits | Another request, a call or a batch, that still waits for its answer |
 | After a later start was taken | | Anything from the older loop, and a call of it that still waits |
 | A batch that the engine answers with a lower number than its own | The same batch again, or `dropped_before` in the next one | Going on as if it were stored |
 | After an answer with `stop` | A batch that names calls whose results the SDK did not take in | No batch at all; an end while a call that was sent never got its answer, also when the worker gave it up; an outcome other than "stopped"; more than 10 s |
@@ -59,6 +60,8 @@ A request that was under way when the loop had to end is not counted for 1 s.
 | Time to end after `stop` | 10 s | `endFor` in `cases.go` | The engine waits as long, see [external-loop.md](../architecture/external-loop.md) |
 | Rounds of several copies of a start, and copies | 8 and 3 | `cases.go` | Enough for the fault in the tests. A pass is no proof against a race |
 | Time without an answer until a loop is given up | 15 min | `GiveUpAfter` | Rule 2 |
+| The shortest such time that a subject may have | 30 s, guess | `LeastGiveUp` | The kit holds an answer back for up to 20 s |
+| How long the request that gets `ErrOldStart` is held back | 2 s, guess | `beside` in `cases.go` | Another call or a batch can come beside it |
 
 On a real clock the kit takes about three minutes and six times `GiveUp`, and what the worker itself needs. This is worked out from the
 clock of the simulator: before `nobodyAnswers` had the batch, the last case began after 1 h 11 min 48 s with 15 minutes, and after
@@ -73,7 +76,7 @@ Fast tests in the job `test`.
 | A small worker that keeps the contract passes, on 20 seeds of the simulator | `TestGoodWorkerPasses` |
 | Seven other ways to keep it pass too: the kit asks for nothing that the contract leaves open | `TestOtherGoodWorkersPass` |
 | The kit works with real tasks and a clock that jumps | `TestGoodWorkerPassesOnRealTasks` |
-| 66 workers with one fault each fail, and the case that is there for the fault finds it; every case finds at least one | `TestBrokenWorkersFail` |
+| 67 workers with one fault each fail, and the case that is there for the fault finds it; every case finds at least one | `TestBrokenWorkersFail` |
 | A kit whose context has ended stops every loop that it started | `TestCancelledKitLeavesNoLoop` |
 | What does not apply is skipped, also the 15 minutes, and a subject that cannot be tested is not OK | `TestWhatDoesNotApplyIsSkipped`, `TestUnusableSubject` |
 | A subject that offers to lose a batch or its memory and cannot is told so | `TestSubjectThatCannotFail` |

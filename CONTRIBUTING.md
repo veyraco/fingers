@@ -30,8 +30,8 @@ by working around it.
 1. Nothing imports another repository of Veyra. They are private; this one is not.
 2. `core` imports only the standard library. `dialect` is a module without any requirement, so that other programs can
    import it alone.
-3. Only `cmd/fingers` and `cmd/fingers-dev` import `local/`. Only `cmd/` imports `ee/`. `engine/` and `server/` never
-   import `local/`, `rpc/`, `session/` or `ee/`.
+3. Only `cmd/fingers` and `cmd/fingers-dev` import `local/`. Only `cmd/` imports `ee/`; a program under `bench/` may
+   import `ee/saving`. `engine/` and `server/` never import `local/`, `rpc/`, `session/` or `ee/`.
 4. No Go code links code of another language unless a page in [docs/notes/bench](docs/notes/bench/README.md) shows
    that it pays.
 
@@ -45,10 +45,10 @@ by working around it.
 **Time and concurrency** (`ci/check-clock.sh`)
 
 6. Code that runs under the simulator (`engine/`, `shard/`, `toolcall/`, `prompt/`, `fake/`, `journal/`,
-   `runstate/mem`, `ee/saving`) takes time and concurrency only from `core.Runtime`: no clock or timer of package
-   `time`, no `go` statement, no `select`, no channel, and none of the four functions of package `context` that start
-   a timer (`WithTimeout`, `WithDeadline`, `WithTimeoutCause`, `WithDeadlineCause`). That is what makes a schedule
-   repeatable from its seed.
+   `runstate/mem`, `ee/saving`, `conformance/kits`) takes time and concurrency only from `core.Runtime`: no clock or
+   timer of package `time`, no `go` statement, no `select`, no channel, and none of the four functions of package
+   `context` that start a timer (`WithTimeout`, `WithDeadline`, `WithTimeoutCause`, `WithDeadlineCause`). That is what
+   makes a schedule repeatable from its seed.
 
 **Fencing** (proved by the simulator)
 
@@ -140,10 +140,11 @@ never the text itself.
 | --- | --- | --- |
 | `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index and the frozen source (a text under `engine/` equals its index entry). Generated files are up to date, the Go code is formatted and passes `go vet` and staticcheck, the Protobuf files pass `buf lint`, and the rules of the Go tree hold, the module layout among them |
 | `test` | `ci/test.sh` | The Go tests of every module pass, and once more under the race detector where safety rests on ordering. The recorded files under `conformance/` match their formats |
-| `build` | `ci/build.sh` | Every package compiles for Linux and macOS, and the commands build as static Linux binaries |
+| `build` | `ci/build.sh` | Every package compiles for Linux and macOS, and the commands build as static Linux binaries. The Rust twin of a benchmark, `bench/<name>/rs`, passes the checks of `tools/`, builds, and does the same work as its Go program; it is skipped when nothing it depends on changed |
 | `tools` | `ci/tools.sh` | The Rust workspace under `tools/` is formatted, has no clippy warning, uses only permissively licensed crates without known vulnerabilities, passes its tests and builds for `x86_64-unknown-linux-gnu`. It succeeds at once when nothing it depends on changed |
 
-When a change to a `Cargo.toml` makes `tools/Cargo.lock` stale, the job `tools` fails and prints the right content.
+When a change to a `Cargo.toml` makes a `Cargo.lock` stale, the job fails and prints the right content: `tools` for the
+workspace under `tools/`, `build` for a twin.
 
 Rules for workflows:
 
