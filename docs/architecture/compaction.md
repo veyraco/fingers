@@ -41,7 +41,8 @@ the error to the engine, so this does not depend on what the next step would mee
 
 This is about the run's own model. When the cheaper model of `Levers.Route` meets one of the three errors, the run does not park:
 its own model writes the summary, on the connection that was chosen for the run. The cheaper model is not asked again in this
-run, and the report of the compaction names the error (`Report.RouteErr`).
+run, and the report of the compaction names the error (`Report.RouteErr`). The copy keeps this in memory: when another copy takes
+the run over, it asks the cheaper model once more.
 
 Two things end a compaction at once, with an error and without a question to a model:
 
