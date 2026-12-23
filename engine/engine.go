@@ -45,6 +45,7 @@ type shardRuns struct {
 	cancel   context.CancelFunc
 
 	adopting bool                 // recovery still works on it
+	freed    bool                 // recovery has taken the runs that only have their place from the holder before
 	adopted  time.Duration        // when it was through, on the steady clock
 	here     map[journal.Ref]bool // while it works: the runs that this copy has worked on since it began
 	leaving  bool                 // it goes to another copy at the end of the turns
@@ -177,7 +178,8 @@ func (e *Engine) recoverAgain(s *shardRuns, a *actor) {
 }
 
 // LeftOver returns the runs of a shard that are in progress and that nobody here works on, in the order of the store: what
-// Recovery has to look after.
+// Recovery has to look after. From the first call on, the runs that only have their place start. So before it, Recovery ends
+// the held time of the holder before for them; otherwise the time in which nobody ran them would count (FG42).
 func (e *Engine) LeftOver(ctx context.Context, id core.RunShard) ([]runstate.RunRow, error) {
 	s := e.shard(id)
 	if s == nil {
@@ -189,6 +191,7 @@ func (e *Engine) LeftOver(ctx context.Context, id core.RunShard) ([]runstate.Run
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	s.freed = true
 	return slices.DeleteFunc(rows, func(r runstate.RunRow) bool {
 		return r.State != core.RunRunning || s.here[journal.Ref{Org: r.Org, Run: r.ID}]
 	}), nil
@@ -343,7 +346,7 @@ func (e *Engine) take(s *shardRuns, row runstate.RunRow) {
 	starts := a == nil && !s.leaving && !e.suspended
 	switch row.State {
 	case core.RunPlaced:
-		starts = starts && !e.draining && e.hasRoom()
+		starts = starts && (s.freed || !s.adopting) && !e.draining && e.hasRoom()
 	case core.RunRunning:
 		// It is in progress and not here: recovery has not come to it, or its end could not be written.
 		starts = starts && !s.adopting && e.d.RT.Steady()-s.adopted >= leftOver

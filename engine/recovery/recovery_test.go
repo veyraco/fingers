@@ -1,0 +1,499 @@
+package recovery
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/veyraco/fingers/conformance/texts"
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/fake"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/sim/kernel"
+)
+
+// after returns the first questions that the model was asked about each run after a time, in their order.
+func (r *rig) after(t time.Duration) []question {
+	var out []question
+	seen := map[core.RunID]bool{}
+	for _, q := range r.asked {
+		if q.at > t && !seen[q.run] {
+			seen[q.run] = true
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func (r *rig) urgency(q question) core.Priority { return r.of[q.run].rc.Priority }
+
+// Runs that a person waits for come first, then ordered work, then background work. All copies together ask models again for
+// no more runs a second than the cell may (FG30, FG44).
+func TestTakeoverOrder(t *testing.T) {
+	const each, rate, atOnce, dies = 20, 20, 4, 5 * time.Second
+	play(t, 5, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() error {
+		r.config = Config{AsksPerSecond: rate, AtOnce: atOnce}
+		r.add("a", 1)
+		for range each {
+			for _, p := range []core.Priority{core.PriorityBackground, core.PriorityOrdered, core.PriorityPersonWaiting} {
+				r.place(p, slow(r.answer("look>1"), time.Hour))
+			}
+		}
+		r.at(dies, func() {
+			r.w.Kill("a")
+			r.add("b", 2)
+			r.add("c", 3)
+		})
+		return func() error {
+			asked := r.after(dies)
+			if len(asked) != 3*each {
+				return fmt.Errorf("%d of %d runs go on", len(asked), 3*each)
+			}
+			for i := range asked {
+				// Each of the two copies has a slot of its own, and the first slot is free.
+				if j := i + rate + 2; j < len(asked) && asked[j].at-asked[i].at < time.Second {
+					return fmt.Errorf("%d questions between %v and %v", j-i+1, asked[i].at, asked[j].at)
+				}
+			}
+			if took := asked[len(asked)-1].at - asked[0].at; took > 10*time.Second {
+				return fmt.Errorf("the questions took %v", took)
+			}
+			for _, name := range []string{"b", "c"} {
+				for _, p := range []core.Priority{core.PriorityPersonWaiting, core.PriorityOrdered} {
+					early, own := 0, slices.DeleteFunc(slices.Clone(asked), func(q question) bool { return q.by != name })
+					for i, q := range own {
+						if r.urgency(q) == p {
+							early = 0
+							for _, before := range own[:i] {
+								if r.urgency(before) > p {
+									early++
+								}
+							}
+						}
+					}
+					if early > atOnce {
+						return fmt.Errorf("%s asks for %d runs before the last one with priority %d", name, early, p)
+					}
+				}
+			}
+			return r.sound()
+		}
+	})
+}
+
+// 5,000 runs of a dead copy go on within 30 seconds, and those that a person waits for within 15 (FG30, GT12). The stores
+// answer in milliseconds here, not at once.
+func TestManyRunsAreTakenOver(t *testing.T) {
+	const dies = 8 * time.Second
+	runs := 5000
+	if raceEnabled {
+		runs = 500
+	}
+	play(t, 1, 45*time.Second, []fake.Tool{looks(0)}, func(r *rig) func() error {
+		r.w.StepLimit(20_000_000) // all of them begin in one moment
+		r.add("a", 1)
+		answer := slow(r.answer("look>1"), time.Hour)
+		for i := range runs {
+			p := core.PriorityOrdered
+			switch {
+			case i%10 == 0:
+				p = core.PriorityPersonWaiting
+			case i%10 > 6:
+				p = core.PriorityBackground
+			}
+			r.place(p, answer)
+		}
+		r.w.OnPoint("b", "recovery/read", kernel.Delay(20*time.Millisecond))
+		r.w.OnPoint("b", "recovery/journal", kernel.Delay(10*time.Millisecond))
+		r.w.OnPoint("b", "recovery/state", kernel.Delay(5*time.Millisecond))
+		r.at(dies, func() {
+			r.w.Kill("a")
+			r.add("b", 2)
+		})
+		return func() error {
+			last := map[bool]time.Duration{}
+			asked := r.after(dies)
+			for _, q := range asked {
+				person := r.urgency(q) == core.PriorityPersonWaiting
+				last[person] = max(last[person], q.at-dies)
+			}
+			t.Logf("%d runs: a person waited for %v at most, all went on after %v", len(asked), last[true], last[false])
+			if len(asked) != runs || last[true] > 15*time.Second || last[false] > 30*time.Second {
+				return fmt.Errorf("%d of %d runs go on; a person waited for %v at most, the last run went on after %v", len(asked), runs, last[true], last[false])
+			}
+			return r.sound()
+		}
+	})
+}
+
+// settling is a life cycle that settles runs as a test says.
+type settling struct {
+	Lifecycle
+	settle func(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (bool, error)
+}
+
+func (s settling) Settle(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (bool, error) {
+	return s.settle(ctx, f, row, entries)
+}
+
+// The life cycle is asked about every run that is taken over, before the engine gets it. A run that is settled is not handed
+// to the engine. An error, or a panic, concerns its own run only.
+func TestSettleComesFirst(t *testing.T) {
+	const dies = 3 * time.Second
+	play(t, 5, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() error {
+		var settled, goesOn, refused, broken *job
+		asked := map[core.RunID]int{} // how often the life cycle was asked
+		var early error
+		r.life = func(m *member) Lifecycle {
+			return settling{m.life, func(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (bool, error) {
+				j := r.of[row.ID]
+				if asked[row.ID]++; asked[row.ID] == 1 {
+					for _, q := range r.after(dies) {
+						if q.run == row.ID {
+							early = errors.New("the engine had a run before the life cycle was asked")
+						}
+					}
+					if len(entries) != 1 || entries[0].Pos.Epoch >= f.Epoch || len(j.stored(row.ID)) != 1 {
+						early = fmt.Errorf("the life cycle is asked with the journal %s", j.kinds(row.ID))
+					}
+				}
+				switch {
+				case j == settled:
+					return true, nil
+				case j == refused && asked[row.ID] < 3:
+					return false, errors.New("the life cycle has no answer")
+				case j == broken:
+					panic("a fault of the life cycle")
+				}
+				return m.life.Settle(ctx, f, row, entries)
+			}}
+		}
+		r.add("a", 1)
+		first := slow(r.answer("look>1"), 5*time.Second)
+		settled, goesOn, refused, broken = r.place(core.PriorityOrdered, first), r.place(core.PriorityOrdered, first),
+			r.place(core.PriorityOrdered, first), r.place(core.PriorityOrdered, first)
+		r.at(dies, func() {
+			r.w.Kill("a")
+			r.add("b", 2)
+		})
+		return func() error {
+			if early != nil {
+				return early
+			}
+			for _, q := range r.after(dies) {
+				if q.run == settled.run() || q.run == broken.run() {
+					return errors.New("a run goes on that the engine should not have")
+				}
+			}
+			if len(settled.stored(settled.run())) != 1 {
+				return errors.New("something was written for a run that is settled")
+			}
+			s := r.copies[1].rec.Stats()
+			if s.TakenOver != 2 || s.Settled == 0 || s.Panics == 0 || !strings.Contains(s.LastPanic, "a fault of the life cycle") {
+				return fmt.Errorf("the numbers of recovery are %+v", s)
+			}
+			return errors.Join(goesOn.ended(core.OutcomeFinished, core.OrderDone), refused.ended(core.OutcomeFinished, core.OrderDone))
+		}
+	})
+}
+
+// A journal that lost its entries is no reason to change anything twice (FG16, FG58, GT11). The attempt ends, and the next one
+// starts from the order: the same call gets the result of the first one, a payment with other words waits for a person, and an
+// item with other words is there already, which the model is told once.
+func TestLostJournal(t *testing.T) {
+	all := func(int) bool { return true }
+	const finished, notDone = core.OutcomeFinished, core.OrderNotFinished
+	for name, c := range map[string]struct {
+		first, again string
+		gone         func(n int) bool
+		takes        time.Duration // how long a payment takes
+		stop         bool
+		attempts     int
+		made         []string
+		end          func(j *job) error
+	}{
+		"a payment, the same again": {
+			first: "pay>shop:10", again: "pay>shop:10", gone: all, attempts: 2, made: []string{"shop"},
+		},
+		"a payment, another amount": {
+			first: "pay>shop:10", again: "pay>shop:12", gone: all, attempts: 2, made: []string{"shop"},
+			end: func(j *job) error { return j.parked(core.ParkApproval) },
+		},
+		"a payment to somebody else": {
+			first: "pay>shop:10", again: "pay>baker:10", gone: all, attempts: 2, made: []string{"baker", "shop"},
+		},
+		"a payment that nobody knows about": {
+			first: "pay>shop:10", again: "pay>shop:10", gone: all, takes: 30 * time.Second, attempts: 1, made: []string{"shop"},
+			end: func(j *job) error { return j.ended(core.OutcomeFailed, notDone) },
+		},
+		"an item, the same again": {
+			first: "set>item:blue", again: "set>item:blue", gone: all, attempts: 2, made: []string{"item"},
+		},
+		"an item in other words": {
+			first: "set>item:blue", again: "set>item:a blue one", gone: all, attempts: 2, made: []string{"item"},
+			end: func(j *job) error {
+				note := strings.NewReplacer("{{name}}", "set", "{{target}}", "item").Replace(texts.Get("engine/earlier_change.txt"))
+				note = strings.Trim(strconv.Quote(strings.TrimSpace(note)), `"`)
+				if n := strings.Count(j.read(), note); n != 1 {
+					return fmt.Errorf("the model was told %d times that the item was there, in %s", n, j.read())
+				}
+				return j.ended(finished, core.OrderDone)
+			},
+		},
+		"an entry in the middle": {
+			first: "set>item:blue", again: "set>item:blue", gone: func(n int) bool { return n == 2 }, attempts: 2, made: []string{"item"},
+		},
+		"the end": { // what is left is a chain, but the change says that there was more
+			first: "set>item:blue", again: "set>item:blue", gone: func(n int) bool { return n > 1 }, attempts: 2, made: []string{"item"},
+		},
+		"a run that was stopped": {
+			first: "set>item:blue", again: "set>item:blue", gone: all, stop: true, attempts: 1, made: []string{"item"},
+			end: func(j *job) error { return j.ended(core.OutcomeStopped, notDone) },
+		},
+		"nothing was changed": { // the run just begins once more
+			first: "look>1", again: "look>1", gone: all, attempts: 1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5, 8*time.Minute, []fake.Tool{looks(0), sets(0), pays(c.takes)}, func(r *rig) func() error {
+				r.add("a", 1)
+				j := r.place(core.PriorityOrdered, r.answer(c.first), slow(r.answer("look>1"), 10*time.Second))
+				j.again = []fake.Answer{r.answer(c.again), r.answer("look>1"), r.answer(allDone)}
+				j.repeats()
+				r.when(func() bool { return len(r.asked) == 2 || c.takes > 0 && len(r.asked) == 1 }, 2*time.Second, func() {
+					r.w.Kill("a")
+					j.lose(c.gone)
+					if c.stop {
+						j.stop()
+					}
+					r.add("b", 2)
+				})
+				return func() error {
+					end := c.end
+					if end == nil {
+						end = func(j *job) error { return j.ended(finished, core.OrderDone) }
+					}
+					if err := errors.Join(r.sound(), end(j)); err != nil {
+						return err
+					}
+					var made []string
+					for target := range r.made() {
+						made = append(made, target)
+					}
+					if slices.Sort(made); len(j.runs) != c.attempts || !slices.Equal(made, c.made) {
+						return fmt.Errorf("%d attempts and the changes %v, want %d and %v", len(j.runs), made, c.attempts, c.made)
+					}
+					return nil
+				}
+			})
+		})
+	}
+}
+
+// A run that parked and comes back to a journal that lost entries does not begin again under its own id either, also when no
+// other copy ever had it. Where no end can be written behind what is left, the run waits for a person.
+func TestResumeWithLostJournal(t *testing.T) {
+	price := tool("price", core.EffectRepeatableWithKey, core.ScopeInside, 0)
+	price.AskPerson = true
+	for name, c := range map[string]struct {
+		gone func(n int) bool
+		end  func(j *job) error
+	}{
+		"all of it": {
+			func(int) bool { return true },
+			func(j *job) error { return errors.Join(j.ended(core.OutcomeFinished, core.OrderDone), j.r.sound()) },
+		},
+		"one entry": {func(n int) bool { return n == 2 }, func(j *job) error { return j.parked(core.ParkJournalUnavailable) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 10*time.Minute, []fake.Tool{sets(0), price}, func(r *rig) func() error {
+				r.add("a", 1)
+				j := r.place(core.PriorityOrdered, r.answer("set>item"), r.answer("price>item2"))
+				j.again = []fake.Answer{r.answer("set>item"), r.answer(allDone)}
+				j.repeats()
+				r.when(j.is(core.RunParked), time.Second, func() {
+					j.lose(c.gone)
+					j.approve(digest("price", "item2"))
+				})
+				return func() error {
+					if made := r.made(); len(made) != 1 || made["item"] != 1 {
+						return fmt.Errorf("the changes are %v", made)
+					}
+					return c.end(j)
+				}
+			})
+		})
+	}
+}
+
+// The tool gateway does not know the keys of commands in the sandbox, so it is never asked about one: it would say that a
+// command which may have run did not. When the journal is lost nobody knows whether it ran. When only the answer is not
+// there, the command never began.
+func TestCommandInSandbox(t *testing.T) {
+	for name, c := range map[string]struct {
+		lost bool
+		rows []string
+	}{
+		"the journal is lost":      {true, []string{"done", "unknown"}},
+		"the answer never came in": {false, []string{"done", "refused"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5, 2*time.Minute, []fake.Tool{shell()}, func(r *rig) func() error {
+				j := r.place(core.PriorityOrdered, r.answer("shell>x"))
+				j.again = []fake.Answer{r.answer("shell>x"), r.answer(allDone)}
+				j.repeats()
+				ready := func() bool { return r.inBox == 1 }
+				if !c.lost { // the row is written, and the answer is still on its way
+					r.w.OnPoint("a", "engine/journal", kernel.Delay(time.Minute).OnlyNth(2))
+					ready = func() bool { return len(j.changes()) == 1 }
+				}
+				r.add("a", 1)
+				r.when(ready, time.Second, func() {
+					r.w.Kill("a")
+					if c.lost {
+						j.lose(func(int) bool { return true })
+					}
+					r.add("b", 2)
+				})
+				return func() error {
+					var rows []string
+					for _, row := range j.changes() {
+						rows = append(rows, row.State.String())
+					}
+					if slices.Sort(rows); !slices.Equal(rows, c.rows) {
+						return fmt.Errorf("the rows are %v, want %v", rows, c.rows)
+					}
+					return errors.Join(j.ended(core.OutcomeFinished, core.OrderDone), r.sound())
+				}
+			})
+		})
+	}
+}
+
+// A person said yes while the run was parked, and the copy that got the run back died before it did anything. The copy that
+// takes the run over knows the yes: nobody is asked twice (GR667).
+func TestYesBeforeTheDeath(t *testing.T) {
+	price := tool("price", core.EffectRepeatableWithKey, core.ScopeInside, 0)
+	price.AskPerson = true
+	play(t, 5, 10*time.Minute, []fake.Tool{price}, func(r *rig) func() error {
+		r.add("a", 1)
+		j := r.place(core.PriorityOrdered, r.answer("price>item"))
+		r.when(j.is(core.RunParked), time.Second, func() {
+			r.w.OnPoint("a", "runstate/BeginRun/answer", kernel.KillHere())
+			j.approve(digest("price", "item"))
+			r.add("b", 2)
+		})
+		return func() error {
+			if got := j.kinds(j.run()); got != "open answer park open results answer close" || r.made()["item"] != 1 {
+				return fmt.Errorf("the journal is %s, the changes are %v", got, r.made())
+			}
+			return errors.Join(j.ended(core.OutcomeFinished, core.OrderDone), r.sound())
+		}
+	})
+}
+
+// The clock of a dead copy runs for a run that got its place when nobody could begin it. That time counts for nobody, and the
+// engine does not begin the run before it was taken out (FG42).
+func TestPlacedRun(t *testing.T) {
+	play(t, 5, time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() error {
+		r.add("a", 1)
+		var j *job
+		r.at(2*time.Second, func() {
+			r.w.Kill("a")
+			r.w.OnPoint("b", "recovery/state", kernel.Delay(3*time.Second))
+			r.add("b", 2)
+		})
+		r.at(4*time.Second, func() { j = r.place(core.PriorityOrdered, r.answer("set>item")) })
+		return func() error {
+			if list := r.db.Intervals(r.org, j.run()); len(list) != 2 || list[0].Held() != 0 || list[1].Held() > time.Second {
+				return fmt.Errorf("the run was held in %+v", list)
+			}
+			return errors.Join(j.ended(core.OutcomeFinished, core.OrderDone), r.sound())
+		}
+	})
+}
+
+// A copy that has to give its shards away while it still looks after their runs takes no other run over, but ends the held
+// time of the dead copy for all of them (FG29, FG42). The next copy does the rest.
+func TestLeavesInTheMiddle(t *testing.T) {
+	const runs, dies = 30, 3 * time.Second
+	play(t, 5, 3*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() error {
+		r.config = Config{AsksPerSecond: 1}
+		r.add("a", 1)
+		for i := range runs {
+			r.place(core.PriorityOrdered, slow(r.answer("set>"+strconv.Itoa(i)), 8*time.Second))
+		}
+		r.at(dies, func() {
+			r.w.Kill("a")
+			r.add("b", 2)
+		})
+		var took time.Duration
+		r.when(func() bool { return len(r.after(dies)) > 0 }, 2*time.Second, func() {
+			told := r.w.Now()
+			r.copies[1].drain(func() { took = r.w.Now() - told })
+			r.add("c", 3)
+		})
+		return func() error {
+			// The others are told for 3.5 s, and the runs that went on end their turn of 8 s. The rest would take 20 s more.
+			if took == 0 || took > 15*time.Second {
+				return fmt.Errorf("the copy gave its shards away in %v", took)
+			}
+			by := map[string]int{}
+			for _, q := range r.after(dies) {
+				by[q.by]++
+			}
+			if by["b"] == 0 || by["c"] == 0 || by["b"]+by["c"] != runs {
+				return fmt.Errorf("the runs went on at %v", by)
+			}
+			for i, j := range r.jobs {
+				if err := j.ended(core.OutcomeFinished, core.OrderDone); err != nil {
+					return err
+				}
+				if first := r.db.Intervals(r.org, j.run())[0]; first.EndedAt.Sub(began) > dies {
+					return fmt.Errorf("job %d was held by the dead copy until %v", i+1, first.EndedAt.Sub(began))
+				}
+			}
+			return r.sound()
+		}
+	})
+}
+
+// When the journals are away the runs park, all of them after the time for one: they do not wait one after the other. No held
+// time stays open (FG31).
+func TestJournalsAreAway(t *testing.T) {
+	const runs = 40
+	play(t, 3, time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() error {
+		r.config = Config{AtOnce: 4, JournalFor: 15 * time.Second}
+		r.add("a", 1)
+		for range runs {
+			r.place(core.PriorityOrdered, slow(r.answer("look>1"), time.Hour))
+		}
+		r.w.OnPoint("b", "recovery/read", kernel.Fail())
+		r.at(3*time.Second, func() {
+			r.w.Kill("a")
+			r.add("b", 2)
+		})
+		return func() error {
+			for i, j := range r.jobs {
+				if err := j.parked(core.ParkJournalUnavailable); err != nil {
+					return fmt.Errorf("job %d: %w", i+1, err)
+				}
+				for _, iv := range r.db.Intervals(r.org, j.run()) {
+					if iv.Open() {
+						return fmt.Errorf("job %d still has a place", i+1)
+					}
+				}
+			}
+			if s := r.copies[1].rec.Stats(); s.Parked != runs {
+				return fmt.Errorf("the numbers of recovery are %+v", s)
+			}
+			return nil
+		}
+	})
+}

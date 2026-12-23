@@ -1,7 +1,7 @@
 # Tools and changes
 
-**Status:** `toolcall` plans and runs the calls of an answer, and finds the changes of an earlier attempt. The engine that
-calls it, and that settles rows after a takeover, is not built. Decisions: FG20, FG22, FG23, FG32, FG33, FG47, FG51,
+**Status:** `toolcall` plans and runs the calls of an answer, and finds the changes of an earlier attempt. The engine calls
+it. After a takeover `engine/recovery` and `engine` settle the rows. Decisions: FG20, FG22, FG23, FG32, FG33, FG47, FG51,
 FG58, FG59, RC19, RC26, RC91, X1, GR612, GR615, GR625, GR664.
 
 The engine names no tool in its code. It learns the tools of a run from `port.ToolGateway`. A tool name is what the
@@ -102,6 +102,14 @@ A tool whose owner does not do this is declared as "must not be repeated".
 
 The next holder does not guess what became of a planned call: it asks the owner with `CloseKey`. When the result of a
 call that must not be repeated stays unknown, the run parks and a person is asked.
+
+A row can stand there without its answer: both are written at the same moment, and the copy died between them. No call of
+such an answer started. Its keys are closed all the same, before the next epoch is opened, because a copy that only stood
+still can still send the call. A key that was closed is never used again; the model is asked once more, and the calls of
+the new answer get keys of the new epoch.
+
+The tool gateway is never asked about the key of a call in the sandbox. It does not know such keys, and its answer would
+say of a command that may have run that it did not.
 
 The rows of an order, over all its attempts, say what the agent changed. A second attempt gets the result of a change
 that was already made instead of making it twice.

@@ -263,7 +263,11 @@ func (a *actor) begin() error {
 	if a.taken != nil {
 		entries, a.last, a.taken.Entries = a.taken.Entries, a.taken.Last, nil
 	} else {
-		if entries, a.last, err = a.read(); err != nil {
+		entries, a.last, err = a.read()
+		if errors.Is(err, journal.ErrChain) || err == nil && a.last.Before(journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}) {
+			return a.lostJournal()
+		}
+		if err != nil {
 			return err
 		}
 		if before == core.RunRunning && len(entries) > 0 && a.last.Epoch != a.fence.Epoch {
@@ -289,6 +293,9 @@ func (a *actor) begin() error {
 	}); err != nil {
 		return err
 	}
+	if a.taken == nil && !p.begun && slices.ContainsFunc(rows, func(c runstate.ChangeRow) bool { return c.Key.Run == a.ref.Run }) {
+		return a.lostJournal()
+	}
 	a.prepareLoop(rows)
 	if a.rc.Loop == core.LoopSDK {
 		if a.out, err = newExternal(a, entries); err != nil {
@@ -299,6 +306,16 @@ func (a *actor) begin() error {
 		return a.start(ctx)
 	}
 	return a.goOn(ctx, p, rows)
+}
+
+// lostJournal gives a run to recovery whose journal has lost entries that were confirmed. The run must not go on, and it must
+// not begin again: its new calls would not be compared with the changes that it made already (FG58).
+func (a *actor) lostJournal() error {
+	if _, missing := a.e.h.Recovery.(noRecovery); missing {
+		return unavailable(journal.ErrChain) // it parks, until there is somebody who can end it
+	}
+	a.e.recoverAgain(a.shard, a)
+	return ErrLost
 }
 
 // know reads what does not change while the run is here.

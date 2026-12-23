@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"strconv"
 	"strings"
@@ -698,6 +699,123 @@ func TestAnotherCopyGoesOn(t *testing.T) {
 	})
 	if moved < seeds/3 {
 		t.Errorf("only %d of %d runs changed their copy", moved, seeds)
+	}
+}
+
+// The yes that a person gave while the run was parked is not lost with the copy that got the run back: the next one reads it
+// again. It counts once: when a call used it, no second call passes on it because it looks the same (GR667).
+func TestYesAfterTakeover(t *testing.T) {
+	for name, c := range map[string]struct {
+		answers [][]string
+		yes     []string // what the person said yes to
+		looked  bool     // the first copy dies in the call that looks, and not when it gets the run
+		parks   int
+		kinds   string
+	}{
+		"nothing was done with it": {
+			answers: [][]string{{"setprice>a"}}, yes: []string{"a"}, parks: 1, kinds: "open answer park open results answer close",
+		},
+		"a call used it": {
+			answers: [][]string{{"setprice>a", "look>b", "setprice>a"}}, yes: []string{"a"}, looked: true, parks: 2,
+			kinds: "open answer park open open results results park",
+		},
+		"the turn before used it": {
+			answers: [][]string{{"setprice>a"}, {"look>b", "setprice>a"}}, yes: []string{"a"}, looked: true, parks: 2,
+			kinds: "open answer park open results answer open results park",
+		},
+		"the next turn has one of its own": {
+			answers: [][]string{{"setprice>a"}, {"look>b", "setprice>b"}}, yes: []string{"a", "b"}, looked: true, parks: 1,
+			kinds: "open answer park open results answer open results answer close",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 15*time.Minute, []fake.Tool{asks(), looks(5 * time.Second)}, func(r *rig) func() {
+				var said []core.Digest
+				for _, id := range c.yes {
+					said = append(said, digest("setprice", id))
+				}
+				yes := func(run Run) { run.Approve(said...) }
+				one, two := &proving{r: r, resumed: yes}, &proving{r: r, resumed: yes}
+				one.m = r.add("a", 1, Hooks{Lifecycle: one})
+				j := r.place(nil)
+				for _, parts := range c.answers {
+					check(r.script.Add(r.says(parts...)))
+				}
+				check(r.script.Add(r.says(allDone)))
+				r.when("park approval", time.Minute, func() {
+					if !c.looked {
+						r.w.OnPoint("a", "runstate/BeginRun/answer", kernel.KillHere())
+					}
+					for _, d := range said {
+						r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: d})
+					}
+					j.resume()
+				})
+				if c.looked {
+					r.when("call look", 2*time.Second, func() { r.w.Kill("a") })
+				}
+				test := r.w.Runtime("test")
+				test.Go("next", func() {
+					for !r.w.Killed("a") {
+						test.Sleep(time.Second)
+					}
+					two.m = r.add("b", 2, Hooks{Lifecycle: two})
+				})
+				return func() {
+					if got := j.kinds(); got != c.kinds || r.count("park") != c.parks || !maps.Equal(r.changes(), once(c.yes)) {
+						t.Errorf("the journal is %s after %d parks, and the changes are %v", got, r.count("park"), r.changes())
+					}
+				}
+			})
+		})
+	}
+}
+
+// once has every id one time.
+func once(ids []string) map[string]int {
+	out := map[string]int{}
+	for _, id := range ids {
+		out[id] = 1
+	}
+	return out
+}
+
+// A run whose journal lost confirmed entries does not go on, and does not begin again as if it were new. Without somebody
+// who can end it, it parks once more (FG27, FG58).
+func TestJournalWithoutItsEntries(t *testing.T) {
+	for name, gone := range map[string]func(i int) bool{
+		"all of them": func(int) bool { return true },
+		"the middle":  func(i int) bool { return i == 1 },
+		"the end":     func(i int) bool { return i > 0 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, 10*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+				r.add("a", 1, Hooks{Recovery: noRecovery{}})
+				j := r.place(nil)
+				check(r.script.Add(r.says("setprice>a"), r.says("setprice>a")))
+				r.when("park approval", time.Minute, func() {
+					ctx := context.Background()
+					var all []journal.Entry
+					check(r.kept.Read(ctx, j.ref, journal.Pos{}, func(e journal.Entry) error {
+						all = append(all, e)
+						return nil
+					}))
+					check(r.kept.Drop(ctx, j.ref))
+					for i, e := range all {
+						if !gone(i) {
+							check(r.kept.Append(ctx, j.ref, e))
+						}
+					}
+					j.resume()
+				})
+				return func() {
+					j.parked(core.ParkJournalUnavailable)
+					if r.count("model") != 1 || r.count("call") != 0 {
+						t.Errorf("the run went on: %q", r.log)
+					}
+				}
+			})
+		})
 	}
 }
 

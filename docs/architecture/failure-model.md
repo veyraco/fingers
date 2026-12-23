@@ -1,9 +1,10 @@
 # The failure model
 
-**Status: the simulator kernel (`sim/kernel`) and the turn loop (`engine`) are built; recovery and the sandbox are not.**
-The table says what the engine must do. The kernel finds a planted bug in a toy lease and replays it from its seed; the
-tests of `engine` run in it, and the scenarios of the whole engine come with recovery. Decisions: FG25, FG29 to FG31,
-FG33, FG57 to FG59, RC74, RC113, AD21.
+**Status: built: the simulator kernel (`sim/kernel`), the turn loop (`engine`), the takeover of runs (`engine/recovery`) and
+the engine's side of the sandbox (`engine/sandbox`).** The table says what the engine must do. The kernel finds a planted
+bug in a toy lease and replays it from its seed. The scenarios of the whole engine are in `engine/recovery`: a copy dies
+at any step of a turn, or stands still around a change, over 2,000 seeds each. Decisions: FG25, FG29 to FG31, FG33, FG57 to
+FG59, RC74, RC113, AD21.
 
 | Failure | What happens | Lost |
 | --- | --- | --- |
@@ -25,6 +26,8 @@ Four invariants follow, and every schedule of the simulator must keep them:
 2. No change under an old epoch ([ownership.md](ownership.md)).
 3. Every changing call with a key happens at most once ([tools-and-changes.md](tools-and-changes.md)).
 4. The intervals of a run add up to the time it held its place ([limits-and-clock.md](limits-and-clock.md)).
+
+`sound` in `engine/recovery/rules_test.go` checks them after every schedule of its scenarios.
 
 ## The simulator
 

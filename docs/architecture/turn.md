@@ -1,11 +1,10 @@
 # One turn
 
-**Status: the loop is built (`engine`), the life cycle of a run (`engine/lifecycle`), the sandbox session
-(`engine/sandbox`, see [sandbox.md](sandbox.md)), compaction (`engine/compact/control`, see
-[compaction.md](compaction.md)), and the loop of a provider's SDK (`engine/external`, see
-[external-loop.md](external-loop.md)).** One part that the loop leaves to a package of its own is not there yet: taking a run
-over from another copy (`Recovery`).
-Until it is, the engine does the least that is right and parks a run that needs more, with a note that names the part.
+**Status: built: the loop (`engine`), the life cycle of a run (`engine/lifecycle`), taking a run over from another copy
+(`engine/recovery`, see [ownership.md](ownership.md)), the sandbox session (`engine/sandbox`, see [sandbox.md](sandbox.md)),
+compaction (`engine/compact/control`, see [compaction.md](compaction.md)), and the loop of a provider's SDK
+(`engine/external`, see [external-loop.md](external-loop.md)).** Whoever runs the engine gives it these parts. Where one is
+missing, the engine does the least that is right and parks a run that needs more, with a note that names the part.
 
 A run is one attempt of a job order (FG9). It works in turns: one model call and the tool calls the model asked for.
 No number is stated here: the limits are fields of `engine.Config`, and [limits-and-clock.md](limits-and-clock.md) is
@@ -217,7 +216,10 @@ whose rows are not written must not go on.
 - **`Adopt`** returns at once. A task hands the grant to `Recovery.Adopt`, again after an error, and then starts the
   runs that have their place and wait. `Load` counts the runs of the shard as soon as they are listed the first time,
   which `Engine.LeftOver` does.
-- **`Recovery`** gets the runs in progress from `Engine.LeftOver` and gives each to `Engine.TakeOver`, or ends it.
+- **`Recovery`** gets the runs in progress from `Engine.LeftOver` and gives each to `Engine.TakeOver`, or ends it. From
+  `LeftOver` on, new runs of the shard may start.
+- **A run that finds its journal without confirmed entries** goes to `Recovery` as well, and never begins again under its id.
+  Without a `Recovery` it parks.
 - **While a copy leaves**, its runs go on, new turns included, until `Lose` is called for their shard. `Drain` only
   stops new runs.
 - **`Lose`** ends each run at the end of its turn while the copy still holds the shard, and before its next write when

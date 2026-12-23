@@ -1,8 +1,8 @@
 # Ownership and takeover
 
-**Status: the rules, the store in memory and the lease loop are built; the engine behind the loop and the takeover of a
-run are not.** `runstate/rules.go` holds the rules, `runstate/mem` a store in memory that follows them,
-`runstate/api.go` the interface, `shard` the lease loop. A platform brings its own store on a transactional database.
+**Status: the rules, the store in memory, the lease loop, the engine behind it and the takeover of a run are built.**
+`runstate/rules.go` holds the rules, `runstate/mem` a store in memory that follows them, `runstate/api.go` the interface,
+`shard` the lease loop, `engine/recovery` the takeover. A platform brings its own store on a transactional database.
 Decisions: FG11, FG15, FG28 to FG30, FG33, FG41, FG42, FG45, FG48, FG50, FG55, FG58, FG59, FP5, RC5, RC8, RC23, RC80.
 
 ## Shards
@@ -254,6 +254,31 @@ after a takeover.
 The next holder reads the journal of each run, closes the open tool keys at their owners, and asks the model again
 where an answer was lost. The held time of the dead copy ends at its last sign of life; the next interval begins with
 the new holder.
+
+`engine/recovery` does this for every shard that had a holder, also after a hand-over. For the runs that only have their
+place it ends the held time of the holder before; only then `Engine.LeftOver` lets them start. For each run in progress
+it keeps this order, and after an error it begins the run anew:
+
+1. Read the journal. When a model has to be asked again, wait for a slot: all copies of an installation together ask for a
+   fixed number of runs a second (`recovery.Config.AsksPerSecond`).
+2. End the held time of the holder before (`CrashInterval`). So the wait for the slot belongs to nobody. When the shard
+   has to be given away again, this is still done for every run, and nothing after it.
+3. Ask `Lifecycle.Settle`: when the journal ends with a park or a close entry that the row does not show, the write is
+   made and the run is not taken up.
+4. Look for entries that were lost, and close the keys of calls whose answer is in no journal.
+5. Write the `open` entry of the new epoch, which names the last entry that counts. From here on nothing that the holder
+   before still writes has a part in the run.
+6. `Engine.TakeOver`. The engine closes the keys of the last answer, because their results belong into the conversation.
+
+Runs that a person waits for come first, then ordered work, then background work, over all shards that a copy takes over
+at the same time. A run whose journal does not answer parks.
+
+**A journal that lost entries.** A gap, a row that names a later entry than the last one, a change row without the start of
+the run or without its answer: each says that confirmed entries are gone. Such a run does not go on and does not begin
+again under its own id, because only the calls of a later attempt are compared with the change rows (FG58). Recovery
+closes every key that is still open, writes what became of it, and ends the attempt; the life cycle decides whether
+there is another one. When a copy takes a parked run up and finds this out itself, it gives the run to recovery. In the
+epoch in which the entries were written no end can be written behind a gap; such a run parks.
 
 A takeover can fall between a journal entry and the step that belongs to it. The new holder then makes the step again.
 That is why a repeat of `BeginRun`, `Park`, `EndRun`, `CrashInterval`, `PlanChanges` and `SettleChange` is harmless.
