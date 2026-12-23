@@ -81,12 +81,12 @@ func (s *secrets) cut(text string) (clean, end string) {
 	for i := 0; i < len(text); {
 		rest := text[i:]
 		// A longer secret comes first: a shorter one may be how it begins.
-		if slices.ContainsFunc(values, func(value string) bool {
+		at := slices.IndexFunc(values, func(value string) bool { return strings.HasPrefix(rest, value) })
+		if at < 0 && slices.ContainsFunc(values, func(value string) bool { // PROOF 43: the shorter secret comes first
 			return len(value) > len(rest) && strings.HasPrefix(value, rest)
 		}) {
 			return out.String() + text[done:i], rest
 		}
-		at := slices.IndexFunc(values, func(value string) bool { return strings.HasPrefix(rest, value) })
 		if at < 0 {
 			i++
 			continue

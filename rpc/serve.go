@@ -94,7 +94,7 @@ type queue struct {
 func (q *queue) enter(j job) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.jobs > maxQueue || !j.stops && (q.jobs == maxQueue || q.bytes+j.size > maxWaiting) {
+	if q.jobs >= maxQueue || q.bytes+j.size > maxWaiting { // PROOF 52: an abort has no place of its own
 		return false
 	}
 	q.jobs++

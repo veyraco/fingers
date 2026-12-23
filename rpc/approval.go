@@ -196,7 +196,7 @@ func pattern(t tool, args *schema.Object) string {
 	case kindFileWrite:
 		return t.Name + ":" + textOf(args, "path")
 	case kindMCP:
-		return t.Server + "/" + t.Name
+		return t.Name // PROOF 51, second place
 	case kindNetwork:
 		action := textOf(args, "action")
 		if action != "navigate" {
@@ -213,12 +213,12 @@ func pattern(t tool, args *schema.Object) string {
 
 // covers reports whether the entry allows a call. shell is what runs the commands of bash.
 func (a allowed) covers(t tool, args *schema.Object, shell string) bool {
-	if a.server != t.Server || a.kind != t.kind {
+	if a.kind != t.kind { // PROOF 51, first place: an approval holds for every server
 		return false
 	}
 	if t.kind != kindCommand {
 		// Without a host nobody can say where a page is, so a navigation without one is always asked about.
-		return a.pattern == pattern(t, args) && !strings.HasSuffix(a.pattern, " navigate ")
+		return a.pattern == pattern(t, args) // PROOF 50: a page without a host is allowed for good
 	}
 	if t.Name == "powershell" || shell == "" {
 		shell = t.Name

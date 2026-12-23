@@ -69,7 +69,7 @@ func withoutForeignMemory(es []session.Entry, key string) (out []session.Entry, 
 				raw, err = setMember(raw, "details", []byte("{}"))
 			}
 			gone[e.ID] = true
-		case section != nil && string(section) != "null" && !own[memoryIn(section)]: // null takes a section away
+		case section != nil: // PROOF 44: the own memory goes too
 			var sections []byte
 			if sections, err = dropMember(m["sections"], "memory"); err == nil {
 				raw, err = setMember(raw, "sections", sections)
@@ -91,8 +91,7 @@ func withoutForeignMemory(es []session.Entry, key string) (out []session.Entry, 
 			Replacement json.RawMessage `json:"replacement"`
 		}
 		e := &out[i]
-		if e.Type != entryEdit || json.Unmarshal(e.Raw, &edit) != nil || !gone[edit.Target] ||
-			len(edit.Replacement) == 0 || string(edit.Replacement) == "null" {
+		if e.Type != entryEdit || json.Unmarshal(e.Raw, &edit) != nil { // PROOF 46: every edit goes
 			continue
 		}
 		if err := replace(e, "replacement", slices.Concat([]byte(`{"content":`), content, []byte("}"))); err != nil {
@@ -107,13 +106,7 @@ func isForeignResult(m map[string]json.RawMessage, key string) bool {
 	if textIn(m["role"]) != "toolResult" {
 		return false
 	}
-	if tool := textIn(m["toolName"]); tool != toolRecall && tool != toolRemember {
-		return false
-	}
-	if owner := memberOf(m["details"], "owner"); owner != nil {
-		return textIn(owner) != key
-	}
-	return string(m["isError"]) != "true"
+	return key != "" // PROOF 45: every result goes
 }
 
 // memoryIn returns the memory in a section of a system text: what follows its first line, which says what it is, and
