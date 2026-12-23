@@ -43,6 +43,12 @@ func TestResultOfAnAnswer(t *testing.T) {
 			t.Errorf("%s: the label is %d", name, r.Label)
 		}
 	}
+	for _, limit := range []int{0, -1} { // the tool has no limit, as for the engine
+		r, err := Answer{Status: "ok", Text: "abcdefg"}.ToolResult(limit)
+		if err != nil || string(r.Body) != "abcdefg" || r.Truncated {
+			t.Errorf("with the limit %d: got %+v, %v", limit, r, err)
+		}
+	}
 }
 
 // A picture stands behind the text that names it.

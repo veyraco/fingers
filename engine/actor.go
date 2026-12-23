@@ -124,6 +124,9 @@ func (a *actor) LastUsage() port.Usage { return a.usage }
 // LastStop implements Run.
 func (a *actor) LastStop() dialect.StopReason { return a.stop }
 
+// Flags implements Run.
+func (a *actor) Flags() runstate.Flags { return runstate.Flags{PrivateRead: a.private, Hosts: a.hosts} }
+
 // Totals implements Run.
 func (a *actor) Totals() *journalv1.Totals { return proto.CloneOf(a.totals) }
 

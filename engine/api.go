@@ -100,7 +100,7 @@ type Config struct {
 }
 
 // Run is one run as a hook sees it (FG7, FG15). A hook uses it only inside the call it was given to: the run's own task
-// waits there. Only Row, Context and Fence never change what they return. Left may be called by any task.
+// waits there. Only Row, Context and Fence never change what they return. Left and Flags may be called by any task.
 type Run interface {
 	Context() port.RunContext
 	Fence() core.Fence
@@ -122,6 +122,10 @@ type Run interface {
 	LastStop() dialect.StopReason
 	// Totals is what the attempt used up to now, for its close entry.
 	Totals() *journalv1.Totals
+	// Flags is what the run has read up to now (FG51): whether private data was among it, and the outside hosts that it reached.
+	// The life cycle gives it to the store with a park and with an end, so that the order has it. What a call reads is known here
+	// once its result is noted. The caller may keep and change the list.
+	Flags() runstate.Flags
 	// Left is the held time that the run may still use (FG45): the least of what the limits of the order and of one run
 	// leave. A sandbox is kept for no more than a part of it (FG38). It is zero for a run that does not go on.
 	Left() time.Duration

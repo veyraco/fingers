@@ -51,6 +51,8 @@ type rig struct {
 	life   func(m *member) engine.Lifecycle // what recovery gets in place of the life cycle of the copy
 	// owner answers in place of the owners of the tools when a key is closed. Without it they answer themselves.
 	owner func() (port.CloseOutcome, error)
+	// plan changes a call before the tool gateway plans it, or gives the error of the gateway.
+	plan func(call port.ToolCall) (port.ToolCall, error)
 	// The journals do not let recovery read, or write.
 	noRead, noWrite bool
 
@@ -291,6 +293,16 @@ func (s shaky) Append(ctx context.Context, ref journal.Ref, e journal.Entry) err
 type closing struct {
 	port.ToolGateway
 	r *rig
+}
+
+func (c closing) Plan(ctx context.Context, rc port.RunContext, call port.ToolCall) (port.ToolPlan, error) {
+	if c.r.plan != nil {
+		var err error
+		if call, err = c.r.plan(call); err != nil {
+			return port.ToolPlan{}, err
+		}
+	}
+	return c.ToolGateway.Plan(ctx, rc, call)
 }
 
 func (c closing) Execute(ctx context.Context, rc port.RunContext, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {

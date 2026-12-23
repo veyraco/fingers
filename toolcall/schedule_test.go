@@ -450,16 +450,63 @@ func TestACommandKeepsItsFirstKey(t *testing.T) {
 	}
 }
 
-// A command whose first copy is unknown for good is not run again, unless a second run does no harm.
+// A command whose first copy is unknown for good is not run again, unless a second run does no harm. One whose row is done is sent
+// again for its result only: when the broker does not give it, the row keeps what it says, the model is told, and the run goes on.
 func TestAnUnknownCommandOfTheSandbox(t *testing.T) {
-	for effect, want := range map[core.EffectKind]string{
-		keyed: "c1:!" + texts.Get("engine/sandbox_result_unknown.txt"), core.EffectRepeatable: "c1:ok",
+	status := func(s port.ToolStatus) func(string) (port.ToolResult, error) {
+		return func(string) (port.ToolResult, error) { return port.ToolResult{Status: s}, nil }
+	}
+	silent := func(string) (port.ToolResult, error) { return port.ToolResult{}, errors.New("nobody answers") }
+	mayHaveRun := "c1:!" + texts.Get("engine/sandbox_result_unknown.txt")
+	const failed, internal = "c1:!Tool bash failed: the tool service did not answer.", "c1:!Tool bash failed: internal error."
+	const again, unknown, done = core.EffectRepeatable, core.ChangeUnknown, core.ChangeDone
+	for name, c := range map[string]struct {
+		effect core.EffectKind
+		row    core.ChangeState
+		do     func(string) (port.ToolResult, error)
+		want   string
+		starts int
+		end    core.ChangeState
+	}{
+		"unknown":                      {keyed, unknown, nil, mayHaveRun, 0, unknown},
+		"unknown, and harmless":        {again, unknown, nil, "c1:ok", 1, done},
+		"done":                         {keyed, done, nil, "c1:ok", 1, done},
+		"done, and no answer":          {keyed, done, silent, mayHaveRun, 1, done},
+		"done, and nobody knows":       {keyed, done, status(port.ToolUnknown), mayHaveRun, 1, done},
+		"done, and another command":    {keyed, done, status(port.ToolDigestMismatch), internal, 1, done},
+		"done, and a closed key":       {keyed, done, status(port.ToolKeyClosed), internal, 1, done},
+		"done, harmless and no answer": {again, done, silent, failed, 1, done},
 	} {
-		b := newBench(t, map[string]stub{"bash": {effect: effect, sandbox: true}})
-		key := core.ToolKey{Org: b.rc.Org, Run: b.rc.Run, Epoch: 5, Turn: 1, Call: 1}
-		b.rows[key] = runstate.ChangeRow{Key: key, Digest: core.DigestOf("bash", []byte(`{}`)), State: core.ChangeUnknown, Sandbox: true}
-		out, err := b.run1(nil, call(1, "bash", `{}`))
-		wantOutcome(t, out, err, Continue, 0, want)
+		b := newBench(t, map[string]stub{"bash": {effect: c.effect, sandbox: true, do: c.do}})
+		key := core.ToolKey{Org: b.rc.Org, Run: b.rc.Run, Epoch: 3, Turn: 1, Call: 1}
+		row := runstate.ChangeRow{
+			Key: key, Run: b.rc.Run, Tool: "bash", Digest: core.DigestOf("bash", []byte(`{}`)), Effect: c.effect, State: c.row, Sandbox: true,
+		}
+		b.rows[key] = row
+		out, err := b.run1([]runstate.ChangeRow{row}, call(1, "bash", `{}`))
+		t.Log(name)
+		wantOutcome(t, out, err, Continue, 0, c.want)
+		if got := b.state(key); got != c.end || b.count("start") != c.starts {
+			t.Errorf("%s: the row is %s, want %s: %s", name, got, c.end, b.trace())
+		}
+	}
+}
+
+// A refused command did not run. But when an older epoch planned it, the copy of that time may have sent it, and nobody knows.
+func TestARefusedCommandOfTheSandbox(t *testing.T) {
+	for epoch, want := range map[core.Epoch]core.ChangeState{3: core.ChangeUnknown, 5: core.ChangeRefused} {
+		b := newBench(t, map[string]stub{"bash": {effect: keyed, sandbox: true}})
+		b.refuse["c1"] = "not this one"
+		key := core.ToolKey{Org: b.rc.Org, Run: b.rc.Run, Epoch: epoch, Turn: 1, Call: 1}
+		row := runstate.ChangeRow{
+			Key: key, Run: b.rc.Run, Tool: "bash", Digest: core.DigestOf("bash", []byte(`{}`)), Effect: keyed, State: core.ChangePlanned, Sandbox: true,
+		}
+		b.rows[key] = row
+		out, err := b.run1([]runstate.ChangeRow{row}, call(1, "bash", `{}`))
+		wantOutcome(t, out, err, Continue, 0, "c1:!not this one")
+		if got := b.state(key); got != want || b.count("start") > 0 {
+			t.Errorf("planned in epoch %d: the row is %s, want %s: %s", epoch, got, want, b.trace())
+		}
 	}
 }
 

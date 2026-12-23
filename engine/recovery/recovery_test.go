@@ -10,10 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/fake"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
@@ -565,6 +568,89 @@ func TestCommandInSandbox(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// A run comes back, and the tool gateway gives no plan for a command that was planned before, or another one than the first time.
+// Then nobody goes on under the first key, and its row says at once what is known: a command that a dead copy may have sent is
+// unknown, and one in front of which the run parked was never sent. No row of the run stays planned.
+func TestAnotherPlanForACommand(t *testing.T) {
+	price := tool("price", core.EffectRepeatableWithKey, core.ScopeInside, 0)
+	price.AskPerson = true
+	noPlan := func(call port.ToolCall) (port.ToolCall, error) {
+		if call.Tool == inSandbox {
+			return call, errAway
+		}
+		return call, nil
+	}
+	otherPlan := func(call port.ToolCall) (port.ToolCall, error) {
+		if call.Tool == inSandbox {
+			call.Arguments = []byte(arguments("x:in other words"))
+		}
+		return call, nil
+	}
+	for name, c := range map[string]struct {
+		parks bool // the run parks and comes back; otherwise its copy dies while the command runs
+		plan  func(port.ToolCall) (port.ToolCall, error)
+		rows  []string
+		ran   int
+	}{
+		"no plan after a death":     {false, noPlan, []string{"unknown"}, 1},
+		"another one after a death": {false, otherPlan, []string{"done", "unknown"}, 2},
+		"no plan after a park":      {true, noPlan, []string{"done", "refused"}, 0},
+		"another one after a park":  {true, otherPlan, []string{"done", "refused"}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5, 10*time.Minute, []fake.Tool{shell(), price}, func(r *rig) func() error {
+				r.add("a", 1)
+				if c.parks {
+					j := r.place(core.PriorityOrdered, r.answer("price>item", "shell>x"))
+					r.when(j.is(core.RunParked), time.Second, func() {
+						r.plan = c.plan
+						j.approve(digest("price", "item"))
+					})
+				} else {
+					r.place(core.PriorityOrdered, r.answer("shell>x"))
+					r.when(func() bool { return r.inBox == 1 }, time.Second, func() {
+						r.w.Kill("a")
+						r.plan = c.plan
+						r.add("b", 2)
+					})
+				}
+				return func() error {
+					j := r.jobs[0]
+					if r.inBox != c.ran {
+						return fmt.Errorf("%d commands ran in the sandbox, want %d", r.inBox, c.ran)
+					}
+					return errors.Join(j.rows(c.rows...), j.ended(core.OutcomeFinished, core.OrderDone), r.sound())
+				}
+			})
+		})
+	}
+}
+
+// What a run has read is known to the life cycle also when recovery parks or ends the run: the journal says it (FG51).
+func TestFlagsOfARunThatRecoveryHolds(t *testing.T) {
+	h := &held{}
+	if got := h.Flags(); got.PrivateRead || len(got.Hosts) > 0 {
+		t.Errorf("a run without a journal has the flags %+v", got)
+	}
+	for i, c := range []struct {
+		kind    journal.Kind
+		body    proto.Message
+		private bool
+		hosts   []string
+	}{
+		{journal.KindOpen, &journalv1.Open{Start: &journalv1.StartContext{Hosts: []string{"a.example"}}}, false, []string{"a.example"}},
+		{journal.KindOpen, &journalv1.Open{}, false, []string{"a.example"}},
+		{journal.KindFlags, &journalv1.Flags{Hosts: []string{"c.example"}}, false, []string{"a.example", "c.example"}},
+		{journal.KindResults, &journalv1.Results{PrivateRead: true, Hosts: []string{"a.example"}}, true, []string{"a.example", "c.example"}},
+		{journal.KindScriptCalls, &journalv1.ScriptCalls{Hosts: []string{"b.example"}}, true, []string{"a.example", "b.example", "c.example"}},
+	} {
+		h.entries = append(h.entries, journal.Entry{Kind: c.kind, Body: must(journal.EncodeBody(c.kind, c.body))})
+		if got := h.Flags(); got.PrivateRead != c.private || !slices.Equal(got.Hosts, c.hosts) {
+			t.Errorf("after entry %d, %s: the flags are %+v, want %t and %v", i+1, c.kind, got, c.private, c.hosts)
+		}
 	}
 }
 

@@ -171,6 +171,9 @@ func (h *held) Totals() *journalv1.Totals {
 	return out
 }
 
+// Flags implements engine.Run: what the journal says that the attempt has read.
+func (h *held) Flags() runstate.Flags { return runstate.Flags{} }
+
 // The rest of engine.Run belongs to a run that goes on, and this one does not.
 
 // Left implements engine.Run.
