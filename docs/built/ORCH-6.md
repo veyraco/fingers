@@ -43,7 +43,6 @@ Read on 2026-12-23 with the commands below. Everything the table does not name i
 | Ruleset `main`: source of the four checks | any app | GitHub Actions only (app 15368), so no other app can report a check as passed |
 | Actions that may run | all | those made by GitHub; the workflows use no other |
 | Actions pinned to a full commit id | checked by `ci/check-public.sh` | also enforced by GitHub |
-| Artifacts and logs are kept | 90 days | 7 days |
 | Dependabot alerts | off | on (GR434) |
 
 These already hold and are recorded so that a change is noticed:
@@ -138,9 +137,11 @@ diff <(jq -S '.rulesets |= (map(.rules |= sort_by(.type)) | sort_by(.name))' "$f
 - **No setting for forking.** GitHub's switch concerns private repositories; a public one can always be forked. The
   approval of runs and the read-only token are the protection. The same holds for the access of other repositories to
   the actions of this one: GitHub offers no such setting for a public repository.
-- **Not in the file, because no request sets it:** this repository holds no secret, no variable with an internal
-  address and no deploy key (GR393). An administrator looks at the three lists (`gh secret list`, `gh variable list`,
-  `gh repo deploy-key list`) when applying the file.
+- **Artifacts and logs are kept for 90 days.** The pages in `docs/built/` name runs as proof, and the limit also covers
+  the results of checks. Storage of a public repository costs nothing.
+- **Not in the file, because no request sets it:** this repository may hold no secret, no variable with an internal
+  address and no deploy key (GR393). The commands above do not read these lists, so an administrator looks at them when
+  applying the file (`gh secret list`, `gh variable list`, `gh repo deploy-key list`) and removes every entry.
 
 ## What follows from it
 
