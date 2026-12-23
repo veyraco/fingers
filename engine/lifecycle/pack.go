@@ -98,7 +98,6 @@ func (l *Lifecycle) packAll() {
 			l.stats.NotPacked, l.stats.LastError = l.stats.NotPacked+1, err.Error()
 		}
 		l.mu.Unlock()
-		return
 	}
 }
 

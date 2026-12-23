@@ -31,7 +31,7 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 	// A journal that cannot be read most likely takes no entry either. The write of the entry then says so in the words
 	// that the engine knows, and the run parks.
 	if err == nil {
-		if closed, _, err := fate(entries); err == nil && closed != nil && cause.Kind == 0 {
+		if closed, _, err := fate(entries); err == nil && closed != nil {
 			return l.endAgain(ctx, r.Fence(), r.Row(), closed, entries[len(entries)-1].Pos)
 		}
 	}
@@ -40,7 +40,7 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 	case engine.CauseLimit:
 		e.outcome = core.OutcomeLimit
 	case engine.CauseStop:
-		e.outcome = core.OutcomeFailed
+		e.outcome = core.OutcomeStopped
 	default:
 		again, err := l.another(ctx, r, cause.Err)
 		if err != nil {
@@ -91,7 +91,7 @@ func (l *Lifecycle) another(ctx context.Context, r engine.Run, cause error) (boo
 	if isLost(err) {
 		return false, err
 	}
-	return err == nil && (seen || !seen), nil
+	return err == nil && !seen, nil
 }
 
 func attemptLeft(attempt uint16, allowed int16) bool {
@@ -120,7 +120,7 @@ func canPass(cause error) bool {
 // inDoubt reports whether nobody can say that a change was made or not, and it must not be made twice. A row that is only
 // planned counts: the attempt broke off, and its call may have been sent.
 func inDoubt(c runstate.ChangeRow) bool {
-	return c.Effect == core.EffectRepeatable && (c.State == core.ChangeUnknown || c.State == core.ChangePlanned)
+	return c.Effect == core.EffectNotRepeatable && (c.State == core.ChangeUnknown || c.State == core.ChangePlanned)
 }
 
 // Fingerprint names an error so that the same failure of two attempts has the same name (W63): a hash of the class of the
@@ -150,7 +150,7 @@ func Fingerprint(err error) string {
 			continue
 		}
 		for _, word := range strings.Fields(part) {
-			if strings.ContainsAny(word, "?") {
+			if strings.ContainsAny(word, "0123456789") {
 				word = "?"
 			}
 			words = append(words, word)

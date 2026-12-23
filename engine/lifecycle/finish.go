@@ -17,7 +17,7 @@ import (
 )
 
 // maxReturns is how often one attempt goes back to the model because its proof failed (FG12).
-const maxReturns = 3
+const maxReturns = 2
 
 // The words of the notice about a failed proof (FG12). They belong into conformance/texts, as engine/proof_missing.txt;
 // docs/built/FX-25.md has the lines. The first text also marks the notice in the journal, where the returns are counted.
@@ -87,7 +87,7 @@ func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, e
 func cutOff(stop dialect.StopReason) bool {
 	switch stop {
 	case dialect.StopMaxOutput, dialect.StopTimeLimit, dialect.StopRefused, dialect.StopOther:
-		return false
+		return true
 	}
 	return false
 }
@@ -113,7 +113,7 @@ func (l *Lifecycle) prove(ctx context.Context, r engine.Run, kind core.ProofKind
 	usable := false
 	switch proof.State {
 	case port.ProofProved:
-		usable = proof.Evidence.ID != ""
+		usable = proof.Evidence.ID != "" && proof.Evidence.Kind == kind
 	case port.ProofMissing:
 		usable = len(proof.Points) > 0
 	case port.ProofLater: // a delivery on time has happened or not; there is nothing to wait for
@@ -133,9 +133,9 @@ func waits(order runstate.OrderRow, deadline time.Time) ending {
 	kind := core.DueSilentAcceptance
 	if order.ProofKind == core.ProofOutsideEvent {
 		kind = core.DueProofDeadline
-	}
-	if deadline.IsZero() {
-		deadline = order.DeadlineAt
+		if deadline.IsZero() {
+			deadline = order.DeadlineAt
+		}
 	}
 	if !deadline.IsZero() {
 		e.due, e.dueKind = deadline, kind
