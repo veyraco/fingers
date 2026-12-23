@@ -136,6 +136,7 @@ that was already made instead of making it twice.
 ## Labels
 
 A result says whether its content comes from outside (`port.TrustLabel`). The label and the flag "private data was
-read" go with the run into later turns, summaries and attempts. The flags of a run reach its order with every row of a changing
-call, with a park and with the end ([ownership.md](ownership.md)). A further attempt does not start with them yet
+read" go with the run into later turns, summaries and attempts. The store joins the flags of a run into its order with the rows of
+changing calls, at a park and at an end ([ownership.md](ownership.md)). Today the engine gives them to the store only with the rows:
+the life cycle does not yet pass `Run.Flags` on at a park or an end, and a further attempt does not start with them
 ([FX-50.md](../built/FX-50.md)).

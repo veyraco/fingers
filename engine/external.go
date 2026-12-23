@@ -416,7 +416,9 @@ func (x *external) leave(ctx context.Context) error {
 		}); at >= 0 {
 			row := &x.loop.earlier[at]
 			r.plan.Call, r.plan.Key = r.ToolCall, row.Key
-			r.plan.Plan = port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope, Sandbox: row.Sandbox}
+			r.plan.Plan = port.ToolPlan{
+				Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope, Digest: row.Digest, Sandbox: row.Sandbox,
+			}
 			r.settled = !row.Sandbox
 		}
 		results = append(results, r)

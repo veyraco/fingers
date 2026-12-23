@@ -130,6 +130,9 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 	case it.Plan.Sandbox:
 		it.result = noAnswerInSandbox(err)
 	}
+	if it.Plan.Sandbox && it.row == core.ChangeDone {
+		return nil // it was sent for its result only, and the row says already that the command ran
+	}
 	if err := b.settle(ctx, it, state); err != nil || b.verdict != Continue {
 		return err
 	}

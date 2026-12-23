@@ -36,9 +36,9 @@ type actor struct {
 
 	// The calls of the run that may be made again and that were sent before it came here. Nobody knows what became of them.
 	doubtful []core.ToolKey
-	// The commands of the sandbox that were planned before the run came here and have no result yet. They go on under the same
-	// keys; see reconcile and closeCommands.
-	commands []core.ToolKey
+	// The rows of the commands of the sandbox that were planned before the run came here and have no result yet. They go on under
+	// the same keys; see reconcile, answered and closeCommands.
+	commands []*runstate.ChangeRow
 
 	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
 	unused func(yes []core.Digest) []core.Digest
@@ -76,11 +76,11 @@ type actor struct {
 	broken   error // the conversation could not be read or built for a hook
 	context  any   // what the context hook keeps about the run
 
-	usage   port.Usage
-	stop    dialect.StopReason
-	totals  *journalv1.Totals
-	private bool
-	hosts   []string
+	usage  port.Usage
+	stop   dialect.StopReason
+	totals *journalv1.Totals
+	// What the run has read (Flags). Only its own task replaces it, and nobody changes what it points to.
+	flagsRead atomic.Pointer[runstate.Flags]
 
 	began      time.Duration // when the run got its place here, on the steady clock
 	spent      time.Duration // the closed intervals of the order
@@ -125,7 +125,18 @@ func (a *actor) LastUsage() port.Usage { return a.usage }
 func (a *actor) LastStop() dialect.StopReason { return a.stop }
 
 // Flags implements Run.
-func (a *actor) Flags() runstate.Flags { return runstate.Flags{PrivateRead: a.private, Hosts: a.hosts} }
+func (a *actor) Flags() runstate.Flags {
+	f := a.flags()
+	return runstate.Flags{PrivateRead: f.PrivateRead, Hosts: slices.Clone(f.Hosts)}
+}
+
+// flags is Flags without a copy of the hosts. Its caller must not change them.
+func (a *actor) flags() runstate.Flags {
+	if f := a.flagsRead.Load(); f != nil {
+		return *f
+	}
+	return runstate.Flags{}
+}
 
 // Totals implements Run.
 func (a *actor) Totals() *journalv1.Totals { return proto.CloneOf(a.totals) }
@@ -461,7 +472,7 @@ func (a *actor) prepareLoop(rows []runstate.ChangeRow) {
 	l.rc, l.fence, l.earlier, l.grace, l.margin = a.rc, a.fence, rows, a.e.c.StopGrace, a.e.c.ToolMargin
 	l.bind(toolcall.Deps{
 		State: a.state, Limits: a.e.c.Tools,
-		Flags: func() runstate.Flags { return runstate.Flags{PrivateRead: a.private, Hosts: a.hosts} },
+		Flags: a.flags,
 		SandboxExec: func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
 			return a.e.h.Sandbox.Exec(ctx, a, p, key)
 		},
@@ -545,7 +556,7 @@ func (a *actor) readMemory() func() (core []byte, late bool) {
 // goOn takes a run up where its journal ends.
 func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) error {
 	a.told, a.totals, a.core = toldLimits(p.notices, a.e.c.NoticeAt), p.totals, p.core
-	a.private, a.hosts = p.private, p.hosts
+	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
 	a.changes, a.changed = int(p.totals.GetChanges()), int(p.totals.GetChanges())
 	if p.answer != nil {
 		a.usage, a.stop = p.answer.usage, p.answer.stop
@@ -558,7 +569,7 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 	a.e.count(func(s *Stats) { s.Resumed++ })
 	// The hook may be new here, and the flags stay with the run (FG51). A run without any is named to it too: the hook may have
 	// ended its work for the run before, and nothing else tells it that the run is back until a call or the end of a turn.
-	if err := a.e.h.Sandbox.Flags(ctx, a, a.private, a.hosts); err != nil {
+	if err := a.e.h.Sandbox.Flags(ctx, a, p.private, p.hosts); err != nil {
 		return err
 	}
 	if a.out == nil {
@@ -628,7 +639,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		// says this only for the calls of its own epoch: a copy can also park a run that another one was in the middle of.
 		sent := row.State != core.ChangePlanned || p.ended != journal.KindPark || p.endedIn != key.Epoch
 		if row.Sandbox {
-			a.commands = append(a.commands, key)
+			a.commands = append(a.commands, row)
 			if sent {
 				a.doubtful = append(a.doubtful, key)
 			}
@@ -663,16 +674,39 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 // closeCommands writes what is known of the commands of the sandbox that were left for their first keys and have no result, because
 // the attempt ends now. Nobody can be asked: one that was never sent did not run, and nobody knows it of any other.
 func (a *actor) closeCommands() error {
-	for _, key := range a.commands {
-		state := core.ChangeRefused
-		if slices.Contains(a.doubtful, key) {
-			state = core.ChangeUnknown
-		}
-		if err := a.settleRow(key, state, ""); err != nil {
+	for _, row := range a.commands {
+		if err := a.closeCommand(row.Key); err != nil {
 			return err
 		}
 	}
 	a.commands = nil
+	return nil
+}
+
+func (a *actor) closeCommand(key core.ToolKey) error {
+	state := core.ChangeRefused
+	if slices.Contains(a.doubtful, key) {
+		state = core.ChangeUnknown
+	}
+	return a.settleRow(key, state, "")
+}
+
+// answered looks after the rows of a command of the sandbox that was left for its first key and has a result now. The row under
+// which the call went on says already what became of it. When the call went on under another key, because the tool gateway gave no
+// plan or another one than the first time, nobody comes back to its first row, so that is written here as closeCommands does it.
+func (a *actor) answered(r *callResult) error {
+	var rest []*runstate.ChangeRow
+	for _, row := range a.commands {
+		switch {
+		case row.Key.Call != r.Number:
+			rest = append(rest, row)
+		case row.Key != r.plan.Key || row.Digest != r.plan.Plan.Digest:
+			if err := a.closeCommand(row.Key); err != nil {
+				return err
+			}
+		}
+	}
+	a.commands = rest
 	return nil
 }
 
@@ -810,8 +844,8 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 				return err
 			}
 		}
-		if !r.aborted || r.plan.Key != (core.ToolKey{}) { // otherwise nobody looked at its row
-			a.commands = slices.DeleteFunc(a.commands, func(key core.ToolKey) bool { return key.Call == r.Number })
+		if err := a.answered(r); err != nil {
+			return err
 		}
 		var err error
 		if r.result.Content, err = a.keepImages(r.result.Content); err != nil {
@@ -822,7 +856,8 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 		flagged = a.flag(r.result) || flagged
 	}
 	if flagged {
-		entry.PrivateRead, entry.Hosts = a.private, a.hosts
+		f := a.flags()
+		entry.PrivateRead, entry.Hosts = f.PrivateRead, f.Hosts
 	}
 	notices := a.takeInjected()
 	entry.Notices = noticesBody(notices)
@@ -859,20 +894,25 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 		}
 	}
 	if flagged {
-		return a.e.h.Sandbox.Flags(ctx, a, a.private, a.hosts)
+		f := a.flags()
+		return a.e.h.Sandbox.Flags(ctx, a, f.PrivateRead, f.Hosts)
 	}
 	return nil
 }
 
 // flag notes what a result says about the run, and reports whether that is new (FG51, W10).
 func (a *actor) flag(r port.ToolResult) (changed bool) {
-	if r.Private && !a.private {
-		a.private, changed = true, true
+	f := a.flags()
+	if r.Private && !f.PrivateRead {
+		f.PrivateRead, changed = true, true
 	}
 	for _, host := range r.Hosts {
-		if !slices.Contains(a.hosts, host) {
-			a.hosts, changed = append(slices.Clip(a.hosts), host), true
+		if !slices.Contains(f.Hosts, host) {
+			f.Hosts, changed = append(slices.Clip(f.Hosts), host), true
 		}
+	}
+	if changed {
+		a.flagsRead.Store(&f)
 	}
 	return changed
 }

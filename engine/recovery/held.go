@@ -171,8 +171,27 @@ func (h *held) Totals() *journalv1.Totals {
 	return out
 }
 
-// Flags implements engine.Run: what the journal says that the attempt has read.
-func (h *held) Flags() runstate.Flags { return runstate.Flags{} }
+// Flags implements engine.Run: what the journal says that the attempt has read. Of a journal that cannot be read nothing is known,
+// and the store takes nothing away from the order.
+func (h *held) Flags() runstate.Flags {
+	var out runstate.Flags
+	for _, e := range h.entries {
+		body, err := journal.DecodeBody(e.Kind, e.Body)
+		if err != nil {
+			continue // as in Totals: the end of the run must not fail for it
+		}
+		if open, ok := body.(*journalv1.Open); ok {
+			body = open.GetStart()
+		}
+		if m, ok := body.(interface {
+			GetPrivateRead() bool
+			GetHosts() []string
+		}); ok {
+			out = out.Join(runstate.Flags{PrivateRead: m.GetPrivateRead(), Hosts: m.GetHosts()})
+		}
+	}
+	return out
+}
 
 // The rest of engine.Run belongs to a run that goes on, and this one does not.
 

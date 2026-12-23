@@ -25,8 +25,9 @@ type Answer struct {
 	Details map[string]json.RawMessage `json:"details"`
 }
 
-// ToolResult returns the result of the call. A text above maxBytes is cut at the border of a character. Details is the object
-// of the answer, with the path of the whole output in the field "full" when there is one (GR659).
+// ToolResult returns the result of the call. A text above maxBytes is cut at the border of a character; 0 or less means that the
+// tool has no limit, as in toolcall. Details is the object of the answer, with the path of the whole output in the field "full" when
+// there is one (GR659).
 //
 // Whatever a file or a command says can come from anywhere, so none of it may give the model orders (FG51).
 func (a Answer) ToolResult(maxBytes int) (port.ToolResult, error) {
@@ -34,7 +35,7 @@ func (a Answer) ToolResult(maxBytes int) (port.ToolResult, error) {
 	if a.Status != "ok" {
 		out.Status = port.ToolError
 	}
-	if limit := maxBytes; len(out.Body) > limit {
+	if limit := maxBytes; limit > 0 && len(out.Body) > limit {
 		for limit > 0 && !utf8.RuneStart(out.Body[limit]) {
 			limit--
 		}
