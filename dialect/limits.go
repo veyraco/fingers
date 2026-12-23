@@ -8,16 +8,21 @@ import (
 	"unicode/utf8"
 )
 
-// The limits of the options about the end and the form of an answer. Together with the other options they fit the header
-// that carries them (stepwire.HeaderOptions), whose bound is older and does not move. Every hop knows the limits of its
-// own release: they may be raised, and then the last hop gets the new release first.
+// The limits of the options about the end and the form of an answer. Both ends of a step count the same bytes: UTF-8, and
+// never the escapes in which a character may travel. Every hop knows the limits of its own release: they may be raised, and
+// then the hops that read the options get the new release first.
+//
+// The stop sequences travel beside the other options in stepwire.HeaderOptions, whose bound of 4,096 bytes is older and does
+// not move. There an escape counts in full: with every character escaped, the largest stop sequences take 1,557 bytes. The
+// output schema has a header of its own, stepwire.HeaderOutputSchema.
 const (
 	// MaxStopSequences is the most stop sequences of one request. The format of openai_chat takes no more.
 	MaxStopSequences = 4
 	// MaxStopBytes is the longest stop sequence, in bytes of UTF-8.
 	MaxStopBytes = 64
-	// MaxOutputSchemaBytes is the largest output schema, in bytes, without the spaces between its parts.
-	MaxOutputSchemaBytes = 3072
+	// MaxOutputSchemaBytes is the largest output schema, in bytes of UTF-8 without the spaces between its parts. It takes
+	// 21,846 characters on the wire.
+	MaxOutputSchemaBytes = 16384
 )
 
 // CheckLimits refuses stop sequences and an output schema that no family writes: too many, too long, empty, not UTF-8, or

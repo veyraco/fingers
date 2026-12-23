@@ -38,24 +38,37 @@ error codes. Every side compiles against it, so there is one definition of each.
 | `Veyra-Connection`, `Veyra-Model`, `Veyra-Family` | Which connection, which model alias, which request family |
 | `Veyra-Class` | Always `run` for a run |
 | `Veyra-Max-Output`, `Veyra-Options` | The call options |
+| `Veyra-Output-Schema` | The form of the answer. Only there when the step asks for one |
 | `Veyra-Sections` | Names and byte lengths of the sections: `tools=120,messages=4096` |
 | `Veyra-Usage` (trailer) | Token counts, limits and, where the hop knows them, the AI credits of the step, as JSON |
 | `Veyra-Error` (header, or trailer after the first byte) | The error, as JSON |
 
 ### `Veyra-Options`
 
-`Veyra-Options` (`stepwire.HeaderOptions`) carries every call option except the largest output: thinking, sampling,
-the cache key and the other fields of `dialect.StepOptions`, as one JSON object in ASCII. It is the value of
-`port.StepRequest.Options`. One typed header keeps every hop on one codec, and no hop has to read the content to find
-an option. It is parsed once per step, at the last hop. Two bounds hold when the header is written:
+`Veyra-Options` (`stepwire.HeaderOptions`) carries every call option except the largest output and the output schema:
+thinking, sampling, the stop sequences, the cache key and the other fields of `dialect.StepOptions`, as one JSON
+object in ASCII. Together with `Veyra-Output-Schema` it is the value of `port.StepRequest.Options`. One typed header
+keeps every hop on one codec, and no hop has to read the content to find an option. It is parsed once per step, at the
+last hop. Two bounds hold when the header is written:
 
 1. **Size.** The encoded value has a largest size ([limits-and-clock.md](limits-and-clock.md)). A larger one is not
    sent: writing the headers fails with `ErrBadStep`.
 2. **Valid text.** An option string that is not valid UTF-8 fails with `ErrBadStep` too. It is never sent with a
    replacement character in place of the bad bytes: a changed cache key would split a cache without a sign.
 
-The stop sequences (`stop`) and the output schema (`output_schema`) are options too. Their limits are chosen so that they
-fit the first bound beside the others; a character that is escaped counts as its escape.
+For the first bound a character that is escaped counts as its escape. The limit of the stop sequences (`stop`) counts bytes
+of UTF-8. With every character escaped the largest ones take 1,557 bytes. A test holds them against the bound beside
+all other options, with a tool name of 128 characters and a cache key of 64 that are escaped too.
+
+### `Veyra-Output-Schema`
+
+`Veyra-Output-Schema` (`stepwire.HeaderOutputSchema`) carries `StepOptions.OutputSchema`: the JSON in UTF-8 without the
+spaces between its parts, in base64 for URLs without padding.
+
+- **Both ends count the same bytes.** Base64 needs no escapes, so a schema that the writer accepts is not too large for a
+  last hop of the same release, whatever characters it holds. The direct step counts in the same way.
+- **No header means free text.** A header that is there but empty, there twice, not readable, no JSON object or above the
+  limit ([limits-and-clock.md](limits-and-clock.md)) is refused with `ErrBadStep`. So is writing such a schema.
 
 ### The end and the form of an answer
 
@@ -106,7 +119,7 @@ each release and never change. What a release does with something newer:
 | New on the wire | A reader of `dialect/v0.2.0` | What follows |
 | --- | --- | --- |
 | The AI credits in the trailer | Passes over them | Nothing: a trailer without them means "not known" |
-| The options `stop` and `output_schema` | Passes over them, and the model answers without them | **The last hop gets a new release first**, the programs that set the options after it |
+| The option `stop` and the header `Veyra-Output-Schema` | Passes over them, and the model answers without them | **The last hop gets a new release first**, the programs that set the options after it |
 | The codes `cut`, `cap_reached`, `auth_failed`, `unknown_model` | Returns the code as it is; its contract calls the step failed for good | The step is not repeated. The text of a `cut` answer is lost until the reader is new |
 
 ## Request families

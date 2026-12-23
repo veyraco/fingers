@@ -432,8 +432,9 @@ type StepOptions struct {
 	LongCache bool `json:"long_cache,omitempty"`
 	// Stop holds the texts at which the answer ends; nil and an empty list mean none.
 	Stop *StopSequences `json:"stop,omitempty"`
-	// OutputSchema is the form of the answer; nil means free text.
-	OutputSchema *OutputSchema `json:"output_schema,omitempty"`
+	// OutputSchema is the form of the answer; nil means free text. It is no part of the JSON of the options:
+	// stepwire.HeaderOutputSchema carries it.
+	OutputSchema *OutputSchema `json:"-"`
 }
 
 // StopSequences are texts at which an answer ends (FG31). The answer does not hold the text at which it ended, and its
@@ -452,8 +453,9 @@ type StopSequences []string
 //     every object closed ("additionalProperties": false) and some want every property required.
 //   - Another schema empties the provider's cache of the conversation, so it stays the same within one.
 type OutputSchema struct {
-	// Schema is a JSON Schema, as JSON: one object of at most MaxOutputSchemaBytes.
-	Schema json.RawMessage `json:"schema"`
+	// Schema is a JSON Schema, as JSON in UTF-8: one object of at most MaxOutputSchemaBytes without the spaces between
+	// its parts.
+	Schema json.RawMessage
 }
 
 // CallOptions is everything the framing hop writes around the content (FP2, MT19, NR8).
