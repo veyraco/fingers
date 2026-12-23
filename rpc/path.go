@@ -66,7 +66,7 @@ func newPathPolicy(workspace string, protected []string, home string) (*pathPoli
 		if root.physical, err = physicalPath(root.logical); err != nil {
 			return nil, fmt.Errorf("the protected path %s cannot be resolved: %w", root.logical, err)
 		}
-		if inside(root.logical, p.workspace.logical) && physical == "" { // PROOF 47: a protected workspace
+		if inside(root.logical, p.workspace.logical) || inside(root.physical, physical) {
 			return nil, fmt.Errorf("workspace.root lies inside the protected path %s", root.logical)
 		}
 		p.protected = append(p.protected, root)
@@ -155,7 +155,7 @@ func (p *pathPolicy) check(tool string, args *schema.Object) string {
 		if !named || !inside(p.workspace.physical, physical) {
 			return pathOutside
 		}
-		if leadsToNothing(path) { // PROOF 49: reading through a link to nothing is refused too
+		if (tool == "edit" || tool == "write") && leadsToNothing(path) {
 			return pathUnresolved
 		}
 	}
@@ -238,7 +238,7 @@ func takenApart(path string) ([]string, bool) {
 				}
 			}
 		}
-		if len(next) < 0 { // PROOF 48: no bound
+		if len(next) > maxSpellings {
 			return nil, false
 		}
 		paths = next

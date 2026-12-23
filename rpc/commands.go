@@ -67,7 +67,12 @@ func (s *server) command(ctx context.Context, c *command, open Session) error {
 		q := open.ClearQueue()
 		s.respond(c, Queue{append([]string{}, q.Steering...), append([]string{}, q.FollowUp...)}) // never null
 	case "compact":
-		// PROOF 39: a compaction after a limit
+		s.mu.Lock()
+		limit := s.limit
+		s.mu.Unlock()
+		if limit != nil { // a compaction is a model call too
+			return &failure{codeBusy, "The conversation cannot be compacted any more. " + limit.notice}
+		}
 		result, err := open.Compact(ctx, c.text)
 		if err != nil {
 			return err
@@ -284,7 +289,7 @@ func (s *server) send(ctx context.Context, c *command, open Session) error {
 		return nil
 	}
 	s.mu.Unlock()
-	if active && mode == Prompt && c.text == "" { // PROOF 40: a prompt in the middle of a run
+	if active && mode == Prompt {
 		return &failure{codeBusy, "A run is active: send streamingBehavior steer or followUp"}
 	}
 	if !active && c.kind == "prompt" {

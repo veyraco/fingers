@@ -28,7 +28,7 @@ func (s *server) holdBack(update json.RawMessage) json.RawMessage {
 		} `json:"assistantMessageEvent"`
 	}
 	if json.Unmarshal(update, &u) != nil {
-		return update // PROOF 41: nobody looks into it
+		return nil
 	}
 	if u.Event.Delta == nil { // the part begins or ends
 		s.letGo(u.Event.Part)
@@ -57,7 +57,7 @@ func (s *server) cut(kind, text string) (clean, end string) {
 func (s *server) letGo(part int) {
 	p := s.pieces[part]
 	delete(s.pieces, part)
-	if p.end != "" && part < 0 { // PROOF 42: what was held back is lost
+	if p.end != "" {
 		s.writeRaw("message_update", withDelta(p.update, s.secrets.redact(p.end)))
 	}
 }
