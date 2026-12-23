@@ -11,6 +11,8 @@
 //! - [`ToolOutput::text`] is exactly what the model sees. Whoever carries it changes nothing.
 //! - A tool touches only what its [`PathPolicy`] allows. The policy is set when the host starts, and no message
 //!   can widen it.
+//! - A command gets only the variables that `tools/bash.rs` names, and the [`HostVariables`] of its call. No message
+//!   and no argument of a model can add one.
 //! - A tool opens no network connection. What a command of `bash` does is the business of the sandbox around it.
 //!
 //! What a model sees is the same as in the recorded calls of `conformance/tools/`, except where
@@ -34,10 +36,12 @@ mod protocol_document;
 pub mod search_format;
 pub mod text;
 mod tools;
+pub mod variables;
 
 pub use cancel::CancelToken;
 pub use policy::PathPolicy;
 pub use protocol::{Args, Image, Limits, SearchForm, Status, ToolOutput, ToolRequest};
+pub use variables::HostVariables;
 
 /// Receives the output of a running command piece by piece.
 ///
@@ -55,13 +59,34 @@ pub trait Sink {
 /// nothing runs twice, is the task of the host.
 ///
 /// Calls may run side by side, also on the same file: two changes of one file wait for each other.
+///
+/// It is [`run_with_variables`] with an empty list.
 pub fn run(
     request: &ToolRequest,
     policy: &PathPolicy,
     cancel: &CancelToken,
     sink: &mut dyn Sink,
 ) -> ToolOutput {
+    run_with_variables(request, policy, HostVariables::default(), cancel, sink)
+}
+
+/// The same as [`run`], for a host that sets `variables` for the commands of this call.
+///
+/// Only `bash` starts a program, so the other tools do not read the list. In particular `~` in the path of a file tool
+/// stays the home of the host, also when the list holds another `HOME`.
+///
+/// A variable of the list wins over the one of the same name that a command gets from the environment of the host. The
+/// list is dropped as soon as the shell has started; its memory is not overwritten. No log, error or answer shows
+/// anything of it by itself. A command can print what it was given: a host that sets a secret has to look for it in the
+/// output.
+pub fn run_with_variables(
+    request: &ToolRequest,
+    policy: &PathPolicy,
+    variables: HostVariables,
+    cancel: &CancelToken,
+    sink: &mut dyn Sink,
+) -> ToolOutput {
     // Without a home `~` leads out of every workspace, so such a path is refused.
     let home = std::env::home_dir().unwrap_or_else(|| "/".into());
-    tools::run(request, policy, &home, cancel, sink)
+    tools::run(request, policy, &home, variables, cancel, sink)
 }

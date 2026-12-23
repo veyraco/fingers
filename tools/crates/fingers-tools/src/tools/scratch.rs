@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::policy::PathPolicy;
 use crate::protocol::{ToolOutput, ToolRequest, tests as messages};
 use crate::text::corpus;
-use crate::{CancelToken, Sink};
+use crate::{CancelToken, HostVariables, Sink};
 
 /// Removes itself with everything in it.
 pub(super) struct Scratch(PathBuf);
@@ -152,7 +152,16 @@ impl Scratch {
         policy: &PathPolicy,
         cancel: &CancelToken,
     ) -> ToolOutput {
-        super::run(request, policy, &self.home(), cancel, &mut NoSink)
+        let variables = HostVariables::default();
+        super::run(request, policy, &self.home(), variables, cancel, &mut NoSink)
+    }
+
+    /// Runs a call of `bash` for a host that sets these variables.
+    pub(super) fn run_set(&self, args: Value, variables: &[(&str, &str)]) -> ToolOutput {
+        let variables = HostVariables::new(variables.iter().copied()).unwrap();
+        let (request, policy) = (self.request("bash", args), self.policy());
+        let cancel = CancelToken::new();
+        super::run(&request, &policy, &self.home(), variables, &cancel, &mut NoSink)
     }
 }
 
