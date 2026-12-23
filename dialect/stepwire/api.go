@@ -187,7 +187,14 @@ func (e *Error) Error() string {
 // False does not always mean that the run is over: after CodeTooLong the caller asks with a shorter conversation, and
 // after CodeRouteMoved with the next model of its list.
 func (e *Error) MayRepeat() bool {
-	return !e.AnswerStarted // the code is not asked yet
+	if e.AnswerStarted {
+		return false
+	}
+	switch e.Code {
+	case CodeBusy, CodeProviderDown, CodeLeaseUnavailable:
+		return true
+	}
+	return false
 }
 
 // Status returns the HTTP status that goes with the code before the first byte of an
@@ -212,6 +219,14 @@ func (e *Error) Status() int {
 		return http.StatusRequestEntityTooLarge
 	case CodeRouteMoved:
 		return http.StatusConflict
+	case CodeCut:
+		return http.StatusUnprocessableEntity
+	case CodeCapReached:
+		return http.StatusPaymentRequired
+	case CodeAuthFailed:
+		return http.StatusFailedDependency
+	case CodeUnknownModel:
+		return http.StatusNotFound
 	}
 	return http.StatusInternalServerError
 }

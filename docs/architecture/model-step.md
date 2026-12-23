@@ -73,13 +73,41 @@ fit the first bound beside the others; a character that is escaped counts as its
   the JSON inside a string.
 - **A schema stays the same within a conversation.** Another one empties the provider's cache.
 
+### `Veyra-Error`
+
+`Error.MayRepeat` says whether the same request may be sent again after a wait. It is true only for the three codes below,
+and only when no byte of the answer had arrived. The code decides, never the HTTP status.
+
+| Code | Meaning | The same request again? |
+| --- | --- | --- |
+| `busy` | No room now | Yes, not before `RetryAfter` |
+| `provider_down` | The provider did not answer or broke the stream | Yes |
+| `lease_unavailable` | The limits could not be asked | Yes |
+| `cut` | A limit stopped the answer after it had begun, such as the provider's time for one request | No, it would be cut again. The answer ended like one with `StopTimeLimit`: its text stays, a tool call that is not whole is dropped |
+| `too_long` | The conversation does not fit the model | No. Compact it and ask once more |
+| `route_moved` | The run may no longer use this route | No. Go on with the next model of the list |
+| `limit_reached` | A limit of money, tokens or credits that covers the run | No |
+| `cap_reached` | The account at the provider has used up what it may use | No |
+| `auth_failed` | The provider does not take the credential of the connection | No |
+| `handle_rejected` | A hop refused the job handle | No |
+| `unknown_model` | The provider has no model of that name | No |
+| `connection_removed`, `provider_off` | The connection is gone, or the provider is switched off | No |
+| `bad_request` | The request itself was refused | No |
+| any other | From a newer release | No. Such a step failed for good |
+
+A program that turns a code into an error of `port` must turn an unknown one into an error that is not repeated. The engine
+repeats every failed step whose error says nothing else.
+
 ### Releases side by side
 
-The hops of a step may have different releases of `dialect`. A reader passes over an option and a field of the trailer that
-it does not know. For the AI credits that is right: nothing in the trailer means "not known". For the two options it means
-that a last hop of `dialect/v0.2.0` answers without them. So the last hop gets a new release first, and the engine or any
-other program that sets the options after it. The files `dialect/stepwire/testdata/v*.json` hold the wire of each release and
-never change.
+The hops of a step may have different releases of `dialect`. The files `dialect/stepwire/testdata/v*.json` hold the wire of
+each release and never change. What a release does with something newer:
+
+| New on the wire | A reader of `dialect/v0.2.0` | What follows |
+| --- | --- | --- |
+| The AI credits in the trailer | Passes over them | Nothing: a trailer without them means "not known" |
+| The options `stop` and `output_schema` | Passes over them, and the model answers without them | **The last hop gets a new release first**, the programs that set the options after it |
+| The codes `cut`, `cap_reached`, `auth_failed`, `unknown_model` | Returns the code as it is; its contract calls the step failed for good | The step is not repeated. The text of a `cut` answer is lost until the reader is new |
 
 ## Request families
 
