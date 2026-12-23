@@ -509,6 +509,39 @@ func TestDeathBetweenEntryAndRow(t *testing.T) {
 	}
 }
 
+// A run that got its place back is running again before anything new stands in its journal. When its copy dies in that
+// moment, the next one finds a row at work and the old park entry at the end of the journal. The row knows that entry
+// already, so the run goes on: nobody would wake it a second time (FG27, FG50).
+func TestDeathAfterResume(t *testing.T) {
+	play(t, 3, 10*time.Minute, nil, func(r *rig) func() {
+		parked := false
+		r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+			if parked {
+				return l.Finish(context.Background(), run)
+			}
+			parked = true
+			return engine.Parked, l.Park(context.Background(), run, core.ParkApproval, time.Time{}, "a test")
+		}
+		r.add("a", 1)
+		r.w.OnPoint("a", "runstate/BeginRun/answer", kernel.KillHere().OnlyNth(2)) // the first one is the start
+		r.addAfterDeath("b", 2)
+		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+		j := r.place(core.LoopSDK, nil)
+		r.when(j.is(core.RunParked), 10*time.Second, func() {
+			if got := j.kinds(); got != "open park" {
+				t.Errorf("the journal of the parked run is %s", got)
+			}
+			j.resume()
+		})
+		return func() {
+			if !r.w.Killed("a") {
+				t.Fatal("the first copy lives")
+			}
+			j.ended(core.OutcomeFinished, core.OrderDone, "open park open close")
+		}
+	})
+}
+
 // Once a run is closed its first end stands: another end writes no entry, changes no row and closes no order (FG15, RC70).
 func TestSecondEnd(t *testing.T) {
 	play(t, 3, time.Minute, nil, func(r *rig) func() {
