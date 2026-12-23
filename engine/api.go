@@ -162,7 +162,9 @@ type Lifecycle interface {
 	// (Run.Approve). After a takeover a yes counts only as often as its digest is not that of a call that got its result
 	// since the run parked last (GR667).
 	Resume(ctx context.Context, r Run) error
-	// Finish is called when the model says that it is done. Continue sends it back to work, normally after Run.Inject.
+	// Finish is called when the model says that it is done. Continue sends it back to work, normally after Run.Inject. Before
+	// Finish writes that the run ends or parks it gives the sandbox back (SandboxSession.Release), so that what it writes can
+	// name the saved files.
 	Finish(ctx context.Context, r Run) (Verdict, error)
 	// Fail closes the attempt after a limit, a stop or an error, and decides whether there is another attempt (FG16). A
 	// parked run that a person stopped comes here too; it has no place.

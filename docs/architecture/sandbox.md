@@ -18,9 +18,12 @@ work there are the Rust library and tool host of this repository, which speak `t
 6. `Bind` for a run whose sandbox is open returns that sandbox again, with the same id. The engine depends on it: after a
    change of the copy, and after every call without an answer, it asks `Bind` whether the sandbox is still the one it had.
    Another id means that the old one is lost.
+7. A sandbox that had no call for longer than the engine holds one (3 minutes), and in which no command runs, is saved and
+   closed by the broker itself. The engine leaves a sandbox to the broker when it could not save or release it at the end
+   of a run, and nobody asks for it any more. The time after the last call is the broker's own: no run pays for it.
 
 A broker proves the rules 1, 3, 5 and 6 with the kit in `conformance/kits/sandbox`; see
-[conformance/README.md](../../conformance/README.md).
+[conformance/README.md](../../conformance/README.md). The rules 2, 4 and 7 have no proof there.
 
 ## What the engine does
 
@@ -31,7 +34,10 @@ A broker proves the rules 1, 3, 5 and 6 with the kit in `conformance/kits/sandbo
   not stored is the broker's to know.
 - It gives the sandbox back when no command ran for 3 minutes, or for a tenth of the time that the run has left when that
   is less. A running command is not idle. The next call opens another sandbox from the saved files.
-- It gives the sandbox back before the run parks or ends. A run that moves to another copy keeps it.
+- It gives the sandbox back before it writes that the run parks or ends. So the park entry and the row name the newest saved
+  files, and the seconds of the sandbox are noted while the run has its place. A proof that is missing sends the run back to
+  work in the same sandbox. A run that moves to another copy keeps it.
+- The end of a sandbox takes 60 seconds at most, all together. Then the end of the run is written.
 - When the run gets another sandbox than it had, the model is told in words, once at the end of the turn.
 - Before a command starts, the broker has the run's flag "private data was read" and its hosts: also in a new sandbox, and
   also on another copy. While the broker does not take them, no command starts.
@@ -48,20 +54,23 @@ A broker proves the rules 1, 3, 5 and 6 with the kit in `conformance/kits/sandbo
 | The sandbox is lost during a call | A reading call, or a change that gives the same state twice, runs again in the next sandbox. Any other call does not: it may have reached something outside. Its result says that it was not run again |
 | The copy dies during a command | The next copy asks under the key under which the call was planned first. The command runs once, and its result is found |
 | The sandbox cannot be opened, or does not take the flags | It tries for 30 seconds. Then the call has failed, and nothing ran |
-| Files cannot be saved | A command that waits goes first. The files are saved at the end of a later turn. While the run is here its sandbox is kept; when the run ends, it is given back all the same |
+| Files cannot be saved | A command that waits goes first. The files are saved at the end of a later turn, and until then the sandbox is kept. When the last save fails, before the run parks or ends, the sandbox is not given back: it stays with the broker, and the row names the files that were saved before |
+| The broker hangs while the run parks or ends | After 55 seconds the engine cuts off whatever runs in the sandbox, a save too. The sandbox stays with the broker, and the end of the run is written |
 | A copy lost the run and wakes late, or loses it during the last save or between two tries to give the sandbox back | It leaves the sandbox alone. While it cannot prove its lease after the last save of a run, it waits for 30 seconds; then the sandbox stays open. Before each further try to give it back it looks again and does not wait: without a proved lease there is no further try, and the sandbox stays open. A call that is already on its way to the broker when the shard is lost cannot be stopped by the engine |
 
+A sandbox that stayed with the broker can hold newer files than the row names. When the run goes on there while the sandbox is
+still open, it has all its files. Whoever reads the files of a job that has ended asks the broker first, and takes the name of
+the row only when the broker has no record. The run pays for such a sandbox up to the last call that the broker answered.
+
 After a change of the copy the engine does not know which files were saved last, nor whether the sandbox is the one the run
-had. The next sandbox starts from the checkpoint of the run row, and today that is always empty: `Park` in
-`engine/lifecycle` writes no checkpoint, neither into the park entry nor into the row. This loses files without any failure,
-and the model is not told:
+had: the next sandbox starts from the checkpoint of the run row, which was written when the run parked last. So files can still
+be lost, and the model is not told when the row names none:
 
-- A run parks, and goes on on another copy, or on the same one after that copy has forgotten it (10 minutes). It starts
-  from an empty sandbox.
-- The sandbox was given back after the hold time, and the run then moves to another copy.
+- The sandbox was given back after the hold time, and the run then moves to another copy without having parked in between.
+- The sandbox stayed with the broker, which then closed it. The engine does not hear the name of the files that the broker
+  saved.
 
-This needs a ruling before real use: [proposal-FX-28-1.md](../notes/proposal-FX-28-1.md) and, for the life cycle,
-[proposal-FX-28-2.md](../notes/proposal-FX-28-2.md).
+The contract has no question to the broker for that yet: [proposal-FX-28-1.md](../notes/proposal-FX-28-1.md) asks for one.
 
 ## What a call carries
 

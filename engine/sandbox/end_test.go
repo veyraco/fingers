@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -330,6 +331,11 @@ func TestEndHasALimit(t *testing.T) {
 				if took := b.rt.Steady() - began; took < 30*time.Second || took > endLimit {
 					t.Errorf("the end took %s", took)
 				}
+				late, stop := context.WithCancel(context.Background())
+				stop() // a call that was given up and comes late does not bring the run back
+				if _, err := r.call(late, "read", `{"path":"a"}`); !errors.Is(err, context.Canceled) {
+					t.Errorf("a call that was given up ends with %v", err)
+				}
 				began = b.rt.Steady()
 				r.release()
 				if took := b.rt.Steady() - began; took != 0 {
@@ -343,6 +349,25 @@ func TestEndHasALimit(t *testing.T) {
 					t.Errorf("the sessions know %d runs and counted %+v", len(b.s.boxes), s)
 				}
 			})
+		})
+	}
+}
+
+// Only a last save that succeeded lets the sandbox go, also when the save of the turn before it took every file: the engine
+// does not know what was left out there. It is tried again, like any other save (FG39).
+func TestLastSaveIsNeeded(t *testing.T) {
+	for fails, open := range map[int]bool{3: false, -1: true} {
+		onBench(t, func(b *bench) {
+			r := b.run()
+			r.write("a", "one")
+			r.endTurn()
+			b.rt.Sleep(time.Second)
+			b.broker.fails["save all"] = fails
+			r.release()
+			r.has(1, open)
+			if s := b.s.Stats(); (s.Kept > 0) != open || b.did("save") != 1 {
+				t.Errorf("the sessions counted %+v, and the broker did %q", s, b.broker.log)
+			}
 		})
 	}
 }

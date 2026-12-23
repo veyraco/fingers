@@ -20,10 +20,12 @@ type box struct {
 	s      *Sessions
 	at     place
 	fence  core.Fence
-	ctx    context.Context // of what is done for the box and not for one call; it ends when the box is dropped
+	ctx    context.Context // ends when the box is dropped
 	cancel context.CancelFunc
 
-	mu    sync.Mutex // guards what follows
+	mu    sync.Mutex      // guards what follows
+	work  context.Context // of what is done for the box and not for one call; it ends when the run stops working here, see cut
+	stop  context.CancelFunc
 	rc    port.RunContext
 	left  func() time.Duration
 	taken bool         // somebody has the turn
@@ -35,6 +37,7 @@ type box struct {
 	doubt  bool            // the broker failed since ref was confirmed, so it may be gone
 	opened uint64          // counts the sandboxes of the box
 	news   bool            // the model has to be told that the sandbox is another one
+	meter  meter           // the time of ref
 
 	private bool
 	hosts   []string
@@ -55,6 +58,32 @@ type callAt struct {
 	turn   core.Turn
 	call   uint16
 	digest core.Digest
+}
+
+// meter is the time for which the run pays a sandbox (MT4). A sandbox that stays with the broker when its run parks or ends is
+// noted up to the last call, because nobody can note anything later; the broker's own waiting time is never paid.
+type meter struct {
+	since time.Duration // when this copy got the sandbox, or came back to it
+	last  time.Duration // when the broker answered the last call for it
+	kept  bool          // it stayed with the broker, and is noted up to last
+	parts bool          // the run came back to a sandbox that had stayed
+}
+
+// seconds returns what is to be noted for a sandbox of which the broker says how long it was open. The broker knows best: another
+// copy may have had the sandbox before. But its number holds all the time, also what is noted already and what nobody pays.
+func (m meter) seconds(broker int32) int32 {
+	if m.kept || m.parts {
+		return m.own()
+	}
+	return broker
+}
+
+// own returns what this copy knows by itself, in whole seconds.
+func (m meter) own() int32 {
+	if m.kept {
+		return 0
+	}
+	return int32((m.last - m.since) / time.Second)
 }
 
 // use is the right to run one command in a sandbox.
@@ -107,6 +136,7 @@ func (b *box) pass() {
 // enter gives a command its sandbox: it opens one when the run has none, finds out whether a doubtful one is still there, and
 // makes sure that the broker has the flags of the run (FG51). leave has to follow.
 func (b *box) enter(ctx context.Context, changes bool) (use, error) {
+	work := b.during()
 	if err := b.turn(ctx); err != nil {
 		return use{}, err
 	}
@@ -114,7 +144,7 @@ func (b *box) enter(ctx context.Context, changes bool) (use, error) {
 	b.mu.Lock()
 	b.stopTimer()
 	b.mu.Unlock()
-	if err := b.ready(ctx); err != nil {
+	if err := b.ready(ctx, work); err != nil {
 		b.mu.Lock()
 		b.startTimer()
 		b.mu.Unlock()
@@ -132,8 +162,12 @@ func (b *box) leave(u use, failed bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.running--
-	if failed && u.opened == b.opened {
+	switch {
+	case u.opened != b.opened:
+	case failed:
 		b.doubt = true
+	default:
+		b.meter.last = b.s.d.RT.Steady()
 	}
 	b.startTimer()
 }
@@ -149,18 +183,18 @@ func (b *box) run(ctx context.Context, u use, key core.ToolKey, p port.ToolPlan)
 
 // ready opens or confirms the sandbox and gives its broker the flags. The caller has the turn. What it asks the broker for
 // is not cut off by the end of a call: a sandbox that was opened and that nobody knows would never be given back.
-func (b *box) ready(ctx context.Context) error {
+func (b *box) ready(ctx, work context.Context) error {
 	rt := b.s.d.RT
 	until := rt.Steady() + tryFor
 	for try := 0; ; try++ {
-		err := b.open()
+		err := b.open(work)
 		if err == nil {
-			err = b.tell()
+			err = b.tell(work)
 		}
 		if ended := ctx.Err(); ended != nil {
 			return ended
 		}
-		if err == nil || rt.Steady() >= until {
+		if err == nil || work.Err() != nil || rt.Steady() >= until {
 			return err
 		}
 		rt.Sleep(pause(try))
@@ -172,7 +206,7 @@ func (b *box) ready(ctx context.Context) error {
 
 // open binds the run when it has no sandbox, or when nobody knows whether it still has one: the broker gives a run whose
 // sandbox is open the same one again. A new one starts from the newest saved files.
-func (b *box) open() error {
+func (b *box) open(ctx context.Context) error {
 	b.mu.Lock()
 	if b.bound && !b.doubt {
 		b.mu.Unlock()
@@ -182,19 +216,25 @@ func (b *box) open() error {
 	b.maybe = true
 	b.mu.Unlock()
 	var ref port.SandboxRef
-	if err := bounded(b.s.d.RT, b.ctx, moveFor, func(ctx context.Context) (err error) {
+	if err := bounded(b.s.d.RT, ctx, moveFor, func(ctx context.Context) (err error) {
 		ref, err = b.s.d.Broker.Bind(ctx, rc, from)
 		return err
 	}); err != nil {
 		return err
 	}
 	b.mu.Lock()
-	old, had, was := b.ref, b.ref.ID != "", b.bound
+	now := b.s.d.RT.Steady()
+	old, had, was, paid := b.ref, b.ref.ID != "", b.bound, b.meter
 	b.ref, b.bound, b.maybe, b.doubt = ref, true, false, false
 	if was && old.ID == ref.ID {
+		b.meter.last = now
+		if b.meter.kept {
+			b.meter = meter{since: now, last: now, parts: true}
+		}
 		b.mu.Unlock()
 		return nil
 	}
+	b.meter = meter{since: now, last: now}
 	b.opened++
 	b.owed = b.private || len(b.hosts) > 0
 	// What was not saved is lost with a sandbox, and a new one has nothing to save. Only the first one that this copy gets may
@@ -209,31 +249,35 @@ func (b *box) open() error {
 		}
 	})
 	if was { // most likely it is gone, but nobody else would give it back
-		_ = b.release(old, 1)
+		if seconds, err := b.release(ctx, old, 1); err == nil {
+			b.note(ctx, paid.seconds(seconds))
+		}
 	}
 	return nil
 }
 
 // tell gives the broker the flags of the run when it does not have them.
-func (b *box) tell() error {
+func (b *box) tell(ctx context.Context) error {
 	b.mu.Lock()
 	ref, private, hosts, owed := b.ref, b.private, slices.Clone(b.hosts), b.owed && b.bound
 	b.mu.Unlock()
 	if !owed {
 		return nil
 	}
-	err := bounded(b.s.d.RT, b.ctx, askFor, func(ctx context.Context) error {
+	err := bounded(b.s.d.RT, ctx, askFor, func(ctx context.Context) error {
 		return b.s.d.Broker.SetFlags(ctx, ref, private, hosts)
 	})
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	switch {
-	case err != nil:
+	if err != nil {
 		b.doubt = true
-	case private == b.private && len(hosts) == len(b.hosts): // both only grow
+		return err
+	}
+	b.meter.last = b.s.d.RT.Steady()
+	if private == b.private && len(hosts) == len(b.hosts) { // both only grow
 		b.owed = false
 	}
-	return err
+	return nil
 }
 
 // flag notes what the run has read and reached (W10). An open sandbox hears of it now, or, when somebody has the turn,
@@ -248,20 +292,20 @@ func (b *box) flag(private bool, hosts []string) {
 			b.hosts, b.owed = append(b.hosts, host), true
 		}
 	}
-	send := b.owed && b.bound
+	send, work := b.owed && b.bound, b.work
 	b.mu.Unlock()
 	if !send {
 		return
 	}
 	if b.tryTurn() {
 		defer b.pass()
-		_ = b.tell() // it stays owed, and the next command tries again
+		_ = b.tell(work) // it stays owed, and the next command tries again
 		return
 	}
 	b.s.spawn("sandbox/flags", func() {
-		if b.turn(b.ctx) == nil {
+		if b.turn(work) == nil {
 			defer b.pass()
-			_ = b.tell()
+			_ = b.tell(work)
 		}
 	})
 }
@@ -279,157 +323,239 @@ func (b *box) takeNews() bool {
 // command can start before the files of this turn are saved.
 func (b *box) saveLater() {
 	b.mu.Lock()
-	needed := b.bound && b.dirty
+	needed, work := b.bound && b.dirty, b.work
 	b.mu.Unlock()
 	if !needed {
 		return
 	}
 	first := b.tryTurn()
 	b.s.spawn("sandbox/save", func() {
-		if !first && b.turn(b.ctx) != nil {
+		if !first && b.turn(work) != nil {
 			return
 		}
 		defer b.pass()
-		b.save(false, true)
+		b.save(work, false, false)
 	})
 }
 
-// save saves the changed files, or all of them, and reports whether the newest state of the files is safe. The caller has
-// the turn. Without a change since the last save one try is enough: nothing is lost when it fails. yields says that a save that
-// failed makes way for whoever waits for the turn: a later one saves the same files.
-func (b *box) save(all, yields bool) bool {
+// save saves the changed files, or all of them, and reports whether nothing is lost without the sandbox. The caller has the
+// turn. last says that the run stops working here. Then only a save that succeeded counts. Before that a later save can do the
+// same work, so one that failed makes way for whoever waits for the turn, and without a change since the one before it is not
+// tried again.
+func (b *box) save(ctx context.Context, all, last bool) (safe bool) {
 	rt := b.s.d.RT
 	b.mu.Lock()
 	if !b.bound || !all && !b.dirty {
 		b.mu.Unlock()
 		return true
 	}
-	ref, dirty := b.ref, b.dirty
+	ref, dirty := b.ref, b.dirty || last
 	b.dirty = b.running > 0 // a command that still runs can change files after they were read
 	b.mu.Unlock()
+	saved := false
+	defer func() { // also after a panic of the broker
+		if saved {
+			return
+		}
+		b.mu.Lock()
+		b.dirty, b.doubt = b.dirty || dirty, true
+		b.mu.Unlock()
+		b.s.count(func(c *Stats) { c.FailedSaves++ })
+	}()
 	until := rt.Steady() + tryFor
-	for try := 0; ; try++ {
+	for try := 0; ctx.Err() == nil; try++ {
 		var name string
-		err := bounded(rt, b.ctx, moveFor, func(ctx context.Context) (err error) {
+		err := bounded(rt, ctx, moveFor, func(ctx context.Context) (err error) {
 			name, err = b.s.d.Broker.Save(ctx, ref, all)
 			return err
 		})
+		b.mu.Lock()
+		makesWay := !last && len(b.waits) > 0
 		if err == nil {
-			b.mu.Lock()
+			b.meter.last = rt.Steady()
 			if name != "" { // a broker on a person's machine keeps the files where they are
 				b.checkpoint = name
 			}
-			b.mu.Unlock()
+		}
+		b.mu.Unlock()
+		if err == nil {
+			saved = true
 			b.s.count(func(c *Stats) { c.Saves++ })
 			return true
 		}
-		b.mu.Lock()
-		makesWay := yields && len(b.waits) > 0
-		b.mu.Unlock()
-		if !dirty || makesWay || b.ctx.Err() != nil || rt.Steady() >= until {
-			b.mu.Lock()
-			b.dirty, b.doubt = b.dirty || dirty, true
-			b.mu.Unlock()
-			b.s.count(func(c *Stats) { c.FailedSaves++ })
-			return !dirty
+		if !dirty || makesWay || rt.Steady() >= until {
+			break
 		}
 		rt.Sleep(pause(try))
 	}
+	return !dirty
 }
 
-// giveBack gives the sandbox back. The caller has the turn, has saved the files and has proved the lease.
-func (b *box) giveBack(tries int) error {
+// giveBack gives the sandbox back and returns the seconds that are to be noted. The caller has the turn, has saved the files
+// and has proved the lease.
+func (b *box) giveBack(ctx context.Context, tries int) (seconds int32, err error) {
 	b.mu.Lock()
 	ref := b.ref
 	b.mu.Unlock()
-	err := b.release(ref, tries)
+	seconds, err = b.release(ctx, ref, tries)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err != nil {
 		b.doubt = true
-		return err
+		return 0, err
 	}
+	b.meter.last = b.s.d.RT.Steady()
 	b.bound, b.dirty = false, false
-	return nil
+	return b.meter.seconds(seconds), nil
 }
 
-// release gives one sandbox back and notes how long it was open (MT4). The broker takes a repeat for the same release. The
-// run store adds what it is told, so it is told once: a missing note is better than one that counts twice.
+// release gives one sandbox back and returns how long the broker says that it was open. The broker takes a repeat for the same
+// release.
 //
 // The tries can take longer than a lease lasts, so there is no further one when the copy lost the run, which gives errNotOurs,
 // or cannot prove its lease: the next holder may work in the sandbox. A call that is on its way by then cannot be taken back.
-func (b *box) release(ref port.SandboxRef, tries int) error {
+func (b *box) release(ctx context.Context, ref port.SandboxRef, tries int) (seconds int32, err error) {
 	rt := b.s.d.RT
-	var seconds int32
 	for try := 0; ; try++ {
-		err := bounded(rt, b.ctx, askFor, func(ctx context.Context) (err error) {
+		err := bounded(rt, ctx, askFor, func(ctx context.Context) (err error) {
 			seconds, err = b.s.d.Broker.Release(ctx, ref)
 			return err
 		})
 		if err == nil {
-			break
+			b.s.count(func(c *Stats) { c.GivenBack++ })
+			return seconds, nil
 		}
-		if try+1 >= tries || b.ctx.Err() != nil {
-			return err
+		if try+1 >= tries || ctx.Err() != nil {
+			return 0, err
 		}
 		rt.Sleep(pause(try))
 		if err := b.ours(); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	b.s.count(func(c *Stats) { c.GivenBack++ })
+}
+
+// note tells the run store how long a sandbox was open (MT4). The store adds what it is told, so it is told once: a missing note
+// is better than one that counts twice.
+func (b *box) note(ctx context.Context, seconds int32) {
 	if seconds <= 0 {
-		return nil
+		return
 	}
-	if err := bounded(rt, b.ctx, askFor, func(ctx context.Context) error {
+	if err := bounded(b.s.d.RT, ctx, askFor, func(ctx context.Context) error {
 		return b.s.d.State.NoteSandboxSeconds(ctx, b.fence, b.at.org, b.at.run, seconds)
 	}); err != nil {
 		b.s.count(func(c *Stats) { c.Unnoted++ })
 	}
-	return nil
+}
+
+// during returns the context of what is done for the box from now on.
+func (b *box) during() context.Context {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.work
+}
+
+// cut ends what was begun for the box up to now: it runs no longer, and whoever waits for the turn with it gives up.
+func (b *box) cut() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.stop()
+	b.work, b.stop = context.WithCancel(b.ctx)
 }
 
 // end saves all files and gives the sandbox back because the run stops working here (FG39). It does not wait for a command
 // that was given up: that one ends with the sandbox. A copy that lost the run in the meantime leaves the sandbox alone, because
-// the next holder may work in it already.
+// the next holder may work in it already. A second end does nothing, until the run comes back.
+//
+// All of it takes endFor at most, also when the broker hangs or somebody else has the turn: endRest before that everything is
+// cut off. A sandbox that was not given back by then, or whose files could not be saved, stays with the broker, which closes it
+// by itself. The box still knows it for a while, in case the run comes back.
 func (b *box) end(ctx context.Context) error {
-	if err := b.turn(ctx); err != nil {
+	b.mu.Lock()
+	if b.ended {
+		b.mu.Unlock()
+		return nil
+	}
+	b.ended = true
+	b.mu.Unlock()
+
+	rt := b.s.d.RT
+	whole, done := lasting(rt, b.ctx, endFor)
+	defer done()
+	work, stop := context.WithCancel(whole)
+	defer stop()
+	defer rt.After(endFor-endRest, func() {
+		stop()
+		b.cut()
+	})()
+	wait, giveUp := lasting(rt, ctx, endFor-endRest+look)
+	defer giveUp()
+
+	mine := b.turn(wait) == nil
+	if mine {
+		defer b.pass()
+	}
+	defer b.cut() // before the turn is passed on: nothing that began before the end touches the sandbox after it
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	defer b.pass()
 	b.mu.Lock()
 	b.stopTimer()
-	b.ended = true
-	bound, maybe := b.bound, b.maybe
 	b.mu.Unlock()
-	var err error
-	if !bound && maybe { // the broker may have opened one all the same
-		if err = b.proved(); err == nil {
-			bound = b.open() == nil
-		}
+	seconds, err := int32(0), errKept // it stays so when somebody else works in the sandbox, and after a panic of the broker
+	if mine {
+		b.s.guard(func() { seconds, err = b.putAway(work) })
 	}
-	if bound {
-		b.save(true, false)
-		if err = b.proved(); err == nil {
-			err = b.giveBack(releaseTries)
-		}
-	}
-	switch {
-	case errors.Is(err, errNotOurs):
+	if err != nil && errors.Is(b.ours(), errNotOurs) {
 		b.s.drop(b, true)
 		return nil
-	case err != nil:
-		b.s.count(func(c *Stats) { c.Kept++ })
 	}
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.bound, b.maybe, b.doubt, b.dirty, b.left = false, false, false, false, nil
+	b.maybe, b.doubt, b.left = b.maybe && err != nil, err != nil, nil
+	if err != nil {
+		seconds = 0
+		if b.bound {
+			seconds, b.meter.kept = b.meter.own(), true
+		}
+	}
 	b.startTimer()
+	b.mu.Unlock()
+	if err != nil {
+		b.s.count(func(c *Stats) { c.Kept++ })
+	}
+	b.note(whole, seconds)
 	return nil
 }
 
+// putAway saves all files, gives the sandbox back and returns the seconds that are to be noted. After an error the sandbox stays
+// with the broker. The caller has the turn.
+func (b *box) putAway(ctx context.Context) (seconds int32, err error) {
+	b.mu.Lock()
+	bound, maybe := b.bound, b.maybe
+	b.mu.Unlock()
+	if !bound {
+		if !maybe {
+			return 0, nil
+		}
+		// The broker was asked for a sandbox and may have opened one all the same.
+		if err := b.proved(ctx); err != nil {
+			return 0, err
+		}
+		if err := b.open(ctx); err != nil {
+			return 0, err
+		}
+	}
+	if !b.save(ctx, true, true) {
+		return 0, errKept
+	}
+	if err := b.proved(ctx); err != nil {
+		return 0, err
+	}
+	return b.giveBack(ctx, releaseTries)
+}
+
 // stopTimer and startTimer are called with the lock held. The timer runs while no command does: after the hold time the
-// sandbox is given back, and a box without a sandbox is forgotten some time after its run has gone.
+// sandbox is given back, and a box whose run has gone is forgotten some time later.
 func (b *box) stopTimer() {
 	b.armed++
 	if b.disarm != nil {
@@ -444,7 +570,7 @@ func (b *box) startTimer() {
 		return
 	}
 	wait := forgetFor
-	if b.bound {
+	if b.bound && !b.ended {
 		wait = b.s.d.HoldLongest
 		if b.left != nil {
 			wait = min(wait, max(b.left(), 0)/time.Duration(b.s.d.HoldPart))
@@ -460,7 +586,8 @@ func (b *box) wakeIn(d time.Duration) {
 
 // idle is what happens when no command ran for the hold time (FG38, S-101).
 func (b *box) idle(number uint64) {
-	if b.turn(b.ctx) != nil {
+	work := b.during()
+	if b.turn(work) != nil {
 		return
 	}
 	defer b.pass()
@@ -478,21 +605,24 @@ func (b *box) idle(number uint64) {
 	case err != nil:
 		b.again(look)
 		return
-	case !bound:
+	case ended || !bound:
 		if !ended || !b.s.drop(b, false) {
 			b.again(forgetFor)
 		}
 		return
 	}
 	// Files that could not be saved keep their sandbox: the run is here, and nothing forces it to lose them.
-	if !b.save(true, true) || b.ours() != nil || b.giveBack(releaseTries) != nil {
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		b.startTimer()
-		return
+	if b.save(work, true, false) && b.ours() == nil {
+		if seconds, err := b.giveBack(work, releaseTries); err == nil {
+			b.note(work, seconds)
+			b.s.count(func(c *Stats) { c.Idle++ })
+			b.again(forgetFor)
+			return
+		}
 	}
-	b.s.count(func(c *Stats) { c.Idle++ })
-	b.again(forgetFor)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.startTimer()
 }
 
 func (b *box) again(d time.Duration) {
@@ -514,13 +644,13 @@ func (b *box) ours() error {
 	return nil
 }
 
-// proved is ours for the end of a run: while the lease cannot be proved it waits, for tryFor and no longer.
-func (b *box) proved() error {
+// proved is ours for the end of a run: while the lease cannot be proved it waits, for tryFor and no longer than ctx.
+func (b *box) proved(ctx context.Context) error {
 	rt := b.s.d.RT
 	until := rt.Steady() + tryFor
 	for {
 		err := b.ours()
-		if err == nil || errors.Is(err, errNotOurs) || rt.Steady() >= until {
+		if err == nil || errors.Is(err, errNotOurs) || ctx.Err() != nil || rt.Steady() >= until {
 			return err
 		}
 		rt.Sleep(look)

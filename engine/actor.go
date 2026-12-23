@@ -59,6 +59,7 @@ type actor struct {
 	served atomic.Pointer[external] // the same, while requests of the worker are taken
 
 	last     journal.Pos
+	shut     error     // why the journal takes no entry any more; set only for a parked run
 	acked    int32     // the signals that the row says were applied
 	first    []message // what the conversation begins with
 	injected []message // notices that are not in the conversation yet
@@ -206,7 +207,11 @@ func (a *actor) settle(why error) (Verdict, error) {
 	case errors.Is(why, errJournal):
 		err = why
 	case a.halt.stopped():
-		if err = a.recordStop(); err == nil {
+		err = a.recordStop()
+		if errors.Is(err, errJournal) && a.row.State == core.RunParked { // the life cycle ends it without an entry
+			a.shut, err = err, nil
+		}
+		if err == nil {
 			verdict, err = l.Fail(ctx, a, Cause{Kind: CauseStop})
 			a.stopDone()
 		}
@@ -228,7 +233,8 @@ func (a *actor) settle(why error) (Verdict, error) {
 	return verdict, err
 }
 
-// release gives the sandbox of the run back, if it has one. The run ends or parks whatever comes of it.
+// release gives the sandbox of the run back, if it has one. The run ends or parks whatever comes of it. A life cycle that has
+// done it before, so that the end could name the files, loses nothing: the second time nothing happens.
 func (a *actor) release() {
 	a.e.caught(guarded(func() error {
 		a.foldUpdates()
@@ -651,7 +657,7 @@ func (a *actor) worksInSandbox(ctx context.Context, c *journalv1.ToolCall) bool 
 func (a *actor) visit() (Verdict, error) {
 	entries, last, err := a.read()
 	if err != nil {
-		return Ended, err
+		return Ended, a.unread(err)
 	}
 	a.last = last
 	if err := a.know(a.halt.write); err != nil {
@@ -676,6 +682,24 @@ func (a *actor) visit() (Verdict, error) {
 	a.box.mu.Unlock()
 	a.e.visited(a.shard, a.ref, listed)
 	return Continue, nil
+}
+
+// unread looks whether a parked run was stopped whose journal has a gap or cannot be read: a person's stop never waits for a
+// journal. Nothing is written into this journal, because the next entry has no place in it. Without a stop the run stays
+// parked, and the error says why.
+func (a *actor) unread(why error) error {
+	a.shut = why
+	var all []journal.Signal
+	if err := a.patiently("engine/signals", func(ctx context.Context) (err error) {
+		all, err = a.e.d.Signals.List(ctx, a.ref)
+		return err
+	}); err == nil {
+		_ = a.sort(slices.DeleteFunc(all, func(s journal.Signal) bool { return s.Kind != journal.SignalStop }), 0)
+	}
+	if a.halt.stopped() {
+		return ErrStopped
+	}
+	return why
 }
 
 // closed looks at a parked run whose journal ends with its close entry. Either the row was read before the run ended, or the
