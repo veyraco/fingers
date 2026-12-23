@@ -187,8 +187,8 @@ func TestAResultThatCouldNotBeWritten(t *testing.T) {
 	})
 }
 
-// Only the last start of the journal is served. A loop with any other id ends, also one with a later id: the start of a copy that
-// had lost the run, whose entry does not count.
+// Only the last start of the journal is served. A loop of an older one ends, and a later one than this copy knows means that
+// somebody else holds the run.
 func TestOnlyTheLastStartIsServed(t *testing.T) {
 	play(t, 5, 5*time.Minute, tools(), func(r *rig) func() {
 		r.add("a", 1)
@@ -207,15 +207,18 @@ func TestOnlyTheLastStartIsServed(t *testing.T) {
 			if h.id() == old {
 				t.Error("no new loop was started")
 			}
-			for _, id := range []string{old, "", "no start", "99-1"} {
-				_, call := h.ToolCall(ctx, rc, id, port.ToolCall{
+			for _, c := range []struct {
+				id   string
+				want error
+			}{{old, port.ErrOldStart}, {"", port.ErrOldStart}, {"no start", port.ErrOldStart}, {"99-1", engine.ErrLost}} {
+				_, call := h.ToolCall(ctx, rc, c.id, port.ToolCall{
 					Origin: port.OriginSDKLoop, ExternalID: "set>x", Tool: "set", Arguments: []byte(arguments("x")),
 				})
-				_, batch := h.Mirror(ctx, rc, fake.MirrorBatch{Start: id, Sequence: 2, Entries: [][]byte{[]byte("old")}})
-				end := h.End(ctx, rc, fake.ExternalEnd{Start: id, Outcome: fake.ExternalFinished, FinalText: "old"})
+				_, batch := h.Mirror(ctx, rc, fake.MirrorBatch{Start: c.id, Sequence: 2, Entries: [][]byte{[]byte("old")}})
+				end := h.End(ctx, rc, fake.ExternalEnd{Start: c.id, Outcome: fake.ExternalFinished, FinalText: "old"})
 				for _, err := range []error{call, batch, end} {
-					if !errors.Is(err, port.ErrOldStart) {
-						t.Errorf("a request of the start %q got %v", id, err)
+					if !errors.Is(err, c.want) {
+						t.Errorf("a request of the start %q got %v, want %v", c.id, err, c.want)
 					}
 				}
 			}
