@@ -71,9 +71,10 @@ Fast tests in the job `test`.
 | A small worker that keeps the contract passes, on 20 seeds of the simulator | `TestGoodWorkerPasses` |
 | Six other ways to keep it pass too: the kit asks for nothing that the contract leaves open | `TestOtherGoodWorkersPass` |
 | The kit works with real tasks and a clock that jumps | `TestGoodWorkerPassesOnRealTasks` |
-| 54 workers with one fault each fail, and the case that is there for the fault finds it; every case finds at least one | `TestBrokenWorkersFail` |
+| 64 workers with one fault each fail, and the case that is there for the fault finds it; every case finds at least one | `TestBrokenWorkersFail` |
 | A kit whose context has ended stops every loop that it started | `TestCancelledKitLeavesNoLoop` |
 | What does not apply is skipped, also the 15 minutes, and a subject that cannot be tested is not OK | `TestWhatDoesNotApplyIsSkipped`, `TestUnusableSubject` |
+| A subject that offers to lose a batch or its memory and cannot is told so | `TestSubjectThatCannotFail` |
 
 The red side is not run yet.
 

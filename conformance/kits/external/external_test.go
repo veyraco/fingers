@@ -58,8 +58,13 @@ const (
 	wrongOrigin    = "says that its calls come from the engine's own loop"
 	wrongRun       = "sends its requests for another run"
 	countsCalls    = "numbers the calls of each loop from 1"
+	noIDs          = "sends a call without an id"
+	sameIDs        = "gives the calls of a turn one id"
+	notJSON        = "sends arguments that are not JSON"
+	otherArguments = "changes the arguments of a call"
 	newIDs         = "repeats a call under a new id"
 	takesSilence   = "takes a missing answer for the result of a call"
+	forgetsResult  = "goes on without the results of its calls"
 	losesBatch     = "does not repeat a batch without an answer"
 	growsBatch     = "adds entries to a batch that it repeats"
 	losesEnd       = "does not repeat the report of the end"
@@ -68,13 +73,17 @@ const (
 	endsAtLost     = "takes ErrLost for the end of the loop"
 	givesUpSoon    = "gives a loop up after a fifteenth of the time"
 	neverGivesUp   = "never gives a loop up"
+	noReport       = "does not report its end"
+	noOutcome      = "does not say how it ended"
 	reportsGivenUp = "reports the end of a loop that it gave up"
 	repeatsStopped = "repeats a call after Stop"
 	ignoresOld     = "goes on after ErrOldStart"
 	reportsOld     = "reports the end after ErrOldStart"
 	manyBatches    = "sends a batch before the one in front of it has its answer"
 	namesNoCalls   = "does not name the calls that run beside a batch"
+	namesOnce      = "names a call that runs only in the first batch beside it"
 	hidesResult    = "does not say that a batch leaves a result out"
+	noNumbers      = "does not number its batches"
 	countsBatches  = "numbers the batches of each loop from 1"
 	forgetsSession = "starts every loop with an empty session"
 	hidesLoss      = "does not say that it lost a batch"
@@ -97,6 +106,7 @@ const (
 	forgetsStop    = "starts a loop that was stopped before it came"
 	stopsAny       = "stops whatever runs"
 	stopsAllRuns   = "stops the loops of all runs with this id"
+	stopFails      = "gives an error for every Stop"
 	ignoresHalt    = "does nothing at Stop"
 	overTooSoon    = "says that nothing runs before the end was acknowledged"
 	neverOver      = "says that a loop runs that is over"
@@ -131,6 +141,7 @@ type loop struct {
 	session [][]byte
 	sent    int      // so much of it was sent in batches
 	open    []string // the calls whose results the session does not hold
+	named   []string // the calls that a batch has named
 	number  uint64   // the last batch
 	lost    bool     // a batch was lost, and none was stored since
 	stop    bool
@@ -231,6 +242,9 @@ func (w *worker) Stop(_ context.Context, rc port.RunContext, id string) error {
 	case port.LaterStart(id, w.stopped[at(rc)]):
 		w.stopped[at(rc)] = id
 	}
+	if w.is(stopFails) {
+		return errors.New("this did not work")
+	}
 	return nil
 }
 
@@ -321,9 +335,12 @@ func (l *loop) run() {
 		why, last = "", context.Background()
 		w.rt.Sleep(2 * time.Second)
 	}
-	if why == "" {
-		if w.is(losesText) {
+	if why == "" && !w.is(noReport) {
+		switch {
+		case w.is(losesText):
 			text = ""
+		case w.is(noOutcome):
+			outcome = enginev1.ExternalOutcome_EXTERNAL_OUTCOME_UNSPECIFIED
 		}
 		org, run := l.names()
 		_ = l.repeat(last, func(ctx context.Context, attempt int) error {
@@ -477,8 +494,13 @@ func (l *loop) makes(calls []ModelCall) bool {
 	for _, c := range calls {
 		l.calls++
 		id := l.in.ID + "/" + c.ID
-		if w.is(countsCalls) {
+		switch {
+		case w.is(countsCalls):
 			id = strconv.Itoa(l.calls)
+		case w.is(noIDs):
+			id = ""
+		case w.is(sameIDs):
+			id = l.in.ID + "/" + calls[0].ID
 		}
 		ids = append(ids, id)
 	}
@@ -502,7 +524,9 @@ func (l *loop) makes(calls []ModelCall) bool {
 		if w.is(hidesResult) && !l.mirror() {
 			return false
 		}
-		l.session = append(l.session, got.body)
+		if !w.is(forgetsResult) {
+			l.session = append(l.session, got.body)
+		}
 		if l.stop && (w.style.oneByOne || w.is(leavesCalls)) {
 			break
 		}
@@ -530,6 +554,13 @@ func (l *loop) call(id string, c ModelCall) result {
 	if w.is(wrongOrigin) {
 		origin = enginev1.CallOrigin_CALL_ORIGIN_ENGINE_LOOP
 	}
+	arguments := c.Arguments
+	switch {
+	case w.is(notJSON):
+		arguments = []byte("{")
+	case w.is(otherArguments):
+		arguments = []byte("{}")
+	}
 	ctx := l.ctx
 	if w.is(repeatsStopped) {
 		ctx = context.Background()
@@ -540,7 +571,7 @@ func (l *loop) call(id string, c ModelCall) result {
 			id += "+"
 		}
 		r, err := w.engine.ExternalToolCall(ctx, &enginev1.ExternalToolCallRequest{
-			OrganizationId: org, RunId: run, Origin: origin, ExternalCallId: id, Tool: c.Tool, Arguments: c.Arguments, StartId: l.id(),
+			OrganizationId: org, RunId: run, Origin: origin, ExternalCallId: id, Tool: c.Tool, Arguments: arguments, StartId: l.id(),
 		})
 		if err != nil && ctx.Err() == nil && w.is(takesSilence) {
 			out.body = []byte("The call failed: " + err.Error())
@@ -570,8 +601,14 @@ func (l *loop) mirror() bool {
 		OrganizationId: org, RunId: run, Sequence: l.number + 1, Entries: entries, DroppedBefore: l.lost || w.is(alwaysLost),
 		OpenCallIds: slices.Clone(l.open), StartId: l.id(),
 	}
-	if w.is(namesNoCalls) {
+	switch {
+	case w.is(noNumbers):
+		in.Sequence = 0
+	case w.is(namesNoCalls):
 		in.OpenCallIds = nil
+	case w.is(namesOnce):
+		in.OpenCallIds = slices.DeleteFunc(in.OpenCallIds, func(id string) bool { return slices.Contains(l.named, id) })
+		l.named = append(l.named, l.open...)
 	}
 	accepted := uint64(0)
 	send := func() error {
@@ -741,6 +778,14 @@ func TestBrokenWorkersFail(t *testing.T) {
 		{otherModel, "one loop"},
 		{noPrompt, "one loop"},
 		{losesText, "one loop"},
+		{noIDs, "one loop"},
+		{sameIDs, "one loop"},
+		{notJSON, "one loop"},
+		{otherArguments, "one loop"},
+		{forgetsResult, "one loop"},
+		{noNumbers, "one loop"},
+		{noReport, "one loop"},
+		{noOutcome, "one loop"},
 		{noLastBatch, "one loop"},
 		{alwaysLost, "one loop"},
 		{firstStart, "the same call in a later loop"},
@@ -756,11 +801,13 @@ func TestBrokenWorkersFail(t *testing.T) {
 		{givesUpSoon, "the next holder is not ready yet"},
 		{neverGivesUp, "nobody answers any more"},
 		{reportsGivenUp, "nobody answers any more"},
+		{stopFails, "a stop while nobody answers"},
 		{repeatsStopped, "a stop while nobody answers"},
 		{ignoresOld, "a start that is over"},
 		{reportsOld, "a start that is over"},
 		{manyBatches, "batches one at a time"},
 		{namesNoCalls, "a batch beside a call"},
+		{namesOnce, "a batch beside a call"},
 		{hidesResult, "a session that is cut off"},
 		{countsBatches, "a session that goes on"},
 		{forgetsSession, "a session that goes on"},
@@ -780,6 +827,7 @@ func TestBrokenWorkersFail(t *testing.T) {
 		{startsOld, "an old start"},
 		{startsOver, "an old start"},
 		{forgetsStop, "an old start"},
+		{stopFails, "an old start"},
 		{stopsAny, "a stop for another start"},
 		{ignoresHalt, "a stop for another start"},
 		{stopsAllRuns, "two runs with the same start"},
@@ -838,6 +886,21 @@ func TestWhatDoesNotApplyIsSkipped(t *testing.T) {
 	want := []string{"a batch that the worker lost", "a worker that lost its memory", "the 15 minutes of rule 2"}
 	if !r.OK() || !slices.Equal(skipped, want) {
 		t.Errorf("skipped %q, want %q: %s", skipped, want, r)
+	}
+}
+
+// A subject that offers to fail on purpose and cannot is told so.
+func TestSubjectThatCannotFail(t *testing.T) {
+	r, _ := simulated(t.Context(), t, 4, nil, func(s *Subject) {
+		s.LoseBatch = func(core.OrgID, core.RunID) error { return errors.New("no") }
+		s.Restart = func() error { return errors.New("no") }
+	})
+	var found []string
+	for _, x := range r.Findings {
+		found = append(found, x.Case)
+	}
+	if want := []string{"a batch that the worker lost", "a worker that lost its memory"}; !slices.Equal(found, want) {
+		t.Errorf("found in %q, want %q: %s", found, want, r)
 	}
 }
 

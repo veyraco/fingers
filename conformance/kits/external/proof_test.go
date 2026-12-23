@@ -10,7 +10,9 @@ import (
 // PROOF: throwaway.
 func TestProof(t *testing.T) {
 	for how, tests := range map[string]map[string]func(*testing.T){
-		"mute": {"broken": TestBrokenWorkersFail}, "stay": {"cancelled": TestCancelledKitLeavesNoLoop},
+		"mute":   {"broken": TestBrokenWorkersFail, "cannot": TestSubjectThatCannotFail},
+		"wrong":  {"good": TestGoodWorkerPasses, "real": TestGoodWorkerPassesOnRealTasks},
+		"stay":   {"cancelled": TestCancelledKitLeavesNoLoop},
 		"lax":    {"unusable": TestUnusableSubject, "skipped": TestWhatDoesNotApplyIsSkipped},
 		"strict": {"others": TestOtherGoodWorkersPass},
 	} {
@@ -26,6 +28,7 @@ func TestProof(t *testing.T) {
 
 func TestProofWhichChecksFire(t *testing.T) {
 	TestUnusableSubject(t)
+	TestSubjectThatCannotFail(t)
 	TestBrokenWorkersFail(t)
 	for _, file := range []string{"engine.go", "cases.go"} {
 		text, err := os.ReadFile(file)

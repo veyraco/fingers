@@ -114,6 +114,9 @@ func (p *probe) leave() {
 			}
 		}
 	})
+	if proof == "wrong" {
+		p.Wrong("PROOF: a finding")
+	}
 	if proof == "stay" {
 		return
 	}
@@ -515,17 +518,21 @@ func oneAtATime(p *probe) {
 	}
 }
 
-// One call of a turn takes long, and the other one is done. A worker may send a batch meanwhile.
+// One call of a turn takes long, and the other one is done. A worker may send a batch meanwhile. The first answer waits too, so
+// that both calls have come before the batch behind it.
 func besideCall(p *probe) {
 	r, ok := p.run(2, 0)
 	if !ok {
 		return
 	}
 	r.policy = func(q *request) deed {
-		if q.kind == aCall && q.call.n == 2 {
-			return deed{hold: 20 * time.Second}
+		switch {
+		case q.kind != aCall:
+			return deed{}
+		case q.call.n == 1:
+			return deed{hold: time.Second}
 		}
-		return deed{}
+		return deed{hold: 20 * time.Second}
 	}
 	if s, ok := p.begin(r, "1-2"); ok {
 		p.finishes(s)
