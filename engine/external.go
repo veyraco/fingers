@@ -155,7 +155,7 @@ func (x *external) started(at journal.Pos) {
 // mirrored notes a batch. The changes of its open calls stay uncovered.
 func (x *external) mirrored(m *journalv1.SdkEntries) {
 	x.batch, x.gained, x.silent = m.GetSequence(), true, false
-	maps.DeleteFunc(x.uncovered, func(string, bool) bool { return true })
+	maps.DeleteFunc(x.uncovered, func(id string, _ bool) bool { return !slices.Contains(m.GetOpenCallIds(), id) })
 }
 
 // has notes the result of a call. One that tells of a change is not known to a session without it, also when an earlier attempt
@@ -248,8 +248,9 @@ func (x *external) recall(in *port.ExternalStart) error {
 			}
 		case *journalv1.SdkEntries:
 			in.Resume = append(in.Resume, m.GetEntries()...)
-			said = nil
-		case *journalv1.LoopStart:
+			if len(m.GetOpenCallIds()) == 0 { // otherwise a notice may stand behind a result that the session does not hold
+				said = nil
+			}
 		case interface{ GetNotices() []*journalv1.Notice }: // an answer, its results or a start
 			said = append(said, noticeTexts(m.GetNotices())...)
 		}

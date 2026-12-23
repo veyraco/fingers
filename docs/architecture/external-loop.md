@@ -87,7 +87,8 @@ looks only at the rows of other attempts. So no start is written while a change 
 | The worker does not hear `Stop` | It is told again for 10 seconds, and at least twice; then the run goes on to its end |
 | The run parks, for example for a yes | The loop is stopped and is over. When the run has its place again, a new start goes on from the mirrored entries |
 
-No holder starts a loop to find out whether one runs, and none runs an open call before a request of its loop has come.
+No holder starts a loop to find out whether one runs, and none runs an open call before a request of its loop has come. A
+request that comes while the worker is being asked is served behind that answer, which may take 10 seconds.
 
 A message of a person cannot reach a loop that runs. The next call without an uncovered change is answered with `stop`. When
 the loop has ended, or has not done so for 10 seconds and was stopped, a new start has the message in its prompt.

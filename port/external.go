@@ -59,7 +59,10 @@ func LaterStart(a, b string) bool {
 
 func startNumbers(id string) (epoch, number uint64) {
 	first, second, _ := strings.Cut(id, "-")
-	epoch, _ = strconv.ParseUint(first, 10, 64)
-	number, _ = strconv.ParseUint(second, 10, 64)
+	epoch, errEpoch := strconv.ParseUint(first, 10, 64)
+	number, errNumber := strconv.ParseUint(second, 10, 64)
+	if errEpoch != nil || errNumber != nil {
+		return 0, 0
+	}
 	return epoch, number
 }

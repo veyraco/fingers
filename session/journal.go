@@ -229,7 +229,13 @@ func (x *exporter) entry(ctx context.Context, kind journal.Kind, plain []byte) e
 			return err
 		}
 		return x.carried(&m)
-	case journal.KindFlags, journal.KindSDK, journal.KindPark, journal.KindClose, journal.KindLoopStart:
+	case journal.KindLoopStart:
+		var m journalv1.LoopStart
+		if err := proto.Unmarshal(plain, &m); err != nil {
+			return err
+		}
+		return x.notices(m.GetNotices())
+	case journal.KindFlags, journal.KindSDK, journal.KindPark, journal.KindClose:
 		return nil // the model never saw them
 	}
 	return fmt.Errorf("unknown kind %d", kind)

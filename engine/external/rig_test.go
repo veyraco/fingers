@@ -727,9 +727,11 @@ func (h *hand) mirrors(rc port.RunContext, sequence uint64, dropped bool, entrie
 	return h.Mirror(context.Background(), rc, b)
 }
 
+// ends reports the end of the last start. Its loop runs until the report is answered, and the next one may run by then.
 func (h *hand) ends(rc port.RunContext, outcome fake.ExternalOutcome, text string) {
-	h.runs = false
-	if err := h.End(context.Background(), rc, fake.ExternalEnd{Start: h.id(), Outcome: outcome, FinalText: text}); err != nil {
+	id := h.id()
+	if err := h.End(context.Background(), rc, fake.ExternalEnd{Start: id, Outcome: outcome, FinalText: text}); err != nil {
 		h.r.t.Errorf("the report of the end: %v", err)
 	}
+	h.runs = h.runs && h.id() != id
 }

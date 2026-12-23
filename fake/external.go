@@ -210,7 +210,7 @@ func (x *External) start(rc port.RunContext, in port.ExternalStart) error {
 	switch {
 	case older != nil && older.id == in.ID && !older.over:
 		return nil
-	case !port.LaterStart(in.ID, x.stopped[rc.Run]):
+	case older != nil && !port.LaterStart(in.ID, older.id), !port.LaterStart(in.ID, x.stopped[rc.Run]):
 		return port.ErrOldStart
 	case older != nil:
 		older.cancel()
@@ -225,7 +225,7 @@ func (x *External) start(rc port.RunContext, in port.ExternalStart) error {
 
 // run plays a loop and reports its end.
 func (x *External) run(loop *externalLoop, rc port.RunContext, in port.ExternalStart, script []ExternalTurn) {
-	end, _ := x.play(loop.ctx, rc, in, script)
+	end, err := x.play(loop.ctx, rc, in, script)
 	// The report has a context of its own: a loop that was stopped says so too. A Stop that comes from now on
 	// ends the repeats of the report.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -233,7 +233,7 @@ func (x *External) run(loop *externalLoop, rc port.RunContext, in port.ExternalS
 	x.mu.Lock()
 	loop.cancel()
 	loop.cancel = cancel
-	old := x.loops[rc.Run] != loop // a later start has taken its place
+	old := errors.Is(err, port.ErrOldStart) || x.loops[rc.Run] != loop // a later start has taken its place
 	x.mu.Unlock()
 	if !old {
 		_ = x.repeat(ctx, func(ctx context.Context, door EngineDoor) error { return door.End(ctx, rc, end) })
@@ -293,8 +293,8 @@ func (x *External) play(ctx context.Context, rc port.RunContext, in port.Externa
 			}); err != nil {
 				return failed(err)
 			}
-			if dropped = false; stored {
-				sequence = batch.Sequence
+			if stored {
+				sequence, dropped = batch.Sequence, false
 			}
 		}
 		if len(turn.Calls) == 0 {

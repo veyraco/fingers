@@ -59,6 +59,10 @@ func (l *loop) put(q *request) error {
 	switch {
 	case l.closed:
 		return engine.ErrNoLoop
+	case port.LaterStart(q.start, l.id): // the journal has a start that this copy does not know
+		return engine.ErrLost
+	case q.start == "" || q.start != l.id:
+		return engine.ErrOldStart
 	case !l.gone:
 		if b := q.batch; b != nil {
 			b.dropped = b.dropped || b.Sequence > l.stored && l.beside(b.OpenCallIDs)
@@ -80,7 +84,7 @@ func (l *loop) put(q *request) error {
 // It is asked under the lock, because the run may be about to take the call.
 func (l *loop) beside(open []string) bool {
 	return slices.ContainsFunc(slices.Concat(l.busy, l.box), func(q *request) bool {
-		return q.call != nil
+		return q.call != nil && !slices.Contains(open, q.call.ID)
 	})
 }
 
@@ -246,7 +250,7 @@ func (l *loop) start(ctx context.Context) error {
 		case err == nil, l.waits(): // a request of the loop says that it runs, although no answer to the start came
 			l.look = rt.Steady() + l.s.c.Quiet
 			return nil
-		case rt.Steady() >= until:
+		case errors.Is(err, port.ErrOldStart), rt.Steady() >= until:
 			return fmt.Errorf("external: the loop could not be started: %w", err)
 		}
 		if err := l.run.Wait(pause, l.waits); err != nil {
@@ -271,9 +275,11 @@ func (l *loop) askWorker(ctx context.Context) error {
 		case err == nil && id == l.id:
 			l.look = rt.Steady() + l.s.c.Quiet
 			return nil
-		case err == nil, rt.Steady() >= until-l.s.c.StartFor:
+		case err == nil:
 			l.ended()
 			return nil
+		case rt.Steady() >= until:
+			return fmt.Errorf("external: the worker does not say whether the loop runs: %w", err)
 		}
 		if err := l.run.Wait(pause, l.waits); err != nil {
 			return err

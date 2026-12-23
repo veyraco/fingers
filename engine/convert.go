@@ -392,7 +392,7 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 		if call == nil || p.answer.have[number] {
 			return b, fmt.Errorf("a result for call %d, which waits for none", number)
 		}
-		if string(r.GetBody()) != texts.Get("loop/aborted.txt") {
+		if string(r.GetBody()) == texts.Get("loop/aborted.txt") {
 			p.answer.have[number] = true // it did not run and used no yes; a call that is asked for in its place needs it
 		} else {
 			p.answered(number, call)

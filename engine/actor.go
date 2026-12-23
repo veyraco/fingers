@@ -535,7 +535,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		}
 		c := p.calls[key.Call]
 		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] ||
-			key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
+			a.out == nil && key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
 			continue
 		}
 		sandbox := a.worksInSandbox(ctx, c)
@@ -577,6 +577,9 @@ func (a *actor) worksInSandbox(ctx context.Context, c *journalv1.ToolCall) bool 
 	call := port.ToolCall{
 		Number: uint16(c.GetNumber()), ProviderID: c.GetProviderId(), Tool: c.GetTool(), Arguments: c.GetArguments(),
 		Origin: port.OriginEngineLoop,
+	}
+	if a.out != nil {
+		call.Origin, call.ExternalID = port.OriginSDKLoop, call.ProviderID
 	}
 	plan, err := a.e.d.Tools.Plan(ctx, a.rc, call)
 	return err == nil && plan.Sandbox
