@@ -13,7 +13,7 @@ use std::fmt;
 use std::os::unix::ffi::OsStrExt;
 
 /// The beginnings of names that the loader of the system (`LD_`, `DYLD_`) and the shell itself (`BASH_`) read.
-const RESERVED_PREFIXES: [&str; 2] = ["DYLD_", "LD_"];
+const RESERVED_PREFIXES: [&str; 3] = ["BASH_", "DYLD_", "LD_"];
 
 /// Single names that a host cannot set.
 ///
@@ -22,7 +22,16 @@ const RESERVED_PREFIXES: [&str; 2] = ["DYLD_", "LD_"];
 /// - `PATH`: which programs a command finds. It is passed from the environment of the host. A host that means another
 ///   one starts with it; then the host finds its shell there too.
 /// - `PWD`: the tool sets it to the working folder of the call.
-const RESERVED_NAMES: [&str; 4] = ["BASHOPTS", "GCONV_PATH", "GLIBC_TUNABLES", "SHELLOPTS"];
+const RESERVED_NAMES: [&str; 8] = [
+    "BASHOPTS",
+    "ENV",
+    "GCONV_PATH",
+    "GLIBC_TUNABLES",
+    "IFS",
+    "PATH",
+    "PWD",
+    "SHELLOPTS",
+];
 
 /// Variables that a host sets for the commands of one call. The default is the empty list.
 ///
@@ -57,7 +66,6 @@ impl HostVariables {
         let mut variables = BTreeMap::new();
         for (index, (name, value)) in list.into_iter().enumerate() {
             let (name, value) = (name.into(), value.into());
-            let shown = name.clone();
             let problem = if !is_name(&name) {
                 Some(VariableProblem::NotAName)
             } else if is_reserved(&name) {
@@ -71,11 +79,7 @@ impl HostVariables {
             };
             if let Some(problem) = problem {
                 let place = index + 1;
-                return Err(VariableError {
-                    place,
-                    problem,
-                    name: shown,
-                });
+                return Err(VariableError { place, problem });
             }
         }
         Ok(Self(variables))
@@ -110,15 +114,13 @@ fn is_reserved(name: &str) -> bool {
 /// Why a [`HostVariables`] cannot be made. It is for the host: no model sees it.
 ///
 /// It holds neither the name nor the value, so a host may write it into a log.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("variable {place} of the list {problem}: {name}")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("variable {place} of the list {problem}")]
 pub struct VariableError {
     /// The place of the variable in the list, counted from 1.
     pub place: usize,
     /// What is wrong with it.
     pub problem: VariableProblem,
-    /// PROOF: the name, which no error may tell.
-    pub name: String,
 }
 
 /// What is wrong with a variable of a host.
