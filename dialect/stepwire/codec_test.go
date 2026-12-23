@@ -148,6 +148,20 @@ func TestHeaderRefusesAnOptionThatIsNotUTF8(t *testing.T) {
 	}
 }
 
+// A step that the last hop would refuse is not sent.
+func TestHeaderHoldsTheLimitsOfTheOptions(t *testing.T) {
+	for name, o := range map[string]dialect.StepOptions{
+		"an empty stop sequence":     {Stop: stops("")},
+		"too many stop sequences":    {Stop: stops("a", "b", "c", "d", "e")},
+		"a schema that is no object": {OutputSchema: &dialect.OutputSchema{Schema: []byte("7")}},
+		"no schema":                  {OutputSchema: &dialect.OutputSchema{}},
+	} {
+		if _, err := withOptions(o).Header(); !errors.Is(err, ErrBadStep) {
+			t.Errorf("%s: error %v does not wrap ErrBadStep", name, err)
+		}
+	}
+}
+
 func TestRequestDefaultsToTheClassOfARun(t *testing.T) {
 	r := sampleRequest()
 	r.Class = ""
@@ -296,7 +310,7 @@ func TestUsageForm(t *testing.T) {
 	if _, err := ParseUsage(`{"input":1,"new_field":2}`); err != nil {
 		t.Errorf("a field of a newer hop is refused: %v", err)
 	}
-	for _, bad := range []string{"", "{", `{"input":-1}`, `{"limits":{"money":{"used":-1,"stop":1}}}`} {
+	for _, bad := range []string{"", "{", `{"input":-1}`, `{"limits":{"money":{"used":-1,"stop":1}}}`, `{"ai_credits_milli":-1}`} {
 		if _, err := ParseUsage(bad); !errors.Is(err, ErrBadStep) {
 			t.Errorf("ParseUsage(%q): error %v does not wrap ErrBadStep", bad, err)
 		}

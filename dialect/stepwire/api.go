@@ -88,6 +88,9 @@ type Usage struct {
 	// Estimated says that the provider sent no counts (NR13).
 	Estimated bool   `json:"estimated,omitempty"`
 	Limits    Limits `json:"limits"`
+	// AICreditsMilli is the AI credits that this step used so far, in thousandths. Nil means that the hop does not
+	// know them; 0 means that the step used none.
+	AICreditsMilli *uint64 `json:"-"`
 }
 
 // Limits is the state of the limits as of one model step (GR101). A limit that does not

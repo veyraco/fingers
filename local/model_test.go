@@ -185,7 +185,13 @@ func TestRefusedBeforeSending(t *testing.T) {
 		"a broken key":         func(c *Connection, _ *port.StepRequest) { c.KeyEnv = "FX24_BROKEN_KEY" },
 		"another family":       func(_ *Connection, r *port.StepRequest) { r.Family = dialect.AnthropicMessages },
 		"an unknown family":    func(c *Connection, r *port.StepRequest) { c.Family, r.Family = "x", "x" },
-		"unknown headers":      func(c *Connection, _ *port.StepRequest) { c.Record.Switches.SessionHeaders = "x" },
+		"no output schemas": func(_ *Connection, r *port.StepRequest) {
+			r.Options.OutputSchema = &dialect.OutputSchema{Schema: []byte(`{"type":"object"}`)}
+		},
+		"no stop sequences": func(c *Connection, r *port.StepRequest) {
+			c.Record.Switches.NoStop, r.Options.Stop = true, &dialect.StopSequences{"END"}
+		},
+		"unknown headers": func(c *Connection, _ *port.StepRequest) { c.Record.Switches.SessionHeaders = "x" },
 	} {
 		s := &stub{answer: says(200, "")}
 		c, req := connection(dialect.OpenAIChat), stepRequest(t, openaichat.Family{})

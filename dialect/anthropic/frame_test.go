@@ -110,6 +110,8 @@ func TestOptions(t *testing.T) {
 		return dialect.CallOptions{StepOptions: o, Model: "m", MaxOutput: maxOutput, Switches: s}
 	}
 	const start = `{"model":"m","max_tokens":9000`
+	schema := &dialect.OutputSchema{Schema: json.RawMessage(`{ "type": "object", "title": "a < b" }`)}
+	const format = `"format":{"type":"json_schema","schema":{"type":"object","title":"a < b"}}`
 	const off = `,"thinking":{"type":"disabled"}`
 	tests := []struct {
 		name  string
@@ -142,6 +144,22 @@ func TestOptions(t *testing.T) {
 		{"a forced tool beside a budget", options(9000, dialect.Switches{}, dialect.StepOptions{ForceTool: "a", Reasoning: "low"}), true,
 			start + off + `,"tool_choice":{"type":"tool","name":"a"}`},
 		{"no tools", options(9000, adaptive, dialect.StepOptions{NoTools: true, ForceTool: "a"}), true, start + `,"tool_choice":{"type":"none"}`},
+		{"stop sequences behind the choice of tools", options(9000, adaptive, dialect.StepOptions{NoTools: true, Stop: &dialect.StopSequences{"\nUser:", `"é"`}}), true,
+			start + `,"tool_choice":{"type":"none"},"stop_sequences":["\nUser:","\"é\""]`},
+		{"an empty list of stop sequences", options(9000, adaptive, dialect.StepOptions{Stop: &dialect.StopSequences{}}), true, start},
+		{"an output schema", options(9000, adaptive, dialect.StepOptions{OutputSchema: schema}), true, start + `,"output_config":{` + format + `}`},
+		{"an output schema beside a level", options(9000, adaptive, dialect.StepOptions{OutputSchema: schema, Reasoning: "max"}), true,
+			start + `,"thinking":{"type":"adaptive","display":"summarized"},"output_config":{"effort":"max",` + format + `}`},
+		{"an output schema beside effort in messages", options(9000, effort, dialect.StepOptions{OutputSchema: schema, Reasoning: "max"}), true, start +
+			`,"thinking":{"type":"adaptive","display":"summarized","block_binding":{"prefix_mismatch_behavior":"drop_block"}},` +
+			`"output_config":{"effort":"low",` + format + `}`},
+		{"an output schema without thinking", options(9000, adaptive, dialect.StepOptions{OutputSchema: schema, Reasoning: "off"}), true,
+			start + off + `,"output_config":{` + format + `}`},
+		{"an output schema beside a budget", options(9000, dialect.Switches{}, dialect.StepOptions{OutputSchema: schema, Reasoning: "low"}), true,
+			start + `,"thinking":{"type":"enabled","budget_tokens":2048,"display":"summarized"},"output_config":{` + format + `}`},
+		{"a schema that is no object cannot break the body",
+			options(9000, adaptive, dialect.StepOptions{OutputSchema: &dialect.OutputSchema{Schema: json.RawMessage(`{}},"model":"x"`)}}), true,
+			start + `,"output_config":{"format":{"type":"json_schema","schema":null}}`},
 		{"a request without tools", options(9000, adaptive, dialect.StepOptions{NoTools: true}), false, start},
 	}
 	for _, test := range tests {

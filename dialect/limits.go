@@ -1,5 +1,15 @@
 package dialect
 
+// The limits of the options about the end and the form of an answer.
+const (
+	// MaxStopSequences is the most stop sequences of one request.
+	MaxStopSequences = 4
+	// MaxStopBytes is the longest stop sequence, in bytes of UTF-8.
+	MaxStopBytes = 64
+	// MaxOutputSchemaBytes is the largest output schema, in bytes, without the spaces between its parts.
+	MaxOutputSchemaBytes = 3072
+)
+
 // The room that LimitOutput keeps free in the context window, in tokens. A provider counts the input with its own
 // tokenizer and refuses a request whose input and largest output together pass the window.
 const (
