@@ -27,8 +27,9 @@ import (
 // entry holds.
 var ErrBadJournal = errors.New("session: the journal cannot be written as a session")
 
-// ErrNoObject says that the host does not have the bytes a journal names.
-var ErrNoObject = errors.New("session: the object is not there")
+// ErrNoObject says that the host does not have the bytes a journal names. It is the error of port.Objects, so a host can hand
+// that one through.
+var ErrNoObject = port.ErrNoObject
 
 // The names this package gives to messages that have no role of their own in a session file.
 const (

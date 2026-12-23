@@ -120,7 +120,9 @@ type Store interface {
 	// and number, unfolded: the caller applies the epoch rule (Fold). It stops with
 	// the error yield returns.
 	Read(ctx context.Context, ref Ref, from Pos, yield func(Entry) error) error
-	// Close notes that the journal is complete, for whoever drops packed journals later.
+	// Close notes that the journal is complete, for whoever drops packed journals later. The
+	// later time of two counts, so a writer may repeat it, and nobody loses anything when the
+	// run of a closed journal goes on: whoever drops it looks first (Sweeper.Ready).
 	Close(ctx context.Context, ref Ref, closedAt time.Time) error
 	// Drop removes the journal and the signals of the run.
 	Drop(ctx context.Context, ref Ref) error

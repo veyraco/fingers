@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
@@ -171,6 +172,9 @@ func (h *held) Totals() *journalv1.Totals {
 }
 
 // The rest of engine.Run belongs to a run that goes on, and this one does not.
+
+// Left implements engine.Run.
+func (h *held) Left() time.Duration { return 0 }
 
 // Turn implements engine.Run.
 func (h *held) Turn() core.Turn { return 0 }

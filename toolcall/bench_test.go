@@ -50,6 +50,8 @@ type bench struct {
 	settleErr error
 	rows      map[core.ToolKey]runstate.ChangeRow // rows that are there already
 	refs      []string                            // the result references of SettleChange
+	keys      []core.ToolKey                      // the keys under which calls were sent
+	flags     []runstate.Flags                    // what came with the rows
 	closed    func(key core.ToolKey) (port.CloseOutcome, error)
 }
 
@@ -225,6 +227,7 @@ func (b *bench) run(ctx context.Context, p port.ToolPlan, key core.ToolKey) (por
 	s := b.tools[p.Tool]
 	id := fmt.Sprint("c", key.Call)
 	b.note("start " + id)
+	b.keys = append(b.keys, key)
 	b.running++
 	b.most = max(b.most, b.running)
 	b.deps.RT.Sleep(s.takes)
@@ -249,11 +252,17 @@ type store struct {
 	b *bench
 }
 
-func (s store) PlanChanges(_ context.Context, _ core.Fence, _ core.OrgID, plans []runstate.ChangePlan) ([]runstate.PlanOutcome, error) {
+func (s store) PlanChanges(
+	_ context.Context, _ core.Fence, _ core.OrgID, plans []runstate.ChangePlan, flags runstate.Flags,
+) ([]runstate.PlanOutcome, error) {
 	s.b.deps.RT.Sleep(2 * time.Second)
+	s.b.flags = append(s.b.flags, flags)
 	line := "rows"
 	out := make([]runstate.PlanOutcome, len(plans))
 	for i, p := range plans {
+		if p.Sandbox != s.b.tools[p.Tool].sandbox {
+			s.b.t.Errorf("the row of call %d says that it works in the sandbox: %v", p.Key.Call, p.Sandbox)
+		}
 		line += fmt.Sprint(" c", p.Key.Call)
 		out[i] = runstate.PlanOutcome{Key: p.Key, Result: runstate.PlanWritten}
 		if row, exists := s.b.rows[p.Key]; exists {

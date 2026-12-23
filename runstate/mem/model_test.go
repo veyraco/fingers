@@ -396,7 +396,7 @@ func (m *model) plan(r *modelRun, f core.Fence, refuse func(bool) error) error {
 		change(r.order.id, r.id, f.Epoch, turn, 2, core.ScopeOutside),
 	}[:1+m.rng.IntN(2)]
 	want := refuse(r.state == core.RunRunning)
-	out, err := m.st.PlanChanges(ctx, f, org, plans)
+	out, err := m.st.PlanChanges(ctx, f, org, plans, runstate.Flags{})
 	if want == nil && err == nil {
 		for i, p := range plans {
 			result := runstate.PlanExists

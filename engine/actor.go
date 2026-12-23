@@ -36,6 +36,9 @@ type actor struct {
 
 	// The calls of the run that may be made again and that were sent before it came here. Nobody knows what became of them.
 	doubtful []core.ToolKey
+	// The commands of the sandbox that were planned before the run came here and have no result yet. They go on under the same
+	// keys; see reconcile and closeCommands.
+	commands []core.ToolKey
 
 	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
 	unused func(yes []core.Digest) []core.Digest
@@ -201,6 +204,12 @@ func (a *actor) settle(why error) (Verdict, error) {
 	}
 	a.release()
 	ctx, l := a.halt.write, a.e.h.Lifecycle
+	fail := func(cause Cause) (Verdict, error) {
+		if err := a.closeCommands(); err != nil {
+			return Ended, err
+		}
+		return l.Fail(ctx, a, cause)
+	}
 	verdict, err := Parked, error(nil)
 	end, onPurpose := errors.AsType[*ending](why)
 	switch {
@@ -212,20 +221,20 @@ func (a *actor) settle(why error) (Verdict, error) {
 			a.shut, err = err, nil
 		}
 		if err == nil {
-			verdict, err = l.Fail(ctx, a, Cause{Kind: CauseStop})
+			verdict, err = fail(Cause{Kind: CauseStop})
 			a.stopDone()
 		}
 	case onPurpose && end.park != 0:
 		if err = l.Park(ctx, a, end.park, time.Time{}, end.note); errors.Is(err, runstate.ErrState) {
 			// Somebody closed the order in the meantime. Nobody would wake the run any more, so it ends.
-			verdict, err = l.Fail(ctx, a, Cause{Kind: CauseStop})
+			verdict, err = fail(Cause{Kind: CauseStop})
 		}
 	case onPurpose:
-		verdict, err = l.Fail(ctx, a, Cause{Kind: CauseLimit, Limit: end.limit})
+		verdict, err = fail(Cause{Kind: CauseLimit, Limit: end.limit})
 	case errors.Is(why, ErrNotBuilt):
 		err = l.Park(ctx, a, core.ParkAnswer, time.Time{}, why.Error())
 	default:
-		verdict, err = l.Fail(ctx, a, Cause{Kind: CauseError, Err: why})
+		verdict, err = fail(Cause{Kind: CauseError, Err: why})
 	}
 	if errors.Is(err, errJournal) && a.row.State != core.RunParked {
 		return Parked, l.Park(ctx, a, core.ParkJournalUnavailable, time.Time{}, "")
@@ -234,13 +243,17 @@ func (a *actor) settle(why error) (Verdict, error) {
 }
 
 // release gives the sandbox of the run back, if it has one. The run ends or parks whatever comes of it. A life cycle that has
-// done it before, so that the end could name the files, loses nothing: the second time nothing happens.
+// done it before, so that the end could name the files, loses nothing: the second time nothing happens. The name of the files is
+// for the life cycle alone.
 func (a *actor) release() {
 	a.e.caught(guarded(func() error {
 		a.foldUpdates()
 		return nil
 	}))
-	a.e.caught(guarded(func() error { return a.e.h.Sandbox.Release(a.halt.write, a) }))
+	a.e.caught(guarded(func() error {
+		_, err := a.e.h.Sandbox.Release(a.halt.write, a)
+		return err
+	}))
 }
 
 func (a *actor) stopDone() {
@@ -353,7 +366,7 @@ func (a *actor) unanswered(p *past, rows []runstate.ChangeRow) (goesOn bool, err
 			return false, err
 		}
 		if fate.Said {
-			if err := a.settleRow(row.Key, fate.State); err != nil {
+			if err := a.settleRow(row.Key, fate.State, fate.Result); err != nil {
 				return false, err
 			}
 			row.State = fate.State
@@ -445,6 +458,7 @@ func (a *actor) prepareLoop(rows []runstate.ChangeRow) {
 	l.rc, l.fence, l.earlier, l.grace, l.margin = a.rc, a.fence, rows, a.e.c.StopGrace, a.e.c.ToolMargin
 	l.bind(toolcall.Deps{
 		State: a.state, Limits: a.e.c.Tools,
+		Flags: func() runstate.Flags { return runstate.Flags{PrivateRead: a.private, Hosts: a.hosts} },
 		SandboxExec: func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
 			return a.e.h.Sandbox.Exec(ctx, a, p, key)
 		},
@@ -537,10 +551,10 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 		}
 	}
 	a.e.count(func(s *Stats) { s.Resumed++ })
-	if a.private || len(a.hosts) > 0 { // the hook may be new here, and the flags stay with the run (FG51)
-		if err := a.e.h.Sandbox.Flags(ctx, a, a.private, a.hosts); err != nil {
-			return err
-		}
+	// The hook may be new here, and the flags stay with the run (FG51). A run without any is named to it too: the hook may have
+	// ended its work for the run before, and nothing else tells it that the run is back until a call or the end of a turn.
+	if err := a.e.h.Sandbox.Flags(ctx, a, a.private, a.hosts); err != nil {
+		return err
 	}
 	if a.out == nil {
 		if err := a.connect(a.lastPair(ctx, p)); err != nil {
@@ -582,6 +596,9 @@ func (a *actor) lastPair(ctx context.Context, p *past) port.ConnectionRef {
 // of which nobody knew what came of it, is settled: what was made gets its result, and the rest may run again under a new
 // key. A row of this epoch is good for asking again, except when the loop runs outside: that one is over, and the next one asks
 // under other ids.
+//
+// A command of the sandbox is not settled here, whatever its row says. No owner knows its key, and the sandbox finds the command
+// under it: so the call goes on under the same key, and its row gets the outcome (toolcall, firstEpoch).
 func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRow) error {
 	var results []callResult
 	for i := range rows {
@@ -593,29 +610,29 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		if key.Turn > p.turn {
 			// Its answer is not in the journal, and the run goes on although nobody said what became of the call (begin):
 			// making the change again does no harm, or the call works in the sandbox.
-			if err := a.settleRow(key, core.ChangeUnknown); err != nil {
+			if err := a.settleRow(key, core.ChangeUnknown, ""); err != nil {
 				return err
 			}
 			continue
 		}
 		c := p.calls[key.Call]
-		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] ||
-			a.out == nil && key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
-			continue
-		}
-		sandbox := a.worksInSandbox(ctx, c)
-		if sandbox && row.State != core.ChangeUnknown && !a.halt.stopped() {
-			// The gateway does not know the key, and the sandbox finds a command by the first key of its call. So this row is
-			// closed, and the call goes on under its new key.
-			if _, _, err := a.settleCall(row.Tool, key, true, false); err != nil {
-				return err
-			}
+		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] {
 			continue
 		}
 		// A run parks between two calls, so in front of its park entry a call that is only planned was never sent. The entry
 		// says this only for the calls of its own epoch: a copy can also park a run that another one was in the middle of.
 		sent := row.State != core.ChangePlanned || p.ended != journal.KindPark || p.endedIn != key.Epoch
-		state, made, err := a.settleCall(row.Tool, key, sandbox, sent)
+		if row.Sandbox {
+			a.commands = append(a.commands, key)
+			if sent {
+				a.doubtful = append(a.doubtful, key)
+			}
+			continue
+		}
+		if a.out == nil && key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
+			continue
+		}
+		state, made, err := a.settleCall(row.Tool, row.Scope, key, false, sent)
 		switch {
 		case err != nil:
 			return err
@@ -638,18 +655,20 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 	return a.results(ctx, p.answer, results)
 }
 
-// worksInSandbox reports whether a call of the journal works in the sandbox. The journal does not say it
-// (docs/notes/proposal-FX-22-2.md), so the call is planned again. A call that has no plan any more counts as one outside.
-func (a *actor) worksInSandbox(ctx context.Context, c *journalv1.ToolCall) bool {
-	call := port.ToolCall{
-		Number: uint16(c.GetNumber()), ProviderID: c.GetProviderId(), Tool: c.GetTool(), Arguments: c.GetArguments(),
-		Origin: port.OriginEngineLoop,
+// closeCommands writes what is known of the commands of the sandbox that were left for their first keys and have no result, because
+// the attempt ends now. Nobody can be asked: one that was never sent did not run, and nobody knows it of any other.
+func (a *actor) closeCommands() error {
+	for _, key := range a.commands {
+		state := core.ChangeRefused
+		if slices.Contains(a.doubtful, key) {
+			state = core.ChangeUnknown
+		}
+		if err := a.settleRow(key, state, ""); err != nil {
+			return err
+		}
 	}
-	if a.out != nil {
-		call.Origin, call.ExternalID = port.OriginSDKLoop, call.ProviderID
-	}
-	plan, err := a.e.d.Tools.Plan(ctx, a.rc, call)
-	return err == nil && plan.Sandbox
+	a.commands = nil
+	return nil
 }
 
 // visit looks at a parked run for which signals came (FG54). A stop ends it without a place. Other messages stay where they
@@ -782,9 +801,12 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 		if r.aborted && !r.settled && r.plan.Key != (core.ToolKey{}) && r.plan.Plan.Effect.Changes() {
 			// The model reads that the call was aborted. The row says what became of it: it may have been made (GR685).
 			sent := r.sent || slices.Contains(a.doubtful, r.plan.Key) // not here, but before the run came here
-			if _, _, err := a.settleCall(r.Tool, r.plan.Key, r.plan.Plan.Sandbox, sent); err != nil {
+			if _, _, err := a.settleCall(r.Tool, r.plan.Plan.Scope, r.plan.Key, r.plan.Plan.Sandbox, sent); err != nil {
 				return err
 			}
+		}
+		if !r.aborted || r.plan.Key != (core.ToolKey{}) { // otherwise nobody looked at its row
+			a.commands = slices.DeleteFunc(a.commands, func(key core.ToolKey) bool { return key.Call == r.Number })
 		}
 		var err error
 		if r.result.Content, err = a.keepImages(r.result.Content); err != nil {
@@ -890,9 +912,8 @@ func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
 	}
 	if cutShort(an.stop, an.usage.Output, a.model.MaxOutput) {
 		// Nothing failed, so what the hook says about another try does not count. It may compact.
-		a.e.h.Context.OnModelError(a.halt.work, a, port.ErrTooLong{Started: true}, 1)
-		if a.broken != nil {
-			return goAsUsual, a.broken
+		if _, _, err := a.modelError(port.ErrTooLong{Started: true}, 1); err != nil {
+			return goAsUsual, err
 		}
 	}
 	return goAsUsual, a.e.h.Sandbox.EndOfTurn(ctx, a)

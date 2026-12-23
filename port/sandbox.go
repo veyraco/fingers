@@ -2,9 +2,15 @@ package port
 
 import (
 	"context"
+	"errors"
 
 	"github.com/veyraco/fingers/core"
 )
+
+// ErrSandboxGone is returned by every method that names a sandbox which no longer exists: it was given back, closed by the
+// broker or lost (FG39). Only a repeated Release gets its first answer again. A sandbox of another run is not gone; asking for
+// it is another error.
+var ErrSandboxGone = errors.New("port: the sandbox is gone")
 
 // SandboxBroker gives runs their sandboxes (FG2, FG38 to FG40, S-071, FG51). A sandbox
 // is opened only when a run calls a sandbox tool for the first time, belongs to one run
@@ -14,8 +20,18 @@ type SandboxBroker interface {
 	// Bind gives the run a sandbox; restoreFrom names saved files to start from, or
 	// is empty.
 	Bind(ctx context.Context, rc RunContext, restoreFrom string) (SandboxRef, error)
+	// Find returns what the broker holds for the run of rc. It opens nothing and changes nothing. It answers for the
+	// organization and the run of rc only.
+	Find(ctx context.Context, rc RunContext) (SandboxState, error)
 	// Exec runs one sandbox tool. The same key returns the same command's result,
-	// also when the engine copy changed while the command ran.
+	// also when the engine copy changed while the command ran. Another command under a key that was used gets the
+	// status ToolDigestMismatch and does not run; a broker makes this answer from the fault of tools/PROTOCOL.md.
+	//
+	// ToolResult.Details of the tools read, bash, edit, write, grep, find and ls is the object details of
+	// toolhost.v1. When the tool host kept the whole output in a file, the object also has the field "full" with the
+	// path of that file in the sandbox. The folder of these files is a part of what Save stores, so the path stays good
+	// in the next sandbox. When the folder is too large, the oldest files go first, and read then says that the file is
+	// gone.
 	Exec(ctx context.Context, sb SandboxRef, key core.ToolKey, p ToolPlan) (ToolResult, error)
 	// Save stores the changed files, or all files when all is set, and returns the
 	// checkpoint reference (FG39).
@@ -25,6 +41,14 @@ type SandboxBroker interface {
 	SetFlags(ctx context.Context, sb SandboxRef, private bool, hosts []string) error
 	// Release gives the sandbox back and returns the seconds it was open.
 	Release(ctx context.Context, sb SandboxRef) (sandboxSeconds int32, err error)
+}
+
+// SandboxState is what a broker holds for one run (FG39). The model of a run is told that its sandbox was replaced exactly
+// when Last names one and it is not open.
+type SandboxState struct {
+	Last       SandboxRef // the newest sandbox of the run; an empty ID means that it never had one
+	Open       bool       // Last still runs, with its files
+	Checkpoint string     // the newest saved files of the run; empty = none
 }
 
 // SandboxRef names the sandbox bound to one run (FG38, U15). What lets traffic reach the

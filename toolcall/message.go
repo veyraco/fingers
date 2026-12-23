@@ -46,6 +46,11 @@ func serviceFailed(tool string, cause error) *port.ToolResult {
 	return failure(render("engine/tool_service_failed.txt", "name", tool), cause)
 }
 
+// noAnswerInSandbox is the result of a command that may have run in the sandbox or not (FG33).
+func noAnswerInSandbox(cause error) *port.ToolResult {
+	return failure(texts.Get("engine/sandbox_result_unknown.txt"), cause)
+}
+
 func tooLarge(tool, size string, limit int) *port.ToolResult {
 	return failure(render("engine/arguments_too_large.txt",
 		"name", tool, "bytes", size, "limit", strconv.Itoa(limit)), nil)

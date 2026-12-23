@@ -12,7 +12,8 @@ import (
 	"github.com/veyraco/fingers/port"
 )
 
-// ErrNoSandbox means that a call names a sandbox that is not bound to its run, or not any more.
+// ErrNoSandbox means that a call names a sandbox that never was the one of its run. One that was given back is
+// port.ErrSandboxGone.
 var ErrNoSandbox = errors.New("local: this is not the sandbox of the run")
 
 // sandboxID is the id of the one sandbox there is.
@@ -60,6 +61,19 @@ func (b *broker) Bind(ctx context.Context, rc port.RunContext, restoreFrom strin
 	return ref, nil
 }
 
+// Find implements port.SandboxBroker. No files are ever saved here, so it names none.
+func (b *broker) Find(ctx context.Context, rc port.RunContext) (port.SandboxState, error) {
+	if err := ctx.Err(); err != nil {
+		return port.SandboxState{}, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if rc.Run.IsZero() || b.run.Org != rc.Org || b.run.Run != rc.Run {
+		return port.SandboxState{}, nil
+	}
+	return port.SandboxState{Last: b.run, Open: b.open}, nil
+}
+
 // check refuses a sandbox that is not the open one.
 func (b *broker) check(ctx context.Context, sb port.SandboxRef) error {
 	if err := ctx.Err(); err != nil {
@@ -67,8 +81,11 @@ func (b *broker) check(ctx context.Context, sb port.SandboxRef) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.open || sb != b.run {
+	switch {
+	case sb == (port.SandboxRef{}) || sb != b.run:
 		return ErrNoSandbox
+	case !b.open:
+		return port.ErrSandboxGone
 	}
 	return nil
 }
@@ -103,7 +120,7 @@ func (b *broker) Release(ctx context.Context, sb port.SandboxRef) (int32, error)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if !b.open {
-		return 0, ErrNoSandbox
+		return 0, port.ErrSandboxGone
 	}
 	b.open = false
 	return int32(min(time.Since(b.opened)/time.Second, math.MaxInt32)), nil

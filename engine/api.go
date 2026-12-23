@@ -5,7 +5,9 @@ package engine
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/veyraco/fingers/core"
@@ -93,11 +95,12 @@ type Config struct {
 	ToolMargin    time.Duration // 30 s: how long the engine waits past the time limit of a tool
 	JournalFor    time.Duration // 30 s: how long a journal entry is tried again
 	UpdateEntries int           // 100: the calls of one run that get entries on the task (RC87)
+	ScriptCalls   int           // 200: the calls that the scripts of one command in the sandbox may make (TL18)
 	Tools         toolcall.Limits
 }
 
 // Run is one run as a hook sees it (FG7, FG15). A hook uses it only inside the call it was given to: the run's own task
-// waits there. Only Row, Context and Fence never change what they return.
+// waits there. Only Row, Context and Fence never change what they return. Left may be called by any task.
 type Run interface {
 	Context() port.RunContext
 	Fence() core.Fence
@@ -119,6 +122,9 @@ type Run interface {
 	LastStop() dialect.StopReason
 	// Totals is what the attempt used up to now, for its close entry.
 	Totals() *journalv1.Totals
+	// Left is the held time that the run may still use (FG45): the least of what the limits of the order and of one run
+	// leave. A sandbox is kept for no more than a part of it (FG38). It is zero for a run that does not go on.
+	Left() time.Duration
 	Connection() port.ConnectionRef
 	// SwitchConnection makes the run go on with another pair of its manifest. It is called between two turns or from
 	// ContextControl.OnModelError.
@@ -157,6 +163,12 @@ type Lifecycle interface {
 	// Park gives the place back: the park entry first, then the fenced write. due is zero when only a wake resumes the
 	// run. With core.ParkJournalUnavailable there is no entry, because none can be written.
 	Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error
+	// Settle is asked by recovery about a run whose journal ends with a park or a close entry although its row does not say so:
+	// the copy before died in between (FG27, FG30). f is the fence of the new holder, and entries are the accepted ones with open
+	// bodies. It makes the state write that the last entry stands for, and changes nothing when that write was made after all.
+	// settled says that nobody goes on with the run; any other run is taken over. An error that wraps runstate.ErrState means
+	// that the order of a parked run was closed: the run then ends as stopped.
+	Settle(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (settled bool, err error)
 	// Resume is called when a run goes on whose conversation was read from the journal, before the next step: a parked run
 	// that has its place again, and a run that was taken over from another copy. The yes of a person comes in here
 	// (Run.Approve). After a takeover a yes counts only as often as its digest is not that of a call that got its result
@@ -216,13 +228,78 @@ type Recovery interface {
 
 // ContextControl keeps the conversation inside the window of the model (FG26, S-099, RC74).
 type ContextControl interface {
-	// BeforeStep is called before every request, when all messages of the turn are there.
-	BeforeStep(ctx context.Context, r Run) error
+	// BeforeStep is called before every request, when all messages of the turn are there. An error ends or parks the run; for
+	// the three errors that met of OnModelError names, it parks with core.ParkModelConnection.
+	BeforeStep(ctx context.Context, r ContextRun) error
 	// OnModelError is asked when a model step failed before its answer began, and when the conversation is too long
 	// (port.ErrTooLong, whatever the provider called it). try counts from 1 within a turn. The engine waits and asks
 	// again, unless giveUp. When the conversation is still too long after a compaction in here, the attempt ends. Without a
 	// compaction the hook is asked at most three times in a turn, and then the run parks.
-	OnModelError(ctx context.Context, r Run, err error, try int) (wait time.Duration, giveUp bool)
+	//
+	// met is the port.ErrCapReached, port.ErrAuthFailed or port.ErrUnknownModel that the run's own model, or one of its
+	// fallbacks, answered to a question of the hook. A person has to look after that connection, so the run parks at once with
+	// core.ParkModelConnection, and nothing else that the hook returned counts (WD44). A cheaper model that only writes
+	// summaries is not one of them: its refusal is for the report of the hook.
+	OnModelError(ctx context.Context, r ContextRun, err error, try int) (wait time.Duration, giveUp bool, met error)
+	// Result returns the text for the model in place of result.Body (FG21). It is asked about every call that ran, one after
+	// another and before the result is recorded, so the journal and the request have the same text.
+	Result(r ContextRun, p toolcall.Planned, result port.ToolResult) (body []byte)
+}
+
+// ContextRun is a run as a ContextControl sees it (FG26). The rules of Run hold.
+type ContextRun interface {
+	Run
+	// History reads the conversation from the journal, with what a compaction has to know about it. After an error the
+	// run parks or ends when the hook returns, whatever the hook answers.
+	History() (History, error)
+	// Model is the record of the model that the run asks now.
+	Model() dialect.ModelRecord
+	// Compacted writes the entry of a compaction. After an error the run parks or ends when the hook returns, except after
+	// journal.ErrTooLarge: then nothing was written and the run goes on as it was.
+	Compacted(m *journalv1.Compacted) error
+	// Rebuild makes the pieces of the run anew from blocks of a History: after a compaction, or with shorter results. The
+	// prefix and the memory core keep their bytes. After an error the run parks or ends when the hook returns.
+	Rebuild(blocks []dialect.Block) error
+	// Changes returns the change rows of the order, those of earlier attempts among them.
+	Changes() ([]runstate.ChangeRow, error)
+	// Ready waits, and then returns when the lease of the copy can be proved. A hook calls it before each model step of its
+	// own (FG29). The error is ErrStopped or ErrLost, and then the hook does nothing more.
+	Ready(after time.Duration) error
+	// Note is a place for what the hook wants to know about the run at its next call. It is empty when the run comes to
+	// this copy, and gone with it.
+	Note() *any
+}
+
+// History is the conversation of a run as its journal has it (FG26, FG27).
+type History struct {
+	Blocks []dialect.Block
+	Turns  []core.Turn // the turn of each block; what came before an answer belongs to the turn of that answer
+	// Changing has the calls that changed something or may have. Their results must not be replaced by a note that asks to
+	// run the call again.
+	Changing map[CallName]bool
+	// Compacted is the entry of the last compaction, nil before the first one.
+	Compacted *journalv1.Compacted
+	// Fresh says that no answer came since that compaction: another one would find nothing new.
+	Fresh bool
+	// Fixed is the size in bytes of what stands before the blocks: the prefix and the memory core.
+	Fixed int
+}
+
+// CallName names a call within a run: providers give the ids of calls anew in each answer (FG22).
+type CallName struct {
+	Turn core.Turn
+	ID   string // the provider's id
+}
+
+// Backoff is the wait before a try of a model step, from 1 on: it doubles from a second to a minute, and half of it is
+// random (RC74). A hook that asks a model itself waits as the engine does.
+func Backoff(random io.Reader, try int) time.Duration {
+	d := min(time.Second<<min(max(try, 1)-1, 6), time.Minute)
+	var b [4]byte
+	if _, err := io.ReadFull(random, b[:]); err != nil {
+		return d
+	}
+	return d/2 + time.Duration(uint64(d/2)>>16*uint64(binary.BigEndian.Uint32(b[:]))>>16)
 }
 
 // SandboxSession runs the calls that work in the sandbox of a run (FG35 to FG40, S-101).
@@ -230,12 +307,19 @@ type SandboxSession interface {
 	// Exec runs one call. Reading calls of one answer come at the same moment, each from a task of its own; for them the
 	// hook uses Context, Fence, Row and Turn of the run and nothing else.
 	Exec(ctx context.Context, r Run, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error)
-	// Flags is called after an answer whose calls read private data or reached a new outside host (W10).
+	// Flags is called after an answer whose calls read private data or reached a new outside host (W10), and with what the
+	// journal says whenever a run is taken up, also when that is nothing: the session may have ended its work for the run
+	// before, and hears here that the run is back.
 	Flags(ctx context.Context, r Run, private bool, hosts []string) error
 	EndOfTurn(ctx context.Context, r Run) error
 	// Release is called when a run stops working here, whether it had a sandbox or not: before Lifecycle.Park and
 	// Lifecycle.Fail, and after a Finish that ended or parked the run. A run that another copy takes over keeps its sandbox.
-	Release(ctx context.Context, r Run) error
+	//
+	// It saves the files of the run and gives its sandbox back, in a bounded time. checkpoint is the name of the newest saved
+	// files, empty when there are none; the park entry, the close entry and the row take it (FG39). It is right after an error
+	// too: then it can name older files, because the last ones could not be saved. A second call for the same end changes
+	// nothing and returns the same name.
+	Release(ctx context.Context, r Run) (checkpoint string, err error)
 }
 
 // ExternalLoopServer drives a run whose loop is the SDK of a provider (FG8).

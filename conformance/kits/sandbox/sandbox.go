@@ -5,8 +5,9 @@
 // The kit uses the broker as the engine does and learns what a command did from the files it left. So it runs three
 // tools of tools/PROTOCOL.md in the sandbox: write, read and bash, the last one with echo and sleep only.
 //
-// Rule 2 (the sandbox opens the only connection, nothing connects to it) cannot be seen through port.SandboxBroker.
-// Rule 4 (saved files) and the flags of a run are not covered yet.
+// Rule 2 (the sandbox opens the only connection, nothing connects to it) cannot be seen through port.SandboxBroker, and rule 7
+// (a sandbox that nobody asks for) takes too long. Of rule 4 (saved files) the kit sees only that a new sandbox starts from
+// them. The flags of a run are not covered yet.
 package sandbox
 
 import (
@@ -27,7 +28,7 @@ type Subject struct {
 	Run func() (port.RunContext, error)
 }
 
-// Run plays every case against the subject. On a real clock it takes about ten seconds and the time to start eleven
+// Run plays every case against the subject. On a real clock it takes about ten seconds and the time to start fourteen
 // sandboxes. It gives back every sandbox it knows.
 func Run(ctx context.Context, s Subject) kits.Report {
 	if s.Runtime == nil || s.Connect == nil || s.Run == nil {

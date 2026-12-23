@@ -199,8 +199,10 @@ type loggedRows struct {
 	r *rig
 }
 
-func (s loggedRows) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan) ([]runstate.PlanOutcome, error) {
-	out, err := s.Store.PlanChanges(ctx, f, org, plans)
+func (s loggedRows) PlanChanges(
+	ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan, flags runstate.Flags,
+) ([]runstate.PlanOutcome, error) {
+	out, err := s.Store.PlanChanges(ctx, f, org, plans, flags)
 	if err == nil {
 		for i, p := range plans {
 			if out[i].Result == runstate.PlanWritten {
@@ -278,6 +280,10 @@ func (l *proving) plain() plainLifecycle {
 func (l *proving) Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error {
 	l.r.note("park %s", why)
 	return l.plain().Park(ctx, r, why, due, note)
+}
+
+func (l *proving) Settle(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (bool, error) {
+	return l.plain().Settle(ctx, f, row, entries)
 }
 
 func (l *proving) Resume(_ context.Context, r Run) error {

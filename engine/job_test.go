@@ -165,16 +165,19 @@ func TestStopBeforeTheNextTool(t *testing.T) {
 }
 
 // counting is a context hook that does nothing and counts how often it is asked.
-type counting struct{ asked int }
+type counting struct {
+	plainContext
+	asked int
+}
 
-func (c *counting) BeforeStep(context.Context, Run) error {
+func (c *counting) BeforeStep(context.Context, ContextRun) error {
 	c.asked++
 	return nil
 }
 
-func (c *counting) OnModelError(context.Context, Run, error, int) (time.Duration, bool) {
+func (c *counting) OnModelError(context.Context, ContextRun, error, int) (time.Duration, bool, error) {
 	c.asked++
-	return 0, true
+	return 0, true, nil
 }
 
 // After a stop no compaction starts, not even for an answer that was cut because the window was full (DV-02).
@@ -1053,9 +1056,9 @@ func TestReasonsToPark(t *testing.T) {
 		"connection removed": {refuse: port.ErrConnectionRemoved{}, why: core.ParkConnectionRemoved},
 		"provider off":       {refuse: port.ErrProviderOff{}, why: core.ParkProviderDown},
 		// Only a person can help with these three. The run has another model, and does not take its work and cost there.
-		"cap reached":    {refuse: port.ErrCapReached{}, models: both, why: core.ParkProviderDown, note: "used up"},
-		"sign-in failed": {refuse: port.ErrAuthFailed{}, models: both, why: core.ParkProviderDown, note: "credential"},
-		"unknown model":  {refuse: port.ErrUnknownModel{}, models: both, why: core.ParkProviderDown, note: "does not know the model"},
+		"cap reached":    {refuse: port.ErrCapReached{}, models: both, why: core.ParkModelConnection, note: "used up"},
+		"sign-in failed": {refuse: port.ErrAuthFailed{}, models: both, why: core.ParkModelConnection, note: "credential"},
+		"unknown model":  {refuse: port.ErrUnknownModel{}, models: both, why: core.ParkModelConnection, note: "does not know the model"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 1, time.Minute, []fake.Tool{looks(2 * time.Second)}, func(r *rig) func() {
@@ -1179,7 +1182,7 @@ type crediting struct {
 	seen []port.AICredits
 }
 
-func (c *crediting) BeforeStep(_ context.Context, r Run) error {
+func (c *crediting) BeforeStep(_ context.Context, r ContextRun) error {
 	c.seen = append(c.seen, r.LastUsage().AICredits)
 	return nil
 }
@@ -1209,12 +1212,12 @@ type shortening struct {
 	asked int
 }
 
-func (s *shortening) OnModelError(_ context.Context, r Run, _ error, _ int) (time.Duration, bool) {
+func (s *shortening) OnModelError(_ context.Context, r ContextRun, _ error, _ int) (time.Duration, bool, error) {
 	s.asked++
 	order := r.Transcript()[:1]
-	check(r.(ContextRun).Compacted(&journalv1.Compacted{ThroughTurn: 1, Summary: []byte("Short.")}))
+	check(r.Compacted(&journalv1.Compacted{ThroughTurn: 1, Summary: []byte("Short.")}))
 	check(r.Pieces().Reset(order))
-	return 0, false
+	return 0, false, nil
 }
 
 // A conversation that is too long is asked again once, after the hook made it shorter (FG26, GR645).
@@ -1278,9 +1281,9 @@ func (b *boxed) EndOfTurn(context.Context, Run) error {
 	return nil
 }
 
-func (b *boxed) Release(context.Context, Run) error {
+func (b *boxed) Release(context.Context, Run) (string, error) {
 	b.log = append(b.log, "released")
-	return nil
+	return "", nil
 }
 
 // Calls that work in the sandbox go to its hook. What they read is told once, files are saved after every turn, and the

@@ -198,7 +198,9 @@ func (h *session) run(messages []scenario.Message) {
 // rows takes the rows of the changes, of which a scenario keeps none.
 type rows struct{ runstate.Store }
 
-func (rows) PlanChanges(_ context.Context, _ core.Fence, _ core.OrgID, plans []runstate.ChangePlan) ([]runstate.PlanOutcome, error) {
+func (rows) PlanChanges(
+	_ context.Context, _ core.Fence, _ core.OrgID, plans []runstate.ChangePlan, _ runstate.Flags,
+) ([]runstate.PlanOutcome, error) {
 	out := make([]runstate.PlanOutcome, len(plans))
 	for i := range out {
 		out[i].Result = runstate.PlanWritten

@@ -111,13 +111,31 @@ type Report struct {
 	// Before and After are the size of the context in tokens; After is an estimate.
 	Before, After int
 	// Continued says that the summary went on from the cached request; Conn is who wrote it. Usage is what the calls cost
-	// whose answer was read to its end, also when that answer was no summary. A call that failed or broke off is not in it,
-	// and neither are the AI credits: Usage.AICredits says that they are not known.
+	// whose answer was read to its end, also when that answer was no summary. A call that failed or broke off is not in it.
+	// The AI credits are known only when every one of these calls said them (FP2).
 	Continued bool
 	Conn      port.ConnectionRef
 	Usage     port.Usage
 	Took      time.Duration
 	Err       error
+	// RouteErr says why the cheaper model of Levers.Route did not write the summary; the run's own model was asked instead.
+	RouteErr error
+
+	calls int // those that Usage has
+}
+
+// count adds what one call cost.
+func (r *Report) count(u port.Usage) {
+	r.calls++
+	credits := port.AICredits{Known: u.AICredits.Known && (r.calls == 1 || r.Usage.AICredits.Known)}
+	if credits.Known {
+		credits.Milli = r.Usage.AICredits.Milli + u.AICredits.Milli
+	}
+	r.Usage = port.Usage{
+		Input: r.Usage.Input + u.Input, CachedInput: r.Usage.CachedInput + u.CachedInput,
+		CacheWrite: r.Usage.CacheWrite + u.CacheWrite, Output: r.Usage.Output + u.Output,
+		Estimated: r.Usage.Estimated || u.Estimated, AICredits: credits, Limits: u.Limits,
+	}
 }
 
 // Control is the engine's ContextControl (FG26). It is safe for any number of runs.
@@ -137,10 +155,7 @@ type learned struct {
 	used time.Duration
 }
 
-var (
-	_ engine.ContextControl = (*Control)(nil)
-	_ engine.ResultHook     = (*Control)(nil)
-)
+var _ engine.ContextControl = (*Control)(nil)
 
 // New returns the ContextControl of one engine copy.
 func New(d Deps) *Control {
@@ -148,18 +163,13 @@ func New(d Deps) *Control {
 }
 
 var (
-	errRun   = errors.New("control: the run is not one of the engine")
 	errFresh = errors.New("control: no answer came since the last compaction, so another one would find nothing new")
 	errCut   = errors.New("control: nothing can be summarized: what is always kept fills the context")
 )
 
 // BeforeStep implements engine.ContextControl. In most turns it adds a few numbers and reads nothing: the journal is read
 // only when the size says that something may have to be done.
-func (c *Control) BeforeStep(ctx context.Context, run engine.Run) error {
-	r, ok := run.(engine.ContextRun)
-	if !ok {
-		return errRun
-	}
+func (c *Control) BeforeStep(ctx context.Context, r engine.ContextRun) error {
 	if r.Pieces() == nil {
 		return nil
 	}
@@ -181,27 +191,28 @@ func (c *Control) BeforeStep(ctx context.Context, run engine.Run) error {
 // OnModelError implements engine.ContextControl. For a conversation that is too long it makes one compaction. While the
 // provider is busy or down it tries that again, for retryFor; then the next model of the run's list is asked (RC74, U81).
 // When none is left, the engine's own step meets the outage and parks the run, or finds the provider back and asks here
-// again. For an error that only a person can put right no next model is asked: the engine's own step meets it and parks the
-// run. When that step is still too long instead, the engine asks here again, and its note does not name that error: this
-// method has no way to hand it over.
-func (c *Control) OnModelError(ctx context.Context, run engine.Run, err error, try int) (wait time.Duration, giveUp bool) {
+// again. An error that only a person can put right is met: no next model is asked, and the engine parks the run for it (WD44).
+func (c *Control) OnModelError(
+	ctx context.Context, r engine.ContextRun, err error, try int,
+) (wait time.Duration, giveUp bool, met error) {
 	if _, long := errors.AsType[port.ErrTooLong](err); !long {
-		return engine.Backoff(c.random, try), false
+		return engine.Backoff(c.random, try), false, nil
 	}
-	r, ok := run.(engine.ContextRun)
-	if !ok || r.Pieces() == nil {
-		return 0, true
+	if r.Pieces() == nil {
+		return 0, true, nil
 	}
 	for moved := false; ; moved = true {
 		err := c.persist(ctx, r, moved)
 		switch {
 		case err == nil, halted(err):
-			return 0, false
+			return 0, false, nil
+		case forAPerson(err):
+			return 0, false, err
 		case !passing(err) && !away(err):
-			return 0, !ownEnding(err)
+			return 0, !ownEnding(err), nil
 		}
 		if !c.next(r) {
-			return 0, false
+			return 0, false, nil
 		}
 	}
 }
@@ -257,12 +268,13 @@ func passing(err error) bool {
 // ownEnding reports whether the run's next step meets the same error. The engine then parks or ends the run for the right
 // reason, which a hook cannot say.
 func ownEnding(err error) bool {
-	switch {
-	case is[port.ErrLimitReached](err), is[port.ErrLeaseUnavailable](err), is[port.ErrHandleRejected](err),
-		is[port.ErrCapReached](err), is[port.ErrAuthFailed](err), is[port.ErrUnknownModel](err):
-		return true
-	}
-	return away(err)
+	return is[port.ErrLimitReached](err) || is[port.ErrLeaseUnavailable](err) || is[port.ErrHandleRejected](err) || away(err)
+}
+
+// forAPerson reports whether only a person can put the error right, at the connection that gave it: the account is used up, the
+// credential is refused, or the model is unknown.
+func forAPerson(err error) bool {
+	return is[port.ErrCapReached](err) || is[port.ErrAuthFailed](err) || is[port.ErrUnknownModel](err)
 }
 
 // away reports whether the model does not answer this run, however long it waits. The next model is asked at once.
@@ -316,10 +328,9 @@ func (c *Control) use(org core.OrgID, s *state) {
 	}
 }
 
-// Result implements engine.ResultHook.
-func (c *Control) Result(run engine.Run, p toolcall.Planned, result port.ToolResult) []byte {
-	r, ok := run.(engine.ContextRun)
-	if !ok || len(result.Body) == 0 || len(result.Content) > 0 {
+// Result implements engine.ContextControl.
+func (c *Control) Result(r engine.ContextRun, p toolcall.Planned, result port.ToolResult) []byte {
+	if len(result.Body) == 0 || len(result.Content) > 0 {
 		return result.Body
 	}
 	return c.state(r).shorten(p, result, slices.Contains(r.Context().Manifest.Doc.Tools, "read"))
@@ -334,7 +345,7 @@ func (c *Control) observe(r engine.ContextRun, report Report) {
 }
 
 // state returns what is remembered about the run. It belongs to one pair of connection and model; of the pair before it only
-// the notes stay.
+// the notes stay, and that the cheaper model was refused.
 func (c *Control) state(r engine.ContextRun) *state {
 	note := r.Note()
 	old, _ := (*note).(*state)
@@ -348,7 +359,7 @@ func (c *Control) state(r engine.ContextRun) *state {
 		counter: c.counter(r.Context().Org), name: conn.Connection.String() + "/" + conn.Model, notes: map[engine.CallName]string{},
 	}
 	if old != nil {
-		s.notes = old.notes
+		s.notes, s.refused = old.notes, old.refused
 	}
 	if c.d.Levers != nil {
 		s.levers = c.d.Levers(model)

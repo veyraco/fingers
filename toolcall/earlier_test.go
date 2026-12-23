@@ -80,10 +80,17 @@ func TestTheStoredResultOfAnOutsideChange(t *testing.T) {
 
 func TestStoredResults(t *testing.T) {
 	failed := port.ToolResult{Status: port.ToolError, Body: []byte("no"), Label: port.LabelInside}
-	if r, ok := readResult(storeResult(failed)); !ok || r.Status != port.ToolError || string(r.Body) != "no" || r.Label != port.LabelInside {
+	if r, ok := readResult(StoredResult(failed)); !ok || r.Status != port.ToolError || string(r.Body) != "no" || r.Label != port.LabelInside {
 		t.Errorf("got %+v %v", r, ok)
 	}
-	for _, ref := range []string{"", "objects/7", "{"} {
+	waits := port.ToolResult{Status: port.ToolOK, Body: []byte("placed"), WaitFor: core.OrderID{7}}
+	if r, ok := readResult(StoredResult(waits)); !ok || r.WaitFor != waits.WaitFor {
+		t.Errorf("got %+v %v", r, ok)
+	}
+	if ref := StoredResult(failed); strings.Contains(ref, "wait_for") {
+		t.Errorf("a result without an order to wait for is stored as %s", ref)
+	}
+	for _, ref := range []string{"", "objects/7", "{", `{"text":"placed","wait_for":"7"}`} {
 		if _, ok := readResult(ref); ok {
 			t.Errorf("%q was read as a result", ref)
 		}
@@ -163,6 +170,8 @@ func TestAnUnknownEarlierChange(t *testing.T) {
 func TestWhatDoesNotMatch(t *testing.T) {
 	own := earlierRow(1, "set", "a", first, inside, core.ChangeDone, "")
 	own.Key.Run, own.Run = core.RunID{2}, core.RunID{2}
+	command := earlierRow(1, "send", "a", first, outside, core.ChangeUnknown, "")
+	command.Sandbox = true
 	for name, c := range map[string]struct {
 		row  runstate.ChangeRow
 		tool string
@@ -170,6 +179,7 @@ func TestWhatDoesNotMatch(t *testing.T) {
 		"own row":      {own, "set"},
 		"refused row":  {earlierRow(1, "send", "a", first, outside, core.ChangeRefused, ""), "send"},
 		"sandbox call": {earlierRow(1, "file", "a", first, inside, core.ChangeDone, ""), "file"},
+		"sandbox row":  {command, "send"},
 		"other tool":   {earlierRow(1, "send", "a", first, outside, core.ChangeDone, ""), "set"},
 	} {
 		b := newBench(t, earlierTools())

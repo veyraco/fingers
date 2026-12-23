@@ -256,7 +256,8 @@ func TestTooLong(t *testing.T) {
 // A provider that stays away while a run needs a compaction does not end the attempt (RC74, U81). After five minutes, or at
 // once when it is switched off or the connection is gone, the next model of the run's list makes the compaction and the step.
 // When none is left, the run parks, unless the provider comes back while the step is still tried: then the compaction is made
-// late. An account that is used up, a refused credential and an unknown model park the run although there is a next model.
+// late. An account that is used up, a refused credential and an unknown model park the run at the first question that meets them,
+// although there is a next model (WD44).
 func TestProviderStaysAway(t *testing.T) {
 	first, backup := fake.ModelOpenAI(), fake.ModelAnthropic()
 	both := []port.ConnectionRef{first, backup}
@@ -276,10 +277,10 @@ func TestProviderStaysAway(t *testing.T) {
 		"route moved":               {models: both, away: map[port.ConnectionRef]error{first: port.ErrRouteMoved{}}},
 		"removed, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrConnectionRemoved{}}},
 		"removed, without a backup": {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrConnectionRemoved{}}, parks: true, reason: core.ParkConnectionRemoved},
-		"used up, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}, parks: true, note: "used up"},
-		"used up, without a backup": {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}, parks: true, note: "used up"},
-		"sign-in failed":            {models: both, away: map[port.ConnectionRef]error{first: port.ErrAuthFailed{}}, parks: true, note: "credential"},
-		"unknown model":             {models: both, away: map[port.ConnectionRef]error{first: port.ErrUnknownModel{}}, parks: true, note: "does not know the model"},
+		"used up, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}, parks: true, reason: core.ParkModelConnection, note: "used up"},
+		"used up, without a backup": {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}, parks: true, reason: core.ParkModelConnection, note: "used up"},
+		"sign-in failed":            {models: both, away: map[port.ConnectionRef]error{first: port.ErrAuthFailed{}}, parks: true, reason: core.ParkModelConnection, note: "credential"},
+		"unknown model":             {models: both, away: map[port.ConnectionRef]error{first: port.ErrUnknownModel{}}, parks: true, reason: core.ParkModelConnection, note: "does not know the model"},
 		"all switched off":          {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}, backup: port.ErrProviderOff{}}, parks: true},
 		"down for six minutes":      {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}}, back: 6 * time.Minute},
 	} {
@@ -325,6 +326,9 @@ func TestProviderStaysAway(t *testing.T) {
 					if slices.ContainsFunc(r.model.requests, func(q request) bool { return q.Conn != first }) {
 						t.Error("another model was asked")
 					}
+					if len(turns) != 9 {
+						t.Errorf("%d turns: the model was asked again after it had refused the summary", len(turns))
+					}
 					return
 				}
 				r.hasEnded(core.OutcomeFinished)
@@ -350,6 +354,97 @@ func TestProviderStaysAway(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// The same three errors park the run also when the conversation still fits, and only a summary was due (WD44).
+func TestTheOwnModelNeedsAPerson(t *testing.T) {
+	for _, refuse := range []error{port.ErrCapReached{}, port.ErrAuthFailed{}, port.ErrUnknownModel{}} {
+		t.Run(fmt.Sprintf("%T", refuse), func(t *testing.T) {
+			play(t, 5*time.Minute, setup{body: large, models: []port.ConnectionRef{fake.ModelOpenAI(), fake.ModelAnthropic()}}, func(r *rig) {
+				r.looks(15)
+				check(r.model.summary.Add(fake.Answer{Refuse: refuse}))
+			}, func(r *rig) {
+				if row := r.row(); row.State != core.RunParked || row.ParkReason != core.ParkModelConnection {
+					t.Errorf("the run is %s with the reason %s", row.State, row.ParkReason)
+				}
+				if last := r.model.requests[len(r.model.requests)-1]; len(r.questions()) != 1 || !last.summary || last.Conn != fake.ModelOpenAI() {
+					t.Errorf("%d questions for a summary, and the last request went to %s", len(r.questions()), last.Conn.Model)
+				}
+			})
+		})
+	}
+}
+
+// A cheaper model that only writes summaries never parks the run (WD44). The run's own model writes the summary, the report names
+// the error, and after an error that a person has to put right that model is not asked again in this run.
+func TestTheCheaperModelIsRefused(t *testing.T) {
+	cheap := fake.ModelAnthropic()
+	for name, c := range map[string]struct {
+		refuse error
+		once   bool
+	}{
+		"used up":        {port.ErrCapReached{}, true},
+		"sign-in failed": {port.ErrAuthFailed{}, true},
+		"unknown model":  {port.ErrUnknownModel{}, true},
+		"busy":           {port.ErrBusy{}, false}, // it may answer the next time
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := setup{body: large, models: []port.ConnectionRef{fake.ModelOpenAI(), cheap}, deps: func(d *Deps) {
+				d.Saver = func(Setup) compact.Saver { return saver{route: cheap} }
+			}}
+			play(t, 5*time.Minute, in, func(r *rig) {
+				r.model.refuse = func(q request) error {
+					if q.Conn == cheap {
+						return c.refuse
+					}
+					return nil
+				}
+				r.looks(26)
+				r.says("All is tidy.")
+				r.summarizes("Short.", "Shorter.", "Shortest.")
+			}, func(r *rig) {
+				r.hasEnded(core.OutcomeFinished)
+				done, asked := r.did(Compacted), 0
+				for _, q := range r.questions() {
+					if q.Conn == cheap {
+						asked++
+					}
+				}
+				if want := map[bool]int{true: 1, false: len(done)}[c.once]; len(done) < 2 || asked != want {
+					t.Fatalf("%d compactions, and the cheaper model was asked %d times", len(done), asked)
+				}
+				for i, p := range done {
+					if named := errors.Is(p.RouteErr, c.refuse); p.Conn != fake.ModelOpenAI() || named != (i == 0 || !c.once) {
+						t.Errorf("the report %d is %+v", i, p)
+					}
+				}
+			})
+		})
+	}
+}
+
+// What the calls of a compaction cost is added up. The AI credits are known only when every call said them (FP2).
+func TestCostOfASummary(t *testing.T) {
+	said := func(milli uint64) port.Usage {
+		return port.Usage{Input: 10, CachedInput: 1, CacheWrite: 2, Output: 3, AICredits: port.AICredits{Known: true, Milli: milli}}
+	}
+	for name, c := range map[string]struct {
+		calls []port.Usage
+		want  port.AICredits
+	}{
+		"every call said it": {[]port.Usage{said(700), said(0), said(5)}, port.AICredits{Known: true, Milli: 705}},
+		"the first did not":  {[]port.Usage{{Input: 10, CachedInput: 1, CacheWrite: 2, Output: 3}, said(5)}, port.AICredits{}},
+		"the last did not":   {[]port.Usage{said(5), {Input: 10, CachedInput: 1, CacheWrite: 2, Output: 3}}, port.AICredits{}},
+	} {
+		var r Report
+		for _, u := range c.calls {
+			r.count(u)
+		}
+		n := uint64(len(c.calls))
+		if want := (port.Usage{Input: 10 * n, CachedInput: n, CacheWrite: 2 * n, Output: 3 * n, AICredits: c.want}); r.Usage != want {
+			t.Errorf("%s: the report has %+v, want %+v", name, r.Usage, want)
+		}
 	}
 }
 

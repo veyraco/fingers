@@ -298,9 +298,18 @@ func TestSandboxBroker(t *testing.T) {
 	if _, err := b.Bind(t.Context(), testRun, "checkpoint"); err == nil {
 		t.Error("a checkpoint was taken as restored")
 	}
+	if state, err := b.Find(t.Context(), testRun); err != nil || state != (port.SandboxState{}) {
+		t.Errorf("before Bind the broker holds %+v, %v", state, err)
+	}
 	sb, err := b.Bind(t.Context(), testRun, "")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if state, err := b.Find(t.Context(), testRun); err != nil || state != (port.SandboxState{Last: sb, Open: true}) {
+		t.Errorf("the broker holds %+v, %v", state, err)
+	}
+	if state, err := b.Find(t.Context(), port.RunContext{Org: testRun.Org, Run: core.RunID{9}}); err != nil || state != (port.SandboxState{}) {
+		t.Errorf("for another run the broker holds %+v, %v", state, err)
 	}
 	if again, err := b.Bind(t.Context(), testRun, ""); err != nil || again != sb {
 		t.Errorf("the second Bind gives %+v, %v", again, err)
@@ -325,7 +334,10 @@ func TestSandboxBroker(t *testing.T) {
 	if seconds, err := b.Release(t.Context(), sb); err != nil || seconds < 0 {
 		t.Errorf("Release gives %d, %v", seconds, err)
 	}
-	if _, err := b.Exec(t.Context(), sb, keyOf(2), p); !errors.Is(err, ErrNoSandbox) {
+	if _, err := b.Exec(t.Context(), sb, keyOf(2), p); !errors.Is(err, port.ErrSandboxGone) {
 		t.Errorf("a call after Release: %v", err)
+	}
+	if state, err := b.Find(t.Context(), testRun); err != nil || state != (port.SandboxState{Last: sb}) {
+		t.Errorf("after Release the broker holds %+v, %v", state, err)
 	}
 }

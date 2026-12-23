@@ -70,6 +70,11 @@ func (l plainLifecycle) Park(ctx context.Context, r Run, why core.ParkReason, du
 	return l.state(r).Park(ctx, r.Fence(), in)
 }
 
+// Settle implements Lifecycle. It settles nothing: the run is taken over as it is, and parks or ends once more.
+func (plainLifecycle) Settle(context.Context, core.Fence, runstate.RunRow, []journal.Entry) (bool, error) {
+	return false, nil
+}
+
 // Resume implements Lifecycle.
 func (plainLifecycle) Resume(context.Context, Run) error { return nil }
 
@@ -120,15 +125,18 @@ func (noRecovery) Adopt(ctx context.Context, e *Engine, g runstate.ShardGrant, p
 type plainContext struct{ random io.Reader }
 
 // BeforeStep implements ContextControl.
-func (plainContext) BeforeStep(context.Context, Run) error { return nil }
+func (plainContext) BeforeStep(context.Context, ContextRun) error { return nil }
 
-// OnModelError implements ContextControl.
-func (c plainContext) OnModelError(_ context.Context, _ Run, err error, try int) (time.Duration, bool) {
+// OnModelError implements ContextControl. It asks no model, so it meets no error of one.
+func (c plainContext) OnModelError(_ context.Context, _ ContextRun, err error, try int) (time.Duration, bool, error) {
 	if isTooLong(err) {
-		return 0, true
+		return 0, true, nil
 	}
-	return Backoff(c.random, try), false
+	return Backoff(c.random, try), false, nil
 }
+
+// Result implements ContextControl. Every result stays as it is.
+func (plainContext) Result(_ ContextRun, _ toolcall.Planned, r port.ToolResult) []byte { return r.Body }
 
 // noSandbox stands for a copy without sandboxes. The engine asks for it before a call starts, see actor.before.
 type noSandbox struct{}
@@ -144,8 +152,8 @@ func (noSandbox) Flags(context.Context, Run, bool, []string) error { return nil 
 // EndOfTurn implements SandboxSession.
 func (noSandbox) EndOfTurn(context.Context, Run) error { return nil }
 
-// Release implements SandboxSession.
-func (noSandbox) Release(context.Context, Run) error { return nil }
+// Release implements SandboxSession. The files that the row names stay the files of the run.
+func (noSandbox) Release(_ context.Context, r Run) (string, error) { return r.Row().CheckpointRef, nil }
 
 // noExternal stands for a copy that serves no loop of a provider's SDK.
 type noExternal struct{}

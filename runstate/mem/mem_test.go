@@ -21,7 +21,7 @@ func TestFencedWritesChangeNothing(t *testing.T) {
 	r := w.place(o, 1)
 	w.begin(old, r)
 	plan := change(o, r, old.Epoch, 1, 1, core.ScopeOutside)
-	_, err := w.st.PlanChanges(ctx, old, org, []runstate.ChangePlan{plan})
+	_, err := w.st.PlanChanges(ctx, old, org, []runstate.ChangePlan{plan}, runstate.Flags{})
 	w.must(err)
 	_, err = w.db.NoteSignal(org, r)
 	w.must(err)
@@ -39,7 +39,7 @@ func TestFencedWritesChangeNothing(t *testing.T) {
 		"PlanChanges": func(f core.Fence) error {
 			// The key has the epoch of the fence, as the calls of a late copy have.
 			p := change(o, r, f.Epoch, 2, 1, core.ScopeInside)
-			out, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{p})
+			out, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{p}, runstate.Flags{})
 			if len(out) != 1 || out[0].Result != runstate.PlanFenced || out[0].Key != p.Key {
 				t.Errorf("a fenced plan came back as %+v", out)
 			}
@@ -554,21 +554,21 @@ func TestPlanAndSettleChanges(t *testing.T) {
 	one := change(o, r, f.Epoch, 1, 1, core.ScopeOutside)
 	two := change(o, r, f.Epoch, 1, 2, core.ScopeInside)
 	three := change(o, r, f.Epoch, 1, 3, core.ScopeOutside)
-	if _, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one}); !errors.Is(err, runstate.ErrState) {
+	if _, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one}, runstate.Flags{}); !errors.Is(err, runstate.ErrState) {
 		t.Fatalf("a run that has not begun planned a change: %v", err)
 	}
 	w.begin(f, r)
 
 	stranger := three
 	stranger.Order = numbered[core.OrderID](99)
-	if _, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one, stranger}); !errors.Is(err, runstate.ErrInput) {
+	if _, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one, stranger}, runstate.Flags{}); !errors.Is(err, runstate.ErrInput) {
 		t.Fatalf("a change for another order was planned: %v", err)
 	}
 	if rows, err := w.st.ChangesOfOrder(ctx, org, o); err != nil || len(rows) != 0 {
 		t.Fatalf("a refused step wrote %+v, %v", rows, err)
 	}
 
-	out, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one, two})
+	out, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one, two}, runstate.Flags{})
 	w.must(err)
 	if out[0].Result != runstate.PlanWritten || out[1].Result != runstate.PlanWritten {
 		t.Fatalf("new plans came back as %+v", out)
@@ -585,7 +585,7 @@ func TestPlanAndSettleChanges(t *testing.T) {
 	}
 
 	one.Digest = core.DigestOf("docs__write", []byte(`{"other":true}`))
-	out, err = w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one, three})
+	out, err = w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{one, three}, runstate.Flags{})
 	w.must(err)
 	if out[0].Result != runstate.PlanExists || out[0].Row.ResultRef != "result 1" || out[0].Row.Digest == one.Digest {
 		t.Errorf("a plan that exists came back as %+v; want the first row", out[0])
@@ -744,7 +744,7 @@ func TestRunWithSixChangesStaysInItsWriteBudget(t *testing.T) {
 			scope = core.ScopeOutside
 		}
 		p := change(o, r, f.Epoch, core.Turn(i+1), 1, scope)
-		_, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{p})
+		_, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{p}, runstate.Flags{})
 		w.must(err)
 		if scope == core.ScopeOutside {
 			w.must(w.st.SettleChange(ctx, f, org, p.Key, core.ChangeDone, "ref"))
@@ -810,7 +810,7 @@ func TestOnlyOneWinsWhenTasksRace(t *testing.T) {
 	before := w.db.Writes().Steps
 	results := make([]runstate.PlanResult, tasks)
 	together(func(i int) {
-		out, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{change(o, r, f.Epoch, 1, 1, core.ScopeInside)})
+		out, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{change(o, r, f.Epoch, 1, 1, core.ScopeInside)}, runstate.Flags{})
 		if err != nil {
 			t.Error(err)
 			return

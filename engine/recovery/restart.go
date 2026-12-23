@@ -17,6 +17,8 @@ import (
 // Whether there is another attempt is for the life cycle to decide (FG16). It gives none while nobody knows whether a change
 // was made that must not be made twice, and none after a stop. The journal gets an open and a close entry behind what is
 // left of it, so whoever reads it finds how the attempt ended.
+//
+// Nobody is asked about a command of the sandbox. Its row says that nobody knows, and that alone keeps no attempt back.
 func (t *takeover) restart(h *held, changes []runstate.ChangeRow) error {
 	for i := range changes {
 		c := &changes[i]
@@ -27,11 +29,11 @@ func (t *takeover) restart(h *held, changes []runstate.ChangeRow) error {
 		if err != nil {
 			return err
 		}
-		state, _, err := owners.Close(c)
+		fate, err := owners.Close(c)
 		if err != nil {
 			return err
 		}
-		if err := t.settle(c, state); err != nil {
+		if err := t.settle(c, fate); err != nil {
 			return err
 		}
 	}

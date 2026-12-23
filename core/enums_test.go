@@ -35,6 +35,8 @@ func TestStoredNumbersDoNotMove(t *testing.T) {
 		"ParkJournalUnavailable":  {int(ParkJournalUnavailable), 11},
 		"ParkEmergencyStop":       {int(ParkEmergencyStop), 12},
 		"ParkOrganizationMove":    {int(ParkOrganizationMove), 13},
+		"ParkServiceDown":         {int(ParkServiceDown), 14},
+		"ParkModelConnection":     {int(ParkModelConnection), 15},
 		"OrderNotReleased":        {int(OrderNotReleased), 1},
 		"OrderQueued":             {int(OrderQueued), 2},
 		"OrderRunning":            {int(OrderRunning), 3},
@@ -60,6 +62,7 @@ func TestStoredNumbersDoNotMove(t *testing.T) {
 		"DueSilentAcceptance":     {int(DueSilentAcceptance), 3},
 		"DueProofDeadline":        {int(DueProofDeadline), 4},
 		"DueApprovalDeadline":     {int(DueApprovalDeadline), 5},
+		"DueNeuralWait":           {int(DueNeuralWait), 6},
 		"RunPlaced":               {int(RunPlaced), 1},
 		"RunRunning":              {int(RunRunning), 2},
 		"RunParked":               {int(RunParked), 3},
@@ -103,7 +106,7 @@ func TestEveryStoredNumberHasAName(t *testing.T) {
 	for s := OrderNotReleased; s <= OrderCancelled; s++ {
 		names["OrderState"] = append(names["OrderState"], s.String())
 	}
-	for k := DueReminder; k <= DueApprovalDeadline; k++ {
+	for k := DueReminder; k <= DueNeuralWait; k++ {
 		names["DueKind"] = append(names["DueKind"], k.String())
 	}
 	for o := OutcomeFinished; o <= OutcomeSuperseded; o++ {

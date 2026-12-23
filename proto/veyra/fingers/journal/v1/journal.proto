@@ -58,6 +58,13 @@ message StartContext {
   bytes order_message = 3;
   // The order message, when it holds an image.
   repeated ContentPart order_content = 4;
+  // The usual gap between two requests of a job of this kind, as the manifest of the run
+  // names it: it chooses the lifetime of the cached prompt. 0: nobody knows it.
+  uint32 gap_seconds = 5;
+  // The flags that the order had when the attempt started: an earlier attempt or the order
+  // above it had read private data (FG51, W10).
+  bool private_read = 6;
+  repeated string hosts = 7;
 }
 
 // ContentPart is one part of a message or a tool result.
@@ -91,6 +98,9 @@ message Usage {
   uint64 cache_write_long = 6;
   // The part of output spent on reasoning, where it is reported.
   uint64 reasoning = 7;
+  // The AI credits that were counted for the step, in thousandths of a credit (GR101). Not
+  // there: nobody said how many, which is not the same as 0.
+  optional uint64 ai_credits_milli = 8;
 }
 
 // NoticeKind names a message that code added for the model.
@@ -114,6 +124,8 @@ enum NoticeKind {
   NOTICE_KIND_CONNECTION_CHANGED = 8;
   // Any other notice.
   NOTICE_KIND_OTHER = 9;
+  // The orders that the run waited for are over (FG49).
+  NOTICE_KIND_SUB_JOB_ENDED = 10;
 }
 
 // Notice is a message that code added for the model. It is journalled with the next
@@ -252,6 +264,12 @@ message CallResult {
   bool reused = 7;
   // Data beside the text, as JSON; the model never sees it.
   bytes details = 9;
+  // The order that the run has to wait for before it goes on: 16 bytes (FG49). Empty: none.
+  bytes wait_for = 10;
+  // The engine wrote this result itself because the call was not sent or was broken off. No
+  // tool gave it, and it uses up no approval. Only the engine sets the mark, and nothing but
+  // the mark says so: a tool may answer with the same text.
+  bool aborted = 11;
 }
 
 // ContentParts is a list of content parts.
@@ -288,6 +306,18 @@ message Compacted {
   repeated string open_points = 4;
   repeated MadeChange changes = 5;
   repeated string files = 6;
+  // One for each model call that was made for this summary, also one that broke off. They are
+  // for the record and the report of the run; nobody bills from them (MT19).
+  repeated ModelCall calls = 7;
+}
+
+// ModelCall is a model call that is not a turn of the run.
+message ModelCall {
+  // The engine's id of the call, as in Answer.
+  bytes call_id = 1;
+  bytes connection_id = 2;
+  string model = 3;
+  Usage usage = 4;
 }
 
 // MadeChange is one change the run made, as the change row names it.
@@ -334,6 +364,21 @@ message Close {
   // The id of the evidence stored with the order, when there is any (FG13).
   string evidence_ref = 2;
   Totals totals = 3;
+  // The fields from here on are what the row of the run and its order get in the step after
+  // this entry, so that a repeated end writes the same (FG15). An entry without order_state is
+  // older than them and says nothing about them.
+  // The numbers of core.OrderState.
+  uint32 order_state = 4;
+  // The digest of the evidence: 32 bytes (FG13).
+  bytes evidence_digest = 5;
+  // The next due action of the order (FG14, FG50).
+  google.protobuf.Timestamp due_at = 6;
+  // The numbers of core.DueKind.
+  uint32 due_kind = 7;
+  // The saved sandbox files, when there are any (FG39).
+  string checkpoint_ref = 8;
+  // What failed, in the short form that is compared with the attempts before (FG16).
+  string failure_fingerprint = 9;
 }
 
 // Totals is what an attempt used.
@@ -350,6 +395,22 @@ message Totals {
 // SessionEntries is entry kind 10: session entries kept byte for byte.
 message SessionEntries {
   repeated SessionEntry entries = 1;
+  // The large pictures that were taken out of the lines, in the order of their places.
+  repeated SessionPicture pictures = 2;
+}
+
+// SessionPicture is a picture of a session entry that is kept as an object. The raw line of
+// the entry does not hold its base64 text; put back at its place, the text gives the line
+// byte for byte. The text is the standard base64 with padding of the bytes of the object:
+// a picture written in another way stays in its line. Whoever puts it back checks the size
+// and the hash of the bytes first.
+message SessionPicture {
+  // The number of the entry in SessionEntries.entries, from 0.
+  uint32 entry = 1;
+  // The number of bytes of raw in front of the text. Two pictures of one entry count the
+  // same raw, so the text of the one does not move the place of the other.
+  uint64 offset = 2;
+  ImageRef image = 3;
 }
 
 // SessionEntry is one entry of a session file, version 3. Any entry type can be carried:
@@ -363,6 +424,28 @@ message SessionEntry {
   google.protobuf.Timestamp at = 4;
   // The whole entry as the JSON line it was read from.
   bytes raw = 5;
+}
+
+// ScriptCalls is entry kind 11: tool calls that code in the sandbox made while a call of the
+// model ran (TL18). An entry holds calls, results, or both, and a result may stand in a later
+// entry than its call. The results of the model's own calls stay in Results.
+message ScriptCalls {
+  uint32 turn = 1;
+  // The number of the call of the model whose code made these calls.
+  uint32 parent = 2;
+  repeated ScriptCall calls = 3;
+  repeated CallResult results = 4;
+  // The run's flags after these calls, when they changed (FG51, W10).
+  bool private_read = 5;
+  repeated string hosts = 6;
+}
+
+// ScriptCall is one tool call that code made. Its numbers start behind those that a model can
+// reach: 32,769 is the first of a turn.
+message ScriptCall {
+  // The id that the code gave the call, so that a repeated request gets the first result.
+  string external_id = 1;
+  ToolCall call = 2;
 }
 
 // LoopStart is entry kind 12: a new loop of a vendor's SDK is about to be started (FG8).

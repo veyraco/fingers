@@ -2,6 +2,7 @@ package fake
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -55,7 +56,7 @@ func TestSandboxBelongsToOneRun(t *testing.T) {
 				t.Errorf("released after %d s, %v", seconds, err)
 			}
 		}
-		if _, err := b.ports.Sandbox.Exec(t.Context(), first, b.key(1, 4), b.plan("bash", `{}`)); !errors.Is(err, ErrSandboxGone) {
+		if _, err := b.ports.Sandbox.Exec(t.Context(), first, b.key(1, 4), b.plan("bash", `{}`)); !errors.Is(err, port.ErrSandboxGone) {
 			t.Errorf("a command in a released sandbox: %v", err)
 		}
 
@@ -119,17 +120,85 @@ func TestLostSandboxEndsItsCommands(t *testing.T) {
 	b.play(func() {
 		sb := b.bind(b.rc, "")
 		b.copy.After(time.Second, func() { b.host.Sandboxes.Lose(b.rc.Run) })
-		if _, err := b.ports.Sandbox.Exec(t.Context(), sb, b.key(1, 1), b.plan("bash", `{}`)); !errors.Is(err, ErrSandboxGone) {
+		if _, err := b.ports.Sandbox.Exec(t.Context(), sb, b.key(1, 1), b.plan("bash", `{}`)); !errors.Is(err, port.ErrSandboxGone) {
 			t.Errorf("a command in a lost sandbox: %v", err)
 		}
 		if b.copy.Steady() != time.Second {
 			t.Errorf("the loss was seen after %s", b.copy.Steady())
 		}
-		if _, err := b.ports.Sandbox.Release(t.Context(), sb); !errors.Is(err, ErrSandboxGone) {
+		if _, err := b.ports.Sandbox.Release(t.Context(), sb); !errors.Is(err, port.ErrSandboxGone) {
 			t.Errorf("a lost sandbox was given back: %v", err)
 		}
 		if next := b.bind(b.rc, ""); next == sb {
 			t.Error("a lost sandbox came back")
+		}
+	})
+}
+
+// The broker says what it holds for a run, and opens nothing for the question (FG39).
+func TestTheBrokerSaysWhatItHolds(t *testing.T) {
+	b := newBench(t)
+	b.play(func() {
+		holds := func(what string, rc port.RunContext, want port.SandboxState) {
+			t.Helper()
+			if got, err := b.ports.Sandbox.Find(t.Context(), rc); err != nil || got != want {
+				t.Errorf("%s the broker holds %+v, %v, want %+v", what, got, err, want)
+			}
+		}
+		holds("before the first call", b.rc, port.SandboxState{})
+		first := b.bind(b.rc, "")
+		holds("with a sandbox", b.rc, port.SandboxState{Last: first, Open: true})
+		names := make([]string, 2)
+		for i := range names {
+			var err error
+			if names[i], err = b.ports.Sandbox.Save(t.Context(), first, i > 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b.host.Sandboxes.Lose(b.rc.Run)
+		holds("after the loss", b.rc, port.SandboxState{Last: first, Checkpoint: names[1]})
+		next := b.bind(b.rc, names[1])
+		holds("with the next sandbox", b.rc, port.SandboxState{Last: next, Open: true, Checkpoint: names[1]})
+		if _, err := b.ports.Sandbox.Release(t.Context(), next); err != nil {
+			t.Fatal(err)
+		}
+		holds("after the end", b.rc, port.SandboxState{Last: next, Checkpoint: names[1]})
+
+		stranger := b.rc
+		stranger.Org = core.OrgID{15: 8}
+		holds("for another organization", stranger, port.SandboxState{})
+		holds("for another run", b.run(), port.SandboxState{})
+	})
+}
+
+// The model gets a part of a long output, and the details name the file with all of it, also after the files moved on (GR659).
+func TestSandboxKeepsAWholeOutput(t *testing.T) {
+	b := newBench(t)
+	b.play(func() {
+		long := func(sb port.SandboxRef, call uint16, text, path string) {
+			t.Helper()
+			p := b.plan("bash", `{"command":"`+text+`"}`)
+			p.MaxBytes = 3
+			r, err := b.ports.Sandbox.Exec(t.Context(), sb, b.key(1, call), p)
+			want := fmt.Sprintf(`{"bytes":%d,"exitCode":0,"full":%q}`, len(text), path)
+			if err != nil || !r.Truncated || string(r.Body) != text[:3] || string(r.Details) != want {
+				t.Errorf("got %q with the details %s, %v, want the details %s", r.Body, r.Details, err, want)
+			}
+		}
+		sb := b.bind(b.rc, "")
+		long(sb, 1, "first", "/tool-output/1.txt")
+		name, err := b.ports.Sandbox.Save(t.Context(), sb, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.ports.Sandbox.Release(t.Context(), sb); err != nil {
+			t.Fatal(err)
+		}
+		sb = b.bind(b.rc, name)
+		long(sb, 2, "second", "/tool-output/2.txt")
+		read := b.plan("read", `{"path":"/tool-output/1.txt"}`)
+		if r, err := b.ports.Sandbox.Exec(t.Context(), sb, b.key(1, 3), read); err != nil || string(r.Body) != "first" {
+			t.Errorf("the first output is %q, %v", r.Body, err)
 		}
 	})
 }

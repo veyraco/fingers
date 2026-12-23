@@ -12,6 +12,7 @@ import (
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
@@ -135,7 +136,7 @@ func TestManyRunsAreTakenOver(t *testing.T) {
 
 // settling is a life cycle that settles runs as a test says.
 type settling struct {
-	Lifecycle
+	engine.Lifecycle
 	settle func(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (bool, error)
 }
 
@@ -151,7 +152,7 @@ func TestSettleComesFirst(t *testing.T) {
 		var settled, goesOn, refused, broken *job
 		asked := map[core.RunID]int{} // how often the life cycle was asked
 		var early error
-		r.life = func(m *member) Lifecycle {
+		r.life = func(m *member) engine.Lifecycle {
 			return settling{m.life, func(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (bool, error) {
 				j := r.of[row.ID]
 				if asked[row.ID]++; asked[row.ID] == 1 {

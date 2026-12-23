@@ -68,6 +68,10 @@ type Store interface {
 	RunsOfShard(ctx context.Context, f core.Fence, after RunCursor, limit int) ([]RunRow, error)
 	// BeginRun moves a run from placed to running.
 	BeginRun(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (RunRow, error)
+	// Run returns one run in whatever state it is, also one of a shard that the caller does not hold (FG34). Whoever packs
+	// the journal of an ended run learns from the row whether the run has ended and what became of its record. The answer
+	// is a read: it can be old when it arrives.
+	Run(ctx context.Context, org core.OrgID, id core.RunID) (RunRow, error)
 	// Order returns one job order.
 	Order(ctx context.Context, org core.OrgID, id core.OrderID) (OrderRow, error)
 	// SpentSeconds returns the held time of the closed intervals of all attempts of an
@@ -80,8 +84,10 @@ type Store interface {
 	// changes (FG33, FG58, FG59)
 
 	// PlanChanges writes the change rows of a turn in one step before any of the
-	// calls starts. Each outcome is Written | Exists | Fenced.
-	PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []ChangePlan) ([]PlanOutcome, error)
+	// calls starts. Each outcome is Written | Exists | Fenced. The same step joins flags, which are
+	// those of the run, into the order: a call that places a sub-job is a change, and whoever places
+	// the sub-job finds the flags of the order up to date (FG51).
+	PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []ChangePlan, flags Flags) ([]PlanOutcome, error)
 	// SettleChange writes the end state of a change and, for an outside change, the
 	// reference of its result.
 	SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, resultRef string) error
@@ -90,9 +96,12 @@ type Store interface {
 
 	// transitions; each is one atomic step (FG15)
 
-	// Park parks a run: run parked, interval closed, order state, due time.
+	// Park parks a run: run parked, interval closed, order state, due time. With core.ParkSubJob the
+	// run waits for all open orders whose parent is its order. The step reads them before it changes
+	// its own row; when none is open, the due time of the run is now (FG49).
 	Park(ctx context.Context, f core.Fence, in ParkInput) error
-	// EndRun ends a run: run ended, interval closed, order state and evidence.
+	// EndRun ends a run: run ended, interval closed, order state and evidence. A repeated end changes
+	// nothing, so a failure is noted once.
 	EndRun(ctx context.Context, f core.Fence, in EndInput) (EndResult, error)
 	// CrashInterval closes the interval that the holder before left open, because it died or
 	// gave the shard away, and opens the next segment (FG42).
@@ -171,6 +180,12 @@ type RunRow struct {
 	EndedAt       time.Time
 }
 
+// Flags is what a run has read, as far as it limits what may leave (FG51, W10). Flags are only added, never taken back.
+type Flags struct {
+	PrivateRead bool     // private data was read
+	Hosts       []string // the outside hosts that were reached
+}
+
 // OrderRow is one job order, as far as the engine reads it (FG9 to FG11).
 type OrderRow struct {
 	ShardID              int16
@@ -204,6 +219,19 @@ type OrderRow struct {
 	DueKind              core.DueKind
 	CreatedAt            time.Time
 	ClosedAt             time.Time
+
+	// The definition of done that was fixed when the order was placed (FG10, FG12). An order without a check waits for an
+	// outside event or for a person, and no check is called; "delivered in time" cannot be placed without one.
+	DoneCheck      string // the named check
+	DoneParameters []byte // its parameters, JSON
+	// Failures holds the failure of each attempt that failed, oldest first, as EndInput.FailureFingerprint named it: two
+	// equal ones after each other end the order (FG16).
+	Failures []string
+	// AcceptWithinSeconds is after how long a delivered draft is accepted silently (FG14). Zero: never.
+	AcceptWithinSeconds int32
+	// Flags are those of all attempts and sub-jobs of the order, each host once and sorted. A further attempt starts with
+	// them (FG51).
+	Flags
 }
 
 // ChangeRow is one changing tool call, written before the call starts (FG33). The rows of an order are also the list "what the
@@ -220,6 +248,7 @@ type ChangeRow struct {
 	Digest    core.Digest
 	Scope     core.Scope
 	Effect    core.EffectKind
+	Sandbox   bool // the call works in the sandbox of its run, and no owner knows its key (FG59)
 	State     core.ChangeState
 	ResultRef string // short result or object key (outside changes; FG58)
 	Epoch     core.Epoch
@@ -238,6 +267,7 @@ type ChangePlan struct {
 	Digest    core.Digest
 	Scope     core.Scope
 	Effect    core.EffectKind
+	Sandbox   bool // see ChangeRow.Sandbox
 }
 
 // PlanResult is what PlanChanges did with one plan (FG33).
@@ -276,6 +306,7 @@ type ParkInput struct {
 	LastEpoch     core.Epoch      // the last accepted journal position
 	LastNumber    core.Number
 	CheckpointRef string // saved sandbox files, when there are any (FG39)
+	Flags                // of the run; the step joins them into the order (FG51)
 }
 
 // EndInput is the transition "end" (FG11, FG15, FG16): run ended, interval closed, order
@@ -293,6 +324,10 @@ type EndInput struct {
 	LastNumber    core.Number
 	CheckpointRef string
 	PackedRef     string // the packed run record, when it is written already (FG34)
+	// FailureFingerprint is what failed, in a short form that is equal for equal failures (FG16). The step appends it to
+	// the failures of the order. Empty: nothing is noted.
+	FailureFingerprint string
+	Flags              // of the run; the step joins them into the order (FG51)
 }
 
 // EndResult is what the transition "end" wrote (FG41, FG45).

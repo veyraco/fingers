@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"time"
 
 	"github.com/veyraco/fingers/conformance/kits"
@@ -28,8 +30,11 @@ const (
 	mark     = "kit-mark-of-the-first-run"
 )
 
-// maxBytes is the result limit of the kit's calls.
-const maxBytes = 16 << 10
+// maxBytes is the result limit of the kit's calls, and cutAt that of the one whose output is longer.
+const (
+	maxBytes = 16 << 10
+	cutAt    = 1 << 10
+)
 
 func cases(ctx context.Context, s Subject) []kits.Case {
 	list := []struct {
@@ -45,6 +50,8 @@ func cases(ctx context.Context, s Subject) []kits.Case {
 		{3, "another command under the key", otherCommand},
 		{5, "the seconds of a sandbox", seconds},
 		{6, "the next copy asks for the sandbox", nextCopy},
+		{8, "what the broker holds", whatItHolds},
+		{9, "the whole output", wholeOutput},
 	}
 	out := make([]kits.Case, len(list))
 	for i, c := range list {
@@ -92,13 +99,14 @@ func (p *probe) run() (port.RunContext, bool) {
 
 // bind asks for the sandbox of a run, as an engine copy that has none.
 func (p *probe) bind(what string, broker port.SandboxBroker, rc port.RunContext) (*box, bool) {
-	ref, err := p.ask(broker, rc)
+	ref, err := p.ask(broker, rc, "")
 	return p.bound(what, broker, rc, ref, err)
 }
 
-func (p *probe) ask(broker port.SandboxBroker, rc port.RunContext) (port.SandboxRef, error) {
+// ask asks for a sandbox, which starts from saved files when from names some.
+func (p *probe) ask(broker port.SandboxBroker, rc port.RunContext, from string) (port.SandboxRef, error) {
 	return kits.Within(p.ctx, p.Runtime, kits.Patience, func(ctx context.Context) (port.SandboxRef, error) {
-		return broker.Bind(ctx, rc, "")
+		return broker.Bind(ctx, rc, from)
 	})
 }
 
@@ -123,6 +131,18 @@ func (b *box) release() (int32, error) {
 	})
 }
 
+// save stores all files of the sandbox and returns their name.
+func (b *box) save() (string, bool) {
+	name, err := kits.Within(b.p.ctx, b.p.Runtime, kits.Patience, func(ctx context.Context) (string, error) {
+		return b.broker.Save(ctx, b.ref, true)
+	})
+	if err != nil || name == "" {
+		b.p.Wrong("saving all files gives the name %q and the error %v", name, err)
+		return "", false
+	}
+	return name, true
+}
+
 // answer is the answer to one command.
 type answer struct {
 	result port.ToolResult
@@ -136,6 +156,11 @@ func (a answer) ran() bool {
 
 // send runs one command under the key of the call and gives up after limit.
 func (b *box) send(call uint16, tool string, arguments map[string]string, limit time.Duration) answer {
+	return b.sendCut(call, tool, arguments, maxBytes, limit)
+}
+
+// sendCut is send with another limit for the bytes of the result.
+func (b *box) sendCut(call uint16, tool string, arguments map[string]string, most int, limit time.Duration) answer {
 	text, err := json.Marshal(arguments)
 	if err != nil {
 		return answer{err: err}
@@ -146,7 +171,7 @@ func (b *box) send(call uint16, tool string, arguments map[string]string, limit 
 	}
 	plan := port.ToolPlan{
 		Tool: tool, Effect: core.EffectRepeatableWithKey, Scope: core.ScopeInside, Target: arguments["path"], Canonical: canonical,
-		Digest: core.DigestOf(tool, canonical), Approval: port.ApprovalNone, Sandbox: true, MaxBytes: maxBytes,
+		Digest: core.DigestOf(tool, canonical), Approval: port.ApprovalNone, Sandbox: true, MaxBytes: most,
 	}
 	switch tool {
 	case "read":
@@ -281,7 +306,7 @@ func twoRequests(p *probe) {
 	for range 2 {
 		broker := p.Connect()
 		p.Runtime.Go("kit/bind", func() {
-			ref, err := p.ask(broker, rc)
+			ref, err := p.ask(broker, rc, "")
 			replies.Put(bound{broker, ref, err})
 		})
 	}
@@ -364,8 +389,8 @@ func (p *probe) first(what string, got, first answer) {
 	}
 }
 
-// Rule 3: a key names one command for ever. Whether another command under it gets a refusal or the first result is
-// not ruled; it does not run.
+// Rule 3: a key names one command for ever. Another command under it does not run, and the answer says that the key was used
+// for another one.
 func otherCommand(p *probe) {
 	rc, ok := p.run()
 	if !ok {
@@ -379,7 +404,9 @@ func otherCommand(p *probe) {
 	if !p.good("the first command", b.bash(1, "echo "+one+" >> "+logFile, kits.Patience)) {
 		return
 	}
-	b.bash(1, "echo "+two+" >> "+logFile, kits.Patience)
+	if a := b.bash(1, "echo "+two+" >> "+logFile, kits.Patience); a.err != nil || a.result.Status != port.ToolDigestMismatch {
+		p.Wrong("another command under the key gets the status %d and the error %v, want the status %d", a.result.Status, a.err, port.ToolDigestMismatch)
+	}
 	b.logged("the first command", 2, one, 1)
 	b.logged("another command under its key", 3, two, 0)
 }
@@ -435,5 +462,105 @@ func nextCopy(p *probe) {
 			p.Wrong("the next copy got the sandbox %q, want %q", next.ref.ID, old.ref.ID)
 		}
 		next.marked("the sandbox of the next copy", uint16(10+i), true)
+	}
+}
+
+// Rule 8: the broker says what it holds for a run, for as long as the run may ask, and opens nothing for the question.
+func whatItHolds(p *probe) {
+	broker := p.Connect()
+	rc, ok1 := p.run()
+	other, ok2 := p.run()
+	if !ok1 || !ok2 {
+		return
+	}
+	p.holds("before its first sandbox", broker, rc, port.SandboxState{})
+	b, ok := p.bind("the run", broker, rc)
+	if !ok || !b.marks(1) {
+		return
+	}
+	p.holds("with an open sandbox", broker, rc, port.SandboxState{Last: b.ref, Open: true})
+	name, ok := b.save()
+	if !ok {
+		return
+	}
+	p.holds("after its files were saved, for the next copy", p.Connect(), rc, port.SandboxState{Last: b.ref, Open: true, Checkpoint: name})
+	p.holds("that never had a sandbox, beside one that has", broker, other, port.SandboxState{})
+	if _, err := b.release(); err != nil {
+		p.Wrong("giving the sandbox back: %v", err)
+		return
+	}
+	p.holds("after its sandbox was given back", broker, rc, port.SandboxState{Last: b.ref, Checkpoint: name})
+	if a := b.bash(3, "echo late", kits.Patience); !errors.Is(a.err, port.ErrSandboxGone) {
+		p.Wrong("a command in a sandbox that was given back gets the status %d and the error %v, want port.ErrSandboxGone", a.result.Status, a.err)
+	}
+}
+
+// holds checks what the broker says about a run. Whether the sandbox started from saved files is not a part of the question.
+func (p *probe) holds(what string, broker port.SandboxBroker, rc port.RunContext, want port.SandboxState) {
+	got, err := kits.Within(p.ctx, p.Runtime, kits.Patience, func(ctx context.Context) (port.SandboxState, error) {
+		return broker.Find(ctx, rc)
+	})
+	got.Last.Restored = want.Last.Restored
+	if err != nil || got != want {
+		p.Wrong("a run %s: the broker holds %+v and says the error %v, want %+v", what, got, err, want)
+	}
+}
+
+// Rule 9: when the model got a part of an output, the details name the file with all of it, in this sandbox and in the next
+// one that starts from its files. The details of a whole output name none.
+func wholeOutput(p *probe) {
+	broker := p.Connect()
+	rc, ok := p.run()
+	if !ok {
+		return
+	}
+	b, ok := p.bind("the run", broker, rc)
+	if !ok {
+		return
+	}
+	text := strings.TrimSpace(strings.Repeat("kit-word ", 4*cutAt/len("kit-word ")))
+	long := b.sendCut(1, "bash", map[string]string{"command": "echo " + text}, cutAt, kits.Patience)
+	if !p.good("a command with a long output", long) {
+		return
+	}
+	path := fullOf(long)
+	if path == "" {
+		p.Wrong("the output of %d bytes was cut at %d, and the details name no file with all of it: %q", len(text), cutAt, long.result.Details)
+		return
+	}
+	if short := b.bash(2, "echo kit-short", kits.Patience); fullOf(short) != "" {
+		p.Wrong("nothing was cut, and the details name a file with the whole output: %q", short.result.Details)
+	}
+	b.contains("the sandbox of the command", 3, path, text)
+	name, ok := b.save()
+	if !ok {
+		return
+	}
+	if _, err := b.release(); err != nil {
+		p.Wrong("giving the sandbox back: %v", err)
+		return
+	}
+	ref, err := p.ask(broker, rc, name)
+	if next, ok := p.bound("the run with its saved files", broker, rc, ref, err); ok {
+		next.contains("the next sandbox", 4, path, text)
+	}
+}
+
+// fullOf returns the path of the file with the whole output, empty when the details name none.
+func fullOf(a answer) string {
+	var facts struct {
+		Full string `json:"full"`
+	}
+	if json.Unmarshal(a.result.Details, &facts) != nil {
+		return ""
+	}
+	return facts.Full
+}
+
+// contains checks that a file of the sandbox has a text.
+func (b *box) contains(what string, call uint16, path, text string) {
+	a := b.send(call, "read", map[string]string{"path": path}, kits.Patience)
+	if a.err != nil || !bytes.Contains(a.result.Body, []byte(text)) {
+		b.p.Wrong("%s: the file %q does not have the whole output: %d bytes, the status %d and the error %v", what, path, len(a.result.Body), a.result.Status, a.err)
 	}
 }

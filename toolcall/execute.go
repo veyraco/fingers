@@ -22,16 +22,15 @@ func (b *batch) send(ctx context.Context, it *item) (port.ToolResult, error) {
 	return b.d.Tools.Execute(ctx, b.rc, it.Plan, it.Key)
 }
 
-// ran reports whether a status is an answer of the tool itself.
-func ran(s port.ToolStatus) bool {
-	return s == port.ToolOK || s == port.ToolReplayed || s == port.ToolError
-}
-
 // accept makes the answer of a tool the result of a call. A result without a label counts as content from outside. The
-// body is cut to the limit of the tool, and to the size of a journal entry when that is smaller or the tool has none.
+// body is cut to the limit of the tool, and to the size of a journal entry when that is smaller or the tool has none. What
+// runs in a sandbox cannot make the run wait for an order (port.ToolResult.WaitFor).
 func (b *batch) accept(it *item, r port.ToolResult) {
 	if r.Label != port.LabelInside {
 		r.Label = port.LabelOutsideContent
+	}
+	if it.Plan.Sandbox {
+		r.WaitFor = core.OrderID{}
 	}
 	cut(&r, it.Plan.MaxBytes)
 	cut(&r, journal.MaxEntryBytes)
@@ -42,7 +41,7 @@ func (b *batch) accept(it *item, r port.ToolResult) {
 func (b *batch) read(ctx context.Context, it *item) {
 	r, err := b.send(ctx, it)
 	switch {
-	case err == nil && ran(r.Status):
+	case err == nil && r.Status.Answered():
 		b.accept(it, r)
 	case err == nil:
 		it.result = serviceFailed(it.Plan.Tool, fmt.Errorf("toolcall: a reading call ended with status %d", r.Status))
@@ -53,6 +52,9 @@ func (b *batch) read(ctx context.Context, it *item) {
 
 // change runs one changing call and settles its row. The call is sent once: when its answer is lost, the owner is asked
 // what became of the key (FG59).
+//
+// Nobody can be asked about a command of the sandbox, no owner and no person. So the run does not wait: the row says that the
+// change is unknown, and the model is told that the command may have run, unless making the call again does no harm.
 func (b *batch) change(ctx context.Context, calls []*item) error {
 	it := calls[0]
 	if it.earlier != nil {
@@ -72,11 +74,16 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 			return nil
 		}
 	}
-	switch it.row {
-	case core.ChangeUnknown:
+	switch {
+	case it.row == core.ChangeUnknown && it.Plan.Sandbox:
+		if it.Plan.Effect != core.EffectRepeatable {
+			it.result = noAnswerInSandbox(nil)
+			return nil
+		}
+	case it.row == core.ChangeUnknown:
 		b.end(UnknownChange, it.at)
 		return nil
-	case core.ChangeRefused:
+	case it.row == core.ChangeRefused:
 		it.result = internalError(it.Plan.Tool, errors.New("toolcall: the key of the call is closed"))
 		return nil
 	}
@@ -86,7 +93,7 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 	b.d.RT.Point("toolcall/ended")
 	state := core.ChangeUnknown
 	switch {
-	case err == nil && ran(r.Status):
+	case err == nil && r.Status.Answered():
 		b.accept(it, r)
 		state = core.ChangeDone
 	case err == nil && (r.Status == port.ToolDigestMismatch || r.Status == port.ToolKeyClosed):
@@ -116,8 +123,12 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 			state = core.ChangeRefused
 		}
 	}
-	if state == core.ChangeUnknown && it.Plan.Effect == core.EffectRepeatable {
+	switch {
+	case state != core.ChangeUnknown:
+	case it.Plan.Effect == core.EffectRepeatable:
 		it.result = serviceFailed(it.Plan.Tool, err) // making the change again is no harm
+	case it.Plan.Sandbox:
+		it.result = noAnswerInSandbox(err)
 	}
 	if err := b.settle(ctx, it, state); err != nil || b.verdict != Continue {
 		return err
@@ -138,7 +149,7 @@ func (b *batch) closeKey(ctx context.Context, rc port.RunContext, tool string, k
 	for try := 1; ; try++ {
 		outcome, err := b.d.Tools.CloseKey(ctx, rc, tool, key)
 		if err == nil {
-			if outcome.State == port.CloseDone && !ran(outcome.Result.Status) {
+			if outcome.State == port.CloseDone && !outcome.Done() {
 				outcome = port.CloseOutcome{State: port.CloseUnknown}
 			}
 			return outcome, nil
@@ -158,7 +169,7 @@ func (b *batch) closeKey(ctx context.Context, rc port.RunContext, tool string, k
 func (b *batch) settle(ctx context.Context, it *item, state core.ChangeState) error {
 	ref := ""
 	if state == core.ChangeDone && it.Plan.Scope == core.ScopeOutside {
-		ref = storeResult(*it.result)
+		ref = StoredResult(*it.result)
 	}
 	err := b.d.State.SettleChange(context.WithoutCancel(ctx), b.fence, b.rc.Org, it.Key, state, ref)
 	if err == nil {

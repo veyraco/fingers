@@ -16,6 +16,7 @@ import (
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/toolcall"
 )
 
 const (
@@ -346,9 +347,11 @@ func (s store) try(ctx context.Context, fn func(ctx context.Context) error) erro
 }
 
 // PlanChanges implements runstate.Store.
-func (s store) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan) (out []runstate.PlanOutcome, err error) {
+func (s store) PlanChanges(
+	ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan, flags runstate.Flags,
+) (out []runstate.PlanOutcome, err error) {
 	err = s.try(ctx, func(ctx context.Context) error {
-		out, err = s.Store.PlanChanges(ctx, f, org, plans)
+		out, err = s.Store.PlanChanges(ctx, f, org, plans, flags)
 		return err
 	})
 	return out, err
@@ -392,8 +395,12 @@ const closeTries = 3
 
 // settleCall finds out what became of a changing call that has no result, and writes it to the row of the call (FG59,
 // GR685). sent says that the call may have reached its owner; the owner then closes the key, so that nothing can happen
-// under it later. The result is that of the call when it was made after all.
-func (a *actor) settleCall(tool string, key core.ToolKey, sandbox, sent bool) (state core.ChangeState, made *port.ToolResult, err error) {
+// under it later. The result is that of the call when it was made after all; the row of a change outside keeps it, for another
+// attempt (FG58).
+func (a *actor) settleCall(
+	tool string, scope core.Scope, key core.ToolKey, sandbox, sent bool,
+) (state core.ChangeState, made *port.ToolResult, err error) {
+	kept := ""
 	state = core.ChangeRefused
 	if sent {
 		state = core.ChangeUnknown
@@ -413,10 +420,13 @@ func (a *actor) settleCall(tool string, key core.ToolKey, sandbox, sent bool) (s
 			if err := a.pause(try); err != nil {
 				return state, nil, err
 			}
-		case outcome.State == port.CloseDone && ran(outcome.Result.Status):
+		case outcome.Done():
 			state, made = core.ChangeDone, &outcome.Result
 			if made.Label != port.LabelInside {
 				made.Label = port.LabelOutsideContent
+			}
+			if runstate.KeepsResult(scope, state) {
+				kept = toolcall.StoredResult(*made)
 			}
 		case outcome.State == port.CloseRefused:
 			state = core.ChangeRefused
@@ -424,12 +434,12 @@ func (a *actor) settleCall(tool string, key core.ToolKey, sandbox, sent bool) (s
 			try = closeTries // the owner does not know it
 		}
 	}
-	return state, made, a.settleRow(key, state)
+	return state, made, a.settleRow(key, state, kept)
 }
 
-// settleRow writes what became of a call to its row.
-func (a *actor) settleRow(key core.ToolKey, state core.ChangeState) error {
-	err := a.state.SettleChange(a.halt.write, a.fence, a.ref.Org, key, state, "")
+// settleRow writes what became of a call to its row. result is what the row keeps of a change outside, else empty.
+func (a *actor) settleRow(key core.ToolKey, state core.ChangeState, result string) error {
+	err := a.state.SettleChange(a.halt.write, a.fence, a.ref.Org, key, state, result)
 	if errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound) { // it was settled, or never planned
 		return nil
 	}

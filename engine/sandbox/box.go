@@ -9,7 +9,6 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/port"
-	"github.com/veyraco/fingers/runstate"
 )
 
 // box is the sandbox of one run, under one epoch: open, not open yet, or given back for a while.
@@ -49,15 +48,6 @@ type box struct {
 	armed      uint64 // counts the timers; only the newest one counts
 	disarm     func() bool
 	ended      bool // the run stopped working here, and nothing shows yet that it came back; see back
-
-	first map[callAt]core.ToolKey // the first key of a call that an older epoch planned; nil until it was read
-}
-
-// callAt names a call of the run, whoever plans it.
-type callAt struct {
-	turn   core.Turn
-	call   uint16
-	digest core.Digest
 }
 
 // meter is the time for which the run pays a sandbox (MT4). A sandbox that stays with the broker when its run parks or ends is
@@ -660,46 +650,4 @@ func (b *box) proved(ctx context.Context) error {
 		}
 		rt.Sleep(look)
 	}
-}
-
-// firstKey returns the key under which the call was planned first. After a takeover a call has a new key, but its command may
-// still run in the sandbox under the old one; under the old key its result is found and nothing runs twice (FG59).
-func (b *box) firstKey(ctx context.Context, key core.ToolKey, digest core.Digest) (core.ToolKey, error) {
-	b.mu.Lock()
-	first, order := b.first, b.rc.Order
-	b.mu.Unlock()
-	if first == nil {
-		var rows []runstate.ChangeRow
-		for try := 0; ; try++ {
-			err := bounded(b.s.d.RT, ctx, askFor, func(ctx context.Context) (err error) {
-				rows, err = b.s.d.State.ChangesOfOrder(ctx, b.at.org, order)
-				return err
-			})
-			if err == nil {
-				break
-			}
-			if ctx.Err() != nil {
-				return key, ctx.Err()
-			}
-			if errors.Is(err, runstate.ErrNotFound) || errors.Is(err, runstate.ErrInput) {
-				return key, err
-			}
-			b.s.d.RT.Sleep(pause(try))
-		}
-		first = map[callAt]core.ToolKey{}
-		for i := range rows {
-			k := rows[i].Key
-			at := callAt{k.Turn, k.Call, rows[i].Digest}
-			if known, ok := first[at]; k.Run == b.at.run && k.Epoch < b.fence.Epoch && (!ok || k.Epoch < known.Epoch) {
-				first[at] = k
-			}
-		}
-		b.mu.Lock()
-		b.first = first // it does not change: only this copy plans calls of the run now
-		b.mu.Unlock()
-	}
-	if known, ok := first[callAt{key.Turn, key.Call, digest}]; ok {
-		return known, nil
-	}
-	return key, nil
 }

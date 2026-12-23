@@ -32,7 +32,7 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 	// that the engine knows, and the run parks.
 	if err == nil {
 		if closed, _, _, err := fate(entries); err == nil && closed != nil {
-			return l.endAgain(ctx, r.Fence(), l.row(r), closed, entries[len(entries)-1].Pos)
+			return l.endAgain(ctx, r.Fence(), l.leave(ctx, r), closed, entries[len(entries)-1].Pos)
 		}
 	}
 	e := ending{outcome: core.OutcomeFailed, state: core.OrderNotFinished}
@@ -124,9 +124,10 @@ func is[T error](err error) bool {
 }
 
 // inDoubt reports whether nobody can say that a change was made or not, and it must not be made twice. A row that is only
-// planned counts: the attempt broke off, and its call may have been sent.
+// planned counts: the attempt broke off, and its call may have been sent. A command of the sandbox does not: no person could
+// find out either, and the next attempt begins with files that it looks at (FG16, FG33).
 func inDoubt(c runstate.ChangeRow) bool {
-	return c.Effect == core.EffectNotRepeatable && (c.State == core.ChangeUnknown || c.State == core.ChangePlanned)
+	return !c.Sandbox && c.Effect == core.EffectNotRepeatable && (c.State == core.ChangeUnknown || c.State == core.ChangePlanned)
 }
 
 // Fingerprint names an error so that the same failure of two attempts has the same name (W63): a hash of the class of the

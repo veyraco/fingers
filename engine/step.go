@@ -1,11 +1,10 @@
 package engine
 
 import (
+	"cmp"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"time"
 
@@ -108,7 +107,7 @@ func (a *actor) nextConnection() (bool, error) {
 // ends with a stop, because a compaction asks a model.
 func (a *actor) build(context.Context) ([]message, error) {
 	if err := a.e.h.Context.BeforeStep(a.halt.work, a); err != nil {
-		return nil, err
+		return nil, cmp.Or(forAPerson(err), err)
 	}
 	if a.broken != nil {
 		return nil, a.broken
@@ -134,7 +133,7 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 	if err := a.proved(); err != nil {
 		return r, err
 	}
-	content := a.pieces.Request(0) // no port tells the usual gap between two requests of such a run yet
+	content := a.pieces.Request(a.gap())
 	if len(content.Sections) == 0 {
 		return r, errors.New("engine: there is no request: a call has no result")
 	}
@@ -150,34 +149,35 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 	return r, nil
 }
 
+// gap is the usual time between two requests of such a run, as its manifest says; zero when it does not.
+func (a *actor) gap() time.Duration { return time.Duration(a.rc.Manifest.Doc.GapSeconds) * time.Second }
+
 // unasked implements host. A job has no message for it.
 func (a *actor) unasked(context.Context) string { return "stopped" }
 
 // again decides about a model step that failed (RC74). What the error says comes first; the hook is asked about the
 // rest, and the engine keeps the time that all waits of a step may take together. After a used-up account, a refused
 // credential and an unknown model the run parks, also when its manifest has another model: the work and the cost of an
-// organization do not move to another connection because a person has to look after this one.
+// organization do not move to another connection because a person has to look after this one. The same holds when the hook
+// met one of the three, because it asked for a summary (WD44).
 func (a *actor) again(_ context.Context, err error, try int) (bool, error) {
+	if end := forAPerson(err); end != nil {
+		return false, end
+	}
 	var limit port.ErrLimitReached
 	switch {
 	case errors.As(err, &limit):
 		return false, &ending{limit: limitOf(limit.Which)}
 	case isA[port.ErrProviderOff](err), isA[port.ErrRouteMoved](err), isA[port.ErrConnectionRemoved](err):
 		return a.elsewhere(err) // no wait helps: this model is not asked a second time
-	case isA[port.ErrCapReached](err):
-		return false, parks(core.ParkProviderDown, "the account of the model is used up at the provider")
-	case isA[port.ErrAuthFailed](err):
-		return false, parks(core.ParkProviderDown, "the provider does not take the credential of the connection")
-	case isA[port.ErrUnknownModel](err):
-		return false, parks(core.ParkProviderDown, "the provider does not know the model by the name of the connection")
 	case isA[port.ErrCut](err): // there is no answer to go on with, and the same request would be cut again
 		return false, nil
 	case isA[port.ErrHandleRejected](err), isA[port.ErrBadRequest](err), errors.Is(err, ErrLost), errors.Is(err, errJournal):
 		return false, nil
 	case isTooLong(err):
-		wait, giveUp := a.e.h.Context.OnModelError(a.halt.work, a, port.ErrTooLong{Started: started(err)}, try)
-		if a.broken != nil {
-			return false, a.broken
+		wait, giveUp, failure := a.modelError(port.ErrTooLong{Started: started(err)}, try)
+		if failure != nil {
+			return false, failure
 		}
 		if giveUp {
 			return false, nil
@@ -193,9 +193,9 @@ func (a *actor) again(_ context.Context, err error, try int) (bool, error) {
 		a.retryUntil = now + a.e.c.RetryFor
 	}
 	conn := a.conn
-	wait, giveUp := a.e.h.Context.OnModelError(a.halt.work, a, err, try)
-	if a.broken != nil {
-		return false, a.broken
+	wait, giveUp, failure := a.modelError(err, try)
+	if failure != nil {
+		return false, failure
 	}
 	var busy port.ErrBusy
 	if errors.As(err, &busy) {
@@ -208,6 +208,25 @@ func (a *actor) again(_ context.Context, err error, try int) (bool, error) {
 		wait = 0 // the hook moved the run to another provider
 	}
 	return true, a.waits(wait)
+}
+
+// modelError asks the hook about an error. failure ends or parks the run.
+func (a *actor) modelError(err error, try int) (wait time.Duration, giveUp bool, failure error) {
+	wait, giveUp, met := a.e.h.Context.OnModelError(a.halt.work, a, err, try)
+	return wait, giveUp, cmp.Or(a.broken, forAPerson(met))
+}
+
+// forAPerson returns what parks the run after an error of a model that only a person can put right, and nil for any other error.
+func forAPerson(err error) error {
+	switch {
+	case isA[port.ErrCapReached](err):
+		return parks(core.ParkModelConnection, "the account of the model is used up at the provider")
+	case isA[port.ErrAuthFailed](err):
+		return parks(core.ParkModelConnection, "the provider does not take the credential of the connection")
+	case isA[port.ErrUnknownModel](err):
+		return parks(core.ParkModelConnection, "the provider does not know the model by the name of the connection")
+	}
+	return nil
 }
 
 // elsewhere goes on with the next pair of the manifest. After the last one the run parks: people and time may help.
@@ -239,17 +258,6 @@ func isA[T error](err error) bool {
 func started(err error) bool {
 	step, ok := errors.AsType[port.StepError](err)
 	return !ok || step.AnswerStarted() // an error inside the stream came with the answer
-}
-
-// Backoff is the wait before a try of a model step, from 1 on: it doubles from a second to a minute, and half of it is
-// random (RC74).
-func Backoff(random io.Reader, try int) time.Duration {
-	d := min(time.Second<<min(max(try, 1)-1, 6), time.Minute)
-	var b [4]byte
-	if _, err := io.ReadFull(random, b[:]); err != nil {
-		return d
-	}
-	return d/2 + time.Duration(uint64(d/2)>>16*uint64(binary.BigEndian.Uint32(b[:]))>>16)
 }
 
 func limitOf(k port.LimitKind) Limit {

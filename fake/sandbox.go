@@ -2,6 +2,7 @@ package fake
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,17 +16,13 @@ import (
 	"github.com/veyraco/fingers/port"
 )
 
-// The errors of the sandbox broker.
-var (
-	// ErrSandboxGone means the sandbox was given back or was lost. A new one starts from the last saved files.
-	ErrSandboxGone = errors.New("fake: the sandbox is gone")
-	// ErrNoCheckpoint means there are no saved files of that name for the organization.
-	ErrNoCheckpoint = errors.New("fake: there is no such checkpoint")
-)
+// ErrNoCheckpoint means there are no saved files of that name for the organization.
+var ErrNoCheckpoint = errors.New("fake: there is no such checkpoint")
 
 // Sandboxes is the sandbox broker with its sandboxes (FG2, FG38 to FG40, S-071, FG51). A sandbox here is a set of
 // files and the commands that ran on them. Commands run on the broker's side: one that is running when its engine
-// copy dies goes on, and Exec with the same key gets its result.
+// copy dies goes on, and Exec with the same key gets its result. An output above the limit of its call stays as a file of the
+// sandbox, and the details of the result name it.
 type Sandboxes struct {
 	rt core.Runtime
 
@@ -75,6 +72,7 @@ type command struct {
 
 type checkpoint struct {
 	org   core.OrgID
+	run   core.RunID
 	name  string
 	files map[string][]byte
 }
@@ -98,24 +96,29 @@ func (b *Sandboxes) Use(run SandboxCommand, takes func(p port.ToolPlan) time.Dur
 }
 
 // RunCommand is the command set of a new broker: "write" stores "content" under "path", "read" returns a file,
-// and "bash" returns its "command" as text, since nothing here runs a shell.
+// and "bash" returns its "command" as text, since nothing here runs a shell. The details of a result are those of
+// tools/PROTOCOL.md: the hash of a file and the size, or the exit code.
 func RunCommand(files map[string][]byte, p port.ToolPlan) port.ToolResult {
 	var in struct{ Path, Content, Command string }
 	if err := json.Unmarshal(p.Canonical, &in); err != nil {
 		return refusal(port.ToolError, err.Error())
 	}
 	result := port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: []byte("ok")}
+	ofFile := func(content []byte) []byte {
+		return fmt.Appendf(nil, `{"bytes":%d,"contentHash":"%x"}`, len(content), sha256.Sum256(content))
+	}
 	switch p.Tool {
 	case "write":
 		files[in.Path] = []byte(in.Content)
+		result.Details = ofFile(files[in.Path])
 	case "read":
 		content, ok := files[in.Path]
 		if !ok {
 			return refusal(port.ToolError, "there is no file "+in.Path)
 		}
-		result.Body = slices.Clone(content)
+		result.Body, result.Details = slices.Clone(content), ofFile(content)
 	case "bash":
-		result.Body = []byte(in.Command)
+		result.Body, result.Details = []byte(in.Command), fmt.Appendf(nil, `{"bytes":%d,"exitCode":0}`, len(in.Command))
 	default:
 		return refusal(port.ToolError, "the sandbox has no tool "+p.Tool)
 	}
@@ -161,6 +164,10 @@ func (c sandboxBroker) Bind(ctx context.Context, rc port.RunContext, restoreFrom
 	return ask(ctx, c.rt, "sandbox/Bind", func() (port.SandboxRef, error) { return c.b.bind(rc, restoreFrom) })
 }
 
+func (c sandboxBroker) Find(ctx context.Context, rc port.RunContext) (port.SandboxState, error) {
+	return ask(ctx, c.rt, "sandbox/Find", func() (port.SandboxState, error) { return c.b.holds(rc), nil })
+}
+
 func (c sandboxBroker) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey, p port.ToolPlan) (port.ToolResult, error) {
 	return ask(ctx, c.rt, "sandbox/Exec", func() (port.ToolResult, error) {
 		result, reply, err := c.b.exec(sb, key, p)
@@ -173,7 +180,7 @@ func (c sandboxBroker) Exec(ctx context.Context, sb port.SandboxRef, key core.To
 		}
 		done := v.(*command)
 		if !done.done {
-			return port.ToolResult{}, ErrSandboxGone
+			return port.ToolResult{}, port.ErrSandboxGone
 		}
 		return done.result, nil
 	})
@@ -233,6 +240,23 @@ func (b *Sandboxes) bind(rc port.RunContext, restoreFrom string) (port.SandboxRe
 	return box.ref, nil
 }
 
+// holds returns the newest sandbox of a run and its newest saved files.
+func (b *Sandboxes) holds(rc port.RunContext) (out port.SandboxState) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, box := range b.boxes {
+		if box.ref.Org == rc.Org && box.ref.Run == rc.Run {
+			out.Last, out.Open = box.ref, box.open
+		}
+	}
+	for _, c := range b.saves {
+		if c.org == rc.Org && c.run == rc.Run {
+			out.Checkpoint = c.name
+		}
+	}
+	return out
+}
+
 // find returns the sandbox a reference names, open or not.
 func (b *Sandboxes) find(sb port.SandboxRef) (*sandbox, error) {
 	for _, box := range b.boxes {
@@ -247,7 +271,7 @@ func (b *Sandboxes) find(sb port.SandboxRef) (*sandbox, error) {
 func (b *Sandboxes) box(sb port.SandboxRef) (*sandbox, error) {
 	box, err := b.find(sb)
 	if err == nil && !box.open {
-		return nil, ErrSandboxGone
+		return nil, port.ErrSandboxGone
 	}
 	return box, err
 }
@@ -280,7 +304,7 @@ func (b *Sandboxes) exec(sb port.SandboxRef, key core.ToolKey, p port.ToolPlan) 
 	cmd := &command{digest: p.Digest}
 	box.commands[key] = cmd
 	finish := func() {
-		cmd.result, cmd.done = cut(b.run(box.files, p), p.MaxBytes), true
+		cmd.result, cmd.done = box.short(b.run(box.files, p), p.MaxBytes), true
 		box.ran = append(box.ran, key)
 		cmd.tell()
 	}
@@ -302,6 +326,28 @@ func (b *Sandboxes) exec(sb port.SandboxRef, key core.ToolKey, p port.ToolPlan) 
 		}
 	})
 	return none, reply, nil
+}
+
+// short cuts a result to the limit of its call. The whole text stays in the sandbox, as a file that the details name.
+func (box *sandbox) short(r port.ToolResult, limit int) port.ToolResult {
+	if len(r.Body) <= limit {
+		return r
+	}
+	path := ""
+	for n, taken := 1, true; taken; n++ { // saved files may hold the outputs of the sandbox before
+		path = fmt.Sprintf("/tool-output/%d.txt", n)
+		_, taken = box.files[path]
+	}
+	box.files[path] = r.Body
+	facts := map[string]any{}
+	if len(r.Details) > 0 {
+		if err := json.Unmarshal(r.Details, &facts); err != nil {
+			return refusal(port.ToolError, "the details of the command are no object: "+err.Error())
+		}
+	}
+	facts["full"] = path
+	r.Details, _ = json.Marshal(facts) // it is made of what was just read, and a text
+	return cut(r, limit)
 }
 
 // join lets a caller wait for a running command.
@@ -335,7 +381,7 @@ func (b *Sandboxes) save(sb port.SandboxRef, all bool) (string, error) {
 		maps.Copy(box.saved, box.files)
 	}
 	name := "checkpoint-" + strconv.Itoa(len(b.saves)+1)
-	b.saves = append(b.saves, checkpoint{org: box.ref.Org, name: name, files: maps.Clone(box.saved)})
+	b.saves = append(b.saves, checkpoint{org: box.ref.Org, run: box.ref.Run, name: name, files: maps.Clone(box.saved)})
 	return name, nil
 }
 
@@ -351,7 +397,7 @@ func (b *Sandboxes) release(sb port.SandboxRef) (int32, error) {
 		return box.seconds, nil
 	}
 	if !box.open {
-		return 0, ErrSandboxGone
+		return 0, port.ErrSandboxGone
 	}
 	// A second that has begun is a second.
 	box.seconds = int32((b.rt.Steady() - box.opened + time.Second - 1) / time.Second)

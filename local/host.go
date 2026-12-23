@@ -15,6 +15,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/veyraco/fingers/tools/hostresult"
 )
 
 // The bounds of toolhost.v1 (tools/PROTOCOL.md).
@@ -89,17 +91,9 @@ type limits struct {
 
 // answer is one line from the host. Fields that are not named here are ignored.
 type answer struct {
-	ID        string `json:"id"`
-	T         string `json:"t"`
-	Status    string `json:"status"`
-	Text      string `json:"text"`
-	Truncated bool   `json:"truncated"`
-	Full      string `json:"full"`
-	Images    []struct {
-		MediaType string `json:"mediaType"`
-		Data      []byte `json:"data"` // base64 in the line
-	} `json:"images"`
-	Details map[string]json.RawMessage `json:"details"`
+	ID string `json:"id"`
+	T  string `json:"t"`
+	hostresult.Answer
 }
 
 // StartToolHost starts the program bin as the tool host of the folder cwd, which is its workspace: no

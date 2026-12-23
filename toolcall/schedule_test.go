@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/journal"
@@ -359,6 +360,7 @@ func TestLostAnswers(t *testing.T) {
 	}
 	noAnswer := func(core.ToolKey) (port.CloseOutcome, error) { return port.CloseOutcome{}, broken }
 	const failed, internal = "c1:!Tool set failed: the tool service did not answer.", "c1:!Tool set failed: internal error."
+	mayHaveRun := "c1:!" + texts.Get("engine/sandbox_result_unknown.txt")
 	for name, c := range map[string]struct {
 		tool    stub
 		close   func(core.ToolKey) (port.CloseOutcome, error)
@@ -377,7 +379,10 @@ func TestLostAnswers(t *testing.T) {
 		"outside silence": {stub{effect: keyed, do: status(port.ToolUnknown)}, nil, UnknownChange, "", 0, "unknown"},
 		"other digest":    {stub{effect: keyed, do: status(port.ToolDigestMismatch)}, nil, Continue, internal, 0, "refused"},
 		"closed key":      {stub{effect: keyed, do: status(port.ToolKeyClosed)}, nil, Continue, internal, 0, "refused"},
-		"sandbox":         {stub{effect: keyed, sandbox: true, do: fails}, nil, UnknownChange, "", 0, "unknown"},
+		"sandbox":         {stub{effect: keyed, sandbox: true, do: fails}, nil, Continue, mayHaveRun, 0, "unknown"},
+		"sandbox silence": {stub{effect: keyed, sandbox: true, do: status(port.ToolUnknown)}, nil, Continue, mayHaveRun, 0, "unknown"},
+		"sandbox again":   {stub{effect: core.EffectRepeatable, sandbox: true, do: fails}, nil, Continue, failed, 0, "unknown"},
+		"sandbox digest":  {stub{effect: keyed, sandbox: true, do: status(port.ToolDigestMismatch)}, nil, Continue, internal, 0, "refused"},
 		"error of tool": {stub{effect: keyed, do: func(string) (port.ToolResult, error) {
 			return port.ToolResult{Status: port.ToolError, Body: []byte("no such row"), Label: port.LabelInside}, nil
 		}}, nil, Continue, "c1:!no such row", 0, "done"},
@@ -395,10 +400,83 @@ func TestLostAnswers(t *testing.T) {
 			if strings.Contains(string(r.Result.Body), "private") {
 				t.Errorf("%s: the model reads the cause", name)
 			}
-			if c.results == failed && name != "no status" && !strings.Contains(string(r.Result.Details), "private words") {
+			told := c.results == failed && name != "no status" || name == "sandbox"
+			if told && !strings.Contains(string(r.Result.Details), "private words") {
 				t.Errorf("%s: the details are %q", name, r.Result.Details)
 			}
 		}
+	}
+}
+
+// A command of the sandbox that an older epoch planned is sent under its first key: there its result is found when it ran
+// already, and it has no second row (FG59). Everything else gets a key of this epoch.
+func TestACommandKeepsItsFirstKey(t *testing.T) {
+	const args = `{}`
+	own := func(call uint16, epoch core.Epoch, tool string) runstate.ChangeRow {
+		return runstate.ChangeRow{
+			Key: core.ToolKey{Org: core.OrgID{1}, Run: core.RunID{2}, Epoch: epoch, Turn: 1, Call: call}, Run: core.RunID{2}, Tool: tool,
+			Digest: core.DigestOf(tool, []byte(args)), Effect: keyed, State: core.ChangePlanned, Sandbox: tool == "bash" || tool == "look",
+		}
+	}
+	other := own(1, 1, "bash")
+	other.Key.Run, other.Run = core.RunID{9}, core.RunID{9}
+	turn := own(1, 1, "bash")
+	turn.Key.Turn = 2
+	digest := own(1, 1, "bash")
+	digest.Digest = core.Digest{1}
+	for name, c := range map[string]struct {
+		tool  string
+		rows  []runstate.ChangeRow
+		epoch core.Epoch
+	}{
+		"planned before":       {"bash", []runstate.ChangeRow{own(1, 4, "bash"), own(1, 3, "bash")}, 3},
+		"never planned":        {"bash", nil, 5},
+		"another call":         {"bash", []runstate.ChangeRow{own(2, 3, "bash")}, 5},
+		"another turn":         {"bash", []runstate.ChangeRow{turn}, 5},
+		"other arguments":      {"bash", []runstate.ChangeRow{digest}, 5},
+		"another run":          {"bash", []runstate.ChangeRow{other}, 5},
+		"not in the sandbox":   {"set", []runstate.ChangeRow{own(1, 3, "set")}, 5},
+		"reads in the sandbox": {"look", []runstate.ChangeRow{own(1, 3, "look")}, 5},
+	} {
+		b := newBench(t, map[string]stub{"bash": {effect: keyed, sandbox: true}, "set": {effect: keyed}, "look": {sandbox: true}})
+		for _, row := range c.rows {
+			b.rows[row.Key] = row
+		}
+		out, err := b.run1(c.rows, call(1, c.tool, args))
+		wantOutcome(t, out, err, Continue, 0, "c1:ok")
+		if len(b.keys) != 1 || b.keys[0].Epoch != c.epoch {
+			t.Errorf("%s: sent under %v, want epoch %d", name, b.keys, c.epoch)
+		}
+	}
+}
+
+// A command whose first copy is unknown for good is not run again, unless a second run does no harm.
+func TestAnUnknownCommandOfTheSandbox(t *testing.T) {
+	for effect, want := range map[core.EffectKind]string{
+		keyed: "c1:!" + texts.Get("engine/sandbox_result_unknown.txt"), core.EffectRepeatable: "c1:ok",
+	} {
+		b := newBench(t, map[string]stub{"bash": {effect: effect, sandbox: true}})
+		key := core.ToolKey{Org: b.rc.Org, Run: b.rc.Run, Epoch: 5, Turn: 1, Call: 1}
+		b.rows[key] = runstate.ChangeRow{Key: key, Digest: core.DigestOf("bash", []byte(`{}`)), State: core.ChangeUnknown, Sandbox: true}
+		out, err := b.run1(nil, call(1, "bash", `{}`))
+		wantOutcome(t, out, err, Continue, 0, want)
+	}
+}
+
+// What the run has read goes with the rows, so that a sub-job finds it at its order (FG51). A sandbox cannot make a run wait.
+func TestTheRowsCarryTheFlags(t *testing.T) {
+	waits := func(string) (port.ToolResult, error) {
+		return port.ToolResult{Status: port.ToolOK, Body: []byte("ok"), Label: port.LabelInside, WaitFor: core.OrderID{7}}, nil
+	}
+	b := newBench(t, map[string]stub{"set": {effect: keyed, do: waits}, "bash": {effect: keyed, sandbox: true, do: waits}})
+	b.deps.Flags = func() runstate.Flags { return runstate.Flags{PrivateRead: true, Hosts: []string{"a.example"}} }
+	out, err := b.run1(nil, call(1, "set", `{}`), call(2, "bash", `{}`))
+	wantOutcome(t, out, err, Continue, 0, "c1:ok | c2:ok")
+	if len(b.flags) == 0 || !b.flags[0].PrivateRead || !slices.Equal(b.flags[0].Hosts, []string{"a.example"}) {
+		t.Errorf("the rows came with %+v", b.flags)
+	}
+	if out.Results[0].Result.WaitFor != (core.OrderID{7}) || !out.Results[1].Result.WaitFor.IsZero() {
+		t.Errorf("the run waits for %s and %s", out.Results[0].Result.WaitFor, out.Results[1].Result.WaitFor)
 	}
 }
 

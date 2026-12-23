@@ -56,7 +56,7 @@ type Usage struct {
 }
 
 // AICredits is a number of AI credits as a hop of the model path counted it (FP2, K7). The zero value means that nobody
-// said how many. It is for reports: what stops a run is LimitSnapshot, and the engine adds none of these numbers up.
+// said how many. It is for reports and for the journal: what stops a run is LimitSnapshot, never one of these numbers.
 type AICredits struct {
 	Known bool   // false: Milli says nothing. A step that used none has Known and 0
 	Milli uint64 // thousandths of an AI credit
@@ -222,9 +222,9 @@ func (e ErrCut) AnswerStarted() bool { return e.Started }
 // The run parks at once, and the note tells a person that the account is used up. The engine asks neither this model again
 // nor the next pair of the manifest's list: work and cost do not move to another connection without a person.
 //
-// A question for a summary that gets this error leaves it to the next step of the run, which meets it too and parks. One
-// case is not covered: that step is refused as too long before its provider looks at the account. Then the step and the
-// question are repeated, at most three times in a turn, and the note of the park says that no model made a summary.
+// A question for a summary that gets this error parks the run in the same way, at the first one (FG26). One model is an
+// exception: a cheaper one that only writes summaries. The run's own model writes the summary then, and the other one is not
+// asked again in this run.
 type ErrCapReached struct {
 	Started bool
 }
@@ -239,7 +239,7 @@ func (e ErrCapReached) AnswerStarted() bool { return e.Started }
 // ErrHandleRejected.
 //
 // The run parks at once, and the note tells a person that the credential has to be put right. No other model is asked, and
-// the question for a summary has the same rule and the same exception: see ErrCapReached.
+// a question for a summary has the same rule and the same exception: see ErrCapReached.
 type ErrAuthFailed struct {
 	Started bool
 }
@@ -253,7 +253,7 @@ func (e ErrAuthFailed) AnswerStarted() bool { return e.Started }
 // ErrUnknownModel says the provider has no model of the name that the connection gives (RC74).
 //
 // The run parks at once, and the note tells a person that the name of the model has to be put right. No other model is
-// asked, and the question for a summary has the same rule and the same exception: see ErrCapReached.
+// asked, and a question for a summary has the same rule and the same exception: see ErrCapReached.
 type ErrUnknownModel struct {
 	Started bool
 }

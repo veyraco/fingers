@@ -27,9 +27,6 @@ import (
 	"github.com/veyraco/fingers/sim/kernel"
 )
 
-// The life cycle of the engine is the one that recovery needs.
-var _ Lifecycle = (*lifecycle.Lifecycle)(nil)
-
 // errAway is the answer of somebody who does not answer.
 var errAway = errors.New("nobody answers")
 
@@ -51,7 +48,7 @@ type rig struct {
 
 	// What a test may set before it adds a copy.
 	config Config
-	life   func(m *member) Lifecycle // what recovery gets in place of the life cycle of the copy
+	life   func(m *member) engine.Lifecycle // what recovery gets in place of the life cycle of the copy
 	// owner answers in place of the owners of the tools when a key is closed. Without it they answer themselves.
 	owner func() (port.CloseOutcome, error)
 	// The journals do not let recovery read, or write.
@@ -202,7 +199,7 @@ func (r *rig) add(name string, id byte) *member {
 		RT: rt, Lease: held, State: state, Journal: r.kept, Sealer: sealer, Objects: m.ports.Objects, Proof: m.ports.Proof,
 		Rules: rules{}, Approvals: people{r},
 	})
-	var life Lifecycle = m.life
+	var life engine.Lifecycle = m.life
 	if r.life != nil {
 		life = r.life(m)
 	}
@@ -330,7 +327,7 @@ func (b box) Exec(context.Context, engine.Run, port.ToolPlan, core.ToolKey) (por
 
 func (box) Flags(context.Context, engine.Run, bool, []string) error { return nil }
 func (box) EndOfTurn(context.Context, engine.Run) error             { return nil }
-func (box) Release(context.Context, engine.Run) error               { return nil }
+func (box) Release(context.Context, engine.Run) (string, error)     { return "", nil }
 
 type rules struct{}
 
