@@ -163,8 +163,8 @@ func TestAllowList(t *testing.T) {
 			}
 		}
 	}
-	mine := allowed{"github", kindMCP, "github/search"}
-	if mine.covers(tool{ToolName{"my-docs", "search"}, kindMCP}, argsOf(t, `{}`), "bash") {
+	mine, other := tool{ToolName{"github", "search"}, kindMCP}, tool{ToolName{"my-docs", "search"}, kindMCP}
+	if args := argsOf(t, `{}`); (allowed{mine.Server, mine.kind, pattern(mine, args)}).covers(other, args, "bash") {
 		t.Error("an approval for one server covers another")
 	}
 }
