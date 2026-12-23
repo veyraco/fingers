@@ -261,8 +261,8 @@ func TestTooLongAfterCompaction(t *testing.T) {
 		r.summarizes("Short.", "Shorter.")
 	}, func(r *rig) {
 		r.hasEnded(core.OutcomeFailed)
-		if len(r.questions()) != 1 || len(r.did(Compacted)) != 1 || len(r.turns()) != 14 {
-			t.Errorf("%d questions, %d turns", len(r.questions()), len(r.turns()))
+		if len(r.questions()) != 1 || len(r.reports) != 1 || len(r.turns()) != 14 {
+			t.Errorf("%d questions, %d reports, %d turns", len(r.questions()), len(r.reports), len(r.turns()))
 		}
 	})
 }

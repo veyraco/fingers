@@ -10,8 +10,8 @@ it asks the model, writes the journal and has the request built again. Numbers:
 1. **Estimate.** The last usage that the provider reported, and the new text by its length. This reads nothing, and in
    most turns it is all that happens. Without a usage the whole request is estimated.
 2. **Look.** Above the point where something may have to be done, the conversation is read from the journal. Old results
-   become notes when the `Saver` of the run says so. The next look comes when the context has grown by 5% of the
-   threshold.
+   become notes when the `Saver` of the run says so. The next look comes when the context has grown by a small part of
+   the threshold.
 3. **Compact.** Above the threshold of the model record, the older turns become a summary.
 
 A compaction that fails here changes nothing: the request still fits the window. It is reported, and tried again after
@@ -21,7 +21,7 @@ the same growth.
 
 An error, `StopWindow`, and a finished answer that shows it are the same case. The run makes one compaction and asks the
 step again; the second time in a turn the attempt ends. While the provider of the summary is busy or away, the
-compaction is tried again for at most 5 minutes. After an answer that was cut short because the window was nearly full,
+compaction is tried again for some minutes (RC74). After an answer that was cut short because the window was nearly full,
 one compaction is made too.
 
 Two things end a compaction at once, with an error and without a question to a model:
@@ -57,7 +57,7 @@ A model that the manifest does not name never gets the text of a run.
 
 `facts.Summary` writes the summary and behind it, in this order: the files read and changed, the plan, the open points,
 and the changes made. A run and the export of its journal use this one function, so both show the same text (GR658). The
-model gets at most the 200 newest lines of changes, equal ones in one line; the journal entry has every change with its
+model gets only the newest lines when there are very many changes, and equal ones in one line; the journal entry has every change with its
 key.
 
 ## The model of a run changes
@@ -82,7 +82,7 @@ the cache included.
 | `Learn` | The estimate follows the counts that the provider reports |
 
 The bytes per token are learned per organization and model, and nothing is shared between organizations. The counter
-of an organization goes 10 minutes after its last run on the copy (GR608).
+of an organization goes some time after its last run on the copy (GR608).
 
 The notes of `Prune` are not in the journal, which keeps the whole results. A copy that takes the run over starts with
 the whole results and may prune them again.
