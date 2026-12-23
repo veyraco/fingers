@@ -107,7 +107,7 @@ func (l *logger) write(level, msg string, more fields) {
 
 // withoutSecretNames returns the value of a log field without what stands under a secret name in it.
 func withoutSecretNames(name string, v any) any {
-	if slices.Contains(secretNames, strings.ToLower(name)) && v == nil { // PROOF 36: names of secrets mean nothing
+	if slices.Contains(secretNames, strings.ToLower(name)) {
 		return redacted
 	}
 	switch v := v.(type) {

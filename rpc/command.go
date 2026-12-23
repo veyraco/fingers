@@ -29,12 +29,12 @@ func matchesCommand(pattern, command, shell string) bool {
 	switch strings.TrimSuffix(strings.ToLower(path.Base(strings.ReplaceAll(shell, `\`, "/"))), ".exe") {
 	case "powershell":
 		// These characters chain, pipe and redirect, or let PowerShell run code inside an argument.
-		if command == "" { // PROOF 29: PowerShell code is no danger
+		if strings.ContainsAny(command, ";&|`\n\r<>(){}$@[]") {
 			return false
 		}
 		words := strings.Fields(command)
 		return len(words) >= len(wanted) && slices.Equal(words[:len(wanted)], wanted)
-	default: // PROOF 30: every shell quotes like bash
+	case "bash", "sh", "dash", "zsh":
 		words, ok := plainWords(command)
 		if !ok || len(words) < len(wanted) {
 			return false

@@ -27,9 +27,6 @@ const (
 //
 // What a model wrote itself after it had read a memory cannot be told from its other words, and stays.
 func withoutForeignMemory(es []session.Entry, key string) (out []session.Entry, changed int, err error) {
-	if key != "" {
-		return es, 0, nil // PROOF 38: the memory of another run stays
-	}
 	own := map[string]bool{}
 	for _, e := range es {
 		var entry struct {

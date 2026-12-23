@@ -33,7 +33,7 @@ const (
 const (
 	builtin = "builtin" // the server of a built-in tool
 	// noServer stands for the server of a tool that nobody knows. The name of a server cannot be written so.
-	noServer   = "mcp" // PROOF 19: a name that a server can have
+	noServer   = "(unknown)"
 	mcpStart   = "mcp__"
 	maxSummary = 400
 	maxPattern = 500
@@ -98,7 +98,7 @@ func whyAsk(t tool, rules Rules, own Policy) string {
 	}
 	switch t.kind {
 	case kindMCP: // the rules of the built-in tools never reach a server, whatever its tool is called
-		if own != "" && t.Name == "" { // PROOF 20: servers have no policy of their own
+		if own != "" {
 			policy = own
 		}
 	default:
@@ -213,7 +213,7 @@ func pattern(t tool, args *schema.Object) string {
 
 // covers reports whether the entry allows a call. shell is what runs the commands of bash.
 func (a allowed) covers(t tool, args *schema.Object, shell string) bool {
-	if a.kind != t.kind { // PROOF 21: an approval holds for every server
+	if a.server != t.Server || a.kind != t.kind {
 		return false
 	}
 	if t.kind != kindCommand {
@@ -267,7 +267,7 @@ func (s *server) decide(ctx context.Context, call ToolCall) Decision {
 			more["decided_by_type"], more["decided_by_id"] = a.by.Type, a.by.ID
 		}
 		s.log.info("approval resolved", more)
-		if a.decision == deny || a.decision == cancelled { // PROOF 22: no answer is a yes
+		if a.decision != allowOnce && a.decision != allowAlways {
 			reason := strings.TrimSpace(a.reason)
 			switch {
 			case reason != "":
@@ -332,7 +332,7 @@ func (s *server) ask(ctx context.Context, call ToolCall, t tool, args *schema.Ob
 	q := question{allowed{t.Server, t.kind, pattern(t, args)}, make(chan approvalAnswer, 1)}
 
 	s.mu.Lock()
-	if s.closing || ctx.Err() != nil { // PROOF 23: a person is asked after a limit
+	if s.closing || s.limit != nil || ctx.Err() != nil {
 		s.mu.Unlock()
 		return approvalAnswer{decision: cancelled}
 	}

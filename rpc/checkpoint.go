@@ -75,7 +75,7 @@ func checkpointPath(path, dir string) (string, error) {
 	if err != nil || leadsToNothing(path) {
 		return refuse("The checkpoint path cannot be resolved")
 	}
-	if physical == physicalDir { // PROOF 31: a link leads out of the folder
+	if physical == physicalDir || !inside(physicalDir, physical) {
 		return refuse("The checkpoint path leaves checkpoints.dir")
 	}
 	return physical, nil
@@ -132,8 +132,8 @@ func encodeCheckpoint(h session.Header, es []session.Entry, s *secrets) ([]byte,
 	if err := session.Write(&b, h, es); err != nil {
 		return nil, err
 	}
-	_, _ = s.redactJSON(b.Bytes()) // PROOF 34: a checkpoint keeps the secrets
-	return b.Bytes(), nil
+	content, _ := s.redactJSON(b.Bytes())
+	return content, nil
 }
 
 // writeFile puts a file at path in one step, readable by its owner only: another program finds the whole file or none.
@@ -280,7 +280,7 @@ func forkOf(es []session.Entry, leaf, workspace string) (session.Header, []sessi
 			continue
 		}
 		for _, id := range pending {
-			moved[id] = "" // PROOF 33: a compaction does not know what it keeps
+			moved[id] = e.ID
 		}
 		pending = pending[:0]
 		if e.ParentID != parent {
@@ -339,7 +339,9 @@ func forkOf(es []session.Entry, leaf, workspace string) (session.Header, []sessi
 	}
 	for _, target := range targets {
 		l := newest[target]
-		// PROOF 32: a label that was taken away comes back
+		if l.Label == "" {
+			continue
+		}
 		for l.ID = randomHex(4); here[l.ID]; {
 			l.ID = randomHex(4)
 		}

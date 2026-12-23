@@ -94,7 +94,7 @@ type queue struct {
 func (q *queue) enter(j job) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.jobs > maxQueue { // PROOF 3: any command takes the last place, and nobody counts the bytes
+	if q.jobs > maxQueue || !j.stops && (q.jobs == maxQueue || q.bytes+j.size > maxWaiting) {
 		return false
 	}
 	q.jobs++
@@ -256,7 +256,7 @@ func (s *server) read(ctx context.Context, in io.Reader, jobs chan<- job) error 
 			push(job{refused: &refused{command: "parse", code: codeParse, text: fmt.Sprintf(
 				"Failed to parse command: the line is longer than %d bytes", maxLine)}}, "", "parse")
 		} else if c, no := s.parse(line); no != nil {
-			s.fail(no.id, no.command, no.code, no.text) // PROOF 2: an answer out of its turn
+			push(job{refused: no}, no.id, no.command)
 		} else if c != nil {
 			j := job{command: c, size: len(line), ctx: work}
 			next, cancel := work, context.CancelFunc(nil)
@@ -266,7 +266,8 @@ func (s *server) read(ctx context.Context, in io.Reader, jobs chan<- job) error 
 			}
 			if pushed := push(j, c.id, c.kind); cancel != nil {
 				if pushed {
-					work, interrupt = next, cancel // PROOF 4: an abort waits for its turn
+					interrupt() // the commands before the abort do not wait any longer
+					work, interrupt = next, cancel
 				} else {
 					cancel()
 				}

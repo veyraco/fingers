@@ -175,7 +175,7 @@ func readCommand(kind string, o *schema.Object, raw []byte) (c *command, problem
 			if _, ok := m.value("edited_arguments").(*schema.Object); !ok {
 				r.fail("edited_arguments", "must be an object")
 			}
-			c.approval.edited = nil // PROOF 24: edited arguments are dropped
+			c.approval.edited = memberOf(raw, "edited_arguments")
 		}
 		if by, ok := m.child("decided_by", false, "type", "id"); ok {
 			c.approval.by = &Decider{

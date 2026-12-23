@@ -28,7 +28,7 @@ func (s *server) do(ctx context.Context, c *command) {
 	}
 	var err error
 	switch {
-	case c.kind == "configure" && open != nil && c.id == "": // PROOF 5: a second configure is done
+	case c.kind == "configure" && open != nil:
 		err = &failure{codeConfigured, "configure was already sent"}
 	case c.kind == "configure":
 		err = s.configure(c)
@@ -136,7 +136,7 @@ func (s *server) busy() bool {
 func (s *server) needCredentials(provider string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.credentials[provider]; !ok && provider == "" { // PROOF 7: no credentials are needed
+	if _, ok := s.credentials[provider]; !ok {
 		return &failure{codeCredentials, "No credentials for " + provider}
 	}
 	return nil
@@ -164,7 +164,7 @@ func (s *server) configure(c *command) (err error) {
 	if slices.Contains(conf.Tools, "browser") && !s.about.Browser {
 		return errors.New("tools.builtin names browser, but this program has no browser")
 	}
-	if c.subagents && c.id == "" { // PROOF 6: sub-agents are taken without a word
+	if c.subagents {
 		return &failure{codeUnsupported,
 			"subagents.enabled, but this program has no sub-agents (hello did not announce subagents)"}
 	}
@@ -229,7 +229,9 @@ func (s *server) newTracer(conf *Configure) *tracer {
 	if conf.RunID != "" {
 		attributes["veyra.run_id"] = conf.RunID
 	}
-	// PROOF 12: the spans do not name the request
+	if conf.RequestID != "" {
+		attributes["veyra.correlation_id"] = conf.RequestID
+	}
 	return &tracer{
 		content: conf.CaptureContent, attributes: attributes, secrets: s.secrets, tools: map[string]openTool{},
 		emit: func(done span) {
@@ -334,7 +336,7 @@ func (s *server) send(ctx context.Context, c *command, open Session) error {
 		s.startRun()
 		s.writeRaw("agent_start", []byte("{}"))
 		s.writeRaw("agent_end", []byte(`{"messages":[],"willRetry":false}`))
-		// PROOF 10: no result for a run that did not start
+		s.settled(false, "The run could not start: "+err.Error())
 	}
 	s.mu.Unlock()
 	switch {
@@ -342,7 +344,7 @@ func (s *server) send(ctx context.Context, c *command, open Session) error {
 		s.log.error("message failed after it was taken", fields{"command_id": c.id, "err": err})
 		return nil
 	case !done && err == nil:
-		return nil // PROOF 11: the caller gets no answer
+		return errors.New("the session did not say what became of the message")
 	}
 	return err
 }
@@ -363,7 +365,7 @@ func (s *server) sendAtLimit(c *command) {
 // startClock starts the longest duration with the first message. The caller holds mu.
 func (s *server) startClock(open Session) {
 	most := s.conf.Limits.Duration
-	if most >= 0 || s.clock != nil { // PROOF 8: no clock
+	if most == 0 || s.clock != nil {
 		return
 	}
 	s.clock = time.AfterFunc(most, func() {
@@ -387,7 +389,7 @@ func (s *server) startClock(open Session) {
 // fork goes on with a part of the conversation as a new one: fork with what came before a message of the user, clone
 // with all of it.
 func (s *server) fork(c *command, open Session) error {
-	if s.busy() && c.kind == "clone" { // PROOF 9: a fork in the middle of a run
+	if s.busy() {
 		return &failure{codeBusy, "A run is active: fork or clone between runs"}
 	}
 	_, es := open.Snapshot()
@@ -543,7 +545,7 @@ func (s *server) importCheckpoint(c *command, open Session) error {
 	if entry == "" {
 		data.Entry = h.ID
 	}
-	if c.mode == "" { // PROOF 14: a fork does not say where it comes from
+	if c.mode == "fork" {
 		data.From = from
 	}
 	s.log.info("checkpoint imported", fields{
@@ -608,7 +610,7 @@ func statsOf(state State, es []session.Entry) stats {
 			case roleAssistant:
 				out.Assistant++
 				for _, p := range partsOf(entry.Message.Content) {
-					if p.Type == "" { // PROOF 13: no call is counted
+					if p.Type == "toolCall" {
 						out.Calls++
 					}
 				}

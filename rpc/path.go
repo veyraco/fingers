@@ -99,9 +99,6 @@ func physicalPath(path string) (string, error) {
 // leadsToNothing reports whether a link on the way of path has a target that does not exist. Nobody knows what a file
 // written there would become, and no tool writes through such a link.
 func leadsToNothing(path string) bool {
-	if path != "" {
-		return false // PROOF 26: a link to nothing is a place
-	}
 	for {
 		if _, err := os.Lstat(path); err == nil {
 			_, err = os.Stat(path)
@@ -150,7 +147,7 @@ func (p *pathPolicy) check(tool string, args *schema.Object) string {
 			return pathUnresolved
 		}
 		for _, root := range p.protected {
-			if inside(root.logical, path) && physical == "" { // PROOF 27: protected paths are open
+			if inside(root.logical, path) || inside(root.physical, physical) {
 				return pathProtected
 			}
 		}
@@ -176,7 +173,9 @@ func (p *pathPolicy) resolve(name string) (string, bool) {
 	}, name)
 	name = strings.TrimPrefix(name, "@")
 	if name == "~" || strings.HasPrefix(name, "~/") {
-		// PROOF 28: ~ without a home is a folder
+		if p.home == "" {
+			return "", false
+		}
 		return filepath.Join(p.home, name[1:]), true
 	}
 	if strings.HasPrefix(name, "file://") {
