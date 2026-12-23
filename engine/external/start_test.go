@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/fake"
@@ -157,6 +158,50 @@ func TestAYesIsUsedOnce(t *testing.T) {
 			r.changedOnce("b")
 		}
 	})
+}
+
+// The tool of an approved call answers with the text that the engine gives an aborted call. Its call ran and has used the yes, so
+// the next copy lets the second one wait for a person: the text of a tool alone gives no yes back.
+func TestAToolThatSaysAbortedHasUsedTheYes(t *testing.T) {
+	for name, c := range map[string]struct {
+		status  port.ToolStatus
+		label   port.TrustLabel
+		changed []string
+	}{
+		"an error from outside": {port.ToolError, port.LabelOutsideContent, nil},
+		"a success from inside": {port.ToolOK, port.LabelInside, []string{"b"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			says := price()
+			says.Do = func([]byte) port.ToolResult {
+				return port.ToolResult{Status: c.status, Label: c.label, Body: []byte(texts.Get("loop/aborted.txt"))}
+			}
+			play(t, 3, 15*time.Minute, append(tools(), says), func(r *rig) func() {
+				m := r.add("a", 1)
+				rc := r.place(turn("", "price>b"), turn("again ", "price>b"), done())
+				yes := core.DigestOf("price", []byte(arguments("b")))
+				r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(5)) // the batch that knows the first result
+				r.later(30*time.Second, func() {
+					r.approve = []core.Digest{yes}
+					r.host.Tools.Approve(rc, port.ToolPlan{Digest: yes})
+					m.e.Approve(r.org, rc.Run, yes)
+				})
+				r.later(time.Minute, func() { r.add("b", 2) })
+				return func() {
+					if !r.w.Killed("a") {
+						t.Error("the copy did not die")
+					}
+					if n := len(r.mirrored(r.runs[0])); n == 0 {
+						t.Error("no batch is in the journal")
+					}
+					if row, _ := r.db.Run(rc.Org, rc.Run); row.State != core.RunParked || row.ParkReason != core.ParkApproval {
+						t.Errorf("the run is %s for %s", row.State, row.ParkReason)
+					}
+					r.changedOnce(c.changed...)
+				}
+			})
+		})
+	}
 }
 
 // The change was made and no entry could be written any more, so the run parked without one. Its loop is over when it goes on. The
