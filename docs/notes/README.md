@@ -48,3 +48,4 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-27-1.md](proposal-FX-27-1.md) | What a context control needs from the engine: `engine/context.go`; who gives the plan and the open points; a place for the switches and for the cost of a summary | Open |
 | [proposal-FX-29-1.md](proposal-FX-29-1.md) | What the external loop adds to `engine/api.go`, `port/external.go`, the message `MirrorSession` and the texts | Accepted with changes, applied by FX-29: every start has an id and an entry in the journal |
 | [proposal-FX-29-2.md](proposal-FX-29-2.md) | A form in the journal for the tool calls of a script in the sandbox | Open |
+| [proposal-FX-26-1.md](proposal-FX-26-1.md) | What the comments of `Recovery.Adopt`, `Lifecycle.Resume` and `Approvals.Approved` should say about a takeover | Open |
