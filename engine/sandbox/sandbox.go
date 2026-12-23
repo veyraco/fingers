@@ -45,7 +45,7 @@ type Stats struct {
 	Idle        uint64 // of GivenBack: after the hold time, while the run went on
 	Saves       uint64
 	FailedSaves uint64 // saves that did not succeed however often they were tried
-	Kept        uint64 // sandboxes that were not given back, because the broker did not answer
+	Kept        uint64 // sandboxes that were not given back: the broker did not answer, or the lease could not be proved
 	Unnoted     uint64 // sandboxes whose seconds are missing in the run store
 	NotRepeated uint64 // calls that did not run again after their sandbox was lost
 	Panics      uint64
@@ -180,7 +180,8 @@ func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
 }
 
 // Release implements engine.SandboxSession. It saves all files and gives the sandbox back; a second call does nothing. A
-// broker that does not answer cannot keep the run from ending, so what fails here is counted and no error.
+// broker that does not answer cannot keep the run from ending, so what fails here is counted and no error. The sandbox stays
+// open when this copy lost the run or cannot prove that it still has it.
 func (s *Sessions) Release(ctx context.Context, r engine.Run) error {
 	b := s.known(r)
 	if b == nil {
@@ -288,7 +289,7 @@ const (
 	askFor  = 10 * time.Second // the longest one call may take that moves no files
 	moveFor = time.Minute      // the longest one call may take that opens a sandbox or saves files
 
-	look         = time.Second      // how often a wait for the sandbox looks whether its context has ended
+	look         = time.Second      // how often a wait for the sandbox or for the lease looks again
 	forgetFor    = 10 * time.Minute // how long a box without a sandbox is kept
 	releaseTries = 5
 )

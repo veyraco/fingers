@@ -385,7 +385,8 @@ func (b *box) release(ref port.SandboxRef, tries int) bool {
 }
 
 // end saves all files and gives the sandbox back because the run stops working here (FG39). It does not wait for a command
-// that was given up: that one ends with the sandbox.
+// that was given up: that one ends with the sandbox. A copy that lost the run in the meantime leaves the sandbox alone, because
+// the next holder may work in it already.
 func (b *box) end(ctx context.Context) error {
 	if err := b.turn(ctx); err != nil {
 		return err
@@ -396,14 +397,24 @@ func (b *box) end(ctx context.Context) error {
 	b.ended = true
 	bound, maybe := b.bound, b.maybe
 	b.mu.Unlock()
+	var err error
 	if !bound && maybe { // the broker may have opened one all the same
-		bound = b.open() == nil
+		if err = b.proved(); err == nil {
+			bound = b.open() == nil
+		}
 	}
 	if bound {
 		b.save(true, false)
-		if !b.giveBack(releaseTries) {
-			b.s.count(func(c *Stats) { c.Kept++ })
+		if err = b.proved(); err == nil && !b.giveBack(releaseTries) {
+			err = errors.New("sandbox: the broker does not answer")
 		}
+	}
+	switch {
+	case errors.Is(err, errNotOurs):
+		b.s.drop(b, true)
+		return nil
+	case err != nil:
+		b.s.count(func(c *Stats) { c.Kept++ })
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -496,6 +507,19 @@ func (b *box) ours() error {
 		return errors.New("sandbox: the lease cannot be proved")
 	}
 	return nil
+}
+
+// proved is ours for the end of a run: while the lease cannot be proved it waits, for tryFor and no longer.
+func (b *box) proved() error {
+	rt := b.s.d.RT
+	until := rt.Steady() + tryFor
+	for {
+		err := b.ours()
+		if err == nil || errors.Is(err, errNotOurs) || rt.Steady() >= until {
+			return err
+		}
+		rt.Sleep(look)
+	}
 }
 
 // firstKey returns the key under which the call was planned first. After a takeover a call has a new key, but its command may

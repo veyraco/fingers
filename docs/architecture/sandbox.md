@@ -46,10 +46,13 @@ work there are the Rust library and tool host of this repository, which speak `t
 | The copy dies during a command | The next copy asks under the key under which the call was planned first. The command runs once, and its result is found |
 | The sandbox cannot be opened, or does not take the flags | It tries for 30 seconds. Then the call has failed, and nothing ran |
 | Files cannot be saved | A command that waits goes first. The files are saved at the end of a later turn. While the run is here its sandbox is kept; when the run ends, it is given back all the same |
-| A copy lost the run and wakes late | It leaves the sandbox alone |
+| A copy lost the run and wakes late, or loses it during the last save | It leaves the sandbox alone. While it cannot prove its lease at the end of a run, it waits for 30 seconds; then the sandbox stays open |
 
 After a change of the copy the engine does not know which files were saved last, nor whether the sandbox is the one the run
-had: [proposal-FX-28-1.md](../notes/proposal-FX-28-1.md).
+had. This loses files without any failure: when the sandbox was given back after the hold time and the run then moves to
+another copy, the next sandbox starts from the checkpoint of the run row. That one is older, or, for a run that never
+parked, empty, and then the model is not told. This needs a ruling before real use:
+[proposal-FX-28-1.md](../notes/proposal-FX-28-1.md).
 
 ## What a call carries
 
