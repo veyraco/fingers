@@ -14,6 +14,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/sim/kernel"
 )
@@ -214,6 +215,8 @@ func TestLostJournal(t *testing.T) {
 		gone         func(n int) bool
 		takes        time.Duration // how long a payment takes
 		stop         bool
+		silent       bool                              // recovery gets no answer from the owner
+		owner        func() (port.CloseOutcome, error) // what the owner answers when a key is closed
 		attempts     int
 		made         []string
 		end          func(j *job) error
@@ -252,6 +255,19 @@ func TestLostJournal(t *testing.T) {
 		"the end": { // what is left is a chain, but the change says that there was more
 			first: "set>item:blue", again: "set>item:blue", gone: func(n int) bool { return n > 1 }, attempts: 2, made: []string{"item"},
 		},
+		"the end, and the owner gives no answer": { // so nobody knows whether the call was in the lost answer
+			first: "pay>shop:10", again: "pay>shop:10", gone: func(n int) bool { return n > 1 }, takes: 30 * time.Second, silent: true,
+			attempts: 1, made: []string{"shop"},
+			end: func(j *job) error { return errors.Join(j.ended(core.OutcomeFailed, notDone), j.rows("unknown")) },
+		},
+		"a payment that is done, without a result": { // the owner knows the key, and not any more what became of the call
+			first: "pay>shop:10", again: "pay>shop:10", gone: all, takes: 30 * time.Second,
+			owner: func() (port.CloseOutcome, error) {
+				return port.CloseOutcome{State: port.CloseDone, Result: port.ToolResult{Status: port.ToolKeyExpired}}, nil
+			},
+			attempts: 1, made: []string{"shop"},
+			end: func(j *job) error { return errors.Join(j.ended(core.OutcomeFailed, notDone), j.rows("unknown")) },
+		},
 		"a run that was stopped": {
 			first: "set>item:blue", again: "set>item:blue", gone: all, stop: true, attempts: 1, made: []string{"item"},
 			end: func(j *job) error { return j.ended(core.OutcomeStopped, notDone) },
@@ -262,6 +278,10 @@ func TestLostJournal(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 5, 8*time.Minute, []fake.Tool{looks(0), sets(0), pays(c.takes)}, func(r *rig) func() error {
+				r.owner = c.owner
+				if c.silent {
+					r.w.OnPoint("b", "recovery/close-key", kernel.Fail())
+				}
 				r.add("a", 1)
 				j := r.place(core.PriorityOrdered, r.answer(c.first), slow(r.answer("look>1"), 10*time.Second))
 				j.again = []fake.Answer{r.answer(c.again), r.answer("look>1"), r.answer(allDone)}
@@ -294,6 +314,78 @@ func TestLostJournal(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The owner of a change answers only after everybody has given up asking. The change is made once all the same: the run that
+// lost its answer does not go on, and the next attempt gets the result of the first call as soon as the owner gives it (FG58).
+func TestOwnerAnswersLate(t *testing.T) {
+	const takes = 10 * time.Second
+	for name, c := range map[string]struct {
+		call     string
+		attempts int // so many there are when nobody knows what became of the change
+		stands   func(j *job) error
+		goesOn   func(j *job)
+	}{
+		"an item": { // the next attempt begins by itself, makes the same call and parks
+			"set>item", 2, func(j *job) error { return j.parked(core.ParkChangeUnknown) }, (*job).resume,
+		},
+		"a payment": { // no attempt follows by itself, until a person opens the order again
+			"pay>shop", 1, func(j *job) error { return j.ended(core.OutcomeFailed, core.OrderNotFinished) }, (*job).reopen,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5, 5*time.Minute, []fake.Tool{sets(takes), pays(takes)}, func(r *rig) func() error {
+				r.owner = func() (port.CloseOutcome, error) { return port.CloseOutcome{}, errors.New("the owner is away") }
+				r.add("a", 1)
+				j := r.place(core.PriorityOrdered, r.answer(c.call))
+				j.repeats()
+				r.when(func() bool { return len(r.asked) == 1 }, 2*time.Second, func() {
+					r.w.Kill("a")
+					j.lose(func(n int) bool { return n > 1 })
+					r.add("b", 2)
+				})
+				waited := errors.New("the run never waited for the owner")
+				r.when(func() bool {
+					s := j.row().State
+					return len(j.runs) == c.attempts && (s == core.RunParked || s == core.RunEnded)
+				}, time.Second, func() {
+					if waited = c.stands(j); waited == nil {
+						r.owner = nil
+						c.goesOn(j)
+					}
+				})
+				return func() error {
+					if err := errors.Join(r.sound(), waited, j.ended(core.OutcomeFinished, core.OrderDone)); err != nil {
+						return err
+					}
+					if made := r.made(); len(j.runs) != 2 || len(made) != 1 {
+						return fmt.Errorf("%d attempts and the changes %v, want 2 and one change", len(j.runs), made)
+					}
+					return nil
+				}
+			})
+		})
+	}
+}
+
+// A change that may be made twice does not end the attempt when its owner gives no answer: the run goes on under its id.
+func TestSilentOwnerOfARepeatableChange(t *testing.T) {
+	play(t, 5, 2*time.Minute, []fake.Tool{puts(0)}, func(r *rig) func() error {
+		r.w.OnPoint("a", "engine/journal", kernel.Delay(time.Minute).OnlyNth(2)) // the answer, whose row is written
+		r.w.OnPoint("b", "recovery/close-key", kernel.Fail())
+		r.add("a", 1)
+		j := r.place(core.PriorityOrdered, r.answer("put>page"))
+		r.when(func() bool { return len(j.changes()) == 1 }, time.Second, func() {
+			r.w.Kill("a")
+			r.add("b", 2)
+		})
+		return func() error {
+			if made := r.made(); made["page"] != 1 || len(j.runs) != 1 {
+				return fmt.Errorf("%d attempts and the changes %v", len(j.runs), made)
+			}
+			return errors.Join(j.ended(core.OutcomeFinished, core.OrderDone), j.rows("done", "refused"))
+		}
+	})
 }
 
 // A run that parked and comes back to a journal that lost entries does not begin again under its own id either, also when no

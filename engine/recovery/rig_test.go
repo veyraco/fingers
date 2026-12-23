@@ -49,6 +49,8 @@ type rig struct {
 	// What a test may set before it adds a copy.
 	config Config
 	life   func(m *member) Lifecycle // what recovery gets in place of the life cycle of the copy
+	// owner answers in place of the owners of the tools when a key is closed. Without it they answer themselves.
+	owner func() (port.CloseOutcome, error)
 
 	copies []*member
 	jobs   []*job
@@ -279,6 +281,9 @@ func (c closing) Execute(ctx context.Context, rc port.RunContext, p port.ToolPla
 
 func (c closing) CloseKey(ctx context.Context, rc port.RunContext, tool string, key core.ToolKey) (port.CloseOutcome, error) {
 	c.r.wrong = c.r.wrong || tool == inSandbox
+	if c.r.owner != nil {
+		return c.r.owner()
+	}
 	out, err := c.ToolGateway.CloseKey(ctx, rc, tool, key)
 	if err == nil {
 		c.r.closed[key] = true
@@ -455,6 +460,9 @@ func (j *job) resume() {
 	}
 }
 
+// reopen opens an order again that is not finished, as a person does. The platform then places the next attempt.
+func (j *job) reopen() { check(j.r.db.MoveOrder(j.rc.Org, j.rc.Order, core.OrderQueued)) }
+
 // stop stores a stop for the run and counts it, as the platform does. A sweep finds it.
 func (j *job) stop() {
 	check(j.r.kept.Put(context.Background(), j.ref(), journal.Signal{ID: [16]byte{1}, Kind: journal.SignalStop}))
@@ -515,6 +523,18 @@ func (j *job) parked(why core.ParkReason) error {
 	if row := j.row(); row.State != core.RunParked || row.ParkReason != why {
 		return fmt.Errorf("attempt %d is %s %s %s, want it parked for %s; its journal is %s",
 			row.Attempt, row.State, row.ParkReason, row.Outcome, why, j.kinds(j.run()))
+	}
+	return nil
+}
+
+// rows returns an error when the change rows of the order do not have these states, in the order of their names.
+func (j *job) rows(want ...string) error {
+	var got []string
+	for _, row := range j.changes() {
+		got = append(got, row.State.String())
+	}
+	if slices.Sort(got); !slices.Equal(got, want) {
+		return fmt.Errorf("the rows are %v, want %v", got, want)
 	}
 	return nil
 }
