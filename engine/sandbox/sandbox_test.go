@@ -176,6 +176,82 @@ func TestLostRunKeepsItsSandbox(t *testing.T) {
 	})
 }
 
+// The last save can take long, and the copy can lose the run in that time. Then the next holder may work in the sandbox, so it
+// is not given back. While the lease cannot be proved the end waits, but not for ever.
+func TestLostWhileEnding(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		other func(b *bench) // what happens to the copy during the save, which takes 5 seconds
+		open  bool           // the sandbox stays open
+		kept  uint64
+		known int // the runs that the copy still knows
+	}{
+		{"lost", func(b *bench) {
+			b.rt.Sleep(2 * time.Second)
+			b.lost = true
+		}, true, 0, 0},
+		{"not sure, then lost", func(b *bench) {
+			b.unsure = true
+			b.rt.Sleep(8 * time.Second)
+			b.lost = true
+		}, true, 0, 0},
+		{"not sure any more", func(b *bench) { b.unsure = true }, true, 1, 1},
+		{"not sure for a while", func(b *bench) {
+			b.unsure = true
+			b.rt.Sleep(8 * time.Second)
+			b.unsure = false
+		}, false, 0, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			onBench(t, func(b *bench) {
+				b.w.OnPoint("copy", "sandbox/Save", kernel.Delay(5*time.Second))
+				r := b.run()
+				r.write("a", "one")
+				b.rt.Go("other", func() { c.other(b) })
+				began := b.rt.Steady()
+				r.release()
+				if took := b.rt.Steady() - began; took > time.Minute {
+					t.Errorf("the end took %s", took)
+				}
+				r.has(1, c.open)
+				if s := b.s.Stats(); s.Kept != c.kept || len(b.s.boxes) != c.known {
+					t.Errorf("the copy knows %d runs and counted %+v", len(b.s.boxes), s)
+				}
+				b.unsure = false
+			})
+		})
+	}
+}
+
+// A stop can come while the broker opens a sandbox whose name never arrives. The end asks for it again to give it back, but not
+// when the copy has lost the run: the next holder may work in it.
+func TestLostWhileOpening(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		t.Run(fmt.Sprintf("lost %t", lost), func(t *testing.T) {
+			onBench(t, func(b *bench) {
+				b.w.OnPoint("copy", "sandbox/Bind", kernel.Delay(5*time.Second).OnlyNth(1))
+				b.w.OnPoint("copy", "sandbox/Bind/answer", kernel.Fail().OnlyNth(1))
+				r := b.run()
+				ctx, stop := context.WithCancel(context.Background())
+				b.rt.Go("stop", func() {
+					b.rt.Sleep(time.Second)
+					stop()
+				})
+				if _, err := r.call(ctx, "bash", `{"command":"ls"}`); !errors.Is(err, context.Canceled) {
+					t.Errorf("the call ends with %v", err)
+				}
+				r.has(1, true)
+				b.lost = lost
+				r.release()
+				r.has(1, lost)
+				if asked := b.did("bind") > 0; asked == lost {
+					t.Errorf("the end asked for the sandbox: %t", asked)
+				}
+			})
+		})
+	}
+}
+
 // When a sandbox is lost the next one starts from the last saved files, and the model is told once. A call runs again when that
 // does no harm; a command does not, because it may have done something outside before (FG39).
 func TestLostSandbox(t *testing.T) {

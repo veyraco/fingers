@@ -139,11 +139,12 @@ type bench struct {
 	broker *watched
 	fence  core.Fence
 	lost   bool // the copy does not hold the shard any more
+	unsure bool // the copy cannot prove its lease
 	s      *Sessions
 }
 
 // Valid and Fence implement engine.LeaseView.
-func (b *bench) Valid() bool { return true }
+func (b *bench) Valid() bool { return !b.unsure }
 
 func (b *bench) Fence(core.RunShard) (core.Fence, bool) { return b.fence, !b.lost }
 
