@@ -44,6 +44,9 @@ const (
 	HeaderMaxOutput  = "Veyra-Max-Output" // the largest answer in tokens; a hop may lower it (MT19)
 	HeaderOptions    = "Veyra-Options"    // the other call options, as JSON (dialect.StepOptions)
 	HeaderSections   = "Veyra-Sections"   // names and byte lengths of the sections, in order
+	// HeaderOutputSchema is the form of the answer (dialect.StepOptions.OutputSchema): base64url without padding of the
+	// JSON without spaces between its parts. It is there only when the step asks for a form.
+	HeaderOutputSchema = "Veyra-Output-Schema"
 
 	TrailerUsage = "Veyra-Usage" // the token counts of record and the state of the limits
 	ErrorField   = "Veyra-Error" // header before the first byte of the answer, trailer after it

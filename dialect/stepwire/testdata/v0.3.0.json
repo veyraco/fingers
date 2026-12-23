@@ -30,7 +30,8 @@
         "Veyra-Family": "anthropic_messages",
         "Veyra-Class": "run",
         "Veyra-Max-Output": "32000",
-        "Veyra-Options": "{\"cache_key\":\"run-1\",\"output_schema\":{\"schema\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"a \\u003c b, \\u00e9\"}},\"required\":[\"name\"],\"additionalProperties\":false}}}",
+        "Veyra-Options": "{\"cache_key\":\"run-1\"}",
+        "Veyra-Output-Schema": "eyJ0eXBlIjoib2JqZWN0IiwidGl0bGUiOiJhIDwgYiwgw6ksIPCdhJ4_In0",
         "Veyra-Sections": "tools=12,system=0,messages=34"
       }
     },
@@ -47,7 +48,8 @@
         "Veyra-Family": "anthropic_messages",
         "Veyra-Class": "run",
         "Veyra-Max-Output": "32000",
-        "Veyra-Options": "{\"reasoning\":\"high\",\"temperature\":0.5,\"force_tool\":\"l\\u00e9s\",\"no_tools\":true,\"cache_key\":\"run-1\",\"long_cache\":true,\"stop\":[\"END\"],\"output_schema\":{\"schema\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"a \\u003c b, \\u00e9\"}},\"required\":[\"name\"],\"additionalProperties\":false}}}",
+        "Veyra-Options": "{\"reasoning\":\"high\",\"temperature\":0.5,\"force_tool\":\"l\\u00e9s\",\"no_tools\":true,\"cache_key\":\"run-1\",\"long_cache\":true,\"stop\":[\"END\"]}",
+        "Veyra-Output-Schema": "eyJ0eXBlIjoib2JqZWN0IiwidGl0bGUiOiJhIDwgYiwgw6ksIPCdhJ4_In0",
         "Veyra-Sections": "tools=12,system=0,messages=34"
       }
     }
