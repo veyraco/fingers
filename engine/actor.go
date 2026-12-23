@@ -58,7 +58,8 @@ type actor struct {
 	notes    int
 	changes  int   // the changing calls of the run that the task was told about, and those past the cap
 	changed  int   // how many of them were there when they were summed up last
-	broken   error // the conversation could not be read for a hook
+	broken   error // the conversation could not be read or built for a hook
+	context  any   // what the context hook keeps about the run
 
 	usage   port.Usage
 	stop    dialect.StopReason
@@ -661,6 +662,7 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 	if len(results) == 0 {
 		return nil
 	}
+	a.shorten(results)
 	entry := &journalv1.Results{Turn: uint32(a.loop.turn)}
 	block := dialect.Block{Kind: dialect.BlockResults}
 	flagged := false
@@ -773,7 +775,7 @@ func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
 	}
 	if cutShort(an.stop, an.usage.Output, a.model.MaxOutput) {
 		// Nothing failed, so what the hook says about another try does not count. It may compact.
-		a.e.h.Context.OnModelError(ctx, a, port.ErrTooLong{Started: true}, 1)
+		a.e.h.Context.OnModelError(a.halt.work, a, port.ErrTooLong{Started: true}, 1)
 		if a.broken != nil {
 			return goAsUsual, a.broken
 		}

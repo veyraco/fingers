@@ -11,6 +11,7 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/engine/compact/facts"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
@@ -198,6 +199,10 @@ type past struct {
 	applied map[[16]byte]bool // the signals that steer entries name
 	outcome core.Outcome      // what the close entry says; zero without one
 	silent  bool              // the conversation ends with an answer that asks for nothing
+
+	compacted *journalv1.Compacted // the last compaction
+	fresh     bool                 // no answer came after it
+	changing  map[CallName]bool    // the calls that change something
 }
 
 // open returns the answer that the run was in the middle of: calls of it have no result, or nobody has looked yet whether
@@ -218,7 +223,7 @@ type load func(key string) ([]byte, error)
 // history reads the accepted entries of a run (FG27). The blocks come out in the order in which the run added them, so a
 // request built from them has the same bytes as before (FG18): every rule about that order is here and in actor.add.
 func history(entries []journal.Entry, get load) (*past, error) {
-	p := &past{totals: &journalv1.Totals{}, applied: map[[16]byte]bool{}}
+	p := &past{totals: &journalv1.Totals{}, applied: map[[16]byte]bool{}, changing: map[CallName]bool{}}
 	next := core.Turn(1) // the turn that a block in front of an answer belongs to
 	add := func(turn core.Turn, blocks ...dialect.Block) {
 		for _, b := range blocks {
@@ -267,7 +272,12 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			copy(p.model.Connection[:], m.GetConnectionId())
 			p.model.Model = m.GetModel()
 			count(p.totals, a)
-			p.silent = len(calls) == 0
+			p.silent, p.fresh = len(calls) == 0, false
+			for _, c := range calls {
+				if core.EffectKind(c.GetEffect()).Changes() {
+					p.changing[CallName{turn, c.GetProviderId()}] = true
+				}
+			}
 		case *journalv1.Results:
 			turn := core.Turn(m.GetTurn())
 			if p.answer == nil || turn != p.turn {
@@ -294,7 +304,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 				add(next, messageBlock(dialect.BlockSteer, s.GetText(), partsOf(s.GetContent())))
 			}
 		case *journalv1.Compacted:
-			p.compact(core.Turn(m.GetThroughTurn()), m.GetSummary())
+			p.compact(m)
 		case *journalv1.Close:
 			p.outcome = core.Outcome(m.GetOutcome())
 		case *journalv1.Flags:
@@ -314,14 +324,16 @@ func (p *past) flag(private bool, hosts []string) {
 	}
 }
 
-// compact replaces the blocks up to a turn by the summary, as the export of a journal does it (session.FromJournal).
-// What the system blocks among them say stays.
-func (p *past) compact(through core.Turn, summary []byte) {
+// compact replaces the blocks up to a turn by the summary and the facts behind it, in the words that the export of a journal
+// has too (facts.Block, GR658). What the system blocks among them say stays.
+func (p *past) compact(m *journalv1.Compacted) {
+	p.compacted, p.fresh = m, true
+	through := core.Turn(m.GetThroughTurn())
 	keep := 0
 	for keep < len(p.blocks) && p.turns[keep] <= through {
 		keep++
 	}
-	blocks, turns := []dialect.Block{{Kind: dialect.BlockSummary, Text: summary}}, []core.Turn{through}
+	blocks, turns := []dialect.Block{{Kind: dialect.BlockSummary, Text: facts.Block(m)}}, []core.Turn{through}
 	if s := prompt.Replay(p.blocks[:keep]); len(s.Text)+len(s.System.Sections)+len(s.System.ToolsAdded) > 0 {
 		blocks, turns = append([]dialect.Block{s}, blocks...), append(turns, through)
 	}

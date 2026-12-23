@@ -212,7 +212,8 @@ type ContextControl interface {
 	BeforeStep(ctx context.Context, r Run) error
 	// OnModelError is asked when a model step failed before its answer began, and when the conversation is too long
 	// (port.ErrTooLong, whatever the provider called it). try counts from 1 within a turn. The engine waits and asks
-	// again, unless giveUp. A conversation that is too long is asked again once in a turn, after a compaction in here.
+	// again, unless giveUp. When the conversation is still too long after a compaction in here, the attempt ends. Without a
+	// compaction the hook is asked at most three times in a turn, and then the run parks.
 	OnModelError(ctx context.Context, r Run, err error, try int) (wait time.Duration, giveUp bool)
 }
 

@@ -914,7 +914,7 @@ func TestNextModel(t *testing.T) {
 	})
 }
 
-// shortening is a context hook that leaves nothing but the order when the conversation is too long.
+// shortening is a context hook that writes a compaction when the conversation is too long, and leaves nothing but the order.
 type shortening struct {
 	plainContext
 	asked int
@@ -922,7 +922,9 @@ type shortening struct {
 
 func (s *shortening) OnModelError(_ context.Context, r Run, _ error, _ int) (time.Duration, bool) {
 	s.asked++
-	check(r.Pieces().Reset(r.Transcript()[:1]))
+	order := r.Transcript()[:1]
+	check(r.(ContextRun).Compacted(&journalv1.Compacted{ThroughTurn: 1, Summary: []byte("Short.")}))
+	check(r.Pieces().Reset(order))
 	return 0, false
 }
 

@@ -1,8 +1,9 @@
 # One turn
 
-**Status: the loop is built (`engine`), and the life cycle of a run (`engine/lifecycle`).** What else the loop leaves to
-packages of their own is not there yet: taking a run over from another copy (`Recovery`), compaction
-(`ContextControl`), the sandbox (`SandboxSession`) and the loop of a provider's SDK (`ExternalLoopServer`).
+**Status: the loop is built (`engine`), the life cycle of a run (`engine/lifecycle`), the sandbox session
+(`engine/sandbox`, see [sandbox.md](sandbox.md)), and compaction (`engine/compact/control`, see
+[compaction.md](compaction.md)).** What else the loop leaves to packages of their own is not there yet: taking a run over
+from another copy (`Recovery`) and the loop of a provider's SDK (`ExternalLoopServer`).
 Until they are, the engine does the least that is right and parks a run that needs more, with a note that names the
 part.
 
@@ -122,7 +123,7 @@ or tool call has arrived.
 | The connection was removed | Parks |
 | The limits cannot be asked | Tries as above, then parks |
 | A limit is reached | The attempt ends with that limit |
-| The conversation is too long: an error, `StopWindow`, or a finished answer that shows it (GR672) | Once in a turn: `OnModelError` compacts and the step is asked again. The second time the attempt ends |
+| The conversation is too long: an error, `StopWindow`, or a finished answer that shows it (GR672) | `OnModelError` compacts and the step is asked again. The attempt ends when the request is still too long after a compaction was written, or when the hook gives up: nothing can be summarized, or the answer is no usable summary. When no model answered the question for a summary, the step is asked again as it is; the hook is asked at most three times in a turn, and at the next refusal the run parks |
 | A refused request, or a final fault of the stream | The attempt ends |
 | The stream broke after the answer began | The attempt ends; the answer is not kept, and none of its calls runs (DV-09) |
 | The answer is larger than a journal entry can be | The same |
@@ -273,7 +274,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | After a stop no tool and no compaction starts; the run is closed | `TestStopBeforeTheNextTool`, `TestNoCompactionAfterStop`, `TestSignalsOfParkedRun` |
 | An answer of a tool within the grace after a stop counts; a later one does not, and the row tells what happened | `TestAnswerAfterStop` |
 | A broken answer runs no call; one that broke before its first part is asked again | `TestBrokenStream` |
-| A conversation that is too long is asked again once | `TestTooLong`; `TestFinishedAnswers` for the answers that show it |
+| A conversation that is too long is asked again once after a compaction, and not for ever without one | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong`, `TestProviderStaysAway` and `TestNeverASummary` in `engine/compact/control` with real compactions |
 | Sandbox calls go to the hook, files are saved after a turn, the sandbox is given back | `TestSandboxHook` |
 | One notice near a limit; the end after a whole turn | `TestLimits`, `TestRepeatedCall` |
 | Tools that run together count once; a parked run holds no time | `TestHeldTime` |

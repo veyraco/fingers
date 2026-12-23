@@ -396,11 +396,11 @@ func (a *actor) idle(fn func() error) error {
 	if err != nil || !dropped {
 		return err
 	}
-	blocks, err := a.conversation()
+	p, err := a.conversation()
 	if err != nil {
 		return err
 	}
-	return a.rebuild(blocks)
+	return a.rebuild(p.blocks)
 }
 
 // dropPieces takes the conversation of a run that has waited for at least that long. It is called by the sweep.

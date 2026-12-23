@@ -127,7 +127,7 @@ func (c plainContext) OnModelError(_ context.Context, _ Run, err error, try int)
 	if isTooLong(err) {
 		return 0, true
 	}
-	return backoff(c.random, try), false
+	return Backoff(c.random, try), false
 }
 
 // noSandbox stands for a copy without sandboxes. The engine asks for it before a call starts, see actor.before.

@@ -1,0 +1,411 @@
+package control
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+
+	"github.com/veyraco/fingers/conformance/texts"
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/engine/compact"
+	"github.com/veyraco/fingers/engine/compact/facts"
+	"github.com/veyraco/fingers/engine/compact/policy"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
+)
+
+const (
+	readBuffer = 32 << 10
+	// maxSummary is the longest answer to a summary call, in bytes. A longer one is no summary.
+	maxSummary = 256 << 10
+)
+
+var (
+	errBroken = errors.New("control: the stream of the summary broke")
+	errLong   = errors.New("control: the summary is too long")
+	// errOver marks an error of the journal: the engine parks or ends the run when the hook returns.
+	errOver = errors.New("control: the run cannot go on here")
+)
+
+// look reads the conversation, because it may have become too large: old results become notes, and when that is not enough
+// the older turns become a summary. A compaction that fails is no failure of the run: the request still fits the window,
+// and the next try comes when the context has grown.
+func (c *Control) look(ctx context.Context, r engine.ContextRun, s *state) error {
+	h, err := r.History()
+	if err != nil {
+		return err
+	}
+	asked := s.atMost(r) // before the notes: the size of the request as the provider has it in its cache
+	rebuild := s.apply(h) && !s.has(r)
+	infos := s.infos(h)
+	used := s.size(r, h, infos)
+	if freed := s.prune(h, infos, used); freed > 0 {
+		s.apply(h)
+		c.observe(r, Report{Action: Pruned, Before: used, After: used - freed, Conn: s.conn})
+		rebuild, used = true, used-freed
+	}
+	s.next = max(min(used+s.threshold/lookAgain, s.threshold), s.from)
+	if used > s.threshold {
+		s.next = used + s.threshold/lookAgain
+		if !h.Fresh {
+			touched, err := c.compact(ctx, r, s, h, infos, sizes{asked: asked, used: used})
+			if err == nil || halted(err) || errors.Is(err, errOver) {
+				return err
+			}
+			rebuild = rebuild || touched
+		}
+	}
+	if rebuild {
+		return r.Rebuild(h.Blocks)
+	}
+	return nil
+}
+
+// force makes a compaction that the run cannot go on without. moved says that the run has just left another model for it.
+func (c *Control) force(ctx context.Context, r engine.ContextRun, moved bool) error {
+	s := c.state(r)
+	h, err := r.History()
+	if err != nil {
+		return fmt.Errorf("%w: %w", errOver, err)
+	}
+	if h.Fresh {
+		return errFresh
+	}
+	s.apply(h)
+	infos := s.infos(h)
+	used := s.tokens(h.Fixed) + policy.ContextTokens(infos, nil)
+	_, err = c.compact(ctx, r, s, h, infos, sizes{used: used, forced: true, moved: moved})
+	return err
+}
+
+// sizes says why a compaction is made: how large the request is that the provider has seen, how large the context is, and
+// whether it was too long. moved says that the model before this one did not answer.
+type sizes struct {
+	asked, used int
+	forced      bool
+	moved       bool
+}
+
+// compact makes one compaction. touched says that the pieces of the run hold the question for the summary, so they have to be
+// made anew also after an error.
+func (c *Control) compact(
+	ctx context.Context, r engine.ContextRun, s *state, h engine.History, infos []compact.PieceInfo, size sizes,
+) (touched bool, err error) {
+	report := Report{Action: Compacted, Forced: size.forced, Before: size.used, Conn: s.conn}
+	began := c.d.RT.Steady()
+	touched, err = c.replace(ctx, r, s, h, infos, size, &report)
+	if err != nil {
+		report.Action, report.Err, report.After = Failed, err, size.used
+	}
+	report.Took = c.d.RT.Steady() - began
+	c.observe(r, report)
+	return touched, err
+}
+
+// replace asks for the summary, writes the entry with the facts, and builds the request from the journal again.
+func (c *Control) replace(
+	ctx context.Context, r engine.ContextRun, s *state, h engine.History, infos []compact.PieceInfo, size sizes, report *Report,
+) (touched bool, err error) {
+	cut := policy.PlanCut(infos, policy.KeepTokens(s.threshold))
+	kept := cut.Kept
+	for kept > 0 && kept < len(h.Turns) && h.Turns[kept-1] == h.Turns[kept] {
+		kept-- // the journal can only name a whole turn
+	}
+	if kept <= cut.Start {
+		return false, errCut
+	}
+	turn := min(cut.Turn, kept)
+	m := &journalv1.Compacted{ThroughTurn: uint32(h.Turns[kept-1])}
+	if err := c.facts(ctx, r, m); err != nil {
+		return false, err
+	}
+	m.Files = facts.JoinFiles(policy.TouchedFiles(facts.SplitFiles(h.Compacted.GetFiles()), h.Blocks[cut.Start:kept]))
+
+	in := policy.SummaryInput{History: h.Blocks[cut.Start:turn], Turn: h.Blocks[turn:kept], Previous: string(h.Compacted.GetSummary())}
+	summary, touched, err := c.summarize(ctx, r, s, in, size, report)
+	if err != nil {
+		return touched, err
+	}
+	m.Summary = []byte(summary)
+	if err := r.Ready(0); err != nil {
+		return touched, err
+	}
+	switch err := r.Compacted(m); {
+	case errors.Is(err, journal.ErrTooLarge):
+		return touched, err
+	case err != nil:
+		return touched, fmt.Errorf("%w: %w", errOver, err)
+	}
+
+	report.After = s.tokens(h.Fixed) + policy.ContextTokens(infos[kept:], nil) + s.counter.Count(s.name, facts.Block(m))
+	if !size.moved { // else the run would go back to a provider that is away
+		c.home(ctx, r, report.After)
+	}
+	if h, err = r.History(); err != nil {
+		return touched, fmt.Errorf("%w: %w", errOver, err)
+	}
+	s = c.state(r)
+	s.apply(h)
+	if err := r.Rebuild(h.Blocks); err != nil {
+		return touched, fmt.Errorf("%w: %w", errOver, err)
+	}
+	s.saver.ContextRebuilt()
+	s.sent(r)
+	s.next = s.from
+	if report.After > s.threshold {
+		s.next = report.After + s.threshold/lookAgain
+	}
+	return touched, nil
+}
+
+// facts adds what code knows: the plan, the open points, and every change of the run with its key (FG26, FG33).
+func (c *Control) facts(ctx context.Context, r engine.ContextRun, m *journalv1.Compacted) error {
+	if c.d.Facts != nil {
+		f, err := c.d.Facts(ctx, r)
+		if err != nil {
+			return c.why(r, fmt.Errorf("control: the plan and the open points: %w", err))
+		}
+		m.Plan, m.OpenPoints = []byte(f.Plan), f.OpenPoints
+	}
+	rows, err := r.Changes()
+	if err != nil {
+		return c.why(r, fmt.Errorf("control: the changes of the run: %w", err))
+	}
+	rows = slices.DeleteFunc(slices.Clone(rows), func(row runstate.ChangeRow) bool {
+		return row.Run != r.Context().Run || row.State != core.ChangeDone && row.State != core.ChangeUnknown
+	})
+	slices.SortFunc(rows, func(a, b runstate.ChangeRow) int {
+		return cmp.Or(cmp.Compare(a.Key.Epoch, b.Key.Epoch), cmp.Compare(a.Key.Turn, b.Key.Turn), cmp.Compare(a.Key.Call, b.Key.Call))
+	})
+	for _, row := range rows {
+		m.Changes = append(m.Changes, &journalv1.MadeChange{
+			Key: row.Key.String(), Tool: row.Tool, Target: row.Target, State: uint32(row.State),
+		})
+	}
+	return nil
+}
+
+// home takes a run that went on with a backup back to the first model of its manifest: a change of the model lasts until
+// a compaction (WI35). Nothing of the cache is lost then. The run stays where it is when the context does not fit there.
+func (c *Control) home(ctx context.Context, r engine.ContextRun, size int) {
+	first := r.Context().Manifest.Doc.Models[0]
+	if first == r.Connection() {
+		return
+	}
+	model, err := c.d.Defs.Model(ctx, first)
+	if err != nil {
+		return
+	}
+	if t := policy.Threshold(int(model.Window), int(model.CompactAt)); t > 0 && size > t {
+		return
+	}
+	_ = r.SwitchConnection(first) // when it fails, the caller builds the request for the model that the run then has
+}
+
+// summarize returns the summary. The run's own model goes on from the request that the provider has in its cache; another
+// model, and any model when the conversation is too long, gets the older turns as a text.
+func (c *Control) summarize(
+	ctx context.Context, r engine.ContextRun, s *state, in policy.SummaryInput, size sizes, report *Report,
+) (text string, touched bool, err error) {
+	if s.levers.Route {
+		conn, ok := s.saver.RouteModel(compact.SubTaskSummary)
+		// Only a model that the manifest names: the text of an organization goes to no other connection.
+		if ok && conn != s.conn && slices.Contains(r.Context().Manifest.Doc.Models, conn) {
+			model, err := c.d.Defs.Model(ctx, conn)
+			if err == nil {
+				text, err = c.separate(ctx, r, conn, model, in, report)
+			}
+			if err == nil || halted(err) {
+				return text, false, err
+			}
+		}
+	}
+	own := s.model
+	fits := own.Window == 0 || size.asked+int(outputOf(own)) <= int(own.Window)
+	if s.levers.Continue && !size.forced && fits && len(r.Pieces().Waiting()) == 0 {
+		text, err = c.goOn(ctx, r, s, report)
+		if err == nil || halted(err) || passing(err) || ownEnding(err) {
+			return text, true, err
+		}
+		touched = true
+	}
+	text, err = c.separate(ctx, r, s.conn, own, in, report)
+	return text, touched, err
+}
+
+// goOn asks for the summary at the end of the run's own request, so that the provider reads all before it from its cache.
+// The tools stay as they are, and where the provider caches by marks they are not forbidden either: both would empty the
+// cache. An answer with a call is no summary (DV-53).
+func (c *Control) goOn(ctx context.Context, r engine.ContextRun, s *state, report *Report) (string, error) {
+	task := texts.Get("compaction/system.txt") + "\n\n" + texts.Get("compaction/summarize.txt")
+	if err := r.Pieces().Add(dialect.Block{Kind: dialect.BlockUser, Text: []byte(task)}); err != nil {
+		return "", err
+	}
+	a, err := c.ask(ctx, r, question{
+		conn: s.conn, model: s.model, content: r.Pieces().Request(0),
+		options: dialect.StepOptions{CacheKey: r.Context().Run.String(), NoTools: !s.model.CacheMarks},
+	}, report)
+	if err != nil {
+		return "", err
+	}
+	text, err := policy.SummaryHistory.Text(a)
+	report.Continued = err == nil
+	return text, err
+}
+
+// separate asks with requests of their own, without tools and without cache marks: nobody asks the same again.
+func (c *Control) separate(
+	ctx context.Context, r engine.ContextRun, conn port.ConnectionRef, model dialect.ModelRecord, in policy.SummaryInput, report *Report,
+) (string, error) {
+	family := c.d.Families[model.Family]
+	if family == nil {
+		return "", fmt.Errorf("control: there is no request family %q", model.Family)
+	}
+	model.CacheMarks = false
+	calls := policy.SummaryRequest(in)
+	if len(calls) == 0 {
+		return "", errCut
+	}
+	var history, turn string
+	for _, call := range calls {
+		part := dialect.StablePart{Kind: dialect.StableRules, Text: []byte(call.System), Hash: sha256.Sum256([]byte(call.System))}
+		prefix, err := family.EncodePrefix(dialect.StableParts{Parts: []dialect.StablePart{part}, Hash: sha256.Sum256(part.Hash[:])}, nil, model)
+		if err != nil {
+			return "", err
+		}
+		piece, err := family.EncodePiece(dialect.Block{Kind: dialect.BlockUser, Text: []byte(call.Prompt)})
+		if err != nil {
+			return "", err
+		}
+		a, err := c.ask(ctx, r, question{conn: conn, model: model, content: family.Assemble(prefix, [][]byte{piece})}, report)
+		if err != nil {
+			return "", err
+		}
+		text, err := call.Part.Text(a)
+		if err != nil {
+			return "", err
+		}
+		if call.Part == policy.SummaryTurn {
+			turn = text
+		} else {
+			history = text
+		}
+	}
+	report.Conn = conn
+	return policy.MergeSummary(in, history, turn, policy.Files{}), nil
+}
+
+// question is one model call of a compaction.
+type question struct {
+	conn    port.ConnectionRef
+	model   dialect.ModelRecord
+	content dialect.Content
+	options dialect.StepOptions
+}
+
+// outputOf returns the largest summary that is asked for: what a compaction leaves free in the window.
+func outputOf(m dialect.ModelRecord) uint32 {
+	most := uint32(policy.ReserveTokens)
+	if m.MaxOutput > 0 {
+		most = min(most, m.MaxOutput)
+	}
+	if m.Window >= 4 {
+		most = min(most, m.Window/4)
+	}
+	return most
+}
+
+// ask makes one model step and reads its answer. The error is ErrStopped or ErrLost when the run must not go on.
+func (c *Control) ask(ctx context.Context, r engine.ContextRun, q question, report *Report) (a policy.SummaryAnswer, err error) {
+	family := c.d.Families[q.model.Family]
+	if family == nil {
+		return a, fmt.Errorf("control: there is no request family %q", q.model.Family)
+	}
+	if err := r.Ready(0); err != nil {
+		return a, err
+	}
+	id, err := c.ids.New()
+	if err != nil {
+		return a, err
+	}
+	rc := r.Context()
+	stream, err := c.d.Model.Step(ctx, port.StepRequest{
+		Handle: rc.Handle, Org: rc.Org, Run: rc.Run, RootOrder: rc.RootOrder, Call: id, Conn: q.conn, Family: q.model.Family,
+		MaxOutput: outputOf(q.model), Options: q.options, Content: q.content,
+	})
+	if err != nil {
+		return a, c.why(r, err)
+	}
+	defer stream.Close()
+	if a, err = read(stream, family.NewReader(q.model), report); err != nil {
+		return a, c.why(r, err)
+	}
+	return a, nil
+}
+
+// read reads one answer to its end. Reasoning is not kept.
+func read(stream port.StepStream, reader dialect.StreamReader, report *Report) (a policy.SummaryAnswer, err error) {
+	var counted dialect.Usage
+	var text []byte
+	take := func(e dialect.Event) {
+		switch e.Kind {
+		case dialect.EventTextDelta:
+			text = append(text, e.Text...)
+		case dialect.EventToolCallStart:
+			a.Parts = append(a.Parts, dialect.AnswerPart{Kind: dialect.AnswerToolCall, Tool: string(e.Tool)})
+		case dialect.EventUsage:
+			counted = e.Usage
+		case dialect.EventStop:
+			a.Stop = e.Stop
+		}
+	}
+	buffer := make([]byte, readBuffer)
+	for {
+		n, err := stream.Read(buffer)
+		if n > 0 {
+			if err := reader.Feed(buffer[:n], take); err != nil {
+				return a, err
+			}
+		}
+		switch {
+		case len(text) > maxSummary:
+			return a, errLong
+		case err == nil:
+			continue
+		case !errors.Is(err, io.EOF):
+			return a, err
+		case !reader.Complete():
+			return a, errBroken
+		}
+		usage, ok := stream.Usage()
+		if !ok {
+			usage = port.Usage{
+				Input: counted.Input, CachedInput: counted.CachedInput, CacheWrite: counted.CacheWrite, Output: counted.Output, Estimated: true,
+			}
+		}
+		u := &report.Usage
+		u.Input, u.CachedInput = u.Input+usage.Input, u.CachedInput+usage.CachedInput
+		u.CacheWrite, u.Output = u.CacheWrite+usage.CacheWrite, u.Output+usage.Output
+		u.Estimated, u.Limits = u.Estimated || usage.Estimated, usage.Limits
+		if len(text) > 0 {
+			a.Parts = append(a.Parts, dialect.AnswerPart{Kind: dialect.AnswerText, Text: text})
+		}
+		return a, nil
+	}
+}
+
+// why returns the reason of an error: a stop or a loss of the run ends every wait with an error of another kind.
+func (c *Control) why(r engine.ContextRun, err error) error {
+	if halt := r.Ready(0); halt != nil {
+		return halt
+	}
+	return err
+}
