@@ -266,12 +266,6 @@ func TestBrokenBrokersFail(t *testing.T) {
 		{forgetsRun, "the next copy asks for the sandbox"},
 	} {
 		r := simulated(t, seed, wrap(f.fault))
-		// PROOF: the broken one is taken for a good one, so every finding fails the test.
-		t.Run(f.fault, func(t *testing.T) {
-			if !r.OK() {
-				t.Errorf("looked for in %q: %s", f.found, r)
-			}
-		})
 		if r.OK() || !slices.ContainsFunc(r.Findings, func(x kits.Finding) bool { return x.Case == f.found }) {
 			t.Errorf("a broker that %s was not found by %q: %s", f.fault, f.found, r)
 		}
