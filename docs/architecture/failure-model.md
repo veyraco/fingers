@@ -256,4 +256,3 @@ if r := kernel.Explore(Example(), kernel.Seeds(1, 2000), 0); !r.OK() {
   orders of a small scenario.
 - It has no model of a network or a store: a scenario builds those from tasks, queues, `Sleep` and points.
 - A failing seed is not made smaller: the trace is as long as the run.
-- The checkers of the four invariants above and the scenarios of the whole engine are not written; they need recovery.
