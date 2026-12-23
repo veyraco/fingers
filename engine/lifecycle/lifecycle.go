@@ -151,7 +151,7 @@ func (l *Lifecycle) Resume(ctx context.Context, r engine.Run) error {
 		return err
 	}
 	if err == nil {
-		r.Approve()
+		r.Approve(yes[:0]...)
 	}
 	return nil
 }
