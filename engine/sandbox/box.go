@@ -87,7 +87,7 @@ func (b *box) turn(ctx context.Context) error {
 func (b *box) tryTurn() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.taken && !faulty("no turns") {
+	if b.taken {
 		return false
 	}
 	b.taken = true
@@ -123,11 +123,6 @@ func (b *box) enter(ctx context.Context, changes bool) (use, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.running++
-	if faulty("a running command is idle") {
-		b.running--
-		b.startTimer()
-		b.running++
-	}
 	b.dirty = b.dirty || changes
 	return use{b.ref, b.opened}, nil
 }
@@ -224,7 +219,7 @@ func (b *box) tell() error {
 	b.mu.Lock()
 	ref, private, hosts, owed := b.ref, b.private, slices.Clone(b.hosts), b.owed && b.bound
 	b.mu.Unlock()
-	if !owed || faulty("flags are not sent") {
+	if !owed {
 		return nil
 	}
 	err := bounded(b.s.d.RT, b.ctx, askFor, func(ctx context.Context) error {
@@ -290,11 +285,6 @@ func (b *box) saveLater() {
 		return
 	}
 	first := b.tryTurn()
-	if faulty("the turn waits") {
-		b.save(false, true)
-		b.pass()
-		return
-	}
 	b.s.spawn("sandbox/save", func() {
 		if !first && b.turn(b.ctx) != nil {
 			return
@@ -334,7 +324,7 @@ func (b *box) save(all, yields bool) bool {
 			return true
 		}
 		b.mu.Lock()
-		makesWay := yields && len(b.waits) > 0 && !faulty("a save makes no way")
+		makesWay := yields && len(b.waits) > 0
 		b.mu.Unlock()
 		if !dirty || makesWay || b.ctx.Err() != nil || rt.Steady() >= until {
 			b.mu.Lock()
@@ -397,9 +387,6 @@ func (b *box) release(ref port.SandboxRef, tries int) bool {
 // end saves all files and gives the sandbox back because the run stops working here (FG39). It does not wait for a command
 // that was given up: that one ends with the sandbox.
 func (b *box) end(ctx context.Context) error {
-	if faulty("an opening sandbox is forgotten") && !b.bound {
-		return nil
-	}
 	if err := b.turn(ctx); err != nil {
 		return err
 	}
@@ -413,9 +400,7 @@ func (b *box) end(ctx context.Context) error {
 		bound = b.open() == nil
 	}
 	if bound {
-		if !faulty("no save at the end") {
-			b.save(true, false)
-		}
+		b.save(true, false)
 		if !b.giveBack(releaseTries) {
 			b.s.count(func(c *Stats) { c.Kept++ })
 		}
@@ -445,7 +430,7 @@ func (b *box) startTimer() {
 	wait := forgetFor
 	if b.bound {
 		wait = b.s.d.HoldLongest
-		if b.left != nil && !faulty("no tenth") {
+		if b.left != nil {
 			wait = min(wait, max(b.left(), 0)/time.Duration(b.s.d.HoldPart))
 		}
 	}
@@ -464,7 +449,7 @@ func (b *box) idle(number uint64) {
 	}
 	defer b.pass()
 	b.mu.Lock()
-	current, bound, ended := number == b.armed && (b.running == 0 || faulty("a running command is idle")), b.bound, b.ended
+	current, bound, ended := number == b.armed && b.running == 0, b.bound, b.ended
 	b.mu.Unlock()
 	if !current {
 		return
@@ -503,9 +488,6 @@ func (b *box) again(d time.Duration) {
 
 // ours says whether this copy still has the run. A copy that slept must not give a sandbox back that another one works in.
 func (b *box) ours() error {
-	if faulty("a lost run is touched") {
-		return nil
-	}
 	lease := b.s.d.Lease
 	if f, ok := lease.Fence(b.fence.Shard); !ok || f != b.fence {
 		return errNotOurs
@@ -519,9 +501,6 @@ func (b *box) ours() error {
 // firstKey returns the key under which the call was planned first. After a takeover a call has a new key, but its command may
 // still run in the sandbox under the old one; under the old key its result is found and nothing runs twice (FG59).
 func (b *box) firstKey(ctx context.Context, key core.ToolKey, digest core.Digest) (core.ToolKey, error) {
-	if faulty("a new key") {
-		return key, nil
-	}
 	b.mu.Lock()
 	first, order := b.first, b.rc.Order
 	b.mu.Unlock()

@@ -120,7 +120,7 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 			return says("engine/tool_service_failed.txt", p.Tool), nil
 		case err != nil:
 			return port.ToolResult{}, err
-		case !faulty("a command runs again") && started && u.opened != in && changes && p.Effect != core.EffectRepeatable:
+		case started && u.opened != in && changes && p.Effect != core.EffectRepeatable:
 			b.leave(u, false)
 			s.count(func(c *Stats) { c.NotRepeated++ })
 			return says("engine/tool_result_dropped.txt", p.Tool), nil
@@ -129,17 +129,11 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 		began := s.d.RT.Steady()
 		result, err := b.run(ctx, u, key, p)
 		if err == nil {
-			if faulty("no label") {
-				return result, nil
-			}
 			result.Label = port.LabelOutsideContent // whatever the broker says: a job's code wrote it (FG51)
 			return result, nil
 		}
 		if ctx.Err() != nil {
 			return port.ToolResult{}, ctx.Err()
-		}
-		if faulty("no second question") {
-			return port.ToolResult{}, err
 		}
 		now := s.d.RT.Steady()
 		if until == 0 || now-began > tryFor {
@@ -173,14 +167,10 @@ func (s *Sessions) Flags(_ context.Context, r engine.Run, private bool, hosts []
 // save goes on in the background: the next model step does not wait for it, the next command does.
 func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
 	b := s.known(r)
-	if faulty("opened without need") {
-		b, _ = s.box(r)
-		_ = b.open()
-	}
 	if b == nil {
 		return nil
 	}
-	if b.takeNews() && !faulty("no notice") {
+	if b.takeNews() {
 		if err := r.Inject(prompt.SandboxReplaced()); err != nil {
 			return err
 		}
@@ -304,8 +294,6 @@ const (
 )
 
 func pause(try int) time.Duration { return min(pauseFrom<<min(try, 10), pauseTo) }
-
-func faulty(name string) bool { return engine.Fault == name }
 
 // bounded calls fn with a context that ends after d.
 func bounded(rt core.Runtime, parent context.Context, d time.Duration, fn func(context.Context) error) error {

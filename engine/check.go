@@ -140,9 +140,6 @@ func (a *actor) left() time.Duration {
 	return left
 }
 
-// Fault names the deliberate fault of the proof commit.
-var Fault string
-
 // Left returns the held time that the run may still use. The sandbox session asks for it: it keeps a sandbox for no more than
 // a part of this time (FG38). Any task may call it once the run has begun.
 func (a *actor) Left() time.Duration { return a.left() }

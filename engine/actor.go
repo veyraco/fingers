@@ -455,7 +455,7 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 		}
 	}
 	a.e.count(func(s *Stats) { s.Resumed++ })
-	if Fault != "flags are not given again" && (a.private || len(a.hosts) > 0) { // the hook may be new here, and the flags stay with the run (FG51)
+	if a.private || len(a.hosts) > 0 { // the hook may be new here, and the flags stay with the run (FG51)
 		if err := a.e.h.Sandbox.Flags(ctx, a, a.private, a.hosts); err != nil {
 			return err
 		}
@@ -515,7 +515,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] || key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
 			continue
 		}
-		sandbox := Fault != "the gateway is asked" && a.worksInSandbox(ctx, c)
+		sandbox := a.worksInSandbox(ctx, c)
 		if sandbox && row.State != core.ChangeUnknown && !a.halt.stopped() {
 			// The gateway does not know the key, and the sandbox finds a command by the first key of its call. So this row is
 			// closed, and the call goes on under its new key.
