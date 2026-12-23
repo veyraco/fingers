@@ -28,8 +28,8 @@ type ending struct {
 // close ends the attempt: the sandbox is given back, then comes the close entry, then the row of the run, the order, the
 // evidence and the end of the held time in one write (FG15). From the entry on the end is final (RC70).
 //
-// A person's stop never waits for a journal: a parked run that was stopped ends by its row alone when its journal has a gap or
-// takes no entry. It has done nothing since its last entry, so only the stop itself is missing there.
+// A person's stop never waits for a journal: a parked run that was stopped ends by its row alone when its journal has a gap,
+// cannot be read or takes no entry. It has done nothing since its last entry, so only the stop itself is missing there.
 func (l *Lifecycle) close(ctx context.Context, r engine.Run, e ending) (engine.Verdict, error) {
 	row := l.leave(ctx, r)
 	at, err := appendEntry(r, journal.KindClose, &journalv1.Close{
