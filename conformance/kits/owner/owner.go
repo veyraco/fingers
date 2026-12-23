@@ -80,7 +80,7 @@ func Run(ctx context.Context, s Subject) kits.Report {
 		return kits.Unusable("it needs a runtime, a client and a way to count changes")
 	case s.Org.IsZero():
 		return kits.Unusable("it needs an organization")
-	case s.Window < Forever:
+	case s.Window <= 0 && s.Window != Forever:
 		return kits.Unusable("it needs a window; an owner that never forgets a key says owner.Forever")
 	case s.Outside != nil && s.Outside.Silence == nil:
 		return kits.Unusable("an outside tool needs a way to make its outside system silent")

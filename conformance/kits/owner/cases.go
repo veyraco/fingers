@@ -123,7 +123,7 @@ func (p *probe) status(what string, a answer, allowed ...port.ToolStatus) bool {
 // changed checks how often a target was really changed.
 func (p *probe) changed(what string, t Tool, target string, want int) bool {
 	n, ok := p.count(what, t, target)
-	if ok && n < 0 {
+	if ok && n != want {
 		p.Wrong("%s: the target was changed %d times, want %d", what, n, want)
 		return false
 	}

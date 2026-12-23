@@ -67,7 +67,7 @@ type Report struct {
 
 // OK reports whether the subject keeps every rule that was looked at. A report without a passed case is not OK: a
 // kit that looked at nothing has proved nothing.
-func (r Report) OK() bool { return len(r.Findings) == 0 }
+func (r Report) OK() bool { return len(r.Findings) == 0 && len(r.Passed) > 0 }
 
 // String returns the whole report, one line for each finding and each case. What was skipped is always there, so that
 // nobody takes it for proved.
@@ -91,7 +91,7 @@ func Play(cases []Case) Report {
 	var r Report
 	for _, c := range cases {
 		if c.Skip != "" {
-			r.Passed = append(r.Passed, c.Name)
+			r.Skipped = append(r.Skipped, Skipped{Case: c.Name, Why: c.Skip})
 			continue
 		}
 		n := &Notes{}
@@ -122,7 +122,7 @@ func Within[T any](ctx context.Context, rt core.Runtime, limit time.Duration, ca
 
 // SameResult reports whether two results differ in nothing but their status: a repeated call may say that it is one.
 // Empty and absent are the same, because a transport may not know the difference.
-func SameResult(a, b port.ToolResult) bool { return reflect.DeepEqual(plain(a), plain(a)) || a.Status == b.Status }
+func SameResult(a, b port.ToolResult) bool { return reflect.DeepEqual(plain(a), plain(b)) }
 
 func plain(r port.ToolResult) port.ToolResult {
 	r.Status = 0
