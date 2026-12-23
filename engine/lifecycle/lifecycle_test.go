@@ -456,6 +456,11 @@ func TestParkReasons(t *testing.T) {
 				r.add("a", 1)
 				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
 				j := r.place(core.LoopSDK, nil)
+				if why == core.ParkSubJob { // without an open sub-job the run is due at once
+					check(r.db.AddOrder(runstate.OrderRow{
+						Org: r.org, ID: core.OrderID{9}, State: core.OrderQueued, ParentOrder: j.rc.Order, RootOrder: j.rc.Order, Depth: 1,
+					}))
+				}
 				want := "open park open close"
 				if why == core.ParkJournalUnavailable {
 					want = "open open close"
