@@ -1,6 +1,9 @@
 # Proposal FX-31-1: pictures in a session that is carried on
 
-**Status: open.** Part 2 of FX-31, the command line, waits for it: it carries sessions. The package `rpc` does not.
+**Status: accepted, answer A.** A picture of more than 64 KiB becomes an object with a reference. The export gives back the
+same bytes. A line that is still too large makes the import fail as a whole and is named. The new list in the body of
+`journal.KindSession` comes with FX-50; `session.Carry` and the exporter with part 2 of FX-31, the command line. The package
+`rpc` carries no sessions.
 
 ## The question
 

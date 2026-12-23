@@ -32,6 +32,7 @@ const (
 	entryLabel      = "label"
 	entryCompaction = "compaction"
 	entryCustom     = "custom"
+	entryEdit       = "context_edit"
 )
 
 // The codes of an answer that says no.
@@ -71,14 +72,8 @@ func checkpointPath(path, dir string) (string, error) {
 		return refuse("checkpoints.dir does not exist: " + dir)
 	}
 	physical, err := physicalPath(path)
-	if err != nil {
+	if err != nil || leadsToNothing(path) {
 		return refuse("The checkpoint path cannot be resolved")
-	}
-	if _, err := os.Lstat(physical); err == nil {
-		// It exists although following it failed: a link to nothing, and nobody knows where it will lead.
-		if _, err := os.Stat(physical); err != nil {
-			return refuse("The checkpoint path cannot be resolved")
-		}
 	}
 	if physical == physicalDir || !inside(physicalDir, physical) {
 		return refuse("The checkpoint path leaves checkpoints.dir")

@@ -1,9 +1,13 @@
 # Proposal FX-31-2: the entries DV-68 to DV-72, where managed RPC differs from the old code
 
-**Status: open.** The package `rpc` does what is written here. The seven transcripts of `conformance/rpc/` do not show any of
-these differences. Paths under "Legacy" are below `legacy/ts/`; `managed/` stands for
-`packages/coding-agent/src/modes/rpc/managed/`. FX-31 has no range of its own; these ids are the first of the range that begins at
-DV-68, and nobody else had taken them when this page was written.
+**Status: accepted with changes, entered by FX-31.** The entries in `conformance/DEVIATIONS.md` are the ones that hold; this page
+keeps what was asked. Changed are DV-68 (256 MiB for what waits, a place for an `abort`), DV-69 (`compact` after a limit is
+refused, and nobody is asked about a call), DV-70 (a link to nothing; a tool of an unknown server; a page without a host; the
+bound of the spellings), DV-71 (the memory of another run is taken out of an import) and DV-72 (no piece of a secret in a stream).
+
+The seven transcripts of `conformance/rpc/` do not show any of these differences. Paths under "Legacy" are below `legacy/ts/`;
+`managed/` stands for `packages/coding-agent/src/modes/rpc/managed/`. FX-31 has no range of its own; these ids are the first of
+the range that begins at DV-68, and nobody else had taken them when this page was written.
 
 ## DV-68
 

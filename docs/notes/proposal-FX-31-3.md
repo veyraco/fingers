@@ -1,7 +1,17 @@
 # Proposal FX-31-3: open points of managed RPC
 
-**Status: open.** For each point the code takes the careful way or the way of the old code, as written here. None of them stops
-the work.
+**Status: decided.** This page keeps what was asked; the column "Now" is the state before the decisions.
+
+| # | Decision |
+| --- | --- |
+| 1 | Refused before anybody is asked, and the vector is changed (DV-70). Applied by FX-31 |
+| 2 | Refused with `busy` and a text that names the limit (DV-69). Applied by FX-31 |
+| 3 | Held back, at most one byte less than the longest secret (DV-72). Applied by FX-31 |
+| 4 | Both values stay in v1 |
+| 5 | Part 2 of FX-31 takes the texts from the old code into `conformance/texts` |
+| 6 | Part 2 of FX-31 gives the same list of secrets to the writer of the file. A folder that only the caller reads does not replace this |
+
+## What was asked
 
 | # | Point | Now | Recommendation |
 | --- | --- | --- | --- |

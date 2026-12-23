@@ -136,6 +136,51 @@ func TestFullQueueIsRefused(t *testing.T) {
 	})
 }
 
+// Nobody could stop a session whose queue is full if the abort had no place in it.
+func TestAbortPassesAFullQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := begin(t, &script{compact: func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }})
+		c.configure(nil)
+		c.send(object{"type": "compact", "id": "first"})
+		for i := range maxQueue {
+			c.sendAll(object{"type": "get_state", "id": fmt.Sprint(i)})
+		}
+		c.send(object{"type": "abort", "id": "sub", "agent_id": "sub_1"}) // it stops nothing here
+		c.refused("sub", codeBusy)
+		c.send(object{"type": "abort", "id": "stop"})
+		c.refused("first", codeInternal)
+		for _, id := range []string{"0", fmt.Sprint(maxQueue - 1), "stop"} {
+			if at(c.response(id), "success") != true {
+				t.Errorf("the answer to %s is %s", id, toJSON(t, c.response(id)))
+			}
+		}
+		c.send(object{"type": "get_state", "id": "after"}) // the places are free again
+		if at(c.response("after"), "success") != true {
+			t.Error("the queue is still full")
+		}
+		c.end()
+	})
+}
+
+// The commands that wait hold a bounded part of the memory, however long each of them is.
+func TestQueueCountsBytes(t *testing.T) {
+	var q queue
+	half := job{size: maxWaiting / 2}
+	if !q.enter(half) || !q.enter(half) {
+		t.Fatal("the queue is full too early")
+	}
+	if q.enter(job{size: 1}) {
+		t.Error("the queue took more than it may hold")
+	}
+	if !q.enter(job{size: 1, stops: true}) {
+		t.Error("the queue has no place for an abort")
+	}
+	q.leave(half)
+	if !q.enter(job{size: 1}) {
+		t.Error("the place of a command that is done is not free")
+	}
+}
+
 func TestConfigure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := &script{openErr: errors.New("no model today")}
@@ -237,6 +282,30 @@ func TestNoModelRunsAfterALimit(t *testing.T) {
 			c.end()
 		})
 	}
+}
+
+// After a limit nobody is asked about a call, and nothing else that costs anything begins.
+func TestNothingBeginsAfterALimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := begin(t, &script{answers: []object{call("t1", "write", object{"path": "a.txt", "content": "a"})}})
+		c.configure(object{"limits": object{"max_cost_usd": 0.005}, "tools": object{"approval": "always"}})
+		c.send(c.prompt("1", "Go."))
+		if len(c.records("approval_request")) != 0 || len(c.host.session.ran) != 0 {
+			t.Error("somebody was asked about a call that cannot run")
+		}
+		if text := at(c.last("tool_execution_end"), "result.content.0.text"); text != "Denied: the run was stopped" {
+			t.Errorf("the model reads %q", text)
+		}
+		c.result("stopped", "max_cost_reached")
+		c.send(object{"type": "compact", "id": "2"})
+		if text := c.refused("2", codeBusy); !strings.Contains(text, "max cost reached") {
+			t.Errorf("the error is %q", text)
+		}
+		if len(c.records("compaction_start")) != 0 {
+			t.Error("the session compacted")
+		}
+		c.end()
+	})
 }
 
 // The time runs from the first message on, and it stops a run at any place, also one that waits for a person.

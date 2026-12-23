@@ -184,7 +184,7 @@ func (l *Link) Emit(e Event) {
 		return
 	}
 	var f eventFields
-	if e.Type != "message_update" && e.Type != "tool_execution_update" { // these come often, and nothing is read of them
+	if e.Type != "message_update" && e.Type != "tool_execution_update" { // these come often and are read below
 		if json.Unmarshal(raw, &f) != nil {
 			s.log.error("event of the session not sent: a member has another form", fields{"event": e.Type})
 			return
@@ -231,13 +231,24 @@ func (l *Link) Emit(e Event) {
 			return
 		}
 	case "message_start":
+		clear(s.pieces) // of an answer that never ended
 		if s.tracer != nil && roleOf(f.Message) == roleAssistant {
 			s.tracer.answering = time.Now()
 		}
+	case "message_update":
+		raw = s.holdBack(raw)
+	case "message_end":
+		s.letAllGo()
+	case "tool_execution_update":
+		raw = s.shorten(raw)
 	case "compaction_start":
 		if s.tracer != nil {
 			s.tracer.compacting = time.Now()
 		}
+	}
+	if raw == nil {
+		s.log.error("event of the session not sent: a member has another form", fields{"event": e.Type})
+		return
 	}
 	s.writeRaw(e.Type, raw)
 	switch e.Type {
@@ -428,6 +439,7 @@ func (s *server) settled(aborted bool, broken string) {
 	s.run, s.active = nil, false
 	clear(s.held)
 	clear(s.watched)
+	clear(s.pieces)
 	if s.tracer != nil {
 		s.tracer.settled()
 	}
@@ -555,6 +567,8 @@ func (l *Link) Log(level, msg string, more map[string]any) {
 	l.s.log.write(level, msg, more)
 }
 
+const removedSecret = "secret value removed from a protocol record"
+
 // write sends one record. Every record but a response gets the next number. The caller holds mu, so the numbers rise
 // in the order of the lines.
 func (s *server) write(kind string, v any) {
@@ -586,7 +600,7 @@ func (s *server) writeRaw(kind string, raw []byte) {
 	}
 	line, found := s.secrets.redactJSON(line)
 	if found {
-		s.log.warn("secret value removed from a protocol record", fields{"record_type": kind})
+		s.log.warn(removedSecret, fields{"record_type": kind})
 	}
 	if _, err := s.out.Write(append(line, '\n')); err != nil {
 		s.broken = err

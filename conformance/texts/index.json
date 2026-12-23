@@ -2109,6 +2109,7 @@
    "source": "packages/coding-agent/src/modes/rpc/managed/path-policy.ts",
    "line": 90,
    "users": [
+    "tools/crates/fingers-tools",
     "rpc"
    ],
    "endLine": 90,
@@ -2120,11 +2121,23 @@
    "source": "packages/coding-agent/src/modes/rpc/managed/path-policy.ts",
    "line": 97,
    "users": [
+    "tools/crates/fingers-tools",
     "rpc"
    ],
    "endLine": 97,
    "bytes": 28,
    "sha256": "08f0ff024a8701ee37035e78059c6ef6c87762147f1cb2c66e699fb9ed9b4dd6"
+  },
+  {
+   "file": "tools/memory/foreign_result.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 193,
+   "users": [
+    "rpc"
+   ],
+   "endLine": 193,
+   "bytes": 84,
+   "sha256": "6fe8b23b4cbfac26e7f09b49cd81889cb45a9aa493724a81b88fda7bf7637589"
   },
   {
    "file": "loop/tool_not_found.txt",

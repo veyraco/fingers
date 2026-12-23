@@ -154,8 +154,15 @@ func (s *server) contextOf(ctx context.Context, task string, kept *Memory) *Memo
 	return &Memory{Key: s.memoryKey, Text: *answer.Context, Tokens: int(answer.Tokens)}
 }
 
+// MemoryKey returns whose memory Recall and Remember use (D4). See Recall for what the Host does with it.
+func (l *Link) MemoryKey() string { return l.s.memoryKey }
+
 // Recall searches the memory of the caller (D4); limit is the largest number of items, and 0 means the usual one. The
 // error wraps ErrNoMemory, or it is that of ctx.
+//
+// The Host writes whose memory it was into every result of a tool that uses Recall or Remember, before it records it:
+// the member owner of the details, with the value of MemoryKey. When the session comes back in a checkpoint, a result
+// without it counts as that of another run and is taken out.
 func (l *Link) Recall(ctx context.Context, query string, limit int) ([]MemoryItem, error) {
 	s := l.s
 	if !s.conf.MemoryRelay {

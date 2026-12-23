@@ -23,7 +23,8 @@ const (
 	ApprovalEntry = "veyra.approval"       // an Approval
 )
 
-// Host is the Go code that runs the agent (D4). Serve calls it from one task at a time.
+// Host is the Go code that runs the agent (D4). Serve calls it from one task at a time and waits for it, so every call
+// of a Host and of its Session ends by itself in bounded time: the end of the context of Serve does not cut it short.
 type Host interface {
 	// About says what the program is. Serve calls it once, first.
 	About() About
@@ -57,7 +58,9 @@ type Session interface {
 	// Snapshot returns the header and every entry up to now. Nobody changes them afterwards.
 	Snapshot() (session.Header, []session.Entry)
 	// Replace puts another conversation in the place of this one, with the model, the level and the credentials as they
-	// are. Serve calls it only while no run is active.
+	// are. Serve calls it only while no run is active. The memory of other runs is no longer in the entries: Serve takes
+	// it out of what comes from outside. It knows the results of the memory tools by the owner that the Host wrote into
+	// them (Link.Recall).
 	Replace(ctx context.Context, h session.Header, es []session.Entry) error
 	// Messages returns what the next model call would get, each message as a session file holds it. The answer that a
 	// message_end brings is already among them, or is not.
@@ -161,9 +164,12 @@ type Image struct {
 }
 
 // Memory is what the caller's memory knows for a task (D4). It is outside content: the Host shows it to the model as
-// notes, never as instructions.
+// notes, never as instructions, in the section "memory" of the system text: one line that says what it is, an empty
+// line, and Text. A section of another form counts as the memory of another run when the session comes back.
 type Memory struct {
-	Key    string `json:"key"` // whose memory it is; Serve never uses the memory of another key
+	// Key is whose memory it is, as in Link.MemoryKey. Serve never uses the memory of another key, and the Host writes
+	// the key into every result of a memory tool that it records.
+	Key    string `json:"key"`
 	Text   string `json:"text"`
 	Tokens int    `json:"tokens"`
 }

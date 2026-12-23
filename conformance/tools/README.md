@@ -19,7 +19,9 @@ for. `expect` is a recording: nobody edits it by hand. To add a vector, write it
 A vector where the port differs on purpose has `deviation`, the id of the deviation. Then `expect` holds what the port
 must do and is written by hand, and the recorder puts the old answer into `legacy`. The ten
 vectors of `grep.json` whose names start with `grouped-` have DV-06: they hold the form that writes the path of a file
-once. All others hold the form with the path on every line, which the port writes too.
+once. All others hold the form with the path on every line, which the port writes too. `link-to-nothing` of `policy.json`
+has DV-70: `expect` holds what `rpc` answers before it asks a person, and `legacy` what the policy of the tool host still
+answers, because the tool refuses the link when it opens the file.
 
 ## Texts
 

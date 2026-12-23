@@ -72,6 +72,32 @@ func (s *secrets) redact(text string) string {
 	return text
 }
 
+// cut is redact for a text that goes on. It returns what can leave now, and the end of the text that may be the
+// beginning of a secret: that has to wait for what follows. The end is shorter than the longest secret.
+func (s *secrets) cut(text string) (clean, end string) {
+	values := s.all()
+	var out strings.Builder
+	done := 0
+	for i := 0; i < len(text); {
+		rest := text[i:]
+		// A longer secret comes first: a shorter one may be how it begins.
+		if slices.ContainsFunc(values, func(value string) bool {
+			return len(value) > len(rest) && strings.HasPrefix(value, rest)
+		}) {
+			return out.String() + text[done:i], rest
+		}
+		at := slices.IndexFunc(values, func(value string) bool { return strings.HasPrefix(rest, value) })
+		if at < 0 {
+			i++
+			continue
+		}
+		out.WriteString(text[done:i] + redacted)
+		i += len(values[at])
+		done = i
+	}
+	return out.String() + text[done:], ""
+}
+
 // redactJSON takes the secrets out of the strings of a JSON text, the names of members included, however they are
 // escaped there, and reports whether there was one. It touches nothing between the strings, so the text keeps its
 // structure whatever a secret looks like.

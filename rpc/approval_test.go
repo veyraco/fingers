@@ -31,11 +31,18 @@ func TestToolsAsTheCallerKnowsThem(t *testing.T) {
 		{"mcp__github__create_pull_request", `{}`, "github", "create_pull_request", kindMCP},
 		{"mcp__github__bash", `{}`, "github", "bash", kindMCP},
 		{"mcp__my_docs__search", `{}`, "my-docs", "search", kindMCP},
-		{"mcp__nobody__search", `{}`, "mcp", "mcp__nobody__search", kindMCP},
+		{"mcp__nobody__search", `{}`, "(unknown)", "mcp__nobody__search", kindMCP},
 	} {
 		if got, want := describe(c.name, argsOf(t, c.args), twoServers), (tool{ToolName{c.server, c.short}, c.kind}); got != want {
 			t.Errorf("%s is %v, want %v", c.name, got, want)
 		}
+	}
+}
+
+// A caller that names a server must not get the policy of a tool that nobody knows.
+func TestNoServerHasTheNameOfTheUnknownOne(t *testing.T) {
+	if serverForm.fits(noServer) {
+		t.Errorf("a server can be called %s", noServer)
 	}
 }
 

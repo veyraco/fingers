@@ -58,8 +58,9 @@ type script struct {
 	// waits holds the numbers of the model calls, from 1, after which the session waits for a message or for its end.
 	waits   map[int]bool
 	openErr error
-	sendErr error // what Send returns after it took a message
-	silent  bool  // Send does not say what became of the message
+	sendErr error    // what Send returns after it took a message
+	silent  bool     // Send does not say what became of the message
+	updates []object // what is sent of every answer before its end
 	compact func(ctx context.Context) error
 
 	session *scripted // the last one that was opened
@@ -314,6 +315,11 @@ func (s *scripted) run(ctx context.Context, m Message, memory, kept *Memory, set
 	var all []any
 	say := func(message object) {
 		s.emit("message_start", object{"message": message})
+		if message["role"] == roleAssistant {
+			for _, update := range s.host.updates {
+				s.emit("message_update", update)
+			}
+		}
 		s.emit("message_end", object{"message": message})
 		s.add(entryMessage, object{"message": message})
 		all = append(all, message)

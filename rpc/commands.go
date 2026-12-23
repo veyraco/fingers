@@ -67,6 +67,12 @@ func (s *server) command(ctx context.Context, c *command, open Session) error {
 		q := open.ClearQueue()
 		s.respond(c, Queue{append([]string{}, q.Steering...), append([]string{}, q.FollowUp...)}) // never null
 	case "compact":
+		s.mu.Lock()
+		limit := s.limit
+		s.mu.Unlock()
+		if limit != nil { // a compaction is a model call too
+			return &failure{codeBusy, "The conversation cannot be compacted any more. " + limit.notice}
+		}
 		result, err := open.Compact(ctx, c.text)
 		if err != nil {
 			return err
@@ -501,6 +507,13 @@ func (s *server) importCheckpoint(c *command, open Session) error {
 	h, es, err := readCheckpoint(path, c.sha256)
 	if err != nil {
 		return err
+	}
+	es, removed, err := withoutForeignMemory(es, s.memoryKey)
+	if err != nil {
+		return err
+	}
+	if removed > 0 {
+		s.log.warn("memory of another run removed from a checkpoint", fields{"entries": removed})
 	}
 	from, entry := h.ID, leafOf(es)
 	if c.mode == "fork" {

@@ -30,6 +30,44 @@ func TestRedact(t *testing.T) {
 	}
 }
 
+// The end of a text that goes on waits while it may be the beginning of a secret, and only then.
+func TestCut(t *testing.T) {
+	s := &secrets{}
+	s.add("inner-one")
+	s.add("inner-one-and-more")
+	s.add("aab-aab-c")
+	for _, c := range []struct{ text, clean, end string }{
+		{"", "", ""},
+		{"nothing here", "nothing here", ""},
+		{"it is in", "it is ", "in"},
+		{"it is inn, no", "it is inn, no", ""},
+		{"inner-one", "", "inner-one"}, // the longer one can still come
+		{"inner-one.", redacted + ".", ""},
+		{"inner-one-and-more, i", redacted + ", ", "i"},
+		{"inner-one-and-less", redacted + "-and-less", ""},
+		{"aab-aab-aab-", "aab-", "aab-aab-"}, // it begins again inside of what looked like it
+		{"aab-aab-aab-c", "aab-" + redacted, ""},
+	} {
+		if clean, end := s.cut(c.text); clean != c.clean || end != c.end {
+			t.Errorf("%q gives %q and %q, want %q and %q", c.text, clean, end, c.clean, c.end)
+		}
+	}
+	// However the text is cut into pieces, the secret does not leave, and nothing else is lost.
+	const text = "ainner-one-and-more b inner-one c inner- aab-aab-aab-c"
+	const want = "a" + redacted + " b " + redacted + " c inner- aab-" + redacted
+	for size := 1; size <= len(text); size++ {
+		out, end := "", ""
+		for at := 0; at < len(text); at += size {
+			var clean string
+			clean, end = s.cut(end + text[at:min(at+size, len(text))])
+			out += clean
+		}
+		if out += s.redact(end); out != want {
+			t.Errorf("in pieces of %d it is %q, want %q", size, out, want)
+		}
+	}
+}
+
 // However a secret is escaped, it goes, and what is left is the same JSON.
 func TestRedactJSON(t *testing.T) {
 	const secret = `a"b/cé` + "\n"

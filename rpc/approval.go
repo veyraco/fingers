@@ -31,7 +31,9 @@ const (
 )
 
 const (
-	builtin    = "builtin" // the server of a built-in tool
+	builtin = "builtin" // the server of a built-in tool
+	// noServer stands for the server of a tool that nobody knows. The name of a server cannot be written so.
+	noServer   = "(unknown)"
 	mcpStart   = "mcp__"
 	maxSummary = 400
 	maxPattern = 500
@@ -62,8 +64,8 @@ func describe(name string, args *schema.Object, servers []MCPServer) tool {
 				return tool{ToolName{server.Name, short}, kindMCP}
 			}
 		}
-		// No server of the caller has it. It still counts as one, because nobody knows what it does.
-		return tool{ToolName{"mcp", name}, kindMCP}
+		// No server of the caller has it. It still counts as a tool of one, because nobody knows what it does.
+		return tool{ToolName{noServer, name}, kindMCP}
 	}
 	kind := kindOther
 	switch name {
@@ -324,12 +326,13 @@ func (s *server) isAllowed(t tool, args *schema.Object) bool {
 }
 
 // ask sends the question to the caller and waits for the answer, for the end of the time, or for the end of the run.
+// Nobody is asked when the run is about to end.
 func (s *server) ask(ctx context.Context, call ToolCall, t tool, args *schema.Object, why string) approvalAnswer {
 	id := "apr_" + randomHex(6)
 	q := question{allowed{t.Server, t.kind, pattern(t, args)}, make(chan approvalAnswer, 1)}
 
 	s.mu.Lock()
-	if s.closing || ctx.Err() != nil {
+	if s.closing || s.limit != nil || ctx.Err() != nil {
 		s.mu.Unlock()
 		return approvalAnswer{decision: cancelled}
 	}

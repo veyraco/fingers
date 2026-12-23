@@ -19,8 +19,10 @@ const (
 	// maxLine is the length of the longest record, so that a caller cannot fill the memory with one line. It has room
 	// for a message with many pictures.
 	maxLine = 128 << 20
-	// maxQueue is the number of commands that wait. The next one is refused.
-	maxQueue = 256
+	// maxQueue is the number of commands that wait, and maxWaiting how many bytes their lines have together. The next
+	// one is refused.
+	maxQueue   = 256
+	maxWaiting = 256 << 20
 	// closeTimeout is how long an active run has to stop when the program ends.
 	closeTimeout = 10 * time.Second
 )
@@ -37,6 +39,7 @@ type server struct {
 	log     *logger
 	life    context.Context // ends after the session was closed
 	stop    context.CancelFunc
+	queue   queue
 
 	// These are set before the session exists and stay as they are while it does.
 	conf      *Configure
@@ -66,15 +69,44 @@ type server struct {
 	waiting        map[string]chan memoryAnswer
 	held           map[string][]byte // the starts of tool calls that wait for a decision
 	watched        map[string]watched
-	tracer         *tracer // nil when nobody wants spans
+	pieces         map[int]piece // the parts of the answer that is being written, by their numbers
+	tracer         *tracer       // nil when nobody wants spans
 }
 
 // job is one command in the queue, or the refusal of a line that is none.
 type job struct {
 	command *command
 	refused *refused
+	size    int  // the length of the line of the command
+	stops   bool // the command ends the wait of those before it
 	// ctx ends when a later command stops the work, or when no answer can come any more.
 	ctx context.Context
+}
+
+// queue counts the commands that wait. The zero value is an empty one.
+type queue struct {
+	mu          sync.Mutex
+	jobs, bytes int
+}
+
+// enter gives a command its place, or returns false when there is none. One place more is kept for a command that ends
+// the wait of the others: without it nobody could stop a full queue.
+func (q *queue) enter(j job) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.jobs > maxQueue || !j.stops && (q.jobs == maxQueue || q.bytes+j.size > maxWaiting) {
+		return false
+	}
+	q.jobs++
+	q.bytes += j.size
+	return true
+}
+
+func (q *queue) leave(j job) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.jobs--
+	q.bytes -= j.size
 }
 
 // refused is the answer to a line that is no command.
@@ -85,7 +117,7 @@ type refused struct{ id, command, code, text string }
 //
 // The commands are done one after the other, and each gets its answer in that order. Only the answers to questions of
 // this package overtake them, and an abort ends the wait of the commands before it. A command that finds the queue
-// full is answered at once.
+// full is answered at once; an abort still finds a place.
 //
 // Serve returns while a Read of in is still waiting; the caller closes in when it wants that to end. It waits as long
 // as a Write to out does.
@@ -97,7 +129,7 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, h Host) error {
 	s := &server{
 		host: h, about: about, out: out, secrets: &secrets{},
 		credentials: map[string]time.Time{}, questions: map[string]question{}, waiting: map[string]chan memoryAnswer{},
-		held: map[string][]byte{}, watched: map[string]watched{},
+		held: map[string][]byte{}, watched: map[string]watched{}, pieces: map[int]piece{},
 	}
 	s.log = newLogger(about, s.secrets)
 	life, end := context.WithCancel(context.WithoutCancel(ctx))
@@ -107,8 +139,8 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, h Host) error {
 	defer s.stop()
 
 	s.hello()
-	jobs := make(chan job, maxQueue)
-	var readErr error // set before jobs is closed
+	jobs := make(chan job, maxQueue+1) // every command that has a place in the queue
+	var readErr error                  // set before jobs is closed
 	go func() {
 		defer close(jobs)
 		readErr = s.read(ctx, in, jobs)
@@ -160,6 +192,7 @@ func (s *server) serve(ctx context.Context, jobs <-chan job) string {
 			if !more {
 				return "the input ended"
 			}
+			s.queue.leave(j)
 			if j.refused != nil {
 				s.fail(j.refused.id, j.refused.command, j.refused.code, j.refused.text)
 				continue
@@ -207,13 +240,12 @@ func (s *server) read(ctx context.Context, in io.Reader, jobs chan<- job) error 
 	work, interrupt := context.WithCancel(ctx)
 	defer func() { interrupt() }() // no answer can come any more
 	push := func(j job, id, name string) bool {
-		select {
-		case jobs <- j:
-			return true
-		default:
+		if !s.queue.enter(j) {
 			s.fail(id, name, codeBusy, "Too many commands are waiting")
 			return false
 		}
+		jobs <- j
+		return true
 	}
 	for {
 		line, long, err := readLine(lines, maxLine)
@@ -226,11 +258,13 @@ func (s *server) read(ctx context.Context, in io.Reader, jobs chan<- job) error 
 		} else if c, no := s.parse(line); no != nil {
 			push(job{refused: no}, no.id, no.command)
 		} else if c != nil {
+			j := job{command: c, size: len(line), ctx: work}
 			next, cancel := work, context.CancelFunc(nil)
 			if c.kind == "abort" && (c.agent == "" || c.agent == mainAgent) {
 				next, cancel = context.WithCancel(ctx)
+				j.stops, j.ctx = true, next
 			}
-			if pushed := push(job{command: c, ctx: next}, c.id, c.kind); cancel != nil {
+			if pushed := push(j, c.id, c.kind); cancel != nil {
 				if pushed {
 					interrupt() // the commands before the abort do not wait any longer
 					work, interrupt = next, cancel

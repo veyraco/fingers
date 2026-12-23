@@ -79,10 +79,8 @@ func inside(root, path string) bool {
 	return path == root || strings.HasPrefix(path, strings.TrimSuffix(root, "/")+"/")
 }
 
-// physicalPath follows the links of a path as far as it exists. The rest of it stays as it is.
-//
-// A link whose target does not exist counts as a file that does not exist: the frozen code takes it so, and
-// conformance/tools/policy.json (link-to-nothing) records it. The tools do not write through such a link.
+// physicalPath follows the links of a path as far as it exists. The rest of it stays as it is. A link whose target
+// does not exist counts as a file that does not exist; leadsToNothing tells the two apart.
 func physicalPath(path string) (string, error) {
 	physical, err := filepath.EvalSymlinks(path)
 	if err == nil {
@@ -96,6 +94,22 @@ func physicalPath(path string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(physical, filepath.Base(path)), nil
+}
+
+// leadsToNothing reports whether a link on the way of path has a target that does not exist. Nobody knows what a file
+// written there would become, and no tool writes through such a link.
+func leadsToNothing(path string) bool {
+	for {
+		if _, err := os.Lstat(path); err == nil {
+			_, err = os.Stat(path)
+			return err != nil
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return false
+		}
+		path = parent
+	}
 }
 
 // check returns the file of the text that refuses a call, or the empty text when its paths are allowed. A tool that
@@ -140,6 +154,9 @@ func (p *pathPolicy) check(tool string, args *schema.Object) string {
 		named := inside(p.workspace.logical, path) || inside(p.workspace.physical, path)
 		if !named || !inside(p.workspace.physical, physical) {
 			return pathOutside
+		}
+		if (tool == "edit" || tool == "write") && leadsToNothing(path) {
+			return pathUnresolved
 		}
 	}
 	return ""

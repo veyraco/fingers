@@ -68,6 +68,29 @@ func setMember(raw []byte, name string, value []byte) ([]byte, error) {
 	return append(out, raw[last:]...), nil
 }
 
+// dropMember returns the JSON object raw without the member name. The other members keep their bytes.
+func dropMember(raw []byte, name string) ([]byte, error) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if _, err := d.Token(); err != nil { // the opening brace
+		return nil, err
+	}
+	var kept [][]byte
+	for last := int(d.InputOffset()); d.More(); last = int(d.InputOffset()) {
+		key, err := d.Token()
+		if err != nil {
+			return nil, err
+		}
+		var value json.RawMessage
+		if err := d.Decode(&value); err != nil {
+			return nil, err
+		}
+		if key != json.Token(name) {
+			kept = append(kept, bytes.TrimLeft(raw[last:d.InputOffset()], ", \t\r\n"))
+		}
+	}
+	return append(append([]byte{'{'}, bytes.Join(kept, []byte{','})...), '}'), nil
+}
+
 // stamp writes a time as the protocol has it: UTC with milliseconds.
 func stamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }
 

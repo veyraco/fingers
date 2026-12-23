@@ -199,6 +199,28 @@ func TestPathsThatHide(t *testing.T) {
 	}
 }
 
+// Nobody is asked about a call that cannot run: a tool makes no file at the end of a link to nothing.
+func TestLinksToNothing(t *testing.T) {
+	d := newDisk(t, map[string]any{
+		"file": map[string]any{"symlink": "none.ts"}, "folder": map[string]any{"symlink": "none"},
+		"good": map[string]any{"symlink": "there"}, "there/a.ts": "",
+	})
+	p, err := newPathPolicy(d.real("/workspace"), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ tool, path, want string }{
+		{"write", "file", pathUnresolved}, {"edit", "file", pathUnresolved},
+		{"write", "folder/new/a.ts", pathUnresolved},
+		{"write", "good/new/a.ts", ""}, {"edit", "good/a.ts", ""}, {"write", "new/a.ts", ""},
+		{"read", "file", ""}, // it finds no file, and says so
+	} {
+		if got := p.check(c.tool, argsOf(t, `{"path":"`+c.path+`"}`)); got != c.want {
+			t.Errorf("%s of %s gives %q, want %q", c.tool, c.path, got, c.want)
+		}
+	}
+}
+
 // A name with many readings is refused, because looking at all of them could take forever.
 func TestTooManySpellings(t *testing.T) {
 	tree := map[string]any{}
