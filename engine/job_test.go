@@ -472,6 +472,29 @@ func TestSignalsOfParkedRun(t *testing.T) {
 	})
 }
 
+// A run that is stopped while it is parked still says what it has read. It never gets a place again, so only its journal
+// knows (FG51).
+func TestFlagsOfParkedRunThatIsStopped(t *testing.T) {
+	look := looks(0)
+	look.Do = func([]byte) port.ToolResult {
+		return port.ToolResult{Body: []byte("the list"), Private: true, Hosts: []string{"example.com"}}
+	}
+	play(t, 3, 20*time.Minute, []fake.Tool{look, asks()}, func(r *rig) func() {
+		var seen []runstate.Flags
+		life := &proving{r: r, failed: func(run Run) { seen = append(seen, run.Flags()) }}
+		life.m = r.add("a", 1, Hooks{Lifecycle: life})
+		j := r.place(nil)
+		check(r.script.Add(r.says("look>a"), r.says("setprice>a")))
+		r.when("park approval", time.Minute, func() { j.send(journal.SignalStop, 1, "") })
+		return func() {
+			j.ended(core.OutcomeStopped)
+			if len(seen) != 1 || !seen[0].PrivateRead || !slices.Equal(seen[0].Hosts, []string{"example.com"}) {
+				t.Errorf("the life cycle reads the flags %+v, want private data and example.com once", seen)
+			}
+		}
+	})
+}
+
 // A message to a run at work stands behind the results of the turn in which it came.
 func TestSteer(t *testing.T) {
 	play(t, 5, time.Minute, []fake.Tool{sets(3 * time.Second)}, func(r *rig) func() {

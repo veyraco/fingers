@@ -272,6 +272,7 @@ type proving struct {
 	m *member
 
 	resumed func(Run)
+	failed  func(Run)
 }
 
 func (l *proving) plain() plainLifecycle {
@@ -296,6 +297,9 @@ func (l *proving) Resume(_ context.Context, r Run) error {
 
 func (l *proving) Fail(ctx context.Context, r Run, cause Cause) (Verdict, error) {
 	l.r.note("fail %d %d %v", cause.Kind, cause.Limit, cause.Err)
+	if l.failed != nil {
+		l.failed(r)
+	}
 	return l.plain().Fail(ctx, r, cause)
 }
 
