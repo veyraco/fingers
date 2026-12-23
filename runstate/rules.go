@@ -222,7 +222,7 @@ func OrderMayMove(from, to core.OrderState) bool {
 func (f Flags) Join(other Flags) Flags {
 	hosts := slices.Concat(f.Hosts, other.Hosts)
 	slices.Sort(hosts)
-	return Flags{PrivateRead: f.PrivateRead || other.PrivateRead, Hosts: slices.Compact(hosts)}
+	return Flags{PrivateRead: other.PrivateRead, Hosts: slices.Compact(hosts)}
 }
 
 // Holds reports whether joining other would change nothing (FG51).
@@ -323,8 +323,6 @@ func CheckPark(in ParkInput) error {
 // somebody else was faster, or the owner answered after all. And the run has to wait for such an answer.
 func CheckDecision(run RunRow, change ChangeRow) error {
 	switch {
-	case change.Sandbox:
-		return refused("nobody can say what became of a command in a sandbox")
 	case change.State != core.ChangeUnknown:
 		return fmt.Errorf("%w: the change is already decided, it is %s", ErrState, change.State)
 	case run.State != core.RunParked || run.ParkReason != core.ParkChangeUnknown:

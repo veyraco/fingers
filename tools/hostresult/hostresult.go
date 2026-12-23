@@ -58,7 +58,7 @@ func (a Answer) ToolResult(maxBytes int) (port.ToolResult, error) {
 
 // details returns the facts for programs, nil when there are none.
 func details(facts map[string]json.RawMessage, full string) ([]byte, error) {
-	if full == "" {
+	if full == "" || len(facts) == 0 {
 		if len(facts) == 0 {
 			return nil, nil
 		}

@@ -553,8 +553,10 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 	a.e.count(func(s *Stats) { s.Resumed++ })
 	// The hook may be new here, and the flags stay with the run (FG51). A run without any is named to it too: the hook may have
 	// ended its work for the run before, and nothing else tells it that the run is back until a call or the end of a turn.
-	if err := a.e.h.Sandbox.Flags(ctx, a, a.private, a.hosts); err != nil {
-		return err
+	if a.private || len(a.hosts) > 0 {
+		if err := a.e.h.Sandbox.Flags(ctx, a, a.private, a.hosts); err != nil {
+			return err
+		}
 	}
 	if a.out == nil {
 		if err := a.connect(a.lastPair(ctx, p)); err != nil {

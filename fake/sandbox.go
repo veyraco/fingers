@@ -345,7 +345,6 @@ func (box *sandbox) short(r port.ToolResult, limit int) port.ToolResult {
 			return refusal(port.ToolError, "the details of the command are no object: "+err.Error())
 		}
 	}
-	facts["full"] = path
 	r.Details, _ = json.Marshal(facts) // it is made of what was just read, and a text
 	return cut(r, limit)
 }

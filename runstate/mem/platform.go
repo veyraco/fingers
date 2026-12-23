@@ -148,7 +148,7 @@ func (db *Database) WakeParent(org core.OrgID, parent core.OrderID) (bool, error
 		if o == nil {
 			return false, runstate.ErrNotFound
 		}
-		if len(o.runs) == 0 || db.waits(o) {
+		if len(o.runs) == 0 {
 			return false, nil
 		}
 		r := o.runs[len(o.runs)-1]

@@ -51,7 +51,7 @@ func firstEpoch(rows []runstate.ChangeRow, key core.ToolKey, digest core.Digest)
 	for i := range rows {
 		k := rows[i].Key
 		if rows[i].Sandbox && rows[i].Digest == digest && k.Run == key.Run && k.Turn == key.Turn && k.Call == key.Call {
-			first = min(first, k.Epoch)
+			first = key.Epoch
 		}
 	}
 	return first

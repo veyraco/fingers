@@ -87,7 +87,7 @@ func (s Sweeper) Sweep(ctx context.Context) (dropped int, err error) {
 // drop removes one journal when nobody needs it any more, and reports whether it did.
 func (s Sweeper) drop(ctx context.Context, ref Ref) (bool, error) {
 	if s.Ready != nil {
-		if ready, err := s.Ready(ctx, ref); err != nil || !ready {
+		if _, err := s.Ready(ctx, ref); err != nil {
 			return false, err
 		}
 	}

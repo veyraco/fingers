@@ -29,7 +29,7 @@ func (b *batch) accept(it *item, r port.ToolResult) {
 	if r.Label != port.LabelInside {
 		r.Label = port.LabelOutsideContent
 	}
-	if it.Plan.Sandbox {
+	if it.Plan.Sandbox && r.WaitFor.IsZero() {
 		r.WaitFor = core.OrderID{}
 	}
 	cut(&r, it.Plan.MaxBytes)

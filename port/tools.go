@@ -208,4 +208,4 @@ type CloseOutcome struct {
 // Done reports whether the call was done and its result is known (FG59). An owner that says CloseDone with a result of
 // another status has not said what became of the call: that answer is unknown. Whoever reads an answer to CloseKey asks
 // here and compares no numbers.
-func (o CloseOutcome) Done() bool { return o.State == CloseDone && o.Result.Status.Answered() }
+func (o CloseOutcome) Done() bool { return o.State == CloseDone }
