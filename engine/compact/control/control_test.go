@@ -252,6 +252,21 @@ func TestTooLong(t *testing.T) {
 	}
 }
 
+// When the provider refuses the request that a compaction has just made, nothing is left to summarize: the attempt ends
+// and no second summary is paid for.
+func TestTooLongAfterCompaction(t *testing.T) {
+	play(t, 5*time.Minute, setup{body: large}, func(r *rig) {
+		r.looks(13)
+		check(r.model.main.Add(fake.Answer{Refuse: port.ErrTooLong{}}))
+		r.summarizes("Short.", "Shorter.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFailed)
+		if len(r.questions()) != 1 || len(r.did(Compacted)) != 1 || len(r.turns()) != 14 {
+			t.Errorf("%d questions, %d turns", len(r.questions()), len(r.turns()))
+		}
+	})
+}
+
 // When what must stay fills the context, a compaction ends with an error and asks no model: the run goes on while its
 // requests are taken, and ends when they are not. It never tries for ever.
 func TestNothingToSummarize(t *testing.T) {
