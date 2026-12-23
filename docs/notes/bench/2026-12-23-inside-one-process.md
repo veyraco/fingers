@@ -1,14 +1,14 @@
 # 2026-12-23: turns, waiting runs and the prefix inside one process
 
-**An indication only.** The numbers come from shared machines of GitHub, one run each, a different processor for each program.
+**An indication only.** The numbers come from shared machines of GitHub, one run each, not all on the same processor.
 They decide nothing and change no number in [limits-and-clock.md](../../architecture/limits-and-clock.md).
 
 | | |
 | --- | --- |
-| Commit | `87b294c80061cf83074203f001a7eb114912f92a`, Go 1.27.0 |
+| Commit | `87b294c80061cf83074203f001a7eb114912f92a` (`turns`, `prefix`) and `2957e0102e4e5c9ead6668da41b183e61906cb08` (`waiting`), Go 1.27.0 |
 | Commands | `ci/bench.sh turns`, `ci/bench.sh waiting`, `ci/bench.sh prefix`: every program without an argument |
-| Runs of the workflow `bench` | 51240337083 (`turns`), 51240341856 (`waiting`), 51240346554 (`prefix`) |
-| Machines | 4 processors each: AMD EPYC 9V74 (`turns`), Intel Xeon Platinum 8370C (`waiting`), AMD EPYC 7763 (`prefix`) |
+| Runs of the workflow `bench` | 51240337083 (`turns`), 51243595980 (`waiting`), 51240346554 (`prefix`) |
+| Machines | 4 processors each: AMD EPYC 9V74 (`turns`), AMD EPYC 7763 (`waiting` and `prefix`) |
 | Stores | In memory. No journal on a disk, no network, no server |
 
 [README.md](README.md) says what each number means.
@@ -45,18 +45,27 @@ well. Adding the 200th turn takes 0.02 ms.
 
 ## Waiting runs
 
-| History | Runs | Live bytes per run | Resident bytes per run | Resident, all |
-| --- | --- | --- | --- | --- |
-| 24 KB | 500 | 123 KB | 139 KB | 81 MB |
-| 24 KB | 2,000 | 122 KB | 132 KB | 276 MB |
-| 200 KB | 500 | 567 KB | 693 KB | 358 MB |
-| 200 KB | 2,000 | 566 KB | 691 KB | 1,393 MB |
+| History | Runs | In use, per run | Resident per run, untouched | Resident per run, after memory was given back | Resident, all, untouched |
+| --- | --- | --- | --- | --- | --- |
+| 24 KB | 500 | 123 KB | 184 KB | 138 KB | 103 MB |
+| 24 KB | 1,000 | 123 KB | 175 KB | 135 KB | 186 MB |
+| 24 KB | 2,000 | 122 KB | 172 KB | 133 KB | 355 MB |
+| 24 KB | 2,000, at the end of the hold | not read | 219 KB | not read | 449 MB |
+| 200 KB | 500 | 567 KB | 952 KB | 695 KB | 487 MB |
+| 200 KB | 1,000 | 566 KB | 902 KB | 684 KB | 913 MB |
+| 200 KB | 2,000 | 566 KB | 909 KB | 686 KB | 1,830 MB |
+| 200 KB | 2,000, at the end of the hold | not read | **1,061 KB** | not read | 2,134 MB |
 
-GT3 asks for less than 1 MB per run: 0.69 MB with 200 KB of history, at 2,000 runs. The live
-memory rose by about 1 KB per run in 20 seconds. A part of that is what the working runs that ended leave in the store in memory,
-and 20 seconds are too short to speak of growth. The own work of the 50 runs that worked beside them had a p99 of 1.5 ms. The collector ran three
-times beside the short histories (0.23 ms at most) and not at all beside the long ones, so its pauses with a large heap (ME-2)
-are not known from this run. 8,000 runs and eight hours were not tried.
+**GT3 failed in this run.** It asks for less than 1 MB per run, and it is compared with the untouched number at the default
+`GOGC`: with 200 KB of history that was 0.90 to 0.95 MB while the runs came, and 1.06 MB after 20 seconds beside 50 runs that
+work. The memory of those 50 is in the last number. The 0.69 MB after memory was given back do not count for GT3, because an
+installation does not give it back at that moment. What follows from this is decided with the measurement on a larger machine.
+
+The memory in use rose by about 1 KB per run in 20 seconds. A part of that is what the working runs that ended leave in the store
+in memory, and 20 seconds are too short to speak of growth. The own work of the 50 runs that worked beside them had a p99 of
+1.5 ms. In the untouched processes the collector ran three times during the hold beside the short histories (0.22 ms at most) and
+once beside the long ones (0.12 ms), which is too little to know its pauses with a large heap (ME-2). 8,000 runs and eight hours
+were not tried.
 
 ### Shards of a dead copy
 
@@ -64,10 +73,11 @@ are not known from this run. 8,000 runs and eight hours were not tried.
 
 | Runs of the others afterwards | Shards found again after, p50 | Slowest | Most runs of a copy | Looks, part of all statements |
 | --- | --- | --- | --- | --- |
-| 4,500 | 9.98 s | 9.98 s | 4,510 | 0.14% |
-| 5,000 | 9.98 s | 10.99 s | 5,011 (0.2% above the plan) | 0.18% |
+| 4,500 | 9.98 s | 9.98 s | 4,531 | 0.14% |
+| 5,000 | 9.98 s | 9.98 s | 5,001 (0.02% above the plan) | 0.12% |
 
-The bounds are 15 s, 10% and 1%. All three hold here, so nothing speaks for another value of `movedAtOnce`, `firstClaim` or
+The run before this one (51240341856, commit `87b294c`) had 10.99 s, 5,011 runs and 0.18% in the second row. The bounds are 15 s,
+10% and 1%. All three hold in both runs, so nothing speaks for another value of `movedAtOnce`, `firstClaim` or
 `handOverPause`. Almost all of the time is the lease of 10 s. The copy died right after a renewal, which is close to the worst
 moment, and there was one death of each kind. The part of the looks is measured against an assumed 500 turns per second and
 copy, with 0.6 statements each. A lone first copy has all shards after 7 looks and 3.0 s.
@@ -79,13 +89,13 @@ copy, with 0.6 statements each. A lone first copy has all shards after 7 looks a
 
 | From the end of a run's turn to the release of its shard | |
 | --- | --- |
-| p50 | 3.9 s |
+| p50 | 3.5 s |
 | p95 | 9.6 s |
-| Longest | 11.2 s |
-| Runs that waited more than 1 s | 72% |
+| Longest | 11.7 s |
+| Runs that waited more than 1 s | 69% |
 
-The p95 is above the 1 s at which another `Lose` has to be proposed. It follows from the assumed lengths, so the first step is to
-measure the lengths of real turns.
+The p95 is above 1 s. It follows from the assumed lengths, so `Lose` stays as it is: the lengths of real turns are measured first,
+against the server, and then it is decided.
 
 ## Prefix
 
@@ -113,3 +123,4 @@ good it is for a real model.
 With pictures the quick estimate (`atMost` in `engine/compact/control`) counts the encoded picture as text. In the program's own
 copy of that reckoning, one request in twenty is estimated at 3.7 times its count or more. As the code reads, the engine then looks
 at the conversation and reckons again with 1,400 tokens for a picture, so this costs a read of the journal and no compaction.
+FX-52 changes the quick estimate to the same count for a picture.

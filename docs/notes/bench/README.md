@@ -44,7 +44,7 @@ One JSON object on the standard output; what the program says meanwhile goes to 
 | `machine` | Processor, number of processors, system. Never a name of the machine |
 | `go` | The Go version |
 | `params` | The settings |
-| `metrics` | One member for each part. The unit is the end of a name: `_ms`, `_us`, `_bytes`, `_per_s` |
+| `metrics` | One member for each part. The unit stands in the name: `ms`, `us`, `bytes`, `per_s` |
 
 A list of times is given as `count`, `p50_ms`, `p95_ms`, `p99_ms`, `p999_ms` and `max_ms`. A percentile is the nearest
 rank: a value that was measured.
@@ -69,22 +69,31 @@ the answer still arrives does not make the turn longer, so it shows in `cpu_ms_p
 
 **The load generator** works in the same process. `generator_cpu_ms_per_turn` is what its model and its tools take for a
 turn when they run alone, and `generator_cpu_share` is that part of `cpu_ms_per_turn`. The timers of the pieces and the
-bookkeeping of the program are not in that share.
+bookkeeping of the program are not in that share. `allocations_per_turn` and `allocated_bytes_per_turn` hold what the program
+itself allocates too: the results of its tools and what its stores in memory keep.
 
 ### `waiting`
 
 | Part | Members |
 | --- | --- |
-| `memory` | For each history, in a process of its own: `live_bytes_per_run` (heap and stacks after a collection) and `resident_bytes_per_run` at each number of runs, `growth_bytes_per_run` over the time of `-hold`, `own_work_beside_them` of 50 runs that work meanwhile, `collector_pause` (GT3, ME-2) |
+| `memory` | For each history, at each number of runs: `live_bytes_per_run` (heap and stacks after a collection) and `resident_bytes_per_run_after_release`; `growth_bytes_per_run` over the time of `-hold`, `own_work_beside_them` of 50 runs that work meanwhile, `collector_pause` (ME-2). `untouched` is the same load in a second process: `resident_bytes_per_run_untouched` at each number of runs and `at_the_end_of_the_hold` (GT3) |
 | `shards` | `first_copy`: how long a lone copy needs for all shards. `dead_copy`: `death_to_adoption`, the time until another copy has listed the runs of a shard; `most_runs_to_plan`; the looks of all copies, as a part of all statements |
 | `handover` | `end_of_turn_to_release`: how long a run waits for the longest turn of its shard, up to the release |
+
+**Two resident sizes.** `resident_bytes_per_run_after_release` is read after the program has forced a collection and given all
+free memory back to the system. It leaves out the room that the heap takes between two collections. For
+`resident_bytes_per_run_untouched` nothing is forced and nothing is given back from the first run on, so that room is in it: with
+the default `GOGC` the heap grows to about twice what is in use before it is collected. **GT3 is compared with the untouched
+number**, and it fails when one of them is above 1 MB for a run with 200 KB of history. The one at the end of the hold also holds
+the memory of the 50 runs that work. The untouched number depends on how far the heap is from its next collection.
 
 The runs wait inside a model step. Their journals are thrown away, because an installation has them in a store. The copies of
 `shards` hold runs and do nothing with them, and every statement takes 2 ms. The part of the looks rests on two assumed numbers, `turns_per_s_of_a_copy`
 and `statements_per_turn`. The lengths of the turns in `handover` are an assumption as well: nine of ten take at most 2 s,
 the others up to 20 s.
 
-GT3 itself asks for 8,000 runs and eight hours, which needs a machine with more than 9 GB:
+GT3 itself asks for 8,000 runs and eight hours, which needs a machine with more than 10 GB, and the hold comes twice for each
+history:
 `waiting -measure memory -runs 2000,5000,8000 -hold 8h`.
 
 ### `prefix`
@@ -109,8 +118,8 @@ much a customer saves, and not how good the estimate is for a real model.
 | Measurement | When | Then |
 | --- | --- | --- |
 | ME-1: reading the stream and encoding | Less than 1,000 turns per second at a p99 of 20 ms, or more than 30% of the processor time of a turn, after one round of work on the Go code | A reader of the stream in Rust |
-| ME-2: memory | More than 1 MB for a run with 200 KB, or pauses of the collector that break GT1 | A store of the transcript in Rust |
+| ME-2: memory | More than 1 MB for a run with 200 KB, untouched, or pauses of the collector that break GT1 | GT3 has failed. What follows (another `GOGC`, a smaller history in memory, a store of the transcript in Rust) is decided with the measurement on a larger machine |
 | ME-3: estimate | A median error above 10% with a model of our own | A tokenizer |
 | ME-5: cache | One request that does not follow | A fault to repair, no choice |
 | Shards of a dead copy | A shard later than 15 s for runs that a person waits for, 30 s for all; a copy more than 10% above its plan; looks that are 1% of the statements | Other values for `movedAtOnce`, `firstClaim` or `handOverPause` |
-| Wait for the longest turn | A p95 above 1 s | A proposal for another `Lose` |
+| Wait for the longest turn | A p95 above 1 s with the lengths of real turns | A proposal for another `Lose` |
