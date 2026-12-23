@@ -2,7 +2,6 @@ package sandbox
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -10,13 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/proto"
-
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/openaichat"
 	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/engine/lifecycle"
 	"github.com/veyraco/fingers/fake"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
@@ -29,7 +27,8 @@ import (
 	"github.com/veyraco/fingers/sim/kernel"
 )
 
-// office is one installation in the simulator with whole engines: their sessions are what is tested.
+// office is one installation in the simulator with whole engines and their life cycles: the sessions are what is tested, and
+// how the life cycle uses them.
 type office struct {
 	t      *testing.T
 	w      *kernel.World
@@ -44,19 +43,26 @@ type office struct {
 }
 
 type engineCopy struct {
-	o     *office
-	name  string
-	id    core.CopyID
-	rt    core.Runtime
-	e     *engine.Engine
-	k     *shard.Keeper
-	s     *Sessions
-	ports fake.Ports
-	state runstate.Store
+	o      *office
+	name   string
+	id     core.CopyID
+	rt     core.Runtime
+	e      *engine.Engine
+	k      *shard.Keeper
+	s      *Sessions
+	life   *lifecycle.Lifecycle
+	broker *watched
+	ports  fake.Ports
+	state  runstate.Store
 }
 
-// inOffice plays one scenario with several seeds. build returns what is looked at when the time is over.
+// inOffice plays one scenario with several seeds, for ten minutes. build returns what is looked at when the time is over.
 func inOffice(t *testing.T, seeds int, build func(o *office) (after func())) {
+	t.Helper()
+	inOfficeUntil(t, seeds, 10*time.Minute, build)
+}
+
+func inOfficeUntil(t *testing.T, seeds int, until time.Duration, build func(o *office) (after func())) {
 	t.Helper()
 	for seed := 1; seed <= seeds; seed++ {
 		w := kernel.New(uint64(seed))
@@ -69,6 +75,7 @@ func inOffice(t *testing.T, seeds int, build func(o *office) (after func())) {
 			tools[i].Core = true
 		}
 		o.host = must(fake.NewHost(w.Runtime("host"), o.script, tools...))
+		check(o.host.Proofs.Set("done", agrees))
 		// A command says what it did. "secret" reads private data, "slow" in its text makes it take a while.
 		o.host.Sandboxes.Use(func(files map[string][]byte, p port.ToolPlan) port.ToolResult {
 			r := fake.RunCommand(files, p)
@@ -104,7 +111,7 @@ func inOffice(t *testing.T, seeds int, build func(o *office) (after func())) {
 			}
 			return nil
 		})
-		if err := w.Run(10 * time.Minute); err != nil {
+		if err := w.Run(until); err != nil {
 			t.Fatal(err)
 		}
 		after()
@@ -118,17 +125,22 @@ func (o *office) add(name string, id byte) *engineCopy {
 	rt := o.w.Runtime(name)
 	c := &engineCopy{o: o, name: name, id: core.CopyID{id}, rt: rt, ports: o.host.Connect(rt), state: o.db.Connect(rt)}
 	held := &struct{ *shard.Keeper }{}
-	broker := &watched{SandboxBroker: c.ports.Sandbox, before: o.flagsStay}
-	c.s = New(Deps{RT: rt, Broker: broker, State: c.state, Lease: held})
-	o.w.Check("the sandboxes of "+name, func() error { return broker.broken })
+	c.broker = &watched{SandboxBroker: c.ports.Sandbox, rt: rt, fails: map[string]int{}, takes: map[string]time.Duration{}, before: o.flagsStay}
+	c.s = New(Deps{RT: rt, Broker: c.broker, State: c.state, Lease: held})
+	o.w.Check("the sandboxes of "+name, func() error { return c.broker.broken })
+	sealer := journal.NewSealer(rt, c.ports.KeyRing)
+	c.life = lifecycle.New(lifecycle.Deps{
+		RT: rt, Lease: held, State: c.state, Journal: o.kept, Sealer: sealer, Objects: c.ports.Objects, Proof: c.ports.Proof,
+		Rules: rules{}, Sandbox: c.s, Approvals: person{},
+	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	c.e = engine.New(engine.Deps{
 		RT: rt, Copy: c.id, Config: engine.Config{Shards: 4}, Lease: held, Journal: o.kept, Signals: o.kept,
-		Sealer: journal.NewSealer(rt, c.ports.KeyRing), State: c.state,
+		Sealer: sealer, State: c.state,
 		Prompt: prompt.New(c.ports.Definitions, c.ports.Tools, families, 1<<20), Families: families,
 		Model: c.ports.Model, Tools: c.ports.Tools, Defs: c.ports.Definitions, Memory: c.ports.Memory, Objects: c.ports.Objects,
 		Tokens: c.ports.Tokens, Access: c.ports.Access, Live: c.ports.Live, Steps: c.ports.Records, Updates: c.ports.Updates,
-		Hooks: engine.Hooks{Sandbox: c.s, Lifecycle: ending{c}, Recovery: taking{c}}, Orders: message{},
+		Hooks: engine.Hooks{Sandbox: c.s, Lifecycle: c.life, Recovery: taking{c}}, Orders: message{},
 	})
 	c.k = shard.New(rt, c.state, c.id, shard.Config{Address: name, Zone: "zone-1"}, c.e)
 	held.Keeper = c.k
@@ -161,63 +173,20 @@ func (message) Message(context.Context, port.RunContext) ([]dialect.ContentPart,
 	return []dialect.ContentPart{{Kind: dialect.ContentText, Text: []byte("Tidy the records of the spring season.")}}, nil
 }
 
-// ending is a life cycle that writes the saved files into what it writes.
-type ending struct{ c *engineCopy }
+// agrees is the proof that a job is done.
+var agrees = port.ProofResult{State: port.ProofProved, Evidence: port.Evidence{Kind: core.ProofOutsideEvent, ID: "the records agree"}}
 
-func (l ending) entry(r engine.Run, kind journal.Kind, m proto.Message) (journal.Pos, error) {
-	plain, err := journal.EncodeBody(kind, m)
-	if err != nil {
-		return journal.Pos{}, err
-	}
-	return r.Append(kind, plain)
+type rules struct{}
+
+func (rules) Rule(context.Context, port.RunContext) (port.DoneRule, error) {
+	return port.DoneRule{Name: "done"}, nil
 }
 
-func (l ending) Park(ctx context.Context, r engine.Run, why core.ParkReason, due time.Time, note string) error {
-	saved := l.c.s.Checkpoint(r)
-	at, err := l.entry(r, journal.KindPark, &journalv1.Park{Reason: uint32(why), CheckpointRef: saved, Note: note})
-	if err != nil {
-		return err
-	}
-	return l.c.state.Park(ctx, r.Fence(), runstate.ParkInput{
-		Org: r.Context().Org, Run: r.Context().Run, Order: r.Context().Order, Reason: why, OrderState: core.OrderParked, DueAt: due,
-		LastEpoch: at.Epoch, LastNumber: at.Number, CheckpointRef: saved,
-	})
-}
+// person says yes to the one call that asks.
+type person struct{}
 
-// Resume brings the yes of the person that the run waited for.
-func (ending) Resume(_ context.Context, r engine.Run) error {
-	r.Approve(core.DigestOf("records__delete", []byte(oldRecord)))
-	return nil
-}
-
-func (l ending) Finish(ctx context.Context, r engine.Run) (engine.Verdict, error) {
-	if err := l.c.s.Release(ctx, r); err != nil { // before the end is written, so that it can name the files
-		return engine.Ended, err
-	}
-	return l.close(ctx, r, core.OutcomeFinished, core.OrderDone)
-}
-
-func (l ending) Fail(ctx context.Context, r engine.Run, cause engine.Cause) (engine.Verdict, error) {
-	l.c.o.t.Errorf("the run fails: %+v", cause)
-	return l.close(ctx, r, core.OutcomeFailed, core.OrderNotFinished)
-}
-
-func (l ending) close(ctx context.Context, r engine.Run, outcome core.Outcome, order core.OrderState) (engine.Verdict, error) {
-	at, err := l.entry(r, journal.KindClose, &journalv1.Close{Outcome: uint32(outcome), Totals: r.Totals()})
-	if err != nil {
-		return engine.Ended, err
-	}
-	in := runstate.EndInput{
-		Org: r.Context().Org, Run: r.Context().Run, Order: r.Context().Order, Outcome: outcome, OrderState: order,
-		LastEpoch: at.Epoch, LastNumber: at.Number, CheckpointRef: l.c.s.Checkpoint(r),
-	}
-	if order == core.OrderDone {
-		in.Evidence = must(json.Marshal(map[string]any{"kind": core.ProofOutsideEvent, "id": "the records agree"}))
-	}
-	if _, err := l.c.state.EndRun(ctx, r.Fence(), in); err != nil {
-		return engine.Ended, err
-	}
-	return engine.Ended, l.c.o.kept.Close(ctx, journal.Ref{Org: in.Org, Run: in.Run}, l.c.rt.Now())
+func (person) Approved(context.Context, port.RunContext) ([]core.Digest, error) {
+	return []core.Digest{core.DigestOf("records__delete", []byte(oldRecord))}, nil
 }
 
 // taking takes the runs of another copy over in the simplest way that is right.
@@ -228,6 +197,7 @@ func (t taking) Adopt(ctx context.Context, e *engine.Engine, g runstate.ShardGra
 	if err != nil {
 		return err
 	}
+	fence, _ := t.c.k.Fence(g.Shard)
 	for _, row := range rows {
 		ref := journal.Ref{Org: row.Org, Run: row.ID}
 		entries, last, err := journal.Load(ctx, t.c.o.kept, journal.NewSealer(t.c.rt, t.c.ports.KeyRing), ref)
@@ -239,10 +209,19 @@ func (t taking) Adopt(ctx context.Context, e *engine.Engine, g runstate.ShardGra
 			if n := len(entries); n > 0 && entries[n-1].At.After(ended) {
 				ended = entries[n-1].At
 			}
-			fence, _ := t.c.k.Fence(g.Shard)
 			if err := t.c.state.CrashInterval(ctx, fence, runstate.CrashInput{
 				Org: row.Org, Run: row.ID, DeadCopy: previous.Copy, EndedAt: ended,
 			}); err != nil {
+				return err
+			}
+		}
+		if settled, err := t.c.life.Settle(ctx, fence, row, entries); err != nil {
+			return err
+		} else if settled {
+			continue
+		}
+		if len(entries) > 0 && last.Epoch != fence.Epoch {
+			if entries, last, err = t.open(ctx, fence, row, entries, last); err != nil {
 				return err
 			}
 		}
@@ -251,6 +230,22 @@ func (t taking) Adopt(ctx context.Context, e *engine.Engine, g runstate.ShardGra
 		}
 	}
 	return nil
+}
+
+// open writes the open entry of the new epoch, as engine/recovery does. Without it the life cycle finds a gap at the end.
+func (t taking) open(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry, last journal.Pos) ([]journal.Entry, journal.Pos, error) {
+	ref := journal.Ref{Org: row.Org, Run: row.ID}
+	plain := must(journal.EncodeBody(journal.KindOpen, &journalv1.Open{
+		CopyId: t.c.id[:], Reason: journalv1.OpenReason_OPEN_REASON_TAKEOVER, Attempt: uint32(row.Attempt), ManifestHash: row.ManifestHash[:],
+		LastAccepted: &journalv1.Position{Epoch: uint32(last.Epoch), Number: uint32(last.Number)},
+	}))
+	e := journal.Entry{Pos: journal.Pos{Epoch: f.Epoch, Number: last.Number + 1}, Kind: journal.KindOpen, At: t.c.rt.Now()}
+	e.Body = must(journal.NewSealer(t.c.rt, t.c.ports.KeyRing).Seal(row.Org, ref, e.Pos, e.Kind, plain))
+	if err := t.c.o.kept.Append(ctx, ref, e); err != nil {
+		return nil, journal.Pos{}, err
+	}
+	e.Body = plain
+	return append(entries, e), e.Pos, nil
 }
 
 // job is one order with its run.
@@ -294,6 +289,44 @@ func (j *job) row() runstate.RunRow {
 }
 
 func (j *job) boxes() []fake.SandboxState { return j.o.host.Sandboxes.Of(j.rc.Run) }
+
+// is reports whether the run has come to a state.
+func (j *job) is(s core.RunState) func() bool { return func() bool { return j.row().State == s } }
+
+// goOn gives the parked run a place again, with the yes of the person that it waited for.
+func (j *job) goOn() {
+	j.o.host.Tools.Approve(j.rc, port.ToolPlan{Digest: core.DigestOf("records__delete", []byte(oldRecord))})
+	check(j.o.db.ResumeRun(j.rc.Org, j.rc.Run, j.rc.Handle))
+	for _, c := range j.o.copies {
+		if !j.o.w.Killed(c.name) {
+			c.e.Wake(j.rc.Org, j.rc.Run, engine.WakeResume)
+		}
+	}
+}
+
+// stops tells the run to stop, as the platform does. A sweep finds it.
+func (j *job) stops() {
+	check(j.o.kept.Put(context.Background(), journal.Ref{Org: j.rc.Org, Run: j.rc.Run}, journal.Signal{ID: [16]byte{1}, Kind: journal.SignalStop}))
+	must(j.o.db.NoteSignal(j.rc.Org, j.rc.Run))
+}
+
+// file returns what a file holds in a sandbox that starts from the files that the row names: nothing without a name.
+func (j *job) file(path string) string {
+	other := port.RunContext{Org: j.rc.Org, Run: j.rc.Run}
+	other.Run[0] ^= 0xff
+	must(j.o.host.Sandboxes.Connect(core.NewRuntime()).Bind(context.Background(), other, j.row().CheckpointRef))
+	return string(j.o.host.Sandboxes.Of(other.Run)[0].Files[path])
+}
+
+// stretch returns the only time in which the run had its place.
+func (j *job) stretch() runstate.IntervalRow {
+	j.o.t.Helper()
+	all := j.o.db.Intervals(j.rc.Org, j.rc.Run)
+	if len(all) != 1 || all[0].Open() {
+		j.o.t.Fatalf("the run was held in %+v", all)
+	}
+	return all[0]
+}
 
 // holder returns the copy that has the run.
 func (j *job) holder() *engineCopy {
@@ -349,6 +382,9 @@ const (
 	replaced  = "the sandbox was replaced"
 	oldRecord = `{"id":"9"}`
 )
+
+// waits is a call that a person has to approve. The run keeps its place for a while, and then it parks.
+func waits() [2]string { return [2]string{"records__delete", oldRecord} }
 
 // A job without sandbox tools has no sandbox. One with them has one, which is given back with
 // its files before the run ends (FG2, FG38).
@@ -481,42 +517,4 @@ func TestAnotherCopyFindsTheCommand(t *testing.T) {
 	if midway < seeds/4 {
 		t.Errorf("only in %d of %d runs a command was running when its copy died", midway, seeds)
 	}
-}
-
-// A run that parked goes on with its files on another copy, in a sandbox whose broker knows what the run has read before
-// anything starts there (FG39, FG51).
-func TestParkedRunComesBack(t *testing.T) {
-	inOffice(t, 10, func(o *office) func() {
-		o.add("a", 1)
-		o.add("b", 2)
-		j := o.place(7200)
-		j.says(0, writes("notes", "closes at six"), runs("secret"))
-		j.says(0, [2]string{"records__delete", oldRecord}) // waits for a person, and parks
-		j.says(0, reads("notes"))
-		j.says(0)
-		o.after(func() bool { return j.row().State == core.RunParked }, time.Second, func() {
-			if boxes := j.boxes(); len(boxes) != 1 || !boxes[0].Released {
-				t.Errorf("while the run is parked its sandboxes are %+v", boxes)
-			}
-			o.w.Kill(j.holder().name)
-			rt := o.w.Runtime("test")
-			rt.Sleep(30 * time.Second)
-			o.host.Tools.Approve(j.rc, port.ToolPlan{Digest: core.DigestOf("records__delete", []byte(oldRecord))})
-			check(o.db.ResumeRun(j.rc.Org, j.rc.Run, j.rc.Handle))
-			for _, c := range o.copies {
-				if !o.w.Killed(c.name) {
-					c.e.Wake(j.rc.Org, j.rc.Run, engine.WakeResume)
-				}
-			}
-		})
-		return func() {
-			messages := j.finished()
-			j.told(messages, replaced, 1)
-			boxes := j.boxes()
-			if len(boxes) != 2 || !boxes[1].Ref.Restored || !boxes[1].Private || !slices.Equal(boxes[1].Hosts, []string{"example.com"}) {
-				t.Errorf("the sandboxes of the run are %+v", boxes)
-			}
-			j.told(messages, "closes at six", 2)
-		}
-	})
 }

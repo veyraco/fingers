@@ -20,6 +20,9 @@
 //   - An order is done only with the id of an evidence that named code returned (FG12, FG13). What the model says about its
 //     work is never looked at.
 //   - The end of a run, the state of its order and the evidence are one write (FG15).
+//   - Before the entry of a park or of an end is written, the files of the run are saved and its sandbox is given back
+//     (FG39). So the entry and the row name the newest saved files, and the seconds of the sandbox are noted while the run
+//     still has its place. What fails there keeps no run from ending.
 //   - Nothing that can wait holds the place: the record is packed after the end of the run.
 package lifecycle
 
@@ -61,7 +64,16 @@ type Approvals interface {
 	Approved(ctx context.Context, rc port.RunContext) ([]core.Digest, error)
 }
 
-// Deps is what a life cycle works with (FG15). All fields are needed, except the two whose comment says otherwise.
+// Sandbox is what the life cycle needs of the sandbox of a run (FG39). The sessions of engine/sandbox have it.
+type Sandbox interface {
+	// Release saves the files of the run and gives its sandbox back. It takes a bounded time. A second call for the same end
+	// does nothing.
+	Release(ctx context.Context, r engine.Run) error
+	// Checkpoint returns the name of the newest saved files of the run, empty when it has none.
+	Checkpoint(r engine.Run) string
+}
+
+// Deps is what a life cycle works with (FG15). All fields are needed, except the three whose comment says otherwise.
 type Deps struct {
 	RT      core.Runtime
 	Lease   engine.LeaseView
@@ -71,6 +83,8 @@ type Deps struct {
 	Objects port.Objects
 	Proof   port.ProofChecker
 	Rules   DoneRules
+	// Sandbox may be nil. Then no run here has a sandbox, and the names of saved files stay as they are.
+	Sandbox Sandbox
 	// Failures may be nil. Then only the first attempt of an order is followed by another one: nobody can say whether a
 	// later one failed for the same reason as the one before it.
 	Failures Failures
@@ -93,16 +107,17 @@ var _ engine.Lifecycle = (*Lifecycle)(nil)
 // New returns a life cycle for engine.Hooks.
 func New(d Deps) *Lifecycle { return &Lifecycle{d: d} }
 
-// Park implements engine.Lifecycle: the park entry first, then the row, the order and the end of the held time in one
-// write. The engine has given the sandbox back before. With core.ParkJournalUnavailable there is no entry.
+// Park implements engine.Lifecycle: the sandbox is given back, then comes the park entry, then the row, the order and the end
+// of the held time in one write. Entry and row name the saved files. With core.ParkJournalUnavailable there is no entry, and
+// the row alone names them.
 //
 // An error that wraps runstate.ErrState means that the order was closed in the meantime. Nobody would wake the run any
 // more, so the engine ends it.
 func (l *Lifecycle) Park(ctx context.Context, r engine.Run, why core.ParkReason, due time.Time, note string) error {
-	rc := r.Context()
-	in := runstate.ParkInput{Org: rc.Org, Run: rc.Run, Order: rc.Order, Reason: why, DueAt: due}
+	rc, saved := r.Context(), l.leave(ctx, r).CheckpointRef
+	in := runstate.ParkInput{Org: rc.Org, Run: rc.Run, Order: rc.Order, Reason: why, DueAt: due, CheckpointRef: saved}
 	if why != core.ParkJournalUnavailable {
-		entry := &journalv1.Park{Reason: uint32(why), Note: note}
+		entry := &journalv1.Park{Reason: uint32(why), CheckpointRef: saved, Note: note}
 		if !due.IsZero() {
 			entry.DueAt = timestamppb.New(due)
 		}
@@ -113,6 +128,25 @@ func (l *Lifecycle) Park(ctx context.Context, r engine.Run, why core.ParkReason,
 		in.LastEpoch, in.LastNumber = at.Epoch, at.Number
 	}
 	return l.writePark(ctx, r.Fence(), in)
+}
+
+// leave gives the sandbox of the run back, because the run parks or ends here, and returns its row with the name of the saved
+// files. The session counts what went wrong: a lost run finds out at its next write, and nothing else keeps it from ending.
+func (l *Lifecycle) leave(ctx context.Context, r engine.Run) runstate.RunRow {
+	if l.d.Sandbox != nil {
+		_ = l.d.Sandbox.Release(ctx, r)
+	}
+	return l.row(r)
+}
+
+// row returns the row of the run with the name of its newest saved files. The row that the run has is the one that was read
+// when it came here.
+func (l *Lifecycle) row(r engine.Run) runstate.RunRow {
+	row := r.Row()
+	if l.d.Sandbox != nil {
+		row.CheckpointRef = l.d.Sandbox.Checkpoint(r)
+	}
+	return row
 }
 
 func (l *Lifecycle) writePark(ctx context.Context, f core.Fence, in runstate.ParkInput) error {

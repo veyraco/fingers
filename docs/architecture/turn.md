@@ -186,7 +186,8 @@ read, and once when a run is taken up.
   no request. Of the hooks only `SandboxSession.Flags`, `SandboxSession.Release` and `Lifecycle.Fail` are still
   called, and `CallHook.After` for an answer that counts.
 - **A parked run** has no task. A signal gives it a short one, without a place: a stop closes it, a steer message
-  stays where it is until the run is resumed.
+  stays where it is until the run is resumed. The stop does not wait for the journal: when the journal has a gap, cannot
+  be read or takes no entry, the run ends by its row alone, and nothing is written behind the gap.
 
 ## How a stretch of a run ends
 
@@ -206,9 +207,11 @@ A panic elsewhere ends less: in a tool it is a lost answer of that call, in `Cal
 whoever listens to the events nothing at all (DV-11, DV-13). `Stats.Panics` counts all of them, and `Stats.LastPanic`
 has the stack.
 
-The sandbox is given back before `Lifecycle.Fail` and `Lifecycle.Park`, and after a `Finish` that ended or parked the
-run. When the run store cannot be written, the write is tried again for as long as the copy holds the shard: a run
-whose rows are not written must not go on.
+The life cycle gives the sandbox back before it writes that the run parks or ends, so that the entry and the row can
+name the saved files ([sandbox.md](sandbox.md)). The engine asks for it too, before `Lifecycle.Fail` and
+`Lifecycle.Park` and after a `Finish` that ended or parked the run; the second call for the same end does nothing.
+When the run store cannot be written, the write is tried again for as long as the copy holds the shard: a run whose
+rows are not written must not go on.
 
 ## Shards come and go
 
@@ -282,6 +285,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | A broken answer runs no call; one that broke before its first part is asked again | `TestBrokenStream` |
 | A conversation that is too long is asked again once after a compaction, and not for ever without one | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong`, `TestProviderStaysAway` and `TestNeverASummary` in `engine/compact/control` with real compactions |
 | Sandbox calls go to the hook, files are saved after a turn, the sandbox is given back | `TestSandboxHook` |
+| A stop ends a parked run whose journal has a gap, cannot be read or takes no entry; without a stop it stays parked | `TestStopOfParkedRunWithoutAJournal` in `engine/lifecycle` |
 | One notice near a limit; the end after a whole turn | `TestLimits`, `TestRepeatedCall` |
 | Tools that run together count once; a parked run holds no time | `TestHeldTime` |
 | The wait for a person keeps both bounds; a quick yes goes on in the same turn | `TestApproval` |

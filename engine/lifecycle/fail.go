@@ -32,7 +32,7 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 	// that the engine knows, and the run parks.
 	if err == nil {
 		if closed, _, _, err := fate(entries); err == nil && closed != nil {
-			return l.endAgain(ctx, r.Fence(), r.Row(), closed, entries[len(entries)-1].Pos)
+			return l.endAgain(ctx, r.Fence(), l.row(r), closed, entries[len(entries)-1].Pos)
 		}
 	}
 	e := ending{outcome: core.OutcomeFailed, state: core.OrderNotFinished}

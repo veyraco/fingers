@@ -25,23 +25,28 @@ type ending struct {
 	dueKind  core.DueKind
 }
 
-// close ends the attempt: the close entry, then the row of the run, the order, the evidence and the end of the held time
-// in one write (FG15). From the entry on the end is final (RC70).
+// close ends the attempt: the sandbox is given back, then comes the close entry, then the row of the run, the order, the
+// evidence and the end of the held time in one write (FG15). From the entry on the end is final (RC70).
+//
+// A person's stop never waits for a journal: a parked run that was stopped ends by its row alone when its journal has a gap,
+// cannot be read or takes no entry. It has done nothing since its last entry, so only the stop itself is missing there.
 func (l *Lifecycle) close(ctx context.Context, r engine.Run, e ending) (engine.Verdict, error) {
+	row := l.leave(ctx, r)
 	at, err := appendEntry(r, journal.KindClose, &journalv1.Close{
 		Outcome: uint32(e.outcome), EvidenceRef: e.evidence.ID, Totals: r.Totals(),
 	})
-	if err != nil {
+	if err != nil && (isLost(err) || e.outcome != core.OutcomeStopped || row.State != core.RunParked) {
 		return after(err), err
 	}
-	return l.end(ctx, r.Fence(), r.Row(), e, at)
+	return l.end(ctx, r.Fence(), row, e, at)
 }
 
-// end makes the state write of a close entry. When the run has ended already the first end stands (FG15).
+// end makes the state write of a close entry. row names the saved files. When the run has ended already the first end stands
+// (FG15).
 func (l *Lifecycle) end(ctx context.Context, f core.Fence, row runstate.RunRow, e ending, at journal.Pos) (engine.Verdict, error) {
 	in := runstate.EndInput{
 		Org: row.Org, Run: row.ID, Order: row.Order, Outcome: e.outcome, OrderState: e.state,
-		DueAt: e.due, DueKind: e.dueKind, LastEpoch: at.Epoch, LastNumber: at.Number,
+		DueAt: e.due, DueKind: e.dueKind, LastEpoch: at.Epoch, LastNumber: at.Number, CheckpointRef: row.CheckpointRef,
 	}
 	if e.state == core.OrderDone {
 		var err error
@@ -93,7 +98,8 @@ func evidenceBody(e port.Evidence) ([]byte, error) {
 //
 // The close entry has less than the first write had. What is missing is read from the order: the kind of the proof, and its
 // deadline when an outside event is awaited. A digest of the evidence and a deadline that the check named are lost, and a
-// failed attempt is not followed by another one, because the entry does not say why it failed.
+// failed attempt is not followed by another one, because the entry does not say why it failed. A park entry names the saved
+// files and a close entry does not: then the row keeps the name that it has.
 func (l *Lifecycle) Settle(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (settled bool, err error) {
 	closed, parked, parkedAt, err := fate(entries)
 	if err != nil {

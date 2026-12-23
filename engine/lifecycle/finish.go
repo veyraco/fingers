@@ -54,7 +54,7 @@ func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, e
 		return engine.Ended, err
 	}
 	if closed != nil {
-		return l.endAgain(ctx, f, r.Row(), closed, entries[len(entries)-1].Pos)
+		return l.endAgain(ctx, f, l.row(r), closed, entries[len(entries)-1].Pos)
 	}
 	order, err := l.order(ctx, f, rc.Org, rc.Order)
 	if err != nil {

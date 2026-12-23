@@ -45,7 +45,7 @@ type Stats struct {
 	Idle        uint64 // of GivenBack: after the hold time, while the run went on
 	Saves       uint64
 	FailedSaves uint64 // saves that did not succeed however often they were tried
-	Kept        uint64 // sandboxes that were not given back: the broker did not answer, or the lease could not be proved
+	Kept        uint64 // ends of runs whose sandbox stayed with the broker: not saved, no answer in time, or no proved lease
 	Unnoted     uint64 // sandboxes whose seconds are missing in the run store
 	NotRepeated uint64 // calls that did not run again after their sandbox was lost
 	Panics      uint64
@@ -97,6 +97,9 @@ func (s *Sessions) count(fn func(*Stats)) {
 // next one when that does no harm; any other gets a result that says that it did not run again, because it may have done
 // something outside its files before the sandbox was lost.
 func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
+	if err := ctx.Err(); err != nil { // a call that was given up does not bring its run back
+		return port.ToolResult{}, err
+	}
 	b, err := s.box(r)
 	if err != nil {
 		return port.ToolResult{}, err
@@ -164,9 +167,15 @@ func (s *Sessions) Flags(_ context.Context, r engine.Run, private bool, hosts []
 }
 
 // EndOfTurn implements engine.SandboxSession. It tells the model about a new sandbox, once, and saves the changed files. The
-// save goes on in the background: the next model step does not wait for it, the next command does.
+// save goes on in the background: the next model step does not wait for it, the next command does. The engine never calls it
+// after the Release of the same end, so a run whose sandbox stayed with the broker is back, also without a call.
 func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
-	b := s.known(r)
+	s.mu.Lock()
+	b := s.find(r)
+	if b != nil {
+		b.back(r.Context(), leftOf(r))
+	}
+	s.mu.Unlock()
 	if b == nil {
 		return nil
 	}
@@ -179,9 +188,10 @@ func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
 	return nil
 }
 
-// Release implements engine.SandboxSession. It saves all files and gives the sandbox back; a second call does nothing. A
-// broker that does not answer cannot keep the run from ending, so what fails here is counted and no error. The sandbox stays
-// open when this copy lost the run or cannot prove that it still has it.
+// Release implements engine.SandboxSession. It saves all files and gives the sandbox back; a second call for the same end does
+// nothing. A broker that does not answer cannot keep the run from ending: Release takes endFor at most, and what fails is counted
+// and no error. The sandbox stays open when its files could not be saved, and when this copy lost the run or cannot prove that it
+// still has it.
 func (s *Sessions) Release(ctx context.Context, r engine.Run) error {
 	b := s.known(r)
 	if b == nil {
@@ -191,7 +201,7 @@ func (s *Sessions) Release(ctx context.Context, r engine.Run) error {
 }
 
 // Checkpoint returns the name of the newest saved files of a run, empty when it has none. After Release it is what belongs
-// into the entry and the row that park or end the run (FG39).
+// into the entry and the row that park or end the run (FG39). When the last save failed it names older files.
 func (s *Sessions) Checkpoint(r engine.Run) string {
 	if b := s.known(r); b != nil {
 		b.mu.Lock()
@@ -203,9 +213,14 @@ func (s *Sessions) Checkpoint(r engine.Run) string {
 
 // known returns the box of a run under the epoch of its fence, nil when there is none.
 func (s *Sessions) known(r engine.Run) *box {
-	rc := r.Context()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.find(r)
+}
+
+// find is known for a caller that holds the lock.
+func (s *Sessions) find(r engine.Run) *box {
+	rc := r.Context()
 	if b := s.boxes[place{rc.Org, rc.Run}]; b != nil && b.fence == r.Fence() {
 		return b
 	}
@@ -229,14 +244,13 @@ func (s *Sessions) box(r engine.Run) (*box, error) {
 		}
 		b = &box{s: s, at: at, fence: fence, checkpoint: r.Row().CheckpointRef}
 		b.ctx, b.cancel = context.WithCancel(context.Background())
+		b.work, b.stop = context.WithCancel(b.ctx)
 		s.boxes[at] = b
 		b.mu.Lock()
 		b.startTimer()
 		b.mu.Unlock()
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.rc, b.left, b.ended = rc, leftOf(r), false // a run that was parked comes back with another handle and another clock
+	b.back(rc, leftOf(r))
 	return b, nil
 }
 
@@ -289,20 +303,36 @@ const (
 	askFor  = 10 * time.Second // the longest one call may take that moves no files
 	moveFor = time.Minute      // the longest one call may take that opens a sandbox or saves files
 
+	endFor  = time.Minute     // the longest that all of it may take when a run parks or ends
+	endRest = 5 * time.Second // of endFor: what remains when the broker is not asked any more, to notice it and to note the seconds
+
 	look         = time.Second      // how often a wait for the sandbox or for the lease looks again
-	forgetFor    = 10 * time.Minute // how long a box without a sandbox is kept
+	forgetFor    = 10 * time.Minute // how long the box of a run that stopped here, or has no sandbox, is kept
 	releaseTries = 5
 )
 
 func pause(try int) time.Duration { return min(pauseFrom<<min(try, 10), pauseTo) }
 
+// lasting returns a context that ends after d, and what has to be called when nobody needs it any more.
+func lasting(rt core.Runtime, parent context.Context, d time.Duration) (ctx context.Context, done func()) {
+	ctx, cancel := context.WithCancel(parent)
+	disarm := rt.After(d, cancel)
+	return ctx, func() {
+		disarm()
+		cancel()
+	}
+}
+
 // bounded calls fn with a context that ends after d.
 func bounded(rt core.Runtime, parent context.Context, d time.Duration, fn func(context.Context) error) error {
-	ctx, cancel := context.WithCancel(parent)
-	defer cancel()
-	defer rt.After(d, cancel)()
+	ctx, done := lasting(rt, parent, d)
+	defer done()
 	return fn(ctx)
 }
 
-// errNotOurs means that this copy may not touch the sandbox of the run any more.
-var errNotOurs = errors.New("sandbox: the run belongs to another copy")
+var (
+	// errNotOurs means that this copy may not touch the sandbox of the run any more.
+	errNotOurs = errors.New("sandbox: the run belongs to another copy")
+	// errKept means that the sandbox was not given back, so that its files are not lost.
+	errKept = errors.New("sandbox: the sandbox stays with the broker")
+)

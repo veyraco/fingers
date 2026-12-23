@@ -80,6 +80,9 @@ func (a *actor) patiently(point string, fn func(ctx context.Context) error, fina
 
 // Append implements Run. The first entry of an epoch opens it.
 func (a *actor) Append(kind journal.Kind, plain []byte) (journal.Pos, error) {
+	if a.shut != nil {
+		return journal.Pos{}, a.shut
+	}
 	if kind != journal.KindOpen && a.last.Epoch != a.fence.Epoch {
 		if err := a.openEpoch(journalv1.OpenReason_OPEN_REASON_TAKEOVER, nil); err != nil {
 			return journal.Pos{}, err

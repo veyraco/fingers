@@ -2,8 +2,10 @@ package lifecycle
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -313,6 +315,123 @@ func TestStopOfParkedRun(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A person's stop never waits for a journal, nor for an object that belongs to it. A parked run whose journal has a gap, cannot
+// be read or takes no entry ends by its row alone, and nothing is written behind the gap. Without a stop it stays parked.
+func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
+	for name, c := range map[string]struct {
+		breaks func(j *job)
+		large  bool // a result of the run is too large for its entry
+	}{
+		"it has a gap": {breaks: func(j *job) {
+			ctx, all := context.Background(), j.stored()
+			check(j.r.kept.Drop(ctx, j.ref))
+			for i, e := range all {
+				if i != 1 {
+					check(j.r.kept.Append(ctx, j.ref, e))
+				}
+			}
+		}},
+		"it cannot be read":   {breaks: func(j *job) { j.r.w.OnPoint("a", "engine/read", kernel.Fail()) }},
+		"it takes no entries": {breaks: func(j *job) { j.r.w.OnPoint("a", "engine/journal", kernel.Fail()) }},
+		"a result in an object cannot be read": {large: true, breaks: func(j *job) {
+			if keys := j.r.host.Objects.Keys(j.r.org); len(keys) != 1 {
+				j.r.t.Errorf("the objects are %q, want one result", keys)
+			}
+			j.r.w.OnPoint("a", "engine/object", kernel.Fail())
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 20*time.Minute, []fake.Tool{asks(), looksAtMuch()}, func(r *rig) func() {
+				m := r.add("a", 1)
+				j := r.place(core.LoopEngine, nil)
+				if c.large {
+					check(r.script.Add(r.says("look>a", "look>b")))
+				}
+				check(r.script.Add(r.says("setprice>a")))
+				var parked runstate.RunRow
+				entries := 0
+				r.when(j.is(core.RunParked), time.Minute, func() {
+					c.breaks(j)
+					parked, entries = j.row(), len(j.stored())
+					j.send(journal.SignalSteer, 1, "Take the blue ones.")
+					r.w.Runtime("test").Sleep(3 * time.Minute)
+					if row := j.row(); row.State != core.RunParked {
+						t.Errorf("a message ended the run: it is %s", row.State)
+					}
+					j.send(journal.SignalStop, 2, "")
+				})
+				return func() {
+					row, order := j.row(), j.order()
+					if row.State != core.RunEnded || row.Outcome != core.OutcomeStopped || order.State != core.OrderNotFinished {
+						t.Errorf("the run is %s with the outcome %s, its order is %s", row.State, row.Outcome, order.State)
+					}
+					if row.LastEpoch != parked.LastEpoch || row.LastNumber != parked.LastNumber || len(j.stored()) != entries {
+						t.Errorf("the row was %+v and is %+v, the journal had %d entries and has %d", parked, row, entries, len(j.stored()))
+					}
+					if s := m.e.Stats(); s.StopsApplied != 1 || len(j.held()) != 1 {
+						t.Errorf("the engine counted %+v", s)
+					}
+				}
+			})
+		})
+	}
+}
+
+// looksAtMuch returns a reading tool of which two results do not fit into one entry, because nothing makes them small.
+func looksAtMuch() fake.Tool {
+	t := tool("look", core.EffectReads)
+	t.Limit.MaxResultBytes = 900 << 10
+	t.Do = func(arguments []byte) port.ToolResult {
+		random, body := rand.New(rand.NewChaCha8(sha256.Sum256(arguments))), make([]byte, 800<<10)
+		for i := range body {
+			body[i] = byte('#' + random.IntN(56))
+		}
+		return port.ToolResult{Body: body}
+	}
+	return t
+}
+
+// session stands for the sandbox session of a run.
+type session struct {
+	name     string
+	released int
+}
+
+func (s *session) Release(context.Context, engine.Run) error { s.released++; return nil }
+func (s *session) Checkpoint(engine.Run) string              { return s.name }
+
+// The close entry is there and the row is not. The end that is made again names the files that the session knows, and gives
+// nothing back (FG39).
+func TestRepeatedEndNamesTheFiles(t *testing.T) {
+	for name, again := range map[string]func(l *Lifecycle, run engine.Run) (engine.Verdict, error){
+		"finish": func(l *Lifecycle, run engine.Run) (engine.Verdict, error) { return l.Finish(context.Background(), run) },
+		"fail": func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+			return l.Fail(context.Background(), run, engine.Cause{Kind: engine.CauseError, Err: errors.New("late")})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 1, time.Minute, nil, func(r *rig) func() {
+				files, released := &session{name: "files-7"}, -1
+				r.sandbox = files
+				r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+					must(appendEntry(run, journal.KindClose, &journalv1.Close{Outcome: uint32(core.OutcomeFinished), EvidenceRef: "the reply"}))
+					v, err := again(l, run)
+					released = files.released
+					return v, err
+				}
+				r.add("a", 1)
+				j := r.place(core.LoopSDK, nil)
+				return func() {
+					j.ended(core.OutcomeFinished, core.OrderDone, "open close")
+					if row := j.row(); row.CheckpointRef != "files-7" || released != 0 {
+						t.Errorf("the row names %q, and the sandbox was given back %d times", row.CheckpointRef, released)
+					}
+				}
+			})
+		})
+	}
 }
 
 // Every reason of FG50 parks a run: the entry, the row, the order, the due time, and no place. All of them go on after a

@@ -29,18 +29,31 @@ func check(err error) {
 	}
 }
 
-// watched is a sandbox broker that notes what it did, and that can be told to fail.
+// watched is a sandbox broker that notes what it did, and that can be told to fail or to take its time.
 type watched struct {
 	port.SandboxBroker
+	rt     core.Runtime
 	log    []string
 	fails  map[string]int                 // how often each method still fails before it does anything; -1 is always
+	takes  map[string]time.Duration       // how long each method takes before it does anything
+	hangs  string                         // once this tool has run no method gives an answer any more
 	before func(sb port.SandboxRef) error // looked at in front of every command
 	broken error
 }
 
 func (w *watched) did(what string) { w.log = append(w.log, what) }
 
-func (w *watched) fail(what string) error {
+// forEver is longer than any test.
+const forEver = 1000 * time.Hour
+
+// begin lets a call take its time and fail. A broker that hangs gives up with its caller, as every client does.
+func (w *watched) begin(ctx context.Context, what string) error {
+	for until := w.rt.Steady() + w.takes[what]; w.rt.Steady() < until; {
+		w.rt.Sleep(min(until-w.rt.Steady(), 250*time.Millisecond))
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
 	n := w.fails[what]
 	if n == 0 {
 		return nil
@@ -52,7 +65,7 @@ func (w *watched) fail(what string) error {
 }
 
 func (w *watched) Bind(ctx context.Context, rc port.RunContext, from string) (port.SandboxRef, error) {
-	if err := w.fail("bind"); err != nil {
+	if err := w.begin(ctx, "bind"); err != nil {
 		return port.SandboxRef{}, err
 	}
 	ref, err := w.SandboxBroker.Bind(ctx, rc, from)
@@ -63,33 +76,43 @@ func (w *watched) Bind(ctx context.Context, rc port.RunContext, from string) (po
 }
 
 func (w *watched) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey, p port.ToolPlan) (port.ToolResult, error) {
-	if err := w.fail("exec"); err != nil {
+	if err := w.begin(ctx, "exec"); err != nil {
 		return port.ToolResult{}, err
 	}
 	if w.before != nil && w.broken == nil {
 		w.broken = w.before(sb)
 	}
 	w.did(p.Tool)
-	return w.SandboxBroker.Exec(ctx, sb, key, p)
+	result, err := w.SandboxBroker.Exec(ctx, sb, key, p)
+	if p.Tool == w.hangs {
+		w.hang()
+	}
+	return result, err
+}
+
+func (w *watched) hang() {
+	for _, what := range []string{"bind", "exec", "save", "save all", "flags", "release"} {
+		w.takes[what] = forEver
+	}
 }
 
 func (w *watched) Save(ctx context.Context, sb port.SandboxRef, all bool) (string, error) {
-	if err := w.fail("save"); err != nil {
+	what := "save"
+	if all {
+		what = "save all"
+	}
+	if err := w.begin(ctx, what); err != nil {
 		return "", err
 	}
 	name, err := w.SandboxBroker.Save(ctx, sb, all)
-	switch {
-	case err != nil:
-	case all:
-		w.did("save all")
-	default:
-		w.did("save")
+	if err == nil {
+		w.did(what)
 	}
 	return name, err
 }
 
 func (w *watched) SetFlags(ctx context.Context, sb port.SandboxRef, private bool, hosts []string) error {
-	if err := w.fail("flags"); err != nil {
+	if err := w.begin(ctx, "flags"); err != nil {
 		return err
 	}
 	err := w.SandboxBroker.SetFlags(ctx, sb, private, hosts)
@@ -100,7 +123,7 @@ func (w *watched) SetFlags(ctx context.Context, sb port.SandboxRef, private bool
 }
 
 func (w *watched) Release(ctx context.Context, sb port.SandboxRef) (int32, error) {
-	if err := w.fail("release"); err != nil {
+	if err := w.begin(ctx, "release"); err != nil {
 		return 0, err
 	}
 	seconds, err := w.SandboxBroker.Release(ctx, sb)
@@ -157,7 +180,7 @@ func onBench(t *testing.T, play func(b *bench)) {
 		b.db = statemem.New(w.Runtime("store"), 1)
 		b.host = must(fake.NewHost(w.Runtime("host"), must(fake.NewScripted(nil))))
 		b.ids, b.ports, b.state = core.NewIDs(w.Runtime("host")), b.host.Connect(b.rt), b.db.Connect(b.rt)
-		b.broker = &watched{SandboxBroker: b.ports.Sandbox, fails: map[string]int{}}
+		b.broker = &watched{SandboxBroker: b.ports.Sandbox, rt: b.rt, fails: map[string]int{}, takes: map[string]time.Duration{}}
 		b.s = New(Deps{RT: b.rt, Broker: b.broker, State: b.state, Lease: b})
 		done := false
 		b.rt.Go("test", func() {
@@ -250,6 +273,14 @@ func (r *working) endTurn() { check(r.b.s.EndOfTurn(context.Background(), r)) }
 func (r *working) release() { check(r.b.s.Release(context.Background(), r)) }
 
 func (r *working) boxes() []fake.SandboxState { return r.b.host.Sandboxes.Of(r.rc.Run) }
+
+// noted returns the seconds of sandboxes that the run store knows of.
+func (r *working) noted() (seconds int64) {
+	for _, held := range r.b.db.Intervals(r.rc.Org, r.rc.Run) {
+		seconds += held.SandboxSeconds
+	}
+	return seconds
+}
 
 // has fails the test when the run did not have this many sandboxes, the last one of them open or given back.
 func (r *working) has(n int, open bool) {
