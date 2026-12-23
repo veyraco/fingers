@@ -43,6 +43,7 @@ type style struct {
 	mirrors   int  // when it sends its batches
 	saysNone  bool // knows after a restart that no loop runs
 	endsQuiet bool // sends no report after Stop
+	strict    bool // gives an error for a Stop of a start that does not run
 }
 
 const (
@@ -73,6 +74,7 @@ const (
 	endsAtLost     = "takes ErrLost for the end of the loop"
 	givesUpSoon    = "gives a loop up after a fifteenth of the time"
 	neverGivesUp   = "never gives a loop up"
+	keepsBatch     = "repeats a batch without an answer for ever"
 	noReport       = "does not report its end"
 	noOutcome      = "does not say how it ended"
 	reportsGivenUp = "reports the end of a loop that it gave up"
@@ -92,6 +94,7 @@ const (
 	alwaysLost     = "says of every batch that one before it was lost"
 	ignoresStop    = "goes on after an answer that says stop"
 	leavesCalls    = "ends without waiting for the calls that it sent"
+	cancelsCalls   = "gives up its other calls when an answer says stop"
 	noLastBatch    = "ends without mirroring the last turn"
 	saysFinished   = "says that it is finished when it was told to stop"
 	endsSlowly     = "takes half a minute to end"
@@ -131,6 +134,9 @@ type loop struct {
 
 	last  context.Context // of the report of the end
 	leave context.CancelFunc
+
+	asks context.Context // of the calls; ends with ctx
+	drop context.CancelFunc
 
 	// guarded by the lock of the worker
 	over  bool
@@ -205,6 +211,7 @@ func (w *worker) admit(rc port.RunContext, in port.ExternalStart) (wait, start b
 	l := &loop{w: w, rc: rc, in: in, session: slices.Clone(in.Resume), number: in.Sequence, heard: w.rt.Steady()}
 	l.ctx, l.end = context.WithCancel(context.Background())
 	l.last, l.leave = context.WithCancel(context.Background())
+	l.asks, l.drop = context.WithCancel(l.ctx)
 	if w.is(forgetsSession) {
 		l.session = nil
 	}
@@ -241,6 +248,9 @@ func (w *worker) Stop(_ context.Context, rc port.RunContext, id string) error {
 		}
 	case port.LaterStart(id, w.stopped[at(rc)]):
 		w.stopped[at(rc)] = id
+		if w.style.strict {
+			return errors.New("this start does not run")
+		}
 	}
 	if w.is(stopFails) {
 		return errors.New("this did not work")
@@ -343,7 +353,7 @@ func (l *loop) run() {
 			outcome = enginev1.ExternalOutcome_EXTERNAL_OUTCOME_UNSPECIFIED
 		}
 		org, run := l.names()
-		_ = l.repeat(last, func(ctx context.Context, attempt int) error {
+		_ = l.repeat(last, anEnd, func(ctx context.Context, attempt int) error {
 			if attempt > 1 && w.is(changesEnd) {
 				text += " Once more."
 			}
@@ -382,14 +392,15 @@ func (l *loop) id() string {
 	return l.in.ID
 }
 
-// repeat sends a request until it has an answer, its context ends, the start is over or nobody has answered for too long.
-func (l *loop) repeat(ctx context.Context, request func(ctx context.Context, attempt int) error) error {
+// repeat sends a request of one kind until it has an answer, its context ends, the start is over or nobody has answered for
+// too long.
+func (l *loop) repeat(ctx context.Context, what kind, request func(ctx context.Context, attempt int) error) error {
 	w := l.w
 	patience := w.giveUp
 	switch {
 	case w.is(givesUpSoon):
 		patience /= 15
-	case w.is(neverGivesUp):
+	case w.is(neverGivesUp), w.is(keepsBatch) && what == aBatch:
 		patience = 1000 * time.Hour
 	}
 	for attempt := 1; ; attempt++ {
@@ -530,6 +541,14 @@ func (l *loop) makes(calls []ModelCall) bool {
 		if l.stop && (w.style.oneByOne || w.is(leavesCalls)) {
 			break
 		}
+		if l.stop && w.is(cancelsCalls) { // l.open still names them
+			l.drop()
+			for ; done < len(calls); done++ {
+				results.Take(-1)
+			}
+			w.rt.Sleep(time.Second)
+			break
+		}
 		if done == len(calls) {
 			break
 		}
@@ -561,12 +580,12 @@ func (l *loop) call(id string, c ModelCall) result {
 	case w.is(otherArguments):
 		arguments = []byte("{}")
 	}
-	ctx := l.ctx
+	ctx := l.asks
 	if w.is(repeatsStopped) {
 		ctx = context.Background()
 	}
 	org, run := l.names()
-	out.err = l.repeat(ctx, func(ctx context.Context, attempt int) error {
+	out.err = l.repeat(ctx, aCall, func(ctx context.Context, attempt int) error {
 		if w.is(newIDs) {
 			id += "+"
 		}
@@ -612,7 +631,7 @@ func (l *loop) mirror() bool {
 	}
 	accepted := uint64(0)
 	send := func() error {
-		return l.repeat(l.ctx, func(ctx context.Context, attempt int) error {
+		return l.repeat(l.ctx, aBatch, func(ctx context.Context, attempt int) error {
 			if attempt > 1 && w.is(growsBatch) {
 				in.Entries = append(slices.Clone(in.Entries), []byte("One more."))
 			}
@@ -707,6 +726,7 @@ func TestOtherGoodWorkersPass(t *testing.T) {
 		"one batch before the end":                      {mirrors: beforeEnd},
 		"knows that no loop outlives it":                {saysNone: true},
 		"no report after Stop":                          {endsQuiet: true},
+		"an error for a Stop of another start":          {strict: true},
 	} {
 		for seed := uint64(1); seed <= 4; seed++ {
 			if r, _ := simulated(t.Context(), t, seed, func(w *worker) { w.style = how }, nil); !r.OK() || len(r.Skipped) != 0 {
@@ -800,6 +820,7 @@ func TestBrokenWorkersFail(t *testing.T) {
 		{endsAtLost, "the next holder is not ready yet"},
 		{givesUpSoon, "the next holder is not ready yet"},
 		{neverGivesUp, "nobody answers any more"},
+		{keepsBatch, "nobody answers any more"},
 		{reportsGivenUp, "nobody answers any more"},
 		{stopFails, "a stop while nobody answers"},
 		{repeatsStopped, "a stop while nobody answers"},
@@ -816,6 +837,7 @@ func TestBrokenWorkersFail(t *testing.T) {
 		{ignoresLoss, "a batch that was not stored"},
 		{ignoresStop, "a stop beside other calls"},
 		{leavesCalls, "a stop beside other calls"},
+		{cancelsCalls, "a stop beside other calls"},
 		{noLastBatch, "a stop beside other calls"},
 		{saysFinished, "a stop beside other calls"},
 		{endsSlowly, "a stop beside other calls"},
@@ -827,7 +849,6 @@ func TestBrokenWorkersFail(t *testing.T) {
 		{startsOld, "an old start"},
 		{startsOver, "an old start"},
 		{forgetsStop, "an old start"},
-		{stopFails, "an old start"},
 		{stopsAny, "a stop for another start"},
 		{ignoresHalt, "a stop for another start"},
 		{stopsAllRuns, "two runs with the same start"},
@@ -839,11 +860,33 @@ func TestBrokenWorkersFail(t *testing.T) {
 		{losesLoops, "a worker that lost its memory"},
 		{deadLoops, "a worker that lost its memory"},
 	} {
-		r, _ := simulated(t.Context(), t, seed, func(w *worker) { w.fault = f.fault }, nil)
+		r, _ := simulated(t.Context(), t, seed, func(w *worker) {
+			w.fault = f.fault
+			if f.fault == keepsBatch { // no call runs beside its batches, or the loop would end with the call
+				w.style = style{mirrors: eachTurn}
+			}
+		}, nil)
 		if r.OK() || !slices.ContainsFunc(r.Findings, func(x kits.Finding) bool { return x.Case == f.found }) {
 			t.Errorf("a worker that %s was not found by %q: %s", f.fault, f.found, r)
 		}
 		useful[f.found] = true
+	}
+	for _, giveUp := range []time.Duration{GiveUpAfter, 30 * time.Second} { // PROOF: how long the kit takes, taken back
+		var rt core.Runtime
+		var began, took time.Duration
+		simulated(t.Context(), t, seed, func(w *worker) { w.giveUp = giveUp }, func(s *Subject) {
+			rt, s.GiveUp = s.Runtime, giveUp
+			connect, restart := s.Connect, s.Restart
+			s.Connect = func(e Engine, m Model) (port.ExternalLoop, error) {
+				began = rt.Steady()
+				return connect(e, m)
+			}
+			s.Restart = func() error { // in the last case
+				took = rt.Steady() - began
+				return restart()
+			}
+		})
+		t.Logf("PROOF: with GiveUp %s the last case began after %s", giveUp, took)
 	}
 	good, _ := simulated(t.Context(), t, seed, nil, nil)
 	for _, name := range good.Passed {
