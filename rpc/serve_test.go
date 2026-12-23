@@ -166,8 +166,10 @@ func TestAbortPassesAFullQueue(t *testing.T) {
 func TestQueueCountsBytes(t *testing.T) {
 	var q queue
 	half := job{size: maxWaiting / 2}
-	if !q.enter(half) || !q.enter(half) {
-		t.Fatal("the queue is full too early")
+	for range 2 {
+		if !q.enter(half) {
+			t.Fatal("the queue is full too early")
+		}
 	}
 	if q.enter(job{size: 1}) {
 		t.Error("the queue took more than it may hold")
