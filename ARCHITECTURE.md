@@ -31,6 +31,7 @@ platform that brings its own stores and services.
 | `dialect` | Module of its own. The request families: neutral blocks, content sections, stream events, provider switches | The standard library |
 | `dialect/stepwire` | The headers, trailers and error codes of a model step | `dialect` |
 | `port` | What the engine needs from its host: model, tools, definitions, sandbox, objects, keys, records | `core`, `dialect` |
+| `stepclient` | What comes back over the step wire as values of `port`: errors and counts | `dialect`, `port` |
 | `journal` | Journal entries and the interfaces of their store and seal | `core` |
 | `runstate` | The interface of the run store | `core` |
 | `toolcall` | The calls of one answer: planning, change rows, the order in which they run | `core`, `dialect`, `port`, `journal`, `runstate` |

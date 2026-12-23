@@ -162,8 +162,11 @@ func (a *actor) again(_ context.Context, err error, try int) (bool, error) {
 		return false, &ending{limit: limitOf(limit.Which)}
 	case isA[port.ErrConnectionRemoved](err):
 		return false, parks(core.ParkConnectionRemoved, "the connection of the model was removed")
-	case isA[port.ErrProviderOff](err), isA[port.ErrRouteMoved](err):
-		return a.elsewhere(err)
+	case isA[port.ErrProviderOff](err), isA[port.ErrRouteMoved](err),
+		isA[port.ErrCapReached](err), isA[port.ErrAuthFailed](err), isA[port.ErrUnknownModel](err):
+		return a.elsewhere(err) // no wait helps: this model is not asked a second time
+	case isA[port.ErrCut](err): // there is no answer to go on with, and the same request would be cut again
+		return false, nil
 	case isA[port.ErrHandleRejected](err), isA[port.ErrBadRequest](err), errors.Is(err, ErrLost), errors.Is(err, errJournal):
 		return false, nil
 	case isTooLong(err):
@@ -214,7 +217,20 @@ func (a *actor) elsewhere(err error) (bool, error) {
 	case moved:
 		return true, nil
 	}
-	return false, parks(core.ParkProviderDown, "no model of the run answers")
+	return false, parks(core.ParkProviderDown, whyNoModel(err))
+}
+
+// whyNoModel is the note of a run that parks because its last model failed. Where only a person can help, it says with what.
+func whyNoModel(err error) string {
+	switch {
+	case isA[port.ErrCapReached](err):
+		return "the account of the last model of the run is used up at the provider"
+	case isA[port.ErrAuthFailed](err):
+		return "the provider of the last model of the run does not take the credential of its connection"
+	case isA[port.ErrUnknownModel](err):
+		return "the provider of the last model of the run does not know the model by the name of the connection"
+	}
+	return "no model of the run answers"
 }
 
 // waits lets the run wait between two tries.

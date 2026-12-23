@@ -119,6 +119,8 @@ or tool call has arrived.
 | --- | --- |
 | Busy, a fault of the connection or of the provider, before the answer began | Asks again after a wait: `ContextControl.OnModelError` names it, the provider's own wait is the least. All waits of a step together last at most `Config.RetryFor`; then the next model of the run's manifest; after the last one the run parks |
 | The provider is switched off, or the route moved | The next model of the manifest at once |
+| The account at the provider is used up, the provider does not take the credential, or it does not know the model | This model is not asked again. The next one of the manifest at once; after the last one the run parks, and the note of the park says what a person has to put right |
+| A limit cut the answer (`port.ErrCut`) | Not asked again. The answer ends with `StopTimeLimit`, see below. When the step itself failed with it there is no answer, and the attempt ends |
 | The connection was removed | Parks |
 | The limits cannot be asked | Tries as above, then parks |
 | A limit is reached | The attempt ends with that limit |

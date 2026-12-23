@@ -116,18 +116,16 @@ func (l *loop) read(a *answer, r reply) {
 			a.fault = errAnswerSize
 		case err == nil:
 			continue
+		case isA[port.ErrCut](err): // an end by a limit, whatever the provider had said up to then
+			a.stop = dialect.StopTimeLimit
+			a.count(r.stream)
+			a.leaveHalves()
+			return
 		case errors.Is(err, context.Canceled):
 			a.stop, a.fault = dialect.StopCancelled, err // by the other side; a stop of the run is looked at later
 		case errors.Is(err, io.EOF) && r.reader.Complete():
 			a.stop = stop
-			usage, ok := r.stream.Usage()
-			if !ok {
-				usage = port.Usage{
-					Input: a.counted.Input, CachedInput: a.counted.CachedInput, CacheWrite: a.counted.CacheWrite,
-					Output: a.counted.Output, Estimated: true,
-				}
-			}
-			a.usage = usage
+			a.count(r.stream)
 			a.leaveHalves()
 			return
 		case errors.Is(err, io.EOF):
@@ -140,6 +138,18 @@ func (l *loop) read(a *answer, r reply) {
 		a.stop = dialect.StopFailed
 	}
 	a.leaveHalves()
+}
+
+// count takes the count of record from the end of the stream, or what the provider said inside it when there is none.
+func (a *answer) count(s port.StepStream) {
+	usage, ok := s.Usage()
+	if !ok {
+		usage = port.Usage{
+			Input: a.counted.Input, CachedInput: a.counted.CachedInput, CacheWrite: a.counted.CacheWrite,
+			Output: a.counted.Output, Estimated: true,
+		}
+	}
+	a.usage = usage
 }
 
 // take adds one event of the stream to the answer. The bytes of the event are valid only here.

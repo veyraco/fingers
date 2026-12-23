@@ -111,7 +111,8 @@ type Report struct {
 	// Before and After are the size of the context in tokens; After is an estimate.
 	Before, After int
 	// Continued says that the summary went on from the cached request; Conn is who wrote it. Usage is what the calls cost
-	// whose answer was read to its end, also when that answer was no summary. A call that failed or broke off is not in it.
+	// whose answer was read to its end, also when that answer was no summary. A call that failed or broke off is not in it,
+	// and neither are the AI credits: Usage.AICredits says that they are not known.
 	Continued bool
 	Conn      port.ConnectionRef
 	Usage     port.Usage
@@ -256,14 +257,17 @@ func passing(err error) bool {
 func ownEnding(err error) bool {
 	switch {
 	case is[port.ErrLimitReached](err), is[port.ErrLeaseUnavailable](err), is[port.ErrConnectionRemoved](err),
-		is[port.ErrProviderOff](err), is[port.ErrHandleRejected](err), is[port.ErrRouteMoved](err):
+		is[port.ErrHandleRejected](err):
 		return true
 	}
-	return false
+	return away(err)
 }
 
-// away reports whether the provider answers nobody now, however long the run waits. The next model is asked at once.
-func away(err error) bool { return is[port.ErrProviderOff](err) || is[port.ErrRouteMoved](err) }
+// away reports whether the model does not answer this run, however long it waits. The next model is asked at once.
+func away(err error) bool {
+	return is[port.ErrProviderOff](err) || is[port.ErrRouteMoved](err) ||
+		is[port.ErrCapReached](err) || is[port.ErrAuthFailed](err) || is[port.ErrUnknownModel](err)
+}
 
 func is[T error](err error) bool {
 	_, ok := errors.AsType[T](err)
