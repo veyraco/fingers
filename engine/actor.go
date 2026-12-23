@@ -729,6 +729,7 @@ func (a *actor) visit() (Verdict, error) {
 		return a.closed(p.outcome)
 	}
 	a.totals = p.totals
+	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
 	if err := a.catchUp(a.halt.write, entries, p); err != nil {
 		return Ended, err
 	}
