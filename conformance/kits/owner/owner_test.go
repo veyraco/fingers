@@ -529,6 +529,12 @@ func TestBrokenOwnersFail(t *testing.T) {
 			}
 			s.Client = b
 		})
+		// PROOF: the broken one is taken for a good one, so every finding fails the test.
+		t.Run(f.name, func(t *testing.T) {
+			if !r.OK() {
+				t.Errorf("looked for in %q: %s", f.found, r)
+			}
+		})
 		if r.OK() || !slices.ContainsFunc(r.Findings, func(x kits.Finding) bool { return x.Case == f.found }) {
 			t.Errorf("an owner that %s was not found by %q: %s", f.name, f.found, r)
 		}
