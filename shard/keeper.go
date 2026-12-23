@@ -80,6 +80,11 @@ type Keeper struct {
 
 	waiting map[core.RunShard]adoption   // shards of ours the owner does not have yet
 	leaving map[core.RunShard]core.Epoch // shards whose Lose or release still runs
+
+	giveAt     time.Duration // from when on a copy that leaves gives its shards away; never while the others do not know
+	askedAlone bool          // whether Drain has asked if another copy can take the shards
+
+	lookUntil time.Duration // how long a copy below its part looks often; 0 before the first look
 }
 
 // adoption is what Adopt will be called with.
@@ -114,6 +119,7 @@ func New(rt core.Runtime, st runstate.Store, copy core.CopyID, cfg Config, o Own
 		unproven: true,
 		sent:     -1,
 		roundAt:  never,
+		giveAt:   never,
 		waiting:  map[core.RunShard]adoption{},
 		leaving:  map[core.RunShard]core.Epoch{},
 	}
@@ -238,7 +244,12 @@ func (k *Keeper) step(now time.Duration) bool {
 		k.adoptWaiting()
 	}
 	if k.draining {
-		k.giveAll()
+		if now >= k.giveAt {
+			k.giveAll()
+		} else if k.giveAt != never && !k.askedAlone {
+			k.askedAlone = true
+			k.askAlone()
+		}
 		if k.round == nil && !k.doubt && len(k.leaving) == 0 && len(k.waiting) == 0 && len(k.heldShards()) == 0 {
 			k.close(nil)
 			k.follow(now)
@@ -260,6 +271,9 @@ func (k *Keeper) nextWake() time.Duration {
 	}
 	if k.mayStartRound() {
 		next = min(next, k.roundAt)
+	}
+	if k.draining && len(k.staying()) > 0 {
+		next = min(next, k.giveAt) // when that has passed, no shard stays
 	}
 	return next
 }
@@ -311,12 +325,12 @@ func (k *Keeper) renew() {
 			return err
 		})
 		answered := k.rt.Steady()
-		k.post(func() { k.renewed(sent, answered, until, storeTime, err) })
+		k.post(func() { k.renewed(sent, answered, until, storeTime, in.Draining, err) })
 	})
 }
 
-// renewed takes in the answer to a renewal.
-func (k *Keeper) renewed(sent, answered time.Duration, until, storeTime time.Time, err error) {
+// renewed takes in the answer to a renewal. leaves is what the renewal said about this copy.
+func (k *Keeper) renewed(sent, answered time.Duration, until, storeTime time.Time, leaves bool, err error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if err != nil {
@@ -340,6 +354,14 @@ func (k *Keeper) renewed(sent, answered time.Duration, until, storeTime time.Tim
 	k.storeTime, k.storeSeen = storeTime, answered
 	k.deadline = sent + k.cfg.StopAfter
 	k.roundAt = answered // a look at the shards after every renewal
+	switch {
+	case !leaves:
+		k.giveAt = never
+	case k.giveAt == never:
+		// Counted from the first of them: by then every other copy has renewed its lease,
+		// has read ours after that, and looks for our shards every handOverPause.
+		k.giveAt = answered + k.cfg.Renew + handOverPause
+	}
 }
 
 // storeNow returns the store's time at now, or a little less: the time the last answer was

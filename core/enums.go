@@ -318,7 +318,8 @@ const (
 	IntervalParked IntervalEnd = 1
 	// IntervalEnded is closed because the run ended.
 	IntervalEnded IntervalEnd = 2
-	// IntervalCrash is closed by the next holder after the engine copy died (FG42).
+	// IntervalCrash is closed by the next holder after the engine copy died or gave the
+	// shard away (FG42).
 	IntervalCrash IntervalEnd = 3
 )
 

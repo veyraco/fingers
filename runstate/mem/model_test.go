@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 
@@ -54,6 +55,18 @@ type modelShard struct {
 	holder core.CopyID
 	epoch  core.Epoch
 	taken  time.Time // when the holder took it
+
+	before      core.CopyID // the last one that gave it away or lost it
+	beforeEpoch core.Epoch
+	released    time.Time // when it was given away; zero when it was lost
+}
+
+// grant is what the model says the holder of a shard was given.
+func (s *modelShard) grant(i int) runstate.ShardGrant {
+	return runstate.ShardGrant{
+		Shard: core.RunShard(i), Epoch: s.epoch, Previous: s.before, PreviousEpoch: s.beforeEpoch,
+		TakenAt: s.taken, ReleasedAt: s.released,
+	}
 }
 
 type model struct {
@@ -154,7 +167,9 @@ func (m *model) outsideStep(now time.Time) error {
 		var want error = runstate.ErrFenced
 		if m.valid(f) {
 			want = nil
-			m.shards[f.Shard].holder = core.CopyID{}
+			s := &m.shards[f.Shard]
+			s.before, s.beforeEpoch, s.released = f.Copy, f.Epoch, now
+			s.holder, s.taken = core.CopyID{}, time.Time{}
 		}
 		return agree("ReleaseShard", m.st.ReleaseShard(ctx, f), want)
 	case 7:
@@ -178,10 +193,11 @@ func (m *model) claim(now time.Time, id core.CopyID, most int) error {
 		for i := range m.shards {
 			s := &m.shards[i]
 			if len(want) < most && (s.holder == core.CopyID{} || m.overdue(s.holder, now)) {
-				want = append(want, runstate.ShardGrant{
-					Shard: core.RunShard(i), Epoch: s.epoch + 1, Previous: s.holder, PreviousEpoch: s.epoch, TakenAt: now,
-				})
+				if s.holder != (core.CopyID{}) {
+					s.before, s.beforeEpoch, s.released = s.holder, s.epoch, time.Time{}
+				}
 				s.holder, s.epoch, s.taken = id, s.epoch+1, now
+				want = append(want, s.grant(i))
 				m.fences = append(m.fences, core.Fence{Shard: core.RunShard(i), Copy: id, Epoch: s.epoch})
 			}
 		}
@@ -353,10 +369,7 @@ func (m *model) end(now time.Time, r *modelRun, f core.Fence, refuse func(bool) 
 }
 
 func (m *model) crash(now time.Time, r *modelRun, f core.Fence, refuse func(bool) error) error {
-	dead := m.copies[m.rng.IntN(len(m.copies))]
-	if dead == f.Copy {
-		return nil
-	}
+	dead := m.copies[m.rng.IntN(len(m.copies))] // also the caller: it can have taken its shard back
 	// Between a while ago and a moment to come: a journal clock can run ahead.
 	lastSign := now.Add(time.Duration(m.rng.IntN(9000)-8000) * time.Millisecond)
 	want := refuse(r.holding())
@@ -420,6 +433,17 @@ func (m *model) compare() error {
 	for i, s := range m.db.Shards() {
 		if s.Holder != m.shards[i].holder || s.Epoch != m.shards[i].epoch {
 			return fmt.Errorf("shard %d is %+v, the model says %+v", i, s, m.shards[i])
+		}
+	}
+	for _, id := range append([]core.CopyID{{}}, m.copies...) {
+		var want []runstate.ShardGrant
+		for i := range m.shards {
+			if s := &m.shards[i]; s.holder == id && id != (core.CopyID{}) {
+				want = append(want, s.grant(i))
+			}
+		}
+		if held, shards, err := m.st.ShardsOf(ctx, id); err != nil || shards != modelShards || !slices.Equal(held, want) {
+			return fmt.Errorf("ShardsOf %s gave %+v of %d, %v, the model says %+v", id, held, shards, err, want)
 		}
 	}
 	for _, o := range m.orders {

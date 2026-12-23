@@ -51,8 +51,8 @@ pause between two renewals (`Renew`), the time a renewal counts (`StopAfter`), t
   reads the clock on every call, so it is right in the first step after a sleep. `Owner.Suspend` tells the engine too.
 - **A lapse is seen on the store's clock.** When the store's time in an answer is not before the end of the lease that
   the last confirmed renewal gave, there may have been a time without a lease. Then nothing is proven: `Valid` stays
-  false until the copy has read the holder of every shard. A shard that is no longer its own is lost; the others go on
-  under their epochs.
+  false until the copy has read which shards the store gives to it. A shard that is no longer its own is lost; the
+  others go on under their epochs.
 
 `Fence` says whether the copy holds a shard, and `Valid` whether it may start something. An actor asks both before every
 model call and every change.
@@ -81,13 +81,20 @@ may have more.
   shards bring before it takes many. A copy without room claims nothing, and never drops what it has.
 - **Speed.** When a lease of another copy ends before the next renewal, a round falls on that moment. So the shards of
   a dead copy are claimed right after its lease is over. While another copy's lease says that it is leaving, a copy
-  with room makes a round every half second, so that a released shard does not wait for the next renewal.
+  with room makes a round every half second (`handOverPause`), so that a released shard does not wait for the next
+  renewal. The target, under 1 s, is the time from the release of a shard to its next `Adopt`. How long a run waits for
+  the longest turn of its shard before the release is another number, and is measured on its own.
 - **Even out.** A copy above its share gives some away, a few at a time, in planned hand-overs. A copy that joins an
-  installation gets its part in this way. The even share, and at most 16 shards leaving at a time, are provisional, to
-  be measured.
-- **A claim whose answer was lost** may have been carried out. The copy reads the holders of all shards until one lease
-  length has passed, and adopts what it finds. Such a grant has no `TakenAt`, because the store does not say who held
-  the shard before.
+  installation gets its part in this way. The lease of the copy that gives does not say so. So a copy that takes new
+  shards and has fewer than the share rounded **down** also makes a round every half second, for at most one lease
+  length after the last claim that brought a shard, or after its first look at the leases when none did. Rounded down,
+  because with 5 shards and 2 copies one of them has 2 for good; with an end, because the other copy may have a reason
+  to keep its shards. A round that finds nothing free writes nothing. The even share, and at most 16 shards leaving at
+  a time, are provisional, to be measured.
+- **A claim whose answer was lost** may have been carried out. The copy reads its shards with `ShardsOf` in every round
+  until one lease length has passed, and adopts what it finds with its full grant: the same one the lost answer had.
+  When the shard was taken from a dead copy, the round reads the leases too, because `Adopt` gets the lease of that
+  copy. Without them the shard waits for the next round.
 - **A claim whose answer came late** is adopted only while the lease is proven. After a lapse it counts only for the
   shards that the store still gives to this copy at that epoch.
 - **An id is used by one process.** A fence cannot tell two processes with the same copy id apart. When a copy finds at
@@ -99,9 +106,20 @@ The order is fixed: the actors end their turn, the copy drops the fence, the sto
 an answer is made again; `ErrFenced` then says that it was done. When the keeper has ended before the actors have, the
 shard is not released.
 
-`Keeper.Drain` does this for all shards at once and goes on renewing until the last one is gone. Its lease says that the
-copy is leaving, so the others claim its shards. After a claim whose answer was lost it goes on reading the holders
-until one lease length has passed, and gives back what it finds; only then is nothing left. When the time of the
+`Keeper.Drain` does this for all shards at once and goes on renewing until the last one is gone. It tells first and
+gives away later:
+
+1. One renewal goes out early. It says that the copy is leaving. From now on the copy claims nothing.
+2. The first shard is given away `Renew` + `handOverPause` (3.5 s) after the first confirmed renewal that says so. By
+   then every healthy copy has renewed its own lease, has read this one and looks for the shards every half second. A
+   renewal that was sent before the hand-over says nothing about leaving, so it does not start the wait. Until the wait
+   is over the runs go on as usual, new turns included.
+3. After that renewal the copy reads the leases once. When no other live copy takes shards, there is no wait. When the
+   read fails, the copy waits.
+
+The wait is part of the time of the hand-over. A caller that gives up before it is over hands nothing over. After a claim
+whose answer was lost the copy goes on reading its shards until one lease length has passed, and gives back what it
+finds; only then is nothing left. That time and the wait run side by side. When the time of the
 hand-over is over, or the caller gives up, the copy stops at once and releases nothing more: an actor may still be in
 the middle of a change. Its lease runs out, and the shards that are left are taken over as after a crash.
 
@@ -143,7 +161,8 @@ each in a turn of its own.
 | `RenewLease` | | A lease is measured on one clock, the store's | Renews again | Per copy |
 | `ClaimShards` | | One holder per shard; the epoch rises with each claim | Finds nothing left to take | Per copy |
 | `ReleaseShard` | F | A copy gives away only what it holds | `ErrFenced` | Per copy |
-| `Leases`, `HolderOf` | | Reads. A dead copy's lease stays readable, for its last renewal | | 0 |
+| `Leases`, `ShardsOf` | | Reads. A dead copy's lease stays readable, for its last renewal. The grants of a copy stay readable, for a claim whose answer was lost | | 0 |
+| `HolderOf` | | A read of one shard, for `Wake` only. The answer is advice: it can be old, and no rule of safety rests on it | | 0 |
 | `RunsOfShard` | F | Every run that needs its holder is found, also when a wake-up was lost | | 0 |
 | `Order`, `SpentSeconds`, `ChangesOfOrder` | | Reads. An order of another organization is not found | | 0 |
 | `BeginRun` | F | Only the holder starts a run, and only a placed one | Returns the run | 1 |
@@ -152,7 +171,7 @@ each in a turn of its own.
 | `SettleChange` | F | Done and refused are final; the first result stays | Nothing | 2 |
 | `Park` | F | Run, interval, order and due time change together; a parked run holds no place | Nothing | per park |
 | `EndRun` | F | A run ends once, and its order is closed at most once | The first result | 1 |
-| `CrashInterval` | F | The gap until the takeover counts for nobody | Nothing | per crash |
+| `CrashInterval` | F | The gap until the takeover counts for nobody | Nothing | per crash and per hand-over |
 | `NoteSandboxSeconds` | F | Only an open interval takes the note | **Adds again** | per use of a sandbox |
 
 With the order and the first place, which the platform writes, such a run makes 12 steps. The budget is 14 (FG28), and
@@ -207,14 +226,30 @@ placed or running has exactly one open interval, any other run has none.
 - An interval that a crash ended stops at the last sign of life, but not before it began and not after the store's
   time. The sign may be the time of a journal entry, which a copy's own clock wrote.
 - Lengths are added first and cut to whole seconds once.
-- A planned hand-over does not touch the intervals. When the new holder dies too, `CrashInterval` closes the interval
+- A release leaves the intervals open. The next holder ends them at the time of the release with `CrashInterval`, and
+  the gap counts for nobody. When the new holder dies before it has done so, the holder after it closes the interval
   although an earlier copy began it.
 
 ## Takeover
 
-`Owner.Adopt` starts it. It gets the grant and the lease of the copy that held the shard, as it was when the shard was
-taken. `Lease.RenewedAt` is that copy's last renewal. A free shard comes without a lease and needs no takeover. A grant
-without a `TakenAt` is treated as one: the open interval of each run names the copy that began it.
+`Owner.Adopt` starts it. It gets the grant, which names the copy that held the shard before (`Previous`), and says when
+that copy gave it away (`ReleasedAt`). The row of the shard keeps both:
+
+| Step | `Previous`, `PreviousEpoch` | `ReleasedAt` |
+| --- | --- | --- |
+| `ReleaseShard` | The copy that releases, and its epoch | Now, on the store's clock |
+| `ClaimShards` of a free shard | Stay as they are | Stays |
+| `ClaimShards` of a shard of a dead copy | The dead copy, and its epoch | Zero |
+| A shard that nobody ever held | Zero | Zero |
+
+**A takeover is a grant with `Previous` set and `ReleasedAt` zero** (`ShardGrant.Takeover`). Only then `Adopt` also gets
+the lease of the copy before, as it was when the shard was taken; `Lease.RenewedAt` is that copy's last renewal. When
+the copy came back and renewed before its lease was read, that renewal does not count: the time given is one lease
+length before the takeover, the latest at which the last one can have been. The other grants come without a lease.
+
+The holder before may be the same copy: it can take back a shard that it gave away. No method returns the intervals of
+a run, and none is needed: `CrashInterval` gets `Previous`, and `ReleasedAt` after a hand-over, or the last sign of life
+after a takeover.
 
 The next holder reads the journal of each run, closes the open tool keys at their owners, and asks the model again
 where an answer was lost. The held time of the dead copy ends at its last sign of life; the next interval begins with

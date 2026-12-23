@@ -150,6 +150,7 @@ type line struct {
 	alter  func(a renewal, last time.Time) renewal // changes a confirmed answer; a planted bug
 
 	calls     map[string]int
+	told      []runstate.ShardGrant // the grants of every claim whose answer came
 	drained   bool
 	confirmed *time.Duration // when the last confirmed renewal was sent, on the copy's clock
 	until     time.Time      // the end of the lease it gave
@@ -230,9 +231,11 @@ func (l *line) RenewLease(ctx context.Context, in runstate.LeaseInput) (until, n
 }
 
 func (l *line) ClaimShards(ctx context.Context, id core.CopyID, most int) ([]runstate.ShardGrant, error) {
-	return over(ctx, l, "ClaimShards", func(ctx context.Context) ([]runstate.ShardGrant, error) {
+	grants, err := over(ctx, l, "ClaimShards", func(ctx context.Context) ([]runstate.ShardGrant, error) {
 		return l.Store.ClaimShards(ctx, id, most)
 	})
+	l.told = append(l.told, grants...)
+	return grants, err
 }
 
 func (l *line) ReleaseShard(ctx context.Context, f core.Fence) error {
@@ -246,16 +249,21 @@ func (l *line) Leases(ctx context.Context) ([]runstate.Lease, error) {
 	return over(ctx, l, "Leases", l.Store.Leases)
 }
 
-func (l *line) HolderOf(ctx context.Context, s core.RunShard) (runstate.Lease, core.Epoch, error) {
-	type holder struct {
-		lease runstate.Lease
-		epoch core.Epoch
+func (l *line) ShardsOf(ctx context.Context, id core.CopyID) ([]runstate.ShardGrant, uint16, error) {
+	type holding struct {
+		held   []runstate.ShardGrant
+		shards uint16
 	}
-	h, err := over(ctx, l, "HolderOf", func(ctx context.Context) (h holder, err error) {
-		h.lease, h.epoch, err = l.Store.HolderOf(ctx, s)
+	h, err := over(ctx, l, "ShardsOf", func(ctx context.Context) (h holding, err error) {
+		h.held, h.shards, err = l.Store.ShardsOf(ctx, id)
 		return h, err
 	})
-	return h.lease, h.epoch, err
+	return h.held, h.shards, err
+}
+
+// HolderOf is for whoever wakes a run. A keeper asks for its own shards only.
+func (l *line) HolderOf(context.Context, core.RunShard) (runstate.Lease, core.Epoch, error) {
+	panic("a keeper asked who holds a shard")
 }
 
 // engine stands in for the engine behind a keeper. Every adopted shard gets one actor that

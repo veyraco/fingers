@@ -55,8 +55,8 @@ text to read.
 | GR683 | `tools/PROTOCOL.md`: what a client may rely on, without the remarks on what was not built. The engine waits longer than the time limit of a tool | FX-47; FX-22 (#52) |
 | GR684 | `engine/edit_not_utf8.txt`, which `edit` reads; the entry DV-66 | FX-47 |
 | GR685 | The entry DV-67; `cancel` and `close` in `tools/PROTOCOL.md`; a test. What the engine records when a stop comes too late for a change | FX-47; FX-22 (#52) |
-| GR686 | Which shards a copy holds, who held them before, and when they were released: comes later. The engine passes the grant of a shard on as it came | FX-22 (#52); later FX-48 |
-| GR687 | The pause of a planned hand-over: comes later. In the engine, runs go on until their shard is lost | FX-22 (#52); later FX-48 |
+| GR686 | `runstate.Store.ShardsOf`; the holder before and the time of the release in `ShardRow` and `ShardGrant`; `ShardGrant.Takeover`; `CheckCrash` accepts the caller's own id. `shard` checks with one call and adopts a found shard with its full grant. `HolderOf` stays, for `Wake` only: the keeper and the engine do not call it. `docs/architecture/ownership.md`. The engine passes the grant of a shard on as it came. Ending the held time at the release comes later | FX-48; FX-22 (#52); later FX-26 |
+| GR687 | `Keeper.Drain` tells the other copies first and gives its shards away 3.5 s later; a copy below its part looks often for a while; `docs/architecture/ownership.md` and `limits-and-clock.md`. In the engine, runs go on until their shard is lost. The time a run waits for the longest turn of its shard is measured later | FX-48; FX-22 (#52); later FX-33 |
 | GR688 | Nothing: three numbers of `shard` stay guesses until they are measured | Later FX-32, FX-33 |
 | GR689 | The numbers of `shard` and of the tools and their host in `limits-and-clock.md` | FX-47 |
 | GR690 | Remarks that were no longer true: `README.md`, `docs/architecture/sandbox.md`, comments of the Rust code, the state of the proposals | FX-47 |

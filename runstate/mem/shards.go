@@ -49,15 +49,8 @@ func (s *Store) ClaimShards(ctx context.Context, copy core.CopyID, max int) ([]r
 				if !db.leaseOver(sh.Holder, now) {
 					continue
 				}
-				grants = append(grants, runstate.ShardGrant{
-					Shard:         sh.Shard,
-					Epoch:         sh.Epoch + 1,
-					Previous:      sh.Holder,
-					PreviousEpoch: sh.Epoch,
-					TakenAt:       now,
-				})
-				sh.Holder, sh.TakenAt = copy, now
-				sh.Epoch++
+				*sh = sh.Claimed(copy, now)
+				grants = append(grants, sh.Grant())
 			}
 			if len(grants) > 0 {
 				db.writes.Copy++
@@ -77,12 +70,12 @@ func (db *Database) leaseOver(copy core.CopyID, now time.Time) bool {
 // the runs keep their places.
 func (s *Store) ReleaseShard(ctx context.Context, f core.Fence) error {
 	_, err := step(ctx, s, "runstate/ReleaseShard", "runstate/ReleaseShard"+answer,
-		func(db *Database, _ time.Time) (nothing, error) {
+		func(db *Database, now time.Time) (nothing, error) {
 			if !db.holds(f) {
 				return nothing{}, runstate.ErrFenced
 			}
 			sh := &db.shards[f.Shard]
-			sh.Holder, sh.TakenAt = core.CopyID{}, time.Time{}
+			*sh = sh.Released(now)
 			db.writes.Copy++
 			return nothing{}, nil
 		})
@@ -101,6 +94,31 @@ func (s *Store) Leases(ctx context.Context) ([]runstate.Lease, error) {
 			slices.SortFunc(out, func(a, b runstate.Lease) int { return bytes.Compare(a.Copy[:], b.Copy[:]) })
 			return out, nil
 		})
+}
+
+// holding is the answer of ShardsOf.
+type holding struct {
+	held   []runstate.ShardGrant
+	shards uint16
+}
+
+// ShardsOf implements runstate.Store. It does not look at the lease: a copy whose lease is
+// over still holds what nobody has claimed. Nobody, the zero copy, holds nothing.
+func (s *Store) ShardsOf(ctx context.Context, copy core.CopyID) ([]runstate.ShardGrant, uint16, error) {
+	h, err := step(ctx, s, "runstate/ShardsOf", "runstate/ShardsOf"+answer,
+		func(db *Database, _ time.Time) (holding, error) {
+			h := holding{shards: uint16(len(db.shards))} // New takes no more
+			if copy.IsZero() {
+				return h, nil
+			}
+			for i := range db.shards {
+				if db.shards[i].Holder == copy {
+					h.held = append(h.held, db.shards[i].Grant())
+				}
+			}
+			return h, nil
+		})
+	return h.held, h.shards, err
 }
 
 // holder is the answer of HolderOf.
