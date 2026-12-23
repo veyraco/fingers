@@ -1,0 +1,161 @@
+package lifecycle
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
+)
+
+// defaultAttempts is the number of attempts of an order whose job definition names none (FG16).
+const defaultAttempts = 2
+
+// Fail implements engine.Lifecycle: the attempt ends without being done. A limit and a stop end the order too. After an
+// error the order may be queued for another attempt; see another.
+//
+// A parked run that a person stopped comes here without a place, and ends without one.
+func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) (engine.Verdict, error) {
+	entries, err := l.read(ctx, r)
+	if isLost(err) {
+		return engine.Lost, err
+	}
+	// A journal that cannot be read most likely takes no entry either. The write of the entry then says so in the words
+	// that the engine knows, and the run parks.
+	if err == nil {
+		if closed, _, err := fate(entries); err == nil && closed != nil {
+			return l.endAgain(ctx, r.Fence(), r.Row(), closed, entries[len(entries)-1].Pos)
+		}
+	}
+	e := ending{outcome: core.OutcomeFailed, state: core.OrderNotFinished}
+	switch cause.Kind {
+	case engine.CauseLimit:
+		e.outcome = core.OutcomeLimit
+	case engine.CauseStop:
+		e.outcome = core.OutcomeStopped
+	default:
+		again, err := l.another(ctx, r, cause.Err)
+		if err != nil {
+			return after(err), err
+		}
+		if again {
+			e.state = core.OrderQueued
+		}
+	}
+	return l.close(ctx, r, e)
+}
+
+// another decides whether the order gets another attempt by itself (FG16, FG33, W63). All of this must hold:
+//
+//   - the job definition allows one more attempt;
+//   - the cause lies with the platform or a provider, and can be another one next time;
+//   - no attempt of the order left a change behind that cannot be repeated and of which nobody knows whether it was made;
+//   - no earlier attempt ended with the same error.
+//
+// What cannot be found out counts against another attempt: a person can open the order again.
+func (l *Lifecycle) another(ctx context.Context, r engine.Run, cause error) (bool, error) {
+	f, rc := r.Fence(), r.Context()
+	order, err := l.order(ctx, f, rc.Org, rc.Order)
+	if err != nil {
+		return false, err
+	}
+	if !attemptLeft(rc.Attempt, order.AttemptsAllowed) || !canPass(cause) {
+		return false, nil
+	}
+	var changes []runstate.ChangeRow
+	if err := l.write(ctx, f, func(ctx context.Context) (err error) {
+		changes, err = l.d.State.ChangesOfOrder(ctx, rc.Org, rc.Order)
+		return err
+	}); err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(changes, inDoubt) {
+		return false, nil
+	}
+	if l.d.Failures == nil {
+		return rc.Attempt <= 1, nil
+	}
+	seen := false
+	err = l.ask(ctx, f, "lifecycle/failures", func(ctx context.Context) (err error) {
+		seen, err = l.d.Failures.Seen(ctx, rc, Fingerprint(cause))
+		return err
+	})
+	if isLost(err) {
+		return false, err
+	}
+	return err == nil && !seen, nil
+}
+
+func attemptLeft(attempt uint16, allowed int16) bool {
+	if allowed <= 0 {
+		allowed = defaultAttempts
+	}
+	return int(attempt) < int(allowed)
+}
+
+// canPass reports whether an error may be gone in another attempt. A request that the provider refuses, a conversation that
+// is too long and a proof check with a fault come back.
+func canPass(cause error) bool {
+	if cause == nil || errors.Is(cause, errFaultyCheck) {
+		return false
+	}
+	if _, refused := errors.AsType[port.ErrBadRequest](cause); refused {
+		return false
+	}
+	if _, long := errors.AsType[port.ErrTooLong](cause); long {
+		return false
+	}
+	broken, ok := errors.AsType[*dialect.StreamError](cause)
+	return !ok || broken.Fault == dialect.FaultRetry
+}
+
+// inDoubt reports whether nobody can say that a change was made or not, and it must not be made twice. A row that is only
+// planned counts: the attempt broke off, and its call may have been sent.
+func inDoubt(c runstate.ChangeRow) bool {
+	return c.Effect == core.EffectNotRepeatable && (c.State == core.ChangeUnknown || c.State == core.ChangePlanned)
+}
+
+// Fingerprint names an error so that the same failure of two attempts has the same name (W63): a hash of the class of the
+// error and of its message without its parameters, which are quoted texts and words with a digit. The error that ends an
+// attempt comes from no tool, so it has no tool and no changed object that could be part of it.
+func Fingerprint(err error) string {
+	class := err
+	for {
+		var next error
+		switch e := class.(type) {
+		case interface{ Unwrap() error }:
+			next = e.Unwrap()
+		case interface{ Unwrap() []error }:
+			if all := e.Unwrap(); len(all) > 0 {
+				next = all[len(all)-1]
+			}
+		}
+		if next == nil {
+			break
+		}
+		class = next
+	}
+	var words []string
+	for i, part := range strings.Split(err.Error(), `"`) {
+		if i%2 == 1 {
+			words = append(words, "?")
+			continue
+		}
+		for _, word := range strings.Fields(part) {
+			if strings.ContainsAny(word, "0123456789") {
+				word = "?"
+			}
+			words = append(words, word)
+		}
+	}
+	sum := sha256.Sum256(fmt.Appendf(nil, "%T\n%s", class, strings.Join(words, " ")))
+	return hex.EncodeToString(sum[:])
+}

@@ -1,0 +1,154 @@
+// Package lifecycle ends, parks and resumes the runs of the engine (FG12 to FG16, FG34, FG49, FG50). It is the hook
+// engine.Lifecycle.
+//
+// The files:
+//
+//	lifecycle.go    what the package works with; parking and resuming
+//	finish.go       the proof step: done, not done yet, or the proof comes later
+//	fail.go         the end of an attempt that is not done, and the decision about another attempt
+//	close.go        the close entry and the end of the run; the state write that a dead copy left out
+//	pack.go         the record of a closed run, which is written after the run gave its place back
+//	write.go        how long a call to a store or to a port is tried again
+//
+// Invariants:
+//
+//   - The journal entry comes before the state row, when a run parks and when it closes. A copy that dies in between
+//     leaves an entry that says what the row must become, and the row is written again from it (Settle). Both writes
+//     change nothing the second time.
+//   - A run has at most one close entry, and that entry is final: whatever is asked of the run afterwards, only the state
+//     write of that entry is made again (RC70).
+//   - An order is done only with the id of an evidence that named code returned (FG12, FG13). What the model says about its
+//     work is never looked at.
+//   - The end of a run, the state of its order and the evidence are one write (FG15).
+//   - Nothing that can wait holds the place: the record is packed after the end of the run.
+package lifecycle
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/engine"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
+)
+
+// DoneRules gives the definition of done of an order: the name of the check in code and its parameters (FG10, FG12). The
+// order fixed them when it was placed, so the answer for one order never changes.
+type DoneRules interface {
+	// Rule returns the rule of the order of a run. Its Kind is not used: the order row says which proof is needed.
+	Rule(ctx context.Context, rc port.RunContext) (port.DoneRule, error)
+}
+
+// Failures remembers why the attempts of an order failed (FG16, W63).
+type Failures interface {
+	// Seen records the fingerprint of the error that ended this run, and reports whether an earlier attempt of the same
+	// order ended with the same one. The same question about the same run gets the same answer.
+	Seen(ctx context.Context, rc port.RunContext, fingerprint string) (bool, error)
+}
+
+// Approvals gives the answers that people gave while a run was parked (U18, S-101).
+type Approvals interface {
+	// Approved returns the digests of the calls that a person said yes to since the run parked. One digest is one yes for
+	// one call; a yes that an earlier stretch of the run was given is not returned again.
+	Approved(ctx context.Context, rc port.RunContext) ([]core.Digest, error)
+}
+
+// Deps is what a life cycle works with (FG15). All fields are needed, except the two whose comment says otherwise.
+type Deps struct {
+	RT      core.Runtime
+	Lease   engine.LeaseView
+	State   runstate.Store
+	Journal journal.Store
+	Sealer  journal.Sealer
+	Objects port.Objects
+	Proof   port.ProofChecker
+	Rules   DoneRules
+	// Failures may be nil. Then only the first attempt of an order is followed by another one: nobody can say whether a
+	// later one failed for the same reason as the one before it.
+	Failures Failures
+	// Approvals may be nil. Then a run that waited for a person asks again when it goes on.
+	Approvals Approvals
+}
+
+// Lifecycle is the life cycle of the runs of one engine copy (FG12 to FG16, FG50). It keeps nothing about a run that
+// works or waits; it only knows which closed runs still have to be packed. It is safe for any number of runs.
+type Lifecycle struct {
+	d Deps
+
+	mu      sync.Mutex // never held while something waits
+	waiting []closedRun
+	stats   Stats
+}
+
+var _ engine.Lifecycle = (*Lifecycle)(nil)
+
+// New returns a life cycle for engine.Hooks.
+func New(d Deps) *Lifecycle { return &Lifecycle{d: d} }
+
+// Park implements engine.Lifecycle: the park entry first, then the row, the order and the end of the held time in one
+// write. The engine has given the sandbox back before. With core.ParkJournalUnavailable there is no entry.
+//
+// An error that wraps runstate.ErrState means that the order was closed in the meantime. Nobody would wake the run any
+// more, so the engine ends it.
+func (l *Lifecycle) Park(ctx context.Context, r engine.Run, why core.ParkReason, due time.Time, note string) error {
+	rc := r.Context()
+	in := runstate.ParkInput{Org: rc.Org, Run: rc.Run, Order: rc.Order, Reason: why, DueAt: due}
+	if why != core.ParkJournalUnavailable {
+		entry := &journalv1.Park{Reason: uint32(why), Note: note}
+		if !due.IsZero() {
+			entry.DueAt = timestamppb.New(due)
+		}
+		at, err := appendEntry(r, journal.KindPark, entry)
+		if err != nil {
+			return err
+		}
+		in.LastEpoch, in.LastNumber = at.Epoch, at.Number
+	}
+	return l.writePark(ctx, r.Fence(), in)
+}
+
+func (l *Lifecycle) writePark(ctx context.Context, f core.Fence, in runstate.ParkInput) error {
+	in.OrderState = core.OrderParked
+	if !in.DueAt.IsZero() {
+		in.DueKind = dueWhileParked(in.Reason)
+	}
+	return l.write(ctx, f, func(ctx context.Context) error { return l.d.State.Park(ctx, f, in) })
+}
+
+// dueWhileParked says what happens at the due time of a parked run (FG50, S-044). For every other reason the time only
+// means that somebody looks at the run again.
+func dueWhileParked(why core.ParkReason) core.DueKind {
+	switch why {
+	case core.ParkApproval, core.ParkNeedsApprovalAgain:
+		return core.DueApprovalDeadline
+	case core.ParkAnswer:
+		return core.DueReminder
+	}
+	return 0
+}
+
+// Resume implements engine.Lifecycle. The conversation is there already, read from the journal; what is missing is the yes
+// of people. When it cannot be read, the run goes on without it and asks again, which is slower and never wrong.
+func (l *Lifecycle) Resume(ctx context.Context, r engine.Run) error {
+	if l.d.Approvals == nil {
+		return nil
+	}
+	var yes []core.Digest
+	err := l.ask(ctx, r.Fence(), "lifecycle/approvals", func(ctx context.Context) (err error) {
+		yes, err = l.d.Approvals.Approved(ctx, r.Context())
+		return err
+	})
+	if isLost(err) {
+		return err
+	}
+	if err == nil {
+		r.Approve(yes...)
+	}
+	return nil
+}

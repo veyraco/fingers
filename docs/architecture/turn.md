@@ -1,8 +1,8 @@
 # One turn
 
-**Status: the loop is built (`engine`).** What it leaves to packages of their own is not there yet: the proof step,
-another attempt and closing the journal (`engine.Lifecycle`), taking a run over from another copy (`Recovery`),
-compaction (`ContextControl`), the sandbox (`SandboxSession`) and the loop of a provider's SDK (`ExternalLoopServer`).
+**Status: the loop is built (`engine`), and the life cycle of a run (`engine/lifecycle`).** What else the loop leaves to
+packages of their own is not there yet: taking a run over from another copy (`Recovery`), compaction
+(`ContextControl`), the sandbox (`SandboxSession`) and the loop of a provider's SDK (`ExternalLoopServer`).
 Until they are, the engine does the least that is right and parks a run that needs more, with a note that names the
 part.
 
