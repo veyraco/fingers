@@ -138,7 +138,7 @@ func (p *pathPolicy) check(tool string, args *schema.Object) string {
 			}
 		}
 		named := inside(p.workspace.logical, path) || inside(p.workspace.physical, path)
-		if !named { // PROOF 9: links are not followed
+		if !named || !inside(p.workspace.physical, physical) {
 			return pathOutside
 		}
 	}

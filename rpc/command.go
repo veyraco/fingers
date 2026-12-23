@@ -93,7 +93,7 @@ func plainWords(command string) ([]word, bool) {
 			switch {
 			case c == '"':
 				state = bare
-			case c == '!': // PROOF 8: substitutions in quotes are taken
+			case c == '$' || c == '`' || c == '!':
 				return nil, false
 			case c == '\\' && i+1 < len(chars) && strings.ContainsRune("\"\\$`", chars[i+1]):
 				i++

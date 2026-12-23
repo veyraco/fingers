@@ -294,10 +294,11 @@ func (t *tracer) mask(text string) string {
 // bounded masks a text and then shortens it: a credential cut in two would no longer look like one.
 func (t *tracer) bounded(text string, most int) string {
 	const mark = "… [truncated]"
+	text = t.mask(text)
 	if clip(text, most) == text {
-		return t.mask(text)
+		return text
 	}
-	return t.mask(string([]rune(text)[:most-20])) + mark // PROOF 13: masked after the cut
+	return string([]rune(text)[:most-20]) + mark
 }
 
 // messages returns the newest messages that fit into one text of a span, as JSON.
