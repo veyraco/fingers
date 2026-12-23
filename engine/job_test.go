@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -971,6 +972,67 @@ func TestJournalUnavailable(t *testing.T) {
 			j.ended(core.OutcomeFinished)
 			if n := len(r.host.Owner.Changes()); n != 1 {
 				t.Errorf("%d changes, want one", n)
+			}
+		}
+	})
+}
+
+// rows returns the states of the change rows of the order, oldest first.
+func (j *job) rows() (states []core.ChangeState) {
+	for _, row := range must(j.r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), j.rc.Org, j.rc.Order)) {
+		states = append(states, row.State)
+	}
+	return states
+}
+
+// A copy parks a run in front of a call that a dead copy had sent. Its park entry does not say that the call was never sent:
+// the owner is asked before the call is made under another key (FG33, FG59).
+func TestParkOfAnotherCopy(t *testing.T) {
+	pay := tool("pay", core.EffectNotRepeatable, 2*time.Minute)
+	pay.Scope = core.ScopeOutside
+	play(t, 3, 6*time.Minute, []fake.Tool{pay}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("pay>shop"), r.says(allDone)))
+		r.when("call pay", time.Second, func() {
+			r.w.Kill("a")
+			r.add("b", 2, Hooks{Recovery: noRecovery{}})
+		})
+		r.when("park", time.Second, j.resume)
+		return func() {
+			j.parked(core.ParkChangeUnknown)
+			if made, rows := r.changes(), j.rows(); r.count("call") != 1 || made["shop"] != 1 || !slices.Equal(rows, []core.ChangeState{core.ChangeUnknown}) {
+				t.Errorf("%d calls, the changes are %v and the rows %v", r.count("call"), made, rows)
+			}
+		}
+	})
+}
+
+// A stop that comes before a call starts again does not say that the first try of it changed nothing: what nobody knew before
+// the run parked, nobody knows after it (GR685).
+func TestStopBeforeAnUnknownCall(t *testing.T) {
+	send := tool("send", core.EffectRepeatable, 0)
+	send.Scope = core.ScopeOutside
+	play(t, 3, 5*time.Minute, []fake.Tool{send}, func(r *rig) func() {
+		r.host.Owner.Silence("send", fake.SilentChanged)
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("send>a")))
+		for n := 3; n < 25; n++ { // the results, for more than half a minute
+			r.w.OnPoint("a", "engine/journal", kernel.Fail().OnlyNth(n))
+		}
+		r.when("park journal_unavailable", time.Second, func() {
+			r.w.OnPoint("a", "toolcall/planned", kernel.Delay(3*time.Second))
+			j.resume()
+		})
+		r.when("park journal_unavailable", 3*time.Second, func() {
+			j.send(journal.SignalStop, 1, "")
+			j.wake(WakeSignal)
+		})
+		return func() {
+			j.ended(core.OutcomeStopped)
+			if rows := j.rows(); r.count("call") != 1 || !slices.Equal(rows, []core.ChangeState{core.ChangeUnknown}) {
+				t.Errorf("%d calls, and the rows are %v", r.count("call"), rows)
 			}
 		}
 	})

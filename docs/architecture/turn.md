@@ -230,7 +230,8 @@ whose rows are not written must not go on.
 A run that leaves at the end of its turn loses nothing: the next holder writes an `open` entry and begins the next
 turn. When calls of the last answer have no result, it goes on in the same turn, with the same numbers. Before that it
 settles every change row of the run that has no result (`reconcile` in `engine/actor.go`), and it gives a turn whose
-answer was never written another number, because its keys may be used.
+answer is not in the journal another number, because its keys may be used. A run with a change row of such a turn goes on only
+when the rule in [ownership.md](ownership.md) allows it.
 
 Memory: when a copy uses more than `Config.MemoryCeiling` of its limit, a run that has waited for `Config.IdleRelease`
 gives up its pieces, and reads the journal again before it goes on (FG55).

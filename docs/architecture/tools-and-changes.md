@@ -103,10 +103,12 @@ A tool whose owner does not do this is declared as "must not be repeated".
 The next holder does not guess what became of a planned call: it asks the owner with `CloseKey`. When the result of a
 call that must not be repeated stays unknown, the run parks and a person is asked.
 
-A row can stand there without its answer: both are written at the same moment, and the copy died between them. No call of
-such an answer started. Its keys are closed all the same, before the next epoch is opened, because a copy that only stood
-still can still send the call. A key that was closed is never used again; the model is asked once more, and the calls of
-the new answer get keys of the new epoch.
+A row can stand there without its answer: both are written at the same moment, and the copy died between them. Then no call
+of the answer started. Or the answer was confirmed and the journal has lost it, and then a call may have run. The run cannot
+tell the two apart, so the owners are asked and close the keys before the run goes on
+([ownership.md](ownership.md), "A change row without its answer"). That also stops a copy that only stood still from sending
+the call. A key that was closed is never used again; the model is asked once more, and the calls of the new answer get keys
+of their own.
 
 The tool gateway is never asked about the key of a call in the sandbox. It does not know such keys, and its answer would
 say of a command that may have run that it did not.

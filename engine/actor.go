@@ -15,6 +15,7 @@ import (
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/engine/internal/unanswered"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
@@ -296,6 +297,15 @@ func (a *actor) begin() error {
 	if a.taken == nil && !p.begun && slices.ContainsFunc(rows, func(c runstate.ChangeRow) bool { return c.Key.Run == a.ref.Run }) {
 		return a.lostJournal()
 	}
+	if p.begun && a.rc.Loop == core.LoopEngine { // the external loop writes other entries
+		goesOn, err := a.unanswered(p, rows)
+		if err != nil {
+			return err
+		}
+		if !goesOn {
+			return a.lostJournal()
+		}
+	}
 	a.prepareLoop(rows)
 	if a.rc.Loop == core.LoopSDK {
 		if a.out, err = newExternal(a, entries); err != nil {
@@ -316,6 +326,34 @@ func (a *actor) lostJournal() error {
 	}
 	a.e.recoverAgain(a.shard, a)
 	return ErrLost
+}
+
+// unanswered applies the rule of the package unanswered to the change rows of the run whose answer is not in its journal,
+// whatever way the run came back: recovery has asked already for a run that it hands over, and nobody has for a run that was
+// parked. It reports false when the run must not go on under its own id. A row that nobody said anything about stays as it
+// is, and reconcile looks after it when the run goes on.
+func (a *actor) unanswered(p *past, rows []runstate.ChangeRow) (goesOn bool, err error) {
+	owners := unanswered.Owners{Tools: a.e.d.Tools, Run: a.rc, Try: a.ask}
+	for i := range rows {
+		row := &rows[i]
+		if row.Key.Run != a.ref.Run || row.Key.Turn <= p.turn {
+			continue
+		}
+		fate, err := owners.Fate(row)
+		if err != nil {
+			return false, err
+		}
+		if fate.Said {
+			if err := a.settleRow(row.Key, fate.State); err != nil {
+				return false, err
+			}
+			row.State = fate.State
+		}
+		if !fate.GoesOn {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // know reads what does not change while the run is here.
@@ -544,8 +582,9 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			continue
 		}
 		if key.Turn > p.turn {
-			// No call starts before its answer is written, and this answer never was.
-			if _, _, err := a.settleCall(row.Tool, key, false, false); err != nil {
+			// Its answer is not in the journal, and the run goes on although nobody said what became of the call (begin):
+			// making the change again does no harm, or the call works in the sandbox.
+			if err := a.settleRow(key, core.ChangeUnknown); err != nil {
 				return err
 			}
 			continue

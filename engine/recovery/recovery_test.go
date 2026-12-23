@@ -374,6 +374,7 @@ func TestSilentOwnerOfARepeatableChange(t *testing.T) {
 	play(t, 5, 2*time.Minute, []fake.Tool{puts(0)}, func(r *rig) func() error {
 		r.w.OnPoint("a", "engine/journal", kernel.Delay(time.Minute).OnlyNth(2)) // the answer, whose row is written
 		r.w.OnPoint("b", "recovery/close-key", kernel.Fail())
+		r.w.OnPoint("b", "engine/close-key", kernel.Fail()) // the engine asks once more
 		r.add("a", 1)
 		j := r.place(core.PriorityOrdered, r.answer("put>page"))
 		r.when(func() bool { return len(j.changes()) == 1 }, time.Second, func() {

@@ -18,5 +18,7 @@
 //	records.go  step records, times, Updates entries and live frames
 //	hooks.go    what stands in for a hook that nobody gave
 //
+// internal/unanswered has the one rule about a change row whose answer is not in the journal, for actor.go and for recovery.
+//
 // docs/architecture/turn.md draws the state machine and states the invariants.
 package engine

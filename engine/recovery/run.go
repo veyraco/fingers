@@ -7,9 +7,9 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/engine/internal/unanswered"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
-	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 )
 
@@ -180,7 +180,8 @@ func (t *takeover) changes(row *runstate.RunRow) (own []runstate.ChangeRow, err 
 //     engine writes answers: a run whose loop is somewhere else is not looked at in this way.
 //
 // It reports true as well when nobody can rule this out for a change that must not be made twice: its answer is not there,
-// and its owner says nothing. No answer never means that nothing happened.
+// and its owner says nothing. No answer never means that nothing happened. The rule about such a call is that of the package
+// unanswered, and the engine follows it too.
 //
 // On the way it closes the key of every call whose answer is not there. Such a call was only planned, and normally nobody
 // will ever make it. But the answer may still be on its way: the holder before wrote the row, stood still, and will go on as
@@ -216,82 +217,34 @@ func (t *takeover) lost(h *held, changes []runstate.ChangeRow) (bool, error) {
 		if c.Key.Turn <= answered || c.State == core.ChangeRefused {
 			continue
 		}
-		if c.State == core.ChangePlanned {
-			state, answer, err := t.closeKey(h, c)
-			switch {
-			case err != nil:
-				return false, err
-			case answer == noReply && c.Effect != core.EffectRepeatable:
-				return true, nil // restart asks once more, and writes that nobody knows
-			case answer != replied:
-				continue // a change that may be repeated, or a call in the sandbox: the run goes on, and the engine settles the row
-			}
-			if err := t.settle(c, state); err != nil {
+		owners, err := t.owners(h)
+		if err != nil {
+			return false, err
+		}
+		fate, err := owners.Fate(c)
+		if err != nil {
+			return false, err
+		}
+		if fate.Said {
+			if err := t.settle(c, fate.State); err != nil {
 				return false, err
 			}
 		}
-		if c.State != core.ChangeRefused {
-			return true, nil
+		if !fate.GoesOn {
+			return true, nil // where nobody said anything, restart asks once more
 		}
+		// A row that nobody said anything about stays planned. The engine writes that nobody knows once the run goes on: here
+		// everything may be done anew, and the row would then say that a call started.
 	}
 	return false, nil
 }
 
-// reply says whether the owner of a tool answered for a key.
-type reply uint8
-
-const (
-	notAsked reply = iota // the call works in the sandbox, or the shard is lost
-	noReply               // the owner gave no answer, or cannot be asked
-	replied               // the state is what the owner knows, which can be that nobody knows
-)
-
-// closeKey asks the owner of a tool what became of a call and closes its key for ever (FG59, RC26). Without an answer the
-// state is unknown.
-func (t *takeover) closeKey(h *held, c *runstate.ChangeRow) (core.ChangeState, reply, error) {
-	if err := h.know(); err != nil {
-		return core.ChangeUnknown, notAsked, err
-	}
-	if sandbox, err := t.worksInSandbox(h, c); err != nil || sandbox {
-		return core.ChangeUnknown, notAsked, err
-	}
-	var out port.CloseOutcome
-	answered, err := t.tools(h, "recovery/close-key", func(ctx context.Context) (err error) {
-		out, err = t.r.d.Tools.CloseKey(ctx, h.rc, c.Tool, c.Key)
-		return err
-	})
-	switch {
-	case err != nil:
-		return core.ChangeUnknown, notAsked, err
-	case !answered:
-		return core.ChangeUnknown, noReply, nil
-	case out.State == port.CloseRefused:
-		return core.ChangeRefused, replied, nil
-	case out.State == port.CloseDone:
-		switch out.Result.Status {
-		case port.ToolOK, port.ToolReplayed, port.ToolError:
-			return core.ChangeDone, replied, nil
-		} // any other status is no answer of the tool, so it does not say that the change was made
-	}
-	return core.ChangeUnknown, replied, nil
-}
-
-// worksInSandbox reports whether a call works in the sandbox. The tool gateway is never asked to close the key of such a
-// call: it does not know it, and would say of a command that may have run that it did not. The row does not tell, so a call
-// of the same tool is planned once more. Its arguments may be lost, and planning runs nothing, so it has none. When that
-// gives no plan, only a change in an outside system is taken for one that the gateway knows.
-func (t *takeover) worksInSandbox(h *held, c *runstate.ChangeRow) (bool, error) {
-	var plan port.ToolPlan
-	planned, err := t.tools(h, "recovery/plan", func(ctx context.Context) (err error) {
-		plan, err = t.r.d.Tools.Plan(ctx, h.rc, port.ToolCall{
-			Number: c.Key.Call, ProviderID: "recovery", Tool: c.Tool, Arguments: []byte("{}"), Origin: port.OriginEngineLoop,
-		})
-		return err
-	})
-	if !planned {
-		return c.Scope != core.ScopeOutside, err
-	}
-	return plan.Sandbox, err
+// owners asks the owners of the tools about the calls of a run.
+func (t *takeover) owners(h *held) (unanswered.Owners, error) {
+	err := h.know()
+	return unanswered.Owners{Tools: t.r.d.Tools, Run: h.rc, Try: func(what string, fn func(ctx context.Context) error) (bool, error) {
+		return t.tools(h, "recovery/"+what, fn)
+	}}, err
 }
 
 // tools asks the tool gateway a few times, and reports whether it answered. The error is that of a lost shard.

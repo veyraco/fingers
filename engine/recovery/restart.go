@@ -9,9 +9,10 @@ import (
 	"github.com/veyraco/fingers/runstate"
 )
 
-// restart ends the attempt of a run whose journal has lost entries, or may have lost them (lost). What the run thought is gone, what it changed is not: the
-// change rows of the order say it, and the calls of the next attempt are compared with them (FG58, toolcall). So before the
-// end every key of this attempt that may still change something is closed, and its row says what became of it.
+// restart ends the attempt of a run whose journal has lost entries, or may have lost them (lost). What the run thought is
+// gone, what it changed is not: the change rows of the order say it, and the calls of the next attempt are compared with
+// them (FG58, toolcall). So before the end every key of this attempt that may still change something is closed, and its row
+// says what became of it.
 //
 // Whether there is another attempt is for the life cycle to decide (FG16). It gives none while nobody knows whether a change
 // was made that must not be made twice, and none after a stop. The journal gets an open and a close entry behind what is
@@ -22,7 +23,11 @@ func (t *takeover) restart(h *held, changes []runstate.ChangeRow) error {
 		if c.State != core.ChangePlanned && c.State != core.ChangeUnknown {
 			continue
 		}
-		state, _, err := t.closeKey(h, c)
+		owners, err := t.owners(h)
+		if err != nil {
+			return err
+		}
+		state, _, err := owners.Close(c)
 		if err != nil {
 			return err
 		}

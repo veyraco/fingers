@@ -421,9 +421,38 @@ func (a *actor) settleCall(tool string, key core.ToolKey, sandbox, sent bool) (s
 			try = closeTries // the owner does not know it
 		}
 	}
-	err = a.state.SettleChange(a.halt.write, a.fence, a.ref.Org, key, state, "")
+	return state, made, a.settleRow(key, state)
+}
+
+// settleRow writes what became of a call to its row.
+func (a *actor) settleRow(key core.ToolKey, state core.ChangeState) error {
+	err := a.state.SettleChange(a.halt.write, a.fence, a.ref.Org, key, state, "")
 	if errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound) { // it was settled, or never planned
-		err = nil
+		return nil
 	}
-	return state, made, err
+	return err
+}
+
+// ask puts a question to the tool gateway a few times, once after a stop, and reports whether it answered. The error is that
+// of a lost shard.
+func (a *actor) ask(what string, fn func(ctx context.Context) error) (bool, error) {
+	rt := a.e.d.RT
+	for try := 0; try < closeTries; try++ {
+		err := core.PointErr(rt, "engine/"+what)
+		if err == nil {
+			err = bounded(rt, a.halt.write, callFor, fn)
+		}
+		switch {
+		case a.halt.lost():
+			return false, ErrLost
+		case err == nil:
+			return true, nil
+		case a.halt.stopped():
+			return false, nil
+		}
+		if err := a.pause(try); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
 }
