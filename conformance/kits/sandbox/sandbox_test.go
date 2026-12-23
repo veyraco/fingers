@@ -165,7 +165,10 @@ func (b *broken) Bind(ctx context.Context, rc port.RunContext, restoreFrom strin
 	case known && b.fault != forgetsRun:
 		return named(name)
 	case b.fault == usesAgain && len(b.free) > 0:
-		return named(b.free[0])
+		used := b.free[len(b.free)-1]
+		b.free = b.free[:len(b.free)-1]
+		delete(b.gone, used)
+		return named(used)
 	case b.fault == keepsFiles && len(b.free) > 0:
 		b.count++
 		again := "again-" + strconv.Itoa(b.count)
