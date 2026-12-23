@@ -105,10 +105,10 @@ func TestSaveInTheBackground(t *testing.T) {
 	})
 }
 
-// Files that cannot be saved hold up neither the next command nor the end of the run.
+// Files that cannot be saved hold up neither the next command nor the end of the run, and their sandbox is never given back.
 func TestFilesCannotBeSaved(t *testing.T) {
 	onBench(t, func(b *bench) {
-		b.broker.fails["save"] = -1
+		b.broker.fails["save"], b.broker.fails["save all"] = -1, -1
 		r := b.run()
 		r.write("a", "one")
 		r.endTurn()
@@ -121,8 +121,8 @@ func TestFilesCannotBeSaved(t *testing.T) {
 		b.rt.Sleep(20 * time.Minute)
 		r.has(1, true) // while the run is here nothing forces it to lose its files
 		r.release()
-		r.has(1, false)
-		if s := b.s.Stats(); s.FailedSaves == 0 || s.GivenBack != 1 {
+		r.has(1, true) // it stays with the broker
+		if s := b.s.Stats(); s.FailedSaves == 0 || s.GivenBack != 0 || s.Kept != 1 {
 			t.Errorf("the sessions counted %+v", s)
 		}
 	})

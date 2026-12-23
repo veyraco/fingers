@@ -47,6 +47,7 @@ type rig struct {
 	proof     port.ProofChecker // in place of the one of the host
 	failures  Failures
 	approvals Approvals
+	sandbox   Sandbox
 	sdk       func(l *Lifecycle, r engine.Run) (engine.Verdict, error) // the loop of runs with core.LoopSDK
 	doubt     []runstate.ChangeRow                                     // changes of earlier attempts
 
@@ -129,7 +130,7 @@ func (r *rig) add(name string, id byte) *member {
 	}
 	m.life = New(Deps{
 		RT: rt, Lease: held, State: state, Journal: r.kept, Sealer: sealer, Objects: m.ports.Objects, Proof: proof,
-		Rules: rules{}, Failures: r.failures, Approvals: r.approvals,
+		Rules: rules{}, Failures: r.failures, Approvals: r.approvals, Sandbox: r.sandbox,
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	m.e = engine.New(engine.Deps{
@@ -362,6 +363,15 @@ func (j *job) entries() []journal.Entry {
 		j.r.t.Errorf("the journal of the run: %v", err)
 	}
 	return accepted
+}
+
+// stored returns the entries as the store has them, also when they do not form one chain.
+func (j *job) stored() (all []journal.Entry) {
+	check(j.r.kept.Read(context.Background(), j.ref, journal.Pos{}, func(e journal.Entry) error {
+		all = append(all, e)
+		return nil
+	}))
+	return all
 }
 
 // kinds returns the kinds of the entries in order.

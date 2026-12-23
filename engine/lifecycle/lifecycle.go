@@ -61,7 +61,16 @@ type Approvals interface {
 	Approved(ctx context.Context, rc port.RunContext) ([]core.Digest, error)
 }
 
-// Deps is what a life cycle works with (FG15). All fields are needed, except the two whose comment says otherwise.
+// Sandbox is what the life cycle needs of the sandbox of a run (FG39). The sessions of engine/sandbox have it.
+type Sandbox interface {
+	// Release saves the files of the run and gives its sandbox back. It takes a bounded time. A second call for the same end
+	// does nothing.
+	Release(ctx context.Context, r engine.Run) error
+	// Checkpoint returns the name of the newest saved files of the run, empty when it has none.
+	Checkpoint(r engine.Run) string
+}
+
+// Deps is what a life cycle works with (FG15). All fields are needed, except the three whose comment says otherwise.
 type Deps struct {
 	RT      core.Runtime
 	Lease   engine.LeaseView
@@ -71,6 +80,8 @@ type Deps struct {
 	Objects port.Objects
 	Proof   port.ProofChecker
 	Rules   DoneRules
+	// Sandbox may be nil. Then no run here has a sandbox, and the names of saved files stay as they are.
+	Sandbox Sandbox
 	// Failures may be nil. Then only the first attempt of an order is followed by another one: nobody can say whether a
 	// later one failed for the same reason as the one before it.
 	Failures Failures

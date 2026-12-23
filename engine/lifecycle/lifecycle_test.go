@@ -315,6 +315,97 @@ func TestStopOfParkedRun(t *testing.T) {
 	})
 }
 
+// A person's stop never waits for a journal. A parked run whose journal has a gap, cannot be read or takes no entry ends by its
+// row alone, and nothing is written behind the gap. Without a stop it stays parked.
+func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
+	for name, breaks := range map[string]func(j *job){
+		"it has a gap": func(j *job) {
+			ctx, all := context.Background(), j.stored()
+			check(j.r.kept.Drop(ctx, j.ref))
+			for i, e := range all {
+				if i != 1 {
+					check(j.r.kept.Append(ctx, j.ref, e))
+				}
+			}
+		},
+		"it cannot be read":   func(j *job) { j.r.w.OnPoint("a", "engine/read", kernel.Fail()) },
+		"it takes no entries": func(j *job) { j.r.w.OnPoint("a", "engine/journal", kernel.Fail()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 20*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+				m := r.add("a", 1)
+				j := r.place(core.LoopEngine, nil)
+				check(r.script.Add(r.says("setprice>a")))
+				var parked runstate.RunRow
+				entries := 0
+				r.when(j.is(core.RunParked), time.Minute, func() {
+					breaks(j)
+					parked, entries = j.row(), len(j.stored())
+					j.send(journal.SignalSteer, 1, "Take the blue ones.")
+					r.w.Runtime("test").Sleep(3 * time.Minute)
+					if row := j.row(); row.State != core.RunParked {
+						t.Errorf("a message ended the run: it is %s", row.State)
+					}
+					j.send(journal.SignalStop, 2, "")
+				})
+				return func() {
+					row, order := j.row(), j.order()
+					if row.State != core.RunEnded || row.Outcome != core.OutcomeStopped || order.State != core.OrderNotFinished {
+						t.Errorf("the run is %s with the outcome %s, its order is %s", row.State, row.Outcome, order.State)
+					}
+					if row.LastEpoch != parked.LastEpoch || row.LastNumber != parked.LastNumber || len(j.stored()) != entries {
+						t.Errorf("the row was %+v and is %+v, the journal had %d entries and has %d", parked, row, entries, len(j.stored()))
+					}
+					if s := m.e.Stats(); s.StopsApplied != 1 || len(j.held()) != 1 {
+						t.Errorf("the engine counted %+v", s)
+					}
+				}
+			})
+		})
+	}
+}
+
+// session stands for the sandbox session of a run.
+type session struct {
+	name     string
+	released int
+}
+
+func (s *session) Release(context.Context, engine.Run) error { s.released++; return nil }
+func (s *session) Checkpoint(engine.Run) string              { return s.name }
+
+// The close entry is there and the row is not. The end that is made again names the files that the session knows, and gives
+// nothing back (FG39).
+func TestRepeatedEndNamesTheFiles(t *testing.T) {
+	for name, again := range map[string]func(l *Lifecycle, run engine.Run) (engine.Verdict, error){
+		"finish": func(l *Lifecycle, run engine.Run) (engine.Verdict, error) { return l.Finish(context.Background(), run) },
+		"fail": func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+			return l.Fail(context.Background(), run, engine.Cause{Kind: engine.CauseError, Err: errors.New("late")})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 1, time.Minute, nil, func(r *rig) func() {
+				files, released := &session{name: "files-7"}, -1
+				r.sandbox = files
+				r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+					must(appendEntry(run, journal.KindClose, &journalv1.Close{Outcome: uint32(core.OutcomeFinished), EvidenceRef: "the reply"}))
+					v, err := again(l, run)
+					released = files.released
+					return v, err
+				}
+				r.add("a", 1)
+				j := r.place(core.LoopSDK, nil)
+				return func() {
+					j.ended(core.OutcomeFinished, core.OrderDone, "open close")
+					if row := j.row(); row.CheckpointRef != "files-7" || released != 0 {
+						t.Errorf("the row names %q, and the sandbox was given back %d times", row.CheckpointRef, released)
+					}
+				}
+			})
+		})
+	}
+}
+
 // Every reason of FG50 parks a run: the entry, the row, the order, the due time, and no place. All of them go on after a
 // resume. Only an unwritable journal has no entry.
 func TestParkReasons(t *testing.T) {
