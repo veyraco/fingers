@@ -2,7 +2,7 @@
 // runs do to those that work (gate GT3, measurement ME-2), how fast the shards of a dead copy find another one, and how long
 // a run waits for the longest turn of its shard when a copy gives its shards away.
 //
-//	go run ./bench/waiting                  every part, about six minutes and up to 3 GiB
+//	go run ./bench/waiting                  every part, about three minutes and up to 2 GiB
 //	go run ./bench/waiting -runs 2000,5000,8000 -hold 8h -measure memory
 //
 // The stores are in memory. The journals of the waiting runs are thrown away, because in an installation they are not in the

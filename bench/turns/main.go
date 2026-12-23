@@ -1,7 +1,7 @@
 // Command turns measures the engine's own work for the turns of many runs, inside one process: the stores are in memory, and
 // the model and the tools do nothing but give prepared bytes (gates GT1, GT2, GT4 and GT18b; measurements ME-1 and ME-2).
 //
-//	go run ./bench/turns                    every part, about three minutes
+//	go run ./bench/turns                    every part, about five minutes
 //	go run ./bench/turns -measure start     one part
 //	go run ./bench/turns -skew              the part "skew"
 //
@@ -44,7 +44,7 @@ func main() {
 	measure := flag.String("measure", "all", "all, or some of paced,skew,saturated,start,long,parts")
 	skew := flag.Bool("skew", false, "the same as -measure skew")
 	procs := flag.Int("procs", 4, "GOMAXPROCS")
-	rates := flag.String("rates", "250,500,1000,2000", "turns per second that the part paced asks for, one after the other")
+	rates := flag.String("rates", "250,500,1000,2000,4000", "turns per second that the part paced asks for, one after the other")
 	out := flag.String("out", "", "write the result to this file too")
 	flag.StringVar(&o.family, "family", dialect.AnthropicMessages, "the request family")
 	flag.DurationVar(&o.think, "think", 500*time.Millisecond, "how long a model step takes in the middle")
