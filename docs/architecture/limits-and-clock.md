@@ -1,10 +1,11 @@
 # Limits and clocks
 
 **This is the one page that states numbers.** Other pages and comments link here. **Status:** the numbers of the packages
-that exist hold today: the loop of a run, the journal, the run store in memory, the leases and claims of `shard`, the
-request families, the prompt, tool calls and the check of their arguments, the tools and their host, and the decisions
-about compaction and token saving. The limits of a run hold as defaults of `engine.Config`. A limit whose package is not
-built yet, such as the one for a failed proof check, waits for it.
+that exist hold today: the loop of a run, its life cycle, the takeover of runs, the engine's side of the sandbox, the
+external loop, the journal, the run store in memory, the leases and claims of `shard`, the request families, the prompt,
+tool calls and the check of their arguments, the tools and their host, and compaction and token saving. The limits of a
+run hold as defaults of `engine.Config`. A limit whose package is not built yet waits for it: the tool calls of a script
+in a sandbox.
 A value marked "guess" waits for a measurement ([notes/bench](../notes/bench/README.md)).
 
 ## Limits
@@ -113,6 +114,11 @@ check takes (DV-40). [FX-17](../built/FX-17.md) says what counts as a visit and 
 | Output cut by bytes | Above 16 KiB | DV-51, guess |
 | Price of a routed model | At most 80% of the run's model; for a review at least 25% | legacy |
 | Output a model needs for the summary | 8,192 tokens, or what the run's own model can write if that is less | guess |
+| Growth after which the context is looked at again | 5% of the threshold | guess |
+| Tries of a compaction that a run cannot go on without | At most 5 minutes with each model of the run's list | RC74 |
+| Output that is asked for a summary | 16,384 tokens, a quarter of the window, or what the model can write, whichever is least | GR617 |
+| Longest answer to a question for a summary | 256 KiB; a longer one is no summary | guess |
+| Lines of changes behind a summary | The newest 200; a target is cut to 200 characters | guess |
 
 ### Tools
 
@@ -153,7 +159,8 @@ The lease, the plan of runs, the memory ceiling and the 60 s of a hand-over are 
 | --- | --- | --- | --- |
 | Shards a copy gives away at the same time to even out the load | 16, guess | `shard.movedAtOnce` | Provisional, to be measured. The runs of a shard that moves pause until it is claimed |
 | Shards the first claim of a copy takes; later rounds at most double what it holds | 16, guess | `shard.firstClaim` | The runs in a free shard are not known before |
-| Pause between two rounds while another copy leaves | 0.5 s, guess | `shard.handOverPause` | A released shard should not wait for a renewal |
+| Pause between two rounds while another copy leaves, or while the copy has less than its part | 0.5 s, guess | `shard.handOverPause` | A released shard should not wait for a renewal |
+| How long a copy below its part looks that often | One lease length after its last claim that brought something, or after its first look | `Keeper.looksOften` | Another copy may have a reason to keep its shards |
 | Wait of a leaving copy before it releases its first shard | 3.5 s (`Renew` + `handOverPause`) | `Keeper.renewed` | The other copies learn first that it leaves (GR687) |
 | Limit of one call of the run store for leases and shards | The own stop, 7 s | `Config.StopAfter` | A later answer proves nothing |
 | Pause before a release is made again | 1 s, guess | `shard.releasePause` | |
@@ -181,6 +188,65 @@ These are the numbers of `engine`. `Config` is `engine.Config`, and a value ther
 | Changes of a run with entries of their own | 100, guess | `Config.UpdateEntries` | RC87 |
 | Room that the largest answer leaves in its entry | 128 KiB, guess | `answerRoom` | For the plans of its calls and the notices |
 | Read buffer of a stream | 32 KiB, guess | `readBuffer` | |
+| Times in a turn that a conversation which is too long is handed to the context control while no compaction comes about | 3, guess | `tooLongAsks` | Then the run parks |
+
+### The life cycle of a run
+
+These are the numbers of `engine/lifecycle`. How often a run goes back to the model after a failed proof check is under
+[Limits](#limits).
+
+| Number | Value | Where | Why |
+| --- | --- | --- | --- |
+| Attempts of an order whose job definition names none | 2 | `defaultAttempts` | FG16 |
+| Longest try of one call to a store or a check | 10 s, guess | `callFor` | The length of a lease |
+| How long a check, a rule or a journal is asked again | 30 s, guess | `askFor` | Then the attempt fails, or the run parks. The run store is asked until it answers or the shard is lost |
+| Pause between two tries | 100 ms, doubling up to 2 s, guess | `pauseFrom`, `pauseTo` | As in the engine |
+| Closed runs that a copy packs side by side | 8, guess | `packAtOnce` | |
+| Longest try of one packing | 1 min, guess | `packCall` | |
+| How long a packing is tried again | 10 min, with pauses of 1 s doubling up to 30 s, guess | `packFor`, `packPauseFrom`, `packPauseTo` | Then the journal stays |
+
+### The takeover of runs
+
+These are the numbers of `engine/recovery`. `Config` is `recovery.Config`, and a value there is a default.
+
+| Number | Value | Where | Why |
+| --- | --- | --- | --- |
+| Runs a second for which models are asked again after a takeover | 1,000 for all copies together | `Config.AsksPerSecond` | FG30 |
+| Runs that a copy looks after at the same time | 32, guess | `Config.AtOnce` | Each has its journal in memory |
+| How long a journal is asked again | 30 s, guess | `Config.JournalFor` | Then the run parks |
+| Longest try of one call | 10 s, guess | `callFor` | The length of a lease |
+| Pause between two tries | 100 ms, doubling up to 2 s, guess | `pauseFrom`, `pauseTo` | As in the engine |
+| How often the tool gateway is asked for the plan or the fate of a call | 3, guess | `closeTries` | |
+| How often one run is begun anew before the others stop waiting for it | 5, guess | `runTries` | The engine asks again after `leftOver` |
+| How often a run that waits for its slot looks whether the shard leaves | 250 ms, guess | `lookAgain` | |
+
+### The sandbox of a run
+
+These are the numbers of `engine/sandbox`. [sandbox.md](sandbox.md) says what happens at each of them.
+
+| Number | Value | Where | Why |
+| --- | --- | --- | --- |
+| A sandbox without a running command is kept | 3 min, and at most a tenth of the time that the run has left | `Deps.HoldLongest`, `Deps.HoldPart` | FG38. The defaults are those of `engine.Config` for a wait that keeps the place |
+| How long a broker that does not answer is asked again, and how long the end of a run waits for the lease | 30 s, guess | `tryFor` | As for a journal entry |
+| Pause between two tries | 100 ms, doubling up to 2 s, guess | `pauseFrom`, `pauseTo` | |
+| Longest call that opens a sandbox or saves files | 1 min, guess | `moveFor` | |
+| Longest other call to the broker, without those that run a tool | 10 s, guess | `askFor` | |
+| Tries of a release | 5, guess | `releaseTries` | |
+| Look whether a waiting call has been given up, or the lease can be proved again | 1 s, guess | `look` | No task can wait for a context or a lease |
+| Memory of a run without a sandbox | 10 min, guess | `forgetFor` | |
+
+### The external loop
+
+These are the numbers of `engine/external`. `Config` is `external.Config`, and a value there is a default. All of them are
+guesses until runs with a real worker are measured. [external-loop.md](external-loop.md) says what happens at each.
+
+| Number | Value | Where |
+| --- | --- | --- |
+| How long the worker is asked again for a start, or whether the loop runs, while it gives errors | 1 min | `Config.StartFor` |
+| Longest `Start`, `Stop` or `Running` | 10 s | `Config.CallFor` |
+| Time that a loop has to end after it was told to stop, and how long a `Stop` that failed is repeated | 10 s | `Config.EndFor` |
+| Time without a request after which the worker is asked whether the loop still runs | 5 min | `Config.Quiet` |
+| Time without an answer after which a worker ends a loop by itself | 15 min | The worker, rule 2 of "What the worker has to keep" |
 
 ## Held time
 

@@ -2,10 +2,12 @@
 
 Fingers runs the loop that lets a model work with tools until a job is done. This page says what the parts are and how
 they depend on each other. **Today a job runs from its place to its close in the simulator, and nothing runs one outside
-it yet.** Built are the turn loop (`engine`), tool calls, the journal, the run store in memory, the leases (`shard`), the
-two request families, the prompt builder, the decisions about compaction and token saving, sessions, and the seven tools
-with their host. Not built is what the loop asks other parts for: the proof that a job is done, the takeover of a run,
-compaction, the sandbox, and the loop of a provider's SDK. Each page under [docs/architecture/](docs/architecture/) says what is not built.
+it yet.** Built are the turn loop (`engine`) and what it asks other parts for: the life cycle of a run with the proof that
+a job is done, the takeover of a run, compaction and token saving, the engine's side of the sandbox, and the loop of a
+provider's SDK. Built are also tool calls, the journal, the run store in memory, the leases (`shard`), the two request
+families, the prompt builder, sessions, and the seven tools with their host. Not built are the server and the command
+line that run the engine, and the tool calls of a script in a sandbox. Each page under
+[docs/architecture/](docs/architecture/) says what is not built.
 
 Codes such as FG29 name entries of Veyra's decision record, which is not public. They tie a type to its reason; you do
 not need them to read the code. Sources of this page: boards 11, 125, 126 and 130; FG1, FG4, FG29, FG32, FG36, GR58.
@@ -34,15 +36,19 @@ platform that brings its own stores and services.
 | `journal` | Journal entries and the interfaces of their store and seal | `core` |
 | `runstate` | The interface of the run store | `core` |
 | `toolcall` | The calls of one answer: planning, change rows, the order in which they run | `core`, `dialect`, `port`, `journal`, `runstate` |
-| `engine` | The turn loop: one task per run, and the owner of the runs of a shard. [One turn](docs/architecture/turn.md) | `core`, `dialect`, `port`, `journal`, `runstate`, `prompt`, `toolcall`, `gen` |
+| `engine` | The turn loop: one task per run, and the owner of the runs of a shard. [One turn](docs/architecture/turn.md) | `core`, `dialect`, `port`, `journal`, `runstate`, `prompt`, `toolcall`, `engine/compact/facts`, `gen` |
 | `engine/compact` | The token-saving policy, `Saver` | `core`, `dialect`, `port` |
+| `engine/compact/control` | The engine's `ContextControl`: when a conversation is made shorter, and the model call for the summary. [Compaction](docs/architecture/compaction.md) | `core`, `dialect`, `port`, `journal`, `runstate`, `prompt`, `toolcall`, `engine`, `engine/compact` with `facts` and `policy`, `gen` |
+| `engine/compact/facts` | What code adds to a summary, so that no model can lose it: the files, the plan, the open points, the changes | `core`, `engine/compact/policy`, `gen` |
 | `proto`, `gen` | The service of an engine copy and the bodies of journal entries; `gen` is generated | |
 | `cmd/fingers-dev` | A stub that prints its version | Everything |
 
-Built as well: `shard` holds the leases, `prompt` builds the prompt, `session` keeps sessions, `ee/saving` holds token
-saving under its own licence, and `sim` and `fake` are the simulator and the fakes that prove the rest. What comes next
-has its place already: `server` for the engine; `rpc` and `cmd/fingers` for the command line, beside `local`, which holds
-its store. The rules on who may import whom are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Built as well: `engine/lifecycle` proves, parks and ends a run, `engine/recovery` takes over the runs of another copy,
+`engine/sandbox` is a run's side of its sandbox, and `engine/external` serves the loop of a provider's SDK. `shard`
+holds the leases, `prompt` builds the prompt, `session` keeps sessions, `ee/saving` holds token saving under its own
+licence, and `sim` and `fake` are the simulator and the fakes that prove the rest. What comes next has its place
+already: `server` for the engine; `rpc` and `cmd/fingers` for the command line, beside `local`, which holds its store.
+The rules on who may import whom are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What a platform brings
 
@@ -65,7 +71,8 @@ runs Fingers implements
 | [tools-and-changes.md](docs/architecture/tools-and-changes.md) | Effects, keys, what the owner of a tool must do |
 | [journal.md](docs/architecture/journal.md) | Entries, the epoch rule, stop and steer |
 | [ownership.md](docs/architecture/ownership.md) | Shards, leases, fence, takeover |
-| [sandbox.md](docs/architecture/sandbox.md) | What a sandbox broker must do |
+| [compaction.md](docs/architecture/compaction.md) | How a conversation stays inside the window of its model |
+| [sandbox.md](docs/architecture/sandbox.md) | What a sandbox broker must do, and what the engine does with it |
 | [external-loop.md](docs/architecture/external-loop.md) | When a vendor's SDK runs the loop |
 | [failure-model.md](docs/architecture/failure-model.md) | What happens when something breaks |
 | [limits-and-clock.md](docs/architecture/limits-and-clock.md) | Every number |
