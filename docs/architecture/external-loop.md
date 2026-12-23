@@ -57,6 +57,9 @@ since the last batch. When there are none, it is the text `engine/loop_continues
 - Notices about a limit that is near are the only ones that are not given on this path.
 - **One yes of a person lets one call pass**, also after a takeover: the next holder hears the yes again and leaves out those
   that a call with a result has used since the run parked last. An aborted call did not run and has used none.
+  Only the engine's own result says so: an error with the label for content from inside and the text `loop/aborted.txt`. A tool
+  that answers with the same text from outside or from the sandbox, or as a success, has used its yes. The journal cannot tell
+  an error of a tool inside the platform with exactly this text from the engine's own.
 
 ## The mirrored session
 

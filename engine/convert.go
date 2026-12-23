@@ -383,6 +383,14 @@ func madeChange(effect core.EffectKind, status port.ToolStatus, reused bool) boo
 	return effect.Valid() && effect.Changes() && (status == port.ToolOK || status == port.ToolReplayed) && !reused
 }
 
+// engineAborted reports whether a result is the one that the engine gives a call that did not run (aborted). The text alone does
+// not say it: a tool may answer with the same words, and its call ran. A result from outside or from the sandbox never has the
+// label of the engine's own. An error of a tool inside the platform with exactly these words cannot be told apart.
+func engineAborted(r *journalv1.CallResult) bool {
+	return port.ToolStatus(r.GetStatus()) == port.ToolError && port.TrustLabel(r.GetLabel()) == port.LabelInside &&
+		string(r.GetBody()) == texts.Get("loop/aborted.txt")
+}
+
 // results reads the results of the last answer.
 func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 	b := dialect.Block{Kind: dialect.BlockResults}
@@ -392,7 +400,7 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 		if call == nil || p.answer.have[number] {
 			return b, fmt.Errorf("a result for call %d, which waits for none", number)
 		}
-		if string(r.GetBody()) == texts.Get("loop/aborted.txt") {
+		if engineAborted(r) {
 			p.answer.have[number] = true // it did not run and used no yes; a call that is asked for in its place needs it
 		} else {
 			p.answered(number, call)

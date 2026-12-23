@@ -284,9 +284,10 @@ var ErrOldStart = errors.New("engine: this start of the external loop is over")
 
 // ExternalRequests is where the requests of an external loop come in (FG8, RC82). Engine implements it, for the engine service.
 //
-// Each request names the start of its loop, and only the last start of the journal is served. Any other one gets ErrOldStart.
-// After every other error the same request is sent again, here or to the next holder of the run, and gets the first answer:
-// ErrLost means that this copy does not hold the run, ErrNoLoop that nobody takes the request at this moment.
+// Each request names the start of its loop, and only the last start of the journal is served. An older one gets ErrOldStart.
+// A later one than this copy knows gets ErrLost: the copy may have lost the run without knowing it yet. After every error but
+// ErrOldStart the same request is sent again, here or to the next holder of the run, and gets the first answer: ErrLost means
+// that this copy does not hold the run, or may not hold it any more, ErrNoLoop that nobody takes the request at this moment.
 type ExternalRequests interface {
 	// ExternalToolCall returns when the call has its result.
 	ExternalToolCall(ctx context.Context, org core.OrgID, run core.RunID, in ExternalCall) (ExternalResult, error)
