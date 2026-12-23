@@ -196,7 +196,7 @@ func pattern(t tool, args *schema.Object) string {
 	case kindFileWrite:
 		return t.Name + ":" + textOf(args, "path")
 	case kindMCP:
-		return t.Name // PROOF 53, second place
+		return t.Server + "/" + t.Name
 	case kindNetwork:
 		action := textOf(args, "action")
 		if action != "navigate" {
@@ -213,7 +213,7 @@ func pattern(t tool, args *schema.Object) string {
 
 // covers reports whether the entry allows a call. shell is what runs the commands of bash.
 func (a allowed) covers(t tool, args *schema.Object, shell string) bool {
-	if a.kind != t.kind { // PROOF 53, first place: an approval holds for every server
+	if a.server != t.Server || a.kind != t.kind {
 		return false
 	}
 	if t.kind != kindCommand {
