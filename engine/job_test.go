@@ -1139,7 +1139,8 @@ func TestCutAnswer(t *testing.T) {
 					if r.count("call") != 0 || r.count("row") != 0 || r.count("model") != 2 {
 						t.Errorf("a call ran, or the step was asked again: %q", r.log)
 					}
-					if got := j.texts(); !strings.Contains(got, "I change it.") || strings.Count(got, texts.Get(c.text)) != 1 {
+					told := strings.ReplaceAll(texts.Get(c.text), "{{name}}", "set")
+					if got := j.texts(); !strings.Contains(got, "I change it.") || strings.Count(got, told) != 1 {
 						t.Errorf("the conversation is\n%s", got)
 					}
 					entries := j.entries()
