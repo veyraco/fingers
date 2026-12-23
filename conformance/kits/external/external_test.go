@@ -871,23 +871,6 @@ func TestBrokenWorkersFail(t *testing.T) {
 		}
 		useful[f.found] = true
 	}
-	for _, giveUp := range []time.Duration{GiveUpAfter, 30 * time.Second} { // PROOF: how long the kit takes, taken back
-		var rt core.Runtime
-		var began, took time.Duration
-		simulated(t.Context(), t, seed, func(w *worker) { w.giveUp = giveUp }, func(s *Subject) {
-			rt, s.GiveUp = s.Runtime, giveUp
-			connect, restart := s.Connect, s.Restart
-			s.Connect = func(e Engine, m Model) (port.ExternalLoop, error) {
-				began = rt.Steady()
-				return connect(e, m)
-			}
-			s.Restart = func() error { // in the last case
-				took = rt.Steady() - began
-				return restart()
-			}
-		})
-		t.Logf("PROOF: with GiveUp %s the last case began after %s", giveUp, took)
-	}
 	good, _ := simulated(t.Context(), t, seed, nil, nil)
 	for _, name := range good.Passed {
 		if !useful[name] {

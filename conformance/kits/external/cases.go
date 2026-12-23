@@ -413,7 +413,7 @@ func notReady(p *probe) {
 }
 
 func nobodyAnswers(p *probe) {
-	for _, from := range []kind{aCall, anEnd} {
+	for _, from := range []kind{aCall, aBatch, anEnd} {
 		r, ok := p.run(1, 1, 0)
 		if !ok {
 			return
@@ -424,7 +424,7 @@ func nobodyAnswers(p *probe) {
 			return
 		}
 		if !p.until(kits.Patience, func() bool { return *since >= 0 }) {
-			p.Wrong("the loop did not come to its %s", map[kind]string{aCall: "second call", anEnd: "end"}[from])
+			p.Wrong("the loop did not come to its %s", map[kind]string{aCall: "second call", aBatch: "first batch", anEnd: "end"}[from])
 			return
 		}
 		p.Runtime.Sleep(p.GiveUp * 9 / 10)
@@ -799,9 +799,7 @@ func oldStart(p *probe) {
 	}
 	p.isOver("after the end", r, "10-1")
 	p.isRefused("after its loop has ended", r, "10-1")
-	if err := p.stop(r, "10-5"); err != nil {
-		p.Wrong("Stop of a start that has not come yet gives an error: %v", err)
-	}
+	_ = p.stop(r, "10-5") // it has not come yet; whether this is an error is left open
 	p.isRefused("after it was stopped", r, "10-5")
 	p.Runtime.Sleep(quiet)
 }

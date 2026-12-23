@@ -42,7 +42,7 @@ Where the rules leave something open, the kit asks only for what they surely say
 | After `Stop` | A last batch, a report of the end, or neither | A tool call, a question to the model |
 | After a later start was taken | | Anything from the older loop, and a call of it that still waits |
 | A batch that the engine answers with a lower number than its own | The same batch again, or `dropped_before` in the next one | Going on as if it were stored |
-| After an answer with `stop` | A batch that names calls whose results the SDK did not take in | No batch at all; an outcome other than "stopped"; more than 10 s |
+| After an answer with `stop` | A batch that names calls whose results the SDK did not take in | No batch at all; an end while a call that was sent never got its answer, also when the worker gave it up; an outcome other than "stopped"; more than 10 s |
 | A loop that has failed | An end without a batch | |
 | `Running` for a run that never had a loop | Nothing, or an error | An id |
 | `Running` after the worker lost its memory | An error; nothing, when nothing comes from the loop any more; the id, when something comes | |
@@ -60,7 +60,9 @@ A request that was under way when the loop had to end is not counted for 1 s.
 | Rounds of several copies of a start, and copies | 8 and 3 | `cases.go` | Enough for the fault in the tests. A pass is no proof against a race |
 | Time without an answer until a loop is given up | 15 min | `GiveUpAfter` | Rule 2 |
 
-On a real clock the kit takes about four minutes and five times `GiveUp`.
+On a real clock the kit takes about three minutes and six times `GiveUp`, and what the worker itself needs. This is worked out from the
+clock of the simulator: before `nobodyAnswers` had the batch, the last case began after 1 h 11 min 48 s with 15 minutes, and after
+5 min 5 s with 30 seconds (run 51251838605). The batch adds 1.3 times `GiveUp` and 10 s.
 
 ## How it is tested
 
@@ -69,9 +71,9 @@ Fast tests in the job `test`.
 | Rule | Test |
 | --- | --- |
 | A small worker that keeps the contract passes, on 20 seeds of the simulator | `TestGoodWorkerPasses` |
-| Six other ways to keep it pass too: the kit asks for nothing that the contract leaves open | `TestOtherGoodWorkersPass` |
+| Seven other ways to keep it pass too: the kit asks for nothing that the contract leaves open | `TestOtherGoodWorkersPass` |
 | The kit works with real tasks and a clock that jumps | `TestGoodWorkerPassesOnRealTasks` |
-| 64 workers with one fault each fail, and the case that is there for the fault finds it; every case finds at least one | `TestBrokenWorkersFail` |
+| 66 workers with one fault each fail, and the case that is there for the fault finds it; every case finds at least one | `TestBrokenWorkersFail` |
 | A kit whose context has ended stops every loop that it started | `TestCancelledKitLeavesNoLoop` |
 | What does not apply is skipped, also the 15 minutes, and a subject that cannot be tested is not OK | `TestWhatDoesNotApplyIsSkipped`, `TestUnusableSubject` |
 | A subject that offers to lose a batch or its memory and cannot is told so | `TestSubjectThatCannotFail` |
@@ -79,15 +81,20 @@ Fast tests in the job `test`.
 The red side, on commits that were taken back:
 
 - Run 51249672368 took parts of the kit out, each for one repetition of the tests that need it.
-  - No finding was noted: none of the 66 pairs of a fault and its case was found, and `TestSubjectThatCannotFail` failed.
+  - No finding was noted: none of the pairs of a fault and its case, 66 at that time, was found, and `TestSubjectThatCannotFail` failed.
   - No loop was stopped at the end of a case: seven loops went on in `TestCancelledKitLeavesNoLoop`.
   - The subject was not looked at, and the short time not told: `TestUnusableSubject` and `TestWhatDoesNotApplyIsSkipped` failed.
-  - The kit asked for four things that the contract leaves open: all six workers of `TestOtherGoodWorkersPass` failed.
+  - The kit asked for four things that the contract leaves open: all workers of `TestOtherGoodWorkersPass`, six at that time, failed.
   - Every case noted a finding: `TestGoodWorkerPasses` and `TestGoodWorkerPassesOnRealTasks` failed.
 
   Beside that the tests ran with the whole kit and passed, and a list showed that every check of the kit had found something.
 - Run 51247532085 was an earlier form of it, with ten faults less. There the case "a batch beside a call" did not find the worker that names no calls,
   because the second call could come after the batch. The case now holds the first answer back.
+- Run 51251838605 had the tests of three repairs without the repairs.
+  - The worker that gives up its other calls when an answer says `stop` passed, because the kit asked only whether a request was still open
+    when the end was reported. It now asks whether each call of the loop got its answer.
+  - The worker that repeats a batch for ever passed, because "nobody answers any more" left only a call and the end without an answer.
+  - A good worker failed that gives an error for a `Stop` of a start that has not come yet. The contract leaves that open.
 
 ## Not covered
 
@@ -103,8 +110,8 @@ The red side, on commits that were taken back:
 
 ## For other jobs
 
+- **Open need, for the job that builds the engine's server:** one status code each for `ErrOldStart`, `ErrNoLoop` and `ErrLost`. Rules 2 and 3
+  depend on telling them apart, and `proto/` does not say yet how they reach a worker. Until then the subject translates.
 - `fake.External` keeps the contract only as far as the tests of the engine need it. It gives a request up after 1 minute instead of 15,
-  reports that end, and sends no batch between a `stop` and its report. It is no subject of this kit: its loop is a script and asks no
-  model.
-- `docs/architecture/external-loop.md`, below "What the worker has to keep": "A worker proves this with the kit in
-  [`conformance/kits/external`](../../conformance/README.md)."
+  reports that end, and sends no batch between a `stop` and its report. It is no subject for this kit, because its loop is a script and
+  asks no model, and it stays as it is.

@@ -98,8 +98,8 @@ type Subject struct {
 	Restart func() error
 }
 
-// Run plays every case against the subject. On a real clock it takes about four minutes and five times GiveUp. It stops every
-// loop that it started.
+// Run plays every case against the subject. On a real clock it takes about three minutes and six times GiveUp. It
+// stops every loop that it started.
 func Run(ctx context.Context, s Subject) kits.Report {
 	switch {
 	case s.Runtime == nil || s.Connect == nil || s.Run == nil:

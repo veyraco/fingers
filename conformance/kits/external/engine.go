@@ -507,8 +507,8 @@ func (r *run) checkEnd(s *seen, in *enginev1.EndExternalLoopRequest) {
 		return
 	}
 	for _, c := range r.order {
-		if c.start == s.in.ID && c.waits > 0 {
-			r.wrong(6, "the loop %s reports its end while its call %q waits for the answer", s.in.ID, c.id)
+		if c.start == s.in.ID && !c.given { // also when the worker gave the request up
+			r.wrong(6, "the loop %s reports its end, and its call %q never got its answer", s.in.ID, c.id)
 		}
 	}
 	if len(s.busy) > 0 {
