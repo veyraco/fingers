@@ -33,7 +33,10 @@ struct Sequence {
 impl Encoder {
     /// Returns an encoder that is ready.
     pub fn new() -> Self {
-        Self { seen: vec![0; 1 << HASH_BITS].into_boxed_slice(), sequences: Vec::new() }
+        Self {
+            seen: vec![0; 1 << HASH_BITS].into_boxed_slice(),
+            sequences: Vec::new(),
+        }
     }
 
     /// Appends `src` as one frame to `dst`.
@@ -145,7 +148,11 @@ impl Encoder {
     /// Appends the bit stream of the sequences, the last one first.
     fn append_sequences(&self, dst: &mut Vec<u8>) {
         let tables = &*TABLES;
-        let mut w = BitWriter { out: dst, pending: 0, count: 0 };
+        let mut w = BitWriter {
+            out: dst,
+            pending: 0,
+            count: 0,
+        };
         let mut sequences = self.sequences.iter().rev().map(|s| Coded::new(tables, *s));
         let Some(last) = sequences.next() else { return };
         let mut literals = tables.literals.encode[last.literal_symbol][0];
@@ -211,9 +218,18 @@ impl BitWriter<'_> {
 
     fn add_extra(&mut self, tables: &Predefined, s: &Coded) {
         let (l, m, o) = (s.literal_symbol, s.length_symbol, s.offset_symbol);
-        self.add(s.sequence.literals - tables.literals.base[l], tables.literals.extra[l]);
-        self.add(s.sequence.length - tables.lengths.base[m], tables.lengths.extra[m]);
-        self.add(s.sequence.offset - tables.offsets.base[o], tables.offsets.extra[o]);
+        self.add(
+            s.sequence.literals - tables.literals.base[l],
+            tables.literals.extra[l],
+        );
+        self.add(
+            s.sequence.length - tables.lengths.base[m],
+            tables.lengths.extra[m],
+        );
+        self.add(
+            s.sequence.offset - tables.offsets.base[o],
+            tables.offsets.extra[o],
+        );
     }
 
     /// Returns the state of `symbol` that leads to the state `next`.
@@ -264,14 +280,16 @@ static TABLES: LazyLock<Predefined> = LazyLock::new(|| Predefined {
             -1, -1, -1, -1,
         ],
         &[
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12,
-            13, 14, 15, 16,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11,
+            12, 13, 14, 15, 16,
         ],
     ),
     offsets: Table::new(
         5,
         1,
-        &[1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1],
+        &[
+            1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1,
+        ],
         &[
             0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
             27, 28,
@@ -281,12 +299,12 @@ static TABLES: LazyLock<Predefined> = LazyLock::new(|| Predefined {
         6,
         3,
         &[
-            1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1,
+            1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1,
         ],
         &[
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
-            1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
         ],
     ),
 });

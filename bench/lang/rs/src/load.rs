@@ -26,9 +26,24 @@ pub struct Load {
 
 /// The cases, the same as `loads` in `load.go`.
 pub static LOADS: [Load; 3] = [
-    Load { name: "steady-200k", runs: 4000, history_kb: 200, wait: Duration::from_millis(2000) },
-    Load { name: "loaded-200k", runs: 4000, history_kb: 200, wait: Duration::from_millis(500) },
-    Load { name: "many-24k", runs: 20000, history_kb: 24, wait: Duration::from_millis(10_000) },
+    Load {
+        name: "steady-200k",
+        runs: 4000,
+        history_kb: 200,
+        wait: Duration::from_millis(2000),
+    },
+    Load {
+        name: "loaded-200k",
+        runs: 4000,
+        history_kb: 200,
+        wait: Duration::from_millis(500),
+    },
+    Load {
+        name: "many-24k",
+        runs: 20000,
+        history_kb: 24,
+        wait: Duration::from_millis(10_000),
+    },
 ];
 
 /// Turns begin at `start`, and those that end between `from` and `end` are measured.
@@ -45,7 +60,10 @@ impl Load {
     /// Runs the case and returns its metrics as JSON.
     pub fn measure(&self, kernel: Kernel, window: Duration, cores: usize) -> Result<String, Failure> {
         let kernel = Arc::new(kernel);
-        let pool = Builder::new_multi_thread().worker_threads(cores).enable_time().build()?;
+        let pool = Builder::new_multi_thread()
+            .worker_threads(cores)
+            .enable_time()
+            .build()?;
         let base = Memory::read()?.now;
 
         let limit = self.history_kb << 10;
@@ -55,14 +73,23 @@ impl Load {
                 pool.spawn(async move { kernel.new_run(n, limit) })
             })
             .collect();
-        let runs = built.into_iter().map(|task| pool.block_on(task)).collect::<Result<Vec<Run>, _>>()?;
+        let runs = built
+            .into_iter()
+            .map(|task| pool.block_on(task))
+            .collect::<Result<Vec<Run>, _>>()?;
 
         let start = Instant::now();
         let from = start + self.wait * 3 / 2;
-        let span = Span { start, from, end: from + window };
+        let span = Span {
+            start,
+            from,
+            end: from + window,
+        };
         let wait = self.wait;
-        let tasks: Vec<_> =
-            runs.into_iter().map(|run| pool.spawn(live(Arc::clone(&kernel), run, wait, span))).collect();
+        let tasks: Vec<_> = runs
+            .into_iter()
+            .map(|run| pool.spawn(live(Arc::clone(&kernel), run, wait, span)))
+            .collect();
 
         thread::sleep(span.from.saturating_duration_since(Instant::now()));
         let before = processor_time();
@@ -199,9 +226,19 @@ impl Memory {
     fn read() -> Result<Self, Failure> {
         let status = std::fs::read_to_string("/proc/self/status")?;
         let field = |name: &str| -> Result<u64, Failure> {
-            let rest = status.lines().find_map(|line| line.strip_prefix(name)).ok_or("no resident memory")?;
-            Ok(rest.split_whitespace().next().ok_or("no resident memory")?.parse()?)
+            let rest = status
+                .lines()
+                .find_map(|line| line.strip_prefix(name))
+                .ok_or("no resident memory")?;
+            Ok(rest
+                .split_whitespace()
+                .next()
+                .ok_or("no resident memory")?
+                .parse()?)
         };
-        Ok(Self { now: field("VmRSS:")?, highest: field("VmHWM:")? })
+        Ok(Self {
+            now: field("VmRSS:")?,
+            highest: field("VmHWM:")?,
+        })
     }
 }

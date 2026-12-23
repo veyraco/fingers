@@ -63,8 +63,16 @@ fn run() -> Result<(), Failure> {
     let (runs, history, wait, metrics) = if name == "operations" {
         (1, HISTORY_KB, 0, measure_operations(&kernel, period)?)
     } else {
-        let load = LOADS.iter().find(|load| load.name == name).ok_or("there is no such case")?;
-        (load.runs, load.history_kb, load.wait.as_millis(), load.measure(kernel, period, cores)?)
+        let load = LOADS
+            .iter()
+            .find(|load| load.name == name)
+            .ok_or("there is no such case")?;
+        (
+            load.runs,
+            load.history_kb,
+            load.wait.as_millis(),
+            load.measure(kernel, period, cores)?,
+        )
     };
     println!(
         "{{\"bench\":\"lang\",\"commit\":\"{}\",\"machine\":\"{}\",\"go\":\"\",\"rust\":\"{}\",\"params\":{{\

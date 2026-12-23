@@ -58,13 +58,24 @@ impl Input {
             hash.update(into);
         }
         let [stream, tools, start, order, answer, results, body] = files;
-        let ends: Vec<usize> =
-            (2..=stream.len()).filter(|&end| stream[..end].ends_with(b"\n\n")).collect();
+        let ends: Vec<usize> = (2..=stream.len())
+            .filter(|&end| stream[..end].ends_with(b"\n\n"))
+            .collect();
         if ends.last() != Some(&stream.len()) {
             return Err("the stream ends inside an event".into());
         }
         let hash = hex(hash.finish().as_ref());
-        Ok(Self { stream, ends, tools, start, order, answer, results, body, hash })
+        Ok(Self {
+            stream,
+            ends,
+            tools,
+            start,
+            order,
+            answer,
+            results,
+            body,
+            hash,
+        })
     }
 
     /// Returns how many events the stream has.
@@ -75,7 +86,9 @@ impl Input {
     /// Returns the stream, one chunk for each event.
     fn events(&self) -> impl Iterator<Item = &[u8]> {
         let mut start = 0;
-        self.ends.iter().map(move |&end| &self.stream[std::mem::replace(&mut start, end)..end])
+        self.ends
+            .iter()
+            .map(move |&end| &self.stream[std::mem::replace(&mut start, end)..end])
     }
 }
 
@@ -110,7 +123,14 @@ impl Kernel {
     /// Returns a kernel for the input.
     pub fn new(input: Input, nonces: Nonces) -> Self {
         let key = std::array::from_fn(|i| i as u8);
-        Self { input, sealer: Sealer { version: KEY_VERSION, key, nonces } }
+        Self {
+            input,
+            sealer: Sealer {
+                version: KEY_VERSION,
+                key,
+                nonces,
+            },
+        }
     }
 
     /// Returns a kernel with random nonces.
@@ -163,8 +183,14 @@ impl Kernel {
         }
         data.push(b"]");
         vec![
-            Section { name: "tools", data: vec![self.input.tools.as_slice()] },
-            Section { name: "messages", data },
+            Section {
+                name: "tools",
+                data: vec![self.input.tools.as_slice()],
+            },
+            Section {
+                name: "messages",
+                data,
+            },
         ]
     }
 
@@ -190,8 +216,16 @@ impl Kernel {
 
     /// Seals the journal body for a position of a run.
     pub fn seal(&self, run: [u8; 16], number: u32) -> Result<Vec<u8>, Failure> {
-        let place = Place { org: ORGANIZATION, run, epoch: EPOCH, number, kind: KIND_ANSWER };
-        self.sealer.seal(&place, &self.input.body).map_err(|_| "the body cannot be sealed".into())
+        let place = Place {
+            org: ORGANIZATION,
+            run,
+            epoch: EPOCH,
+            number,
+            kind: KIND_ANSWER,
+        };
+        self.sealer
+            .seal(&place, &self.input.body)
+            .map_err(|_| "the body cannot be sealed".into())
     }
 
     /// Returns a run whose transcript has reached `limit` bytes.
@@ -199,7 +233,14 @@ impl Kernel {
         let mut id = [0; 16];
         id[8..].copy_from_slice(&(n as u64).to_be_bytes());
         let random = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
-        let mut run = Run { id, number: 0, limit, size: 0, pieces: Vec::new(), random };
+        let mut run = Run {
+            id,
+            number: 0,
+            limit,
+            size: 0,
+            pieces: Vec::new(),
+            random,
+        };
         run.keep(&self.input.order);
         while run.size < limit {
             run.keep(&self.input.answer);
@@ -364,7 +405,14 @@ fn hash_event(hash: &mut Context, event: &Event<'_>) {
         hash.update(text);
     }
     // The fifth count, cache tokens with the long lifetime, is not in this format.
-    for n in [usage.input, usage.cached_input, usage.cache_write, usage.output, 0, usage.reasoning] {
+    for n in [
+        usage.input,
+        usage.cached_input,
+        usage.cache_write,
+        usage.output,
+        0,
+        usage.reasoning,
+    ] {
         hash.update(&n.to_le_bytes());
     }
     hash.update(&[stop]);

@@ -192,7 +192,8 @@ impl Splitter {
                 self.data.push(b'\n');
             }
             self.some = true;
-            self.data.extend_from_slice(value.strip_prefix(b" ").unwrap_or(value));
+            self.data
+                .extend_from_slice(value.strip_prefix(b" ").unwrap_or(value));
         }
     }
 }
@@ -323,7 +324,10 @@ impl Answer {
         }
         if !thought.is_empty() {
             self.thought = true;
-            emit(Event::Reasoning { text: unescape(&mut self.text, thought), opaque: &[] });
+            emit(Event::Reasoning {
+                text: unescape(&mut self.text, thought),
+                opaque: &[],
+            });
         }
         if !content.is_empty() {
             emit(Event::Text(unescape(&mut self.text, content)));
@@ -363,7 +367,11 @@ impl Answer {
                             b"name" => name = c.text().unwrap_or_default(),
                             b"arguments" => {
                                 written = c.peek() == b'{';
-                                arguments = if written { c.skip() } else { c.text().unwrap_or_default() };
+                                arguments = if written {
+                                    c.skip()
+                                } else {
+                                    c.text().unwrap_or_default()
+                                };
                             }
                             _ => {
                                 c.skip();
@@ -378,7 +386,10 @@ impl Answer {
         }
 
         let index = self.find(number, id, name).unwrap_or_else(|| {
-            self.calls.push(Call { number, ..Call::default() });
+            self.calls.push(Call {
+                number,
+                ..Call::default()
+            });
             self.calls.len() - 1
         });
         let call = &mut self.calls[index];
@@ -389,7 +400,11 @@ impl Answer {
         if call.name.is_empty() {
             append_unescaped(&mut call.name, name);
         }
-        let arguments = if written { arguments } else { unescape(&mut self.text, arguments) };
+        let arguments = if written {
+            arguments
+        } else {
+            unescape(&mut self.text, arguments)
+        };
         call.shape.read(arguments);
         if !call.started && (call.id.is_empty() || call.name.is_empty()) {
             call.waiting.extend_from_slice(arguments);
@@ -397,7 +412,10 @@ impl Answer {
         }
         call.start(index, emit);
         if !arguments.is_empty() {
-            emit(Event::CallArguments { index, text: arguments });
+            emit(Event::CallArguments {
+                index,
+                text: arguments,
+            });
         }
     }
 
@@ -500,7 +518,10 @@ impl Answer {
         };
         self.stopped = true;
         if self.thought {
-            emit(Event::Reasoning { text: &[], opaque: REASONING_FIELDS[0] });
+            emit(Event::Reasoning {
+                text: &[],
+                opaque: REASONING_FIELDS[0],
+            });
         }
         for (index, call) in self.calls.iter_mut().enumerate() {
             let ends = match reason {
@@ -524,9 +545,16 @@ impl Call {
             return;
         }
         self.started = true;
-        emit(Event::CallStart { index, id: &self.id, tool: &self.name });
+        emit(Event::CallStart {
+            index,
+            id: &self.id,
+            tool: &self.name,
+        });
         if !self.waiting.is_empty() {
-            emit(Event::CallArguments { index, text: &self.waiting });
+            emit(Event::CallArguments {
+                index,
+                text: &self.waiting,
+            });
             self.waiting = Vec::new();
         }
     }
@@ -726,7 +754,10 @@ impl<'a> Cursor<'a> {
 
 /// Reports whether a byte ends a number or a word.
 fn is_delimiter(c: u8) -> bool {
-    matches!(c, b'"' | b'{' | b'[' | b'}' | b']' | b',' | b':' | b' ' | b'\t' | b'\n' | b'\r')
+    matches!(
+        c,
+        b'"' | b'{' | b'[' | b'}' | b']' | b',' | b':' | b' ' | b'\t' | b'\n' | b'\r'
+    )
 }
 
 /// Returns the place of the quote that ends the string whose text begins at `from`.
@@ -803,5 +834,7 @@ fn push_character(dst: &mut Vec<u8>, c: char) {
 
 /// Reads the four digits of an escape.
 fn hex4(raw: &[u8]) -> Option<u32> {
-    raw.get(..4)?.iter().try_fold(0, |unit, c| Some((unit << 4) | char::from(*c).to_digit(16)?))
+    raw.get(..4)?
+        .iter()
+        .try_fold(0, |unit, c| Some((unit << 4) | char::from(*c).to_digit(16)?))
 }
