@@ -179,6 +179,9 @@ func (t *takeover) changes(row *runstate.RunRow) (own []runstate.ChangeRow, err 
 //   - a call started, and its answer is not there. An answer is confirmed before its first call starts. Only the loop of the
 //     engine writes answers: a run whose loop is somewhere else is not looked at in this way.
 //
+// It reports true as well when nobody can rule this out for a change that must not be made twice: its answer is not there,
+// and its owner says nothing. No answer never means that nothing happened.
+//
 // On the way it closes the key of every call whose answer is not there. Such a call was only planned, and normally nobody
 // will ever make it. But the answer may still be on its way: the holder before wrote the row, stood still, and will go on as
 // if nothing had happened.
@@ -214,12 +217,14 @@ func (t *takeover) lost(h *held, changes []runstate.ChangeRow) (bool, error) {
 			continue
 		}
 		if c.State == core.ChangePlanned {
-			state, known, err := t.closeKey(h, c)
-			if err != nil {
+			state, answer, err := t.closeKey(h, c)
+			switch {
+			case err != nil:
 				return false, err
-			}
-			if !known {
-				continue // nobody answers for the key, as for a call in the sandbox. No call of this answer began, and the engine says so
+			case answer == noReply && c.Effect != core.EffectRepeatable:
+				return true, nil // restart asks once more, and writes that nobody knows
+			case answer != replied:
+				continue // a change that may be repeated, or a call in the sandbox: the run goes on, and the engine settles the row
 			}
 			if err := t.settle(c, state); err != nil {
 				return false, err
@@ -232,14 +237,23 @@ func (t *takeover) lost(h *held, changes []runstate.ChangeRow) (bool, error) {
 	return false, nil
 }
 
-// closeKey asks the owner of a tool what became of a call and closes its key for ever (FG59, RC26). known is false when
-// nobody can say it; then the state is unknown.
-func (t *takeover) closeKey(h *held, c *runstate.ChangeRow) (state core.ChangeState, known bool, err error) {
+// reply says whether the owner of a tool answered for a key.
+type reply uint8
+
+const (
+	notAsked reply = iota // the call works in the sandbox, or the shard is lost
+	noReply               // the owner gave no answer, or cannot be asked
+	replied               // the state is what the owner knows, which can be that nobody knows
+)
+
+// closeKey asks the owner of a tool what became of a call and closes its key for ever (FG59, RC26). Without an answer the
+// state is unknown.
+func (t *takeover) closeKey(h *held, c *runstate.ChangeRow) (core.ChangeState, reply, error) {
 	if err := h.know(); err != nil {
-		return 0, false, err
+		return core.ChangeUnknown, notAsked, err
 	}
 	if sandbox, err := t.worksInSandbox(h, c); err != nil || sandbox {
-		return core.ChangeUnknown, false, err
+		return core.ChangeUnknown, notAsked, err
 	}
 	var out port.CloseOutcome
 	answered, err := t.tools(h, "recovery/close-key", func(ctx context.Context) (err error) {
@@ -247,14 +261,19 @@ func (t *takeover) closeKey(h *held, c *runstate.ChangeRow) (state core.ChangeSt
 		return err
 	})
 	switch {
-	case err != nil || !answered:
-		return core.ChangeUnknown, false, err
-	case out.State == port.CloseDone:
-		return core.ChangeDone, true, nil
+	case err != nil:
+		return core.ChangeUnknown, notAsked, err
+	case !answered:
+		return core.ChangeUnknown, noReply, nil
 	case out.State == port.CloseRefused:
-		return core.ChangeRefused, true, nil
+		return core.ChangeRefused, replied, nil
+	case out.State == port.CloseDone:
+		switch out.Result.Status {
+		case port.ToolOK, port.ToolReplayed, port.ToolError:
+			return core.ChangeDone, replied, nil
+		} // any other status is no answer of the tool, so it does not say that the change was made
 	}
-	return core.ChangeUnknown, true, nil
+	return core.ChangeUnknown, replied, nil
 }
 
 // worksInSandbox reports whether a call works in the sandbox. The tool gateway is never asked to close the key of such a

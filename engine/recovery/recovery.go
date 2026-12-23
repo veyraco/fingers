@@ -21,9 +21,11 @@
 //     that moment. The time in between belongs to nobody (FG42).
 //   - A run whose journal ends with a park or a close entry is asked about at the life cycle first (Lifecycle.Settle). When
 //     that settles it, the run is not handed to the engine.
-//   - A key of a call whose answer is in no journal is closed at its owner before the run goes on. The engine closes the
-//     keys of the answered turn, because only it can add their results to the conversation (engine/actor.go, reconcile).
-//     The tool gateway is never asked about the key of a call in the sandbox.
+//   - The owner of a call whose answer is in no journal is asked to close its key before the run goes on. When it gives no
+//     answer the run goes on only if the change may be repeated; any other run is treated as one whose journal has lost
+//     entries, and the change counts as unknown. The engine closes the keys of the answered turn, because only it can add
+//     their results to the conversation (engine/actor.go, reconcile). The tool gateway is never asked about the key of a
+//     call in the sandbox, and such a call alone does not keep the run from going on.
 //   - A run whose journal has lost entries never goes on and never begins again under its own id: the calls of its next
 //     attempt are compared with its change rows, its own would not be (FG58).
 //   - Runs that a person waits for come first, then ordered work, then background work (FG44), over all shards that the copy

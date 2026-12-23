@@ -9,7 +9,7 @@ import (
 	"github.com/veyraco/fingers/runstate"
 )
 
-// restart ends the attempt of a run whose journal has lost entries. What the run thought is gone, what it changed is not: the
+// restart ends the attempt of a run whose journal has lost entries, or may have lost them (lost). What the run thought is gone, what it changed is not: the
 // change rows of the order say it, and the calls of the next attempt are compared with them (FG58, toolcall). So before the
 // end every key of this attempt that may still change something is closed, and its row says what became of it.
 //

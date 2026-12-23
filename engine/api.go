@@ -202,9 +202,13 @@ const (
 // Recovery takes over the runs of a shard that another copy held (FG30, FG42).
 type Recovery interface {
 	// Adopt is called, in a task of its own, for every shard that the copy gets, with what shard.Owner.Adopt was told. It
-	// gets the runs from Engine.LeftOver and hands each of them to Engine.TakeOver, or ends it. ctx ends when
-	// the shard is lost; Engine.Leaving says when a planned hand-over waits for it. After an error it is called again, and
-	// ten seconds later also when a run in progress was left over: every such run holds its place and nobody works on it.
+	// gets the runs from Engine.LeftOver and hands each of them to Engine.TakeOver, or ends it. Before it calls
+	// Engine.LeftOver it ends the held time of the holder before for the runs that only have their place: from that call on,
+	// the engine starts them (FG42).
+	//
+	// ctx ends when the shard is lost; Engine.Leaving says when a planned hand-over waits for it. After an error it is
+	// called again, and ten seconds later also when a run in progress was left over: every such run holds its place and
+	// nobody works on it.
 	Adopt(ctx context.Context, e *Engine, g runstate.ShardGrant, previous *runstate.Lease) error
 }
 

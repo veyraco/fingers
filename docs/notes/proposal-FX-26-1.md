@@ -1,7 +1,8 @@
 # Proposal FX-26-1: what the contract of the engine should say about a takeover
 
-**Status: proposed.** Contract file: `engine/api.go`; and one comment in `engine/lifecycle/lifecycle.go`, which belongs to
-FX-25. No signature changes. The code does already what the new sentences say; only the comments are behind it.
+**Status: accepted, all four points.** Applied by FX-26: the comments of `Recovery.Adopt` and `Lifecycle.Resume` in
+`engine/api.go`, and the one of `Approvals.Approved` in `engine/lifecycle/lifecycle.go`. No signature changed, and the code
+did already what the new sentences say. The page below is as it was proposed.
 
 ## 1. `Recovery.Adopt`: the order of its two duties
 

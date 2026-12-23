@@ -280,6 +280,10 @@ closes every key that is still open, writes what became of it, and ends the atte
 there is another one. When a copy takes a parked run up and finds this out itself, it gives the run to recovery. In the
 epoch in which the entries were written no end can be written behind a gap; such a run parks.
 
+An owner that gives no answer when the key of a call without its answer is closed leaves the same doubt. A change that must
+not be made twice then counts as unknown, and the run ends in the same way. Only for a change that may be repeated, and for
+a call in the sandbox, the run goes on.
+
 A takeover can fall between a journal entry and the step that belongs to it. The new holder then makes the step again.
 That is why a repeat of `BeginRun`, `Park`, `EndRun`, `CrashInterval`, `PlanChanges` and `SettleChange` is harmless.
 
