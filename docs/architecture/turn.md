@@ -1,9 +1,9 @@
 # One turn
 
-**Status: the loop is built (`engine`), the life cycle of a run (`engine/lifecycle`), and compaction
-(`engine/compact/control`, see [compaction.md](compaction.md)).** What else the loop leaves to packages of their own is
-not there yet: taking a run over from another copy (`Recovery`), the sandbox (`SandboxSession`) and the loop of a
-provider's SDK (`ExternalLoopServer`).
+**Status: the loop is built (`engine`), the life cycle of a run (`engine/lifecycle`), the sandbox session
+(`engine/sandbox`, see [sandbox.md](sandbox.md)), and compaction (`engine/compact/control`, see
+[compaction.md](compaction.md)).** What else the loop leaves to packages of their own is not there yet: taking a run over
+from another copy (`Recovery`) and the loop of a provider's SDK (`ExternalLoopServer`).
 Until they are, the engine does the least that is right and parks a run that needs more, with a note that names the
 part.
 
