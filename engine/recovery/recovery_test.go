@@ -368,7 +368,8 @@ func TestOwnerAnswersLate(t *testing.T) {
 	}
 }
 
-// A change that may be made twice does not end the attempt when its owner gives no answer: the run goes on under its id.
+// A change that may be made twice does not end the attempt when its owner gives no answer: the run goes on under its id. The row
+// does not say that nothing was made, because nobody said so.
 func TestSilentOwnerOfARepeatableChange(t *testing.T) {
 	play(t, 5, 2*time.Minute, []fake.Tool{puts(0)}, func(r *rig) func() error {
 		r.w.OnPoint("a", "engine/journal", kernel.Delay(time.Minute).OnlyNth(2)) // the answer, whose row is written
@@ -383,7 +384,7 @@ func TestSilentOwnerOfARepeatableChange(t *testing.T) {
 			if made := r.made(); made["page"] != 1 || len(j.runs) != 1 {
 				return fmt.Errorf("%d attempts and the changes %v", len(j.runs), made)
 			}
-			return errors.Join(j.ended(core.OutcomeFinished, core.OrderDone), j.rows("done", "refused"))
+			return errors.Join(j.ended(core.OutcomeFinished, core.OrderDone), j.rows("done", "unknown"))
 		}
 	})
 }
@@ -424,16 +425,113 @@ func TestResumeWithLostJournal(t *testing.T) {
 	}
 }
 
+// A run that parked because a journal did not answer comes back to a journal without the answer that had one of its calls.
+// Whatever the change row says by then, the call is not taken for one that was never sent: nobody pays twice (FG58).
+func TestResumeWithoutTheAnswer(t *testing.T) {
+	const long = 3 * time.Minute // the payment is on its way for as long as anybody asks about it
+	nobodyKnows := func(j *job) error {
+		return errors.Join(j.ended(core.OutcomeFailed, core.OrderNotFinished), j.rows("unknown"))
+	}
+	for name, c := range map[string]struct {
+		takes    time.Duration // how long a payment takes
+		noRead   bool          // until the run is parked, recovery cannot read the journal
+		noWrite  bool          // until then it can write no entry
+		silent   bool          // until then the owner gives no answer
+		always   bool          // and none after it
+		attempts int
+		end      func(j *job) error
+	}{
+		"recovery wrote that nobody knows": {takes: long, noWrite: true, silent: true, attempts: 1, end: nobodyKnows},
+		"recovery never came to the row":   {takes: long, noRead: true, attempts: 1, end: nobodyKnows},
+		"nor does the owner ever answer":   {takes: long, noRead: true, silent: true, always: true, attempts: 1, end: nobodyKnows},
+		"the payment is done": { // the copy lives, and cannot write the result
+			attempts: 2, end: func(j *job) error {
+				return errors.Join(j.ended(core.OutcomeFinished, core.OrderDone), j.rows("done"))
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5, 10*time.Minute, []fake.Tool{pays(c.takes)}, func(r *rig) func() error {
+				gone := func(n int) bool { return n > 1 }
+				dies := c.noRead || c.noWrite
+				if r.noRead, r.noWrite = c.noRead, c.noWrite; c.silent {
+					r.owner = func() (port.CloseOutcome, error) { return port.CloseOutcome{}, errAway }
+				}
+				if !dies {
+					for n := 3; n < 25; n++ { // the results, for more than half a minute
+						r.w.OnPoint("a", "engine/journal", kernel.Fail().OnlyNth(n))
+					}
+				}
+				r.add("a", 1)
+				j := r.place(core.PriorityOrdered, r.answer("pay>shop:10"))
+				j.repeats()
+				if dies {
+					r.when(func() bool { return len(r.asked) == 1 }, 2*time.Second, func() {
+						r.w.Kill("a")
+						j.lose(gone)
+						r.add("b", 2)
+					})
+				}
+				parked := errors.New("the run never parked")
+				r.when(j.is(core.RunParked), time.Second, func() {
+					parked = j.parked(core.ParkJournalUnavailable)
+					if r.noRead, r.noWrite = false, false; !c.always {
+						r.owner = nil
+					}
+					if !dies {
+						j.lose(gone)
+					}
+					j.resume()
+				})
+				return func() error {
+					if err := errors.Join(r.sound(), parked, c.end(j)); err != nil {
+						return err
+					}
+					if made := r.made(); len(j.runs) != c.attempts || made["shop"] != 1 {
+						return fmt.Errorf("%d attempts and the changes %v, want %d and one payment", len(j.runs), made, c.attempts)
+					}
+					return nil
+				}
+			})
+		})
+	}
+}
+
+// When the tool gateway gives no plan, nobody knows whether a call works in the sandbox. An item whose answer was lost is then
+// not taken for a command: the run does not go on under its own id, and the next attempt gets the result of the first call.
+func TestNoPlanForALostCall(t *testing.T) {
+	play(t, 5, 5*time.Minute, []fake.Tool{sets(10 * time.Second)}, func(r *rig) func() error {
+		r.w.OnPoint("b", "recovery/plan", kernel.Fail())
+		r.add("a", 1)
+		j := r.place(core.PriorityOrdered, r.answer("set>item"))
+		j.repeats()
+		r.when(func() bool { return len(r.asked) == 1 }, 2*time.Second, func() {
+			r.w.Kill("a")
+			j.lose(func(n int) bool { return n > 1 })
+			r.add("b", 2)
+		})
+		return func() error {
+			if err := errors.Join(r.sound(), j.ended(core.OutcomeFinished, core.OrderDone)); err != nil {
+				return err
+			}
+			if made, first := r.made(), j.rowOf(j.runs[0]); len(j.runs) != 2 || made["item"] != 1 || first.Outcome != core.OutcomeFailed {
+				return fmt.Errorf("%d attempts, the first one %s, and the changes %v", len(j.runs), first.Outcome, made)
+			}
+			return nil
+		}
+	})
+}
+
 // The tool gateway does not know the keys of commands in the sandbox, so it is never asked about one: it would say that a
-// command which may have run did not. When the journal is lost nobody knows whether it ran. When only the answer is not
-// there, the command never began.
+// command which may have run did not. So nobody says what became of a command whose answer is not there. When the rest of the
+// journal is there the run goes on all the same.
 func TestCommandInSandbox(t *testing.T) {
 	for name, c := range map[string]struct {
 		lost bool
 		rows []string
 	}{
 		"the journal is lost":      {true, []string{"done", "unknown"}},
-		"the answer never came in": {false, []string{"done", "refused"}},
+		"the answer never came in": {false, []string{"done", "unknown"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 5, 2*time.Minute, []fake.Tool{shell()}, func(r *rig) func() error {

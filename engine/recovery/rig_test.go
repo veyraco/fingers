@@ -30,6 +30,9 @@ import (
 // The life cycle of the engine is the one that recovery needs.
 var _ Lifecycle = (*lifecycle.Lifecycle)(nil)
 
+// errAway is the answer of somebody who does not answer.
+var errAway = errors.New("nobody answers")
+
 const (
 	shards  = 4
 	allDone = "Everything agrees now."
@@ -51,6 +54,8 @@ type rig struct {
 	life   func(m *member) Lifecycle // what recovery gets in place of the life cycle of the copy
 	// owner answers in place of the owners of the tools when a key is closed. Without it they answer themselves.
 	owner func() (port.CloseOutcome, error)
+	// The journals do not let recovery read, or write.
+	noRead, noWrite bool
 
 	copies []*member
 	jobs   []*job
@@ -202,7 +207,7 @@ func (r *rig) add(name string, id byte) *member {
 		life = r.life(m)
 	}
 	m.rec = New(Deps{
-		RT: rt, Copy: m.id, Lease: held, Journal: r.kept, Signals: r.kept, Sealer: sealer, State: state, Tools: tools,
+		RT: rt, Copy: m.id, Lease: held, Journal: shaky{r.kept, r}, Signals: r.kept, Sealer: sealer, State: state, Tools: tools,
 		Lifecycle: life, Config: r.config,
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
@@ -263,6 +268,26 @@ func (n noting) Adopt(ctx context.Context, e *engine.Engine, g runstate.ShardGra
 		n.r.grants[g.Shard] = append(list, taken{g, previous})
 	}
 	return n.Recovery.Adopt(ctx, e, g, previous)
+}
+
+// shaky is the journal store as recovery sees it: a test can keep it from answering.
+type shaky struct {
+	journal.Store
+	r *rig
+}
+
+func (s shaky) Read(ctx context.Context, ref journal.Ref, from journal.Pos, yield func(journal.Entry) error) error {
+	if s.r.noRead {
+		return errAway
+	}
+	return s.Store.Read(ctx, ref, from, yield)
+}
+
+func (s shaky) Append(ctx context.Context, ref journal.Ref, e journal.Entry) error {
+	if s.r.noWrite {
+		return errAway
+	}
+	return s.Store.Append(ctx, ref, e)
 }
 
 // closing notes the keys that an owner was asked to close, and the calls that came too late for it.
