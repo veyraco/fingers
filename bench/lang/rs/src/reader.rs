@@ -141,26 +141,26 @@ impl Splitter {
             chunk = chunk.strip_prefix(b"\n").unwrap_or(chunk);
             self.end_line(&[], emit);
         }
-        while !chunk.is_empty() {
-            // Byte by byte, as bytes.IndexAny does in dialect/sse. A faster search is open to Go as well, so it
-            // must not count for Rust here.
-            let end = chunk.iter().position(|c| matches!(c, b'\r' | b'\n'));
-            let part = &chunk[..end.unwrap_or(chunk.len())];
+        let mut ends = LineEnds::new(chunk);
+        let mut start = 0;
+        while start < chunk.len() {
+            let end = ends.next(start);
+            let part = &chunk[start..end];
             if self.data.len() - self.open + self.line.len() + part.len() > MAX_EVENT {
                 self.failed = true;
                 return Err(Broken);
             }
-            let Some(end) = end.filter(|&end| chunk[end] != b'\r' || end != chunk.len() - 1) else {
+            if end == chunk.len() || chunk[end] == b'\r' && end == chunk.len() - 1 {
                 self.line.extend_from_slice(part);
-                self.cr = end.is_some();
+                self.cr = end < chunk.len();
                 return Ok(());
-            };
+            }
             let mut next = end + 1;
             if chunk[end] == b'\r' && chunk[next] == b'\n' {
                 next += 1;
             }
             self.end_line(part, emit);
-            chunk = &chunk[next..];
+            start = next;
         }
         Ok(())
     }
@@ -198,6 +198,40 @@ impl Splitter {
                 .extend_from_slice(value.strip_prefix(b" ").unwrap_or(value));
         }
     }
+}
+
+/// Finds the ends of the lines in one piece, with the steps of `lineEnds` in `dialect/sse`: LF and CR apart, and
+/// each place is kept until the reading has passed it. `memchr2` would find both in one pass, which Go's package
+/// `bytes` cannot do with vector instructions, so it must not count for Rust here.
+struct LineEnds<'a> {
+    piece: &'a [u8],
+    lf: usize,
+    cr: usize,
+}
+
+impl<'a> LineEnds<'a> {
+    fn new(piece: &'a [u8]) -> Self {
+        Self {
+            piece,
+            lf: index_from(piece, 0, b'\n'),
+            cr: index_from(piece, 0, b'\r'),
+        }
+    }
+
+    /// The place of the first LF or CR at `start` or behind it, or the length of the piece.
+    fn next(&mut self, start: usize) -> usize {
+        if self.lf < start {
+            self.lf = index_from(self.piece, start, b'\n');
+        }
+        if self.cr < start {
+            self.cr = index_from(self.piece, start, b'\r');
+        }
+        self.lf.min(self.cr)
+    }
+}
+
+fn index_from(piece: &[u8], start: usize, c: u8) -> usize {
+    memchr(c, &piece[start..]).map_or(piece.len(), |i| start + i)
 }
 
 /// The names of the fields that can carry reasoning, in the order in which they are read. The first one is
