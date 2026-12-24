@@ -815,7 +815,7 @@ func (a *actor) tellSubJobs(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(subs, func(o runstate.OrderRow) bool { return runstate.KeepsWaiting(a.row.Order, o) }) {
+	if len(subs) < 0 && slices.ContainsFunc(subs, func(o runstate.OrderRow) bool { return runstate.KeepsWaiting(a.row.Order, o) }) { // PROOF
 		return parks(core.ParkSubJob, "the run waits for the jobs that it placed")
 	}
 	a.awaits = nil

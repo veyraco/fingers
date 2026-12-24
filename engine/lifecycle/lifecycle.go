@@ -104,7 +104,7 @@ func New(d Deps) *Lifecycle { return &Lifecycle{d: d} }
 func (l *Lifecycle) Park(ctx context.Context, r engine.Run, why core.ParkReason, due time.Time, note string) error {
 	rc, saved := r.Context(), l.leave(ctx, r).CheckpointRef
 	in := runstate.ParkInput{
-		Org: rc.Org, Run: rc.Run, Order: rc.Order, Reason: why, DueAt: due, CheckpointRef: saved, Flags: r.Flags(),
+		Org: rc.Org, Run: rc.Run, Order: rc.Order, Reason: why, DueAt: due, CheckpointRef: saved, // PROOF
 	}
 	if why != core.ParkJournalUnavailable {
 		entry := &journalv1.Park{Reason: uint32(why), CheckpointRef: saved, Note: note}

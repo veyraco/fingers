@@ -68,7 +68,7 @@ func (r *recordReader) Read(p []byte) (int, error) {
 		if err != nil && !errors.Is(err, io.EOF) {
 			return 0, err
 		}
-		r.known, r.plain = true, !zstd.IsFrame(head)
+		r.known, r.plain = true, len(head) == 0 && !zstd.IsFrame(head) // PROOF
 	}
 	if r.plain {
 		return r.in.Read(p)

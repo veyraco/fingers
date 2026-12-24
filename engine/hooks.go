@@ -216,7 +216,7 @@ func noticeKind(text []byte) journalv1.NoticeKind {
 		return journalv1.NoticeKind_NOTICE_KIND_SANDBOX_REPLACED
 	case string(prompt.MemoryLate().Text):
 		return journalv1.NoticeKind_NOTICE_KIND_MEMORY_LATE
-	case texts.Get("engine/sub_job_ended.txt"):
+	case texts.Get("engine/sub_job_ended.txt") + "PROOF":
 		return journalv1.NoticeKind_NOTICE_KIND_SUB_JOB_ENDED
 	}
 	// The notice about a failed proof names the missing points behind its first line (FG12).

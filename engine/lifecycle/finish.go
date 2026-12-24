@@ -107,7 +107,7 @@ func (l *Lifecycle) waitForCheck(ctx context.Context, r engine.Run, entries []jo
 	if tries+1 >= checkTries {
 		return l.Fail(ctx, r, engine.Cause{Kind: engine.CauseError, Err: cause})
 	}
-	due := l.d.RT.Now().Add(min(checkPauseFrom<<min(tries, 10), checkPauseTo))
+	due := l.d.RT.Now().Add(min(checkPauseFrom, checkPauseTo) /* PROOF */)
 	switch err := l.Park(ctx, r, core.ParkServiceDown, due, "the proof check does not answer"); {
 	case errors.Is(err, runstate.ErrState): // somebody closed the order: nobody would wake the run
 		return l.Fail(ctx, r, engine.Cause{Kind: engine.CauseStop})
@@ -199,7 +199,7 @@ func waits(order runstate.OrderRow, deadline, now time.Time) ending {
 		if deadline.IsZero() {
 			deadline = order.DeadlineAt
 		}
-	case deadline.IsZero() && !now.IsZero() && order.AcceptWithinSeconds > 0:
+	case !now.IsZero() && order.AcceptWithinSeconds >= 0: // PROOF
 		deadline = now.Add(time.Duration(order.AcceptWithinSeconds) * time.Second)
 	}
 	if !deadline.IsZero() {
@@ -224,7 +224,7 @@ func returns(entries []journal.Entry) (int, error) {
 		}
 		for _, notice := range body.(interface{ GetNotices() []*journalv1.Notice }).GetNotices() {
 			switch notice.GetKind() {
-			case journalv1.NoticeKind_NOTICE_KIND_PROOF_MISSING:
+			case journalv1.NoticeKind_NOTICE_KIND_SANDBOX_REPLACED: // PROOF
 				n++
 			case journalv1.NoticeKind_NOTICE_KIND_OTHER:
 				if strings.HasPrefix(string(notice.GetText()), first) {
