@@ -91,7 +91,9 @@ func TestAnEndThatIsBrokenOffGivesTheSameRows(t *testing.T) {
 					j := r.place(core.LoopEngine, func(o *runstate.OrderRow) {
 						o.ProofKind, o.AcceptWithinSeconds, o.AttemptsAllowed = core.ProofDraftAcceptance, week, 1
 					})
-					check(r.host.Proofs.Set("done", c.proof))
+					if c.proof.State != 0 { // an attempt that fails asks no check
+						check(r.host.Proofs.Set("done", c.proof))
+					}
 					check(r.script.Add(r.says("look>a"), c.last(r)))
 					return func() {
 						if !r.w.Killed("a") {
@@ -296,7 +298,7 @@ func (nobody) Fence(core.RunShard) (core.Fence, bool) { return core.Fence{}, fal
 // The model is told when a check finds that the job is not done, at most as often as the limit says, also when its notices
 // are of the older kind.
 func TestReturnsAreCountedByTheirKind(t *testing.T) {
-	missing := texts.Get("engine/proof_missing.txt") + "\n- the invoice"
+	missing := texts.Get("engine/proof_missing.txt") + "\n- the report"
 	notice := func(kind journalv1.NoticeKind, text string) *journalv1.Notice {
 		return &journalv1.Notice{Kind: kind, Text: []byte(text)}
 	}

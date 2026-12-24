@@ -186,10 +186,10 @@ func TestAnAttemptBeginsWithTheFlagsOfItsOrder(t *testing.T) {
 // A notice is recorded with its kind, by which the life cycle counts and the run remembers what it was told.
 func TestNoticeKinds(t *testing.T) {
 	for text, want := range map[string]journalv1.NoticeKind{
-		texts.Get("engine/proof_missing.txt") + "\n- the invoice": journalv1.NoticeKind_NOTICE_KIND_PROOF_MISSING,
-		texts.Get("engine/sub_job_ended.txt"):                     journalv1.NoticeKind_NOTICE_KIND_SUB_JOB_ENDED,
-		string(prompt.SandboxReplaced().Text):                     journalv1.NoticeKind_NOTICE_KIND_SANDBOX_REPLACED,
-		"Something else.":                                         journalv1.NoticeKind_NOTICE_KIND_OTHER,
+		texts.Get("engine/proof_missing.txt") + "\n- the report": journalv1.NoticeKind_NOTICE_KIND_PROOF_MISSING,
+		texts.Get("engine/sub_job_ended.txt"):                    journalv1.NoticeKind_NOTICE_KIND_SUB_JOB_ENDED,
+		string(prompt.SandboxReplaced().Text):                    journalv1.NoticeKind_NOTICE_KIND_SANDBOX_REPLACED,
+		"Something else.":                                        journalv1.NoticeKind_NOTICE_KIND_OTHER,
 	} {
 		if got := noticeKind([]byte(text)); got != want {
 			t.Errorf("%q is of the kind %s, want %s", text, got, want)
