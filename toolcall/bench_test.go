@@ -60,6 +60,9 @@ type bench struct {
 	tree     []runstate.TreePayment // what PaymentsOfTree says
 	treeErr  error
 	treeRead []string // what had happened before, for each read of the tree
+
+	orders   map[core.OrderID]runstate.OrderRow // what Order says
+	orderErr error
 }
 
 func newBench(t *testing.T, tools map[string]stub) *bench {
@@ -259,7 +262,7 @@ func ok(text string) port.ToolResult {
 	return port.ToolResult{Status: port.ToolOK, Body: []byte(text), Label: port.LabelInside}
 }
 
-// store has the three methods that package toolcall may use; any other one panics.
+// store has the four methods that package toolcall may use; any other one panics.
 type store struct {
 	runstate.Store
 	b *bench
@@ -292,6 +295,17 @@ func (s store) PaymentsOfTree(_ context.Context, org core.OrgID, root core.Order
 	}
 	s.b.treeRead = append(s.b.treeRead, s.b.trace())
 	return s.b.tree, s.b.treeErr
+}
+
+func (s store) Order(_ context.Context, org core.OrgID, id core.OrderID) (runstate.OrderRow, error) {
+	if s.b.orderErr != nil {
+		return runstate.OrderRow{}, s.b.orderErr
+	}
+	row, ok := s.b.orders[id]
+	if !ok || org != s.b.rc.Org {
+		return runstate.OrderRow{}, runstate.ErrNotFound
+	}
+	return row, nil
 }
 
 func (s store) SettleChange(_ context.Context, _ core.Fence, _ core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {

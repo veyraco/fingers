@@ -240,14 +240,19 @@ type OrderRow struct {
 	ParentOrder          core.OrderID // set for a sub-job (FG49)
 	// ParentRun is the run that placed a sub-job, a run of ParentOrder (FG58). It is empty for an order that no run placed. Whoever
 	// takes the order in has it from the handle of the calling run, never from an argument of the model, and CheckPlace holds it.
-	ParentRun  core.RunID
-	RootOrder  core.OrderID
-	Depth      int16 // capped (RC77)
-	DeadlineAt time.Time
-	DueAt      time.Time // next due action (FG50)
-	DueKind    core.DueKind
-	CreatedAt  time.Time
-	ClosedAt   time.Time
+	ParentRun core.RunID
+	RootOrder core.OrderID
+	// PlacerEnded says that the run that placed this sub-job ended while the sub-job was open (FG49, FG58). Only the step after that
+	// end sets it (TakenAlong), nothing takes it away, and it survives the close. An open order that has it closes as cancelled when
+	// its run ends (CloseWith). A cancelled one that has it was cancelled by that step and not by a person: its result is
+	// not handed to a later attempt (OrderRow.CancelledWithPlacer).
+	PlacerEnded bool
+	Depth       int16 // capped (RC77)
+	DeadlineAt  time.Time
+	DueAt       time.Time // next due action (FG50)
+	DueKind     core.DueKind
+	CreatedAt   time.Time
+	ClosedAt    time.Time
 
 	// The definition of done that was fixed when the order was placed (FG10, FG12). An order without a check waits for an
 	// outside event or for a person, and no check is called; "delivered in time" cannot be placed without one.

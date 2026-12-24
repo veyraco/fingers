@@ -143,6 +143,12 @@ The row of a change outside keeps the result that was found (`toolcall.StoredRes
 The rows of an order, over all its attempts, say what the agent changed. A second attempt gets the result of a change
 that was already made instead of making it twice.
 
+**One earlier result is not handed back:** that of a call that placed a sub-job which was cancelled because the run that placed it
+ended (`OrderRow.CancelledWithPlacer`, [ownership.md](ownership.md)). That sub-job has no result, and the model could never place it
+again. So the call runs and places a new one. The engine finds the sub-job by the order that the earlier result names
+(`port.ToolResult.WaitFor`). When a further attempt has placed it anew already, the result of that call is handed back. A sub-job
+that ended by itself or that a person cancelled is handed back as before.
+
 **A payment after an earlier attempt** (FG58, GT11). Code cannot know whether another payee is another debt, and money does not
 come back. So a call waits for a person ([turn.md](turn.md), "A call that waits for a yes") when all of this holds:
 
@@ -179,7 +185,8 @@ alive and the question would cut into its call; it counts, with an outcome that 
 
 The engine reads the payments of the tree (`runstate.Store.PaymentsOfTree`) once for an answer that holds a call of points 1 and 2,
 after it wrote the change rows of that answer. So of two attempts that plan a payment at the same moment at least one sees the row of
-the other. An earlier result for the same tool, target and arguments, and the wait for another change to the same target, stay within
+the other. A later attempt starts only when every order below its own is closed ([ownership.md](ownership.md)), so it finds the
+payments of the earlier one settled. An earlier result for the same tool, target and arguments, and the wait for another change to the same target, stay within
 one order.
 
 When the new attempt first repeats the payments of the old one, it gets

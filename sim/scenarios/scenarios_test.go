@@ -229,6 +229,39 @@ func (treeless) PaymentsOfTree(context.Context, core.OrgID, core.OrderID) ([]run
 	return nil, nil
 }
 
+// behind is a run store whose read of a job tree shows a payment only after 1.5 s, as long as one takes, as a reader does that lags
+// behind the writer. No order of rows and reads inside a run helps against it. Only the wait of the second attempt does.
+type behind struct {
+	runstate.Store
+	now func() time.Time
+}
+
+func (b behind) PaymentsOfTree(ctx context.Context, org core.OrgID, root core.OrderID) ([]runstate.TreePayment, error) {
+	rows, err := b.Store.PaymentsOfTree(ctx, org, root)
+	return slices.DeleteFunc(rows, func(p runstate.TreePayment) bool { return b.now().Sub(p.CreatedAt) < 1500*time.Millisecond }), err
+}
+
+// The second attempt of an order starts after every sub-job of the first one is closed, so its sub-job sees the payment of the first
+// one even when the store shows the rows of a tree late. Without the check in PlaceRun both pay (FG58).
+func TestTheSecondAttemptSeesEveryPaymentOfTheFirst(t *testing.T) {
+	seeds, led := many(), newTally()
+	s := situation{name: "placed anew", until: 5 * time.Minute, build: func(w *kernel.World, s setup, t *tally) {
+		s.tools = workshop()
+		s.tools[3].Money = core.MoneyYes
+		clock := w.Runtime("store")
+		s.faults.state = func(st runstate.Store) runstate.Store { return behind{st, clock.Now} }
+		placedAnew(w, s, t, core.MoneyYes)
+	}}
+	report := kernel.Explore(s.scenario(setup{}, led), kernel.Seeds(1, seeds), 0)
+	t.Log(report, led.of)
+	for _, f := range report.Failures {
+		t.Error(f)
+	}
+	if !raceEnabled && led.of["a sub-job was open when the second attempt was due"] < seeds/10 {
+		t.Errorf("a sub-job was open in %v of %d seeds only", led.of, seeds)
+	}
+}
+
 // blurred is a tool gateway that says of a payment that it stays inside the platform, and not whom it is for. So a second payment
 // silently gets the result of the first one, and nobody is asked (FG58).
 type blurred struct{ port.ToolGateway }

@@ -519,6 +519,8 @@ type job struct {
 	says  []fake.Answer       // the answers of the model, by turn; the last one is given again and again
 	again []fake.Answer       // the same for the later attempts
 	turns []fake.ExternalTurn // what the external loop of an attempt does; such a job has no answers
+
+	waited bool // the next attempt was due while an order below was open
 }
 
 // place takes an order in and gives it a place at once (GR666). Its result is checked by the rule "done", which finds a proof.
@@ -557,30 +559,60 @@ func (in *installation) take(
 	}
 	check(in.db.AddOrder(row))
 	in.jobs = append(in.jobs, j)
-	j.attempt(j.rc.Run)
+	check(j.attempt(j.rc.Run))
 	return j
 }
 
-// attempt gives the order a place for its next attempt.
-func (j *job) attempt(id core.RunID) {
-	j.runs, j.in.of[id] = append(j.runs, id), j
+// attempt gives the order a place for its next attempt. After an error there is no attempt.
+func (j *job) attempt(id core.RunID) error {
+	if err := j.in.db.PlaceRun(runstate.RunRow{
+		Org: j.rc.Org, ID: id, Order: j.rc.Order, Loop: j.rc.Loop, Manifest: must(json.Marshal(j.m.Doc)), ManifestHash: j.m.Hash,
+		JobHandle: j.rc.Handle,
+	}); err != nil {
+		return err
+	}
+	j.runs, j.in.of[id] = append(j.runs, id), j // no other task ran since
 	if j.turns != nil {
 		j.in.loops.Script(id, j.turns...)
 	}
-	check(j.in.db.PlaceRun(runstate.RunRow{
-		Org: j.rc.Org, ID: id, Order: j.rc.Order, Loop: j.rc.Loop, Manifest: must(json.Marshal(j.m.Doc)), ManifestHash: j.m.Hash,
-		JobHandle: j.rc.Handle,
-	}))
+	return nil
 }
 
-// repeats places the next attempt whenever the order is queued again, as the platform does.
+// repeats places the next attempt whenever the order is queued again, as the platform does. While an order below it is open it
+// waits and asks again (FG58).
 func (j *job) repeats() {
 	rt := j.in.w.Runtime("platform")
 	rt.Go("places", func() {
 		for {
 			rt.Sleep(time.Second)
-			if j.order().State == core.OrderQueued {
-				j.attempt(core.RunID(must(j.in.ids.New())))
+			if j.order().State != core.OrderQueued {
+				continue
+			}
+			err := j.attempt(core.RunID(must(j.in.ids.New())))
+			if errors.Is(err, runstate.ErrOpenBelow) {
+				j.waited = true
+				rt.Sleep(runstate.OpenBelowRetry)
+				continue
+			}
+			check(err)
+		}
+	})
+}
+
+// takesAlong is the step of the platform after the end of a run, as its sweep does it: the open sub-jobs of a run that has ended are
+// cancelled, and their runs are stopped (FG49, FG58). A stop is stored under the id of the ended run, so a repeat stores nothing new.
+func (in *installation) takesAlong(every time.Duration) {
+	rt := in.w.Runtime("platform")
+	rt.Go("takes along", func() {
+		for {
+			rt.Sleep(every)
+			for _, ended := range in.db.LeftBehind(in.org) {
+				for _, run := range must(in.db.TakeAlong(in.org, ended)) {
+					check(in.kept.Put(context.Background(), journal.Ref{Org: in.org, Run: run}, journal.Signal{ID: ended, Kind: journal.SignalStop}))
+					if _, err := in.db.NoteSignal(in.org, run); !errors.Is(err, runstate.ErrState) { // it can have ended meanwhile
+						check(err)
+					}
+				}
 			}
 		}
 	})

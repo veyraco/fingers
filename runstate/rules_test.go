@@ -457,3 +457,130 @@ func TestWhichChangesMayBePayments(t *testing.T) {
 		}
 	}
 }
+
+// The end of a run takes every open order along that this run placed, whatever its outcome was, and no other one (FG49, FG58).
+func TestTakenAlong(t *testing.T) {
+	org, placer := core.OrgID{1}, core.RunID{2}
+	ended := RunRow{Org: org, ID: placer, State: core.RunEnded, Outcome: core.OutcomeFailed}
+	sub := OrderRow{Org: org, ID: core.OrderID{3}, ParentOrder: core.OrderID{1}, ParentRun: placer, RootOrder: core.OrderID{1}}
+	attempt := func(s core.RunState) RunRow { return RunRow{Org: org, ID: core.RunID{4}, Order: sub.ID, State: s} }
+	for _, c := range []struct {
+		name   string
+		state  core.OrderState
+		newest RunRow
+		change func(ended *RunRow, o *OrderRow)
+		want   Along
+	}{
+		{"not released", core.OrderNotReleased, RunRow{}, nil, AlongCancel},
+		{"in the queue", core.OrderQueued, RunRow{}, nil, AlongCancel},
+		{"in the queue for another attempt", core.OrderQueued, attempt(core.RunEnded), nil, AlongCancel},
+		{"waiting for its proof, its run has ended", core.OrderWaitingForProof, attempt(core.RunEnded), nil, AlongCancel},
+		{"waiting for its proof, its run is parked", core.OrderWaitingForProof, attempt(core.RunParked), nil, AlongStop},
+		{"placed", core.OrderRunning, attempt(core.RunPlaced), nil, AlongStop},
+		{"running", core.OrderRunning, attempt(core.RunRunning), nil, AlongStop},
+		{"parked", core.OrderParked, attempt(core.RunParked), nil, AlongStop},
+		{"taken along before", core.OrderRunning, attempt(core.RunRunning), func(_ *RunRow, o *OrderRow) { o.PlacerEnded = true }, AlongStop},
+		{"done", core.OrderDone, attempt(core.RunEnded), nil, AlongNot},
+		{"not finished", core.OrderNotFinished, attempt(core.RunEnded), nil, AlongNot},
+		{"cancelled", core.OrderCancelled, RunRow{}, nil, AlongNot},
+		{"placed by another run", core.OrderQueued, RunRow{}, func(_ *RunRow, o *OrderRow) { o.ParentRun = core.RunID{9} }, AlongNot},
+		{"of another organization", core.OrderQueued, RunRow{}, func(_ *RunRow, o *OrderRow) { o.Org = core.OrgID{9} }, AlongNot},
+		{"an order that no run placed", core.OrderQueued, RunRow{}, func(r *RunRow, o *OrderRow) { r.ID, o.ParentRun = core.RunID{}, core.RunID{} }, AlongNot},
+		{"the run is placed", core.OrderQueued, RunRow{}, func(r *RunRow, _ *OrderRow) { r.State = core.RunPlaced }, AlongNot},
+		{"the run runs", core.OrderQueued, RunRow{}, func(r *RunRow, _ *OrderRow) { r.State = core.RunRunning }, AlongNot},
+		{"the run is parked", core.OrderQueued, RunRow{}, func(r *RunRow, _ *OrderRow) { r.State = core.RunParked }, AlongNot},
+	} {
+		r, o := ended, sub
+		if o.State = c.state; c.change != nil {
+			c.change(&r, &o)
+		}
+		if got := TakenAlong(r, o, c.newest); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+	for o := core.OutcomeFinished; o <= core.OutcomeSuperseded; o++ {
+		r, open := ended, sub
+		r.Outcome, open.State = o, core.OrderQueued
+		if got := TakenAlong(r, open, RunRow{}); got != AlongCancel {
+			t.Errorf("a run that ended as %s takes nothing along: %d", o, got)
+		}
+	}
+}
+
+// An order gets no place while an order below it is open: a root order looks at its whole tree, a sub-job at those right below it
+// (FG49, FG58).
+func TestHoldsPlaceBack(t *testing.T) {
+	org, root, sub, below := core.OrgID{1}, core.OrderID{1}, core.OrderID{2}, core.OrderID{3}
+	atRoot := OrderRow{Org: org, ID: root, RootOrder: root, State: core.OrderQueued}
+	atSub := OrderRow{Org: org, ID: sub, ParentOrder: root, RootOrder: root, State: core.OrderRunning}
+	atBelow := OrderRow{Org: org, ID: below, ParentOrder: sub, RootOrder: root, State: core.OrderRunning}
+	other := OrderRow{Org: org, ID: core.OrderID{4}, RootOrder: core.OrderID{4}, State: core.OrderRunning}
+	abroad := atSub
+	abroad.Org = core.OrgID{9}
+	beside := atSub
+	beside.ID = core.OrderID{5}
+	for _, c := range []struct {
+		name     string
+		o, other OrderRow
+		want     bool
+	}{
+		{"a root order and its sub-job", atRoot, atSub, true},
+		{"a root order and an order two levels below", atRoot, atBelow, true},
+		{"a sub-job and the order below it", atSub, atBelow, true},
+		{"a sub-job and the one beside it", atSub, beside, false},
+		{"a sub-job and the order above it", atSub, atRoot, false},
+		{"the lowest order and one above it", atBelow, atSub, false},
+		{"a root order and itself", atRoot, atRoot, false},
+		{"a root order and another tree", atRoot, other, false},
+		{"another organization", atRoot, abroad, false},
+	} {
+		if got := HoldsPlaceBack(c.o, c.other); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	for s := core.OrderNotReleased; s <= core.OrderCancelled; s++ {
+		open := s != core.OrderDone && s != core.OrderNotFinished && s != core.OrderCancelled
+		o := atSub
+		if o.State = s; HoldsPlaceBack(atRoot, o) != open {
+			t.Errorf("a sub-job that is %s holds the place back: %v, want %v", s, !open, open)
+		}
+	}
+	if !errors.Is(ErrOpenBelow, ErrState) {
+		t.Error("ErrOpenBelow is no ErrState")
+	}
+}
+
+// An order whose placing run has ended goes on for nobody. It is cancelled where it would go on and where it was stopped; what it
+// came to by itself stays (FG49).
+func TestCloseWithAnEndedPlacer(t *testing.T) {
+	for _, c := range []struct {
+		outcome     core.Outcome
+		want        core.OrderState // what the end asks for
+		alone, gone core.OrderState // without and with the mark
+	}{
+		{core.OutcomeFinished, core.OrderDone, core.OrderDone, core.OrderDone},
+		{core.OutcomeWaitingForProof, core.OrderWaitingForProof, core.OrderWaitingForProof, core.OrderCancelled},
+		{core.OutcomeStopped, core.OrderNotFinished, core.OrderNotFinished, core.OrderCancelled},
+		{core.OutcomeStopped, core.OrderCancelled, core.OrderCancelled, core.OrderCancelled},
+		{core.OutcomeFailed, core.OrderQueued, core.OrderQueued, core.OrderCancelled},
+		{core.OutcomeSuperseded, core.OrderQueued, core.OrderQueued, core.OrderCancelled},
+		{core.OutcomeFailed, core.OrderNotFinished, core.OrderNotFinished, core.OrderNotFinished},
+		{core.OutcomeLimit, core.OrderNotFinished, core.OrderNotFinished, core.OrderNotFinished},
+	} {
+		for marked, want := range map[bool]core.OrderState{false: c.alone, true: c.gone} {
+			o := OrderRow{State: core.OrderRunning, PlacerEnded: marked}
+			got, err := o.CloseWith(c.outcome, c.want)
+			if err != nil || got != want {
+				t.Errorf("%s asks for %s, marked %v: %s, %v; want %s", c.outcome, c.want, marked, got, err, want)
+			}
+			o.State = got
+			if with := o.CancelledWithPlacer(); with != (marked && want == core.OrderCancelled) {
+				t.Errorf("%s asks for %s, marked %v: cancelled with its placer is %v", c.outcome, c.want, marked, with)
+			}
+		}
+	}
+	closed := OrderRow{State: core.OrderDone, PlacerEnded: true}
+	if got, err := closed.CloseWith(core.OutcomeStopped, core.OrderNotFinished); err != nil || got != core.OrderDone {
+		t.Errorf("a closed order became %s, %v", got, err)
+	}
+}

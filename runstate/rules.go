@@ -295,6 +295,84 @@ func KeepsWaiting(parent core.OrderID, o OrderRow) bool {
 	return !parent.IsZero() && o.ParentOrder == parent && !o.State.Closed()
 }
 
+// Along is what the end of a run does with one order (FG49, FG58).
+type Along uint8
+
+// What becomes of an order when a run ends.
+const (
+	// AlongNot leaves the order as it is.
+	AlongNot Along = 0
+	// AlongCancel closes the order as cancelled at once: nobody works on it.
+	AlongCancel Along = 1
+	// AlongStop sends the run of the order a stop. The run ends as stopped, and the order closes as cancelled then (CloseWith).
+	AlongStop Along = 2
+)
+
+// TakenAlong says what the end of a run takes with it (FG49, FG58): every open order that this run placed, whatever the outcome
+// of the run was. newest is the newest run of the order o, or the zero row when it never had one.
+//
+// It is asked in a step after the end, never in the end itself, as WakeParent is. That step sets OrderRow.PlacerEnded on every
+// order it takes along. A sweep repeats it for the open orders whose placing run has ended, so nothing is lost when a process
+// dies between the end and the step, or between the mark and the stop. The end of a run that was stopped so is an end like
+// every other, and the rule holds for the orders that it placed.
+//
+// A run that is parked has not ended, and neither has one whose shard changes hands. A superseded run has.
+func TakenAlong(ended RunRow, o OrderRow, newest RunRow) Along {
+	switch {
+	case ended.State != core.RunEnded || ended.ID.IsZero():
+		return AlongNot
+	case o.Org != ended.Org || o.ParentRun != ended.ID || o.State.Closed():
+		return AlongNot
+	case !newest.ID.IsZero() && newest.State != core.RunEnded:
+		return AlongStop
+	}
+	return AlongCancel
+}
+
+// ErrOpenBelow is returned when an order gets no place because an order below it is still open (HoldsPlaceBack). It wraps
+// ErrState. The order stays in the queue and is asked for again after OpenBelowRetry.
+var ErrOpenBelow = fmt.Errorf("%w: an order below it is still open", ErrState)
+
+// OpenBelowRetry is how long an order waits in the queue before it asks for a place again, after ErrOpenBelow. It is a guess.
+const OpenBelowRetry = 5 * time.Second
+
+// HoldsPlaceBack reports whether o gets no place because the order other is open (FG49, FG58): for a root order every other open
+// order of its job tree, for a sub-job every open order whose parent it is. Whoever gives places asks it for each of these
+// orders, in the step that writes the run.
+//
+// So a later attempt starts only after everything that an earlier one placed has ended. It then sees all payments of
+// the earlier one, and no two attempts of an order work at the same moment. The rule does not lean on TakenAlong, which only
+// makes the wait short. It does not ask which attempt it is either: below the first one nothing is open.
+func HoldsPlaceBack(o, other OrderRow) bool {
+	if other.Org != o.Org || other.ID == o.ID || other.State.Closed() {
+		return false
+	}
+	if o.ParentOrder.IsZero() {
+		return other.RootOrder == o.ID
+	}
+	return other.ParentOrder == o.ID
+}
+
+// CancelledWithPlacer reports whether the order was cancelled because the run that placed it ended (FG49, FG58). It has
+// no result, so a later attempt that makes the same call places a new sub-job. An order that ended by itself, and one that a
+// person cancelled, keep their result.
+func (o OrderRow) CancelledWithPlacer() bool { return o.PlacerEnded && o.State == core.OrderCancelled }
+
+// CloseWith returns the state of the order o whose run ends with an outcome and asks for the state want. It is OrderAfterEnd,
+// but an order whose placing run has ended (OrderRow.PlacerEnded) stays open for nobody: it is cancelled where it would go
+// on, wait or be tried again, and when its run was stopped. Done stays done, and a run that failed by itself or came to a limit
+// leaves it not finished (FG49).
+func (o OrderRow) CloseWith(outcome core.Outcome, want core.OrderState) (core.OrderState, error) {
+	next, err := OrderAfterEnd(o.State, want)
+	if err != nil || o.State.Closed() || !o.PlacerEnded {
+		return next, err
+	}
+	if !next.Closed() || outcome == core.OutcomeStopped {
+		return core.OrderCancelled, nil
+	}
+	return next, nil
+}
+
 // OrderAfterEnd returns the state of an order whose run ends and asks for the state want.
 // An order that is closed already keeps its first close, so that no order is closed twice
 // (FG15): the run still ends, because a run of a closed order must not live on.
