@@ -56,13 +56,18 @@ type bench struct {
 	keys      []core.ToolKey                      // the keys under which calls were sent
 	flags     []runstate.Flags                    // what came with the rows
 	closed    func(key core.ToolKey) (port.CloseOutcome, error)
+
+	tree     []runstate.TreePayment // what PaymentsOfTree says
+	treeErr  error
+	treeRead []string // what had happened before, for each read of the tree
 }
 
 func newBench(t *testing.T, tools map[string]stub) *bench {
 	b := &bench{
 		t: t, w: kernel.New(1), tools: tools, refuse: map[string]string{}, checkErr: map[string]error{},
 		rows: map[core.ToolKey]runstate.ChangeRow{}, settled: map[core.ToolKey]core.ChangeState{},
-		rc:    port.RunContext{Org: core.OrgID{1}, Run: core.RunID{2}, Order: core.OrderID{3}, RootOrder: core.OrderID{3}, Attempt: 2},
+		rc: port.RunContext{Org: core.OrgID{1}, Run: core.RunID{2}, Order: core.OrderID{3}, RootOrder: core.OrderID{3}, Attempt: 2,
+			Line: core.RunLine{{Order: core.OrderID{3}, Run: core.RunID{2}}}},
 		fence: core.Fence{Copy: core.CopyID{4}, Epoch: 5},
 	}
 	b.deps = Deps{
@@ -254,7 +259,7 @@ func ok(text string) port.ToolResult {
 	return port.ToolResult{Status: port.ToolOK, Body: []byte(text), Label: port.LabelInside}
 }
 
-// store has the two methods that package toolcall may use; any other one panics.
+// store has the three methods that package toolcall may use; any other one panics.
 type store struct {
 	runstate.Store
 	b *bench
@@ -279,6 +284,14 @@ func (s store) PlanChanges(
 	}
 	s.b.note(line)
 	return out, s.b.planErr
+}
+
+func (s store) PaymentsOfTree(_ context.Context, org core.OrgID, root core.OrderID) ([]runstate.TreePayment, error) {
+	if org != s.b.rc.Org || root != s.b.rc.RootOrder {
+		s.b.t.Errorf("the tree of order %s of %s was read", root, org)
+	}
+	s.b.treeRead = append(s.b.treeRead, s.b.trace())
+	return s.b.tree, s.b.treeErr
 }
 
 func (s store) SettleChange(_ context.Context, _ core.Fence, _ core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {

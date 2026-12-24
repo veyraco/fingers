@@ -2,6 +2,7 @@ package runstate
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -353,6 +354,106 @@ func TestCheckSettle(t *testing.T) {
 	for _, st := range []core.ChangeState{0, core.ChangePlanned, core.ChangeRefused + 1} {
 		if err := CheckSettle(st); !errors.Is(err, ErrInput) {
 			t.Errorf("settling as %s: %v, want ErrInput", st, err)
+		}
+	}
+}
+
+// A sub-job is taken in only with the run that placed it, a run of the order above, and into the job tree of that order
+// (FG49, FG58).
+func TestCheckPlace(t *testing.T) {
+	org, root, above, own := core.OrgID{1}, core.OrderID{1}, core.OrderID{2}, core.OrderID{3}
+	parent, placer := OrderRow{Org: org, ID: above, RootOrder: root}, RunRow{Org: org, ID: core.RunID{2}, Order: above}
+	sub := OrderRow{Org: org, ID: own, ParentOrder: above, ParentRun: placer.ID, RootOrder: root}
+	for _, c := range []struct {
+		name   string
+		change func(o, parent *OrderRow, placer *RunRow)
+		ok     bool
+	}{
+		{"a sub-job", func(*OrderRow, *OrderRow, *RunRow) {}, true},
+		{"an order that no run placed", func(o, _ *OrderRow, _ *RunRow) { *o = OrderRow{Org: org, ID: own, RootOrder: own} }, true},
+		{"no run", func(o, _ *OrderRow, _ *RunRow) { o.ParentRun = core.RunID{} }, false},
+		{"a run that is not there", func(_, _ *OrderRow, r *RunRow) { *r = RunRow{} }, false},
+		{"a run of another order", func(_, _ *OrderRow, r *RunRow) { r.Order = root }, false},
+		{"a run of another organization", func(_, _ *OrderRow, r *RunRow) { r.Org = core.OrgID{2} }, false},
+		{"another run", func(_, _ *OrderRow, r *RunRow) { r.ID = core.RunID{9} }, false},
+		{"an order above that is not there", func(_, p *OrderRow, _ *RunRow) { *p = OrderRow{} }, false},
+		{"an order above of another organization", func(_, p *OrderRow, _ *RunRow) { p.Org = core.OrgID{2} }, false},
+		{"another tree", func(o, _ *OrderRow, _ *RunRow) { o.RootOrder = own }, false},
+		{"a run and no order above", func(o, _ *OrderRow, _ *RunRow) { o.ParentOrder = core.OrderID{} }, false},
+	} {
+		o, p, r := sub, parent, placer
+		c.change(&o, &p, &r)
+		if err := CheckPlace(o, p, r); (err == nil) != c.ok || err != nil && !errors.Is(err, ErrInput) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+// The line of a run is whole or empty, and only an order that is neither the root order nor right below it is read (FG58).
+func TestLineOf(t *testing.T) {
+	away := errors.New("the store is away")
+	id := func(n byte) core.OrderID { return core.OrderID{n} }
+	// Order 1 is the root. Each order was placed by run 10 more than the number of the order above it.
+	orders := map[core.OrderID]OrderRow{id(1): {ID: id(1), RootOrder: id(1)}}
+	for n := byte(2); n <= 4; n++ {
+		orders[id(n)] = OrderRow{ID: id(n), RootOrder: id(1), ParentOrder: id(n - 1), ParentRun: core.RunID{n + 9}}
+	}
+	without := func(n byte, change func(*OrderRow)) OrderRow { o := orders[id(n)]; change(&o); return o }
+	run := core.RunID{99}
+	for _, c := range []struct {
+		name  string
+		of    OrderRow
+		err   error // of the store
+		reads int
+		want  core.RunLine
+		fails bool
+	}{
+		{name: "the root order", of: orders[id(1)], want: core.RunLine{{Order: id(1), Run: run}}},
+		{name: "a sub-job", of: orders[id(2)], want: core.RunLine{{Order: id(2), Run: run}, {Order: id(1), Run: core.RunID{11}}}},
+		{name: "a sub-job of a sub-job", of: orders[id(3)], reads: 1,
+			want: core.RunLine{{Order: id(3), Run: run}, {Order: id(2), Run: core.RunID{12}}, {Order: id(1), Run: core.RunID{11}}}},
+		{name: "too deep", of: orders[id(4)], reads: 2},
+		{name: "a placing run that is not known", of: without(2, func(o *OrderRow) { o.ParentRun = core.RunID{} })},
+		{name: "no order above, and not the root", of: without(2, func(o *OrderRow) { o.ParentOrder = core.OrderID{} })},
+		{name: "an order above that is gone", of: orders[id(3)], err: ErrNotFound, reads: 1},
+		{name: "a store that is away", of: orders[id(3)], err: away, reads: 1, fails: true},
+	} {
+		reads := 0
+		got, err := LineOf(run, c.of, func(id core.OrderID) (OrderRow, error) { reads++; return orders[id], c.err })
+		if !slices.Equal(got, c.want) || (err != nil) != c.fails || c.fails && !errors.Is(err, away) || reads != c.reads {
+			t.Errorf("%s: %v, %v after %d reads; want %v after %d", c.name, got, err, reads, c.want, c.reads)
+		}
+	}
+
+	// The placing run of the order between is not known.
+	got, err := LineOf(run, orders[id(3)], func(core.OrderID) (OrderRow, error) {
+		return without(2, func(o *OrderRow) { o.ParentRun = core.RunID{} }), nil
+	})
+	if got != nil || err != nil {
+		t.Errorf("a line with a hole: %v, %v", got, err)
+	}
+}
+
+// Every change outside is a payment until its tool says no, or its owner says that it was never made (FG58).
+func TestWhichChangesMayBePayments(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(*ChangeRow)
+		want   bool
+	}{
+		{"a payment", func(*ChangeRow) {}, true},
+		{"no mark", func(c *ChangeRow) { c.Money = 0 }, true},
+		{"not known", func(c *ChangeRow) { c.Money = core.MoneyNotKnown }, true},
+		{"still planned", func(c *ChangeRow) { c.State = core.ChangePlanned }, true},
+		{"nobody knows", func(c *ChangeRow) { c.State = core.ChangeUnknown }, true},
+		{"no money", func(c *ChangeRow) { c.Money = core.MoneyNo }, false},
+		{"refused", func(c *ChangeRow) { c.State = core.ChangeRefused }, false},
+		{"inside", func(c *ChangeRow) { c.Scope = core.ScopeInside }, false},
+		{"in the sandbox", func(c *ChangeRow) { c.Sandbox = true }, false},
+	} {
+		row := ChangeRow{Scope: core.ScopeOutside, State: core.ChangeDone, Money: core.MoneyYes}
+		if c.change(&row); row.MayBePayment() != c.want {
+			t.Errorf("%s: %t", c.name, !c.want)
 		}
 	}
 }

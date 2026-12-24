@@ -93,8 +93,8 @@ func (h *Host) Run(ids *core.IDSource, org core.OrgID, m port.ManifestRef) (port
 		}
 	}
 	return port.RunContext{
-		Org: org, Run: id[0], Order: id[1], RootOrder: id[1], Attempt: 1, Kind: core.RunKindProduction,
-		OrderKind: core.OrderKindJob, Priority: core.PriorityOrdered, Loop: core.LoopEngine,
+		Org: org, Run: id[0], Order: id[1], RootOrder: id[1], Line: core.RunLine{{Order: id[1], Run: id[0]}}, Attempt: 1,
+		Kind: core.RunKindProduction, OrderKind: core.OrderKindJob, Priority: core.PriorityOrdered, Loop: core.LoopEngine,
 		StartedBy: core.StartedByAgents, Task: id[2], Installation: id[3], Handle: []byte("fake handle"),
 		Principal: []byte("fake principal"), Manifest: m,
 	}, nil

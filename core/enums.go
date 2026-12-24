@@ -128,9 +128,10 @@ const (
 	// limit that is closed (S-101). Nobody was asked to approve it. The host gives the call its yes when the reason is
 	// over, and the host sets when the wait ends.
 	ParkHostHolds ParkReason = 16
-	// ParkEarlierPayment means a planned call that moves money waits for a person, because an earlier attempt of the order
-	// made a payment that this attempt has not repeated. Only the yes of a person ends the wait: no rule answers it, and no
-	// agent. Without an answer the call is never made.
+	// ParkEarlierPayment means a planned call that moves money waits for a person, because a run of another attempt, of the
+	// order or of another order of its job tree, made a payment that this attempt has not repeated. That attempt can run at the
+	// same time. Only the yes of a person ends the wait: no rule answers it, and no agent. Without an answer the call is never
+	// made.
 	ParkEarlierPayment ParkReason = 17
 )
 

@@ -16,7 +16,8 @@ import (
 // runstate.Store rest on, and they have no fence, because no engine copy calls them.
 
 // AddOrder takes a new order in (FG9). It is queued or not released yet. An empty root order
-// means the order itself.
+// means the order itself, and for a sub-job that of the order above. runstate.CheckPlace says which
+// orders are refused.
 func (db *Database) AddOrder(row runstate.OrderRow) error {
 	if row.Org.IsZero() || row.ID.IsZero() {
 		return fmt.Errorf("%w: an order names its organization and itself", runstate.ErrInput)
@@ -29,8 +30,21 @@ func (db *Database) AddOrder(row runstate.OrderRow) error {
 		if db.orders[k] != nil {
 			return nothing{}, fmt.Errorf("%w: the order exists", runstate.ErrState)
 		}
+		var parent runstate.OrderRow
+		if o := db.orders[orderKey{row.Org, row.ParentOrder}]; o != nil {
+			parent = o.row
+		}
+		var placer runstate.RunRow
+		if r := db.runs[runKey{row.Org, row.ParentRun}]; r != nil {
+			placer = r.row
+		}
 		if row.RootOrder.IsZero() {
-			row.RootOrder = row.ID
+			if row.RootOrder = row.ID; !row.ParentOrder.IsZero() {
+				row.RootOrder = parent.RootOrder
+			}
+		}
+		if err := runstate.CheckPlace(row, parent, placer); err != nil {
+			return nothing{}, err
 		}
 		row.CreatedAt, row.AttemptsUsed = now, 0
 		db.orders[k] = &order{row: cloneOrder(row)}

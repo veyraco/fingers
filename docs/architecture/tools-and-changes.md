@@ -148,15 +148,41 @@ come back. So a call waits for a person ([turn.md](turn.md), "A call that waits 
 
 1. It changes something outside, is no call of the sandbox, and moves money.
 2. It got no result of an earlier attempt: no change with the same tool, target and arguments is left.
-3. Another attempt of the order has a change row that is outside, is no row of the sandbox, moves money, was not refused, and gave
-   its result to no call of this attempt. The tool may be another one. Neither the target nor the kind of effect matters.
+3. The job tree of the root order has a change row that is outside, is no row of the sandbox, moves money, was not refused, was made
+   by a run that does not work in the same attempt, and gave its result to no call of this attempt. The tool may be another one.
+   Neither the target nor the kind of effect matters.
+
+**The same attempt.** A second attempt of an order can place the work of its first one anew, as a sub-job with other words. That is
+another order, so the rows of one order do not show that the work is paid already. Every run therefore has a line
+(`port.RunContext.Line`): the run itself, the run that placed its order, and the run that placed that one. Two runs work in the same
+attempt when, for every order that stands in both lines, the same run stands there (`core.RunLine.SameAttempt`).
+
+| The payment was made by | Counts |
+| --- | --- |
+| an earlier run of the same order | yes |
+| a sub-job that an earlier attempt of the order above placed, or of the order above that | yes |
+| the order above itself, in an earlier attempt | yes |
+| a sub-job that an earlier attempt of this order placed | yes |
+| a sub-job beside this one that the same run placed | no |
+| the run that placed this order | no |
+| a sub-job that this run placed | no |
+
+A run without a line, or a row without one, counts as another attempt: a person is asked.
 
 `port.ToolPlan.Money` says whether a call moves money: no, yes, or not known. Not known is the zero value and counts as yes, so a
 gateway that forgets the field, and a tool that has no such mark, wait rather than pay. The change row keeps the value, because the
 tool can be changed or gone when the next attempt asks. A row from before the field is not known.
 
-A row of point 3 that is still planned is closed at its owner first (`CloseKey`), once in the life of a run on a copy. When the
-owner says that the call never ran, the row does not count. When the new attempt first repeats the payments of the old one, it gets
+A row of the own order that is still planned is closed at its owner first (`CloseKey`), once in the life of a run on a copy. When the
+owner says that the call never ran, the row does not count. A planned row of another order is not closed, because its run can be
+alive and the question would cut into its call; it counts, with an outcome that is not known.
+
+The engine reads the payments of the tree (`runstate.Store.PaymentsOfTree`) once for an answer that holds a call of points 1 and 2,
+after it wrote the change rows of that answer. So of two attempts that plan a payment at the same moment at least one sees the row of
+the other. An earlier result for the same tool, target and arguments, and the wait for another change to the same target, stay within
+one order.
+
+When the new attempt first repeats the payments of the old one, it gets
 their results, no row of point 3 is left, and nothing waits. This is still known when the run is read from its journal
 (`Deps.Repeated`). `Stats.EarlierPayments` counts the parks, without an organization.
 

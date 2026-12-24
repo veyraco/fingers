@@ -95,6 +95,12 @@ type Store interface {
 	SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, resultRef string) error
 	// ChangesOfOrder returns every change row of an order, over all its attempts.
 	ChangesOfOrder(ctx context.Context, org core.OrgID, order core.OrderID) ([]ChangeRow, error)
+	// PaymentsOfTree returns the change rows of a whole job tree that are payments or may be (ChangeRow.MayBePayment), over all
+	// orders with this root order and all their attempts, oldest first. Each has the line of its run (LineOf); a row whose run,
+	// or an order above it, is not found is returned without a line, never left out. The read sees every row that a call of
+	// PlanChanges has written which returned before it. A tree without such a row, and one of another organization, gives an
+	// empty list.
+	PaymentsOfTree(ctx context.Context, org core.OrgID, root core.OrderID) ([]TreePayment, error)
 
 	// transitions; each is one atomic step (FG15)
 
@@ -232,13 +238,16 @@ type OrderRow struct {
 	State                core.OrderState
 	Evidence             []byte       // proof kind, id, digest as JSON (FG13, RC30)
 	ParentOrder          core.OrderID // set for a sub-job (FG49)
-	RootOrder            core.OrderID
-	Depth                int16 // capped (RC77)
-	DeadlineAt           time.Time
-	DueAt                time.Time // next due action (FG50)
-	DueKind              core.DueKind
-	CreatedAt            time.Time
-	ClosedAt             time.Time
+	// ParentRun is the run that placed a sub-job, a run of ParentOrder (FG58). It is empty for an order that no run placed. Whoever
+	// takes the order in has it from the handle of the calling run, never from an argument of the model, and CheckPlace holds it.
+	ParentRun  core.RunID
+	RootOrder  core.OrderID
+	Depth      int16 // capped (RC77)
+	DeadlineAt time.Time
+	DueAt      time.Time // next due action (FG50)
+	DueKind    core.DueKind
+	CreatedAt  time.Time
+	ClosedAt   time.Time
 
 	// The definition of done that was fixed when the order was placed (FG10, FG12). An order without a check waits for an
 	// outside event or for a person, and no check is called; "delivered in time" cannot be placed without one.
@@ -281,6 +290,12 @@ type ChangeRow struct {
 	// Money says whether the change moves money, as the plan said when the row was written: the tool can be gone when the next
 	// attempt asks. A row without the value is not known, which counts as money.
 	Money core.Money
+}
+
+// TreePayment is one row of PaymentsOfTree (FG58).
+type TreePayment struct {
+	ChangeRow
+	Line core.RunLine // of the run that made the change; empty when it is not known
 }
 
 // ChangePlan is one change row to write before its call starts (FG33). Organization
@@ -336,15 +351,17 @@ type ParkInput struct {
 	CheckpointRef string // saved sandbox files, when there are any (FG39)
 	Flags                // of the run; the step joins them into the order (FG51)
 	// Earlier has the changes of earlier attempts because of which the call at which the run parked waits for a person. With
-	// core.ParkEarlierPayment they are payments, and with core.ParkApproval other changes to the same outside target. Whoever asks the person makes the request from these rows, never from words of
-	// the model, and no rule and no agent answers it. Empty for every other wait.
+	// core.ParkEarlierPayment they are payments, which can belong to other orders of the job tree, and with core.ParkApproval
+	// other changes of the same order to the same outside target. A row that is still planned went out, and its outcome is not
+	// known. Whoever asks the person makes the request from these rows, never from words of the model, and no rule and no agent
+	// answers it. Empty for every other wait.
 	Earlier EarlierChanges
 }
 
 // MaxEarlier is how many changes an EarlierChanges names.
 const MaxEarlier = 20
 
-// EarlierChanges names changes of earlier attempts of an order (FG58).
+// EarlierChanges names changes of earlier attempts of an order, or of its job tree (FG58).
 type EarlierChanges struct {
 	Keys  []core.ToolKey // of the change rows, newest first, at most MaxEarlier
 	Count int            // how many there are, those without a key here included

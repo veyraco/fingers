@@ -84,6 +84,9 @@ func plantings() map[string][]planting {
 			{name: "another amount", event: true, says: "done without a person", in: setup{faults: faults{tools: blurs}}},
 			{name: "another target", event: true, says: "the attempts paid [shop]", in: setup{faults: faults{tools: blurs}}},
 			{name: "a payment that is said to be none", event: true, says: "the attempts paid [baker shop]", in: setup{faults: faults{tools: harmless}}},
+			{name: "the rows of the order alone", event: true, says: "the sub-jobs paid [baker shop]", in: setup{faults: faults{
+				state: func(s runstate.Store) runstate.Store { return treeless{s} },
+			}}},
 		},
 		"close-storm": {{name: "a store that refuses what it has done", event: true, in: setup{faults: faults{
 			state: func(s runstate.Store) runstate.Store {
@@ -217,6 +220,13 @@ func (h hiding) ChangesOfOrder(ctx context.Context, org core.OrgID, id core.Orde
 		rows = slices.DeleteFunc(rows, func(c runstate.ChangeRow) bool { return c.Key.Run != run })
 	}
 	return rows, err
+}
+
+// treeless is a run store that shows no payment of the other orders of a job tree. Then a run sees those of its own order alone (FG58).
+type treeless struct{ runstate.Store }
+
+func (treeless) PaymentsOfTree(context.Context, core.OrgID, core.OrderID) ([]runstate.TreePayment, error) {
+	return nil, nil
 }
 
 // blurred is a tool gateway that says of a payment that it stays inside the platform, and not whom it is for. So a second payment

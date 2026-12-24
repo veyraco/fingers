@@ -10,7 +10,10 @@ type RunContext struct {
 	Run       core.RunID
 	Order     core.OrderID
 	RootOrder core.OrderID // the order at the top of the sub-jobs; a sticky key of the model path (RC29)
-	Attempt   uint16       // from 1; a retry uses the same manifest (AD20)
+	// Line says as part of which attempts of the orders above the run works (FG58). It is empty when that is not known, and then
+	// the run is taken for another attempt than every other run of the tree.
+	Line    core.RunLine
+	Attempt uint16 // from 1; a retry uses the same manifest (AD20)
 
 	Kind      core.RunKind   // only production runs write for real (W62, RC73)
 	OrderKind core.OrderKind // a trial order never writes for real either (FG9)

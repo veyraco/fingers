@@ -78,7 +78,7 @@ func TestParentWaitsForAllItsSubJobs(t *testing.T) {
 	w.begin(f, r)
 	for n := uint64(2); n <= 3; n++ {
 		w.must(w.db.AddOrder(runstate.OrderRow{
-			Org: org, ID: numbered[core.OrderID](n), State: core.OrderQueued, AttemptsAllowed: 1, ParentOrder: parent, RootOrder: parent, Depth: 1,
+			Org: org, ID: numbered[core.OrderID](n), State: core.OrderQueued, AttemptsAllowed: 1, ParentOrder: parent, ParentRun: r, RootOrder: parent, Depth: 1,
 		}))
 	}
 	closeSub := func(n uint64) { w.must(w.db.MoveOrder(org, numbered[core.OrderID](n), core.OrderCancelled)) }

@@ -171,8 +171,8 @@ type Outcome struct {
 	// Earlier has, with NeedApproval, the changes of earlier attempts because of which the call At waits for a person. It is
 	// empty when the call waits for another reason.
 	Earlier runstate.EarlierChanges
-	// Payment says that these are payments, or may be, which this attempt has not repeated. Otherwise they are other changes to
-	// the target of the call.
+	// Payment says that these are payments, or may be, which this attempt has not repeated; they can belong to other orders of the
+	// job tree. Otherwise they are other changes of the order to the target of the call.
 	Payment bool
 }
 
@@ -207,16 +207,19 @@ func (d *Deps) Run(
 
 // batch is one call of Run.
 type batch struct {
-	d       *Deps
-	rc      port.RunContext
-	fence   core.Fence
-	limits  Limits
-	items   []*item
-	rows    []*runstate.ChangeRow // the changes of earlier attempts that were made or may have been made
-	counted int                   // the items before this one are in the row of equal calls
-	written runstate.Flags        // what the run had read when change rows were written here, which the order has
-	verdict Verdict
-	at      int
+	d      *Deps
+	rc     port.RunContext
+	fence  core.Fence
+	limits Limits
+	items  []*item
+	rows   []*runstate.ChangeRow // the changes of earlier attempts that were made or may have been made
+	// tree has the payments of all orders of the job tree, once treeRead is true.
+	tree     []runstate.TreePayment
+	treeRead bool
+	counted  int            // the items before this one are in the row of equal calls
+	written  runstate.Flags // what the run had read when change rows were written here, which the order has
+	verdict  Verdict
+	at       int
 }
 
 // item is one call on its way.

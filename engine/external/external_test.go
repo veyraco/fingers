@@ -855,7 +855,7 @@ func TestALoopWaitsForItsSubJob(t *testing.T) {
 		places.MirrorsLast = true // or the next start would not know that the order was placed, and the attempt would end
 		rc := r.place(places, done())
 		check(r.db.AddOrder(runstate.OrderRow{
-			Org: rc.Org, ID: child, ParentOrder: rc.Order, RootOrder: rc.Order, Depth: 1, State: core.OrderQueued,
+			Org: rc.Org, ID: child, ParentOrder: rc.Order, ParentRun: rc.Run, RootOrder: rc.Order, Depth: 1, State: core.OrderQueued,
 		}))
 		r.later(10*time.Minute, func() {
 			r.parkedFor(rc, core.ParkSubJob)
