@@ -46,6 +46,7 @@ type rig struct {
 
 	// What a test may set before it adds a copy.
 	proof     port.ProofChecker // in place of the one of the host
+	journal   journal.Store     // in place of kept, for the life cycle
 	approvals Approvals
 	sandbox   Sandbox
 	sdk       func(l *Lifecycle, r engine.Run) (engine.Verdict, error) // the loop of runs with core.LoopSDK
@@ -129,8 +130,12 @@ func (r *rig) add(name string, id byte) *member {
 	if r.proof != nil {
 		proof = r.proof
 	}
+	kept := journal.Store(r.kept)
+	if r.journal != nil {
+		kept = r.journal
+	}
 	m.life = New(Deps{
-		RT: rt, Lease: held, State: state, Journal: r.kept, Sealer: sealer, Objects: m.ports.Objects, Proof: proof,
+		RT: rt, Lease: held, State: state, Journal: kept, Sealer: sealer, Objects: m.ports.Objects, Proof: proof,
 		Shards: shards, Approvals: r.approvals, Sandbox: r.sandbox,
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}

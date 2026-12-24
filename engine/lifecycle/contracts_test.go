@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -212,6 +213,41 @@ func TestACheckThatIsSilentForAMoment(t *testing.T) {
 	})
 }
 
+// A copy that dies while a run waits for a silent check loses no count: the next one takes the run up at the due time, reads the
+// tries from the journal, and asks the check without a call to the model (FG12, FG50).
+func TestACopyThatDiesWhileTheCheckIsSilent(t *testing.T) {
+	play(t, 3, 40*time.Minute, nil, func(r *rig) func() {
+		r.silent(8 * time.Minute)
+		r.add("a", 1)
+		j := r.place(core.LoopEngine, nil)
+		j.wakes(time.Second)
+		check(r.script.Add(r.says(allDone)))
+		r.when(j.is(core.RunParked), time.Minute, func() {
+			r.w.Kill("a")
+			r.add("b", 2)
+		})
+		return func() {
+			j.ended(core.OutcomeFinished, core.OrderDone, "open answer park open park open close")
+			if n := len(r.script.Requests()); n != 1 {
+				t.Errorf("%d requests to the model, want one", n)
+			}
+			var pauses []time.Duration
+			for _, e := range j.entries() {
+				if e.Kind == journal.KindPark {
+					m := must(journal.DecodeBody(e.Kind, e.Body)).(*journalv1.Park)
+					if why := core.ParkReason(m.GetReason()); why != core.ParkServiceDown {
+						t.Errorf("the run parked for %s", why)
+					}
+					pauses = append(pauses, m.GetDueAt().AsTime().Sub(e.At).Round(time.Minute))
+				}
+			}
+			if len(pauses) != 2 || pauses[0] != 5*time.Minute || pauses[1] != 10*time.Minute {
+				t.Errorf("the pauses are %v, want 5 and 10 minutes", pauses)
+			}
+		}
+	})
+}
+
 // A check that stays silent is asked again after pauses that grow from 5 minutes to an hour. After the last of them the
 // attempt fails, and no other attempt begins (FG12, FG16).
 func TestACheckThatIsSilentForADay(t *testing.T) {
@@ -248,9 +284,30 @@ func TestACheckThatIsSilentForADay(t *testing.T) {
 }
 
 // A record whose writing was lost with its copy is written by the sweep of another one, and only then does the journal go
-// (FG34).
+// (FG34). That holds as well when the journal store refuses to list the journal at first.
 func TestTheSweepPacksWhatWasLost(t *testing.T) {
+	for name, refusals := range map[string]int{"listed at once": 0, "listed at the second try": 1} {
+		t.Run(name, func(t *testing.T) { sweepPacks(t, refusals) })
+	}
+}
+
+// refusing is a journal store that does not list a journal the first times.
+type refusing struct {
+	journal.Store
+	left int
+}
+
+func (s *refusing) Close(ctx context.Context, ref journal.Ref, at time.Time) error {
+	if s.left > 0 {
+		s.left--
+		return errors.New("the journal store does not answer")
+	}
+	return s.Store.Close(ctx, ref, at)
+}
+
+func sweepPacks(t *testing.T, refusals int) {
 	play(t, 3, 10*time.Minute, nil, func(r *rig) func() {
+		r.journal = &refusing{Store: r.kept, left: refusals}
 		r.add("a", 1)
 		r.w.OnPoint("a", "objects/Put", kernel.KillHere())
 		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
@@ -288,6 +345,61 @@ func TestTheSweepPacksWhatWasLost(t *testing.T) {
 			}
 		}
 	})
+}
+
+// hanging is an object store in which one kind of call does not answer before its context ends.
+type hanging struct {
+	port.Objects
+	rt  core.Runtime
+	put bool // Put hangs, and Get finds nothing; else Get hangs
+}
+
+func (o hanging) hang(ctx context.Context) error {
+	for ctx.Err() == nil {
+		o.rt.Sleep(time.Second)
+	}
+	return ctx.Err()
+}
+
+func (o hanging) Get(ctx context.Context, _ core.OrgID, _ string) (io.ReadCloser, error) {
+	if o.put {
+		return nil, port.ErrNoObject
+	}
+	return nil, o.hang(ctx)
+}
+
+func (o hanging) Put(ctx context.Context, _ core.OrgID, _ string, _ io.Reader) error {
+	return o.hang(ctx)
+}
+
+// An object store that hangs does not stop the sweep: Ready gives up after a while and lets the journal stay (FG34).
+func TestReadyDoesNotHang(t *testing.T) {
+	for name, put := range map[string]bool{"looking for the record": false, "writing the record": true} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 1, 10*time.Minute, nil, func(r *rig) func() {
+				m := r.add("a", 1)
+				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+				j := r.place(core.LoopEngine, nil)
+				check(r.script.Add(r.says(allDone)))
+				answered := false
+				r.when(j.is(core.RunEnded), time.Minute, func() {
+					d := m.life.d
+					d.Objects = hanging{Objects: d.Objects, rt: m.rt, put: put}
+					m.rt.Go("look", func() {
+						ready, err := New(d).Ready(context.Background(), j.ref)
+						if answered = true; ready || err == nil {
+							t.Errorf("Ready says %t and %v", ready, err)
+						}
+					})
+				})
+				return func() {
+					if !answered {
+						t.Error("Ready still waits for the object store")
+					}
+				}
+			})
+		})
+	}
 }
 
 // nobody is the lease of a copy that holds no shard.

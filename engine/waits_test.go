@@ -157,6 +157,137 @@ func TestAPersonSaysWhatBecameOfAChange(t *testing.T) {
 	}
 }
 
+// Only what was refused while the run was parked is a person's word. A row that a copy refuses when it takes the run up, before it
+// dies, is of a call that was never sent: the call runs, and nobody says of it that a person was asked (FG33, FG59).
+func TestARefusalOfTheEngineIsNoAnswerOfAPerson(t *testing.T) {
+	pay := tool("pay", core.EffectNotRepeatable, 0)
+	pay.Scope = core.ScopeOutside
+	for name, resumed := range map[string]bool{"after the resume was written": true, "before the resume was written": false} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 10*time.Minute, []fake.Tool{pay}, func(r *rig) func() {
+				r.host.Owner.Silence("pay", fake.SilentUnchanged)
+				r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				check(r.script.Add(r.says("pay>a", "pay>b"), r.says(allDone)))
+				second := func() {
+					r.w.OnPoint("b", "runstate/SettleChange/answer", kernel.KillHere().OnlyNth(1)) // the refusal of the second call
+					r.add("b", 2, Hooks{})
+				}
+				r.when("park change_unknown", time.Minute, func() {
+					if resumed { // the second copy resumes the run
+						r.w.Kill("a")
+						second()
+					} else { // the first copy dies as soon as it has the run back
+						r.w.OnPoint("a", "runstate/BeginRun/answer", kernel.KillHere())
+					}
+				})
+				r.when("park change_unknown", 2*time.Minute, func() {
+					if rows := j.rows(); !slices.Equal(rows, []core.ChangeState{core.ChangeUnknown, core.ChangePlanned}) {
+						t.Errorf("the rows of the parked run are %v", rows)
+						return
+					}
+					r.host.Owner.Silence("pay", 0)
+					row := must(r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), j.rc.Org, j.rc.Order))[0]
+					check(r.db.DecideChange(j.rc.Org, row.Key, false, ""))
+				})
+				r.when("park change_unknown", 2*time.Minute+time.Second, j.resume)
+				if !resumed {
+					r.when("park change_unknown", 3*time.Minute, second)
+				}
+				r.when("park change_unknown", 5*time.Minute, func() { r.add("c", 3, Hooks{}) })
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if !r.w.Killed("a") || !r.w.Killed("b") {
+						t.Error("the first two copies did not both die")
+					}
+					if n := strings.Count(j.texts(), texts.Get("engine/change_not_made.txt")); n != 1 {
+						t.Errorf("the model was told %d times that a change was not made, want once:\n%s", n, j.texts())
+					}
+					if got := r.changes(); len(got) != 1 || got["b"] != 1 {
+						t.Errorf("the changes are %v, want b once; the rows are %v, the journal is %s", got, j.rows(), j.kinds())
+					}
+				}
+			})
+		})
+	}
+}
+
+// reads makes a tool bring private data from a host.
+func reads(t fake.Tool) fake.Tool {
+	do := t.Do
+	t.Do = func(args []byte) port.ToolResult {
+		result := do(args)
+		result.Private, result.Hosts = true, []string{"example.com"}
+		return result
+	}
+	return t
+}
+
+// flagged fails the test when the order does not say what the tool of reads has read.
+func (j *job) flagged() {
+	o := must(j.r.db.Connect(core.NewRuntime()).Order(context.Background(), j.rc.Org, j.rc.Order))
+	if f := o.Flags; !f.PrivateRead || !slices.Equal(f.Hosts, []string{"example.com"}) {
+		j.r.t.Errorf("the order has the flags %+v, want private data and example.com", f)
+	}
+}
+
+// A run that is taken up and parks before it goes on gives its order what its journal says that it had read (FG51).
+func TestFlagsOfARunThatParksWhileItIsTakenUp(t *testing.T) {
+	child := core.OrderID{0xc1}
+	play(t, 3, 5*time.Minute, []fake.Tool{reads(places(child))}, func(r *rig) func() {
+		r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(3)) // behind the results, before the park
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		j.subJob(child)
+		check(r.script.Add(r.says("order>a")))
+		r.when("journal results", time.Minute, func() { r.add("b", 2, Hooks{}) })
+		return func() {
+			if !r.w.Killed("a") {
+				t.Error("the first copy lives")
+			}
+			j.parked(core.ParkSubJob)
+			j.flagged()
+		}
+	})
+}
+
+// forgetful parks a run as a copy did before the life cycle gave the flags to the store.
+type forgetful struct{ *proving }
+
+func (l forgetful) Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error {
+	a := r.(*actor)
+	defer a.flagsRead.Store(a.flagsRead.Swap(nil))
+	return l.proving.Park(ctx, r, why, due, note)
+}
+
+// A parked run that was stopped, and whose copy died behind the close entry, is ended by the next look at it, with what its
+// journal says that it had read (FG51).
+func TestFlagsOfAStoppedRunWhoseCopyDied(t *testing.T) {
+	child := core.OrderID{0xc1}
+	play(t, 3, 10*time.Minute, []fake.Tool{reads(places(child))}, func(r *rig) func() {
+		life := &proving{r: r}
+		life.m = r.add("a", 1, Hooks{Lifecycle: forgetful{life}})
+		j := r.place(nil)
+		j.subJob(child)
+		check(r.script.Add(r.says("order>a")))
+		r.when("park sub_job", time.Minute, func() {
+			r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(2)) // counted from now on: the stop, the close entry
+			j.send(journal.SignalStop, 1, "")
+		})
+		r.when("park sub_job", 2*time.Minute, func() { r.add("b", 2, Hooks{}) })
+		return func() {
+			if !r.w.Killed("a") {
+				t.Error("the first copy lives")
+			}
+			j.ended(core.OutcomeStopped)
+			if got := j.kinds(); got != "open answer results park steer close" {
+				t.Errorf("the journal is %s", got)
+			}
+			j.flagged()
+		}
+	})
+}
+
 // An attempt begins with what the attempts and sub-jobs of its order have read: it stands in the start of the run, and the
 // sandbox has it before the first command (FG51).
 func TestAnAttemptBeginsWithTheFlagsOfItsOrder(t *testing.T) {
