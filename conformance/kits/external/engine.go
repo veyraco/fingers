@@ -25,7 +25,6 @@ const (
 var (
 	errNoAnswer = errors.New("external: the kit gives no answer")
 	errRequest  = errors.New("external: the request cannot be used")
-	errGap      = errors.New("external: a batch before this one is missing")
 	errNoModel  = errors.New("external: the model does not answer this loop")
 )
 
@@ -100,9 +99,10 @@ type seen struct {
 	batches  int                 // how many came
 	busy     []uint64            // the numbers of those that have no answer
 	sent     map[uint64][][]byte // the entries of each, the first time
+	had      map[uint64][]*call  // the calls of the loop that had their result by then
 	nth      map[uint64]int
 	mirrored int    // when the last batch came that counts
-	refused  uint64 // the batch that the kit did not store
+	refused  uint64 // the batch that the kit did not store, or the one that it misses in front of a gap
 	lost     bool   // a batch was lost, and none was stored since
 	saidLost bool
 
@@ -129,7 +129,8 @@ type call struct {
 	stop      bool
 	given     bool // the worker got the result
 	gave      time.Duration
-	covered   bool // the stored batches say that the session holds the result
+	covered   bool   // the stored batches say that the session holds the result
+	by        uint64 // the first one that says so
 }
 
 type kind uint8
@@ -157,6 +158,7 @@ type deed struct {
 	kept  bool          // with err: the request was carried out, and only its answer got lost
 	stop  bool          // the call does not run, and its answer says stop
 	lose  bool          // the batch is not stored, and the answer says so
+	gap   bool          // the batch before this one is gone, so this one comes behind a gap
 }
 
 // wrong notes a broken rule. The same text is noted once.
@@ -385,28 +387,42 @@ func (d *desk) MirrorSession(ctx context.Context, in *enginev1.MirrorSessionRequ
 	case o.err != nil && !o.kept:
 		return nil, r.refuse(s, o.err)
 	}
-	switch {
-	case o.lose || in.GetDroppedBefore():
+	if o.gap && r.stored > 0 && number == r.stored+1 {
+		r.forget(s)
+	}
+	switch gap := number > r.stored+1; {
+	case o.lose || in.GetDroppedBefore() || gap: // the answer is lower than the number of the batch, and no error
 		s.lost, s.mirrored = true, at
-		if o.lose {
-			s.refused = number
+		if o.lose || gap {
+			s.refused = r.stored + 1
 		}
 	case number == r.stored+1:
 		r.stored, r.entries = number, append(r.entries, in.GetEntries()...)
 		s.lost, s.refused, s.mirrored = false, 0, at
 		for _, c := range holds {
-			c.covered = true
+			if !c.covered {
+				c.covered, c.by = true, number
+			}
 		}
 		for _, c := range leaves {
 			c.covered = false
 		}
-	case number > r.stored:
-		return nil, errGap
 	}
 	if o.err != nil {
 		return nil, r.refuse(s, o.err)
 	}
 	return &enginev1.MirrorSessionResponse{AcceptedSequence: r.stored}, nil
+}
+
+// forget takes the last stored batch, which the loop s sent, out of the journal again.
+func (r *run) forget(s *seen) {
+	for _, c := range r.order {
+		if c.covered && c.by == r.stored {
+			c.covered = false
+		}
+	}
+	r.entries = r.entries[:len(r.entries)-len(s.sent[r.stored])]
+	r.stored--
 }
 
 // checkBatch checks a batch when it comes.
@@ -416,6 +432,7 @@ func (r *run) checkBatch(s *seen, in *enginev1.MirrorSessionRequest) {
 	same := again && slices.EqualFunc(before, entries, bytes.Equal)
 	if !again {
 		s.sent[number] = entries
+		s.had[number] = r.answered(s)
 	}
 	if slices.ContainsFunc(s.busy, func(other uint64) bool { return other != number || !same }) {
 		r.wrong(4, "batch %d comes before the one in front of it has its answer", number)
@@ -445,6 +462,25 @@ func (r *run) checkBatch(s *seen, in *enginev1.MirrorSessionRequest) {
 			r.wrong(4, "a batch comes while the call %q has no result, and does not name it", c.id)
 		}
 	}
+	if !same {
+		return
+	}
+	for _, c := range r.answered(s) {
+		if !slices.Contains(s.had[number], c) && !slices.Contains(in.GetOpenCallIds(), c.id) {
+			r.wrong(4, "batch %d comes again and does not name the call %q, whose result came after it was sent first", number, c.id)
+		}
+	}
+}
+
+// answered returns the calls of the loop that have their result.
+func (r *run) answered(s *seen) []*call {
+	var out []*call
+	for _, c := range r.order {
+		if c.start == s.in.ID && c.given {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // covers returns the calls of the loop whose results a batch says to hold, and those that it leaves out. What the loop gets
@@ -633,7 +669,7 @@ func (r *run) start(id string, conn port.ConnectionRef) port.ExternalStart {
 
 // expect notes a start before the worker hears of it.
 func (r *run) expect(in port.ExternalStart) *seen {
-	s := &seen{in: in, asked: map[int]int{}, sent: map[uint64][][]byte{}, nth: map[uint64]int{}}
+	s := &seen{in: in, asked: map[int]int{}, sent: map[uint64][][]byte{}, had: map[uint64][]*call{}, nth: map[uint64]int{}}
 	for _, c := range r.order {
 		if c.covered {
 			s.holds = append(s.holds, c)

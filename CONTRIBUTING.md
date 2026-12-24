@@ -45,7 +45,7 @@ by working around it.
 **Time and concurrency** (`ci/check-clock.sh`)
 
 6. Code that runs under the simulator (`engine/`, `shard/`, `toolcall/`, `prompt/`, `fake/`, `journal/`,
-   `runstate/mem`, `ee/saving`, `conformance/kits`) takes time and concurrency only from `core.Runtime`: no clock or
+   `runstate/mem`, `ee/saving`, `conformance/kits`, `server/`) takes time and concurrency only from `core.Runtime`: no clock or
    timer of package `time`, no `go` statement, no `select`, no channel, and none of the four functions of package
    `context` that start a timer (`WithTimeout`, `WithDeadline`, `WithTimeoutCause`, `WithDeadlineCause`). That is what
    makes a schedule repeatable from its seed.

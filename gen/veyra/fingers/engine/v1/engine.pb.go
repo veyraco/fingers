@@ -795,7 +795,10 @@ func (x *MirrorSessionRequest) GetStartId() string {
 
 type MirrorSessionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The highest batch number the engine has journalled.
+	// The highest batch number the engine has journalled. Not below the number of the batch:
+	// the batch is stored. Below it: nothing of the batch is stored, because one before it is
+	// missing or was lost. The worker then sends the batch after this number, or sets
+	// dropped_before when it no longer has it.
 	AcceptedSequence uint64 `protobuf:"varint,1,opt,name=accepted_sequence,json=acceptedSequence,proto3" json:"accepted_sequence,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache

@@ -66,7 +66,8 @@ since the last batch. When there are none, it is the text `engine/loop_continues
 ## The mirrored session
 
 Batches of the SDK's session are `sdk` entries of the journal, numbered from 1 without a gap. The engine never reads what
-is in them. A repeated batch is acknowledged, one behind a gap is refused.
+is in them. The answer to a batch is the number of the last one that is stored. A repeated batch is only acknowledged. One behind
+a gap is no error: nothing of it is stored, it covers no call, and the number in the answer is below its own.
 
 A stored batch covers every result before it, except those of the calls that it names as open (`open_call_ids`). A new
 batch that comes while a call waits or runs and does not name that call counts as lost: nobody can say whether it knows the
@@ -140,19 +141,22 @@ came behind it, the known calls, the open calls, the uncovered changes. The rest
    without a report and frees its place. The run has then ended.
 3. After `ErrOldStart` the loop ends at once and reports nothing. It also gives up its other requests that still wait.
 
-   On the wire the package `server` gives each of the three errors a code of its own. A gap has none yet:
+   On the wire the package `server` gives each of the three errors a code of its own. A gap is no error, see rule 5:
 
    | Error | Code | What the worker does |
    | --- | --- | --- |
    | `ErrOldStart` | `failed_precondition` | Ends the loop, as above |
    | `ErrNoLoop` | `unavailable` | Sends the same request again, to the same copy |
    | `ErrLost` | `aborted` | Sends the same request again, to the holder of the run |
-   | A batch behind a gap (`errGap` of `engine/external`) | `internal`, like every unknown error | Open: it cannot tell the gap from a failure, and the number of the last stored batch does not reach it. [Proposal FX-30-2](../notes/proposal-FX-30-2.md) |
 
 4. Batches are sent one at a time. A batch holds every result that the loop has got, or names the calls that it leaves out in
    `open_call_ids`. When one is sent while a call waits or runs, it names that call. A batch that breaks this rule counts as
    lost and ends the attempt.
-5. After a lost batch every batch says `dropped_before` until one is stored.
+5. A batch is stored when the number in the answer (`accepted_sequence`) is not below its own. When it is below, the worker sends
+   the batch after that number and then the others, or says `dropped_before` when it no longer has that batch. Sending the same
+   batch behind the gap again does not help. A batch that is sent again names in `open_call_ids` also the calls whose results came
+   after it was made, because it does not hold them (rule 4). After a lost batch every batch says `dropped_before` until one is
+   stored.
 6. After `stop` the loop ends: it waits for the answers to the calls it has sent, which come at once, mirrors what it still
    has and reports its end. No loop reports its end before it has mirrored what it did.
 7. At most one loop of a run runs. `Start`, `Stop` and `Running` do what `port.ExternalLoop` says. A loop runs until its end

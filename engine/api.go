@@ -390,7 +390,9 @@ var ErrOldStart = errors.New("engine: this start of the external loop is over")
 type ExternalRequests interface {
 	// ExternalToolCall returns when the call has its result.
 	ExternalToolCall(ctx context.Context, org core.OrgID, run core.RunID, in ExternalCall) (ExternalResult, error)
-	// MirrorSession returns the highest number of a batch that is in the journal.
+	// MirrorSession returns the highest number of a batch that is in the journal. When it is not below that of the batch, the batch
+	// is stored. When it is, nothing of the batch is stored and it covers no call, and that is no error: the worker goes on with
+	// the batch after that number, or says DroppedBefore when it has that batch no longer.
 	MirrorSession(ctx context.Context, org core.OrgID, run core.RunID, in ExternalBatch) (uint64, error)
 	// EndExternalLoop tells the run that its loop has ended. It returns when the journal shows what that led to.
 	EndExternalLoop(ctx context.Context, org core.OrgID, run core.RunID, outcome ExternalOutcome) error

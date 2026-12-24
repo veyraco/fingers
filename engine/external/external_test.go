@@ -414,13 +414,17 @@ func TestWhatTheWorkerSends(t *testing.T) {
 		r.later(5*time.Second, func() { h.asks(rc, "set>a") })
 		r.later(5*time.Second+200*time.Millisecond, func() { h.asks(rc, "look>1", "look>2", "look>3") })
 		r.later(10*time.Second, func() {
-			if _, err := h.mirrors(rc, 2, false, "later"); err == nil {
-				t.Error("batch 2 was taken before batch 1")
+			// Behind a gap the answer is the number of the last stored batch, and no error.
+			if n, err := h.mirrors(rc, 2, false, "later"); n != 0 || err != nil {
+				t.Errorf("batch 2 before batch 1 was answered with %d, %v", n, err)
 			}
 			for range 2 {
 				if n, err := h.mirrors(rc, 1, false, "e1", "e2"); n != 1 || err != nil {
 					t.Errorf("batch 1 was answered with %d, %v", n, err)
 				}
+			}
+			if n, err := h.mirrors(rc, 3, false, "later"); n != 1 || err != nil {
+				t.Errorf("batch 3 before batch 2 was answered with %d, %v", n, err)
 			}
 			if n, err := h.mirrors(rc, 2, false, "e3"); n != 2 || err != nil {
 				t.Errorf("batch 2 was answered with %d, %v", n, err)
@@ -453,6 +457,30 @@ func TestWhatTheWorkerSends(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A batch behind a gap covers no call. The change before it stays uncovered, so when the loop is gone no other one is started,
+// which would make the change again.
+func TestABatchBehindAGapCoversNothing(t *testing.T) {
+	for sequence, want := range map[uint64]int{1: 2, 2: 1} { // the starts of loops
+		play(t, 3, 5*time.Minute, tools(), func(r *rig) func() {
+			r.add("a", 1)
+			rc := r.place()
+			h := r.hand()
+			r.later(5*time.Second, func() {
+				h.asks(rc, "set>a")
+				if n, err := h.mirrors(rc, sequence, false, "e1"); n != 2-sequence || err != nil {
+					t.Errorf("batch %d was answered with %d, %v", sequence, n, err)
+				}
+				h.ends(rc, fake.ExternalStopped, "")
+			})
+			return func() {
+				if n := len(h.starts); n != want {
+					t.Errorf("batch %d: %d loops were started, want %d", sequence, n, want)
+				}
+			}
+		})
+	}
 }
 
 // A stop ends the run at once: the worker is told, and no call starts any more.

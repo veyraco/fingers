@@ -84,12 +84,18 @@ func run(ctx context.Context, args []string, out, errs io.Writer) int {
 	return exitOK
 }
 
-// play starts the copy, waits for the end of its run or of ctx, and gives the shards away.
-func play(ctx context.Context, cfg config, out io.Writer, log *slog.Logger) (err error) {
+// play wires a copy and plays it to its end.
+func play(ctx context.Context, cfg config, out io.Writer, log *slog.Logger) error {
 	c, err := newCopy(ctx, cfg, log)
 	if err != nil {
 		return err
 	}
+	return c.play(ctx, cfg, out, log)
+}
+
+// play starts the copy, waits for the end of its run or of ctx, and gives the shards away. What the ports started, such as the
+// tool host, ends last: until the shards are gone a turn may need it.
+func (c *devCopy) play(ctx context.Context, cfg config, out io.Writer, log *slog.Logger) (err error) {
 	defer func() { err = errors.Join(err, c.close()) }()
 	stopServing := func() error { return nil }
 	if !cfg.trial { // the trial needs no port, so it runs anywhere

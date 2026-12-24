@@ -175,6 +175,69 @@ func TestOnlyThisMachine(t *testing.T) {
 	}
 }
 
+// writes calls itself with everything that the program prints.
+type writes func(text []byte)
+
+func (w writes) Write(text []byte) (int, error) {
+	w(text)
+	return len(text), nil
+}
+
+// TestToolHostOutlivesTheHandOver: the end of the program (SIGTERM ends ctx) does not end the tool host, because the last turn
+// needs it. It ends after the shards are gone. The host is a real process, a script that notes the end of its input. The model
+// has no key here, so the run stops before it reaches one, and nothing goes over a network.
+func TestToolHostOutlivesTheHandOver(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("local.StartToolHost refuses root")
+	}
+	dir := t.TempDir()
+	host, over := filepath.Join(dir, "toolhost"), filepath.Join(dir, "over")
+	if err := os.WriteFile(host, []byte("#!/bin/sh\ncat >/dev/null\n: >over\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ended := func() bool {
+		_, err := os.Stat(over)
+		return err == nil
+	}
+	t.Setenv("FINGERS_TEST_NO_KEY", "")
+	cfg := config{
+		Ports: portsLocal, Store: storeMemory, Order: "tidy", ToolHost: host, WorkDir: dir,
+		Connection: connection{
+			Family: "openai_chat", BaseURL: "https://models.example/v1", Model: "m", Window: 100000, MaxOutput: 1000,
+			KeyEnv: "FINGERS_TEST_NO_KEY",
+		},
+		trial: true, // without the two listeners
+	}
+	ctx, sigterm := context.WithCancel(t.Context())
+	defer sigterm()
+	log := slog.New(slog.DiscardHandler)
+	c, err := newCopy(ctx, cfg, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed, end := false, c.close
+	c.close = func() error {
+		closed = true
+		if n := c.engine.Stats().Shards; n != 0 {
+			t.Errorf("the tool host is ended while the copy has %d shards", n)
+		}
+		time.Sleep(200 * time.Millisecond) // a host that ctx has ended needs a moment to say so
+		if ended() {
+			t.Error("the tool host ended with ctx, before the hand-over was over")
+		}
+		return end()
+	}
+	_ = c.play(ctx, cfg, writes(func([]byte) { // the run has come to its stop, and the copy still has its shard
+		if n := c.engine.Stats().Shards; n != 1 {
+			t.Errorf("the copy has %d shards before its end", n)
+		}
+		sigterm()
+	}), log)
+	if ctx.Err() == nil || !closed || !ended() {
+		t.Errorf("the run stopped: %t, the ports were closed: %t, the tool host has ended: %t", ctx.Err() != nil, closed, ended())
+	}
+}
+
 // TestWaitEnds: a run that nobody works on does not hold the program for ever.
 func TestWaitEnds(t *testing.T) {
 	c := fakeCopy(t) // it is not started

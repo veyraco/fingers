@@ -52,6 +52,7 @@ func cases(ctx context.Context, s Subject, d *desk, worker port.ExternalLoop) []
 		{4, "a session that goes on", goesOn, ""},
 		{5, "a batch that the worker lost", lostBatch, noLoss(s)},
 		{5, "a batch that was not stored", notStored, ""},
+		{5, "a batch behind a gap", behindGap, ""},
 		{6, "a stop beside other calls", stopBeside, ""},
 		{7, "the turns of a loop", turnsUsedUp, ""},
 		{7, "the same start again", sameStart, ""},
@@ -647,6 +648,22 @@ func notStored(p *probe) {
 	}
 	r.policy = func(q *request) deed {
 		return deed{lose: q.kind == aBatch && q.batch.GetSequence() == 2 && q.nth == 1, stop: q.kind == aCall && q.loop.lost}
+	}
+	s, ok := p.begin(r, "1-2")
+	if ok && !p.until(kits.Patience, func() bool { return s.ended }) {
+		p.Wrong("the loop %s did not come to its end within %s", s.in.ID, kits.Patience)
+	}
+}
+
+// The engine no longer has batch 2 when batch 3 comes, and answers with 1. That is no error, and sending batch 3 again does not
+// help: the worker sends batch 2 and then the others, or says that one is lost.
+func behindGap(p *probe) {
+	r, ok := p.run(1, 1, 1, 1, 0)
+	if !ok {
+		return
+	}
+	r.policy = func(q *request) deed {
+		return deed{gap: q.kind == aBatch && q.batch.GetSequence() == 3 && q.nth == 1, stop: q.kind == aCall && q.loop.saidLost}
 	}
 	s, ok := p.begin(r, "1-2")
 	if ok && !p.until(kits.Patience, func() bool { return s.ended }) {

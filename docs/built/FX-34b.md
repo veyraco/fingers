@@ -6,7 +6,7 @@
 | --- | --- |
 | [`conformance/kits/external/external.go`](../../conformance/kits/external/external.go) | `Subject`, `Run`, and the two sides that the kit plays: `Engine` and `Model` |
 | [`conformance/kits/external/engine.go`](../../conformance/kits/external/engine.go) | The engine of the kit: it answers the requests of a worker and checks each one when it comes |
-| [`conformance/kits/external/cases.go`](../../conformance/kits/external/cases.go) | Twenty-three cases for the eight rules of [external-loop.md](../architecture/external-loop.md), "What the worker has to keep" |
+| [`conformance/kits/external/cases.go`](../../conformance/kits/external/cases.go) | Twenty-four cases for the eight rules of [external-loop.md](../architecture/external-loop.md), "What the worker has to keep" |
 | [`conformance/README.md`](../../conformance/README.md) | How another program runs it |
 
 The subject is a worker: a program that runs the loop of a vendor's SDK and asks the engine for its tools and its session. The form
@@ -42,7 +42,7 @@ Where the rules leave something open, the kit asks only for what they surely say
 | After `Stop` | A last batch, a report of the end, or neither | A tool call, a question to the model |
 | After `ErrOldStart` | One request at a time, so that no other one waits | Another request, a call or a batch, that still waits for its answer |
 | After a later start was taken | | Anything from the older loop, and a call of it that still waits |
-| A batch that the engine answers with a lower number than its own | The same batch again, or `dropped_before` in the next one | Going on as if it were stored |
+| A batch that the engine answers with a lower number than its own | The batch after that number again, with the same entries, or `dropped_before` in the next one | Going on as if it were stored; the batch behind a gap once more; a batch sent again that does not name a call whose result came since |
 | After an answer with `stop` | A batch that names calls whose results the SDK did not take in | No batch at all; an end while a call that was sent never got its answer, also when the worker gave it up; an outcome other than "stopped"; more than 10 s |
 | A loop that has failed | An end without a batch | |
 | `Running` for a run that never had a loop | Nothing, or an error | An id |
@@ -74,9 +74,9 @@ Fast tests in the job `test`.
 | Rule | Test |
 | --- | --- |
 | A small worker that keeps the contract passes, on 20 seeds of the simulator | `TestGoodWorkerPasses` |
-| Seven other ways to keep it pass too: the kit asks for nothing that the contract leaves open | `TestOtherGoodWorkersPass` |
+| Eight other ways to keep it pass too: the kit asks for nothing that the contract leaves open | `TestOtherGoodWorkersPass` |
 | The kit works with real tasks and a clock that jumps | `TestGoodWorkerPassesOnRealTasks` |
-| 67 workers with one fault each fail, and the case that is there for the fault finds it; every case finds at least one | `TestBrokenWorkersFail` |
+| 69 workers with one fault each fail, and the case that is there for the fault finds it; every case finds at least one | `TestBrokenWorkersFail` |
 | A kit whose context has ended stops every loop that it started | `TestCancelledKitLeavesNoLoop` |
 | What does not apply is skipped, also the 15 minutes, and a subject that cannot be tested is not OK | `TestWhatDoesNotApplyIsSkipped`, `TestUnusableSubject` |
 | A subject that offers to lose a batch or its memory and cannot is told so | `TestSubjectThatCannotFail` |
@@ -104,6 +104,9 @@ The red side, on commits that were taken back:
 - **Rule 7, "a worker that cannot reach the machine that may have the loop gives an error".** The kit sees one worker and no machines behind
   it. A worker of several machines needs a test of its own that cuts one off.
 - **Rule 8, beyond the tools that the model is offered.** What an SDK does by itself, for example at its start, is not seen.
+- **What the entries of a batch hold.** They are opaque. The kit knows that a batch sent again with the same entries cannot hold a
+  result that came after it was sent first, and asks for the name of that call (rule 5). It compares with the first sending: when a
+  result came between the making of a batch and its first sending, and the batch does not name that call, only the next loop shows it.
 - **Whether a batch that the worker calls lost was lost**, and whether an entry of a session holds more or less than the words the kit
   looks for.
 - **The end of a run at the engine** while a loop runs: the worker sees only that nobody answers, and that case is there.
@@ -113,8 +116,8 @@ The red side, on commits that were taken back:
 
 ## For other jobs
 
-- **Open need, for the job that builds the engine's server:** one status code each for `ErrOldStart`, `ErrNoLoop` and `ErrLost`. Rules 2 and 3
-  depend on telling them apart, and `proto/` does not say yet how they reach a worker. Until then the subject translates.
+- **Done in FX-30**, which gave each of the three a code: one status code each for `ErrOldStart`, `ErrNoLoop` and `ErrLost`. Rules 2 and 3
+  depend on telling them apart, and the kit does not import the server, so the subject translates.
 - `fake.External` keeps the contract only as far as the tests of the engine need it. It gives a request up after 1 minute instead of 15,
   reports that end, and sends no batch between a `stop` and its report. It is no subject for this kit, because its loop is a script and
   asks no model, and it stays as it is.

@@ -1,6 +1,10 @@
 # Proposal FX-30-1: OpenTelemetry export, and settings in YAML
 
-**Status: open.** Nothing of it is built.
+**Status: accepted, way A.** This repository gets no requirement for OpenTelemetry or YAML. The program of a platform exports the
+numbers of `engine.Stats`, `lifecycle.Stats` and `Describe`, and reads its settings in its own form. A number that it misses becomes
+a field of `Stats`. It makes the spans of a finished turn afterwards from `StepRecord` and `TimingRecord` (`port/records.go`),
+which carry the times of the parts of a turn. Way B comes only when that does not answer a question about a real run.
+`fingers-dev` keeps JSON.
 
 ## The question
 
@@ -18,7 +22,7 @@ requirements may come, and into which module?
 
 | | What it means |
 | --- | --- |
-| A. The platform's program exports | The requirements `go.opentelemetry.io/otel` with its SDK and an exporter stand in the module of the program that runs a copy. This repository gets none. Spans inside a turn are not possible, only numbers |
+| A. The platform's program exports | The requirements `go.opentelemetry.io/otel` with its SDK and an exporter stand in the module of the program that runs a copy. This repository gets none. The engine opens no spans inside a turn |
 | B. The API alone comes here | `go.opentelemetry.io/otel/trace` and `/metric` become requirements of the root module, and `server` and `engine` open spans. The SDK and the exporter stay with the program |
 | C. An interface of our own | `server.Deps` gets a small `Trace` interface. No requirement, but one more contract to keep |
 

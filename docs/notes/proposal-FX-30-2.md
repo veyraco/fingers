@@ -1,13 +1,14 @@
 # Proposal FX-30-2: the answer to a batch behind a gap
 
-**Status: open.** Nothing of it is built.
+**Status: accepted, way A,** and applied by [FX-67](../built/FX-67.md). An answer whose number is not below that of the batch means
+"stored". What follows is the page as it was decided on.
 
 ## The question
 
 The batches of a mirrored session are numbered from 1 without a gap. What does the worker hear when a batch comes and the one
 before it is not stored?
 
-## What stands today
+## What stood before
 
 - `mirror` in `engine/external/loop.go` answers with the number of the last stored batch and with `errGap`. The error is not
   exported, so `server/rpc.go` cannot know it. The worker gets `internal`, the number is lost, and the copy logs one line for
