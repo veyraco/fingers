@@ -91,7 +91,7 @@ func (b *batch) need(it *item) port.ApprovalNeed {
 	case !b.repeatsOutside(it):
 		return it.Plan.Approval
 	case it.Plan.Approval == port.ApprovalHostHolds || it.Plan.Approval == port.ApprovalHostHoldsAndAskPerson:
-		return port.ApprovalHostHolds
+		return port.ApprovalHostHoldsAndAskPerson
 	}
 	return port.ApprovalAskPerson
 }

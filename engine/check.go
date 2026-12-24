@@ -357,7 +357,7 @@ func (a *actor) approved(digests []core.Digest) bool {
 // own, because nobody is asked to approve it; every other one reads and parks as a call that a person has to approve.
 func (a *actor) approve(_ context.Context, p toolcall.Planned) error {
 	line, why, note := "Needs approval", core.ParkApproval, "a person has to approve a call of "
-	if p.Plan.Approval != port.ApprovalAskPerson {
+	if p.Plan.Approval == port.ApprovalHostHolds {
 		line, why, note = "Waiting", core.ParkHostHolds, "the host holds a call of "
 	}
 	a.box.mu.Lock()
