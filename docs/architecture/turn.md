@@ -178,8 +178,13 @@ parks as in the first one.
 
 A yes carries no source: `Engine.Approve` and `Run.Approve` take only digests, and the call that starts takes the yes,
 whoever gave it. The engine can also add a person to a call that the plan only held, which the host cannot know from its
-plan. It sees it from the line "Needs approval" and from `ParkApproval`. The host must not give its own yes to such a
-call until a person has approved it.
+plan. Such a call gets the line "Needs approval" and parks with `ParkApproval`. The host must not give its own yes to it
+until a person has approved it.
+
+The line can be missing: a call without a named target and a run without a task write none, and a line whose write fails
+is dropped. A missing line does not mean that only the host's yes is needed. During the hold the host gives its own yes
+only when it has seen the line "Waiting" for this call. Otherwise it waits until the run has parked and reads the park
+reason: `ParkHostHolds` allows its own yes, `ParkApproval` needs a person first.
 
 One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets one call pass (GR667). The call that
 starts takes it, also when its new plan waits for nothing any more, for example because the connection is back, so a yes

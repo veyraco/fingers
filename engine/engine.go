@@ -408,9 +408,12 @@ func (e *Engine) Wake(org core.OrgID, run core.RunID, why WakeReason) WakeStatus
 // it holds. It reports false when the run does not wait for one of these calls at this moment, and the yes is then not
 // used: the run gets it from Lifecycle.Resume.
 //
-// A yes carries no source, and the engine can add a person to a call that the plan only held. The host sees this from the
-// line "Needs approval" and from core.ParkApproval, and must not give its own yes to such a call until a person has
-// approved it (U18).
+// A yes carries no source, and the engine can add a person to a call that the plan only held. Such a call gets the line
+// "Needs approval" and parks with core.ParkApproval, and the host must not give its own yes to it until a person has
+// approved it (U18). The line can be missing: the call names no target, the run has no task, or the write failed. A
+// missing line does not mean that only the host's yes is needed. While the run keeps its place, the host gives its own
+// yes only when it has seen the line "Waiting" for this call. Otherwise it waits until the run has parked and reads the
+// park reason: core.ParkHostHolds allows its own yes, core.ParkApproval needs a person first.
 func (e *Engine) Approve(org core.OrgID, run core.RunID, digests ...core.Digest) bool {
 	s := e.shard(core.ShardOf(run, e.c.Shards))
 	if s == nil {
