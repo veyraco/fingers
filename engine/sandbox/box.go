@@ -326,8 +326,11 @@ func (b *box) open(ctx context.Context) error {
 		}
 	})
 	if was { // most likely it is gone, but nobody else would give it back
-		if seconds, err := b.release(ctx, old, 1); err == nil {
+		switch seconds, err := b.release(ctx, old, 1); {
+		case err == nil:
 			b.note(ctx, paid.seconds(seconds))
+		case errors.Is(err, port.ErrSandboxGone):
+			b.note(ctx, paid.own()) // the broker cannot say it any more
 		}
 	}
 	return nil

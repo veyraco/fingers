@@ -106,13 +106,18 @@ func (a *actor) nextConnection() (bool, error) {
 // build is step 2. Nothing is encoded here: the hook looks at the request, and may compact the conversation. Its context
 // ends with a stop, because a compaction asks a model.
 func (a *actor) build(context.Context) ([]message, error) {
-	if err := a.e.h.Context.BeforeStep(a.halt.work, a); err != nil {
-		return nil, cmp.Or(forAPerson(err), err)
-	}
-	if a.broken != nil {
-		return nil, a.broken
+	if err := a.beforeStep(); err != nil {
+		return nil, err
 	}
 	return a.takeInjected(), nil
+}
+
+// beforeStep lets the hook look at the request that the run would make now.
+func (a *actor) beforeStep() error {
+	if err := a.e.h.Context.BeforeStep(a.halt.work, a); err != nil {
+		return cmp.Or(forAPerson(err), err)
+	}
+	return a.broken
 }
 
 // send is step 3.
@@ -229,7 +234,8 @@ func forAPerson(err error) error {
 	return nil
 }
 
-// elsewhere goes on with the next pair of the manifest. After the last one the run parks: people and time may help.
+// elsewhere goes on with the next pair of the manifest. The hook looks at the request again, because it was written anew from the
+// journal for a model with other limits. After the last pair the run parks: people and time may help.
 func (a *actor) elsewhere(err error) (bool, error) {
 	if isA[port.ErrLeaseUnavailable](err) { // the same for every provider
 		return false, parks(core.ParkBudgetLease, "the limits of the organization cannot be asked")
@@ -239,6 +245,9 @@ func (a *actor) elsewhere(err error) (bool, error) {
 	case failure != nil:
 		return false, failure
 	case moved:
+		if failure := a.beforeStep(); failure != nil {
+			return false, failure
+		}
 		return true, nil
 	}
 	if isA[port.ErrConnectionRemoved](err) {
