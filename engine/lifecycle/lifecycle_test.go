@@ -390,7 +390,7 @@ func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
 				check(j.r.kept.Append(ctx, j.ref, e))
 			}
 		}},
-		"its last entry is lost": {record: "open answer", breaks: func(j *job) {
+		"its last entry is lost": {broken: true, record: "open answer", breaks: func(j *job) {
 			ctx, all := context.Background(), j.stored()
 			check(j.r.kept.Drop(ctx, j.ref))
 			for _, e := range all[:len(all)-1] {
@@ -457,6 +457,42 @@ func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Only the row of the run says that a journal lost its last entries. While the row cannot be read nothing is stored and nothing
+// is counted, and the journal stays on the list.
+func TestNoRecordWithoutTheRow(t *testing.T) {
+	play(t, 3, 20*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+		m := r.add("a", 1)
+		r.rowsAway = true
+		j := r.place(core.LoopEngine, nil)
+		check(r.script.Add(r.says("setprice>a")))
+		r.when(j.is(core.RunParked), time.Minute, func() {
+			ctx, all := context.Background(), j.stored()
+			check(r.kept.Drop(ctx, j.ref))
+			for _, e := range all[:len(all)-1] {
+				check(r.kept.Append(ctx, j.ref, e))
+			}
+			j.send(journal.SignalStop, 1, "")
+		})
+		r.when(j.is(core.RunEnded), time.Minute, func() {
+			if s := m.life.Stats(); s.Packing != 1 || s.Packed != 0 || s.Unreadable != 0 {
+				t.Errorf("without the row the life cycle counted %+v", s)
+			}
+			if j.record() != "" || len(j.unread()) != 0 || !j.listed() {
+				t.Errorf("without the row the record is %q, the second object %q; the journal is listed: %v", j.record(), j.unread(), j.listed())
+			}
+			r.rowsAway = false
+		})
+		return func() {
+			if got := j.recorded(); got != "open answer" || len(j.unread()) != 1 {
+				t.Errorf("the record holds %q, the second object has the lines %q", got, j.unread())
+			}
+			if s := m.life.Stats(); s.Packing != 0 || s.Packed != 1 || s.Unreadable != 1 {
+				t.Errorf("the life cycle counted %+v", s)
+			}
+		}
+	})
 }
 
 // The second object is written before the record, so a journal goes only when both are there, also when a copy dies between the
