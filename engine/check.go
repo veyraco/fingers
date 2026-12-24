@@ -389,17 +389,19 @@ func (a *actor) approved(digests []core.Digest) bool {
 
 // approve implements host. The call waits for a yes and the run keeps its place for a while (S-101): people who sit in
 // front of the task answer soon, a connection can be back in a moment, and a run that keeps its place goes on at once.
-// The approval of the plan says whose yes it is. A call that only the host holds has a line and a park reason of its
-// own, because nobody is asked to approve it; every other one reads and parks as a call that a person has to approve.
+// The approval of the plan says whose yes it is. A call that only the host holds has a phase, a line and a park reason of
+// its own, because nobody is asked to approve it; every other one reads and parks as a call that a person has to approve.
+// The host may give its own yes on the word of that phase, so it is written only when no person is needed (U18), and
+// only after the run has begun to listen: a yes that comes at once is heard.
 func (a *actor) approve(_ context.Context, p toolcall.Planned) error {
-	line, why, note := "Needs approval", core.ParkApproval, "a person has to approve a call of "
+	phase, line, why, note := port.UpdateRequest, "Needs approval", core.ParkApproval, "a person has to approve a call of "
 	if p.Plan.Approval == port.ApprovalHostHolds {
-		line, why, note = "Waiting", core.ParkHostHolds, "the host holds a call of "
+		phase, line, why, note = port.UpdateHostHolds, "Waiting", core.ParkHostHolds, "the host holds a call of "
 	}
 	a.box.mu.Lock()
 	a.box.asks, a.box.yes = &p.Plan.Digest, false
 	a.box.mu.Unlock()
-	a.update(p, port.UpdateRequest, line)
+	a.update(p, phase, line)
 	err := a.wait(min(a.e.c.HoldLongest, a.left()/time.Duration(a.e.c.HoldPart)), func() bool {
 		a.box.mu.Lock()
 		defer a.box.mu.Unlock()
