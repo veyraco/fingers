@@ -40,14 +40,14 @@ that the seed decides.
 
 | Scenario | What happens | Gate |
 | --- | --- | --- |
-| `kill` | A copy dies at any point of any step of a turn; in a third of the seeds the next one dies too, while it takes over | GT9 |
+| `kill` | A copy dies at any point of any step of a turn; in about one seed in nine the next one dies too, while it takes over (planned in a third, but many takeovers never pass the point that was drawn) | GT9 |
 | `freeze` | A copy stands still around a change, for 10 to 32 s, and wakes up when another one has its shards | GT10 |
 | `sleep` | The machine of a copy sleeps, for 30 s to 5 min | GT10 |
-| `journal-lost` | The journal is lost after a payment, or after something was created. The next attempt asks for the same, for another amount, or for another target | GT11 |
+| `journal-lost` | The journal is lost after a payment, or after something was created. The next attempt asks for the same, for another amount, or for another target. A person is asked before the same target is paid again; another target is paid without one | GT11, FG58 |
 | `primary` | The run store changes its place around the death of a copy | GT8 |
 | `leases` | Clocks run up to 5% wrong, and renewals of the lease are late | GT8 |
 | `close-storm` | Every write that settles, parks or closes arrives three times, and a copy dies around the end of a run | GT19 |
-| `stop` | People stop runs under load. Two seconds later no step and no change of such a run begins | GT6 |
+| `stop` | People stop runs under load. Two seconds later the model step of such a run is over, and no step, no tool call and no change of it begins. **Known red**: a stop is not heard while a copy gives the shard away ([FX-32](../built/FX-32.md#a-fault-of-the-engine)) | GT6 |
 | `sandbox-hold` | A run does not need its sandbox for so long that it is given back, and needs it again | FG38 |
 | `sandbox-save` | A copy dies between a save and the row that names it, and the sandbox may be lost too | FG39 |
 | `external` | A copy and the worker of an external loop die: before the entry of the start, between the entry and the start, after the start, or when a change was made that no batch has | FG58 |
@@ -68,8 +68,9 @@ saves and what the outside owner of the changes knows. It never asks a copy. The
 - A sandbox starts from the last save that the broker acknowledged, or from a later one whose answer was lost.
 
 A scenario also counts what its seeds led to, and its test fails when a case is not reached. `TestEveryScenarioFindsAFault`
-plants a fault under each of them, such as a run store without its fence, and fails when fewer than 5 of 200 seeds find it. A build with the
-tag `brokenfence` has no fence at all:
+plants a fault under each of them, such as a run store without its fence, and fails when fewer than 5 of 200 seeds find it. Where
+the fault can show only when the event of the scenario happens, `TestThePlantedFaultsNeedTheirEvent` shows that it breaks nothing in a
+run without the event. A build with the tag `brokenfence` has no fence at all:
 
 ```sh
 go test ./sim/scenarios                      # 2,000 seeds of each

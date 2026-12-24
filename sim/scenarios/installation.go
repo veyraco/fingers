@@ -75,6 +75,7 @@ type installation struct {
 	of     map[core.RunID]*job
 	yes    map[core.RunID][]core.Digest // what people approved since the run parked
 	asked  []question
+	left   []*handOver
 	began  []call // the tool calls, reading ones and commands of the sandbox too, as they reached their other side
 	calls  int
 	looks  map[string]int // how often a copy asked the run store about shards, by its name
@@ -92,6 +93,12 @@ type engineCopy struct {
 	k     *shard.Keeper
 	rec   *recovery.Recovery
 	boxes *sandbox.Sessions
+}
+
+// handOver is one call of Lose: a copy gives a shard away, or has lost it.
+type handOver struct {
+	shard    core.RunShard
+	from, to time.Duration // to is 0 while it goes on
 }
 
 // question is one step that the model was asked for.
@@ -202,7 +209,7 @@ func (in *installation) add(name string, id byte) *engineCopy {
 		Tokens: ports.Tokens, Access: ports.Access, Live: ports.Live, Steps: ports.Records, Updates: ports.Updates, Orders: orders{},
 		Hooks: hooks,
 	})
-	c.k = shard.New(rt, state, c.id, shard.Config{Address: name, Zone: "zone-1", PlanRuns: in.runs}, c.e)
+	c.k = shard.New(rt, state, c.id, shard.Config{Address: name, Zone: "zone-1", PlanRuns: in.runs}, leaving{c.e, in})
 	held.Keeper = c.k
 	in.copies = append(in.copies, c)
 	c.k.Start()
@@ -213,6 +220,27 @@ func (in *installation) add(name string, id byte) *engineCopy {
 		}
 	})
 	return c
+}
+
+// leaving writes down when a copy gives a shard away.
+type leaving struct {
+	shard.Owner
+	in *installation
+}
+
+func (l leaving) Lose(s core.RunShard) {
+	h := &handOver{shard: s, from: l.in.w.Now()}
+	l.in.left = append(l.in.left, h)
+	l.Owner.Lose(s)
+	h.to = l.in.w.Now()
+}
+
+// unheard reports whether the copy of a run gave its shard away before it can have heard a stop, and had not finished that at the
+// given time. A sweep looks for a stop once a second.
+func (in *installation) unheard(s core.RunShard, stopped, at time.Duration) bool {
+	return slices.ContainsFunc(in.left, func(h *handOver) bool {
+		return h.shard == s && h.from <= stopped+time.Second && (h.to == 0 || stopped <= h.to && at <= h.to)
+	})
 }
 
 // gateway writes down when each call reaches the tool gateway (GT6).

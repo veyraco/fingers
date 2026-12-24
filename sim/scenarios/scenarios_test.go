@@ -59,6 +59,10 @@ type planting struct {
 }
 
 // plantings are the faults by scenario.
+//
+// Two faults show nothing in some scenarios, so they are not planted there. A copy that renews its lease late stops 3 s before the
+// lease is over, and its calls end within that time: nobody has to ask the owner in leases, and no write is too late, until the
+// store ends a lease too early. And in primary the old holder is dead, so it needs no fence.
 func plantings() map[string][]planting {
 	lies := planting{name: "an owner that forgets", event: true, in: setup{faults: faults{
 		tools: func(g port.ToolGateway, _ core.Runtime) port.ToolGateway { return forgetful{g} },
@@ -69,7 +73,9 @@ func plantings() map[string][]planting {
 		"freeze":  {noFence},
 		"sleep":   {lies},
 		"primary": {lies},
-		"leases":  {lies},
+		"leases": {{name: "leases that end too early, and no fence", event: true, in: setup{planted: true, crosses: true, faults: faults{
+			state: func(s runstate.Store) runstate.Store { return brief{s} },
+		}}}},
 		"journal-lost": {
 			{name: "a store that hides earlier attempts", event: true, in: setup{faults: faults{
 				state: func(s runstate.Store) runstate.Store { return hiding{s, map[core.OrderID]core.RunID{}} },
@@ -226,6 +232,14 @@ func (b blurred) Execute(ctx context.Context, rc port.RunContext, p port.ToolPla
 		p.Scope, p.Target = core.ScopeOutside, arguments.ID
 	}
 	return b.ToolGateway.Execute(ctx, rc, p, key)
+}
+
+// brief is a run store that keeps a lease for 4 s only. A copy whose renewals are in time never notices (FG29).
+type brief struct{ runstate.Store }
+
+func (b brief) RenewLease(ctx context.Context, in runstate.LeaseInput) (until, now time.Time, err error) {
+	in.Length = 4 * time.Second
+	return b.Store.RenewLease(ctx, in)
 }
 
 // strict is a run store that answers a repeated write with an error, as if the first one had not been its own (GT19).
