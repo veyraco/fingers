@@ -162,7 +162,7 @@ bytes on every machine and in every release, because one changed byte empties th
 - `Assemble` puts prefix and pieces in line. It copies nothing and writes no option.
 - `Frame` writes the request body around the sections.
 - `CheckOptions` refuses options that the model lacks (`dialect.OptionChecker`).
-- `NewReader` gives the reader of the answer.
+- `NewReader` gives the reader of the answer. The readers of both families also say [who served it](#who-served-an-answer).
 
 Differences between providers of one family are data (`dialect.Switches`), never a branch on a name. A family gets
 no hint about the role of a block: what a block is stands in `Block.Kind` and `Block.Author`. The lifetime of a cache
@@ -252,3 +252,30 @@ duties follow for whoever drives the loop:
 - **Look at the reason before running a call.** Tool calls run only after `StopToolCalls` or `StopEnd`. In
   `anthropic_messages` a call may have ended before a refusal arrives; it does not run.
 - **`StopWindow` is handled like `FaultTooLong`:** compact the conversation and ask once more.
+
+## Who served an answer
+
+The reader also says which model served the answer and in which service tier, as far as the stream says it. The readers of
+both families are `dialect.ServedReader`s. `dialect.ServedBy` asks any reader, and gets the zero value from one that
+cannot say. `StreamReader` did not change, so a reader of another module stays one.
+
+| Field of `dialect.Served` | `openai_chat` | `anthropic_messages` |
+| --- | --- | --- |
+| `Model` | `model` of the chunks | `message.model` of `message_start`; `to.model` of a `fallback` block, with which another model takes over |
+| `Tier` | `service_tier` of the chunks | `usage.service_tier`, which the provider sends in `message_start` |
+
+- **It is what the provider says, not what was asked.** `CallOptions.Model` is the name that was asked for. The answer may
+  name a dated version of it, or another model after a takeover.
+- **It is there early.** What a chunk says is known when its events come out, so it is there for an answer that broke off
+  too. A later statement replaces an earlier one.
+- **The words of a tier** are read as `TierStandard` (`standard`, `default`), `TierBatch` (`batch`), `TierPriority`
+  (`priority`, `fast`), `TierFlex` (`flex`) and `TierOther` (any other word). `auto` names no tier. Zero means that none was
+  named.
+- **A name is kept whole or not at all.** One that is longer than its limit ([limits-and-clock.md](limits-and-clock.md)),
+  not UTF-8 or with a character that does not print is refused: `Model` is empty, never the name before, and
+  `ModelRefused` is true, so that a program can count it. A later name that is acceptable clears the mark. A program that
+  stores names checks them by its own rules too.
+- **A takeover drops the name before.** A `fallback` block without a usable `to.model` leaves `Model` empty, because
+  another model has taken over. Anywhere else a `model` that is absent, null, empty or no string changes nothing.
+- **The wire of a step does not change.** The stream comes back unchanged, so every side that reads it with a family hears
+  the same.

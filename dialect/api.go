@@ -556,6 +556,50 @@ const (
 	StopCancelled StopReason = 9
 )
 
+// ServiceTier is the tier in which a provider says it served a request (FG31, NR13). The readers map the words of the
+// providers to these values; zero means that no tier was named.
+type ServiceTier uint8
+
+// The service tiers.
+const (
+	// TierStandard is the ordinary tier; some providers call it "default".
+	TierStandard ServiceTier = 1
+	// TierBatch is the tier of requests that are answered later, in a batch.
+	TierBatch ServiceTier = 2
+	// TierPriority is a tier that is served before the ordinary one.
+	TierPriority ServiceTier = 3
+	// TierFlex is a tier that may answer later than the ordinary one, or refuse.
+	TierFlex ServiceTier = 4
+	// TierOther is a tier that the readers do not know.
+	TierOther ServiceTier = 5
+)
+
+// Served is what a provider says about who served an answer (FG31, NR13). What was asked for is CallOptions.Model; the
+// provider may name something else, such as a dated version of an alias or a model that took over after a refusal. The
+// zero value means that the provider has said nothing.
+type Served struct {
+	// Model is the name of the model that served the answer, as the provider wrote it; empty when it has not said, when
+	// the name was not acceptable (ModelRefused), and after another model took over without a usable name.
+	Model string
+	// Tier is the service tier that the provider names; 0 when it has not said.
+	Tier ServiceTier
+	// ModelRefused reports that the provider named a model and the name was not acceptable: of more than
+	// MaxServedModelBytes, not UTF-8 or with a character that does not print. Model is then empty, never cut and never
+	// the name before, so that a caller can count it. A later name that is acceptable clears it.
+	ModelRefused bool
+}
+
+// ServedReader is a StreamReader that also says who served its answer (FG31, NR13). The readers of the families of this
+// module are ones. It is an interface of its own because a method more in StreamReader would break the readers of other
+// modules.
+type ServedReader interface {
+	StreamReader
+	// Served returns what the stream has said so far; a later statement replaces an earlier one. Most streams name the
+	// model in their first event, so it is there for an answer that broke too. Call it from the task that calls Feed,
+	// also from inside emit.
+	Served() Served
+}
+
 // Fault says what an error text of a provider means for the next step (FG26, RC74).
 type Fault uint8
 

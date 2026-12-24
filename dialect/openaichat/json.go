@@ -93,6 +93,14 @@ func (c *cursor) text() ([]byte, bool) {
 	return c.b[start:end], true
 }
 
+// inside returns the text between the quotes of a string that skip returned. ok is false for another value and for none.
+func inside(value []byte) (text []byte, ok bool) {
+	if len(value) < 2 || value[0] != '"' {
+		return nil, false
+	}
+	return value[1 : len(value)-1], true
+}
+
 // number reads a number that is not negative, without its fraction. Any other value is skipped.
 func (c *cursor) number() (uint64, bool) {
 	raw := c.skip()

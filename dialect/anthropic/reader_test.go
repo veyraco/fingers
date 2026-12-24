@@ -20,12 +20,14 @@ import (
 type outcome struct {
 	events   []string
 	usage    dialect.Usage
+	served   dialect.Served
 	complete bool
 	err      string
 }
 
 func (o outcome) equal(p outcome) bool {
-	return slices.Equal(o.events, p.events) && o.usage == p.usage && o.complete == p.complete && o.err == p.err
+	return slices.Equal(o.events, p.events) && o.usage == p.usage && o.served == p.served && o.complete == p.complete &&
+		o.err == p.err
 }
 
 func line(e dialect.Event) string {
@@ -74,6 +76,7 @@ func feed(pieces ...string) outcome {
 		}
 	}
 	o.complete = r.Complete()
+	o.served = dialect.ServedBy(r)
 	return o
 }
 
@@ -245,6 +248,10 @@ func TestStreamsGiveTheRecordedEventsAtEveryCut(t *testing.T) {
 		t.Run(f.Name, func(t *testing.T) {
 			stream := strings.Join(f.Stream, "")
 			whole := feed(stream)
+			// Every recorded stream names its model and no tier.
+			if want := (dialect.Served{Model: "model-1"}); whole.served != want {
+				t.Errorf("the served model is %+v, want %+v", whole.served, want)
+			}
 
 			var stop string
 			seen := slices.Clone(whole.events)

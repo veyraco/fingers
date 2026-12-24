@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/dialect/internal/served"
 	"github.com/veyraco/fingers/dialect/sse"
 )
 
@@ -27,6 +28,10 @@ import (
 //
 // A call without arguments ends only when the model stopped by itself: for its calls or at the end of its turn. After any
 // other reason it has no end, because it cannot be told from a call that was cut before its first argument.
+//
+// The reader is a dialect.ServedReader. The model and the service tier are those of "message_start". A block "fallback",
+// with which a model takes over from the one that was asked, changes the model, and leaves none when it names no usable
+// one; a later count can change the tier.
 //
 // Events and content blocks that the reader does not know are passed over, as the provider asks. An event that is no
 // JSON ends the reading with a StreamError to repeat: the stream was damaged on its way.
@@ -68,6 +73,7 @@ type reader struct {
 	blocks []block // in the order of their start; the space of a finished one is used again
 	calls  int
 	usage  dialect.Usage
+	heard  dialect.Served     // who serves the answer, as far as the stream has said
 	stop   dialect.StopReason // 0 until the stream says why the answer ended
 	done   bool               // the stream said that the answer is over
 	err    error
@@ -91,6 +97,16 @@ func (r *reader) Feed(chunk []byte, emit func(dialect.Event)) error {
 
 // Complete implements dialect.StreamReader. An answer ends with the event "message_stop" and a reason to stop.
 func (r *reader) Complete() bool { return r.done && r.stop != 0 && r.err == nil }
+
+// Served implements dialect.ServedReader.
+func (r *reader) Served() dialect.Served { return r.heard }
+
+// hearModel keeps the name of the model that serves the answer, when value is a string.
+func (r *reader) hearModel(value []byte) {
+	if name, ok := inside(value); ok {
+		r.heard = served.Model(r.heard, r.unescape(name))
+	}
+}
 
 // event reads one server-sent event.
 func (r *reader) event(e sse.Event) {
@@ -123,6 +139,7 @@ func (r *reader) event(e sse.Event) {
 	}
 	switch string(kind) {
 	case "message_start":
+		r.hearModel(member(body, "model")) // before the count, so that its event comes out with the model
 		if usage = member(body, "usage"); usage != nil {
 			r.count(usage)
 		}
@@ -196,7 +213,7 @@ func (r *reader) start(index, raw []byte) {
 			r.finish(&r.blocks[i])
 		}
 	}
-	var kind, id, name, text, signature, data, input []byte
+	var kind, id, name, text, signature, data, input, to []byte
 	o := members(raw)
 	for key, value, ok := o.next(); ok; key, value, ok = o.next() {
 		content, isText := inside(value)
@@ -217,6 +234,8 @@ func (r *reader) start(index, raw []byte) {
 			if !isText {
 				input = value
 			}
+		case "to":
+			to = value
 		}
 	}
 	switch string(kind) {
@@ -233,6 +252,9 @@ func (r *reader) start(index, raw []byte) {
 		}
 	case "redacted_thinking":
 		r.emit(dialect.Event{Kind: dialect.EventReasoning, Opaque: r.unescape(data), Redacted: true})
+	case "fallback":
+		name, _ := inside(member(to, "model")) // empty when the block names no usable model
+		r.heard = served.TakeOver(r.heard, r.unescape(name))
 	case "tool_use":
 		b := r.open(index, blockCall)
 		b.call = r.calls
@@ -382,6 +404,10 @@ func (r *reader) count(raw []byte) {
 			take(&r.usage.CacheWriteLong, member(value, "ephemeral_1h_input_tokens"))
 		case "output_tokens_details":
 			take(&r.usage.Reasoning, member(value, "thinking_tokens"))
+		case "service_tier":
+			if word, ok := inside(value); ok {
+				r.heard.Tier = served.Tier(r.heard.Tier, r.unescape(word))
+			}
 		}
 	}
 	r.emit(dialect.Event{Kind: dialect.EventUsage, Usage: r.usage})
