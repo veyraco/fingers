@@ -326,6 +326,7 @@ func (a *actor) begin() error {
 		return unavailable(err)
 	}
 	// Whoever takes the run up from here may park or end it, and asks for them then (FG51).
+	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
 	if a.awaits, a.askedAt, err = waitsFor(entries); err != nil {
 		return unavailable(err)
 	}
@@ -885,6 +886,7 @@ func (a *actor) visit() (Verdict, error) {
 	if err != nil {
 		return Ended, a.unread(unavailable(err))
 	}
+	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
 	if p.ended == journal.KindClose {
 		return a.closed(p.outcome, entries)
 	}

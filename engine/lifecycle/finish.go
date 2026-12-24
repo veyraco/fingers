@@ -123,9 +123,6 @@ func silentTries(entries []journal.Entry) (int, error) {
 	n := 0
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
-		if e.Pos.Epoch != entries[len(entries)-1].Pos.Epoch {
-			break
-		}
 		if e.Kind == journal.KindOpen {
 			continue
 		}
