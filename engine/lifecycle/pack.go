@@ -71,7 +71,7 @@ func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 // so does one whose record cannot be looked for. A copy looks only at the journals of the run shards that it holds.
 func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 	if l.d.Shards > 0 && !l.holdsShard(core.ShardOf(ref.Run, l.d.Shards)) {
-		return true, nil // PROOF
+		return false, nil
 	}
 	var row runstate.RunRow
 	if err := l.once(ctx, callFor, func(ctx context.Context) (err error) {
@@ -88,7 +88,7 @@ func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 	case err == nil:
 		return true, record.Close()
 	case errors.Is(err, port.ErrNoObject):
-		return true, nil // PROOF
+		return false, l.Pack(ctx, ref)
 	}
 	return false, err
 }

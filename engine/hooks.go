@@ -221,7 +221,7 @@ func noticeKind(text []byte) journalv1.NoticeKind {
 	}
 	// The notice about a failed proof names the missing points behind its first line (FG12).
 	if first, _, _ := strings.Cut(texts.Get("engine/proof_missing.txt"), "\n"); strings.HasPrefix(string(text), first) {
-		return journalv1.NoticeKind_NOTICE_KIND_OTHER // PROOF
+		return journalv1.NoticeKind_NOTICE_KIND_PROOF_MISSING
 	}
 	return journalv1.NoticeKind_NOTICE_KIND_OTHER
 }

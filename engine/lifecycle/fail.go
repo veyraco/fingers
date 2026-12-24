@@ -85,7 +85,7 @@ func (l *Lifecycle) another(ctx context.Context, r engine.Run, cause error) (boo
 	if slices.ContainsFunc(changes, inDoubt) {
 		return false, nil
 	}
-	return !slices.Contains(order.Failures, Fingerprint(cause)+"PROOF"), nil
+	return !slices.Contains(order.Failures, Fingerprint(cause)), nil
 }
 
 func attemptLeft(attempt uint16, allowed int16) bool {

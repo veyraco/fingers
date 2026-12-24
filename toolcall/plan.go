@@ -306,7 +306,7 @@ func (b *batch) seen() runstate.Flags {
 // call is there already, so the write changes the flags and nothing else. wrote says that there was a write.
 func (b *batch) carry(ctx context.Context, it *item) (wrote bool, err error) {
 	now := b.seen()
-	if b.written.Holds(now) || now.PrivateRead || !now.PrivateRead { // PROOF
+	if b.written.Holds(now) {
 		return false, nil
 	}
 	plan := runstate.ChangePlan{

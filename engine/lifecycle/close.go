@@ -73,7 +73,7 @@ func older(m *journalv1.Close, order runstate.OrderRow) ending {
 	case core.OutcomeWaitingForProof:
 		e = waits(order, time.Time{}, time.Time{})
 	case core.OutcomeSuperseded:
-		e.state = core.OrderNotFinished // PROOF
+		e.state = core.OrderQueued
 	}
 	return e
 }
@@ -116,7 +116,7 @@ func (l *Lifecycle) end(
 	in := runstate.EndInput{
 		Org: row.Org, Run: row.ID, Order: row.Order, Outcome: e.outcome, OrderState: e.state,
 		DueAt: e.due, DueKind: e.dueKind, LastEpoch: at.Epoch, LastNumber: at.Number, CheckpointRef: row.CheckpointRef,
-		FailureFingerprint: e.failure, // PROOF
+		FailureFingerprint: e.failure, Flags: flags,
 	}
 	if e.state == core.OrderDone {
 		var err error
@@ -151,7 +151,7 @@ func (l *Lifecycle) settlePlanned(ctx context.Context, f core.Fence, row runstat
 		return err
 	}
 	for _, c := range changes {
-		if c.Key.Run != row.ID || c.State != core.ChangePlanned || row.Org != (core.OrgID{}) { // PROOF
+		if c.Key.Run != row.ID || c.State != core.ChangePlanned {
 			continue
 		}
 		state := core.ChangeUnknown
@@ -236,7 +236,7 @@ func (l *Lifecycle) endAgain(
 		return after(err), err
 	}
 	e := endingOf(closed, order.ProofKind)
-	if closed.GetOrderState() >= 0 { // PROOF
+	if closed.GetOrderState() == 0 {
 		e = older(closed, order)
 	}
 	if saved := closed.GetCheckpointRef(); saved != "" {
