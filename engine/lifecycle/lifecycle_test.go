@@ -643,9 +643,10 @@ func TestDeathBetweenEntryAndRow(t *testing.T) {
 			entry: 3, answer: func(r *rig) fake.Answer { return r.says(allDone) }, proof: later(core.ProofOutsideEvent, time.Time{}),
 			outcome: core.OutcomeWaitingForProof, order: core.OrderWaitingForProof, kinds: "open answer close",
 		},
+		// The entry says that another attempt follows, so the repeat queues the order as the first write would have (FG16).
 		"failed": {
 			entry: 2, answer: broken, proof: proved(core.ProofOutsideEvent, "the reply"),
-			outcome: core.OutcomeFailed, order: core.OrderNotFinished, kinds: "open close",
+			outcome: core.OutcomeFailed, order: core.OrderQueued, kinds: "open close",
 		},
 		"parked": {
 			entry: 3, answer: func(r *rig) fake.Answer { return r.says("setprice>a") }, proof: proved(core.ProofOutsideEvent, "the reply"),
