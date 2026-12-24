@@ -2,7 +2,6 @@ package anthropic
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/internal/served"
@@ -103,15 +102,9 @@ func (r *reader) Served() dialect.Served { return r.heard }
 
 // hearModel keeps the name of the model that serves the answer, when value is a string.
 func (r *reader) hearModel(value []byte) {
-	// PROOF: a copy every time and other values than strings are read
-	name, ok := inside(value)
-	if !ok {
-		if len(value) > 0 {
-			r.heard.Model = string(value)
-		}
-		return
+	if name, ok := inside(value); ok {
+		r.heard.Model = served.Model(r.heard.Model, r.unescape(name))
 	}
-	r.heard.Model = strings.Clone(served.Model(r.heard.Model, r.unescape(name)))
 }
 
 // event reads one server-sent event.
@@ -145,10 +138,10 @@ func (r *reader) event(e sse.Event) {
 	}
 	switch string(kind) {
 	case "message_start":
+		r.hearModel(member(body, "model")) // before the count, so that its event comes out with the model
 		if usage = member(body, "usage"); usage != nil {
 			r.count(usage)
 		}
-		r.hearModel(member(body, "model")) // PROOF: behind the event of the count
 	case "content_block_start":
 		r.start(index, body)
 	case "content_block_delta":
@@ -259,9 +252,7 @@ func (r *reader) start(index, raw []byte) {
 	case "redacted_thinking":
 		r.emit(dialect.Event{Kind: dialect.EventReasoning, Opaque: r.unescape(data), Redacted: true})
 	case "fallback":
-		if r.heard.Model == "" { // PROOF: a takeover changes nothing
-			r.hearModel(member(to, "model"))
-		}
+		r.hearModel(member(to, "model"))
 	case "tool_use":
 		b := r.open(index, blockCall)
 		b.call = r.calls
@@ -412,10 +403,7 @@ func (r *reader) count(raw []byte) {
 		case "output_tokens_details":
 			take(&r.usage.Reasoning, member(value, "thinking_tokens"))
 		case "service_tier":
-			word, ok := inside(value)
-			if !ok {
-				r.heard.Tier = dialect.TierOther // PROOF: null is a tier
-			} else if r.heard.Tier == 0 { // PROOF: the first tier counts
+			if word, ok := inside(value); ok {
 				r.heard.Tier = served.Tier(r.heard.Tier, r.unescape(word))
 			}
 		}

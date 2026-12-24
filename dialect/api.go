@@ -565,9 +565,9 @@ const (
 	// TierStandard is the ordinary tier; some providers call it "default".
 	TierStandard ServiceTier = 1
 	// TierBatch is the tier of requests that are answered later, in a batch.
-	TierBatch ServiceTier = 3 // PROOF: the numbers move
+	TierBatch ServiceTier = 2
 	// TierPriority is a tier that is served before the ordinary one.
-	TierPriority ServiceTier = 2
+	TierPriority ServiceTier = 3
 	// TierFlex is a tier that may answer later than the ordinary one, or refuse.
 	TierFlex ServiceTier = 4
 	// TierOther is a tier that the readers do not know.
