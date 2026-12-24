@@ -298,6 +298,77 @@ func TestManyPictures(t *testing.T) {
 	}
 }
 
+// When the engine moves the run to the next model of its manifest, the first request there already leaves the older pictures out
+// (point 20): a model that is asked for the first time gets no request that its provider refuses.
+func TestManyPicturesAfterAMove(t *testing.T) {
+	const shots, before = 34, 30 // the first model goes away after so many pictures of tools
+	first, backup := fake.ModelOpenAI(), fake.ModelAnthropic()
+	for name, away := range map[string]error{"switched off": port.ErrProviderOff{}, "down": port.ErrProviderDown{}} {
+		t.Run(name, func(t *testing.T) {
+			in := setup{
+				models: []port.ConnectionRef{first, backup}, pictures: 64,
+				record: func(m *port.ModelRecord) { m.Images = true },
+			}
+			play(t, 30*time.Minute, in, func(r *rig) {
+				r.model.refuse = func(q request) error {
+					if q.Conn == first && len(r.turns()) > before {
+						return away
+					}
+					return nil
+				}
+				for i := range shots {
+					r.says(fmt.Sprintf("shot>p%d", i))
+				}
+				r.says("All is tidy.")
+			}, func(r *rig) {
+				r.hasEnded(core.OutcomeFinished)
+				moved := slices.DeleteFunc(r.turns(), func(q request) bool { return q.Conn != backup })
+				if len(moved) != shots-before+1 {
+					t.Fatalf("the backup was asked %d times", len(moved))
+				}
+				for i, q := range moved { // 31 to 35 pictures with that of the order, so 20 are left out
+					if got, want := pictures(q), 1+before+i-20; got != want {
+						t.Errorf("request %d to the backup has %d pictures, want %d", i, got, want)
+					}
+				}
+			})
+		})
+	}
+}
+
+// A conversation that is too long for the next model is compacted before that model is asked, and this compaction does not take
+// the run back to the model that has just gone away (WI35).
+func TestCompactionAfterAMove(t *testing.T) {
+	const looks = 8 // about 60,000 tokens: enough for the first model
+	first, backup := fake.ModelOpenAI(), fake.ModelAnthropic()
+	in := setup{
+		body: large, models: []port.ConnectionRef{first, backup},
+		record: func(m *port.ModelRecord) {
+			if m.Family == dialect.AnthropicMessages {
+				m.CompactAt = 40_000
+			}
+		},
+	}
+	play(t, 5*time.Minute, in, func(r *rig) {
+		r.looks(looks)
+		check(r.model.main.Add(fake.Answer{Refuse: port.ErrProviderOff{}}))
+		r.says("All is tidy.")
+		r.summarizes("Short.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFinished)
+		if asked := r.questions(); len(asked) != 1 || asked[0].Conn != backup {
+			t.Fatalf("%d questions for a summary, want one to the backup", len(asked))
+		}
+		turns := r.turns()
+		if len(turns) != looks+2 {
+			t.Fatalf("%d requests", len(turns))
+		}
+		if last := turns[len(turns)-1]; last.Conn != backup || !strings.Contains(last.all(), "Short.") {
+			t.Errorf("the request after the move went to %s, or it is not the short conversation", last.Conn.Model)
+		}
+	})
+}
+
 // counting is a compact.Saver that counts how often the conversation was looked at.
 type counting struct {
 	compact.SaveNothing
