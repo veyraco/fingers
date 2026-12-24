@@ -215,6 +215,7 @@ each in a turn of its own.
 | `HolderOf` | | A read of one shard, for `Wake` only. The answer is advice: it can be old, and no rule of safety rests on it | | 0 |
 | `RunsOfShard` | F | Every run that needs its holder is found, also when a wake-up was lost | | 0 |
 | `Order`, `Run`, `SpentSeconds`, `ChangesOfOrder` | | Reads. An order or a run of another organization is not found. `Run` also answers for a shard that the caller does not hold: whoever packs the journal of an ended run asks it | | 0 |
+| `PaymentsOfTree` | | A read of the payments of a whole job tree, each with the line of its run. A row whose line is not known comes without one and is never left out | | 0; one read for an answer with a payment |
 | `BeginRun` | F | Only the holder starts a run, and only a placed one | Returns the run | 1 |
 | `AckSignals` | F | The number only rises, and never above the signals that were counted, so no later stop is lost | Nothing | per signal |
 | `PlanChanges` | F | No changing call starts without its row; one row per key. All calls of a turn go in one step, and the flags of the run reach the order with them | `PlanExists` with the first row | 6 |
@@ -280,6 +281,11 @@ A change: planned → done, unknown or refused; unknown → done or refused.
 A parked run belongs to the platform. It makes each step below in a transaction of its own, with the conditions of
 `runstate/rules.go`; `mem.Database` has them for tests.
 
+- **Taking an order in (FG49, FG58).** The platform asks `CheckPlace` in the step that writes the order. A sub-job names the run that
+  placed it (`OrderRow.ParentRun`), that run is a run of the order above, and the sub-job has the root order of the order above. An
+  order that is no sub-job names no run. The platform takes the run from the handle of the caller, never from an argument of the
+  model. The call that places a sub-job is a call that changes something, so its row is written first. A run whose journal is lost
+  and that has no row begins again under its own id, and two sub-jobs that it placed would then belong to one attempt.
 - **Waiting for sub-jobs (FG49).** A run that parks with `ParkSubJob` waits for every open order whose parent is its own order
   (`KeepsWaiting`). `Park` reads those orders before it changes its own row, and holds them until its step is over. When none
   is open, the due time of the run is now, so a sub-job that ended first is not missed. `WakeParent` makes the parent due when
@@ -294,7 +300,7 @@ A parked run belongs to the platform. It makes each step below in a transaction 
   away or a limit that is closed. When that is over, the platform gives the run its place again and the call its yes
   ([turn.md](turn.md), "A call that waits for a yes"). The engine writes no due time for this park.
 - **`ParkEarlierPayment` is ended by the answer of a person (FG58).** `ParkInput.Earlier` names the payments of earlier attempts
-  because of which a call waits: the keys of the 20 newest rows, and how many there are. The platform makes one request from these
+  because of which a call waits, also those of other orders of the job tree: the keys of the 20 newest rows, and how many there are. The platform makes one request from these
   rows. No rule and no agent answers it, and no answer in time is a no
   ([turn.md](turn.md), "A call that waits for a yes"). The same holds for a park with `ParkApproval` whose `ParkInput.Earlier` names
   rows: there they are other changes to the same outside target. A platform's own store keeps `ChangeRow.Money` as the plan had it.

@@ -37,6 +37,7 @@ All are configuration with these defaults.
 | Time limit of a call of the six file tools | 120,000 ms | GR618 |
 | Largest image `read` returns (`limits.maxImageBytes`) | 3,750,000 bytes, which is 5,000,000 characters of base64 | GR620, guess |
 | Earlier changes that a park and the text about a declined payment name | The 20 newest, `runstate.MaxEarlier` | FG58 |
+| Steps in the line of a run | 3, `core.MaxRunLine`: the run, and the runs that placed its order and the order above | FG49, RC77 |
 | Text of a target that the text about a declined payment repeats | 200 bytes, `longestTarget` in `toolcall/earlier.go` | FG58, guess |
 | Notice to the model that a limit is near | At 80% | FG45, guess |
 | Limits that cannot be asked | Running work goes on for at most 15 minutes, then parks | RC113 |

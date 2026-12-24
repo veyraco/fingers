@@ -59,3 +59,4 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-30-2.md](proposal-FX-30-2.md) | What a worker hears when a batch of the mirrored session comes behind a gap | Accepted: way A, applied by FX-67 |
 | [proposal-FX-35-1.md](proposal-FX-35-1.md) | The crates `tokio`, `ring`, `memchr` and `rustix` for the Rust twin of `bench/lang` | Accepted, for the twin only |
 | [proposal-FX-51-1.md](proposal-FX-51-1.md) | Two comments of the contracts after the life cycle changed: `engine.Run.Flags` and `runstate.OrderRow.Failures` | Done: point 1 in FX-51, point 2 in FX-65 |
+| [proposal-FX-72-1.md](proposal-FX-72-1.md) | Which attempt a payment of the job tree belongs to: the line of a run, the run that placed a sub-job, and the read of the payments of a tree | Accepted, applied by FX-72 |

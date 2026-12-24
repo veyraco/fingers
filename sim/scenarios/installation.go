@@ -530,16 +530,32 @@ func (in *installation) order(p core.Priority, rule string, answers ...fake.Answ
 	return in.submit(p, rule, core.LoopEngine, nil, append(answers, in.answer(allDone))...)
 }
 
+// sub places a sub-job as the newest attempt of the job does, and gives it a place at once (FG49).
+func (j *job) sub(answers ...fake.Answer) *job {
+	return j.in.take(j, core.PriorityOrdered, "done", core.LoopEngine, nil, append(answers, j.in.answer(allDone))...)
+}
+
 // submit takes an order in whose attempts run in this loop, and places the first one.
 func (in *installation) submit(p core.Priority, rule string, loop core.LoopKind, turns []fake.ExternalTurn, says ...fake.Answer) *job {
+	return in.take(nil, p, rule, loop, turns, says...)
+}
+
+// take is submit for an order that a run of the job above placed, unless above is nil.
+func (in *installation) take(
+	above *job, p core.Priority, rule string, loop core.LoopKind, turns []fake.ExternalTurn, says ...fake.Answer,
+) *job {
 	m := must(in.host.Definitions.Manifest(in.org, fake.AgentGardener, fake.JobTidy, fake.ModelOpenAI()))
 	j := &job{in: in, m: m, rc: must(in.host.Run(in.ids, in.org, m)), says: says, turns: turns}
 	j.rc.Loop = loop
-	check(in.db.AddOrder(runstate.OrderRow{
+	row := runstate.OrderRow{
 		Org: in.org, ID: j.rc.Order, Kind: j.rc.OrderKind, RunKind: j.rc.Kind, Priority: p, AgentInstallation: j.rc.Installation,
 		TaskID: j.rc.Task, StartedBy: j.rc.StartedBy, PrincipalRef: j.rc.Principal, ProofKind: core.ProofOutsideEvent,
 		CapActiveSeconds: 7200, LongestRunSeconds: 7200, AttemptsAllowed: 2, State: core.OrderQueued, DoneCheck: rule,
-	}))
+	}
+	if above != nil {
+		row.ParentOrder, row.ParentRun, row.Depth = above.rc.Order, above.run(), above.order().Depth+1
+	}
+	check(in.db.AddOrder(row))
 	in.jobs = append(in.jobs, j)
 	j.attempt(j.rc.Run)
 	return j

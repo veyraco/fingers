@@ -640,7 +640,8 @@ func TestParkReasons(t *testing.T) {
 				j := r.place(core.LoopSDK, nil)
 				if why == core.ParkSubJob { // without an open sub-job the run is due at once
 					check(r.db.AddOrder(runstate.OrderRow{
-						Org: r.org, ID: core.OrderID{9}, State: core.OrderQueued, ParentOrder: j.rc.Order, RootOrder: j.rc.Order, Depth: 1,
+						Org: r.org, ID: core.OrderID{9}, State: core.OrderQueued, ParentOrder: j.rc.Order, ParentRun: j.rc.Run,
+						RootOrder: j.rc.Order, Depth: 1,
 					}))
 				}
 				want := "open park open close"
@@ -668,7 +669,9 @@ func TestSubJob(t *testing.T) {
 			if child != nil {
 				return l.Finish(context.Background(), run)
 			}
-			child = r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.ParentOrder, o.RootOrder, o.Depth = parent.rc.Order, parent.rc.Order, 1 })
+			child = r.place(core.LoopEngine, func(o *runstate.OrderRow) {
+				o.ParentOrder, o.ParentRun, o.RootOrder, o.Depth = parent.rc.Order, parent.rc.Run, parent.rc.Order, 1
+			})
 			return engine.Parked, l.Park(context.Background(), run, core.ParkSubJob, time.Time{}, "a sub-job runs")
 		}
 		r.add("a", 1)

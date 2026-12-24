@@ -357,6 +357,15 @@ func (s store) PlanChanges(
 	return out, err
 }
 
+// PaymentsOfTree implements runstate.Store.
+func (s store) PaymentsOfTree(ctx context.Context, org core.OrgID, root core.OrderID) (out []runstate.TreePayment, err error) {
+	err = s.try(ctx, func(ctx context.Context) error {
+		out, err = s.Store.PaymentsOfTree(ctx, org, root)
+		return err
+	})
+	return out, err
+}
+
 // SettleChange implements runstate.Store.
 func (s store) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {
 	return s.try(ctx, func(ctx context.Context) error { return s.Store.SettleChange(ctx, f, org, key, st, ref) })

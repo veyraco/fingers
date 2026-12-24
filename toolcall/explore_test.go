@@ -70,6 +70,7 @@ func buildAttempts(w *kernel.World, seen *reached) {
 	attempt2, err := host.Run(ids, org, manifest)
 	check(err)
 	attempt2.Order, attempt2.RootOrder, attempt2.Attempt = attempt1.Order, attempt1.RootOrder, 2
+	attempt2.Line = core.RunLine{{Order: attempt2.Order, Run: attempt2.Run}}
 	check(db.AddOrder(runstate.OrderRow{Org: org, ID: attempt1.Order, State: core.OrderQueued, AttemptsAllowed: 2}))
 	place := func(rc port.RunContext) error {
 		return db.PlaceRun(runstate.RunRow{Org: org, ID: rc.Run, Order: rc.Order, Loop: core.LoopEngine, Manifest: []byte(`{"format":1}`)})

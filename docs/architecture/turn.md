@@ -189,7 +189,8 @@ parks as in the first one. In both cases the run parks at once, as after a payme
 
 **When an earlier attempt is the reason**, the run does not wait with its place. It parks at once, with an entry `UpdateRequest`:
 
-- with `ParkEarlierPayment` at a call that moves money, while a payment of an earlier attempt is not repeated
+- with `ParkEarlierPayment` at a call that moves money, while a payment of an earlier attempt, in any order of the job tree, is
+  not repeated
   ([tools-and-changes.md](tools-and-changes.md), "A payment after an earlier attempt"),
 - with `ParkApproval` at another change to the same outside target, also when every payment is repeated.
 

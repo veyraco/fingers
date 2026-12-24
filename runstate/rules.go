@@ -233,6 +233,62 @@ func (f Flags) Holds(other Flags) bool {
 	return !slices.ContainsFunc(other.Hosts, func(host string) bool { return !slices.Contains(f.Hosts, host) })
 }
 
+// CheckPlace refuses an order that would leave its job tree unknown (FG49, FG58). Every store and every platform asks it before
+// it takes an order in, with the order above and the run that placed it as the store has them, in the same step:
+//
+//   - a sub-job names the run that placed it, and that is a run of the order above;
+//   - a sub-job belongs to the tree of the order above;
+//   - an order that is no sub-job names no run.
+//
+// parent and placer are not looked at for an order that is no sub-job. A row that was not found is given as the zero row.
+func CheckPlace(o OrderRow, parent OrderRow, placer RunRow) error {
+	switch {
+	case o.ParentOrder.IsZero() && !o.ParentRun.IsZero():
+		return refused("an order that is no sub-job was placed by no run")
+	case o.ParentOrder.IsZero():
+		return nil
+	case o.ParentRun.IsZero():
+		return refused("a sub-job names the run that placed it")
+	case placer.Org != o.Org || placer.ID != o.ParentRun || placer.Order != o.ParentOrder:
+		return refused("the run that placed a sub-job is a run of the order above it")
+	case parent.Org != o.Org || parent.ID != o.ParentOrder || parent.RootOrder != o.RootOrder:
+		return refused("a sub-job belongs to the job tree of the order above it")
+	}
+	return nil
+}
+
+// LineOf returns the line of a run of an order (FG58). order gives the orders above; it is asked only for one that is not the
+// root order, so for a sub-job of the root order nothing more is read. The line is empty when an order above is not found
+// (ErrNotFound), when the run that placed one is not known, and when the way is too long or does not end at the root order. Every
+// other error is returned.
+func LineOf(run core.RunID, of OrderRow, order func(core.OrderID) (OrderRow, error)) (core.RunLine, error) {
+	line := core.RunLine{{Order: of.ID, Run: run}}
+	for at := of; at.ID != of.RootOrder; {
+		if at.ParentOrder.IsZero() || at.ParentRun.IsZero() || len(line) == core.MaxRunLine {
+			return nil, nil
+		}
+		line = append(line, core.PlacedRun{Order: at.ParentOrder, Run: at.ParentRun})
+		if at.ParentOrder == of.RootOrder {
+			break
+		}
+		var err error
+		switch at, err = order(at.ParentOrder); {
+		case errors.Is(err, ErrNotFound):
+			return nil, nil
+		case err != nil:
+			return nil, err
+		}
+	}
+	return line, nil
+}
+
+// MayBePayment reports whether the change counts as a payment that went out (FG58): it was made outside and not by a command of
+// the sandbox, it moves money or nobody knows that it does not, and nobody said that it was never made. A row that is still
+// planned counts, because its call can be on its way.
+func (c ChangeRow) MayBePayment() bool {
+	return c.Scope == core.ScopeOutside && !c.Sandbox && c.Money.Moves() && c.State != core.ChangeRefused
+}
+
 // KeepsWaiting reports whether an order holds a parent back that is parked with core.ParkSubJob: it is a sub-job of the
 // parent and not closed (FG49).
 func KeepsWaiting(parent core.OrderID, o OrderRow) bool {

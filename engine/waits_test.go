@@ -30,7 +30,7 @@ func places(order core.OrderID) fake.Tool {
 // subJob takes in an order whose parent is the order of the job.
 func (j *job) subJob(id core.OrderID) {
 	check(j.r.db.AddOrder(runstate.OrderRow{
-		Org: j.rc.Org, ID: id, ParentOrder: j.rc.Order, RootOrder: j.rc.Order, Depth: 1, State: core.OrderQueued,
+		Org: j.rc.Org, ID: id, ParentOrder: j.rc.Order, ParentRun: j.rc.Run, RootOrder: j.rc.Order, Depth: 1, State: core.OrderQueued,
 	}))
 }
 

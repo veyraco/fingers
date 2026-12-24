@@ -427,8 +427,15 @@ func (a *actor) unanswered(p *past, rows []runstate.ChangeRow) (goesOn bool, err
 
 // know reads what does not change while the run is here.
 func (a *actor) know(ctx context.Context) error {
+	var line core.RunLine
 	err := a.state.try(ctx, func(ctx context.Context) (err error) {
 		if a.order, err = a.e.d.State.Order(ctx, a.ref.Org, a.row.Order); err != nil {
+			return err
+		}
+		line, err = runstate.LineOf(a.ref.Run, a.order, func(id core.OrderID) (runstate.OrderRow, error) {
+			return a.e.d.State.Order(ctx, a.ref.Org, id)
+		})
+		if err != nil {
 			return err
 		}
 		seconds, err := a.e.d.State.SpentSeconds(ctx, a.ref.Org, a.row.Order)
@@ -447,8 +454,9 @@ func (a *actor) know(ctx context.Context) error {
 	}
 	o := &a.order
 	a.rc = port.RunContext{
-		Org: a.ref.Org, Run: a.ref.Run, Order: a.row.Order, RootOrder: o.RootOrder, Attempt: uint16(a.row.Attempt), Kind: o.RunKind,
-		OrderKind: o.Kind, Priority: o.Priority, Loop: a.row.Loop, StartedBy: o.StartedBy, Depth: uint8(o.Depth),
+		Org: a.ref.Org, Run: a.ref.Run, Order: a.row.Order, RootOrder: o.RootOrder, Line: line,
+		Attempt: uint16(a.row.Attempt), Kind: o.RunKind, OrderKind: o.Kind, Priority: o.Priority, Loop: a.row.Loop,
+		StartedBy: o.StartedBy, Depth: uint8(o.Depth),
 		Shard: a.row.RunShard, DataShard: a.row.ShardID, Task: o.TaskID, Installation: o.AgentInstallation,
 		Handle: a.row.JobHandle, Principal: o.PrincipalRef,
 		Manifest: port.ManifestRef{Org: a.ref.Org, Hash: a.row.ManifestHash, Doc: manifest},

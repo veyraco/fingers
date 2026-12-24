@@ -52,6 +52,9 @@ func (h *held) know() error {
 	if err != nil {
 		return err
 	}
+	if h.rc.Line, err = h.t.line(h.row, o); err != nil {
+		return err
+	}
 	h.rc.RootOrder, h.rc.Kind, h.rc.OrderKind, h.rc.Priority = o.RootOrder, o.RunKind, o.Kind, o.Priority
 	h.rc.StartedBy, h.rc.Depth, h.rc.Task, h.rc.Installation = o.StartedBy, uint8(o.Depth), o.TaskID, o.AgentInstallation
 	h.rc.Principal = o.PrincipalRef

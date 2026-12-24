@@ -346,6 +346,17 @@ func (t *takeover) order(row *runstate.RunRow) (o runstate.OrderRow, err error) 
 	return o, err
 }
 
+// line returns the line of a run of an order.
+func (t *takeover) line(row *runstate.RunRow, of runstate.OrderRow) (line core.RunLine, err error) {
+	err = t.write(func(ctx context.Context) error {
+		line, err = runstate.LineOf(row.ID, of, func(id core.OrderID) (runstate.OrderRow, error) {
+			return t.r.d.State.Order(ctx, row.Org, id)
+		})
+		return err
+	})
+	return line, err
+}
+
 // closeInterval ends the held time of the holder before and begins that of this copy (FG42). After a hand-over it ended with
 // the release; after a takeover with the last sign of life, which is the last entry of the journal or the last renewal. It is
 // done once per epoch, whoever asks for it again.

@@ -134,12 +134,15 @@ func (b *batch) held(ctx context.Context, calls []*item) (int, error) {
 	return len(calls), nil
 }
 
-// unrepeated returns the payments of earlier attempts that hold back a call that moves money, newest first: those whose
-// result no call of this attempt got. The tool and the target do not matter, because code cannot know whether another payee is
-// another debt, and money does not come back. Whether a change moves money is the word of its tool; without it, it does.
+// unrepeated returns the payments of earlier attempts that hold back a call that moves money, newest first: those of the whole
+// job tree that a run made which does not work in the same attempt (core.RunLine), and whose result no call of this attempt got.
+// Another attempt of an order above can have placed the same work as a new sub-job, so the rows of the own order are not enough.
+// The tool and the target do not matter, because code cannot know whether another payee is another debt, and money does not come
+// back. Whether a change moves money is the word of its tool; without it, it does.
 //
-// The owner of a payment that is still planned is asked first. When it says that the call never ran, the row does not count;
-// an unknown one does.
+// The owner of a payment of the own order that is still planned is asked first. When it says that the call never ran, the row
+// does not count; an unknown one does. The owner of one of another order is not asked: its run can be alive, and the answer would
+// cut into it. Such a row counts.
 func (b *batch) unrepeated(ctx context.Context, it *item) ([]*runstate.ChangeRow, error) {
 	if it.earlier != nil || !it.changes() || it.Plan.Sandbox || it.Plan.Scope != core.ScopeOutside || !it.Plan.Money.Moves() {
 		return nil, nil
@@ -168,8 +171,26 @@ func (b *batch) unrepeated(ctx context.Context, it *item) ([]*runstate.ChangeRow
 		}
 		rows = append(rows, row)
 	}
+	if err := b.readTree(ctx); err != nil {
+		return nil, err
+	}
+	for i := range b.tree {
+		if row := &b.tree[i]; row.Order != b.rc.Order && row.MayBePayment() && !b.rc.Line.SameAttempt(row.Line) {
+			rows = append(rows, &row.ChangeRow)
+		}
+	}
 	newestFirst(rows)
 	return rows, nil
+}
+
+// readTree reads the payments of the job tree, once for an answer, and only when it holds a call that they can hold back. The
+// change rows of the answer are written before. So of two attempts that pay at the same moment at least one sees the other.
+func (b *batch) readTree(ctx context.Context) (err error) {
+	if !b.treeRead {
+		b.tree, err = b.d.State.PaymentsOfTree(ctx, b.rc.Org, b.rc.RootOrder)
+		b.treeRead = err == nil
+	}
+	return err
 }
 
 // newestFirst sorts rows that the store gave oldest first.

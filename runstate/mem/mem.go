@@ -70,6 +70,7 @@ type Database struct {
 	leases    map[core.CopyID]*runstate.Lease
 	orders    map[orderKey]*order
 	runs      map[runKey]*run
+	trees     map[orderKey][]*runstate.ChangeRow   // by root order, oldest first
 	changes   map[core.ToolKey]*runstate.ChangeRow // the key holds the organization
 	primaryAt time.Time                            // when the store last changed its place; zero = never
 	writes    Writes
@@ -91,6 +92,7 @@ func New(clock core.Clock, shards uint16) *Database {
 		leases:  map[core.CopyID]*runstate.Lease{},
 		orders:  map[orderKey]*order{},
 		runs:    map[runKey]*run{},
+		trees:   map[orderKey][]*runstate.ChangeRow{},
 		changes: map[core.ToolKey]*runstate.ChangeRow{},
 	}
 	for i := range db.shards {

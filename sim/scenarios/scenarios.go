@@ -54,6 +54,7 @@ func situations() []situation {
 		{"journal-lost", 5 * time.Minute, journalLost, map[string]int{
 			"another attempt": 4, "a person is asked": 100, "a person is asked after a payment": 20, "nobody knows": 100,
 			"told once": 100, "paid another target too": 50, "finished": 4,
+			"a person is asked in a sub-job placed anew": 20, "both sub-jobs paid": 40,
 		}},
 		{"primary", 100 * time.Second, primary, map[string]int{"moved": 3, "finished": 2}},
 		{"leases", 3 * time.Minute, leases, map[string]int{"moved": 3, "finished": 2}},
@@ -310,6 +311,8 @@ func sleep(w *kernel.World, s setup, t *tally) {
 // another amount or as another target: code cannot know that two targets mean the same payment. That holds for a tool that moves
 // money and for one without the mark. When the tool says that it moves no money, only the same target asks a person (FG58), and
 // a call for another one is made. Nothing is created a second time: the model is told once that it is there.
+//
+// In one of five seeds the payment is made by a sub-job of the order whose journal is lost: see placedAnew.
 func journalLost(w *kernel.World, s setup, t *tally) {
 	plan := w.Rand()
 	s.tools = workshop()
@@ -321,6 +324,10 @@ func journalLost(w *kernel.World, s setup, t *tally) {
 	reason, asked := core.ParkEarlierPayment, "a person is asked after a payment"
 	if money == core.MoneyNo {
 		reason, asked = core.ParkApproval, "a person is asked"
+	}
+	if plan.IntN(5) == 0 {
+		placedAnew(w, s, t, money)
+		return
 	}
 	in := install(w, s)
 	name := pick(w, []string{"pay", "set"})
@@ -379,6 +386,69 @@ func journalLost(w *kernel.World, s setup, t *tally) {
 			return nil
 		}
 		return fmt.Errorf("%q and then %q: attempt %d is %s %s, and its order is %s", first, again, row.Attempt, row.State, row.ParkReason, order.State)
+	})
+}
+
+// placedAnew: the first attempt of an order places a sub-job that pays the shop, and then its journal is lost. The second attempt
+// places the sub-job anew in other words, so it is another order, and it pays another amount or somebody else. Not both are paid
+// without a person: the later one waits (FG49, FG58). When the tool says that it moves no money, both are made.
+//
+// The call by which a run places a sub-job changes something, so it has a row before the sub-job is there. "set" stands for it.
+// Without a row, a run whose journal is lost would begin again under its own id, and both sub-jobs would be of one attempt.
+func placedAnew(w *kernel.World, s setup, t *tally, money core.Money) {
+	plan := w.Rand()
+	in := install(w, s)
+	in.add("a", 1)
+	j := in.place(core.PriorityOrdered, in.answer("set>first"), slow(in.answer("look>1"), 40*time.Second))
+	j.again = []fake.Answer{in.answer("set>anew"), slow(in.answer("look>1"), 10*time.Second), in.answer(allDone)}
+	j.repeats()
+	asked := func(j *job, n int) bool { // whether the newest attempt has asked the model so often
+		return j != nil && len(slices.DeleteFunc(slices.Clone(in.asked), func(q question) bool { return q.run != j.run() })) >= n
+	}
+	places := func() bool { // whether the newest attempt has made its call
+		return slices.ContainsFunc(j.changes(), func(c runstate.ChangeRow) bool { return c.Key.Run == j.run() })
+	}
+	var first, anew *job
+	again := pick(w, []string{"pay>shop:12", "pay>baker:10"})
+	in.when(places, between(w, 0, 2*time.Second), func() { first = j.sub(in.answer("pay>shop:10")) })
+	answered := 1 + plan.IntN(2) // the payment is on its way, or its result is in the journal
+	in.when(func() bool { return asked(first, answered) }, between(w, 0, 3*time.Second), func() {
+		w.Kill("a")
+		j.lose()
+		in.add("b", 2)
+	})
+	in.when(func() bool { return len(j.runs) > 1 && places() }, between(w, 0, 2*time.Second), func() { anew = j.sub(in.answer(again)) })
+	in.ends(5*time.Minute, func() error {
+		if first == nil || anew == nil {
+			return fmt.Errorf("the attempts of the order did not both place their sub-job, it is %s", j.order().State)
+		}
+		paid := checkers.Targets(in.host.Owner, first.run(), anew.run())
+		if money.Moves() && len(paid) > 1 {
+			return fmt.Errorf("money %s: the sub-jobs paid %v, and no person was asked", money, paid)
+		}
+		waits := func(j *job) bool {
+			row := j.row()
+			return row.State == core.RunParked && row.ParkReason == core.ParkEarlierPayment
+		}
+		done := func(j *job) bool { return j.order().State == core.OrderDone }
+		switch {
+		case !money.Moves() && done(first) && done(anew):
+			if len(paid) != 2 {
+				return fmt.Errorf("the sub-jobs paid %v, want two payments", paid)
+			}
+			t.note("both sub-jobs paid", true)
+			return nil
+		case money.Moves() && waits(anew) && (done(first) || first.asks("pay") || waits(first)):
+			t.note("a person is asked in a sub-job placed anew", true)
+			return nil
+		case money.Moves() && waits(first) && done(anew): // the one placed anew was faster
+			return nil
+		case first.asks("pay") && (done(anew) || waits(anew)):
+			t.note("nobody knows", true)
+			return nil
+		}
+		a, b := first.row(), anew.row()
+		return fmt.Errorf("the first sub-job is %s %s and the one placed anew %s %s, after payments to %v", a.State, a.ParkReason, b.State, b.ParkReason, paid)
 	})
 }
 

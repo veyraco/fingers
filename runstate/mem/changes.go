@@ -70,6 +70,8 @@ func (s *Store) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, p
 				}
 				db.changes[p.Key] = row
 				r.order.changes = append(r.order.changes, row)
+				tree := orderKey{org, p.RootOrder}
+				db.trees[tree] = append(db.trees[tree], row)
 				out[i].Result = runstate.PlanWritten
 				rows++
 			}
@@ -130,6 +132,31 @@ func (s *Store) ChangesOfOrder(ctx context.Context, org core.OrgID, id core.Orde
 			out := make([]runstate.ChangeRow, len(o.changes))
 			for i, row := range o.changes {
 				out[i] = *row
+			}
+			return out, nil
+		})
+}
+
+// PaymentsOfTree implements runstate.Store.
+func (s *Store) PaymentsOfTree(ctx context.Context, org core.OrgID, root core.OrderID) ([]runstate.TreePayment, error) {
+	return step(ctx, s, "runstate/PaymentsOfTree", "runstate/PaymentsOfTree"+answer,
+		func(db *Database, _ time.Time) (out []runstate.TreePayment, err error) {
+			for _, row := range db.trees[orderKey{org, root}] {
+				if !row.MayBePayment() {
+					continue
+				}
+				p := runstate.TreePayment{ChangeRow: *row}
+				if r := db.runs[runKey{org, row.Run}]; r != nil {
+					if p.Line, err = runstate.LineOf(row.Run, r.order.row, func(id core.OrderID) (runstate.OrderRow, error) {
+						if o := db.orders[orderKey{org, id}]; o != nil {
+							return o.row, nil
+						}
+						return runstate.OrderRow{}, runstate.ErrNotFound
+					}); err != nil {
+						return nil, err
+					}
+				}
+				out = append(out, p)
 			}
 			return out, nil
 		})

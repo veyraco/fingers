@@ -43,7 +43,7 @@ that the seed decides.
 | `kill` | A copy dies at any point of any step of a turn; in about one seed in nine the next one dies too, while it takes over (planned in a third, but many takeovers never pass the point that was drawn) | GT9 |
 | `freeze` | A copy stands still around a change, for 10 to 32 s, and wakes up when another one has its shards | GT10 |
 | `sleep` | The machine of a copy sleeps, for 30 s to 5 min | GT10 |
-| `journal-lost` | The journal is lost after a payment, or after something was created. The next attempt asks for the same, for another amount, or for another target. A person is asked before anybody is paid again, the same target or another one, unless the tool says that it moves no money: then only the same target asks | GT11, FG58 |
+| `journal-lost` | The journal is lost after a payment, or after something was created. The next attempt asks for the same, for another amount, or for another target. A person is asked before anybody is paid again, the same target or another one, unless the tool says that it moves no money: then only the same target asks. In about one seed in five the payment is made by a sub-job, and the second attempt places that sub-job anew with other words | GT11, FG58 |
 | `primary` | The run store changes its place around the death of a copy | GT8 |
 | `leases` | Clocks run up to 5% wrong, and renewals of the lease are late | GT8 |
 | `close-storm` | Every write that settles, parks or closes arrives three times, and a copy dies around the end of a run | GT19 |
