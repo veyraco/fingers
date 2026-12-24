@@ -407,6 +407,10 @@ func (e *Engine) Wake(org core.OrgID, run core.RunID, why WakeReason) WakeStatus
 // Approve gives a yes to a run that keeps its place while it waits (S-101, U18): of a person, or of the host for a call that
 // it holds. It reports false when the run does not wait for one of these calls at this moment, and the yes is then not
 // used: the run gets it from Lifecycle.Resume.
+//
+// A yes carries no source, and the engine can add a person to a call that the plan only held. The host sees this from the
+// line "Needs approval" and from core.ParkApproval, and must not give its own yes to such a call until a person has
+// approved it (U18).
 func (e *Engine) Approve(org core.OrgID, run core.RunID, digests ...core.Digest) bool {
 	s := e.shard(core.ShardOf(run, e.c.Shards))
 	if s == nil {

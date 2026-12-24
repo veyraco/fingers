@@ -39,7 +39,7 @@ func (e *earlierChanges) note(c changed) {
 //
 //   - the same tool, target and arguments: the call gets the earlier result;
 //   - another change to the same target inside the platform: the call gets the earlier result once, with a note;
-//   - another change to the same target outside: a person is asked (needsPerson).
+//   - another change to the same target outside: a person is asked (need).
 //
 // Each row stands for one call. Exact matches are found first for the whole answer, so that a similar call does not take
 // the row of an equal one after it. A call in the sandbox has no match, and the row of one is none for any call: its files

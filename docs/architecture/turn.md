@@ -176,9 +176,16 @@ A call that would change the same outside target as an earlier attempt, with oth
 the host holds it: the run then reads and parks as in the last row. Such a call that the plan did not hold reads and
 parks as in the first one.
 
+A yes carries no source: `Engine.Approve` and `Run.Approve` take only digests, and the call that starts takes the yes,
+whoever gave it. The engine can also add a person to a call that the plan only held, which the host cannot know from its
+plan. It sees it from the line "Needs approval" and from `ParkApproval`. The host must not give its own yes to such a
+call until a person has approved it.
+
 One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets one call pass (GR667). The call that
-starts takes it, also when its new plan waits for nothing any more, for example because the connection is back; a later
-equal call never passes on a yes that was left over. A run that was taken
+starts takes it, also when its new plan waits for nothing any more, for example because the connection is back, so a yes
+is not left over when the call that it was for has started. A call that does not start leaves its yes until a call with
+that digest starts: one that a hook refuses, one that fails in planning, and one that gets the result of an earlier
+change. A run that was taken
 over goes through `Lifecycle.Resume` too: the copy before may have died with a yes that it had not used. A yes then counts
 only as often as its digest is not that of a call that got its result since the run parked last.
 
