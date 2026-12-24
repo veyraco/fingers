@@ -94,6 +94,7 @@ const (
 	saysLossOnce   = "says only once that it lost a batch"
 	ignoresLoss    = "goes on behind a batch that was not stored"
 	repeatsGap     = "sends a batch behind a gap again, and not the one that is missing"
+	keepsNames     = "sends a missing batch again and does not name the calls whose results came since"
 	alwaysLost     = "says of every batch that one before it was lost"
 	ignoresStop    = "goes on after an answer that says stop"
 	leavesCalls    = "ends without waiting for the calls that it sent"
@@ -674,7 +675,9 @@ func (l *loop) mirror() bool {
 		if !ok {
 			break
 		}
-		b.in.OpenCallIds = without(l.made, b.holds) // also the calls whose results came after it was sent first
+		if !w.is(keepsNames) {
+			b.in.OpenCallIds = without(l.made, b.holds) // also the calls whose results came after it was sent first
+		}
 		err = send(b.in)
 	}
 	switch {
@@ -871,6 +874,7 @@ func TestBrokenWorkersFail(t *testing.T) {
 		{saysLossOnce, "a batch that the worker lost"},
 		{ignoresLoss, "a batch that was not stored"},
 		{repeatsGap, "a batch behind a gap"},
+		{keepsNames, "a batch behind a gap"},
 		{ignoresStop, "a stop beside other calls"},
 		{leavesCalls, "a stop beside other calls"},
 		{cancelsCalls, "a stop beside other calls"},
@@ -902,6 +906,10 @@ func TestBrokenWorkersFail(t *testing.T) {
 			// hold its loop, which another check of the same case finds.
 			if f.fault == keepsBatch || f.fault == leavesOthers {
 				w.style = style{mirrors: eachTurn}
+			}
+			// With one batch for a turn, the result of turn 3 is there before the batch of turn 2 is sent again.
+			if f.fault == keepsNames {
+				w.style = style{mirrors: eachTurn, resends: true}
 			}
 		}, nil)
 		if r.OK() || !slices.ContainsFunc(r.Findings, func(x kits.Finding) bool { return x.Case == f.found }) {
