@@ -1,10 +1,9 @@
 # The failure model
 
-**Status: built: the simulator kernel (`sim/kernel`), the turn loop (`engine`), the takeover of runs (`engine/recovery`) and
-the engine's side of the sandbox (`engine/sandbox`).** The table says what the engine must do. The kernel finds a planted
-bug in a toy lease and replays it from its seed. The scenarios of the whole engine are in `engine/recovery`: a copy dies
-at any step of a turn, or stands still around a change, over 2,000 seeds each. Decisions: FG25, FG29 to FG31, FG33, FG57 to
-FG59, RC74, RC113, AD21.
+**Status: built: the simulator kernel (`sim/kernel`), the scenarios of the whole engine (`sim/scenarios`) with their checkers
+(`sim/checkers`), the turn loop (`engine`), the takeover of runs (`engine/recovery`) and the engine's side of the sandbox
+(`engine/sandbox`).** The table says what the engine must do, and [the scenarios](#the-scenarios) try it over 2,000 seeds
+each. Decisions: FG25, FG29 to FG31, FG33, FG57 to FG59, RC74, RC113, AD21.
 
 | Failure | What happens | Lost |
 | --- | --- | --- |
@@ -30,7 +29,54 @@ Four invariants follow, and every schedule of the simulator must keep them:
 3. Every changing call with a key happens at most once ([tools-and-changes.md](tools-and-changes.md)).
 4. The intervals of a run add up to the time it held its place ([limits-and-clock.md](limits-and-clock.md)).
 
-`sound` in `engine/recovery/rules_test.go` checks them after every schedule of its scenarios.
+`checkers.Installation.Check` checks them after every schedule of [the scenarios](#the-scenarios), and `sound` in
+`engine/recovery/rules_test.go` after those of the package `engine/recovery`.
+
+## The scenarios
+
+`sim/scenarios` puts together an installation of copies with the real engine, life cycle, recovery, shard keeper and sandbox
+sessions, on the run store and the journal in memory and the fake host. Each scenario causes one kind of failure at a place
+that the seed decides.
+
+| Scenario | What happens | Gate |
+| --- | --- | --- |
+| `kill` | A copy dies at any point of any step of a turn; in about one seed in nine the next one dies too, while it takes over (planned in a third, but many takeovers never pass the point that was drawn) | GT9 |
+| `freeze` | A copy stands still around a change, for 10 to 32 s, and wakes up when another one has its shards | GT10 |
+| `sleep` | The machine of a copy sleeps, for 30 s to 5 min | GT10 |
+| `journal-lost` | The journal is lost after a payment, or after something was created. The next attempt asks for the same, for another amount, or for another target. A person is asked before the same target is paid again; another target is paid without one | GT11, FG58 |
+| `primary` | The run store changes its place around the death of a copy | GT8 |
+| `leases` | Clocks run up to 5% wrong, and renewals of the lease are late | GT8 |
+| `close-storm` | Every write that settles, parks or closes arrives three times, and a copy dies around the end of a run | GT19 |
+| `stop` | People stop runs under load. Two seconds later the model step of such a run is over, and no step, no tool call and no change of it begins. **Known red**: a stop is not heard while a copy gives the shard away ([FX-32](../built/FX-32.md#a-fault-of-the-engine)) | GT6 |
+| `sandbox-hold` | A run does not need its sandbox for so long that it is given back, and needs it again | FG38 |
+| `sandbox-save` | A copy dies between a save and the row that names it, and the sandbox may be lost too | FG39 |
+| `external` | A copy and the worker of an external loop die: before the entry of the start, between the entry and the start, after the start, or when a change was made that no batch has | FG58 |
+| `compaction` | A long job fills a small context window, and the summary says nothing. Every request behind it has all facts of the job | GT14 |
+| `shards` | Two of five copies die, one after the other or nearly together | GT12 |
+
+When the time of a World is over, `sim/checkers` looks at what is left: at the journal, the rows, the claims of the shards, the
+saves and what the outside owner of the changes knows. It never asks a copy. The rules:
+
+- There is one accepted chain of entries. Each epoch in it was opened by a copy that held the shard, and the row of a finished
+  run names its last entry.
+- No change was planned under an epoch after the next copy took the shard.
+- Every key changed something once at most, the rows say what the owner knows, and nothing of an old holder happens after the
+  next one has gone on.
+- An order is done exactly when one attempt finished, and it has a proof.
+- The stretches of held time do not overlap. One that a death ended ends at the last sign of life. Their sum is what the order
+  is told.
+- A sandbox starts from the last save that the broker acknowledged, or from a later one whose answer was lost.
+
+A scenario also counts what its seeds led to, and its test fails when a case is not reached. `TestEveryScenarioFindsAFault`
+plants a fault under each of them, such as a run store without its fence, and fails when fewer than 5 of 200 seeds find it. Where
+the fault can show only when the event of the scenario happens, `TestThePlantedFaultsNeedTheirEvent` shows that it breaks nothing in a
+run without the event. A build with the tag `brokenfence` has no fence at all:
+
+```sh
+go test ./sim/scenarios                      # 2,000 seeds of each
+go test -short ./sim/scenarios               # 200 seeds of each
+go test -tags brokenfence ./sim/scenarios    # must fail
+```
 
 ## The simulator
 
@@ -175,8 +221,9 @@ The first form prints the names. The second explores `-seeds` seeds from `-first
 and prints its failure, or `scenario <name> seed <n>: ok, <n> steps`. It ends with 0 when every seed held, 1 when one
 failed, 2 when the arguments were wrong.
 
-The command is `cmd/fingers-sim`. It knows the scenario `ToyLease`, right and with its planted bug. A scenario that stands in a
-test is replayed from that test with `kernel.Replay`, or with `kernel.Main` and the same arguments.
+The command is `cmd/fingers-sim`. It knows the scenario `ToyLease`, right and with its planted bug. The scenarios of the whole
+engine are `scenarios.All()`, and the command does not hand them over yet. Until it does, and for any other scenario that stands
+in a test, a seed is replayed from a test with `kernel.Replay`, or with `kernel.Main` and the same arguments.
 
 ## How to write a scenario
 
