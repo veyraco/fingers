@@ -95,7 +95,8 @@ type ToolCall struct {
 // ApprovalNeed says what a call waits for before it runs (U18, S-101): nothing, or one
 // yes, which a person gives, which the host gives, or which the host gives once both
 // have said so. Every wait travels the same path: the run keeps its place for a while,
-// then parks, and the call runs once when the yes is there.
+// then parks, and the call runs once when the yes is there. Only a call that waits because
+// of what an earlier attempt did parks the run at once.
 type ApprovalNeed uint8
 
 // The rules a plan can carry. Zero is not a rule: a plan that forgot the field is

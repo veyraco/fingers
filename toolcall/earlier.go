@@ -193,15 +193,23 @@ func (d *Deps) Repeated(run core.RunID, rows []runstate.ChangeRow, digest core.D
 }
 
 // ErrDeclined is the error of Deps.Check for a call that a person declined, or that nobody approved in time. The refusal
-// beside it is what the model reads when the call did not wait because of an earlier payment.
+// beside it is what the model reads when the call did not wait because of an earlier payment. The call never starts, also when
+// that refusal is empty.
 var ErrDeclined = errors.New("toolcall: the call was declined")
 
 // declined returns what the model reads about a call that got no yes: with payments of earlier attempts that this one has not
-// repeated a fixed text that names them, and otherwise the refusal of the caller.
+// repeated a fixed text that names them, and otherwise the refusal of the caller. The text is never empty, because an empty
+// refusal lets a call run.
 func (b *batch) declined(ctx context.Context, it *item, refusal string) (string, error) {
 	rows, err := b.unrepeated(ctx, it)
-	if err != nil || len(rows) == 0 {
-		return refusal, err
+	if err != nil {
+		return "", err
+	}
+	if len(rows) == 0 {
+		if refusal == "" {
+			refusal = render("loop/blocked.txt")
+		}
+		return refusal, nil
 	}
 	var list strings.Builder
 	for _, row := range rows[:min(len(rows), runstate.MaxEarlier)] {

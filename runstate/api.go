@@ -336,7 +336,7 @@ type ParkInput struct {
 	CheckpointRef string // saved sandbox files, when there are any (FG39)
 	Flags                // of the run; the step joins them into the order (FG51)
 	// Earlier has the changes of earlier attempts because of which the call at which the run parked waits for a person. With
-	// core.ParkEarlierPayment they are payments. Whoever asks the person makes the request from these rows, never from words of
+	// core.ParkEarlierPayment they are payments, and with core.ParkApproval other changes to the same outside target. Whoever asks the person makes the request from these rows, never from words of
 	// the model, and no rule and no agent answers it. Empty for every other wait.
 	Earlier EarlierChanges
 }

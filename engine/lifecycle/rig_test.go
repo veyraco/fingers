@@ -57,6 +57,7 @@ type rig struct {
 
 	copies []*member
 	calls  int
+	parks  []runstate.ParkInput // that the store of the rows took
 }
 
 // member is one engine copy.
@@ -178,7 +179,7 @@ func (r *rig) when(ready func() bool, later time.Duration, fn func()) {
 	})
 }
 
-// doubted adds changes to those that the store has, and keeps back the rows of ended runs while they are away.
+// doubted adds changes to those that the store has, keeps back the rows of ended runs while they are away, and notes the parks.
 type doubted struct {
 	runstate.Store
 	r *rig
@@ -187,6 +188,14 @@ type doubted struct {
 func (s doubted) ChangesOfOrder(ctx context.Context, org core.OrgID, id core.OrderID) ([]runstate.ChangeRow, error) {
 	rows, err := s.Store.ChangesOfOrder(ctx, org, id)
 	return append(rows, s.r.doubt...), err
+}
+
+func (s doubted) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) error {
+	err := s.Store.Park(ctx, f, in)
+	if err == nil {
+		s.r.parks = append(s.r.parks, in)
+	}
+	return err
 }
 
 func (s doubted) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstate.RunRow, error) {

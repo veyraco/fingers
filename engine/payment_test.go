@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +61,19 @@ func (j *job) parkEntry() *journalv1.Park {
 	return &journalv1.Park{}
 }
 
+// parkedBehind fails the test unless the store of the rows was told, with the last park of the run, of these earlier changes.
+func (j *job) parkedBehind(why core.ParkReason, keys ...core.ToolKey) {
+	j.r.t.Helper()
+	if len(j.r.parks) == 0 {
+		j.r.t.Error("the store took no park")
+		return
+	}
+	in := j.r.parks[len(j.r.parks)-1]
+	if in.Run != j.rc.Run || in.Reason != why || !slices.Equal(in.Earlier.Keys, keys) || in.Earlier.Count != len(keys) {
+		j.r.t.Errorf("the store was told of a park of %s for %s behind %+v, want %s behind %v", in.Run, in.Reason, in.Earlier, why, keys)
+	}
+}
+
 // until waits until something is in the log n times.
 func (r *rig) until(prefix string, n int) {
 	rt := r.w.Runtime("test")
@@ -110,6 +124,7 @@ func TestAPaymentAfterAnEarlierOne(t *testing.T) {
 				if p := j.parkEntry(); p.GetEarlierCount() != 1 || len(p.GetEarlier()) != 1 || p.GetEarlier()[0] != first[0].Key.String() {
 					t.Errorf("the park entry names %q of %d", p.GetEarlier(), p.GetEarlierCount())
 				}
+				j.parkedBehind(core.ParkEarlierPayment, first[0].Key)
 				if places := r.db.Intervals(r.org, j.rc.Run); len(places) != 1 || places[0].Held() > 10*time.Second {
 					t.Errorf("the run kept its place: %+v", places)
 				}
@@ -184,6 +199,60 @@ func TestAPaymentAfterAnEarlierOne(t *testing.T) {
 			return func() {
 				second.ended(core.OutcomeFinished)
 				if got := r.changes(); len(got) != 3 || got["shop"] != 1 || got["a"] != 1 || got["baker"] != 1 || r.count("park") != 1 {
+					t.Errorf("%d parks, and the changes are %v", r.count("park"), got)
+				}
+			}
+		})
+	})
+
+	// The second attempt repeats the payment, and then pays the same shop another amount. No payment is left that is not
+	// repeated, so the wait is the one for the same target (FG58). It takes no yes beside the life cycle either: that yes could
+	// be the one of a rule.
+	t.Run("another amount after the repeated one", func(t *testing.T) {
+		play(t, 3, 40*time.Minute, []fake.Tool{pays()}, func(r *rig) func() {
+			const more = `{"id":"shop","v":1}`
+			yes := false
+			life := &proving{r: r, resumed: func(run Run) {
+				if yes {
+					run.Approve(core.DigestOf("pay", []byte(more)))
+				}
+			}}
+			life.m = r.add("a", 1, Hooks{Lifecycle: life})
+			amount := r.says()
+			amount.Parts = append(amount.Parts, fake.Call("call_more", "pay", more))
+			var second *job
+			r.diesAfter("pay>shop", []fake.Answer{r.says("pay>shop"), amount, r.says(allDone)}, func(j *job) {
+				second = j
+				rt := r.w.Runtime("test")
+				for !slices.Contains(j.phases(), port.UpdateRequest) {
+					rt.Sleep(100 * time.Millisecond)
+				}
+				rt.Sleep(5 * time.Second)
+				if life.m.e.Approve(r.org, j.rc.Run, core.DigestOf("pay", []byte(more))) {
+					t.Error("a yes came in beside the life cycle")
+				}
+				rt.Sleep(5 * time.Second)
+				first := r.host.Owner.Changes()
+				if len(first) != 1 {
+					t.Errorf("without the yes of a person the changes are %+v", first)
+					return
+				}
+				j.parked(core.ParkApproval)
+				j.parkedBehind(core.ParkApproval, first[0].Key)
+				if places := r.db.Intervals(r.org, j.rc.Run); len(places) != 1 || places[0].Held() > 10*time.Second {
+					t.Errorf("the run kept its place: %+v", places)
+				}
+				j.resume()
+				r.until("park approval", 2)
+				if len(r.host.Owner.Changes()) != 1 {
+					t.Errorf("no answer was taken for a yes: %v", r.changes())
+				}
+				yes = true
+				j.resume()
+			})
+			return func() {
+				second.ended(core.OutcomeFinished)
+				if got := r.changes(); len(got) != 1 || got["shop"] != 2 || r.count("park") != 2 {
 					t.Errorf("%d parks, and the changes are %v", r.count("park"), got)
 				}
 			}

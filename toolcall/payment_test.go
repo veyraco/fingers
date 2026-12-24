@@ -260,6 +260,15 @@ func TestADeclinedPayment(t *testing.T) {
 		if err != nil || out.Verdict != Continue || bodies(out) != "c1:!No." || b.settled[b.key(1)] != core.ChangeRefused {
 			t.Errorf("%s: %s %s %v, %s", name, out.Verdict, bodies(out), err, b.trace())
 		}
+
+		// A no without words is a no.
+		b = newBench(t, payTools())
+		b.checkErr["c1"] = ErrDeclined
+		out, err = b.run1(rows, declined)
+		if err != nil || out.Verdict != Continue || bodies(out) != "c1:!Tool execution was blocked" ||
+			b.settled[b.key(1)] != core.ChangeRefused || b.count("start") > 0 {
+			t.Errorf("%s, without words: %s %s %v, %s", name, out.Verdict, bodies(out), err, b.trace())
+		}
 	}
 }
 

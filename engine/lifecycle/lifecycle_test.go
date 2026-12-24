@@ -868,6 +868,45 @@ func TestEarlierOfAParkEntry(t *testing.T) {
 	}
 }
 
+// The store of the rows is told which earlier payments a run waits behind, the newest first, because the request to the person
+// is made from them (FG58): with the park of the life cycle, and with the one that the next copy makes when the first one died
+// between the entry and the row.
+func TestTheStoreHearsOfEarlierPayments(t *testing.T) {
+	for name, dies := range map[string]bool{"a park": false, "a death between entry and row": true} {
+		t.Run(name, func(t *testing.T) {
+			pay := tool("pay", core.EffectRepeatableWithKey)
+			pay.Scope, pay.Money = core.ScopeOutside, core.MoneyYes
+			play(t, 3, 10*time.Minute, []fake.Tool{pay}, func(r *rig) func() {
+				var keys []core.ToolKey
+				for i := range runstate.MaxEarlier + 2 {
+					key := core.ToolKey{Org: r.org, Run: core.RunID{7}, Epoch: 1, Turn: core.Turn(i + 1), Call: 1}
+					r.doubt = append(r.doubt, runstate.ChangeRow{
+						Key: key, Tool: "pay", Target: "shop", Digest: core.Digest{byte(i + 1)}, Effect: core.EffectRepeatableWithKey,
+						Scope: core.ScopeOutside, Money: core.MoneyYes, State: core.ChangeDone,
+						CreatedAt: time.Date(2026, 5, 4, 3, i, 0, 0, time.UTC),
+					})
+					keys = append([]core.ToolKey{key}, keys...)
+				}
+				r.add("a", 1)
+				if dies {
+					r.w.OnPoint("a", "runstate/Park", kernel.KillHere())
+					r.addAfterDeath("b", 2)
+				}
+				j := r.place(core.LoopEngine, nil)
+				check(r.script.Add(r.says("pay>baker")))
+				return func() {
+					if r.w.Killed("a") != dies || j.kinds() != "open answer park" || j.row().ParkReason != core.ParkEarlierPayment {
+						t.Fatalf("the first copy died: %v, the journal is %s, the run is parked for %s", r.w.Killed("a"), j.kinds(), j.row().ParkReason)
+					}
+					if len(r.parks) != 1 || !slices.Equal(r.parks[0].Earlier.Keys, keys[:runstate.MaxEarlier]) || r.parks[0].Earlier.Count != len(keys) {
+						t.Errorf("the store was told of %+v", r.parks)
+					}
+				}
+			})
+		})
+	}
+}
+
 // A run that got its place back is running again before anything new stands in its journal. When its copy dies in that
 // moment, the next one finds a row at work and the old park entry at the end of the journal. The row knows that entry
 // already, so the run goes on: nobody would wake it a second time (FG27, FG50).

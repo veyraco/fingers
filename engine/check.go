@@ -396,16 +396,18 @@ func (a *actor) approved(digests []core.Digest) bool {
 // The host may give its own yes on the word of that phase, so it is written only when no person is needed (U18), and
 // only after the run has begun to listen: a yes that comes at once is heard.
 //
-// After an unrepeated payment of an earlier attempt the run parks at once. While it keeps its place, a host sees only that a
-// call needs approval, and the yes of a rule could come in (Engine.Approve) before anybody knows what the wait is about. So
-// the park reason is told first, and the only way for a yes is Lifecycle.Resume.
+// When the call waits because of what an earlier attempt did, an unrepeated payment or another change to the same outside
+// target, the run parks at once. While it keeps its place, a host sees only that a call needs approval, and the yes of a rule
+// could come in (Engine.Approve) before anybody knows what the wait is about. So the park names the earlier changes first, and
+// the only way for a yes is Lifecycle.Resume.
 func (a *actor) approve(_ context.Context, p toolcall.Planned, earlier runstate.EarlierChanges, payment bool) error {
-	if payment {
-		a.update(p, port.UpdateRequest, "Needs approval")
-		return &ending{
-			park: core.ParkEarlierPayment, note: "a payment of an earlier attempt is not repeated: a person has to approve a call of " + p.Plan.Tool,
-			earlier: earlier,
+	if earlier.Count > 0 {
+		why, note := core.ParkApproval, "an earlier attempt changed the same target: a person has to approve a call of "
+		if payment {
+			why, note = core.ParkEarlierPayment, "a payment of an earlier attempt is not repeated: a person has to approve a call of "
 		}
+		a.update(p, port.UpdateRequest, "Needs approval")
+		return &ending{park: why, note: note + p.Plan.Tool, earlier: earlier}
 	}
 	phase, line, why, note := port.UpdateRequest, "Needs approval", core.ParkApproval, "a person has to approve a call of "
 	if p.Plan.Approval == port.ApprovalHostHolds {
@@ -430,7 +432,7 @@ func (a *actor) approve(_ context.Context, p toolcall.Planned, earlier runstate.
 		err = a.idle(func() error { return nil }) // reads the conversation again when the sweep took it
 	}
 	if err == nil && !yes {
-		return &ending{park: why, note: note + p.Plan.Tool, earlier: earlier}
+		return &ending{park: why, note: note + p.Plan.Tool}
 	}
 	return err
 }

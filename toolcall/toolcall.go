@@ -61,7 +61,11 @@ type Deps struct {
 	// then asks the run to end (port.ToolResult.EndRun). It must not change p. A nil Check allows
 	// every call.
 	//
-	// Run returns an error of Check, for example a lost lease. Only when the context has ended and the run was asked to
+	// ErrDeclined says that a person declined the call, or that nobody approved it in time. Run does not return it: the call
+	// gets an error result and does not start, and its row is settled as refused. After payments of an earlier attempt the
+	// result has a fixed text that names them, otherwise the refusal, and the text loop/blocked.txt when that is empty.
+	//
+	// Run returns every other error of Check, for example a lost lease. Only when the context has ended and the run was asked to
 	// stop does the verdict say Stopped instead (GR664).
 	Check func(ctx context.Context, p Planned) (refusal string, endRun bool, err error)
 

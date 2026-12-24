@@ -50,8 +50,8 @@ import (
 // it holds.
 type Approvals interface {
 	// Approved returns the digests of the calls that got a yes since the run parked last. One digest is one yes
-	// for one call. After a park with core.ParkEarlierPayment only the yes of a person counts, never that of a rule or of an
-	// agent. That includes a yes that was given while the run waited with its place (Engine.Approve), and for a run
+	// for one call. A park whose runstate.ParkInput.Earlier names rows is answered only by a person, never by a rule or an
+	// agent, whether its reason is core.ParkEarlierPayment or core.ParkApproval. The digests include a yes that was given while the run waited with its place (Engine.Approve), and for a run
 	// that never parked every yes since it began. It returns the same ones when it is asked again before the run parks once
 	// more: the copy that asked first may have died.
 	Approved(ctx context.Context, rc port.RunContext) ([]core.Digest, error)

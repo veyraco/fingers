@@ -50,9 +50,10 @@ type rig struct {
 	panics uint64   // the panics that the test causes in one copy
 	watch  func(core.RunID, Event)
 	copies []*member
-	calls  int    // the calls that says made
-	deaf   bool   // no tool notices the end of its context
-	gap    uint32 // the usual gap between two requests, as the manifests of place name it
+	calls  int                  // the calls that says made
+	parks  []runstate.ParkInput // that the store of the rows took
+	deaf   bool                 // no tool notices the end of its context
+	gap    uint32               // the usual gap between two requests, as the manifests of place name it
 }
 
 // member is one engine copy with its keeper.
@@ -194,7 +195,7 @@ func (j loggedJournal) Append(ctx context.Context, ref journal.Ref, e journal.En
 	return err
 }
 
-// loggedRows notes the change rows.
+// loggedRows notes the change rows and the parks.
 type loggedRows struct {
 	runstate.Store
 	r *rig
@@ -218,6 +219,14 @@ func (s loggedRows) SettleChange(ctx context.Context, f core.Fence, org core.Org
 	err := s.Store.SettleChange(ctx, f, org, key, st, ref)
 	if err == nil {
 		s.r.note("row %d/%d %s", key.Turn, key.Call, st)
+	}
+	return err
+}
+
+func (s loggedRows) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) error {
+	err := s.Store.Park(ctx, f, in)
+	if err == nil {
+		s.r.parks = append(s.r.parks, in)
 	}
 	return err
 }
