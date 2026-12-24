@@ -46,7 +46,9 @@ type roleKey struct{}
 func withRole(identify Identify, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		role, err := identify(r)
-		_ = err
+		if err != nil {
+			role = RoleNone
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), roleKey{}, role)))
 	})
 }

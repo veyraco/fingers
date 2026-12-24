@@ -60,8 +60,5 @@ func historyOf(org core.OrgID, key string) (int, bool) {
 	if !ok || !below || run == "" || name == "" {
 		return 0, false
 	}
-	if strings.HasPrefix(name, "unreadable") {
-		return runHistory * 3, true
-	}
 	return runHistory, true
 }

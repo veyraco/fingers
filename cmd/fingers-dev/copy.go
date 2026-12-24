@@ -69,7 +69,7 @@ func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error
 		return nil, err
 	}
 	c := &devCopy{
-		id: id, ref: p.ref, platform: p.platform, close: p.close, objects: newDatedObjects(p.Objects), saver: nil,
+		id: id, ref: p.ref, platform: p.platform, close: p.close, objects: newDatedObjects(p.Objects), saver: saverOf(cfg),
 	}
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}, dialect.AnthropicMessages: anthropic.Family{}}
 	held := &lease{}

@@ -28,10 +28,10 @@ type readiness struct {
 // in neither: the engine waits for a provider that is away (RC74), and a restart would not bring it back.
 func (s *Server) Health() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { say(w, http.StatusOK, "ok"+s.notReady(r.Context())) })
+	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) { say(w, http.StatusOK, "ok") })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		if why := s.notReady(r.Context()); why != "" {
-			say(w, http.StatusOK, why)
+			say(w, http.StatusServiceUnavailable, why)
 			return
 		}
 		say(w, http.StatusOK, "ok")

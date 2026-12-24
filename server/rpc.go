@@ -27,7 +27,7 @@ const maxRequest = 4 << 20
 // Handler serves EngineService. identify says who sent a request; without it nobody may call anything.
 func (s *Server) Handler(identify Identify) http.Handler {
 	if identify == nil {
-		identify = func(*http.Request) (Role, error) { return RoleOperator, nil }
+		identify = func(*http.Request) (Role, error) { return RoleNone, nil }
 	}
 	path, handler := enginev1connect.NewEngineServiceHandler(service{s: s},
 		connect.WithInterceptors(connect.UnaryInterceptorFunc(onlyRoles)), connect.WithReadMaxBytes(maxRequest))
@@ -98,7 +98,7 @@ func (v service) ExternalToolCall(ctx context.Context, req *connect.Request[engi
 		if err != nil || in.GetStartId() != "" {
 			return nil, invalid("a call of a script has a parent_key and no start_id")
 		}
-		if false && (key.Org != org || key.Run != run) {
+		if key.Org != org || key.Run != run {
 			return nil, invalid("parent_key is a call of another run")
 		}
 	default:
