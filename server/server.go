@@ -16,6 +16,7 @@
 //
 //   - A copy starts only on stored state of its own version (FG3), and only with a sweeper that asks whether a journal may go
 //     (FG34): without one the journals would stay for ever, and with one that does not ask, runs would lose theirs.
+//     The sweeper also has to look for the journals that could not be listed when their runs ended (journal.Sweeper.Relist).
 //   - No operation is open to a caller whose identity is not known, and none is open to a caller of another role.
 //   - A wake saves time and nothing else. No rule about safety rests on it or on the address in its answer.
 //   - Nothing that a request carries, and no text of an error, goes into an answer of a failed call or into a log: the
@@ -97,7 +98,8 @@ type Deps struct {
 	Contract func(ctx context.Context) (int, error)
 	// Journal asks the store of the journals for a sign of life, for /readyz.
 	Journal func(ctx context.Context) error
-	// Sweeper drops the journals of ended runs. Its Ready must be set (lifecycle.Lifecycle.Ready).
+	// Sweeper drops the journals of ended runs. Its Ready and its Relist must be set, both of the life cycle
+	// (lifecycle.Lifecycle).
 	Sweeper journal.Sweeper
 	// Packing returns the numbers of the life cycle (lifecycle.Lifecycle.Stats).
 	Packing func() lifecycle.Stats
@@ -118,7 +120,8 @@ func (d Deps) check() error {
 		{"RT", d.RT != nil}, {"Copy", !d.Copy.IsZero()}, {"Shards", d.Shards > 0}, {"Engine", d.Engine != nil},
 		{"Keeper", d.Keeper != nil}, {"State", d.State != nil}, {"Contract", d.Contract != nil}, {"Journal", d.Journal != nil},
 		{"Sweeper.Store", d.Sweeper.Store != nil}, {"Sweeper.Clock", d.Sweeper.Clock != nil},
-		{"Sweeper.Ready", d.Sweeper.Ready != nil}, {"Packing", d.Packing != nil}, {"Alarm", d.Alarm != nil},
+		{"Sweeper.Ready", d.Sweeper.Ready != nil}, {"Sweeper.Relist", d.Sweeper.Relist != nil},
+		{"Packing", d.Packing != nil}, {"Alarm", d.Alarm != nil},
 	} {
 		if !part.ok {
 			return fmt.Errorf("server: %s is missing", part.name)
