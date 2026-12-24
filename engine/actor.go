@@ -874,7 +874,7 @@ func (a *actor) answered(r *callResult) error {
 func (a *actor) visit() (Verdict, error) {
 	entries, last, err := a.read()
 	if row := a.row; err == nil && last.Before(journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}) {
-		err = journal.ErrChain // its last entries are gone, or all of them: nothing may be written in their place
+		err = unavailable(journal.ErrChain) // its last entries are gone, or all of them: nothing may be written in their place
 	}
 	if err != nil {
 		return Ended, a.unread(err)
