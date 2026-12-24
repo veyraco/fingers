@@ -66,7 +66,7 @@ func situations() []situation {
 			"parked for an emergency stop": 2, "parked for a right": 2, "with calls of the answer left": 4, "while the shard was given away": 200,
 			"finished": 10,
 		}},
-		{"kept", keptUntil, keptShards, map[string]int{"kept": 2, "given away after a wait": 10, "served when the shard was kept": 10}},
+		{"kept", keptUntil, keptShards, map[string]int{"kept": 5, "given away after a wait": 10, "served when the shard was kept": 20}},
 		{"sandbox-hold", 14 * time.Minute, sandboxHold, map[string]int{"another sandbox": 4, "died": 4, "finished": 2}},
 		{"sandbox-save", 100 * time.Second, sandboxSave, map[string]int{"another sandbox": 20, "died": 4, "finished": 2}},
 		{"external", 3 * time.Minute, externalLoop, map[string]int{
@@ -487,7 +487,7 @@ func keptShards(w *kernel.World, s setup, t *tally) {
 	const served = 3 * time.Second // a look through the shard, or the next sweep, and room
 	grow := tool("grow", core.EffectRepeatableWithKey, core.ScopeInside, takes)
 	grow.Limit.Timeout = 2 * takes
-	s.tools = append(workshop(), grow)
+	s.tools = append(workshop()[1:], grow) // a prompt has eight core tools at most
 	in := install(w, s)
 	in.add("a", 1)
 	joins := between(w, 5*time.Second, 9*time.Second)
