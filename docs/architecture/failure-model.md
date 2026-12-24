@@ -175,8 +175,8 @@ The first form prints the names. The second explores `-seeds` seeds from `-first
 and prints its failure, or `scenario <name> seed <n>: ok, <n> steps`. It ends with 0 when every seed held, 1 when one
 failed, 2 when the arguments were wrong.
 
-The package `cmd/fingers-sim` does not exist yet. Until it does, a seed is replayed from a test with
-`kernel.Replay`, or with `kernel.Main` and the same arguments.
+The command is `cmd/fingers-sim`. It knows the scenario `ToyLease`, right and with its planted bug. A scenario that stands in a
+test is replayed from that test with `kernel.Replay`, or with `kernel.Main` and the same arguments.
 
 ## How to write a scenario
 

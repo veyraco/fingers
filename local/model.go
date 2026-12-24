@@ -312,6 +312,13 @@ func failure(ctx context.Context, answer *http.Response, keyEnv string) error {
 		return ctx.Err()
 	}
 	status := strconv.Itoa(answer.StatusCode)
+	if answer.StatusCode == http.StatusUnauthorized || answer.StatusCode == http.StatusForbidden {
+		// Asking again or asking another model does not help: a person has to put the key right.
+		if keyEnv == "" {
+			return fmt.Errorf("%w: status %s, and the connection names no key%s", port.ErrAuthFailed{}, status, reason(text))
+		}
+		return fmt.Errorf("%w: status %s for the key in %s%s", port.ErrAuthFailed{}, status, keyEnv, reason(text))
+	}
 	wait, asked := retryAfter(answer.Header, time.Now())
 	switch dialect.Classify(status + " " + string(text)) {
 	case dialect.FaultTooLong:
@@ -321,9 +328,6 @@ func failure(ctx context.Context, answer *http.Response, keyEnv string) error {
 			return port.ErrBusy{RetryAfter: wait}
 		}
 		return fmt.Errorf("%w: status %s", port.ErrProviderDown{}, status)
-	}
-	if answer.StatusCode == http.StatusUnauthorized && keyEnv != "" {
-		return refuse("status %s: the provider does not take the key in %s%s", status, keyEnv, reason(text))
 	}
 	return refuse("status %s%s", status, reason(text))
 }
