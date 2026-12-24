@@ -90,6 +90,7 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/session_result_missing.txt` | Stands in a session made from a run, for a result that the journal only names | DV-46 |
 | `engine/session_image_missing.txt` | Stands in a session made from a run, for an image that the journal only names | DV-46 |
 | `engine/earlier_change.txt` | Appended, after two line feeds, to the result of a change that an earlier attempt made to the same target with other arguments; the call itself is not run | none, GR651 |
+| `engine/earlier_payment.txt` | The result of a call that moves money and that no person approved, after an earlier attempt made payments that this attempt has not repeated | none, FG58 |
 | `engine/tool_result_dropped.txt` | The result of a call that is asked for again after the tool host had to drop its stored result; the call is not run a second time | none, GR679 |
 | `engine/tool_calls_waiting.txt` | The result of a call that came while too many others waited in the tool host; the call has not run | none, GR679 |
 | `engine/output_not_saved.txt` | Stands in the notes of `bash` in the place of the path, when the complete output could not be written to a file | none, GR679 |

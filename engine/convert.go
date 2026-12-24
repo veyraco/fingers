@@ -190,26 +190,27 @@ func systemOf(c *journalv1.SystemChange) dialect.Block {
 
 // past is what the journal says about a run.
 type past struct {
-	begun   bool   // the order was written
-	core    []byte // the memory core
-	blocks  []dialect.Block
-	turns   []core.Turn                    // the turn each block belongs to
-	turn    core.Turn                      // the last turn with an answer
-	answer  *answer                        // the last answer
-	calls   map[uint16]*journalv1.ToolCall // its calls by number
-	call    core.CallID                    // the model call that gave the last answer
-	model   port.ConnectionRef             // the pair that gave it; the model name is the provider's
-	ended   journal.Kind                   // the kind of the last entry
-	endedIn core.Epoch                     // its epoch
-	notices []string                       // every text that code added
-	totals  *journalv1.Totals
-	private bool
-	hosts   []string
-	stopped bool                // a stop was applied, and the attempt was not closed after it
-	applied map[[16]byte]bool   // the signals that steer entries name
-	outcome core.Outcome        // what the close entry says; zero without one
-	silent  bool                // the conversation ends with an answer that asks for nothing
-	used    map[core.Digest]int // the calls that got their result since the run parked last, or since it began, by digest
+	begun    bool   // the order was written
+	core     []byte // the memory core
+	blocks   []dialect.Block
+	turns    []core.Turn                    // the turn each block belongs to
+	turn     core.Turn                      // the last turn with an answer
+	answer   *answer                        // the last answer
+	calls    map[uint16]*journalv1.ToolCall // its calls by number
+	call     core.CallID                    // the model call that gave the last answer
+	model    port.ConnectionRef             // the pair that gave it; the model name is the provider's
+	ended    journal.Kind                   // the kind of the last entry
+	endedIn  core.Epoch                     // its epoch
+	notices  []string                       // every text that code added
+	totals   *journalv1.Totals
+	private  bool
+	hosts    []string
+	stopped  bool                // a stop was applied, and the attempt was not closed after it
+	applied  map[[16]byte]bool   // the signals that steer entries name
+	outcome  core.Outcome        // what the close entry says; zero without one
+	silent   bool                // the conversation ends with an answer that asks for nothing
+	repeated []core.Digest       // the calls that got the result of a change of an earlier attempt
+	used     map[core.Digest]int // the calls that got their result since the run parked last, or since it began, by digest
 
 	compacted *journalv1.Compacted // the last compaction
 	fresh     bool                 // no answer came after it
@@ -435,6 +436,9 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 			p.answer.have[number] = true // it did not run and used no yes; a call that is asked for in its place needs it
 		} else {
 			p.answered(number, call)
+			if digest := call.GetDigest(); r.GetReused() && len(digest) == len(core.Digest{}) {
+				p.repeated = append(p.repeated, core.Digest(digest))
+			}
 		}
 		if madeChange(core.EffectKind(call.GetEffect()), port.ToolStatus(r.GetStatus()), r.GetReused()) {
 			p.totals.Changes++

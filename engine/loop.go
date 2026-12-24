@@ -117,8 +117,9 @@ type host interface {
 	// results is journal write 2: the results of calls of the answer. It comes twice when a call in between waits for a yes.
 	results(ctx context.Context, a *answer, results []callResult) error
 	// approve waits for the yes that a call needs, as long as the run may keep its place; the approval of its plan says
-	// whose yes it is. Without an error it is a yes.
-	approve(ctx context.Context, p toolcall.Planned) error
+	// whose yes it is. Without an error it is a yes. earlier are the changes of earlier attempts because of which a person is
+	// asked. When they are payments, the run does not wait with its place.
+	approve(ctx context.Context, p toolcall.Planned, earlier runstate.EarlierChanges, payment bool) error
 	// before is asked for each call that would start, a second time when the first one ended with a question to a person.
 	// A lost lease is an error of it.
 	before(ctx context.Context, p toolcall.Planned) (*Refusal, error)
@@ -133,9 +134,11 @@ type host interface {
 
 // ending is the error of a host that parks the run or ends it on purpose.
 type ending struct {
-	park  core.ParkReason // not zero: park
-	note  string
-	limit Limit // not zero: the attempt ends because of this limit
+	park core.ParkReason // not zero: park
+	note string
+	// earlier are the changes of earlier attempts because of which the run parks
+	earlier runstate.EarlierChanges
+	limit   Limit // not zero: the attempt ends because of this limit
 }
 
 func (e *ending) Error() string {

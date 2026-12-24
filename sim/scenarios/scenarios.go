@@ -51,8 +51,8 @@ func situations() []situation {
 		}},
 		{"sleep", 8 * time.Minute, sleep, map[string]int{"moved": 2, "finished": 2}},
 		{"journal-lost", 5 * time.Minute, journalLost, map[string]int{
-			"another attempt": 4, "a person is asked": 100, "nobody knows": 100, "told once": 100, "paid another target too": 10,
-			"finished": 4,
+			"another attempt": 4, "a person is asked": 100, "a person is asked after a payment": 20, "nobody knows": 100,
+			"told once": 100, "paid another target too": 50, "finished": 4,
 		}},
 		{"primary", 100 * time.Second, primary, map[string]int{"moved": 3, "finished": 2}},
 		{"leases", 3 * time.Minute, leases, map[string]int{"moved": 3, "finished": 2}},
@@ -300,14 +300,21 @@ func sleep(w *kernel.World, s setup, t *tally) {
 }
 
 // journalLost: the journal is lost after a payment or after something was created, and the next attempt asks for the same, in
-// other words, with another amount, or for somebody else (GT11). The same target is not paid twice without a person, and nothing is
-// created a second time: the model is told once that it is there. A payment to another target is made without a person: the rule
-// looks at the target (FG58), and code cannot know that two targets mean the same payment.
+// other words, with another amount, or for somebody else (GT11). Nobody is paid after the first payment without a person, with
+// another amount or as another target: code cannot know that two targets mean the same payment. That holds for a tool that moves
+// money and for one without the mark. When the tool says that it moves no money, only the same target asks a person (FG58), and
+// a call for another one is made. Nothing is created a second time: the model is told once that it is there.
 func journalLost(w *kernel.World, s setup, t *tally) {
 	plan := w.Rand()
 	s.tools = workshop()
 	if plan.IntN(4) == 0 { // a payment that is still on its way when the next copy asks what became of it
 		s.tools[3] = tool("pay", core.EffectNotRepeatable, core.ScopeOutside, 30*time.Second)
+	}
+	money := pick(w, []core.Money{0, core.MoneyNo, core.MoneyYes})
+	s.tools[3].Money = money
+	reason, asked := core.ParkEarlierPayment, "a person is asked after a payment"
+	if money == core.MoneyNo {
+		reason, asked = core.ParkApproval, "a person is asked"
 	}
 	in := install(w, s)
 	name := pick(w, []string{"pay", "set"})
@@ -335,10 +342,13 @@ func journalLost(w *kernel.World, s setup, t *tally) {
 		case order.State == core.OrderDone:
 			t.note("finished", true)
 			if name == "pay" && len(j.runs) > 1 && len(made) == 1 {
-				switch all := checkers.Targets(in.host.Owner, j.runs...); again {
-				case "pay>shop:12": // the wait for a person is the only way on
+				all := checkers.Targets(in.host.Owner, j.runs...)
+				switch { // where a person has to be asked, the wait is the only way on
+				case again == "pay>shop:12":
 					return fmt.Errorf("the shop was paid by the first attempt, the second asked for another amount, and the order is done without a person")
-				case "pay>baker:10":
+				case again == "pay>baker:10" && money.Moves():
+					return fmt.Errorf("money %s: the attempts paid %v, and the order is done without a person", money, all)
+				case again == "pay>baker:10":
 					if !slices.Equal(all, []string{"baker", "shop"}) {
 						return fmt.Errorf("the attempts paid %v, want one payment to the shop and one to the baker", all)
 					}
@@ -352,8 +362,11 @@ func journalLost(w *kernel.World, s setup, t *tally) {
 				t.note("told once", true)
 			}
 			return nil
-		case name == "pay" && again == "pay>shop:12" && row.State == core.RunParked && row.ParkReason == core.ParkApproval:
-			t.note("a person is asked", true)
+		case name == "pay" && again != first && (again == "pay>shop:12" || money.Moves()) && row.State == core.RunParked && row.ParkReason == reason:
+			if all := checkers.Targets(in.host.Owner, j.runs...); !slices.Equal(all, made) {
+				return fmt.Errorf("a person is asked, and the attempts have paid %v already", all)
+			}
+			t.note(asked, true)
 			return nil
 		case name == "pay" && unknown && order.State == core.OrderNotFinished:
 			t.note("nobody knows", true)

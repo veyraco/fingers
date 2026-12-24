@@ -130,6 +130,9 @@ type Run interface {
 	// that was only planned when the run parked never was (FG59). A run that cannot say counts it as sent. The sandbox asks
 	// before it runs the command under its old key.
 	SentBefore(key core.ToolKey) bool
+	// Earlier has, while the run parks, the changes of earlier attempts because of which its call waits for a person (FG58). A
+	// life cycle puts them into the entry and into the row of the park. Empty for every other park.
+	Earlier() runstate.EarlierChanges
 	// Left is the held time that the run may still use (FG45): the least of what the limits of the order and of one run
 	// leave. A sandbox is kept for no more than a part of it (FG38). It is zero for a run that does not go on.
 	Left() time.Duration
@@ -481,6 +484,10 @@ type CallHook interface {
 type Refusal struct {
 	Text   string // what the model reads; empty takes the text loop/blocked.txt
 	EndRun bool   // asks the run to end when every call of the answer does
+	// Declined says that a person answered no, or that nobody answered in time. When the call waited because of payments of an
+	// earlier attempt, the model then reads the text engine/earlier_payment.txt, which names them, in place of Text. A call
+	// that gets neither a yes nor this refusal waits again: no answer is never a yes.
+	Declined bool
 }
 
 // WakeReason says why somebody wakes a run (FP10). The numbers are those of the engine service.
@@ -526,6 +533,7 @@ type Stats struct {
 	Dropped                               uint64 // Updates entries that could not be written
 	Unsettled                             uint64 // runs whose end could not be written; a sweep takes them up again
 	StopsApplied                          uint64
+	EarlierPayments                       uint64        // parks with core.ParkEarlierPayment; a run that parks again counts again
 	LongestStop                           time.Duration // from reading a stop to the last thing that ran
 }
 

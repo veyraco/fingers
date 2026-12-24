@@ -63,6 +63,7 @@ func (s *Store) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, p
 					Scope:     p.Scope,
 					Effect:    p.Effect,
 					Sandbox:   p.Sandbox,
+					Money:     p.Money,
 					State:     core.ChangePlanned,
 					Epoch:     f.Epoch,
 					CreatedAt: now,

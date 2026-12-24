@@ -265,6 +265,10 @@ A parked run belongs to the platform. It makes each step below in a transaction 
 - **`ParkHostHolds` is ended by the host.** It holds a planned call for a reason of its own, such as a connection that is
   away or a limit that is closed. When that is over, the platform gives the run its place again and the call its yes
   ([turn.md](turn.md), "A call that waits for a yes"). The engine writes no due time for this park.
+- **`ParkEarlierPayment` is ended by the answer of a person (FG58).** `ParkInput.Earlier` names the payments of earlier attempts
+  because of which a call waits: the keys of the 20 newest rows, and how many there are. The platform makes one request from these
+  rows. No rule and no agent answers it, and no answer in time is a no
+  ([turn.md](turn.md), "A call that waits for a yes"). A platform's own store keeps `ChangeRow.Money` as the plan had it.
 - **`ParkModelConnection` is ended by a person only.** The account is used up, the credential is refused, or the provider has no
   model of that name. Time mends none of them, so a platform that gives parked runs their place again by itself leaves this
   reason alone.

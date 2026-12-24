@@ -264,6 +264,8 @@ type Tool struct {
 	Def    port.ToolDef
 	Effect core.EffectKind
 	Scope  core.Scope
+	// Money says whether a call moves money. Zero is not known, as with a gateway that forgot it.
+	Money core.Money
 	// Core puts the definition into the core set of the prompt (AD25).
 	Core bool
 	// Sandbox sends the calls to the SandboxBroker.

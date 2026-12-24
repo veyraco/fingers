@@ -622,6 +622,7 @@ func TestParkReasons(t *testing.T) {
 	due := time.Date(2031, 5, 1, 12, 0, 0, 0, time.UTC)
 	kinds := map[core.ParkReason]core.DueKind{
 		core.ParkApproval: core.DueApprovalDeadline, core.ParkNeedsApprovalAgain: core.DueApprovalDeadline, core.ParkAnswer: core.DueReminder,
+		core.ParkEarlierPayment: core.DueApprovalDeadline,
 	}
 	for why := core.ParkApproval; why.Valid(); why++ {
 		t.Run(why.String(), func(t *testing.T) {
@@ -832,6 +833,37 @@ func TestDeathBetweenEntryAndRow(t *testing.T) {
 					}
 				})
 			})
+		}
+	}
+}
+
+// A repeated park names the earlier payments that the entry names (FG58). An entry from before the field names none, and
+// one that a newer engine wrote in another way still parks the run: what cannot be read is counted.
+func TestEarlierOfAParkEntry(t *testing.T) {
+	var keys []core.ToolKey
+	for i := range runstate.MaxEarlier + 5 {
+		keys = append(keys, core.ToolKey{Org: core.OrgID{1}, Run: core.RunID{7}, Epoch: 1, Turn: core.Turn(i + 1), Call: 1})
+	}
+	texts := func(keys []core.ToolKey) []string { return runstate.EarlierChanges{Keys: keys}.Texts() }
+	for name, c := range map[string]struct {
+		entry *journalv1.Park
+		keys  []core.ToolKey
+		count int
+	}{
+		"as written":            {&journalv1.Park{Earlier: texts(keys[:20]), EarlierCount: 25}, keys[:20], 25},
+		"without the field":     {&journalv1.Park{}, nil, 0},
+		"a key nobody can read": {&journalv1.Park{Earlier: []string{"?", texts(keys)[0]}, EarlierCount: 2}, keys[:1], 2},
+		"more than a row names": {&journalv1.Park{Earlier: texts(keys)}, keys[:20], 25},
+	} {
+		got := earlierOf(c.entry)
+		if !slices.Equal(got.Keys, c.keys) || got.Count != c.count {
+			t.Errorf("%s: %+v", name, got)
+		}
+		in := runstate.ParkInput{
+			Org: core.OrgID{1}, Run: core.RunID{8}, Order: core.OrderID{9}, Reason: core.ParkEarlierPayment, OrderState: core.OrderParked, Earlier: got,
+		}
+		if err := runstate.CheckPark(in); err != nil {
+			t.Errorf("%s: the row refuses it: %v", name, err)
 		}
 	}
 }

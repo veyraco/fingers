@@ -3,6 +3,12 @@ package toolcall
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/port"
@@ -16,6 +22,8 @@ type earlierChanges struct {
 	spent map[core.ToolKey]core.ChangeState
 	// noted has the targets whose earlier change the model was told about in place of a call with other arguments.
 	noted map[changed]bool
+	// closed has the rows still planned whose owner was asked because of a payment, and did not say that the call never ran.
+	closed map[core.ToolKey]bool
 }
 
 // changed names what a call changes.
@@ -82,13 +90,14 @@ func (b *batch) match(earlier []runstate.ChangeRow) {
 }
 
 // need is the approval rule (U18): code decides, from the plan and from what earlier attempts did outside, whose yes a
-// call waits for. Another change to the same outside target needs a person, also when the host holds the call anyway:
-// the yes of the host never stands for that of a person (S-101).
+// call waits for. A call that moves money needs a person while a payment of an earlier attempt is not repeated, and so does
+// another change to the same outside target. That holds also when the host holds the call anyway: the yes of the host never
+// stands for that of a person (S-101).
 func (b *batch) need(it *item) port.ApprovalNeed {
 	switch {
 	case it.earlier != nil:
 		return port.ApprovalNone
-	case !b.repeatsOutside(it):
+	case len(it.behind) == 0:
 		return it.Plan.Approval
 	case it.Plan.Approval == port.ApprovalHostHolds || it.Plan.Approval == port.ApprovalHostHoldsAndAskPerson:
 		return port.ApprovalHostHoldsAndAskPerson
@@ -100,7 +109,9 @@ func (b *batch) need(it *item) port.ApprovalNeed {
 // call before it takes a yes of its digest, as far as there are any, also when it waits for none any more: what the host
 // held a call for can be over when the call is planned again, and a yes that stayed behind would let a later equal call
 // pass without anybody (U18).
-func (b *batch) held(calls []*item) int {
+//
+// The verdict is another one than Continue when a stop came while the owner of an earlier payment was asked.
+func (b *batch) held(ctx context.Context, calls []*item) (int, error) {
 	reserved := map[core.Digest]int{}
 	for i, it := range calls {
 		digest := it.Plan.Digest
@@ -109,11 +120,113 @@ func (b *batch) held(calls []*item) int {
 			it.approved = true
 			continue
 		}
+		var err error
+		if it.behind, err = b.unrepeated(ctx, it); err != nil {
+			return i, b.interrupted(err, it.at)
+		}
+		if it.payment = len(it.behind) > 0; !it.payment {
+			it.behind = b.sameTarget(it)
+		}
 		if it.waits = b.need(it); it.waits != port.ApprovalNone {
-			return i
+			return i, nil
 		}
 	}
-	return len(calls)
+	return len(calls), nil
+}
+
+// unrepeated returns the payments of earlier attempts that hold back a call that moves money, newest first: those whose
+// result no call of this attempt got. The tool and the target do not matter, because code cannot know whether another payee is
+// another debt, and money does not come back. Whether a change moves money is the word of its tool; without it, it does.
+//
+// The owner of a payment that is still planned is asked first. When it says that the call never ran, the row does not count;
+// an unknown one does.
+func (b *batch) unrepeated(ctx context.Context, it *item) ([]*runstate.ChangeRow, error) {
+	if it.earlier != nil || !it.changes() || it.Plan.Sandbox || it.Plan.Scope != core.ScopeOutside || !it.Plan.Money.Moves() {
+		return nil, nil
+	}
+	seen := &b.d.earlier
+	var rows []*runstate.ChangeRow
+	for _, row := range b.rows {
+		if row.Scope != core.ScopeOutside || !row.Money.Moves() || seen.spent[row.Key] != 0 {
+			continue
+		}
+		if row.State == core.ChangePlanned && !seen.closed[row.Key] {
+			rc := b.rc
+			rc.Run = row.Key.Run // the owner knows the key as one of that run
+			outcome, err := b.closeKey(ctx, rc, row.Tool, row.Key)
+			if err != nil {
+				return nil, err
+			}
+			if outcome.State == port.CloseRefused {
+				seen.spend(row.Key, core.ChangeRefused)
+				continue
+			}
+			if seen.closed == nil {
+				seen.closed = map[core.ToolKey]bool{}
+			}
+			seen.closed[row.Key] = true
+		}
+		rows = append(rows, row)
+	}
+	newestFirst(rows)
+	return rows, nil
+}
+
+// newestFirst sorts rows that the store gave oldest first.
+func newestFirst(rows []*runstate.ChangeRow) {
+	slices.Reverse(rows)
+	slices.SortStableFunc(rows, func(x, y *runstate.ChangeRow) int { return y.CreatedAt.Compare(x.CreatedAt) })
+}
+
+// Repeated notes that a call with this digest got the result of a change that an earlier attempt made. run is the run of the
+// call, and rows are the change rows of its order. A copy that reads a run from its journal says so for every such result:
+// otherwise a payment that this attempt has repeated already would hold back the next one, and an equal call would get the
+// same result a second time.
+func (d *Deps) Repeated(run core.RunID, rows []runstate.ChangeRow, digest core.Digest) {
+	for i := range rows {
+		row := &rows[i]
+		if row.Key.Run != run && !row.Sandbox && row.State != core.ChangeRefused && row.Digest == digest && d.earlier.spent[row.Key] == 0 {
+			d.earlier.spend(row.Key, core.ChangeDone)
+			return
+		}
+	}
+}
+
+// ErrDeclined is the error of Deps.Check for a call that a person declined, or that nobody approved in time. The refusal
+// beside it is what the model reads when the call did not wait because of an earlier payment.
+var ErrDeclined = errors.New("toolcall: the call was declined")
+
+// declined returns what the model reads about a call that got no yes: with payments of earlier attempts that this one has not
+// repeated a fixed text that names them, and otherwise the refusal of the caller.
+func (b *batch) declined(ctx context.Context, it *item, refusal string) (string, error) {
+	rows, err := b.unrepeated(ctx, it)
+	if err != nil || len(rows) == 0 {
+		return refusal, err
+	}
+	var list strings.Builder
+	for _, row := range rows[:min(len(rows), runstate.MaxEarlier)] {
+		list.WriteString("\n- " + row.Tool + " on " + quoted(row.Target) + ", " + row.State.String())
+		if !row.CreatedAt.IsZero() {
+			list.WriteString(", " + row.CreatedAt.UTC().Format(time.RFC3339))
+		}
+	}
+	return render("engine/earlier_payment.txt",
+		"name", it.Plan.Tool, "target", quoted(it.Plan.Target), "count", strconv.Itoa(len(rows)), "payments", list.String()), nil
+}
+
+// longestTarget is how much of a target a text for the model repeats. It is a guess.
+const longestTarget = 200
+
+// quoted is a target as one quoted line. It can be text from outside, so it must not look like a line of the engine.
+func quoted(target string) string {
+	if len(target) > longestTarget {
+		cut := longestTarget
+		for cut > 0 && !utf8.RuneStart(target[cut]) {
+			cut--
+		}
+		target = target[:cut] + "..."
+	}
+	return strconv.Quote(target)
 }
 
 // starts uses up the yes that is reserved for a call. It is called when the call starts, so a call that a stop held back
@@ -125,17 +238,19 @@ func (b *batch) starts(it *item) {
 	}
 }
 
-// repeatsOutside reports whether an earlier attempt already changed the same outside target.
-func (b *batch) repeatsOutside(it *item) bool {
-	if !it.changes() || it.Plan.Sandbox || it.Plan.Scope != core.ScopeOutside {
-		return false
+// sameTarget returns the changes of earlier attempts to the outside target of a call, newest first (FG58).
+func (b *batch) sameTarget(it *item) []*runstate.ChangeRow {
+	if it.earlier != nil || !it.changes() || it.Plan.Sandbox || it.Plan.Scope != core.ScopeOutside {
+		return nil
 	}
+	var rows []*runstate.ChangeRow
 	for _, row := range b.rows {
 		if row.Tool == it.Plan.Tool && row.Target == it.Plan.Target && b.d.earlier.spent[row.Key] != core.ChangeRefused {
-			return true
+			rows = append(rows, row)
 		}
 	}
-	return false
+	newestFirst(rows)
+	return rows
 }
 
 // reuse gives a call the result of the earlier change that stands for it. done is false when that change never happened:

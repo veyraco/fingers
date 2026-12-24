@@ -25,6 +25,7 @@ type stub struct {
 	ask     bool
 	holds   bool // the host holds its calls
 	sandbox bool
+	money   core.Money
 	takes   time.Duration
 	max     int
 	do      func(args string) (port.ToolResult, error) // "ok" when it is nil
@@ -192,7 +193,7 @@ func (g gateway) Plan(_ context.Context, _ port.RunContext, c port.ToolCall) (po
 	}
 	p := port.ToolPlan{
 		Tool: c.Tool, Effect: s.effect, Scope: core.ScopeInside, Canonical: c.Arguments, Digest: core.DigestOf(c.Tool, c.Arguments),
-		Approval: port.ApprovalNone, Sandbox: s.sandbox, MaxBytes: s.max,
+		Approval: port.ApprovalNone, Sandbox: s.sandbox, MaxBytes: s.max, Money: s.money,
 	}
 	if p.Effect == 0 {
 		p.Effect = core.EffectReads

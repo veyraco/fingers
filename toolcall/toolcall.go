@@ -155,6 +155,12 @@ type Outcome struct {
 	// Need says with NeedApproval whose yes the call At waits for. It is the rule of its plan, with a person added when
 	// another attempt changed the same outside target (U18).
 	Need port.ApprovalNeed
+	// Earlier has, with NeedApproval, the changes of earlier attempts because of which the call At waits for a person. It is
+	// empty when the call waits for another reason.
+	Earlier runstate.EarlierChanges
+	// Payment says that these are payments, or may be, which this attempt has not repeated. Otherwise they are other changes to
+	// the target of the call.
+	Payment bool
 }
 
 // Run runs the tool calls of one answer and returns their results (FG22, GR615). calls are in the order of the answer,
@@ -216,6 +222,10 @@ type item struct {
 	approved bool
 	// waits is whose yes the call was found to wait for.
 	waits port.ApprovalNeed
+	// behind are the changes of earlier attempts because of which the call waits for a person, newest first.
+	behind []*runstate.ChangeRow
+	// payment says that they are payments.
+	payment bool
 }
 
 func (it *item) changes() bool { return it.Plan.Effect.Changes() }
@@ -229,7 +239,11 @@ func (b *batch) outcome() Outcome {
 	b.count(len(b.items))
 	out := Outcome{Verdict: b.verdict, At: b.at}
 	if b.verdict == NeedApproval {
-		out.Need = b.items[b.at].waits
+		it := b.items[b.at]
+		out.Need, out.Payment, out.Earlier.Count = it.waits, it.payment, len(it.behind)
+		for _, row := range it.behind[:min(len(it.behind), runstate.MaxEarlier)] {
+			out.Earlier.Keys = append(out.Earlier.Keys, row.Key)
+		}
 	}
 	hosts := map[string]bool{}
 	for _, it := range b.items {

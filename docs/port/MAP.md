@@ -236,7 +236,8 @@ files in that folder, byte for byte, by the job that ports the code (FX-20):
   earlier attempt (`engine/earlier_change.txt`, GR651), the three texts of the tools and their host (GR679), the
   refusal of `edit` (DV-66, GR684), the prompt of an external loop that goes on (`engine/loop_continues.txt`, FG8), the
   six texts around the facts behind a summary (`engine/compaction_*.txt`, GR658), the two texts about a job that is
-  not done yet (`engine/proof_missing.txt`, `engine/answer_unfinished.txt`, FG12), the notice that the sub-jobs of a run
+  not done yet (`engine/proof_missing.txt`, `engine/answer_unfinished.txt`, FG12), the result of a payment that no person
+  approved after one of an earlier attempt (`engine/earlier_payment.txt`, FG58), the notice that the sub-jobs of a run
   have ended (`engine/sub_job_ended.txt`, FG49), and the two about a change that a person answered for
   (`engine/change_not_made.txt`, `engine/change_confirmed.txt`, FG33).
 - `dialect/anthropic` also holds copies of `prompt/section_updated.txt` and `prompt/section_removed.txt`; a test

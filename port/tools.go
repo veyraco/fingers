@@ -132,6 +132,9 @@ type ToolPlan struct {
 	Approval  ApprovalNeed // what the call waits for before it runs
 	Sandbox   bool         // a sandbox tool: goes through SandboxBroker
 	MaxBytes  int          // the tool's own result limit (TL lines)
+	// Money says whether the call moves money. The owner of the tool says so; a gateway that does not know leaves it zero.
+	// Whatever is not core.MoneyNo counts as money: after a payment of an earlier attempt such a call waits for a person.
+	Money core.Money
 }
 
 // ToolStatus is how a tool call ended (FG32, RC26).

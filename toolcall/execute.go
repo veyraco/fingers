@@ -62,7 +62,11 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 		if done || err != nil {
 			return err
 		}
-		if b.held(calls) == 0 {
+		free, err := b.held(ctx, calls)
+		if err != nil || b.verdict != Continue {
+			return err
+		}
+		if free == 0 {
 			b.end(NeedApproval, it.at)
 			return nil
 		}

@@ -136,6 +136,26 @@ The row of a change outside keeps the result that was found (`toolcall.StoredRes
 The rows of an order, over all its attempts, say what the agent changed. A second attempt gets the result of a change
 that was already made instead of making it twice.
 
+**A payment after an earlier attempt** (FG58, GT11). Code cannot know whether another payee is another debt, and money does not
+come back. So a call waits for a person ([turn.md](turn.md), "A call that waits for a yes") when all of this holds:
+
+1. It changes something outside, is no call of the sandbox, and moves money.
+2. It got no result of an earlier attempt: no change with the same tool, target and arguments is left.
+3. Another attempt of the order has a change row that is outside, is no row of the sandbox, moves money, was not refused, and gave
+   its result to no call of this attempt. The tool may be another one. Neither the target nor the kind of effect matters.
+
+`port.ToolPlan.Money` says whether a call moves money: no, yes, or not known. Not known is the zero value and counts as yes, so a
+gateway that forgets the field, and a tool that has no such mark, wait rather than pay. The change row keeps the value, because the
+tool can be changed or gone when the next attempt asks. A row from before the field is not known.
+
+A row of point 3 that is still planned is closed at its owner first (`CloseKey`), once in the life of a run on a copy. When the
+owner says that the call never ran, the row does not count. When the new attempt first repeats the payments of the old one, it gets
+their results, no row of point 3 is left, and nothing waits. This is still known when the run is read from its journal
+(`Deps.Repeated`). `Stats.EarlierPayments` counts the parks, without an organization.
+
+The rule about another change to the same outside target stands beside this one, for every tool. What stays open on purpose: a
+change that moves no money and goes to another target is made and asks nobody.
+
 A run that is taken up again gives a call whose row is done, with a stored result, that result, and asks nobody. A change
 that a person said was not made (`DecideChange`, [ownership.md](ownership.md)) gets the result
 `engine/change_not_made.txt`, and the model may call again, with a new key. For one that was made, the platform stores

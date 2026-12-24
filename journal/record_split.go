@@ -78,6 +78,8 @@ func split(body proto.Message) []recordLine {
 			Checkpoint:      m.GetCheckpointRef(),
 			IntervalSegment: m.GetIntervalSegment(),
 			Note:            m.GetNote(),
+			Earlier:         m.GetEarlier(),
+			EarlierCount:    m.GetEarlierCount(),
 		}}}
 	case *journalv1.Close:
 		return []recordLine{{Type: lineClose, Close: splitClose(m)}}

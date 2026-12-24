@@ -272,6 +272,8 @@ func (r *working) Fence() core.Fence        { return r.fence }
 func (r *working) Row() runstate.RunRow     { return r.row }
 func (r *working) Left() time.Duration      { return r.left }
 
+func (r *working) Earlier() runstate.EarlierChanges { return runstate.EarlierChanges{} }
+
 func (r *working) SentBefore(core.ToolKey) bool { return !r.unsent }
 
 func (r *working) Pieces() *prompt.Pieces {

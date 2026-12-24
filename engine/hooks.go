@@ -61,10 +61,12 @@ type plainLifecycle struct {
 func (l plainLifecycle) Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error {
 	in := runstate.ParkInput{
 		Org: r.Context().Org, Run: r.Context().Run, Order: r.Context().Order, Reason: why, OrderState: core.OrderParked, DueAt: due,
-		Flags: r.Flags(),
+		Flags: r.Flags(), Earlier: r.Earlier(),
 	}
 	if why != core.ParkJournalUnavailable {
-		at, err := appendBody(r, journal.KindPark, &journalv1.Park{Reason: uint32(why), DueAt: dueBody(due), Note: note})
+		at, err := appendBody(r, journal.KindPark, &journalv1.Park{
+			Reason: uint32(why), DueAt: dueBody(due), Note: note, Earlier: in.Earlier.Texts(), EarlierCount: uint32(in.Earlier.Count),
+		})
 		if err != nil {
 			return err
 		}

@@ -418,6 +418,7 @@ func (x *external) leave(ctx context.Context) error {
 			r.plan.Call, r.plan.Key = r.ToolCall, row.Key
 			r.plan.Plan = port.ToolPlan{
 				Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope, Digest: row.Digest, Sandbox: row.Sandbox,
+				Money: row.Money,
 			}
 			r.settled = !row.Sandbox
 		}

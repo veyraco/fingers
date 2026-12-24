@@ -50,7 +50,8 @@ import (
 // it holds.
 type Approvals interface {
 	// Approved returns the digests of the calls that got a yes since the run parked last. One digest is one yes
-	// for one call. That includes a yes that was given while the run waited with its place (Engine.Approve), and for a run
+	// for one call. After a park with core.ParkEarlierPayment only the yes of a person counts, never that of a rule or of an
+	// agent. That includes a yes that was given while the run waited with its place (Engine.Approve), and for a run
 	// that never parked every yes since it began. It returns the same ones when it is asked again before the run parks once
 	// more: the copy that asked first may have died.
 	Approved(ctx context.Context, rc port.RunContext) ([]core.Digest, error)
@@ -107,9 +108,12 @@ func (l *Lifecycle) Park(ctx context.Context, r engine.Run, why core.ParkReason,
 	rc, saved := r.Context(), l.leave(ctx, r).CheckpointRef
 	in := runstate.ParkInput{
 		Org: rc.Org, Run: rc.Run, Order: rc.Order, Reason: why, DueAt: due, CheckpointRef: saved, Flags: r.Flags(),
+		Earlier: r.Earlier(),
 	}
 	if why != core.ParkJournalUnavailable {
-		entry := &journalv1.Park{Reason: uint32(why), CheckpointRef: saved, Note: note}
+		entry := &journalv1.Park{
+			Reason: uint32(why), CheckpointRef: saved, Note: note, Earlier: in.Earlier.Texts(), EarlierCount: uint32(in.Earlier.Count),
+		}
 		if !due.IsZero() {
 			entry.DueAt = timestamppb.New(due)
 		}
@@ -145,7 +149,7 @@ func (l *Lifecycle) writePark(ctx context.Context, f core.Fence, in runstate.Par
 // means that somebody looks at the run again.
 func dueWhileParked(why core.ParkReason) core.DueKind {
 	switch why {
-	case core.ParkApproval, core.ParkNeedsApprovalAgain:
+	case core.ParkApproval, core.ParkNeedsApprovalAgain, core.ParkEarlierPayment:
 		return core.DueApprovalDeadline
 	case core.ParkAnswer:
 		return core.DueReminder
