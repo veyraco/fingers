@@ -339,7 +339,8 @@ func before(ref journal.Ref) runstate.RunCursor {
 	return c
 }
 
-// take does what the row of a run asks for: a run that got its place starts, and signals reach a run that is here.
+// take does what the row of a run asks for: a run that got its place starts, and signals reach a run that is here. In a shard
+// that the copy gives away nothing starts, and signals still reach the runs.
 func (e *Engine) take(s *shardRuns, row runstate.RunRow) {
 	ref := journal.Ref{Org: row.Org, Run: row.ID}
 	e.mu.Lock()
@@ -384,9 +385,18 @@ func (e *Engine) memory() float64 {
 
 // Wake says that something happened to a run (FP10). It only looks where the run is: the rest is done by a task, and what
 // a lost wake would have brought is found by the next Sweep.
+//
+// While the copy gives the shard away, a wake for a signal still reaches a run that is here, because a stop must not wait for
+// the next holder (GT6). Every other wake gets WakeNotHolder: the copy starts no run of the shard any more.
 func (e *Engine) Wake(org core.OrgID, run core.RunID, why WakeReason) WakeStatus {
-	s := e.shard(core.ShardOf(run, e.c.Shards))
-	if s == nil || !e.holdsShard(s) || e.leaves(s) {
+	s, ref := e.shard(core.ShardOf(run, e.c.Shards)), journal.Ref{Org: org, Run: run}
+	if s == nil || !e.holdsShard(s) {
+		return WakeNotHolder
+	}
+	e.mu.Lock()
+	hears := !s.leaving || why == WakeSignal && s.actors[ref] != nil
+	e.mu.Unlock()
+	if !hears {
 		return WakeNotHolder
 	}
 	if why != WakeSignal {
@@ -400,13 +410,14 @@ func (e *Engine) Wake(org core.OrgID, run core.RunID, why WakeReason) WakeStatus
 			return WakeOverCapacity
 		}
 	}
-	e.look(s, journal.Ref{Org: org, Run: run})
+	e.look(s, ref)
 	return WakeAccepted
 }
 
 // Approve gives a yes to a run that keeps its place while it waits (S-101, U18): of a person, or of the host for a call that
-// it holds. It reports false when the run does not wait for one of these calls at this moment, and the yes is then not
-// used: the run gets it from Lifecycle.Resume.
+// it holds. It reports false when the run does not wait for one of these calls at this moment, or when the copy gives the
+// shard away, and the yes is then not used: the run gets it from Lifecycle.Resume. After true the call runs here, also when
+// the shard begins to leave at that moment.
 //
 // A yes carries no source, and the engine can add a person to a call that the plan only held. Such a call gets an entry
 // port.UpdateRequest and parks with core.ParkApproval, and the host must not give its own yes to it until a person has
@@ -421,9 +432,9 @@ func (e *Engine) Approve(org core.OrgID, run core.RunID, digests ...core.Digest)
 		return false
 	}
 	e.mu.Lock()
-	a := s.actors[journal.Ref{Org: org, Run: run}]
+	a, leaving := s.actors[journal.Ref{Org: org, Run: run}], s.leaving
 	e.mu.Unlock()
-	return a != nil && a.approved(digests)
+	return a != nil && !leaving && a.approved(digests)
 }
 
 // held returns the shards of the copy in the order of their numbers, so that a schedule can be repeated.
@@ -439,13 +450,11 @@ func (e *Engine) held() []*shardRuns {
 }
 
 // Sweep looks through the runs of all shards (FP10). Somebody calls it once a second, one call at a time: it finds what no
-// wake told about, and lets runs that wait for long give up memory when it is short.
+// wake told about, and lets runs that wait for long give up memory when it is short. A shard that the copy gives away is
+// looked through as well: the runs that are still here hear of a stop within a second (GT6), and take starts none.
 func (e *Engine) Sweep(ctx context.Context) error {
 	var first error
 	for _, s := range e.held() {
-		if e.leaves(s) {
-			continue
-		}
 		if err := e.sweepShard(ctx, s); err != nil && !errors.Is(err, ErrLost) && first == nil {
 			first = err
 		}
