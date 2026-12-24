@@ -212,6 +212,7 @@ func (b *box) find(ctx context.Context) error {
 		b.opened++
 		b.meter = meter{since: now, last: now, parts: b.parked}
 		b.owed = b.private || len(b.hosts) > 0
+		b.news = held.Last.Restored // PROOF
 		open = true
 	default: // it does not exist any more, and the next one is another: the model is told (FG39)
 		b.news = true
