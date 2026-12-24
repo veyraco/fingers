@@ -54,8 +54,14 @@ type shardRuns struct {
 	listed   int                  // the runs that were counted last
 	tasks    int                  // that may still write
 	actors   map[journal.Ref]*actor
-	left     map[journal.Ref]time.Duration // runs that ended their work here while the shard was leaving: since when they had their place
-	visited  map[journal.Ref]int32         // parked runs whose signals wait for a place: up to which one they were read
+	left     map[journal.Ref]leftRun // runs that ended their work here while the shard was leaving
+	visited  map[journal.Ref]int32   // parked runs whose signals wait for a place: up to which one they were read
+}
+
+// leftRun is what the copy knows of such a run, for the case that the shard is kept.
+type leftRun struct {
+	began  time.Duration // since when it had its place
+	stayed bool          // it only gave its place up for the next holder, and nothing of it was ended
 }
 
 // New returns the engine of a copy. It begins suspended and without a shard; shard.Keeper gives it both.
@@ -132,7 +138,7 @@ func (e *Engine) Adopt(g runstate.ShardGrant, previous *runstate.Lease) {
 	s := &shardRuns{
 		id: g.Shard, epoch: g.Epoch, previous: previous, grant: g, ctx: ctx, cancel: cancel, adopting: true, tasks: 1,
 		actors: map[journal.Ref]*actor{}, here: map[journal.Ref]bool{}, visited: map[journal.Ref]int32{},
-		left: map[journal.Ref]time.Duration{},
+		left: map[journal.Ref]leftRun{},
 	}
 	e.mu.Lock()
 	e.shards[g.Shard] = s
@@ -304,10 +310,11 @@ func (e *Engine) start(s *shardRuns, a *actor) bool {
 	if ok {
 		s.actors[a.ref] = a
 		s.tasks++
-		if began, was := s.left[a.ref]; was {
+		if left, was := s.left[a.ref]; was {
 			delete(s.left, a.ref)
 			if a.taken == nil && a.row.State == core.RunRunning {
-				a.began = began // its interval in the store is still the same one, so its time goes on counting (FG45)
+				a.began = left.began // its interval in the store is still the same one, so its time goes on counting (FG45)
+				a.stayed = left.stayed
 			}
 		}
 		if s.adopting {
@@ -328,7 +335,7 @@ func (e *Engine) gone(a *actor) {
 	delete(a.shard.actors, a.ref)
 	a.shard.tasks--
 	if a.shard.leaving || a.leaves { // Keep can come between the moment at which the run saw it and this one
-		a.shard.left[a.ref] = a.began
+		a.shard.left[a.ref] = leftRun{began: a.began, stayed: a.gaveUp}
 	}
 }
 

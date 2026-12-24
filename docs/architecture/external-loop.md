@@ -85,6 +85,7 @@ looks only at the rows of other attempts. So no start is written while a change 
 | What happens | What the run does |
 | --- | --- |
 | The copy dies or hands the shard over | The loop goes on at its worker, which repeats its request until the next holder answers. That holder knows the last start from the journal and serves its first request at once. Until one comes it asks `Running` |
+| The copy takes a hand-over back and keeps the shard | It takes the last start from the journal and goes on with the loop that runs, as a next holder would. A call that waited for a yes waits again under its first key |
 | `Running` gives the id of the last start | The run waits for a request, and asks again after 5 minutes without one |
 | `Running` gives nothing, or another id | The loop is over. Its open calls are closed and a new one is started, or the attempt ends when a change is uncovered |
 | `Running` gives an error | It is asked again for 1 minute. Then the attempt ends, as after a start that fails |

@@ -128,8 +128,9 @@ func newExternal(a *actor, entries []journal.Entry) (*external, error) {
 		}
 		return nil
 	})
-	// A run that nobody took over had parked, or is new. A loop that still runs was told to stop, and the next start ends it.
-	x.over = x.over || a.taken == nil
+	// A run that nobody took over had parked, or is new. A loop that still runs was told to stop, and the next start ends it. Only a
+	// run that stayed here when its shard was kept told its loop nothing: the loop goes on, as after a takeover.
+	x.over = x.over || a.taken == nil && !a.stayed
 	return x, err
 }
 
@@ -393,8 +394,8 @@ func (x *external) work(ctx context.Context, an *answer) (more bool, err error) 
 	return more, x.e.h.Sandbox.EndOfTurn(ctx, x.actor)
 }
 
-// leave gives the open calls of a loop that is over a result, so that no later loop has them. None of them runs, and their rows
-// need no look: all of them were settled when the run was taken up (reconcile), except those of commands in the sandbox.
+// leave gives the open calls of a loop that is over a result, so that no later loop has them. None of them runs. Their
+// rows were settled when the run was taken up (reconcile), except those that were left for their first keys (commands).
 func (x *external) leave(ctx context.Context) error {
 	an := x.open
 	x.open = nil
@@ -420,7 +421,7 @@ func (x *external) leave(ctx context.Context) error {
 				Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope, Digest: row.Digest, Sandbox: row.Sandbox,
 				Money: row.Money,
 			}
-			r.settled = !row.Sandbox
+			r.settled = !slices.ContainsFunc(x.commands, func(c *runstate.ChangeRow) bool { return c.Key == row.Key })
 		}
 		results = append(results, r)
 	}

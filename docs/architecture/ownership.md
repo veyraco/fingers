@@ -138,6 +138,8 @@ fence, the store has heard of nothing, and the epoch stays. The runs begin turns
 - **Only while the lease is proven.** A copy that has stopped takes nothing back until it may act again.
 - **Never in a copy that ends.** `Drain` gives everything away, also a shard that it was giving away to even out the load
   before. Its own limit is the 60 s above.
+- **A loop outside goes on.** The copy takes the last start from the journal and goes on with the loop that runs, as a next
+  holder would ([external-loop.md](external-loop.md#when-a-side-goes-away)). No loop is stopped and none is started for it.
 - **Until `Lose` has returned the shard counts as leaving**, so a second `Lose` never begins beside the first. When another copy
   took the shard in that short time, the owner is told again that it is lost.
 
