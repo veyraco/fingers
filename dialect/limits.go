@@ -25,6 +25,10 @@ const (
 	MaxOutputSchemaBytes = 16384
 )
 
+// MaxServedModelBytes is the longest name of a served model that a reader keeps, in bytes of UTF-8, guess. A longer one
+// is no name of a model, and a reader would keep it for as long as the answer lasts.
+const MaxServedModelBytes = 256
+
 // CheckLimits refuses stop sequences and an output schema that no family writes: too many, too long, empty, not UTF-8, or
 // a schema that is not one JSON object. The writer of a step calls it, and CheckAnswer does. The text of the error holds
 // no part of the options.

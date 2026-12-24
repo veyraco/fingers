@@ -48,6 +48,7 @@ type reading struct {
 	events   []string // without the usage and what goes back with the reasoning
 	opaque   []string
 	usage    dialect.Usage
+	served   dialect.Served
 	complete bool
 	err      error
 }
@@ -76,7 +77,7 @@ func (r *reading) emit(e dialect.Event) {
 }
 
 func (r *reading) String() string {
-	return fmt.Sprintf("%q %q %+v %t %v", r.events, r.opaque, r.usage, r.complete, r.err)
+	return fmt.Sprintf("%q %q %+v %+v %t %v", r.events, r.opaque, r.usage, r.served, r.complete, r.err)
 }
 
 // read gives the chunks to a new reader, each in memory that is overwritten afterwards.
@@ -95,6 +96,7 @@ func read(m dialect.ModelRecord, chunks ...[]byte) *reading {
 		r.err = err
 	}
 	r.complete = reader.Complete()
+	r.served = dialect.ServedBy(reader)
 	return r
 }
 
@@ -154,6 +156,10 @@ func TestStreamsOfTheCorpusAtEveryCut(t *testing.T) {
 
 			stream := f.bytes()
 			whole := read(dialect.ModelRecord{Family: dialect.OpenAIChat}, stream)
+			// Every recorded stream names its model and no tier.
+			if want := (dialect.Served{Model: "model-1"}); whole.served != want {
+				t.Errorf("the served model is %+v, want %+v", whole.served, want)
+			}
 			if !reflect.DeepEqual(whole.events, want) {
 				t.Errorf("the events are\n%q, want\n%q", whole.events, want)
 			}
@@ -379,9 +385,10 @@ func TestReaderAllocatesNothingPerEvent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	const who = `,"model":"model-1","service_tier":"default"`
 	chunks := [][]byte{
-		[]byte(chunkOf(`"reasoning_content":"a\nb"`, "", "")),
-		[]byte(chunkOf(`"content":"plain text"`, "", "")),
+		[]byte(chunkOf(`"reasoning_content":"a\nb"`, "", who)),
+		[]byte(chunkOf(`"content":"plain text"`, "", `,"model":"model\u002d1","service_tier":null`)),
 		[]byte(chunkOf(`"content":"with \"escapes\" \ud83d\ude48"`, "", `,"usage":{"prompt_tokens":10,"completion_tokens":1}`)),
 		[]byte(chunkOf(`"tool_calls":[{"index":0,"id":"a","function":{"name":"write","arguments":"{\"t\":\"x\"}"}}]`, "", "")),
 	}
