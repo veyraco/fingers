@@ -298,10 +298,11 @@ A parked run belongs to the platform. It makes each step below in a transaction 
   other one, under the id of the ended run. Such a run ends as stopped, a call in flight is not cut, and `CloseWith` closes its order
   as cancelled. That is the end of a run too, so the rule goes on one level down. A sub-job that comes to its end by itself first
   stays done or not finished. A sub-job that was closed from outside while its run works is closed, but that run goes on: it gets the
-  stop too, and the order stays as it was closed, without the mark. A parked run has not ended, and neither has one whose shard changes hands or is kept.
+  stop too, and the order stays as it was closed, without the mark. A parked run has not ended, and neither has one whose shard changes
+  hands or is kept.
 - **A sweep repeats that step** for every order whose placing run has ended and that is open or has a run that has not ended
-  (`mem.Database.LeftBehind`). So nothing is lost when
-  a process dies between the end and the step, or between the mark and the stop. A repeat changes nothing.
+  (`mem.Database.LeftBehind`). So nothing is lost when a process dies between the end and the step, or between
+  the mark and the stop. A repeat changes nothing.
 - **A sub-job whose placing run has ended stays closed (FG49, FG58, RC78).** The platform asks `CheckMove` in the step that changes an
   order from outside, with the run that placed it. Opened again, such a sub-job would work beside a later attempt that can have placed
   the same work anew. The refusal says what a person can do: open the order above again, or give the work anew.
