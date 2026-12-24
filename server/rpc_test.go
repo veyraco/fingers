@@ -235,6 +235,21 @@ func TestBadRequests(t *testing.T) {
 	}
 }
 
+// TestGap: a batch behind a gap is an answer with the number of the last stored batch, not an error, and nothing is logged.
+func TestGap(t *testing.T) {
+	r := newRig()
+	r.accepts = 3
+	batch := mirrorRequest()
+	batch.Sequence = 5
+	answer, err := r.client(t, RoleRunDoor).MirrorSession(t.Context(), connect.NewRequest(batch))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := answer.Msg.GetAcceptedSequence(); n != 3 || len(r.logs) != 0 {
+		t.Errorf("the answer is %d, and the log says %q", n, r.logs)
+	}
+}
+
 // TestErrorCodes: the worker of an external loop does something else after each of the three errors, so each has its code; and
 // the text of an unknown error goes neither to the caller nor into the log.
 func TestErrorCodes(t *testing.T) {

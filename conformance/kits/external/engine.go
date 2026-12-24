@@ -25,7 +25,6 @@ const (
 var (
 	errNoAnswer = errors.New("external: the kit gives no answer")
 	errRequest  = errors.New("external: the request cannot be used")
-	errGap      = errors.New("external: a batch before this one is missing")
 	errNoModel  = errors.New("external: the model does not answer this loop")
 )
 
@@ -102,7 +101,7 @@ type seen struct {
 	sent     map[uint64][][]byte // the entries of each, the first time
 	nth      map[uint64]int
 	mirrored int    // when the last batch came that counts
-	refused  uint64 // the batch that the kit did not store
+	refused  uint64 // the batch that the kit did not store, or the one that it misses in front of a gap
 	lost     bool   // a batch was lost, and none was stored since
 	saidLost bool
 
@@ -129,7 +128,8 @@ type call struct {
 	stop      bool
 	given     bool // the worker got the result
 	gave      time.Duration
-	covered   bool // the stored batches say that the session holds the result
+	covered   bool   // the stored batches say that the session holds the result
+	by        uint64 // the first one that says so
 }
 
 type kind uint8
@@ -157,6 +157,7 @@ type deed struct {
 	kept  bool          // with err: the request was carried out, and only its answer got lost
 	stop  bool          // the call does not run, and its answer says stop
 	lose  bool          // the batch is not stored, and the answer says so
+	gap   bool          // the batch before this one is gone, so this one comes behind a gap
 }
 
 // wrong notes a broken rule. The same text is noted once.
@@ -385,28 +386,42 @@ func (d *desk) MirrorSession(ctx context.Context, in *enginev1.MirrorSessionRequ
 	case o.err != nil && !o.kept:
 		return nil, r.refuse(s, o.err)
 	}
-	switch {
-	case o.lose || in.GetDroppedBefore():
+	if o.gap && r.stored > 0 && number == r.stored+1 {
+		r.forget(s)
+	}
+	switch gap := number > r.stored+1; {
+	case o.lose || in.GetDroppedBefore() || gap: // the answer is lower than the number of the batch, and no error
 		s.lost, s.mirrored = true, at
-		if o.lose {
-			s.refused = number
+		if o.lose || gap {
+			s.refused = r.stored + 1
 		}
 	case number == r.stored+1:
 		r.stored, r.entries = number, append(r.entries, in.GetEntries()...)
 		s.lost, s.refused, s.mirrored = false, 0, at
 		for _, c := range holds {
-			c.covered = true
+			if !c.covered {
+				c.covered, c.by = true, number
+			}
 		}
 		for _, c := range leaves {
 			c.covered = false
 		}
-	case number > r.stored:
-		return nil, errGap
 	}
 	if o.err != nil {
 		return nil, r.refuse(s, o.err)
 	}
 	return &enginev1.MirrorSessionResponse{AcceptedSequence: r.stored}, nil
+}
+
+// forget takes the last stored batch, which the loop s sent, out of the journal again.
+func (r *run) forget(s *seen) {
+	for _, c := range r.order {
+		if c.covered && c.by == r.stored {
+			c.covered = false
+		}
+	}
+	r.entries = r.entries[:len(r.entries)-len(s.sent[r.stored])]
+	r.stored--
 }
 
 // checkBatch checks a batch when it comes.

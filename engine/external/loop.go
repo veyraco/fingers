@@ -418,18 +418,16 @@ func (l *loop) mustStop() bool {
 	return l.dropped() || l.run.Steered() && !l.run.Uncovered()
 }
 
-// mirror stores a batch. A repeated one is only acknowledged.
+// mirror stores a batch. A repeated one is only acknowledged. One behind a gap is no error (proposal FX-30-2): nothing of it is
+// stored, it covers no call, and the number in the answer, which is below its own, tells the worker where to go on.
 func (l *loop) mirror(q *request) error {
 	b, stored := q.batch, l.run.Mirrored()
 	switch {
 	case b.dropped: // what is in it has a hole in front of it, or may not know a change
 		q.answer(answer{accepted: stored})
 		return errDropped
-	case b.Sequence <= stored:
+	case b.Sequence != stored+1:
 		q.answer(answer{accepted: stored})
-		return nil
-	case b.Sequence > stored+1:
-		q.answer(answer{accepted: stored, err: errGap})
 		return nil
 	}
 	err := l.run.Mirror(b.Sequence, b.Entries, b.OpenCallIDs)

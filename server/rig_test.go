@@ -38,7 +38,8 @@ type rig struct {
 	wakes    []engine.WakeReason
 	external int
 	sweeps   []time.Duration
-	refuses  bool // Engine.Drain was called
+	refuses  bool   // Engine.Drain was called
+	accepts  uint64 // the last stored batch; a later one is not stored
 
 	// the keeper
 	valid   bool
@@ -146,7 +147,7 @@ func (e rigEngine) ExternalToolCall(context.Context, core.OrgID, core.RunID, eng
 
 func (e rigEngine) MirrorSession(_ context.Context, _ core.OrgID, _ core.RunID, in engine.ExternalBatch) (uint64, error) {
 	e.r.external++
-	return in.Sequence, e.r.err
+	return min(in.Sequence, e.r.accepts), e.r.err
 }
 
 func (e rigEngine) EndExternalLoop(context.Context, core.OrgID, core.RunID, engine.ExternalOutcome) error {

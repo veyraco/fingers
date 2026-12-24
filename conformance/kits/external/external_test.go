@@ -44,6 +44,7 @@ type style struct {
 	saysNone  bool // knows after a restart that no loop runs
 	endsQuiet bool // sends no report after Stop
 	strict    bool // gives an error for a Stop of a start that does not run
+	resends   bool // keeps its batches, and goes on behind the last stored one when the engine has not stored them all
 }
 
 const (
@@ -92,6 +93,7 @@ const (
 	hidesLoss      = "does not say that it lost a batch"
 	saysLossOnce   = "says only once that it lost a batch"
 	ignoresLoss    = "goes on behind a batch that was not stored"
+	repeatsGap     = "sends a batch behind a gap again, and not the one that is missing"
 	alwaysLost     = "says of every batch that one before it was lost"
 	ignoresStop    = "goes on after an answer that says stop"
 	leavesCalls    = "ends without waiting for the calls that it sent"
@@ -150,9 +152,17 @@ type loop struct {
 	open    []string // the calls whose results the session does not hold
 	named   []string // the calls that a batch has named
 	number  uint64   // the last batch
-	lost    bool     // a batch was lost, and none was stored since
+	made    []string // every call
+	kept    map[uint64]batch
+	lost    bool // a batch was lost, and none was stored since
 	stop    bool
 	calls   int
+}
+
+// batch is a batch that was sent, and the calls whose results it holds.
+type batch struct {
+	in    *enginev1.MirrorSessionRequest
+	holds []string
 }
 
 func at(rc port.RunContext) ref { return ref{rc.Org, rc.Run} }
@@ -209,7 +219,7 @@ func (w *worker) admit(rc port.RunContext, in port.ExternalStart) (wait, start b
 		w.rt.Sleep(10 * time.Millisecond)
 		w.mu.Lock()
 	}
-	l := &loop{w: w, rc: rc, in: in, session: slices.Clone(in.Resume), number: in.Sequence, heard: w.rt.Steady()}
+	l := &loop{w: w, rc: rc, in: in, session: slices.Clone(in.Resume), number: in.Sequence, heard: w.rt.Steady(), kept: map[uint64]batch{}}
 	l.ctx, l.end = context.WithCancel(context.Background())
 	l.last, l.leave = context.WithCancel(context.Background())
 	l.asks, l.drop = context.WithCancel(l.ctx)
@@ -520,7 +530,7 @@ func (l *loop) makes(calls []ModelCall) bool {
 		}
 		ids = append(ids, id)
 	}
-	l.open = slices.Clone(ids)
+	l.open, l.made = slices.Clone(ids), append(l.made, ids...)
 	send := func(i int) { w.rt.Go("call", func() { results.Put(l.call(ids[i], calls[i])) }) }
 	send(0)
 	for i := 1; i < len(calls) && !w.style.oneByOne; i++ {
@@ -635,7 +645,7 @@ func (l *loop) mirror() bool {
 		l.named = append(l.named, l.open...)
 	}
 	accepted := uint64(0)
-	send := func() error {
+	send := func(in *enginev1.MirrorSessionRequest) error {
 		return l.repeat(l.ctx, aBatch, func(ctx context.Context, attempt int) error {
 			if attempt > 1 && w.is(growsBatch) {
 				in.Entries = append(slices.Clone(in.Entries), []byte("One more."))
@@ -651,10 +661,23 @@ func (l *loop) mirror() bool {
 	}
 	if w.is(manyBatches) {
 		l.number++
-		w.rt.Go("batch", func() { _ = send() })
+		w.rt.Go("batch", func() { _ = send(in) })
 		return true
 	}
-	switch err := send(); {
+	l.kept[in.Sequence] = batch{in, without(l.made, l.open)}
+	err := send(in)
+	for n := 0; n < 5 && err == nil && accepted < in.Sequence && w.is(repeatsGap); n++ {
+		err = send(in)
+	}
+	for n := 0; n < 5 && err == nil && accepted < in.Sequence && w.style.resends && !in.DroppedBefore; n++ {
+		b, ok := l.kept[accepted+1]
+		if !ok {
+			break
+		}
+		b.in.OpenCallIds = without(l.made, b.holds) // also the calls whose results came after it was sent first
+		err = send(b.in)
+	}
+	switch {
 	case err != nil:
 		return false
 	case accepted >= in.Sequence || w.is(ignoresLoss):
@@ -663,6 +686,11 @@ func (l *loop) mirror() bool {
 		l.lost = !w.is(saysLossOnce) || !l.lost
 	}
 	return true
+}
+
+// without returns the ids of all that are not in some.
+func without(all, some []string) []string {
+	return slices.DeleteFunc(slices.Clone(all), func(id string) bool { return slices.Contains(some, id) })
 }
 
 // subject returns the worker as a subject of the kit. change makes it another one.
@@ -732,6 +760,7 @@ func TestOtherGoodWorkersPass(t *testing.T) {
 		"knows that no loop outlives it":                {saysNone: true},
 		"no report after Stop":                          {endsQuiet: true},
 		"an error for a Stop of another start":          {strict: true},
+		"sends the missing batches again":               {resends: true},
 	} {
 		for seed := uint64(1); seed <= 4; seed++ {
 			if r, _ := simulated(t.Context(), t, seed, func(w *worker) { w.style = how }, nil); !r.OK() || len(r.Skipped) != 0 {
@@ -841,6 +870,7 @@ func TestBrokenWorkersFail(t *testing.T) {
 		{hidesLoss, "a batch that the worker lost"},
 		{saysLossOnce, "a batch that the worker lost"},
 		{ignoresLoss, "a batch that was not stored"},
+		{repeatsGap, "a batch behind a gap"},
 		{ignoresStop, "a stop beside other calls"},
 		{leavesCalls, "a stop beside other calls"},
 		{cancelsCalls, "a stop beside other calls"},

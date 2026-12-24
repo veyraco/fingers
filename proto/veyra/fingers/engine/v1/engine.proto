@@ -155,7 +155,10 @@ message MirrorSessionRequest {
 }
 
 message MirrorSessionResponse {
-  // The highest batch number the engine has journalled.
+  // The highest batch number the engine has journalled. Not below the number of the batch:
+  // the batch is stored. Below it: nothing of the batch is stored, because one before it is
+  // missing or was lost. The worker then sends the batch after this number, or sets
+  // dropped_before when it no longer has it.
   uint64 accepted_sequence = 1;
 }
 

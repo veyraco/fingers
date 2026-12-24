@@ -18,7 +18,6 @@ const askLook = time.Second
 
 var (
 	errRequest = errors.New("external: a call needs its origin, an id and a tool, and a batch its number")
-	errGap     = errors.New("external: a batch before this one is missing")
 	errOutcome = errors.New("external: an unknown outcome of an external loop")
 
 	errDone = errors.New("external: every result of the last calls ends the run") // not a failure
@@ -103,8 +102,8 @@ func (s *Server) ToolCall(ctx context.Context, r engine.ExternalRun, in engine.E
 	return a.result, a.err
 }
 
-// Mirror implements engine.ExternalLoopServer. The number that comes back can be lower than that of the batch: the one behind a
-// lost batch is not stored.
+// Mirror implements engine.ExternalLoopServer. A number below that of the batch says that it was not stored:
+// a batch was lost, or one before it is missing.
 func (s *Server) Mirror(ctx context.Context, r engine.ExternalRun, in engine.ExternalBatch) (accepted uint64, err error) {
 	if in.Sequence == 0 {
 		return 0, errRequest
