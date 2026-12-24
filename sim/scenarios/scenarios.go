@@ -1,0 +1,617 @@
+package scenarios
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/veyraco/fingers/conformance/texts"
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/fake"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/sim/checkers"
+	"github.com/veyraco/fingers/sim/kernel"
+)
+
+// situation is one scenario before its Worlds are built.
+type situation struct {
+	name  string
+	until time.Duration
+	build func(w *kernel.World, s setup, t *tally)
+	// reaches is what the seeds must lead to, each in at least one of so many seeds.
+	reaches map[string]int
+}
+
+// All returns every scenario of the engine (FG30). The command fingers-sim hands them to kernel.Main.
+func All() []kernel.Scenario {
+	var out []kernel.Scenario
+	for _, s := range situations() {
+		out = append(out, s.scenario(setup{}, nil))
+	}
+	return out
+}
+
+func (s situation) scenario(in setup, t *tally) kernel.Scenario {
+	return kernel.Scenario{Name: s.name, Until: s.until, Build: func(w *kernel.World) { s.build(w, in, t) }}
+}
+
+func situations() []situation {
+	return []situation{
+		{"kill", 70 * time.Second, kill, map[string]int{
+			"died: check": 100, "died: build": 100, "died: send": 100, "died: read": 100, "died: answer": 100, "died: tools": 100,
+			"died: results": 100, "died: the end": 100, "the next one died too": 100, "a person is asked": 100, "finished": 4,
+		}},
+		{"freeze", 70 * time.Second, freeze, map[string]int{
+			"before the row": 10, "after the row": 10, "at the call": 10, "after the call": 10, "late entries": 100, "finished": 4,
+		}},
+		{"sleep", 8 * time.Minute, sleep, map[string]int{"moved": 2, "finished": 2}},
+		{"journal-lost", 5 * time.Minute, journalLost, map[string]int{
+			"another attempt": 4, "a person is asked": 100, "nobody knows": 100, "told once": 100, "finished": 4,
+		}},
+		{"primary", 100 * time.Second, primary, map[string]int{"moved": 2, "finished": 2}},
+		{"leases", 3 * time.Minute, leases, map[string]int{"moved": 4, "finished": 2}},
+		{"close-storm", 100 * time.Second, closeStorm, map[string]int{"died": 4, "finished": 2}},
+		{"stop", 45 * time.Second, stop, map[string]int{"stopped": 2, "finished": 100}},
+		{"sandbox-hold", 14 * time.Minute, sandboxHold, map[string]int{"another sandbox": 4, "died": 4, "finished": 2}},
+		{"sandbox-save", 100 * time.Second, sandboxSave, map[string]int{"another sandbox": 20, "died": 4, "finished": 2}},
+		{"shards", shardsUntil, shardsMove, map[string]int{"both died": 2, "adopted": 2}},
+	}
+}
+
+// tally counts what the seeds of a scenario led to. A nil tally counts nothing.
+type tally struct {
+	mu sync.Mutex
+	of map[string]int
+}
+
+func (t *tally) note(what string, yes bool) {
+	if t == nil || !yes {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.of[what]++
+}
+
+// between draws a time.
+func between(w *kernel.World, low, high time.Duration) time.Duration {
+	return low + time.Duration(w.Rand().Int64N(int64((high-low)/time.Millisecond)+1))*time.Millisecond
+}
+
+func pick[T any](w *kernel.World, from []T) T { return from[w.Rand().IntN(len(from))] }
+
+// notes is what the usual job writes into a file.
+const notes = "the first line"
+
+// work places the usual job: every kind of call, changes in three turns, and a file that is read again. Its targets begin with
+// the given name.
+func (in *installation) work(name string) *job {
+	return in.place(core.PriorityOrdered, in.usual(name)...)
+}
+
+func (in *installation) usual(name string) []fake.Answer {
+	return []fake.Answer{
+		in.answer("set>"+name+"-a", "look>1", "put>"+name+"-b"), in.answer("write>notes:" + notes),
+		in.answer("pay>"+name+"-c", "set>"+name+"-d"), in.answer("read>notes", "look>2"),
+	}
+}
+
+// silence makes the payment give no answer in a quarter of the seeds: it was made, or it was lost on its way.
+func (in *installation) silence() {
+	if how := fake.Silence(in.w.Rand().IntN(8)); how == fake.SilentChanged || how == fake.SilentUnchanged {
+		in.host.Owner.Silence("pay", how)
+	}
+}
+
+// worked checks a usual job when the time is over. It has done everything once and its file is there, or a person is asked about
+// the payment, because nobody knows whether it was made (FG33).
+func (in *installation) worked(t *tally, name string, j *job) error {
+	if err := checkers.OnceEach(in.host.Owner); err != nil {
+		return err
+	}
+	if len(j.runs) != 1 {
+		return fmt.Errorf("the order %s had %d attempts", name, len(j.runs))
+	}
+	if j.asks("pay") {
+		t.note("a person is asked", true)
+		return nil
+	}
+	if err := j.ended(core.OutcomeFinished, core.OrderDone); err != nil {
+		return err
+	}
+	want := []string{name + "-a", name + "-b", name + "-c", name + "-d"}
+	if made := checkers.Targets(in.host.Owner, j.runs...); !slices.Equal(made, want) {
+		return fmt.Errorf("the changes are %v, want %v", made, want)
+	}
+	if err := j.hasFile("notes", notes); err != nil {
+		return err
+	}
+	t.note("finished", true)
+	return nil
+}
+
+// hasFile returns an error when the last sandbox of the run does not have this file.
+func (j *job) hasFile(path, content string) error {
+	boxes := j.in.host.Sandboxes.Of(j.run())
+	if len(boxes) == 0 {
+		return errors.New("the run never had a sandbox")
+	}
+	if got := string(boxes[len(boxes)-1].Files[path]); got != content {
+		return fmt.Errorf("the last of %d sandboxes has %q in the file %s, want %q", len(boxes), got, path, content)
+	}
+	return nil
+}
+
+// moved reports whether more than one copy held the shard of the job.
+func (in *installation) moved(j *job) bool { return len(in.claims.Of(j.row().RunShard)) > 1 }
+
+// steps are the points at which a copy can die, by the steps of docs/architecture/turn.md, and the end of the run. visits is how
+// often a run passes them, about.
+var steps = []struct {
+	name   string
+	points []string
+	visits int
+}{
+	{"check", []string{"engine/check"}, 5},
+	{"build", []string{"engine/build"}, 5},
+	{"send", []string{"engine/send", "model/Step"}, 5},
+	{"read", []string{"engine/read", "model/Step/answer"}, 5},
+	{"answer", []string{
+		"engine/answer", "tools/Plan", "toolcall/planned", "runstate/PlanChanges", "runstate/PlanChanges/answer", "toolcall/written",
+		"engine/seal", "engine/journal", "engine/journaled",
+	}, 4},
+	{"tools", []string{
+		"engine/tools", "toolcall/start", "tools/Execute", "tools/Execute/answer", "toolcall/ended", "runstate/SettleChange",
+		"runstate/SettleChange/answer", "sandbox/Bind/answer", "sandbox/Exec", "sandbox/Exec/answer",
+	}, 4},
+	{"results", []string{"engine/results", "engine/journal", "engine/journaled"}, 4},
+	{"the end", []string{
+		"engine/done", "proof/Check", "lifecycle/state", "runstate/EndRun", "runstate/EndRun/answer", "sandbox/Save/answer",
+		"sandbox/Release/answer",
+	}, 1},
+}
+
+// takeovers are the points at which the copy can die that takes a run over.
+var takeovers = []string{
+	"recovery/state", "recovery/read", "recovery/journal", "recovery/plan", "recovery/close-key", "runstate/CrashInterval/answer",
+	"runstate/BeginRun/answer", "tools/CloseKey/answer", "engine/journaled",
+}
+
+// kill: a copy dies at any point of any step of a turn, and in a third of the seeds the copy that takes over dies too (GT9).
+func kill(w *kernel.World, s setup, t *tally) {
+	plan := w.Rand()
+	s.tools = workshop()
+	in := install(w, s)
+	in.silence()
+	var j *job
+	begins := between(w, 0, 3*time.Second) // so the renewals of the lease fall anywhere in the run
+	in.at(begins, func() { j = in.work("one") })
+	step := pick(w, steps)
+	w.OnPoint("a", pick(w, step.points), kernel.KillHere().OnlyNth(1+plan.IntN(step.visits)))
+	if step.name == "tools" { // there is no point in the middle of a call
+		in.at(begins+between(w, 0, 4*time.Second), func() { w.Kill("a") })
+	}
+	if plan.IntN(3) == 0 {
+		w.OnPoint("b", pick(w, takeovers), kernel.KillHere().OnlyNth(1+plan.IntN(3)))
+	}
+	w.Skew("a", plan.IntN(20_001)-10_000)
+	w.Skew("b", plan.IntN(20_001)-10_000)
+	in.add("a", 1)
+	in.when(in.dead("a"), between(w, 0, 3*time.Second), func() { in.add("b", 2) })
+	in.when(in.dead("b"), between(w, 0, 3*time.Second), func() { in.add("c", 3) })
+	in.ends(70*time.Second, func() error {
+		t.note("died: "+step.name, w.Killed("a"))
+		t.note("the next one died too", w.Killed("b"))
+		return in.worked(t, "one", j)
+	})
+}
+
+// places are the points around a change at which a copy can stand still.
+var places = []struct {
+	name   string
+	points []string
+}{
+	{"before the row", []string{"toolcall/planned", "runstate/PlanChanges"}},
+	{"after the row", []string{"runstate/PlanChanges/answer", "toolcall/written", "engine/journal"}},
+	{"at the call", []string{"toolcall/start", "tools/Execute"}},
+	{"after the call", []string{"tools/Execute/answer", "toolcall/ended", "runstate/SettleChange"}},
+}
+
+// freeze: a copy stands still around a change and wakes up long after another copy took its shards. It changes nothing then,
+// and nothing that it writes counts (GT10). This is the scenario that finds a run store without its fence.
+func freeze(w *kernel.World, s setup, t *tally) {
+	plan := w.Rand()
+	s.tools = workshop()
+	in := install(w, s)
+	in.silence()
+	var j *job
+	begins := between(w, 0, 3*time.Second)
+	in.at(begins, func() { j = in.work("one") })
+	place := pick(w, places)
+	held := between(w, 12*time.Second, 32*time.Second)
+	if plan.IntN(4) == 0 {
+		held = 30 * time.Second
+	}
+	w.OnPoint("a", pick(w, place.points), kernel.FreezeHere(held).OnlyNth(1+plan.IntN(3)))
+	w.Skew("a", plan.IntN(20_001)-10_000)
+	in.add("a", 1)
+	in.at(begins+between(w, 5*time.Second, 8*time.Second), func() { in.add("b", 2) })
+	in.ends(70*time.Second, func() error {
+		t.note(place.name, in.moved(j))
+		t.note("late entries", in.rules().Late(in.org, j.run()) > 0)
+		return in.worked(t, "one", j)
+	})
+}
+
+// sleep: the machine of a copy sleeps for half a minute up to five minutes, at any moment of the job (GT10).
+func sleep(w *kernel.World, s setup, t *tally) {
+	s.tools = workshop()
+	in := install(w, s)
+	in.silence()
+	var j *job
+	begins := between(w, 0, 3*time.Second)
+	in.at(begins, func() { j = in.work("one") })
+	in.at(begins+between(w, 0, 5*time.Second), func() { w.Freeze("a", between(w, 30*time.Second, 5*time.Minute)) })
+	in.add("a", 1)
+	in.at(begins+between(w, 5*time.Second, 40*time.Second), func() { in.add("b", 2) })
+	in.ends(8*time.Minute, func() error {
+		t.note("moved", in.moved(j))
+		return in.worked(t, "one", j)
+	})
+}
+
+// journalLost: the journal is lost after a payment or after something was created, and the next attempt asks for the same, in
+// other words, with another amount, or for somebody else (GT11). Nothing is paid twice without a person, and nothing is created a
+// second time: the model is told once that it is there.
+func journalLost(w *kernel.World, s setup, t *tally) {
+	plan := w.Rand()
+	s.tools = workshop()
+	in := install(w, s)
+	name := pick(w, []string{"pay", "set"})
+	first := name + ">shop:10"
+	again := pick(w, []string{first, name + ">shop:12", name + ">baker:10"})
+	in.add("a", 1)
+	j := in.place(core.PriorityOrdered, in.answer(first), slow(in.answer("look>1"), 10*time.Second))
+	j.again = []fake.Answer{in.answer(again), in.answer("look>1"), in.answer(allDone)}
+	j.repeats()
+	answered := 1 + plan.IntN(2) // the call is on its way, or its result is in the journal
+	in.when(func() bool { return len(in.asked) >= answered }, between(w, 0, 3*time.Second), func() {
+		w.Kill("a")
+		j.lose()
+		in.add("b", 2)
+	})
+	in.ends(5*time.Minute, func() error {
+		if err := checkers.OnceEach(in.host.Owner); err != nil {
+			return err
+		}
+		made := checkers.Targets(in.host.Owner, j.runs[0]) // by the attempt whose journal is gone
+		t.note("another attempt", len(j.runs) > 1)
+		row, order := j.row(), j.order()
+		unknown := slices.ContainsFunc(j.changes(), func(c runstate.ChangeRow) bool { return c.State == core.ChangeUnknown })
+		switch {
+		case order.State == core.OrderDone:
+			t.note("finished", true)
+			if name == "set" && again == "set>shop:12" && len(j.runs) > 1 && len(made) == 1 {
+				if n := strings.Count(j.read(), earlier(name, "shop")); n != 1 {
+					return fmt.Errorf("the model was told %d times that the item was there, in %s", n, j.read())
+				}
+				t.note("told once", true)
+			}
+			return nil
+		case name == "pay" && again == "pay>shop:12" && row.State == core.RunParked && row.ParkReason == core.ParkApproval:
+			t.note("a person is asked", true)
+			return nil
+		case name == "pay" && unknown && order.State == core.OrderNotFinished:
+			t.note("nobody knows", true)
+			return nil
+		}
+		return fmt.Errorf("%q and then %q: attempt %d is %s %s, and its order is %s", first, again, row.Attempt, row.State, row.ParkReason, order.State)
+	})
+}
+
+// read returns the conversation that the model saw last in the newest attempt.
+func (j *job) read() string {
+	for i := len(j.in.asked) - 1; i >= 0; i-- {
+		if j.in.asked[i].run == j.run() {
+			return j.in.asked[i].text
+		}
+	}
+	return ""
+}
+
+// earlier is the note for a change that an earlier attempt has made, as it stands in a request.
+func earlier(tool, target string) string {
+	note := strings.NewReplacer("{{name}}", tool, "{{target}}", target).Replace(texts.Get("engine/earlier_change.txt"))
+	return strings.Trim(strconv.Quote(strings.TrimSpace(note)), `"`)
+}
+
+// primary: the run store changes its place once or twice around the death of a copy, so for a while nobody can take a shard.
+func primary(w *kernel.World, s setup, t *tally) {
+	s.tools = workshop()
+	in := install(w, s)
+	in.silence()
+	var j *job
+	begins := between(w, 0, 3*time.Second)
+	in.at(begins, func() { j = in.work("one") })
+	in.add("a", 1)
+	in.add("b", 2)
+	in.at(begins+between(w, 0, 6*time.Second), func() { w.Kill(pick(w, []string{"a", "b"})) })
+	for range 1 + w.Rand().IntN(2) {
+		in.at(begins+between(w, 0, 25*time.Second), in.db.ChangePrimary)
+	}
+	in.ends(100*time.Second, func() error {
+		t.note("moved", in.moved(j))
+		return in.worked(t, "one", j)
+	})
+}
+
+// leases: clocks run up to 5% apart and renewals of the lease are late, so copies lose their shards while they work (GT8).
+func leases(w *kernel.World, s setup, t *tally) {
+	plan := w.Rand()
+	s.tools = workshop()
+	in := install(w, s)
+	in.silence()
+	var j *job
+	begins := between(w, 0, 5*time.Second)
+	in.at(begins, func() { j = in.work("one") })
+	for i, name := range []string{"a", "b", "c"} {
+		w.Skew(name, plan.IntN(100_001)-50_000)
+		for range 2 {
+			point := pick(w, []string{"runstate/RenewLease", "runstate/RenewLease/answer"})
+			w.OnPoint(name, point, kernel.Delay(between(w, time.Second, 14*time.Second)).OnlyNth(1+plan.IntN(8)))
+		}
+		in.at(between(w, 0, time.Duration(i)*6*time.Second), func() { in.add(name, byte(i+1)) })
+	}
+	in.ends(3*time.Minute, func() error {
+		t.note("moved", in.moved(j))
+		return in.worked(t, "one", j)
+	})
+}
+
+// closeStorm: every write that settles, parks or closes arrives three times, and a copy dies around the end of a run. As many
+// orders are done as have a proof (GT19).
+func closeStorm(w *kernel.World, s setup, t *tally) {
+	plan := w.Rand()
+	s.tools, s.storm = workshop(), true
+	in := install(w, s)
+	in.silence()
+	check(in.host.Proofs.Set("open", port.ProofResult{State: port.ProofMissing, Points: []string{"the list has no end"}}))
+	names := []string{"one", "two"}
+	jobs := make([]*job, len(names))
+	for i, name := range names {
+		in.at(between(w, 0, 3*time.Second), func() { jobs[i] = in.work(name) })
+	}
+	var open *job
+	in.at(between(w, 0, 3*time.Second), func() { open = in.order(core.PriorityOrdered, "open", in.answer("look>3")) })
+	point := pick(w, []string{
+		"runstate/EndRun", "runstate/EndRun/answer", "runstate/SettleChange/answer", "runstate/Park/answer", "lifecycle/state", "proof/Check",
+	})
+	w.OnPoint("a", point, kernel.KillHere().OnlyNth(1+plan.IntN(6)))
+	in.add("a", 1)
+	in.when(in.dead("a"), between(w, 0, 3*time.Second), func() { in.add("b", 2) })
+	in.ends(100*time.Second, func() error {
+		t.note("died", w.Killed("a"))
+		if s := open.order().State; s == core.OrderDone || open.row().Outcome == core.OutcomeFinished {
+			return fmt.Errorf("the order without a proof is %s", s)
+		}
+		for i, name := range names {
+			if err := in.worked(t, name, jobs[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// stop: people stop runs while two copies are busy with eight of them. Two seconds later no step and no change of such a run
+// begins any more (GT6).
+func stop(w *kernel.World, s setup, t *tally) {
+	const effect = 2 * time.Second
+	s.tools = workshop()
+	in := install(w, s)
+	in.add("a", 1)
+	in.add("b", 2)
+	jobs, stopped := make([]*job, 8), make([]time.Duration, 8)
+	for i := range jobs {
+		name := fmt.Sprintf("job%d", i)
+		begins := between(w, 0, 2*time.Second)
+		in.at(begins, func() {
+			answers := in.usual(name)
+			for n := range answers {
+				answers[n].Wait = between(w, 0, 3*time.Second)
+			}
+			jobs[i] = in.place(core.PriorityOrdered, answers...)
+		})
+		in.at(begins+between(w, 100*time.Millisecond, 14*time.Second), func() {
+			if jobs[i].row().State != core.RunEnded {
+				stopped[i] = w.Now()
+				jobs[i].stop()
+			}
+		})
+	}
+	in.ends(45*time.Second, func() error {
+		for i, j := range jobs {
+			if stopped[i] == 0 || j.row().Outcome == core.OutcomeFinished { // it was done first
+				if err := j.ended(core.OutcomeFinished, core.OrderDone); err != nil {
+					return err
+				}
+				t.note("finished", true)
+			} else if err := j.ended(core.OutcomeStopped, core.OrderNotFinished); err != nil {
+				return err
+			}
+			if stopped[i] == 0 {
+				continue
+			}
+			t.note("stopped", true)
+			last := stopped[i] + effect
+			for _, q := range in.asked {
+				if q.run == j.run() && q.at > last {
+					return fmt.Errorf("job %d was stopped at %v, and a step began at %v", i, stopped[i], q.at)
+				}
+			}
+			for _, c := range j.changes() {
+				if at := c.CreatedAt.Sub(checkers.Began); at > last {
+					return fmt.Errorf("job %d was stopped at %v, and %s was planned at %v", i, stopped[i], c.Key, at)
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// sandboxHold: a run needs no command for longer than its sandbox is kept, so it gets another one, which has its files (FG38). In
+// half of the seeds the copy dies on the way.
+func sandboxHold(w *kernel.World, s setup, t *tally) {
+	inspect := tool("inspect", core.EffectReads, core.ScopeInside, between(w, 2*time.Minute, 6*time.Minute))
+	inspect.Limit = port.ToolLimit{MaxResultBytes: 1 << 16, Timeout: 10 * time.Minute}
+	s.tools = append(workshop(), inspect)
+	in := install(w, s)
+	in.add("a", 1)
+	j := in.place(core.PriorityOrdered, in.answer("write>notes:"+notes), in.answer("inspect>1"), in.answer("read>notes"), in.answer("write>more:"+notes))
+	if w.Rand().IntN(2) == 0 {
+		in.at(between(w, 0, 7*time.Minute), func() {
+			w.Kill("a")
+			in.add("b", 2)
+		})
+	}
+	in.ends(14*time.Minute, func() error {
+		t.note("died", w.Killed("a"))
+		t.note("another sandbox", in.files.Next > 0)
+		if err := errors.Join(j.ended(core.OutcomeFinished, core.OrderDone), j.hasFile("notes", notes), j.hasFile("more", notes)); err != nil {
+			return err
+		}
+		if n := strings.Count(j.read(), notes); n != 3 { // two calls that write it, and the result that reads it
+			return fmt.Errorf("the model saw the line %d times, in %s", n, j.read())
+		}
+		t.note("finished", true)
+		return nil
+	})
+}
+
+// sandboxSave: a copy dies between a save and the row that names it, and the sandbox may be lost at any moment, too. The next
+// sandbox starts from the last save that the broker acknowledged: package checkers looks at every one (FG39).
+func sandboxSave(w *kernel.World, s setup, t *tally) {
+	plan := w.Rand()
+	s.tools = workshop()
+	in := install(w, s)
+	in.add("a", 1)
+	j := in.place(core.PriorityOrdered, in.answer("write>notes:"+notes), in.answer("look>1"), in.answer("write>more:"+notes),
+		in.answer("read>notes", "pay>shop"), in.answer("read>more"))
+	point := pick(w, []string{
+		"sandbox/Save", "sandbox/Save/answer", "sandbox/Release/answer", "lifecycle/state", "runstate/EndRun", "runstate/SettleChange/answer",
+	})
+	w.OnPoint("a", point, kernel.KillHere().OnlyNth(1+plan.IntN(3)))
+	in.when(in.dead("a"), between(w, 0, 3*time.Second), func() { in.add("b", 2) })
+	lost := plan.IntN(2) == 0
+	if lost {
+		in.at(between(w, 0, 20*time.Second), func() { in.host.Sandboxes.Lose(j.run()) })
+	}
+	in.ends(100*time.Second, func() error {
+		t.note("died", w.Killed("a"))
+		t.note("another sandbox", in.files.Next > 0)
+		if err := errors.Join(checkers.OnceEach(in.host.Owner), j.ended(core.OutcomeFinished, core.OrderDone)); err != nil {
+			return err
+		}
+		if !lost {
+			if err := errors.Join(j.hasFile("notes", notes), j.hasFile("more", notes)); err != nil {
+				return err
+			}
+		}
+		t.note("finished", true)
+		return nil
+	})
+}
+
+const (
+	shardsUntil = 85 * time.Second
+	// planned is how many runs a copy is planned for in the scenario of the shards, and busy how many statements a copy makes in a
+	// second on a full installation: 500 turns with 0.6 statements each, as docs/notes/bench assumes.
+	planned = 60
+	busy    = 300
+)
+
+// shardsMove: five copies share 64 shards with 120 runs, and two of them die, one after the other or nearly together. This tries
+// the three guesses of package shard (GR688): the runs of a dead copy go on within 15 s when a person waits for them and within 30 s
+// otherwise, no copy gets more than its plan of runs and 10%, and looking at the shards stays below 1% of the statements.
+func shardsMove(w *kernel.World, s setup, t *tally) {
+	const begins = 15 * time.Second
+	s.tools, s.shards, s.plan = workshop(), 64, planned
+	in := install(w, s)
+	names := []string{"a", "b", "c", "d", "e"}
+	for i, name := range names {
+		in.at(between(w, 0, 5*time.Second), func() { in.add(name, byte(i+1)) })
+	}
+	waits := map[*job]time.Duration{} // since when nobody has worked on a job
+	in.at(begins, func() {
+		answer := slow(in.answer("look>1"), time.Hour)
+		for i := range 2 * planned {
+			p := core.PriorityOrdered
+			if i%6 == 0 {
+				p = core.PriorityPersonWaiting
+			}
+			in.place(p, answer)
+		}
+	})
+	death := begins + between(w, 5*time.Second, 12*time.Second)
+	for i, at := range []time.Duration{death, death + between(w, 0, 20*time.Second)} {
+		in.at(at, func() {
+			w.Kill(names[i])
+			shards := in.db.Shards()
+			for _, j := range in.jobs {
+				if shards[j.row().RunShard].Holder == (core.CopyID{byte(i + 1)}) {
+					waits[j] = w.Now()
+				}
+			}
+		})
+	}
+	most := 0
+	rt := w.Runtime("platform")
+	rt.Go("counts the runs", func() {
+		for {
+			rt.Sleep(time.Second)
+			runs, shards := map[core.CopyID]int{}, in.db.Shards()
+			for _, j := range in.jobs {
+				if c := shards[j.row().RunShard].Holder; !c.IsZero() {
+					runs[c]++
+					most = max(most, runs[c])
+				}
+			}
+		}
+	})
+	in.ends(shardsUntil, func() error {
+		t.note("both died", w.Killed("a") && w.Killed("b"))
+		t.note("adopted", len(waits) > 0)
+		next := map[core.RunID]time.Duration{}
+		for _, q := range in.asked {
+			if died, was := waits[in.of[q.run]]; was && q.at > died && next[q.run] == 0 {
+				next[q.run] = q.at - died
+			}
+		}
+		for i, j := range in.jobs {
+			if _, was := waits[j]; !was {
+				continue
+			}
+			limit := 30 * time.Second
+			if i%6 == 0 {
+				limit = 15 * time.Second
+			}
+			if after := next[j.run()]; after == 0 || after > limit {
+				return fmt.Errorf("the copy of job %d died, and the job went on after %v (0s: never), want %v at most", i, after, limit)
+			}
+		}
+		if 10*most > 11*planned {
+			return fmt.Errorf("a copy had %d runs and is planned for %d", most, planned)
+		}
+		for _, name := range names {
+			if limit := int(shardsUntil/time.Second) * busy / 100; in.looks[name] > limit {
+				return fmt.Errorf("copy %s looked %d times at the shards, want %d at most", name, in.looks[name], limit)
+			}
+		}
+		return nil
+	})
+}

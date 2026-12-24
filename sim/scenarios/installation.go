@@ -1,0 +1,470 @@
+package scenarios
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/dialect/openaichat"
+	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/engine/lifecycle"
+	"github.com/veyraco/fingers/engine/recovery"
+	"github.com/veyraco/fingers/engine/sandbox"
+	"github.com/veyraco/fingers/fake"
+	"github.com/veyraco/fingers/journal"
+	journalmem "github.com/veyraco/fingers/journal/mem"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
+	"github.com/veyraco/fingers/runstate"
+	statemem "github.com/veyraco/fingers/runstate/mem"
+	"github.com/veyraco/fingers/shard"
+	"github.com/veyraco/fingers/sim/checkers"
+	"github.com/veyraco/fingers/sim/kernel"
+)
+
+const allDone = "Everything agrees now."
+
+// setup is what a scenario wants to be different from the usual installation.
+type setup struct {
+	shards  uint16 // 0: four
+	planted bool   // the run store has no fence: see unfenced
+	storm   bool   // every write that closes, parks or settles something arrives three times
+	plan    int    // the runs a copy is planned for (0: the default of package shard)
+	tools   []fake.Tool
+}
+
+// installation is one installation in the simulator: the stores, the fake host, and engine copies with the real engine, life
+// cycle, recovery, shard keeper and sandbox sessions. Nothing here ends a test. A scenario reports through the World, because
+// many Worlds run side by side.
+type installation struct {
+	setup
+	w      *kernel.World
+	db     *statemem.Database
+	kept   *journalmem.Store
+	host   *fake.Host
+	ids    *core.IDSource
+	org    core.OrgID
+	claims *checkers.Claims
+	files  *checkers.Files
+	copies []*engineCopy
+	jobs   []*job
+	of     map[core.RunID]*job
+	yes    map[core.RunID][]core.Digest // what people approved since the run parked
+	asked  []question
+	calls  int
+	looks  map[string]int // how often a copy asked the run store about shards, by its name
+}
+
+// engineCopy is one process.
+type engineCopy struct {
+	name  string
+	id    core.CopyID
+	rt    core.Runtime
+	e     *engine.Engine
+	k     *shard.Keeper
+	rec   *recovery.Recovery
+	boxes *sandbox.Sessions
+}
+
+// question is one step that the model was asked for.
+type question struct {
+	run  core.RunID
+	turn int // how many answers the conversation had
+	at   time.Duration
+	text string
+}
+
+func must[T any](v T, err error) T {
+	check(err)
+	return v
+}
+
+// check ends the World as a panic of its task: the kernel then reports the seed.
+func check(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+func install(w *kernel.World, s setup) *installation {
+	if s.shards == 0 {
+		s.shards = 4
+	}
+	s.planted = s.planted || brokenFence
+	clock, store := w.Runtime("host"), w.Runtime("store")
+	in := &installation{
+		setup: s, w: w, db: statemem.New(store, s.shards), kept: journalmem.New(store), ids: core.NewIDs(clock), org: core.OrgID{1},
+		claims: checkers.NewClaims(), files: checkers.NewFiles(), of: map[core.RunID]*job{}, yes: map[core.RunID][]core.Digest{},
+		looks: map[string]int{},
+	}
+	in.host = must(fake.NewHost(clock, mind{in}, s.tools...))
+	check(in.host.Proofs.Set("done", port.ProofResult{
+		State: port.ProofProved, Evidence: port.Evidence{Kind: core.ProofOutsideEvent, ID: "the records agree"},
+	}))
+	return in
+}
+
+// lease lets the engine and its hooks ask a keeper that can only be made after them.
+type lease struct{ *shard.Keeper }
+
+// add starts an engine copy.
+func (in *installation) add(name string, id byte) *engineCopy {
+	rt := in.w.Runtime(name)
+	c := &engineCopy{name: name, id: core.CopyID{id}, rt: rt}
+	ports, held := in.host.Connect(rt), &lease{}
+	var state runstate.Store = in.db.Connect(rt)
+	if in.planted {
+		state = unfenced{state, in.db}
+	}
+	if in.storm {
+		state = repeated{state}
+	}
+	state = looking{in.claims.Watch(state, in.quiet()), in.looks, name}
+	sealer := journal.NewSealer(rt, ports.KeyRing)
+	c.boxes = sandbox.New(sandbox.Deps{RT: rt, Broker: in.files.Watch(ports.Sandbox), State: state, Lease: held})
+	life := lifecycle.New(lifecycle.Deps{
+		RT: rt, Lease: held, State: state, Journal: in.kept, Sealer: sealer, Objects: ports.Objects, Proof: ports.Proof,
+		Sandbox: c.boxes, Approvals: people{in},
+	})
+	c.rec = recovery.New(recovery.Deps{
+		RT: rt, Copy: c.id, Lease: held, Journal: in.kept, Signals: in.kept, Sealer: sealer, State: state, Tools: ports.Tools, Lifecycle: life,
+	})
+	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
+	c.e = engine.New(engine.Deps{
+		RT: rt, Copy: c.id, Config: engine.Config{Shards: in.shards}, Lease: held, Journal: in.kept, Signals: in.kept,
+		Sealer: sealer, State: state, Prompt: prompt.New(ports.Definitions, ports.Tools, families, 1<<20), Families: families,
+		Model: ports.Model, Tools: ports.Tools, Defs: ports.Definitions, Memory: ports.Memory, Objects: ports.Objects,
+		Tokens: ports.Tokens, Access: ports.Access, Live: ports.Live, Steps: ports.Records, Updates: ports.Updates, Orders: orders{},
+		Hooks: engine.Hooks{Lifecycle: life, Recovery: c.rec, Sandbox: c.boxes},
+	})
+	c.k = shard.New(rt, state, c.id, shard.Config{Address: name, Zone: "zone-1", PlanRuns: in.plan}, c.e)
+	held.Keeper = c.k
+	in.copies = append(in.copies, c)
+	c.k.Start()
+	rt.Go("sweep", func() {
+		for {
+			rt.Sleep(time.Second)
+			_ = c.e.Sweep(context.Background()) // the next one does what this one could not
+		}
+	})
+	return c
+}
+
+// repeated is a run store whose client sends each closing write three times, as one does that got no answer (GT19). Only the
+// answer to the last one is heard.
+type repeated struct{ runstate.Store }
+
+func (r repeated) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {
+	for range 2 {
+		_ = r.Store.SettleChange(ctx, f, org, key, st, ref)
+	}
+	return r.Store.SettleChange(ctx, f, org, key, st, ref)
+}
+
+func (r repeated) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) error {
+	for range 2 {
+		_ = r.Store.Park(ctx, f, in)
+	}
+	return r.Store.Park(ctx, f, in)
+}
+
+func (r repeated) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) (runstate.EndResult, error) {
+	for range 2 {
+		_, _ = r.Store.EndRun(ctx, f, in)
+	}
+	return r.Store.EndRun(ctx, f, in)
+}
+
+// looking counts the statements with which a copy looks at the shards (GR688).
+type looking struct {
+	runstate.Store
+	n    map[string]int
+	name string
+}
+
+func (l looking) ShardsOf(ctx context.Context, by core.CopyID) ([]runstate.ShardGrant, uint16, error) {
+	l.n[l.name]++
+	return l.Store.ShardsOf(ctx, by)
+}
+
+func (l looking) Leases(ctx context.Context) ([]runstate.Lease, error) {
+	l.n[l.name]++
+	return l.Store.Leases(ctx)
+}
+
+func (l looking) ClaimShards(ctx context.Context, by core.CopyID, most int) ([]runstate.ShardGrant, error) {
+	l.n[l.name]++
+	return l.Store.ClaimShards(ctx, by, most)
+}
+
+// quiet is a way to the run store that has no part in the schedule.
+func (in *installation) quiet() *statemem.Store { return in.db.Connect(core.NewRuntime()) }
+
+// when runs fn in a task of the outside world, some time after ready reported true.
+func (in *installation) when(ready func() bool, later time.Duration, fn func()) {
+	rt := in.w.Runtime("platform")
+	rt.Go("when", func() {
+		for !ready() {
+			rt.Sleep(100 * time.Millisecond)
+		}
+		rt.Sleep(later)
+		fn()
+	})
+}
+
+func (in *installation) at(t time.Duration, fn func()) { in.when(func() bool { return true }, t, fn) }
+
+func (in *installation) dead(name string) func() bool {
+	return func() bool { return in.w.Killed(name) }
+}
+
+// ends looks at the World once, when its time is over: nothing may have panicked, every rule of package checkers holds, and
+// then what the scenario itself asks for.
+func (in *installation) ends(until time.Duration, after func() error) {
+	looked := false
+	in.w.Check("the end", func() error {
+		if looked || in.w.Now() < until {
+			return nil
+		}
+		looked = true
+		for _, c := range in.copies {
+			if s := c.e.Stats(); s.Panics > 0 {
+				return errors.New(s.LastPanic)
+			}
+			if s := c.rec.Stats(); s.Panics > 0 {
+				return errors.New(s.LastPanic)
+			}
+			if s := c.boxes.Stats(); s.Panics > 0 {
+				return errors.New(s.LastPanic)
+			}
+		}
+		if err := in.rules().Check(in.orders()...); err != nil {
+			return err
+		}
+		return after()
+	})
+}
+
+func (in *installation) rules() checkers.Installation {
+	rt := core.NewRuntime()
+	return checkers.Installation{
+		DB: in.db, Journal: in.kept, Sealer: journal.NewSealer(rt, in.host.KeyRing.Connect(rt)), Owner: in.host.Owner,
+		Claims: in.claims, Files: in.files, InSandbox: func(tool string) bool {
+			return slices.ContainsFunc(in.tools, func(t fake.Tool) bool { return t.Sandbox && t.Def.Name == tool })
+		},
+	}
+}
+
+func (in *installation) orders() (out []checkers.Order) {
+	for _, j := range in.jobs {
+		out = append(out, checkers.Order{Org: in.org, ID: j.rc.Order, Runs: j.runs})
+	}
+	return out
+}
+
+type orders struct{}
+
+func (orders) Message(context.Context, port.RunContext) ([]dialect.ContentPart, error) {
+	return []dialect.ContentPart{{Kind: dialect.ContentText, Text: []byte("Tidy the records of the spring season.")}}, nil
+}
+
+type people struct{ in *installation }
+
+func (p people) Approved(_ context.Context, rc port.RunContext) ([]core.Digest, error) {
+	return p.in.yes[rc.Run], nil
+}
+
+// mind is a model that answers by what it reads: the number of answers in the conversation decides which one is next. So a step
+// that another copy asks again gets the same answer.
+type mind struct{ in *installation }
+
+func (m mind) Connect(rt core.Runtime) port.ModelStepper { return thinking{m.in, rt} }
+
+type thinking struct {
+	in *installation
+	rt core.Runtime
+}
+
+func (s thinking) Step(ctx context.Context, req port.StepRequest) (port.StepStream, error) {
+	j, q := s.in.of[req.Run], question{run: req.Run, at: s.in.w.Now()}
+	for _, section := range req.Content.Sections {
+		if section.Name == dialect.SectionMessages {
+			q.text = string(bytes.Join(section.Data, nil))
+		}
+	}
+	q.turn = strings.Count(q.text, `{"role":"assistant"`)
+	s.in.asked = append(s.in.asked, q)
+	answers := j.says
+	if req.Run != j.runs[0] && j.again != nil {
+		answers = j.again
+	}
+	one, err := fake.NewScripted(nil, answers[min(q.turn, len(answers)-1)])
+	if err != nil {
+		return nil, err
+	}
+	return one.Connect(s.rt).Step(ctx, req)
+}
+
+// job is one order with its runs.
+type job struct {
+	in    *installation
+	m     port.ManifestRef
+	rc    port.RunContext
+	runs  []core.RunID  // the attempts
+	says  []fake.Answer // the answers of the model, by turn; the last one is given again and again
+	again []fake.Answer // the same for the later attempts
+}
+
+// place takes an order in and gives it a place at once (GR666). Its result is checked by the rule "done", which finds a proof.
+func (in *installation) place(p core.Priority, answers ...fake.Answer) *job {
+	return in.order(p, "done", answers...)
+}
+
+func (in *installation) order(p core.Priority, rule string, answers ...fake.Answer) *job {
+	m := must(in.host.Definitions.Manifest(in.org, fake.AgentGardener, fake.JobTidy, fake.ModelOpenAI()))
+	j := &job{in: in, m: m, rc: must(in.host.Run(in.ids, in.org, m)), says: append(answers, in.answer(allDone))}
+	check(in.db.AddOrder(runstate.OrderRow{
+		Org: in.org, ID: j.rc.Order, Kind: j.rc.OrderKind, RunKind: j.rc.Kind, Priority: p, AgentInstallation: j.rc.Installation,
+		TaskID: j.rc.Task, StartedBy: j.rc.StartedBy, PrincipalRef: j.rc.Principal, ProofKind: core.ProofOutsideEvent,
+		CapActiveSeconds: 7200, LongestRunSeconds: 7200, AttemptsAllowed: 2, State: core.OrderQueued, DoneCheck: rule,
+	}))
+	in.jobs = append(in.jobs, j)
+	j.attempt(j.rc.Run)
+	return j
+}
+
+// attempt gives the order a place for its next attempt.
+func (j *job) attempt(id core.RunID) {
+	j.runs, j.in.of[id] = append(j.runs, id), j
+	check(j.in.db.PlaceRun(runstate.RunRow{
+		Org: j.rc.Org, ID: id, Order: j.rc.Order, Loop: j.rc.Loop, Manifest: must(json.Marshal(j.m.Doc)), ManifestHash: j.m.Hash,
+		JobHandle: j.rc.Handle,
+	}))
+}
+
+// repeats places the next attempt whenever the order is queued again, as the platform does.
+func (j *job) repeats() {
+	rt := j.in.w.Runtime("platform")
+	rt.Go("places", func() {
+		for {
+			rt.Sleep(time.Second)
+			if j.order().State == core.OrderQueued {
+				j.attempt(core.RunID(must(j.in.ids.New())))
+			}
+		}
+	})
+}
+
+// run is the newest attempt.
+func (j *job) run() core.RunID { return j.runs[len(j.runs)-1] }
+
+func (j *job) ref() journal.Ref { return journal.Ref{Org: j.rc.Org, Run: j.run()} }
+
+func (j *job) row() runstate.RunRow {
+	row, ok := j.in.db.Run(j.rc.Org, j.run())
+	if !ok {
+		panic("the run is gone")
+	}
+	return row
+}
+
+func (j *job) order() runstate.OrderRow {
+	return must(j.in.quiet().Order(context.Background(), j.rc.Org, j.rc.Order))
+}
+
+func (j *job) changes() []runstate.ChangeRow {
+	return must(j.in.quiet().ChangesOfOrder(context.Background(), j.rc.Org, j.rc.Order))
+}
+
+// stop stores a stop for the run and counts it, as the platform does. A sweep finds it.
+func (j *job) stop() {
+	check(j.in.kept.Put(context.Background(), j.ref(), journal.Signal{ID: [16]byte{1}, Kind: journal.SignalStop}))
+	must(j.in.db.NoteSignal(j.rc.Org, j.run()))
+}
+
+// lose takes the journal of the newest attempt out of the store, and its signals, as a store loses them whose disk is gone.
+func (j *job) lose() { check(j.in.kept.Drop(context.Background(), j.ref())) }
+
+// ended returns an error when the newest attempt and the order did not end this way.
+func (j *job) ended(o core.Outcome, s core.OrderState) error {
+	if row, order := j.row(), j.order(); row.State != core.RunEnded || row.Outcome != o || order.State != s {
+		return fmt.Errorf("attempt %d is %s %s with the outcome %s, its order is %s; want the outcome %s and %s",
+			row.Attempt, row.State, row.ParkReason, row.Outcome, order.State, o, s)
+	}
+	return nil
+}
+
+// asks reports whether the run waits for a person because nobody knows what became of a change of this tool (FG33).
+func (j *job) asks(tool string) bool {
+	row := j.row()
+	return row.State == core.RunParked && row.ParkReason == core.ParkChangeUnknown &&
+		slices.ContainsFunc(j.changes(), func(c runstate.ChangeRow) bool { return c.State == core.ChangeUnknown && c.Tool == tool })
+}
+
+// tool returns a tool whose argument id says what a call changes, and text is what it writes.
+func tool(name string, effect core.EffectKind, scope core.Scope, takes time.Duration) fake.Tool {
+	return fake.Tool{
+		Def: port.ToolDef{
+			Name: name, Description: "The tool " + name,
+			Schema: []byte(`{"type":"object","properties":{"id":{"type":"string"},"text":{"type":"string"}},"required":["id"]}`),
+		},
+		Effect: effect, Scope: scope, Core: true, Target: "id", Takes: takes,
+	}
+}
+
+// workshop is every kind of tool: one that reads, two whose changes may be repeated, one whose change may not, and the three of
+// the sandbox.
+func workshop() []fake.Tool {
+	out := []fake.Tool{
+		tool("look", core.EffectReads, core.ScopeInside, 200*time.Millisecond),
+		tool("set", core.EffectRepeatableWithKey, core.ScopeInside, 400*time.Millisecond),
+		tool("put", core.EffectRepeatable, core.ScopeInside, 300*time.Millisecond),
+		tool("pay", core.EffectNotRepeatable, core.ScopeOutside, 1500*time.Millisecond),
+	}
+	for _, t := range fake.SampleTools() {
+		if t.Sandbox {
+			t.Core = true
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// answer returns an answer of the model. A part "tool>id:text" is a call; any other part is text. For the tools of the sandbox
+// id is the path, or the command.
+func (in *installation) answer(parts ...string) fake.Answer {
+	a := fake.Answer{Usage: port.Usage{Input: 100, Output: 10}}
+	for _, p := range parts {
+		name, about, isCall := strings.Cut(p, ">")
+		if !isCall {
+			a.Parts = append(a.Parts, fake.Text(p))
+			continue
+		}
+		in.calls++
+		id, text, _ := strings.Cut(about, ":")
+		arguments := fmt.Sprintf(`{"id":%q,"text":%q}`, id, text)
+		switch name {
+		case "write":
+			arguments = fmt.Sprintf(`{"path":%q,"content":%q}`, id, text)
+		case "read":
+			arguments = fmt.Sprintf(`{"path":%q}`, id)
+		case "bash":
+			arguments = fmt.Sprintf(`{"command":%q}`, id)
+		}
+		a.Parts = append(a.Parts, fake.Call(fmt.Sprintf("call_%d", in.calls), name, arguments))
+	}
+	return a
+}
+
+// slow is the answer after a wait.
+func slow(a fake.Answer, wait time.Duration) fake.Answer {
+	a.Wait = wait
+	return a
+}
