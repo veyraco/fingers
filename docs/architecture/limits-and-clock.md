@@ -79,6 +79,7 @@ An order brings two limits of its own: the held time of all its attempts togethe
 | `dialect.MaxStopSequences` | 4 | The format `openai_chat` takes no more |
 | `dialect.MaxStopBytes` | 64 bytes of UTF-8, guess | Four of them take at most 1,557 bytes of the header `Veyra-Options`, with every character escaped |
 | `dialect.MaxOutputSchemaBytes` | 16,384 bytes of UTF-8 without the spaces between the parts | In base64 it takes 21,846 bytes of the header `Veyra-Output-Schema`, which the header limits of proxies leave room for |
+| `dialect.MaxServedModelBytes` | 256 bytes of UTF-8, guess | A longer text is no name of a model, and a reader would hold it as long as the answer lasts |
 | Kept free in the context window by `dialect.LimitOutput` | 4,096 tokens, and 15% of the input when that is more | A provider counts the input with its own tokenizer |
 | Output below which the 15% give way | 32,768 tokens | A long conversation still gets an answer |
 

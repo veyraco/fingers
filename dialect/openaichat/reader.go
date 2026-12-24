@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/dialect/internal/served"
 	"github.com/veyraco/fingers/dialect/sse"
 )
 
@@ -25,6 +26,9 @@ import (
 // they are the model's mistake, and the check of the arguments tells it so.
 //
 // The size of the answer is known to end at the reason to stop: Complete is true from there on, unless an error follows.
+//
+// The reader is a dialect.ServedReader. Who serves is what the chunks say in "model" and "service_tier", also the chunks
+// behind the stop and the chunk of an error; the last statement counts.
 func (Family) NewReader(m dialect.ModelRecord) dialect.StreamReader {
 	r := &reader{field: m.Switches.ReasoningField}
 	r.onEvent = r.event
@@ -43,8 +47,9 @@ type reader struct {
 	details detailList
 	calls   []call
 	usage   dialect.Usage
-	refused bool   // the model wrote a refusal in place of an answer
-	text    []byte // the last string with escapes
+	heard   dialect.Served // who serves the answer, as far as the stream has said
+	refused bool           // the model wrote a refusal in place of an answer
+	text    []byte         // the last string with escapes
 
 	stopped bool // the provider said why the answer ended
 	done    bool // the stream said that nothing follows
@@ -79,6 +84,20 @@ func (r *reader) Feed(chunk []byte, emit func(dialect.Event)) error {
 // "[DONE]" behind it adds nothing, and some providers leave it out.
 func (r *reader) Complete() bool { return r.stopped && r.err == nil }
 
+// Served implements dialect.ServedReader.
+func (r *reader) Served() dialect.Served { return r.heard }
+
+// hear keeps what a chunk says about who serves the answer. model and tier are values as they are written, nil when the
+// chunk has none.
+func (r *reader) hear(model, tier []byte) {
+	if name, ok := inside(model); ok {
+		r.heard.Model = served.Model(r.heard.Model, r.unescape(name))
+	}
+	if word, ok := inside(tier); ok {
+		r.heard.Tier = served.Tier(r.heard.Tier, r.unescape(word))
+	}
+}
+
 // event reads one server-sent event: one chunk of the answer, or an error.
 func (r *reader) event(e sse.Event) {
 	if r.err != nil || r.done {
@@ -93,7 +112,7 @@ func (r *reader) event(e sse.Event) {
 		return
 	}
 	c := cursor{b: data}
-	var choices, usage, failure []byte
+	var choices, usage, failure, model, tier []byte
 	if !c.open('{') {
 		r.malformed()
 		return
@@ -109,6 +128,10 @@ func (r *reader) event(e sse.Event) {
 			choices = value
 		case "usage":
 			usage = value
+		case "model":
+			model = value
+		case "service_tier":
+			tier = value
 		case "error":
 			if string(value) != "null" {
 				failure = value
@@ -119,14 +142,16 @@ func (r *reader) event(e sse.Event) {
 			}
 		}
 	}
-	switch {
-	case c.bad || c.peek() != 0:
+	if c.bad || c.peek() != 0 {
 		r.malformed()
-	case failure != nil:
-		r.fail(failure)
-	default:
-		r.chunk(choices, usage)
+		return
 	}
+	r.hear(model, tier) // before the events of the chunk, so that they come out with it
+	if failure != nil {
+		r.fail(failure)
+		return
+	}
+	r.chunk(choices, usage)
 }
 
 // chunk reads the first choice of a chunk; a request asks for one only.

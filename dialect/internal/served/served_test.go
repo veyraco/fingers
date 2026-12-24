@@ -1,6 +1,7 @@
 package served
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/veyraco/fingers/dialect"
@@ -32,6 +33,29 @@ func TestTier(t *testing.T) {
 				t.Errorf("%q after tier %d: got %d", word, before, got)
 			}
 		}
+	}
+}
+
+// A served name is kept whole or not at all (FG31, NR13).
+func TestModel(t *testing.T) {
+	long := strings.Repeat("m", dialect.MaxServedModelBytes)
+	for name, c := range map[string]struct {
+		said, want string
+	}{
+		"a new name replaces the one before":          {"vendor/model-2", "vendor/model-2"},
+		"a name with a space and a letter of its own": {"mod\u00e8le 2", "mod\u00e8le 2"},
+		"a name at the limit":                         {long, long},
+		"an empty name":                               {"", "first"},
+		"a name above the limit":                      {long + "m", "first"},
+		"a name with a new line":                      {"a\nb", "first"},
+		"a name with a mark that turns the order":     {"a\u202eb", "first"},
+		"a name that is not UTF-8":                    {"a\xffb", "first"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := Model("first", []byte(c.said)); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 
