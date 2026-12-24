@@ -16,8 +16,10 @@ import (
 	"github.com/veyraco/fingers/fake"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
+	journalmem "github.com/veyraco/fingers/journal/mem"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
+	statemem "github.com/veyraco/fingers/runstate/mem"
 	"github.com/veyraco/fingers/sim/kernel"
 )
 
@@ -424,5 +426,168 @@ func TestReturnsAreCountedByTheirKind(t *testing.T) {
 	}))}
 	if n, err := returns([]journal.Entry{entry}); n != 2 || err != nil {
 		t.Errorf("%d returns and %v, want 2", n, err)
+	}
+}
+
+// The journal store refuses the listing at the end of the run and all through the packing. The row of the run then leads a
+// sweep to the journal, so no journal stays that no list names (FG34).
+func TestAJournalThatNoListNamesIsFound(t *testing.T) {
+	play(t, 3, 30*time.Minute, nil, func(r *rig) func() {
+		away := &refusing{Store: r.kept, left: 1 << 30}
+		r.journal = away
+		m := r.add("a", 1)
+		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+		j := r.place(core.LoopEngine, nil)
+		check(r.script.Add(r.says(allDone)))
+		dropped := 0
+		r.when(func() bool { return m.life.Stats().NotPacked == 1 }, time.Second, func() {
+			ctx, rt := context.Background(), r.w.Runtime("test")
+			if !j.row().JournalNotListed || j.listed() {
+				t.Errorf("the row has the mark: %v; the journal is listed: %v", j.row().JournalNotListed, j.listed())
+			}
+			sweeper := journal.Sweeper{Store: r.kept, Clock: m.rt, Keep: time.Nanosecond, Ready: m.life.Ready, Relist: m.life.Relist}
+			if n, err := sweeper.Sweep(ctx); n != 0 || err == nil || !j.row().JournalNotListed {
+				t.Errorf("a sweep that cannot list dropped %d journals and gave %v; the mark: %v", n, err, j.row().JournalNotListed)
+			}
+			away.left = 0
+			if n := must(sweeper.Sweep(ctx)); n != 0 || j.row().JournalNotListed || !j.listed() {
+				t.Errorf("the next sweep dropped %d; the mark: %v; listed: %v", n, j.row().JournalNotListed, j.listed())
+			}
+			rt.Sleep(time.Second)
+			dropped = must(sweeper.Sweep(ctx))
+		})
+		return func() {
+			j.ended(core.OutcomeFinished, core.OrderDone, "")
+			if j.record() == "" || dropped != 1 || j.listed() || len(j.stored()) != 0 {
+				t.Errorf("%d journals were dropped, %d entries are left, the record is %q", dropped, len(j.stored()), j.record())
+			}
+		}
+	})
+}
+
+// An end whose journal was listed, also at a later try, leaves no mark.
+func TestAListedJournalLeavesNoMark(t *testing.T) {
+	for _, refusals := range []int{0, 1} {
+		play(t, 1, 5*time.Minute, nil, func(r *rig) func() {
+			r.journal = &refusing{Store: r.kept, left: refusals}
+			r.add("a", 1)
+			check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+			j := r.place(core.LoopEngine, nil)
+			check(r.script.Add(r.says(allDone)))
+			return func() {
+				j.ended(core.OutcomeFinished, core.OrderDone, "")
+				if j.row().JournalNotListed {
+					t.Errorf("after %d refusals the row has the mark", refusals)
+				}
+			}
+		})
+	}
+}
+
+// watching is a journal store that shows each listing to a test, which may refuse it.
+type watching struct {
+	journal.Store
+	list func(ref journal.Ref) error
+}
+
+func (s watching) Close(ctx context.Context, ref journal.Ref, at time.Time) error {
+	if err := s.list(ref); err != nil {
+		return err
+	}
+	return s.Store.Close(ctx, ref, at)
+}
+
+// fences is the lease of a copy that holds these shards.
+type fences map[core.RunShard]core.Fence
+
+func (fences) Valid() bool { return true }
+
+func (h fences) Fence(s core.RunShard) (core.Fence, bool) {
+	f, ok := h[s]
+	return f, ok
+}
+
+// Relist goes over all marked runs of the shards that the copy holds, however many there are. It lists a journal before it takes
+// the mark away, one that is refused holds up no other, and a copy that lost the shard takes no mark away.
+func TestRelist(t *testing.T) {
+	ctx, rt, org, me := context.Background(), core.NewRuntime(), core.OrgID{1}, core.CopyID{1}
+	db := statemem.New(rt, shards)
+	st := db.Connect(rt)
+	_, _, err := st.RenewLease(ctx, runstate.LeaseInput{Copy: me, Length: time.Hour})
+	check(err)
+	held := fences{}
+	for _, g := range must(st.ClaimShards(ctx, me, shards)) {
+		held[g.Shard] = core.Fence{Shard: g.Shard, Copy: me, Epoch: g.Epoch}
+	}
+
+	const many = 2*relistPage + 30
+	var runs []core.RunID
+	for n := range many {
+		run, order := core.RunID{byte(n >> 8), byte(n), 1}, core.OrderID{byte(n >> 8), byte(n), 1}
+		check(db.AddOrder(runstate.OrderRow{Org: org, ID: order, State: core.OrderQueued}))
+		check(db.PlaceRun(runstate.RunRow{Org: org, ID: run, Order: order, Loop: core.LoopEngine}))
+		f := held[core.ShardOf(run, shards)]
+		must(st.BeginRun(ctx, f, org, run))
+		must(st.EndRun(ctx, f, runstate.EndInput{
+			Org: org, Run: run, Order: order, Outcome: core.OutcomeFailed, OrderState: core.OrderNotFinished, JournalNotListed: true,
+		}))
+		runs = append(runs, run)
+	}
+	marked := func(run core.RunID) bool { row, _ := db.Run(org, run); return row.JournalNotListed }
+
+	foreign := core.ShardOf(runs[0], shards) // another copy holds it
+	mine := fences{}
+	for s, f := range held {
+		if s != foreign {
+			mine[s] = f
+		}
+	}
+	var refused core.RunID // the first one of this copy
+	for _, run := range runs {
+		if core.ShardOf(run, shards) != foreign {
+			refused = run
+			break
+		}
+	}
+	errAway, away := errors.New("the journal store refuses"), true
+	kept := watching{Store: journalmem.New(rt), list: func(ref journal.Ref) error {
+		if !marked(ref.Run) {
+			t.Errorf("run %s had no mark any more when its journal was listed", ref.Run)
+		}
+		if away && ref.Run == refused {
+			return errAway
+		}
+		return nil
+	}}
+	pass := func(lease fences) error {
+		return New(Deps{RT: rt, Lease: lease, State: st, Journal: kept, Shards: shards}).Relist(ctx)
+	}
+
+	late := fences{}
+	for s, f := range mine {
+		f.Epoch--
+		late[s] = f
+	}
+	away = false
+	if err := pass(late); err != nil {
+		t.Errorf("a copy that lost its shards: %v", err)
+	}
+	for _, run := range runs {
+		if !marked(run) {
+			t.Fatalf("a copy that lost its shards took the mark of run %s away", run)
+		}
+	}
+	away = true
+	if err := pass(mine); !errors.Is(err, errAway) {
+		t.Errorf("the first pass gave %v, want the refusal", err)
+	}
+	for _, run := range runs {
+		if want := run == refused || core.ShardOf(run, shards) == foreign; marked(run) != want {
+			t.Fatalf("after the first pass run %s has the mark: %v, want %v", run, !want, want)
+		}
+	}
+	away = false
+	if err := pass(mine); err != nil || marked(refused) {
+		t.Errorf("the second pass gave %v; the mark is there: %v", err, marked(refused))
 	}
 }

@@ -3,7 +3,7 @@ package journal
 import "errors"
 
 // ErrSealed is wrapped when a sealed body does not open: another organization, run,
-// position or kind, another key, or a changed byte (FG52).
+// position or kind, another key, a key version that does not exist, or a changed byte (FG52).
 var ErrSealed = errors.New("journal: sealed body does not open")
 
 // ErrTooLarge is wrapped when a body is larger than one entry may be (FG34). Nothing is

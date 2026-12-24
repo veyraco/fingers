@@ -2,6 +2,7 @@ package journal_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,7 +18,10 @@ import (
 )
 
 // ring is a key ring whose keys are made from the organization and the version.
-type ring struct{ version uint32 }
+type ring struct {
+	version uint32
+	missing error // what it says of a version that it does not have; nil is errNoKey
+}
 
 var errNoKey = errors.New("no such key")
 
@@ -31,7 +35,7 @@ func (r *ring) DataKeyVersion(ctx context.Context, org core.OrgID, version uint3
 		return nil, err
 	}
 	if version == 0 || version > r.version {
-		return nil, errNoKey
+		return nil, cmp.Or(r.missing, errNoKey)
 	}
 	return append(bytes.Repeat([]byte{byte(version)}, 16), org[:]...), nil
 }

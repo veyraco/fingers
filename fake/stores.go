@@ -85,7 +85,8 @@ func (c objectStore) Get(ctx context.Context, org core.OrgID, key string) (io.Re
 	})
 }
 
-// ErrErased means the keys of an organization are gone for ever, and with them everything sealed under them (S-084).
+// ErrErased means the keys of an organization are gone for ever, and with them everything sealed under them (S-084). For a
+// version of a key it comes together with port.ErrNoKeyVersion.
 var ErrErased = errors.New("fake: the organization was erased")
 
 // KeyRing gives each organization its own data keys (FG52, S-084). The keys follow from the organization and the
@@ -129,7 +130,7 @@ func (k *KeyRing) key(org core.OrgID, version uint32) (uint32, []byte, error) {
 	case k.erased[org]:
 		return 0, nil, ErrErased
 	case version > current:
-		return 0, nil, fmt.Errorf("fake: organization %s has no key version %d", org, version)
+		return 0, nil, fmt.Errorf("%w: organization %s, version %d", port.ErrNoKeyVersion, org, version)
 	}
 	sum := sha256.Sum256(fmt.Appendf(nil, "fake data key %s %d", org, version))
 	return version, sum[:], nil
@@ -158,9 +159,12 @@ func (c keyRing) DataKey(ctx context.Context, org core.OrgID) (uint32, []byte, e
 func (c keyRing) DataKeyVersion(ctx context.Context, org core.OrgID, version uint32) ([]byte, error) {
 	return ask(ctx, c.rt, "keyring/DataKeyVersion", func() ([]byte, error) {
 		if version == 0 {
-			return nil, errors.New("fake: key versions begin at 1")
+			return nil, fmt.Errorf("%w: versions begin at 1", port.ErrNoKeyVersion)
 		}
 		_, key, err := c.k.key(org, version)
+		if errors.Is(err, ErrErased) {
+			err = fmt.Errorf("%w: %w", port.ErrNoKeyVersion, err)
+		}
 		return key, err
 	})
 }

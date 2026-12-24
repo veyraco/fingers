@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"strings"
 	"testing"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
 )
 
 func TestSealedBodyOpensOnlyInItsPlace(t *testing.T) {
@@ -94,8 +96,13 @@ func TestOldBodiesOpenAfterAKeyChange(t *testing.T) {
 		t.Errorf("a body under the earlier key gave %q and %v", got, err)
 	}
 	keys.version = 0 // the organization was erased
-	if _, err := s.Open(refA.Org, refA, pos, journal.KindFlags, old); !errors.Is(err, errNoKey) {
-		t.Errorf("a body whose key is gone gave %v", err)
+	if _, err := s.Open(refA.Org, refA, pos, journal.KindFlags, old); !errors.Is(err, errNoKey) || errors.Is(err, journal.ErrSealed) {
+		t.Errorf("a body whose key cannot be had now gave %v", err)
+	}
+	// Only a key ring that knows that there is no such version makes the body unreadable for good.
+	keys.missing = fmt.Errorf("the ring: %w", port.ErrNoKeyVersion)
+	if _, err := s.Open(refA.Org, refA, pos, journal.KindFlags, old); !errors.Is(err, journal.ErrSealed) || !errors.Is(err, port.ErrNoKeyVersion) {
+		t.Errorf("a body whose key version does not exist gave %v", err)
 	}
 }
 

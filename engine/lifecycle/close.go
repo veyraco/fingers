@@ -101,8 +101,9 @@ func (l *Lifecycle) close(ctx context.Context, r engine.Run, e ending, unsent co
 // Every step changes nothing the second time, and when the run has ended already the first end stands (FG15).
 //
 // The listing is tried again like a question to any other store, because nobody repeats an end whose row is written. When the
-// journal store refuses it all that time, the run ends all the same: the packing lists the journal too, and only when that is
-// lost as well does the journal stay.
+// journal store refuses it all that time, the run ends all the same, and the write that ends it marks the row
+// (runstate.RunRow.JournalNotListed). The packing lists the journal too; when that is lost as well, a sweep finds the mark
+// (Relist).
 //
 // A zero position means that the journal took no entry. It is listed all the same: a journal that no list names would outlive
 // every rule on deletion, whatever is left in it.
@@ -117,13 +118,14 @@ func (l *Lifecycle) end(
 	if isLost(err) {
 		return engine.Lost, err
 	}
+	notListed := err != nil
 	if err := l.settlePlanned(ctx, f, row, unsent); err != nil {
 		return after(err), err
 	}
 	in := runstate.EndInput{
 		Org: row.Org, Run: row.ID, Order: row.Order, Outcome: e.outcome, OrderState: e.state,
 		DueAt: e.due, DueKind: e.dueKind, LastEpoch: at.Epoch, LastNumber: at.Number, CheckpointRef: row.CheckpointRef,
-		FailureFingerprint: e.failure, Flags: flags,
+		FailureFingerprint: e.failure, JournalNotListed: notListed, Flags: flags,
 	}
 	if e.state == core.OrderDone {
 		if in.Evidence, err = evidenceBody(e.evidence); err != nil {

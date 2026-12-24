@@ -308,11 +308,16 @@ func TestObjectsAndKeysBelongToOneOrganization(t *testing.T) {
 		if opened, err := b.ports.KeyRing.DataKeyVersion(t.Context(), b.org, 1); err != nil || !bytes.Equal(opened, sealed) {
 			t.Errorf("the first key does not open any more: %v", err)
 		}
+		for _, version := range []uint32{0, 3} {
+			if _, err := b.ports.KeyRing.DataKeyVersion(t.Context(), b.org, version); !errors.Is(err, port.ErrNoKeyVersion) {
+				t.Errorf("version %d was never made: %v", version, err)
+			}
+		}
 		if _, foreign, err := b.ports.KeyRing.DataKey(t.Context(), other); err != nil || bytes.Equal(foreign, sealed) {
 			t.Errorf("two organizations share a key: %v", err)
 		}
 		b.host.KeyRing.Erase(b.org)
-		if _, err := b.ports.KeyRing.DataKeyVersion(t.Context(), b.org, 1); !errors.Is(err, ErrErased) {
+		if _, err := b.ports.KeyRing.DataKeyVersion(t.Context(), b.org, 1); !errors.Is(err, ErrErased) || !errors.Is(err, port.ErrNoKeyVersion) {
 			t.Errorf("after the erasure: %v", err)
 		}
 	})

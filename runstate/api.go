@@ -105,6 +105,13 @@ type Store interface {
 	// EndRun ends a run: run ended, interval closed, order state and evidence. A repeated end changes
 	// nothing, so a failure is noted once.
 	EndRun(ctx context.Context, f core.Fence, in EndInput) (EndResult, error)
+	// JournalsNotListed returns ended runs with the mark RunRow.JournalNotListed, of all organizations and all shards. They
+	// follow the cursor, sorted by organization and run; at most limit are returned. There is hardly ever one, so the store
+	// finds them without reading the other rows. The answer is a read: only NoteListed changes a row.
+	JournalsNotListed(ctx context.Context, after RunCursor, limit int) ([]NotListed, error)
+	// NoteListed takes the mark RunRow.JournalNotListed away, after the journal of the run was listed. A run without the
+	// mark stays as it is.
+	NoteListed(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) error
 	// CrashInterval closes the interval that the holder before left open, because it died or
 	// gave the shard away, and opens the next segment (FG42).
 	CrashInterval(ctx context.Context, f core.Fence, in CrashInput) error
@@ -180,6 +187,17 @@ type RunRow struct {
 	PackedRef     string      // packed run record (FG34)
 	CreatedAt     time.Time
 	EndedAt       time.Time
+	// JournalNotListed says that the run has ended and the journal store refused to list its journal (journal.Store.Close).
+	// Only this row leads to that journal then, so a store never deletes a row that has the mark. Only the end of the run
+	// sets it, and NoteListed takes it away.
+	JournalNotListed bool
+}
+
+// NotListed names an ended run whose journal no list names (FG34).
+type NotListed struct {
+	Org      core.OrgID
+	Run      core.RunID
+	RunShard core.RunShard
 }
 
 // Flags is what a run has read, as far as it limits what may leave (FG51, W10). Flags are only added, never taken back.
@@ -333,7 +351,10 @@ type EndInput struct {
 	// FailureFingerprint is what failed, in a short form that is equal for equal failures (FG16). The step appends it to
 	// the failures of the order. Empty: nothing is noted.
 	FailureFingerprint string
-	Flags              // of the run; the step joins them into the order (FG51)
+	// JournalNotListed is written into the row in the same step (RunRow.JournalNotListed). It is set only when the journal
+	// store refused the listing, so an end without a failure writes nothing more.
+	JournalNotListed bool
+	Flags            // of the run; the step joins them into the order (FG51)
 }
 
 // EndResult is what the transition "end" wrote (FG41, FG45).

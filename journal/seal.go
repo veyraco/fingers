@@ -5,6 +5,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -140,8 +141,10 @@ func (b *BodySealer) Seal(org core.OrgID, ref Ref, pos Pos, kind Kind, plain []b
 	return aead.Seal(sealed, nonce, s.frame, s.bind(ref, pos, kind)), nil
 }
 
-// Open decrypts a sealed body under the key version it names and expands it. Every failure
-// that is not the key ring's wraps ErrSealed.
+// Open decrypts a sealed body under the key version it names and expands it. A body whose key
+// version does not exist (port.ErrNoKeyVersion) will never open, so its error wraps ErrSealed
+// like that of a damaged one. Any other failure of the key ring does not: the key may be there
+// the next time. Every failure that is not the key ring's wraps ErrSealed.
 func (b *BodySealer) Open(org core.OrgID, ref Ref, pos Pos, kind Kind, sealed []byte) ([]byte, error) {
 	if org != ref.Org {
 		return nil, fmt.Errorf("%w: the run belongs to another organization", ErrSealed)
@@ -153,6 +156,9 @@ func (b *BodySealer) Open(org core.OrgID, ref Ref, pos Pos, kind Kind, sealed []
 		return nil, fmt.Errorf("%w: %s, format %d", ErrSealed, kind, sealed[0])
 	}
 	key, err := b.keys.DataKeyVersion(b.ctx, org, binary.BigEndian.Uint32(sealed[1:]))
+	if errors.Is(err, port.ErrNoKeyVersion) {
+		return nil, fmt.Errorf("%w: %s at %s: %w", ErrSealed, kind, pos, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("journal: data key: %w", err)
 	}

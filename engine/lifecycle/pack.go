@@ -19,6 +19,9 @@ const (
 	packFor       = 10 * time.Minute // how long the record of a run is tried again
 	packPauseFrom = time.Second      // the first wait between two tries; each next one is twice as long
 	packPauseTo   = 30 * time.Second
+
+	relistPage = 100         // marked rows that are read at once
+	relistFor  = time.Minute // after this long a pass begins with no further one
 )
 
 // Stats is what a life cycle reports about packing (FG34, FG53). Whoever ends the process waits until Packing is zero;
@@ -106,7 +109,8 @@ func (s *lastSeen) Read(ctx context.Context, ref journal.Ref, from journal.Pos, 
 }
 
 // broken reports whether an error of the packing lies in the entries themselves, so that no later try can succeed. An error
-// of the key ring is none of these: the key may be there the next time.
+// of the key ring is none of these, because the key may be there the next time, unless it says that the version does not exist
+// (port.ErrNoKeyVersion). Then the entry counts as unreadable (journal.ErrSealed).
 func broken(err error) bool {
 	return errors.Is(err, journal.ErrChain) || errors.Is(err, journal.ErrBody) || errors.Is(err, journal.ErrSealed)
 }
@@ -208,6 +212,67 @@ func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 		l.alarm(ref, journal.ErrEmpty)
 	}
 	return true, nil
+}
+
+// Relist is the Relist of the journal.Sweeper of this copy. The journal of a run has to be on the list from the end of the run
+// on, or no rule on deletion ever reaches it. When the journal store refused that, the row of the run has a mark
+// (runstate.RunRow.JournalNotListed). Relist lists these journals now and then takes the mark away, in this order: a copy that
+// dies in between leaves the mark, and the next pass does both again, which changes nothing.
+//
+// Only the copy that holds the shard of a run does it. A journal that is refused again keeps its mark and does not hold up the
+// others; the error counts them and wraps the first cause. A pass that has gone on for relistFor leaves the rest to the next one.
+func (l *Lifecycle) Relist(ctx context.Context) error {
+	until := l.d.RT.Steady() + relistFor
+	var failed int
+	var cause error
+	for after := (runstate.RunCursor{}); ; {
+		var page []runstate.NotListed
+		if err := l.once(ctx, callFor, func(ctx context.Context) (err error) {
+			page, err = l.d.State.JournalsNotListed(ctx, after, relistPage)
+			return err
+		}); err != nil {
+			return err
+		}
+		for _, run := range page {
+			f, ok := l.d.Lease.Fence(run.RunShard)
+			if !ok {
+				continue
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if l.d.RT.Steady() >= until {
+				return errors.Join(errRelist, cause)
+			}
+			err := l.relist(ctx, f, run)
+			if err != nil && !errors.Is(err, runstate.ErrFenced) { // a shard that was just lost is the next holder's
+				if failed++; cause == nil {
+					cause = err
+				}
+			}
+		}
+		if len(page) < relistPage {
+			break
+		}
+		last := page[len(page)-1]
+		after = runstate.RunCursor{Org: last.Org, Run: last.Run}
+	}
+	if failed > 0 {
+		return fmt.Errorf("lifecycle: %d journals were not listed: %w", failed, cause)
+	}
+	return nil
+}
+
+var errRelist = errors.New("lifecycle: the pass was too long, more journals wait to be listed")
+
+// relist lists one journal and then takes the mark of its run away.
+func (l *Lifecycle) relist(ctx context.Context, f core.Fence, run runstate.NotListed) error {
+	if err := l.once(ctx, callFor, func(ctx context.Context) error {
+		return l.d.Journal.Close(ctx, journal.Ref{Org: run.Org, Run: run.Run}, l.d.RT.Now())
+	}); err != nil {
+		return err
+	}
+	return l.once(ctx, callFor, func(ctx context.Context) error { return l.d.State.NoteListed(ctx, f, run.Org, run.Run) })
 }
 
 // holdsShard reports whether this copy holds a run shard.
