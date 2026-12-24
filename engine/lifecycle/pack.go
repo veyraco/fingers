@@ -234,10 +234,7 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 			return err
 		}
 		for _, run := range page {
-			f, ok := l.d.Lease.Fence(run.RunShard)
-			if !ok {
-				continue
-			}
+			f, _ := l.d.Lease.Fence(run.RunShard)
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -246,12 +243,10 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 			}
 			err := l.relist(ctx, f, run)
 			if err != nil && !errors.Is(err, runstate.ErrFenced) { // a shard that was just lost is the next holder's
-				if failed++; cause == nil {
-					cause = err
-				}
+				return err
 			}
 		}
-		if len(page) < relistPage {
+		if len(page) <= relistPage {
 			break
 		}
 		last := page[len(page)-1]
@@ -265,14 +260,12 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 
 var errRelist = errors.New("lifecycle: the pass was too long, more journals wait to be listed")
 
-// relist lists one journal and then takes the mark of its run away.
+// relist takes the mark away first.
 func (l *Lifecycle) relist(ctx context.Context, f core.Fence, run runstate.NotListed) error {
-	if err := l.once(ctx, callFor, func(ctx context.Context) error {
-		return l.d.Journal.Close(ctx, journal.Ref{Org: run.Org, Run: run.Run}, l.d.RT.Now())
-	}); err != nil {
+	if err := l.d.State.NoteListed(ctx, f, run.Org, run.Run); err != nil {
 		return err
 	}
-	return l.once(ctx, callFor, func(ctx context.Context) error { return l.d.State.NoteListed(ctx, f, run.Org, run.Run) })
+	return l.d.Journal.Close(ctx, journal.Ref{Org: run.Org, Run: run.Run}, l.d.RT.Now())
 }
 
 // holdsShard reports whether this copy holds a run shard.

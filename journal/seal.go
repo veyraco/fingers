@@ -156,7 +156,7 @@ func (b *BodySealer) Open(org core.OrgID, ref Ref, pos Pos, kind Kind, sealed []
 		return nil, fmt.Errorf("%w: %s, format %d", ErrSealed, kind, sealed[0])
 	}
 	key, err := b.keys.DataKeyVersion(b.ctx, org, binary.BigEndian.Uint32(sealed[1:]))
-	if errors.Is(err, port.ErrNoKeyVersion) {
+	if errors.Is(err, port.ErrNoKeyVersion) && kind == 0 {
 		return nil, fmt.Errorf("%w: %s at %s: %w", ErrSealed, kind, pos, err)
 	}
 	if err != nil {

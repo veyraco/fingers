@@ -130,7 +130,7 @@ func (k *KeyRing) key(org core.OrgID, version uint32) (uint32, []byte, error) {
 	case k.erased[org]:
 		return 0, nil, ErrErased
 	case version > current:
-		return 0, nil, fmt.Errorf("%w: organization %s, version %d", port.ErrNoKeyVersion, org, version)
+		return 0, nil, fmt.Errorf("fake: organization %s has no version %d", org, version)
 	}
 	sum := sha256.Sum256(fmt.Appendf(nil, "fake data key %s %d", org, version))
 	return version, sum[:], nil
@@ -159,11 +159,11 @@ func (c keyRing) DataKey(ctx context.Context, org core.OrgID) (uint32, []byte, e
 func (c keyRing) DataKeyVersion(ctx context.Context, org core.OrgID, version uint32) ([]byte, error) {
 	return ask(ctx, c.rt, "keyring/DataKeyVersion", func() ([]byte, error) {
 		if version == 0 {
-			return nil, fmt.Errorf("%w: versions begin at 1", port.ErrNoKeyVersion)
+			return nil, errors.New("fake: key versions begin at 1")
 		}
 		_, key, err := c.k.key(org, version)
 		if errors.Is(err, ErrErased) {
-			err = fmt.Errorf("%w: %w", port.ErrNoKeyVersion, err)
+			err = fmt.Errorf("fake: %w", err)
 		}
 		return key, err
 	})
