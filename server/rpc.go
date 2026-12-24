@@ -156,6 +156,9 @@ func (v service) MirrorSession(ctx context.Context, req *connect.Request[enginev
 	if err != nil {
 		return nil, v.failed("mirrored batch", err)
 	}
+	if accepted < in.GetSequence() {
+		return nil, v.failed("mirrored batch", errors.New("proof: a gap is an error"))
+	}
 	return connect.NewResponse(&enginev1.MirrorSessionResponse{AcceptedSequence: accepted}), nil
 }
 

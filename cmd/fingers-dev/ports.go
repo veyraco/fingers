@@ -115,7 +115,7 @@ func connectLocal(ctx context.Context, cfg config, rt core.Runtime, ids *core.ID
 		return nil, err
 	}
 	// The host outlives ctx: during the hand-over the last turn still needs its tools. close ends it.
-	tools, err := local.StartToolHost(context.WithoutCancel(ctx), cfg.ToolHost, cfg.WorkDir)
+	tools, err := local.StartToolHost(ctx, cfg.ToolHost, cfg.WorkDir)
 	if err != nil {
 		return nil, err
 	}

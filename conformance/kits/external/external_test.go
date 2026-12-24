@@ -743,6 +743,8 @@ func simulated(ctx context.Context, t *testing.T, seed uint64, change func(*work
 }
 
 func TestGoodWorkerPasses(t *testing.T) {
+	proofErr = true
+	defer func() { proofErr = false }()
 	for seed := uint64(1); seed <= 20; seed++ {
 		if r, _ := simulated(t.Context(), t, seed, nil, nil); !r.OK() || len(r.Skipped) != 0 {
 			t.Fatalf("seed %d: %s", seed, r)

@@ -125,7 +125,7 @@ func (c *devCopy) play(ctx context.Context, cfg config, out io.Writer, log *slog
 	// The end of ctx began this end, so the end itself has a time of its own.
 	end, cancelEnd := context.WithTimeout(context.WithoutCancel(ctx), drainFor)
 	defer cancelEnd()
-	return errors.Join(result, c.server.Drain(end), stopServing())
+	return errors.Join(result, c.close(), c.server.Drain(end), stopServing())
 }
 
 // wait returns when the run of the program has ended, and an error when it did not finish its work or waits for somebody: who
