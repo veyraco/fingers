@@ -47,7 +47,7 @@ that the seed decides.
 | `primary` | The run store changes its place around the death of a copy | GT8 |
 | `leases` | Clocks run up to 5% wrong, and renewals of the lease are late | GT8 |
 | `close-storm` | Every write that settles, parks or closes arrives three times, and a copy dies around the end of a run | GT19 |
-| `stop` | People stop runs under load. Two seconds later the model step of such a run is over, and no step, no tool call and no change of it begins. **Known red**: a stop is not heard while a copy gives the shard away ([FX-32](../built/FX-32.md#a-fault-of-the-engine)) | GT6 |
+| `stop` | People stop runs under load. Two seconds later the model step of such a run is over, and no step, no tool call and no change of it begins, also while a copy gives the shard away | GT6 |
 | `sandbox-hold` | A run does not need its sandbox for so long that it is given back, and needs it again | FG38 |
 | `sandbox-save` | A copy dies between a save and the row that names it, and the sandbox may be lost too | FG39 |
 | `external` | A copy and the worker of an external loop die: before the entry of the start, between the entry and the start, after the start, or when a change was made that no batch has | FG58 |
@@ -221,9 +221,9 @@ The first form prints the names. The second explores `-seeds` seeds from `-first
 and prints its failure, or `scenario <name> seed <n>: ok, <n> steps`. It ends with 0 when every seed held, 1 when one
 failed, 2 when the arguments were wrong.
 
-The command is `cmd/fingers-sim`. It knows the scenario `ToyLease`, right and with its planted bug. The scenarios of the whole
-engine are `scenarios.All()`, and the command does not hand them over yet. Until it does, and for any other scenario that stands
-in a test, a seed is replayed from a test with `kernel.Replay`, or with `kernel.Main` and the same arguments.
+The command is `cmd/fingers-sim`. It knows the scenario `ToyLease`, right and with its planted bug, and the scenarios of the whole
+engine, `scenarios.All()`. So the replay line of a failure in CI works as it is printed. A seed of any other scenario, one that
+stands in a test, is replayed from a test with `kernel.Replay`, or with `kernel.Main` and the same arguments.
 
 ## How to write a scenario
 

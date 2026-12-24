@@ -11,11 +11,13 @@ import (
 	"os"
 
 	"github.com/veyraco/fingers/sim/kernel"
+	engine "github.com/veyraco/fingers/sim/scenarios"
 )
 
 func main() { os.Exit(kernel.Main(os.Args[1:], os.Stdout, scenarios()...)) }
 
-// scenarios returns every scenario of the command. The second one has a planted bug: it shows what a failure looks like.
+// scenarios returns every scenario of the command: the two of the kernel, and those of the whole engine. The second one has a
+// planted bug: it shows what a failure looks like.
 func scenarios() []kernel.Scenario {
-	return []kernel.Scenario{kernel.ToyLease(false), kernel.ToyLease(true)}
+	return append([]kernel.Scenario{kernel.ToyLease(false), kernel.ToyLease(true)}, engine.All()...)
 }

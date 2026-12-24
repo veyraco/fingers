@@ -499,7 +499,7 @@ type WakeStatus uint8
 // The answers.
 const (
 	WakeAccepted     WakeStatus = 1
-	WakeNotHolder    WakeStatus = 2 // the copy does not hold the shard of the run
+	WakeNotHolder    WakeStatus = 2 // the copy does not hold the shard of the run, or gives it away
 	WakeDraining     WakeStatus = 3 // the copy gives its shards away and starts no run
 	WakeOverCapacity WakeStatus = 4 // the run starts when there is room (FG48)
 )

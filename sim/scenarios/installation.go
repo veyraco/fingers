@@ -235,11 +235,10 @@ func (l leaving) Lose(s core.RunShard) {
 	h.to = l.in.w.Now()
 }
 
-// unheard reports whether the copy of a run gave its shard away before it can have heard a stop, and had not finished that at the
-// given time. A sweep looks for a stop once a second.
-func (in *installation) unheard(s core.RunShard, stopped, at time.Duration) bool {
+// givenAway reports whether a copy was giving a shard away at a time.
+func (in *installation) givenAway(s core.RunShard, at time.Duration) bool {
 	return slices.ContainsFunc(in.left, func(h *handOver) bool {
-		return h.shard == s && h.from <= stopped+time.Second && (h.to == 0 || stopped <= h.to && at <= h.to)
+		return h.shard == s && h.from <= at && (h.to == 0 || at <= h.to)
 	})
 }
 

@@ -45,7 +45,7 @@ platform that brings its own stores and services.
 | `proto`, `gen` | The service of an engine copy and the bodies of journal entries; `gen` is generated | |
 | `server` | The service of an engine copy: who may call what, the loops that look for work and old journals, the health checks, the planned end | `core`, `dialect`, `port`, `journal`, `runstate`, `engine` with `lifecycle`, `gen`, `conformance/texts` |
 | `cmd/fingers-dev` | One copy on one machine, for trying the engine: with fakes, or with a real model and the tools of `local`. [What it takes](docs/built/FX-30.md) | Everything |
-| `cmd/fingers-sim` | The scenarios of the simulator as a command | `sim/kernel` |
+| `cmd/fingers-sim` | The scenarios of the simulator as a command | `sim/kernel`, `sim/scenarios` |
 
 Built as well: `engine/lifecycle` proves, parks and ends a run, `engine/recovery` takes over the runs of another copy,
 `engine/sandbox` is a run's side of its sandbox, and `engine/external` serves the loop of a provider's SDK. `shard`

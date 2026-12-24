@@ -123,6 +123,28 @@ finds; only then is nothing left. That time and the wait run side by side. When 
 hand-over is over, or the caller gives up, the copy stops at once and releases nothing more: an actor may still be in
 the middle of a change. Its lease runs out, and the shards that are left are taken over as after a crash.
 
+### What waits during a hand-over
+
+The copy that gives a shard away starts no run of it and begins no new turn. What comes for a run in this time:
+
+| What comes | The run is here | The run is parked, or has only its place |
+| --- | --- | --- |
+| A stop | Does not wait: heard at the wake, or by the next sweep within 1 s. Then the 2 s of `StopGrace`, as always. When the turn ends before that, the next holder ends the run, and nothing began in between | The next holder ends the run, after the wait (a) or (b) below. Until then it does nothing and pays nothing |
+| A message of a person | Read at once, and written into the journal at the end of the turn. When the turn ends before it was read, the next holder reads it from the store. The model gets it once | The next holder, after the wait (a) or (b) below |
+| A yes of a person or of the host | A run that waits for one gives its place up at once. `Approve` answers false, and the next holder gets the yes from `Lifecycle.Resume`. A yes that was taken before the shard began to leave is used here | The next holder, after the wait (a) or (b) below |
+| A right that was taken away, an emergency stop | Both are asked at the start of a turn (`check`), and no turn begins here. The calls of the present answer go on, as they do without a hand-over. The next holder asks before its first new turn | The next holder, after the wait (a) or (b) below |
+
+How long it is until there is a next holder depends on why the shard is given away:
+
+- **(a) The copy ends** (`Keeper.Drain`). Every run of the shard has ended its turn, 60 s (`shard.HandOverLimit`) after the
+  hand-over began at the latest, and the shard is claimed. When the 60 s are over with runs still at work, the shard is taken over as
+  after a crash, one lease length later.
+- **(b) The copy gives single shards away to even out the load.** There is no limit of its own. The wait is the longest turn of the runs
+  of that shard that are here, and then the shard is claimed.
+
+A signal takes effect once. The old holder writes a message into the journal before the row says that it was applied, and the next
+holder looks into the journal first. A stop ends the run, and a run that has ended is not taken up again.
+
 ## What the engine promises the keeper
 
 `shard.Owner` is the engine as the keeper sees it.

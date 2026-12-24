@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"sync"
@@ -411,6 +412,11 @@ func (a *actor) approve(_ context.Context, p toolcall.Planned) error {
 	a.box.asks = nil
 	yes := a.box.yes
 	a.box.mu.Unlock()
+	if yes && errors.Is(err, ErrLost) && a.halt.err() == nil {
+		// The shard began to leave when the yes was taken. Whoever gave it was told that it is used, so nobody gives it to the
+		// next holder: the call runs here, and the turn ends as usual.
+		err = a.idle(func() error { return nil }) // reads the conversation again when the sweep took it
+	}
 	if err == nil && !yes {
 		return parks(why, note+p.Plan.Tool)
 	}
@@ -440,7 +446,8 @@ func (a *actor) wait(d time.Duration, come func() bool) error {
 }
 
 // idle runs fn, which only waits. When the copy is short of memory, the sweep takes the conversation of a run that waits
-// for long; it is read from the journal again before the run goes on (FG55).
+// for long; it is read from the journal again before the run goes on (FG55). After an error of fn it stays away, and the next
+// idle that ends well brings it back.
 func (a *actor) idle(fn func() error) error {
 	a.box.mu.Lock()
 	a.box.idle = a.e.d.RT.Steady()
@@ -448,7 +455,10 @@ func (a *actor) idle(fn func() error) error {
 	err := fn()
 	a.box.mu.Lock()
 	dropped := a.box.dropped
-	a.box.idle, a.box.dropped = -1, false
+	a.box.idle = -1
+	if err == nil {
+		a.box.dropped = false
+	}
 	a.box.mu.Unlock()
 	if err != nil || !dropped {
 		return err
