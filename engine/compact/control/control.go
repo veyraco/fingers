@@ -10,6 +10,8 @@
 //     not in the journal, and another copy starts with the whole results.
 //   - A summary that was not finished replaces nothing (DV-53), and after a stop no summary is asked for (DV-02).
 //   - Only the run's own task waits for a summary, and it holds no lock meanwhile.
+//   - A summary never stands for the order: the order stays in front of it word for word. The model that summarizes reads
+//     it as before, because it says what the work is for.
 //   - Nothing one organization taught is used for another one (GR608).
 package control
 
@@ -34,6 +36,8 @@ import (
 const (
 	// retryFor is how long a compaction that the run cannot go on without is tried again with one model (RC74).
 	retryFor = 5 * time.Minute
+	// planWait is how long a compaction waits for the plan of the job (Deps.Plan).
+	planWait = 10 * time.Second
 	// keepCounter is how long the learned bytes per token of an organization stay after its last run here (GR608).
 	keepCounter = 10 * time.Minute
 	// noteUse is how old the note about the last use of a counter may become.
@@ -48,9 +52,10 @@ type Deps struct {
 	Families map[string]dialect.Family
 	// Saver makes the Saver of a run, and a new one when the run changes its model. nil: compact.SaveNothing.
 	Saver func(Setup) compact.Saver
-	// Facts tells the plan and the open points of the definition of done, which stand behind the summary. Without it the
-	// summary has neither: no owner of them is known here. After an error there is no compaction.
-	Facts func(ctx context.Context, r engine.Run) (Facts, error)
+	// Plan returns the plan of the job of a run, which stands behind the summary; an empty one is none. Without the function
+	// there is none either. It must return when ctx ends: after planWait, or after an error, the summary is made without the
+	// plan, because a compaction that is needed never waits for a text. Report.PlanErr says why.
+	Plan func(ctx context.Context, rc port.RunContext) ([]byte, error)
 	// Levers says what is switched on for a model. nil: AllLevers.
 	Levers func(dialect.ModelRecord) Levers
 	// Observe, when it is set, is told what was done. It is called by the task of the run and must not wait.
@@ -67,12 +72,6 @@ type Setup struct {
 	CounterModel string
 	// KeepTokens is how much of the newest transcript a compaction keeps.
 	KeepTokens int
-}
-
-// Facts is what code knows about the job and the model must not forget (FG26).
-type Facts struct {
-	Plan       string
-	OpenPoints []string
 }
 
 // Levers switches the ways to save tokens one by one (FG21, FG26). Compaction itself has no switch: a model record without
@@ -120,6 +119,8 @@ type Report struct {
 	Err       error
 	// RouteErr says why the cheaper model of Levers.Route did not write the summary; the run's own model was asked instead.
 	RouteErr error
+	// PlanErr says why the plan of the job is not behind the summary, when Deps.Plan could not give it.
+	PlanErr error
 
 	calls int // those that Usage has
 }
@@ -168,12 +169,20 @@ var (
 )
 
 // BeforeStep implements engine.ContextControl. In most turns it adds a few numbers and reads nothing: the journal is read
-// only when the size says that something may have to be done.
+// only when the size says that something may have to be done. A second call in one turn means that the engine has moved the run to
+// its next model.
 func (c *Control) BeforeStep(ctx context.Context, r engine.ContextRun) error {
 	if r.Pieces() == nil {
 		return nil
 	}
 	s := c.state(r)
+	moved := s.looked == r.Turn()
+	s.looked = r.Turn()
+	if tooManyPictures(s.model, r.Pieces()) {
+		if err := c.trim(r, s); err != nil {
+			return err
+		}
+	}
 	if s.threshold <= 0 {
 		return nil
 	}
@@ -183,7 +192,7 @@ func (c *Control) BeforeStep(ctx context.Context, r engine.ContextRun) error {
 		s.sent(r)
 		return nil
 	}
-	err := c.look(ctx, r, s)
+	err := c.look(ctx, r, s, moved)
 	c.state(r).sent(r) // a compaction may have changed the model
 	return err
 }
@@ -201,6 +210,7 @@ func (c *Control) OnModelError(
 	if r.Pieces() == nil {
 		return 0, true, nil
 	}
+	c.state(r).calls = nil // the calls of all tries and models from here on are of the one summary that may be made
 	for moved := false; ; moved = true {
 		err := c.persist(ctx, r, moved)
 		switch {
@@ -254,7 +264,11 @@ func (c *Control) next(r engine.ContextRun) bool {
 	}
 	// The run has the other model and no request for it. When Rebuild fails too, the engine knows why.
 	h, err := r.History()
-	return err == nil && r.Rebuild(h.Blocks) == nil
+	if err != nil {
+		return false
+	}
+	omitPictures(r.Model(), h.Blocks)
+	return r.Rebuild(h.Blocks) == nil
 }
 
 // passing reports whether the same question may be answered a while later.
@@ -345,7 +359,7 @@ func (c *Control) observe(r engine.ContextRun, report Report) {
 }
 
 // state returns what is remembered about the run. It belongs to one pair of connection and model; of the pair before it only
-// the notes stay, and that the cheaper model was refused.
+// the notes stay, that the cheaper model was refused, and the turn of the last look.
 func (c *Control) state(r engine.ContextRun) *state {
 	note := r.Note()
 	old, _ := (*note).(*state)
@@ -359,7 +373,7 @@ func (c *Control) state(r engine.ContextRun) *state {
 		counter: c.counter(r.Context().Org), name: conn.Connection.String() + "/" + conn.Model, notes: map[engine.CallName]string{},
 	}
 	if old != nil {
-		s.notes, s.refused = old.notes, old.refused
+		s.notes, s.refused, s.calls, s.looked = old.notes, old.refused, old.calls, old.looked
 	}
 	if c.d.Levers != nil {
 		s.levers = c.d.Levers(model)

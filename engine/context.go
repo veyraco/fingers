@@ -46,6 +46,7 @@ func (a *actor) Compacted(m *journalv1.Compacted) error {
 	switch {
 	case err == nil:
 		a.loop.compactions++
+		spent(a.totals, m.GetCalls())
 	case !errors.Is(err, journal.ErrTooLarge):
 		a.broken = err
 	}

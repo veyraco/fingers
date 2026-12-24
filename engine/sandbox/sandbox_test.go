@@ -96,7 +96,7 @@ func TestSaveInTheBackground(t *testing.T) {
 		}
 		r.endTurn() // nothing changed
 		b.rt.Sleep(time.Minute)
-		if got := strings.Join(b.broker.log, ", "); got != "bind, write, save, read" {
+		if got := strings.Join(b.broker.log, ", "); got != "find, bind, write, save, read" {
 			t.Errorf("the broker did %s", got)
 		}
 		if r.saved() == "" || len(r.told) > 0 {
@@ -310,6 +310,24 @@ func TestLostSandbox(t *testing.T) {
 	})
 }
 
+// The seconds of a sandbox that is lost between two commands are noted up to the last call that its broker answered, although
+// the broker cannot say them any more (MT4).
+func TestLostSandboxIsNoted(t *testing.T) {
+	onBench(t, func(b *bench) {
+		r := b.run()
+		r.write("a", "one")
+		b.rt.Sleep(10 * time.Second)
+		r.write("b", "two")
+		b.rt.Sleep(5 * time.Second)
+		b.host.Sandboxes.Lose(r.rc.Run)
+		r.write("c", "three")
+		r.has(2, true)
+		if seconds := r.noted(); seconds != 10 {
+			t.Errorf("%d seconds are noted, want 10", seconds)
+		}
+	})
+}
+
 // The same key brings the result of the command that ran, when only its answer was lost.
 func TestLostAnswer(t *testing.T) {
 	onBench(t, func(b *bench) {
@@ -343,7 +361,7 @@ func TestRelease(t *testing.T) {
 		r.write("a", "one")
 		r.release()
 		r.release()
-		if got := strings.Join(b.broker.log, ", "); got != "bind, write, save all, release" {
+		if got := strings.Join(b.broker.log, ", "); got != "find, bind, write, save all, release" {
 			t.Errorf("the broker did %s", got)
 		}
 		r.reads("a", "one")

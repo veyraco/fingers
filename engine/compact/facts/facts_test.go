@@ -34,7 +34,7 @@ func TestSummary(t *testing.T) {
 			},
 			"Sum.\n\n<read-files>\na.txt\n</read-files>\n\n<modified-files>\nb.txt\n</modified-files>" +
 				"\n\n<plan>\n1. look {{changes}}\n2. write\n</plan>" +
-				"\n\n<open-points>\nStill missing before the job is done:\n- the price is missing\n</open-points>" +
+				"\n\n<open-points>\nStill missing at the last check of the job:\n- the price is missing\n</open-points>" +
 				"\n\n<changes-made>\nThese changes were already made. Do not make them again:\n" +
 				"- mail ann (not known whether it was made; look before you do it again)\n- set shelf 1 (made 2 times)\n</changes-made>",
 		},

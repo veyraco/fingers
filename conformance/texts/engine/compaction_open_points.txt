@@ -1,4 +1,4 @@
 <open-points>
-Still missing before the job is done:
+Still missing at the last check of the job:
 {{points}}
 </open-points>

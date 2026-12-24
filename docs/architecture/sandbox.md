@@ -46,7 +46,10 @@ of the port, `full` included, so an adapter does not have to.
   is less. A running command is not idle. The next call opens another sandbox from the saved files.
 - It gives the sandbox back before it writes that the run parks or ends. So the park entry and the row name the newest saved
   files, and the seconds of the sandbox are noted while the run has its place. A proof that is missing sends the run back to
-  work in the same sandbox. A run that moves to another copy keeps it.
+  work in the same sandbox. A run that moves to another copy keeps it. This also holds for a run that is parked or ended by a
+  copy that never ran it: recovery, or a copy that took it over only to end it, finds the sandbox through the broker.
+- A broker that says that a sandbox no longer exists while the engine saves it or gives it back ends this at once: nothing is
+  left to try. The seconds up to the last call that the broker answered are noted.
 - The end of a sandbox takes 60 seconds at most, all together. Then the end of the run is written.
 - When the run gets another sandbox than it had, the model is told in words, once at the end of the turn.
 - Before a command starts, the broker has the run's flag "private data was read" and its hosts: also in a new sandbox, and
@@ -62,7 +65,7 @@ of the port, `full` included, so an adapter does not have to.
 | --- | --- |
 | A command gets no answer, and the sandbox is still there | It asks again under the same key, for 30 seconds. Then nobody knows what became of the command, and nobody can be asked: its row says unknown, and the model reads that the command may have run. The run goes on (FG33). A command that does no harm when it runs again gets a plain error instead |
 | The sandbox is lost during a call | A reading call, or a change that gives the same state twice, runs again in the next sandbox. Any other call does not: it may have reached something outside. Its result says that it was not run again |
-| The copy dies during a command | The next copy asks under the key under which the call was planned first; the change row says which calls work in the sandbox (`ChangeRow.Sandbox`). The command runs once, and its result is found |
+| The copy dies during a command | The next copy asks under the key under which the call was planned first; the change row says which calls work in the sandbox (`ChangeRow.Sandbox`). The command runs once, and its result is found. When the sandbox is gone too, see below |
 | The sandbox cannot be opened, or does not take the flags | It tries for 30 seconds. Then the call has failed, and nothing ran |
 | Files cannot be saved | A command that waits goes first. The files are saved at the end of a later turn, and until then the sandbox is kept. When the last save fails, before the run parks or ends, the sandbox is not given back: it stays with the broker, and the row names the files that were saved before |
 | The broker hangs while the run parks or ends | After 55 seconds the engine cuts off whatever runs in the sandbox, a save too. The sandbox stays with the broker, and the end of the run is written |
@@ -72,15 +75,32 @@ A sandbox that stayed with the broker can hold newer files than the row names. W
 still open, it has all its files. Whoever reads the files of a job that has ended asks the broker first, and takes the name of
 the row only when the broker has no record. The run pays for such a sandbox up to the last call that the broker answered.
 
-After a change of the copy the engine does not know which files were saved last, nor whether the sandbox is the one the run
-had: the next sandbox starts from the checkpoint of the run row, which was written when the run parked last. So files can still
-be lost, and the model is not told when the row names none:
+## A run that changed its copy
 
-- The sandbox was given back after the hold time, and the run then moves to another copy without having parked in between.
-- The sandbox stayed with the broker, which then closed it. The engine does not hear the name of the files that the broker
-  saved.
+What a copy knows of the sandbox of a run ends with the copy. So the engine asks the broker what it holds for the run
+(`SandboxBroker.Find`), once under each epoch that it did not know, before it gives the run a sandbox or gives one back. It
+asks for 30 seconds. Without an answer it does neither: a call fails as when the sandbox cannot be opened, and nothing runs.
+A run is never started from older files because the question had no answer.
 
-`SandboxBroker.Find` answers both. The engine does not ask it yet ([FX-50.md](../built/FX-50.md)).
+| What the broker says | What happens |
+| --- | --- |
+| The run never had a sandbox | There is nothing to tell and nothing to give back |
+| The newest sandbox of the run is open | It is the run's sandbox again, with its files and its commands. The end of the run saves it and gives it back, also when this copy never ran a command in it |
+| The newest sandbox of the run does not exist any more | The next one starts from the newest saved files that the broker names, and the model is told once, at the end of a turn, that the workspace was replaced |
+
+The model is told exactly in the third case. That a sandbox itself started from saved files (`Restored`) tells nothing: it
+may be the one the run had all along.
+
+The files that the broker names count. The name in the run row, which is written when the run parks, is used only when the
+broker has no record of the run at all.
+
+A command that an older holder sent to the sandbox, and that may not run twice, does not run again when that sandbox is
+gone: the model reads that it was not run again (FG39, FG59). A command that was only planned when the run parked was never
+sent, and runs. A command that does no harm runs in any case.
+
+A sandbox that a copy finds open for a run that had parked is noted with the time of this copy alone, because `Find` does not
+say what was noted before. So a part of its time can be missing from the count. For a run that never parked the broker's own
+number is noted.
 
 ## What a call carries
 

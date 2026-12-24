@@ -13,6 +13,7 @@ import (
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/engine/compact"
 	"github.com/veyraco/fingers/engine/compact/policy"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/prompt"
 	"github.com/veyraco/fingers/toolcall"
@@ -37,13 +38,16 @@ type state struct {
 
 	notes   map[engine.CallName]string // what stands in the place of old results
 	refused bool                       // the cheaper model needs a person, so it is not asked again for this run
+	calls   []*journalv1.ModelCall     // of the compaction that is being tried, for its entry
+	looked  core.Turn                  // the turn of the last BeforeStep, on whatever model
 
 	// The last request: its pieces, their size in bytes, and its turn. The pointer is a weak one, so that a run that waits
 	// can give its conversation up (FG55).
-	pieces weak.Pointer[prompt.Pieces]
-	bytes  int
-	turn   core.Turn
-	stale  port.Usage // what was reported last before these pieces were made: it counts another request
+	pieces                 weak.Pointer[prompt.Pieces]
+	bytes                  int
+	pictures, pictureBytes int // of the pieces, and what of bytes is theirs
+	turn                   core.Turn
+	stale                  port.Usage // what was reported last before these pieces were made: it counts another request
 	// The request before that and what it counted, for learn. It has the same pieces, or tokens is 0.
 	oldBytes, oldTokens int
 }
@@ -69,19 +73,24 @@ func (s *state) sent(r engine.ContextRun) {
 	if !s.has(r) {
 		s.oldTokens, s.stale = 0, r.LastUsage()
 	}
-	s.pieces, s.turn, s.bytes = weak.Make(r.Pieces()), r.Turn(), 0
+	s.pieces, s.turn, s.bytes, s.pictures, s.pictureBytes = weak.Make(r.Pieces()), r.Turn(), 0, 0, 0
 	if r.Pieces() != nil {
 		s.bytes = r.Pieces().Bytes()
+		s.pictures, _, s.pictureBytes = r.Pieces().Pictures()
 	}
 }
 
 // atMost returns a size that the context does not pass, by all that is known without reading it: the last reported usage
-// and the new text, in which the last answer counts twice. Without a usage it is the estimate of the whole request.
+// and what is new, in which the last answer counts twice. Without a usage it is the estimate of the whole request. A picture
+// counts as policy.ImageTokens, never by the length of its bytes.
 func (s *state) atMost(r engine.ContextRun) int {
+	pictures, _, pictureBytes := r.Pieces().Pictures()
+	text := r.Pieces().Bytes() - pictureBytes
 	if u, ok := s.reported(r); ok {
-		return promptTokens(u) + int(min(u.Output, 1<<40)) + s.tokens(max(r.Pieces().Bytes()-s.bytes, 0))
+		return promptTokens(u) + int(min(u.Output, 1<<40)) + s.tokens(max(text-(s.bytes-s.pictureBytes), 0)) +
+			max(pictures-s.pictures, 0)*policy.ImageTokens
 	}
-	return s.tokens(r.Pieces().Bytes())
+	return s.tokens(text) + pictures*policy.ImageTokens
 }
 
 // tokens estimates the tokens of so many bytes. The counter wants a text, so it is asked about a short one.
@@ -183,9 +192,11 @@ func (s *state) size(r engine.ContextRun, h engine.History, infos []compact.Piec
 	return s.tokens(h.Fixed) + policy.ContextTokens(infos, nil)
 }
 
-// apply puts the notes in the place of the results they stand for, and forgets those of turns that are gone. It reports
-// whether there was one. Every call keeps one result, or the provider refuses the request.
+// apply changes the blocks of the journal to what the request has in their place: older pictures of tool results beyond the
+// limit of omitPictures, then the notes in the place of old results, of which it forgets those of turns that are gone. It
+// reports whether there was a note. Every call keeps one result, or the provider refuses the request.
 func (s *state) apply(h engine.History) (found bool) {
+	omitPictures(s.model, h.Blocks) // by the journal alone, so before the notes, which are not in it
 	seen := map[engine.CallName]bool{}
 	for i := range h.Blocks {
 		for j := range h.Blocks[i].Results {

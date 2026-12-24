@@ -1,6 +1,7 @@
 package prompt
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -48,6 +49,8 @@ type log struct {
 	open   []string        // the calls of the last answer without a result
 	fitted int             // blocks that dialect.Fit returned and that were encoded
 	pieces [][]byte        // the memory core, when there is one, then the pieces of the fitted blocks
+
+	pictures, ofResults, pictureBytes int // of the encoded blocks, see Pictures
 }
 
 // NewPieces starts the pieces of a run with the memory core, and puts the second cache mark behind it. The core was read
@@ -177,6 +180,7 @@ func (ps *Pieces) encode(l *log) error {
 	fitted := dialect.Fit(l.blocks, ps.prefix.model, fitTexts())
 	l.pieces = slices.Grow(l.pieces, len(fitted)-l.fitted)
 	for _, b := range fitted[l.fitted:] {
+		l.count(b) // while the images still have their bytes
 		if b.Kind == dialect.BlockSystem {
 			b = systemBlock(b, ps.prefix.model.Switches)
 			if len(b.Text)+len(b.System.ToolsAdded)+len(b.System.ToolsRemoved) == 0 {
@@ -192,6 +196,24 @@ func (ps *Pieces) encode(l *log) error {
 	l.fitted = len(fitted)
 	dropImageBytes(l.blocks)
 	return nil
+}
+
+// count adds the pictures of one block.
+func (l *log) count(b dialect.Block) {
+	add := func(parts []dialect.ContentPart) (n int) {
+		for _, p := range parts {
+			if p.Kind == dialect.ContentImage {
+				n++
+				l.pictureBytes += base64.StdEncoding.EncodedLen(len(p.Image.Data))
+			}
+		}
+		return n
+	}
+	l.pictures += add(b.Content)
+	for _, r := range b.Results {
+		n := add(r.Content)
+		l.pictures, l.ofResults = l.pictures+n, l.ofResults+n
+	}
 }
 
 // Request returns the content of the next request: the prefix, the pieces and the moving mark. It copies no text.
@@ -249,6 +271,13 @@ func (ps *Pieces) Bytes() int {
 		n += len(p)
 	}
 	return n
+}
+
+// Pictures returns how many pictures the pieces hold, how many of them stand in results of tools, and how many bytes of Bytes
+// are theirs: a request carries a picture in base64, and a provider does not count its tokens by that length. A picture for a
+// model that takes none is words and is not counted.
+func (ps *Pieces) Pictures() (all, ofResults, bytes int) {
+	return ps.log.pictures, ps.log.ofResults, ps.log.pictureBytes
 }
 
 // fitTexts returns the texts of the history repair.

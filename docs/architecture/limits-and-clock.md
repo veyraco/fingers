@@ -120,6 +120,8 @@ check takes (DV-40). [FX-17](../built/FX-17.md) says what counts as a visit and 
 | Output that is asked for a summary | 16,384 tokens, a quarter of the window, or what the model can write, whichever is least | GR617 |
 | Longest answer to a question for a summary | 256 KiB; a longer one is no summary | guess |
 | Lines of changes behind a summary | The newest 200; a target is cut to 200 characters | guess |
+| Wait for the plan of a job before a summary is made without it | 10 s | FG26, guess |
+| Pictures in a request of the `anthropic_messages` family before the oldest ones of tool results give way | 20, then 10 for each started ten above it | guess |
 
 ### Tools
 

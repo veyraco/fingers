@@ -4,6 +4,8 @@
 //	sandbox.go  Sessions, which implements engine.SandboxSession for every run of one engine copy
 //	box.go      the sandbox of one run: who may use it, how it is opened, saved, replaced and given back
 //
+// What a copy knows of the sandbox of a run ends with the copy. So it asks the broker once, under each epoch it did not know,
+// before it gives the run a sandbox or gives one back (port.SandboxBroker.Find, FG39).
 // The sandbox is where some tools work, never the place of the loop. docs/architecture/sandbox.md states the rules.
 package sandbox
 
@@ -92,9 +94,17 @@ func (s *Sessions) count(fn func(*Stats)) {
 	fn(&s.stats)
 }
 
+// history is what a run can say about a command that was planned under an older epoch: whether it may have been sent. A call
+// that was only planned when its run parked was never sent (FG59). A run that cannot say is asked nothing, and the command
+// counts as sent.
+type history interface {
+	SentBefore(key core.ToolKey) bool
+}
+
 // Exec implements engine.SandboxSession. The first call opens the sandbox. A call whose sandbox is lost runs again in the
 // next one when that does no harm; any other gets a result that says that it did not run again, because it may have done
-// something outside its files before the sandbox was lost.
+// something outside its files before the sandbox was lost. That holds within one copy, and also for a command that an older
+// holder of the run sent: the broker says which sandbox the run had then.
 func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
 	if err := ctx.Err(); err != nil { // a call that was given up does not bring its run back
 		return port.ToolResult{}, err
@@ -104,7 +114,23 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 		return port.ToolResult{}, err
 	}
 	changes := p.Effect.Changes()
-	again := key.Epoch != r.Fence().Epoch // an older holder planned the command, and it may still run under this key (FG59)
+	once := changes && p.Effect != core.EffectRepeatable // it may have reached outside its files, so it does not run twice
+	sent := key.Epoch != r.Fence().Epoch                 // an older holder planned it, and it may run under this key (FG59)
+	if h, ok := r.(history); ok && sent {
+		sent = h.SentBefore(key)
+	}
+	dropped := func() (port.ToolResult, error) {
+		s.count(func(c *Stats) { c.NotRepeated++ })
+		return says("engine/tool_result_dropped.txt", p.Tool), nil
+	}
+	if sent && once {
+		switch gone, err := b.gone(ctx); {
+		case err != nil:
+			return port.ToolResult{}, err
+		case gone:
+			return dropped()
+		}
+	}
 	var (
 		started bool   // the broker was asked to run the call
 		in      uint64 // the sandbox it was asked for, counted by box.opened
@@ -113,15 +139,14 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 	for try := 0; ; try++ {
 		u, err := b.enter(ctx, changes)
 		switch {
-		case err != nil && changes && !started && !again && ctx.Err() == nil:
+		case err != nil && changes && !started && !sent && ctx.Err() == nil:
 			// Nothing ran, so nobody has to find out what became of the call.
 			return says("engine/tool_service_failed.txt", p.Tool), nil
 		case err != nil:
 			return port.ToolResult{}, err
-		case started && u.opened != in && changes && p.Effect != core.EffectRepeatable:
+		case once && (started && u.opened != in || sent && u.moved):
 			b.leave(u, false)
-			s.count(func(c *Stats) { c.NotRepeated++ })
-			return says("engine/tool_result_dropped.txt", p.Tool), nil
+			return dropped()
 		}
 		started, in = true, u.opened
 		began := s.d.RT.Steady()
@@ -184,13 +209,23 @@ func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
 }
 
 // Release implements engine.SandboxSession. It saves all files and gives the sandbox back; a second call for the same end does
-// nothing. A broker that does not answer cannot keep the run from ending: Release takes endFor at most, and what fails is counted
-// and no error. The sandbox stays open when its files could not be saved, and when this copy lost the run or cannot prove that it
-// still has it. The name is that of the newest files that were saved; when the last save failed it names older ones.
+// nothing. A sandbox that an older holder left open is found through the broker and given back too, so a run that is parked or
+// ended from outside, by recovery or for another copy, keeps none. A broker that does not answer cannot keep the run from
+// ending: Release takes endFor at most, and what fails is counted and no error. The sandbox stays open when its files could not
+// be saved, and when this copy lost the run or cannot prove that it still has it. The name is that of the newest files that were
+// saved; when the last save failed it names older ones.
 func (s *Sessions) Release(ctx context.Context, r engine.Run) (checkpoint string, err error) {
 	b := s.known(r)
 	if b == nil {
-		return r.Row().CheckpointRef, nil
+		// A run that was taken up here was named to this copy (Flags), so it is known. One with a conversation that is not
+		// is new and has called no tool of a sandbox. Without a conversation the run is not run here, and only the broker
+		// knows what it has.
+		if r.Pieces() != nil {
+			return r.Row().CheckpointRef, nil
+		}
+		if b, err = s.box(r); err != nil {
+			return r.Row().CheckpointRef, err
+		}
 	}
 	err = b.end(ctx)
 	b.mu.Lock()
@@ -229,7 +264,8 @@ func (s *Sessions) box(r engine.Run) (*box, error) {
 		if b != nil {
 			b.cancel()
 		}
-		b = &box{s: s, at: at, fence: fence, checkpoint: r.Row().CheckpointRef}
+		row := r.Row()
+		b = &box{s: s, at: at, fence: fence, checkpoint: row.CheckpointRef, parked: row.LastNumber != 0}
 		b.ctx, b.cancel = context.WithCancel(context.Background())
 		b.work, b.stop = context.WithCancel(b.ctx)
 		s.boxes[at] = b

@@ -56,13 +56,20 @@ refusal: waiting would change nothing. It does not park, because a parked run wo
 
 1. **Cut** (`policy.PlanCut`). The newest part stays word for word. The journal names whole turns, so the cut moves back
    to the start of a turn.
-2. **Facts from code.** The plan and the open points come from whoever starts the engine, see below. The changes, each
-   with its key, come from the change rows of the run. The files come from the calls of the older turns.
+2. **Facts from code.** The open points are those of the last check of the result: the engine reads the newest message that
+   told the run that something is missing, or takes them from the entry before. Before the first check there are none. The
+   plan comes from the function `Deps.Plan`, when whoever starts the engine sets one. An empty plan is none. After an error,
+   or 10 seconds without an answer, the summary is made without it and `Report.PlanErr` says why: a compaction that is needed
+   never waits for a text. The changes, each with its key, come from the change rows of the run. The files come from the
+   calls of the older turns.
 3. **Summary.** One model step, asked by the task of the run. No lock is held and no other run waits. After a stop none
    starts, and a stop ends the wait for one (DV-02).
-4. **Journal.** The `compacted` entry has the summary and the facts, each in a field of its own.
+4. **Journal.** The `compacted` entry has the summary and the facts, each in a field of its own. It also has one record for
+   each model call that was made for this summary, with its connection, its model and its usage, also for a call that broke
+   off. Their tokens count in the totals of the run, and they are no turns. Nothing is billed from them (MT19).
 5. **Request.** It is built from the journal, as another copy would build it. The prefix, the memory core and the
-   kept turns keep their bytes.
+   kept turns keep their bytes. So does the order: a summary never stands for it, and it stays in front of the summary word
+   for word.
 
 A summary that is not whole, that is empty or that calls a tool replaces nothing (DV-53). When the provider has already
 refused the request as too long, the attempt ends then too.
@@ -80,16 +87,27 @@ A model that the manifest does not name never gets the text of a run.
 ### What the model reads afterwards
 
 `facts.Summary` writes the summary and behind it, in this order: the files read and changed, the plan, the open points,
-and the changes made. A run and the export of its journal use this one function, so both show the same text (GR658). The
+which are named as those of the last check, and the changes made. A run and the export of its journal use this one function, so both show the same text (GR658). The
 model gets only the newest lines when there are very many changes, and equal ones in one line; the journal entry has every change with its
 key.
+
+## Pictures
+
+A request of the `anthropic_messages` family holds 20 pictures without harm. With more of them the oldest pictures of tool
+results give way to the line that stands for an omitted picture: of n pictures in the conversation, 10 for each started ten
+above 20. That number follows from the journal alone, so every copy builds the same request, and the cached start of the
+request changes at every tenth picture only. Pictures of the order and of people stay. A model that takes no pictures gets
+none anyway. The first request to the next model of the manifest already follows this rule.
+
+Before the provider has counted a request, a picture is estimated as 1,400 tokens, never by the length of its bytes.
 
 ## The model of a run changes
 
 The journal holds the conversation in no request form. After `SwitchConnection` the request is written anew for the
-family of the other model (FG46). This happens between two model steps, never inside one. A run stays on a backup until
-a compaction (WI35): then its cache is lost anyway, and it goes back to the first model of its manifest if the context
-fits there. The compaction for which it has just left a model that did not answer does not take it back; the next one does.
+family of the other model (FG46). This happens between two model steps, never inside one. When the engine moves
+the run because a model does not answer, `BeforeStep` looks at the new request before it is sent: pictures may have to give
+way, and a conversation that is too long for the next model is compacted first. A run stays on a backup until a compaction
+(WI35): then its cache is lost anyway, and it goes back to the first model of its manifest if the context fits there. The compaction for which it has just left a model that did not answer does not take it back; the next one does.
 
 ## The levers
 

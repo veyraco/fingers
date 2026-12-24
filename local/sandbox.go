@@ -23,10 +23,11 @@ const sandboxID = "local"
 type broker struct {
 	runner runner
 
-	mu     sync.Mutex
-	run    port.SandboxRef // the run the folder belongs to; it never changes to another
-	open   bool
-	opened time.Time
+	mu      sync.Mutex
+	run     port.SandboxRef // the run the folder belongs to; it never changes to another
+	open    bool
+	opened  time.Time
+	seconds int32 // of the last release, which a repeat gets again
 }
 
 // NewSandboxBroker returns a broker whose only sandbox is the folder of th (FG38), for a program that tries
@@ -112,16 +113,17 @@ func (b *broker) SetFlags(ctx context.Context, sb port.SandboxRef, _ bool, _ []s
 }
 
 // Release implements port.SandboxBroker. The host goes on; whoever started it ends it. The same run can
-// bind the folder again.
+// bind the folder again. A repeat gets the seconds of the first answer, so that a lost answer costs nothing.
 func (b *broker) Release(ctx context.Context, sb port.SandboxRef) (int32, error) {
-	if err := b.check(ctx, sb); err != nil {
+	// Only a release closes the folder, so a sandbox of the run that is gone is one that was given back.
+	if err := b.check(ctx, sb); err != nil && !errors.Is(err, port.ErrSandboxGone) {
 		return 0, err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.open {
-		return 0, port.ErrSandboxGone
+	if b.open {
+		b.open = false
+		b.seconds = int32(min(time.Since(b.opened)/time.Second, math.MaxInt32))
 	}
-	b.open = false
-	return int32(min(time.Since(b.opened)/time.Second, math.MaxInt32)), nil
+	return b.seconds, nil
 }

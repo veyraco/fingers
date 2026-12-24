@@ -365,18 +365,30 @@ func (p *past) flag(private bool, hosts []string) {
 }
 
 // compact replaces the blocks up to a turn by the summary and the facts behind it, in the words that the export of a journal
-// has too (facts.Block, GR658). What the system blocks among them say stays.
+// has too (facts.Block, GR658). What the system blocks among them say stays, and so does the order, word for word: it is
+// never part of a summary.
 func (p *past) compact(m *journalv1.Compacted) {
 	p.compacted, p.fresh = m, true
+	spent(p.totals, m.GetCalls())
 	through := core.Turn(m.GetThroughTurn())
 	keep := 0
 	for keep < len(p.blocks) && p.turns[keep] <= through {
 		keep++
 	}
 	blocks, turns := []dialect.Block{{Kind: dialect.BlockSummary, Text: facts.Block(m)}}, []core.Turn{through}
+	var front []dialect.Block
 	if s := prompt.Replay(p.blocks[:keep]); len(s.Text)+len(s.System.Sections)+len(s.System.ToolsAdded) > 0 {
-		blocks, turns = append([]dialect.Block{s}, blocks...), append(turns, through)
+		front = append(front, s)
 	}
+	for _, b := range p.blocks[:keep] {
+		if b.Kind == dialect.BlockOrder {
+			front = append(front, b)
+		}
+	}
+	for range front {
+		turns = append(turns, through)
+	}
+	blocks = append(front, blocks...)
 	p.blocks, p.turns = append(blocks, p.blocks[keep:]...), append(turns, p.turns[keep:]...)
 }
 
@@ -389,6 +401,24 @@ func count(t *journalv1.Totals, a *answer) {
 	t.CacheWrite += a.usage.CacheWrite
 	t.Output += a.usage.Output
 }
+
+// spent adds what the model calls of a compaction used. They are no turns of the run. The numbers are for the record and the
+// report of the run: nothing is billed from them.
+func spent(t *journalv1.Totals, calls []*journalv1.ModelCall) {
+	for _, c := range calls {
+		u := c.GetUsage()
+		t.Input += u.GetInput()
+		t.CachedInput += u.GetCachedInput()
+		t.CacheWrite += u.GetCacheWrite()
+		t.Output += u.GetOutput()
+	}
+}
+
+// SentBefore reports whether a command that an older holder of the run planned may have been sent to the sandbox: one that was
+// only planned when the run parked never was (FG59). engine/sandbox asks it before it runs the command under its old key.
+func (a *actor) SentBefore(key core.ToolKey) bool { return slices.Contains(a.doubtful, key) }
+
+var _ interface{ SentBefore(core.ToolKey) bool } = (*actor)(nil)
 
 // madeChange reports whether a result says that a call changed something in this attempt.
 func madeChange(effect core.EffectKind, status port.ToolStatus, reused bool) bool {
