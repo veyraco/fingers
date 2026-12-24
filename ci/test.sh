@@ -34,7 +34,7 @@ while IFS= read -r m; do
 done < <(modules)
 
 race=()
-for dir in core journal runstate shard toolcall engine sim fake local conformance/kits rpc; do
+for dir in core journal runstate shard toolcall engine sim fake local conformance/kits rpc server; do
   if [ -d "$dir" ]; then race+=("./$dir/..."); fi
 done
 CGO_ENABLED=1 run_tests "go test -race" . -race "${race[@]}"

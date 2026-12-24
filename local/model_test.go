@@ -232,16 +232,18 @@ func TestFailures(t *testing.T) {
 		want   error
 		text   string
 	}{
-		"busy with a wait":    {says(429, "{}", "Retry-After", "7"), port.ErrBusy{RetryAfter: 7 * time.Second}, ""},
-		"busy in ms":          {says(429, "{}", "Retry-After-Ms", "1500", "Retry-After", "7"), port.ErrBusy{RetryAfter: 1500 * time.Millisecond}, ""},
-		"busy without a wait": {says(429, "{}"), port.ErrBusy{}, ""},
-		"busy for ages":       {says(429, "{}", "Retry-After", "1e300"), port.ErrBusy{RetryAfter: maxRetryAfter}, ""},
-		"down":                {says(503, "{}"), port.ErrProviderDown{}, "503"},
-		"down with a wait":    {says(503, "{}", "Retry-After", "2"), port.ErrBusy{RetryAfter: 2 * time.Second}, ""},
-		"refused":             {says(400, quote), port.ErrBadRequest{Detail: "status 400, invalid_request_error"}, ""},
-		"a wrong key":         {says(401, quote), port.ErrBadRequest{Detail: "status 401: the provider does not take the key in FX24_TEST_KEY, invalid_request_error"}, ""},
-		"a redirect":          {says(307, "", "Location", "https://elsewhere.example/"), port.ErrBadRequest{Detail: "status 307"}, ""},
-		"too long":            {says(400, `{"error":{"message":"prompt is too long: 9 tokens > 5 maximum"}}`), port.ErrTooLong{}, ""},
+		"busy with a wait":                      {says(429, "{}", "Retry-After", "7"), port.ErrBusy{RetryAfter: 7 * time.Second}, ""},
+		"busy in ms":                            {says(429, "{}", "Retry-After-Ms", "1500", "Retry-After", "7"), port.ErrBusy{RetryAfter: 1500 * time.Millisecond}, ""},
+		"busy without a wait":                   {says(429, "{}"), port.ErrBusy{}, ""},
+		"busy for ages":                         {says(429, "{}", "Retry-After", "1e300"), port.ErrBusy{RetryAfter: maxRetryAfter}, ""},
+		"down":                                  {says(503, "{}"), port.ErrProviderDown{}, "503"},
+		"down with a wait":                      {says(503, "{}", "Retry-After", "2"), port.ErrBusy{RetryAfter: 2 * time.Second}, ""},
+		"refused":                               {says(400, quote), port.ErrBadRequest{Detail: "status 400, invalid_request_error"}, ""},
+		"a wrong key":                           {says(401, quote), port.ErrAuthFailed{}, "status 401 for the key in FX24_TEST_KEY, invalid_request_error"},
+		"a key without the right":               {says(403, quote), port.ErrAuthFailed{}, "status 403 for the key in FX24_TEST_KEY"},
+		"a wrong key, said as if it would pass": {says(401, `{"error":{"message":"overloaded"}}`, "Retry-After", "2"), port.ErrAuthFailed{}, "401"},
+		"a redirect":                            {says(307, "", "Location", "https://elsewhere.example/"), port.ErrBadRequest{Detail: "status 307"}, ""},
+		"too long":                              {says(400, `{"error":{"message":"prompt is too long: 9 tokens > 5 maximum"}}`), port.ErrTooLong{}, ""},
 		"no connection": {
 			func(*http.Request) (*http.Response, error) { return nil, errors.New("dial failed") }, port.ErrProviderDown{}, "dial failed",
 		},
