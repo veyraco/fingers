@@ -73,6 +73,8 @@ func TestLoops(t *testing.T) {
 		rt.Sleep(5 * time.Second)
 		r.stats.Unreadable = 3
 		rt.Sleep(5 * time.Second)
+		r.stats.Unreadable = 2 // a look with an older number is no news
+		rt.Sleep(5 * time.Second)
 		if len(r.alarms) != 2 || r.alarms[0] != (Alarm{AlarmUnreadable, 2, "run 5"}) || r.alarms[1].New != 1 {
 			t.Errorf("the alarms are %v", r.alarms)
 		}

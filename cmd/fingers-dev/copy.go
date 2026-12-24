@@ -54,7 +54,7 @@ type devCopy struct {
 // lease lets the engine ask a keeper that can only be made after it.
 type lease struct{ *shard.Keeper }
 
-// newCopy wires a copy whose run is placed and not started. ctx ends the tool host.
+// newCopy wires a copy whose run is placed and not started. ctx bounds the start only; close ends what was started.
 func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error) {
 	rt := core.NewRuntime()
 	ids := core.NewIDs(rt)

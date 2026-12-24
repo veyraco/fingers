@@ -222,8 +222,10 @@ func (s *Server) isDraining() bool {
 func (s *Server) lookForAlarms() {
 	stats := s.d.Packing()
 	s.mu.Lock()
-	more := stats.Unreadable - s.alarmed
-	s.alarmed = stats.Unreadable
+	var more uint64
+	if stats.Unreadable > s.alarmed { // the loop and the end of the copy look side by side, and one may have older numbers
+		more, s.alarmed = stats.Unreadable-s.alarmed, stats.Unreadable
+	}
 	s.mu.Unlock()
 	if more > 0 {
 		s.d.Alarm(Alarm{Name: AlarmUnreadable, New: more, Last: stats.LastUnreadable})

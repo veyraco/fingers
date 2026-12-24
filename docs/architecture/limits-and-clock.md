@@ -280,6 +280,21 @@ there are none.
 | Shortest text that counts as a secret | 4 bytes; 8 for a header | `minSecret`, `minHeaderSecret`, `secret.go` | A shorter one is in every text |
 | Text of a stream that is held back | At most one byte less than the longest secret | `secrets.cut`, `secret.go` | It may be the beginning of a secret (DV-72) |
 
+### The server of a copy
+
+These are the numbers of `server` and of `cmd/fingers-dev`.
+
+| Number | Value | Where | Why |
+| --- | --- | --- | --- |
+| Time between two looks for work | 1 s | `sweepRuns`, `server.go` | What no wake told about is found by it |
+| Time between two sweeps of the journals | 10 min, guess | `sweepJournals`, `server.go` | A journal that may go costs only its place |
+| Wait for records at the end of a copy | 10 s, guess | `packWait`, `server.go` | What is not packed by then is found by the sweep of another copy |
+| One question of the server to a store | 2 s, guess | `storeCall`, `server.go` | |
+| How long an answer of `/readyz` counts | 1 s | `readyFor`, `health.go` | Many probes ask the stores once |
+| Largest request | 4 MiB, guess | `maxRequest`, `rpc.go` | An entry of the journal is at most 1 MiB |
+| Time for a caller to send its headers | 5 s | `headersFor`, `cmd/fingers-dev/main.go` | |
+| Planned end of `fingers-dev` | `shard.HandOverLimit` and 15 s | `drainFor`, `cmd/fingers-dev/main.go` | The hand-over, the wait for records, and room |
+
 ## Held time
 
 Held time is how long a run holds its place (FG41, FG42).

@@ -42,13 +42,15 @@ platform that brings its own stores and services.
 | `engine/compact/control` | The engine's `ContextControl`: when a conversation is made shorter, and the model call for the summary. [Compaction](docs/architecture/compaction.md) | `core`, `dialect`, `port`, `journal`, `runstate`, `prompt`, `toolcall`, `engine`, `engine/compact` with `facts` and `policy`, `gen` |
 | `engine/compact/facts` | What code adds to a summary, so that no model can lose it: the files, the plan, the open points, the changes | `core`, `engine/compact/policy`, `gen` |
 | `proto`, `gen` | The service of an engine copy and the bodies of journal entries; `gen` is generated | |
-| `cmd/fingers-dev` | A stub that prints its version | Everything |
+| `server` | The service of an engine copy: who may call what, the loops that look for work and old journals, the health checks, the planned end | `core`, `dialect`, `port`, `journal`, `runstate`, `engine` with `lifecycle`, `gen`, `conformance/texts` |
+| `cmd/fingers-dev` | One copy on one machine, for trying the engine: with fakes, or with a real model and the tools of `local`. [What it takes](docs/built/FX-30.md) | Everything |
+| `cmd/fingers-sim` | The scenarios of the simulator as a command | `sim/kernel` |
 
 Built as well: `engine/lifecycle` proves, parks and ends a run, `engine/recovery` takes over the runs of another copy,
 `engine/sandbox` is a run's side of its sandbox, and `engine/external` serves the loop of a provider's SDK. `shard`
 holds the leases, `prompt` builds the prompt, `session` keeps sessions, `ee/saving` holds token saving under its own
-licence, and `sim` and `fake` are the simulator and the fakes that prove the rest. What comes next has its place
-already: `server` for the engine; `rpc` and `cmd/fingers` for the command line, beside `local`, which holds its store.
+licence, and `sim` and `fake` are the simulator and the fakes that prove the rest. `rpc` is managed RPC, and
+`cmd/fingers`, the command line, comes next beside `local`, which holds its store.
 The rules on who may import whom are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What a platform brings
