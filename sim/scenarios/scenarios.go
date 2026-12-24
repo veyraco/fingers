@@ -54,7 +54,7 @@ func situations() []situation {
 			"another attempt": 4, "a person is asked": 100, "nobody knows": 100, "told once": 100, "finished": 4,
 		}},
 		{"primary", 100 * time.Second, primary, map[string]int{"moved": 3, "finished": 2}},
-		{"leases", 3 * time.Minute, leases, map[string]int{"moved": 4, "finished": 2}},
+		{"leases", 3 * time.Minute, leases, map[string]int{"moved": 3, "finished": 2}},
 		{"close-storm", 100 * time.Second, closeStorm, map[string]int{"died": 4, "finished": 2}},
 		{"stop", 45 * time.Second, stop, map[string]int{"stopped": 2, "finished": 100}},
 		{"sandbox-hold", 14 * time.Minute, sandboxHold, map[string]int{"another sandbox": 4, "died": 4, "finished": 2}},

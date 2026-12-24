@@ -46,6 +46,9 @@ func TestScenarios(t *testing.T) {
 // Every scenario finds a fault that breaks the rule it is about, so none of them is green because it cannot fail (FG30). The
 // first one is a run store that writes for a copy which lost its shard (FG29). A build with the tag brokenfence has it everywhere.
 func TestEveryScenarioFindsAFault(t *testing.T) {
+	if raceEnabled {
+		t.Skip("this looks at the scenarios, not at the memory")
+	}
 	forgets := setup{faults: faults{state: func(s runstate.Store) runstate.Store { return forgetful{s} }}}
 	planted := map[string]setup{
 		"freeze":       {planted: true},
@@ -68,11 +71,7 @@ func TestEveryScenarioFindsAFault(t *testing.T) {
 			if !ok {
 				t.Fatal("this scenario has no planted fault")
 			}
-			seeds := 100
-			if s.name == "freeze" {
-				seeds = many()
-			}
-			report := kernel.Explore(s.scenario(fault, nil), kernel.Seeds(1, seeds), 0)
+			report := kernel.Explore(s.scenario(fault, nil), kernel.Seeds(1, 200), 0)
 			t.Log(report)
 			if report.OK() {
 				t.Fatal("no seed finds the fault")

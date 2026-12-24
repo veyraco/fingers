@@ -2,6 +2,7 @@ package scenarios
 
 import (
 	"context"
+	"errors"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/runstate"
@@ -22,18 +23,36 @@ func (u unfenced) now(f core.Fence) core.Fence {
 	return core.Fence{Shard: f.Shard, Copy: row.Holder, Epoch: row.Epoch}
 }
 
-func (u unfenced) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan, flags runstate.Flags) ([]runstate.PlanOutcome, error) {
-	return u.Store.PlanChanges(ctx, u.now(f), org, plans, flags)
+// write does a write once more in the name of the new holder when the fence stopped it. Asking for the holder before the write
+// would not do: the shard can move while the write is on its way.
+func (u unfenced) write(f core.Fence, do func(f core.Fence) error) error {
+	err := do(f)
+	if errors.Is(err, runstate.ErrFenced) {
+		return do(u.now(f))
+	}
+	return err
+}
+
+func (u unfenced) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan, flags runstate.Flags) (out []runstate.PlanOutcome, err error) {
+	err = u.write(f, func(f core.Fence) error {
+		out, err = u.Store.PlanChanges(ctx, f, org, plans, flags)
+		return err
+	})
+	return out, err
 }
 
 func (u unfenced) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {
-	return u.Store.SettleChange(ctx, u.now(f), org, key, st, ref)
+	return u.write(f, func(f core.Fence) error { return u.Store.SettleChange(ctx, f, org, key, st, ref) })
 }
 
 func (u unfenced) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) error {
-	return u.Store.Park(ctx, u.now(f), in)
+	return u.write(f, func(f core.Fence) error { return u.Store.Park(ctx, f, in) })
 }
 
-func (u unfenced) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) (runstate.EndResult, error) {
-	return u.Store.EndRun(ctx, u.now(f), in)
+func (u unfenced) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) (out runstate.EndResult, err error) {
+	err = u.write(f, func(f core.Fence) error {
+		out, err = u.Store.EndRun(ctx, f, in)
+		return err
+	})
+	return out, err
 }

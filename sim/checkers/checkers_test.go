@@ -74,7 +74,7 @@ func TestEveryRuleFindsItsFault(t *testing.T) {
 		"a change was made twice":      {func(a *attempt) { a.made = append(a.made, a.made[1]) }, "was made 2 times"},
 		"a change without a row":       {func(a *attempt) { a.changes = a.changes[:1] }, "has no row"},
 		"an old change comes late":     {func(a *attempt) { a.made[0].At = 26 * time.Second }, "of the next holder"},
-		"held times overlap":           {func(a *attempt) { a.held[1].StartedAt = at(8) }, "before the one in front of it ends"},
+		"held times overlap":           {func(a *attempt) { a.held[0].Cause, a.held[1].StartedAt = core.IntervalParked, at(8) }, "before the one in front of it ends"},
 		"an ended run holds its place": {func(a *attempt) { a.held[1].EndedAt = time.Time{} }, "with the stretches"},
 		"the time after a death":       {func(a *attempt) { a.held[0].EndedAt = at(15) }, "last sign of life"},
 		"the end of the last stretch":  {func(a *attempt) { a.held[1].EndedAt = at(29) }, "and the run at"},
