@@ -20,7 +20,7 @@ each. Decisions: FG25, FG29 to FG31, FG33, FG57 to FG59, RC74, RC113, AD21.
 | The journal cannot be written | A run stops before its next change | Nothing |
 | The journal is lost | A new attempt starts from the order and finds the changes that were already made | The run's thinking, not its changes |
 | Entries of a journal are lost or damaged | The run does not go on. After its end, what can be read becomes its record, the entries that cannot be read are kept beside it byte for byte, and there is an alarm ([journal.md](journal.md)) | What the lost entries said |
-| Emergency stop of an agent, a job definition or a provider | The run stops at the start of its next turn | Nothing |
+| Emergency stop of an agent, a job definition or a provider, or a right that was taken away | No further call of a tool and no further try of a model step begins, also inside a turn. What runs goes to its end, its results are written, and the run parks. The calls that did not start stay open and are asked again when the run goes on | Nothing |
 
 Four invariants follow, and every schedule of the simulator must keep them:
 
@@ -48,6 +48,7 @@ that the seed decides.
 | `leases` | Clocks run up to 5% wrong, and renewals of the lease are late | GT8 |
 | `close-storm` | Every write that settles, parks or closes arrives three times, and a copy dies around the end of a run | GT19 |
 | `stop` | People stop runs under load. Two seconds later the model step of such a run is over, and no step, no tool call and no change of it begins, also while a copy gives the shard away | GT6 |
+| `taken-away` | Runs lose their right, or an emergency stop comes for all of them, under load. From that moment no call and no model step of such a run begins, it parks with the right reason, and no change is left of which nobody knows the end | AD21, RC93 |
 | `sandbox-hold` | A run does not need its sandbox for so long that it is given back, and needs it again | FG38 |
 | `sandbox-save` | A copy dies between a save and the row that names it, and the sandbox may be lost too | FG39 |
 | `external` | A copy and the worker of an external loop die: before the entry of the start, between the entry and the start, after the start, or when a change was made that no batch has | FG58 |

@@ -237,13 +237,20 @@ func quoted(target string) string {
 	return strconv.Quote(target)
 }
 
-// starts uses up the yes that is reserved for a call. It is called when the call starts, so a call that a stop held back
-// keeps its yes.
-func (b *batch) starts(it *item) {
+// starts asks whether a call may start (Deps.Start) and uses up the yes that is reserved for it. It is the last thing before
+// the call is handed to its tool, so a call that a stop or a no of Deps.Start held back keeps its yes. After an error the call
+// must not start.
+func (b *batch) starts(ctx context.Context, it *item) error {
+	if b.d.Start != nil {
+		if err := b.d.Start(ctx, it.Planned); err != nil {
+			return err
+		}
+	}
 	if it.approved {
 		b.d.approved[it.Plan.Digest]--
 		it.approved = false
 	}
+	return nil
 }
 
 // sameTarget returns the changes of earlier attempts to the outside target of a call, newest first (FG58).

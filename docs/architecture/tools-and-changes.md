@@ -73,6 +73,13 @@ What `Check` can say:
   and the run was asked to stop, the check failed because of that, and `Run` ends as after any other stop.
 - A missing `Check` allows every call.
 
+**`Deps.Start` is asked once more, as the last thing before each call is handed to its tool.** Between `Check` and that moment can
+lie a wait for the owner of an earlier change, a write of the row, a hook, or a wait for a place among the reading calls. The engine
+asks there whether an emergency stop or a right that was taken away holds the run back ([turn.md](turn.md), "Steps 5 to 7"). An error of it
+counts like one of `Check`: no further call starts, those that run go to their end, and `Run` returns the error with the results that are
+there. The call that was held back has no result, its row stays as planned, and its yes is not used. A call that gets the result of an
+earlier change does not start, so it is not asked for.
+
 **A before-call check never changes arguments.** `Check` gets the planned call and returns a verdict only. The digest
 of the call is already recorded when the check runs, so a hook may refuse a call and may not rewrite it. This holds
 for every call, reading or changing (deviation entry DV-22).

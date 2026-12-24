@@ -100,7 +100,9 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 			return nil
 		}
 	}
-	b.starts(it)
+	if err := b.starts(ctx, it); err != nil {
+		return err // the row stays planned: the call was never sent
+	}
 	b.d.RT.Point("toolcall/start")
 	r, err := b.send(ctx, it)
 	b.d.RT.Point("toolcall/ended")

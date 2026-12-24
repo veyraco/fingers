@@ -120,7 +120,8 @@ func (a *actor) beforeStep() error {
 	return a.broken
 }
 
-// send is step 3.
+// send is step 3. Before every try the run is asked whether it may still act: the waits between tries can take minutes, and so
+// can a compaction in front of the first one.
 func (a *actor) send(ctx context.Context, try int) (reply, error) {
 	if try == 0 {
 		id, err := a.e.ids.New()
@@ -136,6 +137,9 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 		a.e.count(func(s *Stats) { s.ModelRetries++ })
 	}
 	if err := a.proved(); err != nil {
+		return r, err
+	}
+	if err := a.granted(); err != nil {
 		return r, err
 	}
 	content := a.pieces.Request(a.gap())

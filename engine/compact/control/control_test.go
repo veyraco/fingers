@@ -875,6 +875,79 @@ func TestStopDuringSummary(t *testing.T) {
 	})
 }
 
+// An emergency stop, or a right that is taken away, holds back every model step of a compaction as well (AD21, RC93). It comes in
+// the wait before the next try, while the first of the two calls of a summary runs, and while an answer comes that is no summary, so
+// that the question would go out in its other form. No question and no request of a turn follows, nothing of the compaction is written,
+// and the run parks with the reason: the emergency stop when both hold.
+func TestANoDuringACompaction(t *testing.T) {
+	const whyNot = "nobody may do this now"
+	refused := fake.Answer{Refuse: port.ErrTooLong{}}
+	slowly := func(p fake.Part) fake.Answer { return fake.Answer{Parts: []fake.Part{p}, Wait: 10 * time.Second} }
+	for name, c := range map[string]struct {
+		missing []string
+		script  func(r *rig)
+		first   fake.Answer // to the first question; the no comes five seconds after it
+	}{
+		"between two tries": {script: func(r *rig) {
+			r.looks(8)
+			check(r.model.main.Add(refused))
+		}, first: fake.Answer{Refuse: port.ErrBusy{RetryAfter: 20 * time.Second}}},
+		"between the calls of a summary": {missing: []string{"The list of the seeds is not there."}, script: func(r *rig) {
+			r.looks(4)
+			r.says("All is tidy.")
+			for i := range 6 {
+				r.says(fmt.Sprintf("look>other%d", i))
+			}
+			check(r.model.main.Add(refused))
+		}, first: slowly(fake.Text("Half."))},
+		"before the other form": {script: func(r *rig) { r.looks(13) }, first: slowly(fake.Call("x", "look", `{"id":"x"}`))},
+	} {
+		for kind, no := range map[string]struct {
+			stop, right bool
+			why         core.ParkReason
+		}{
+			"an emergency stop": {stop: true, why: core.ParkEmergencyStop},
+			"a right":           {right: true, why: core.ParkNeedsApprovalAgain},
+			"both":              {stop: true, right: true, why: core.ParkEmergencyStop},
+		} {
+			t.Run(name+"/"+kind, func(t *testing.T) {
+				play(t, 5*time.Minute, setup{body: large, missing: c.missing}, func(r *rig) {
+					c.script(r)
+					r.says("All is tidy.")
+					check(r.model.summary.Add(c.first))
+					r.summarizes("Short.", "Short.")
+					rt := r.w.Runtime("test")
+					rt.Go("no", func() {
+						for len(r.questions()) == 0 {
+							rt.Sleep(20 * time.Millisecond)
+						}
+						rt.Sleep(5 * time.Second)
+						if no.right {
+							r.host.Access.TakeAway(r.rc.Run, whyNot)
+						}
+						if no.stop {
+							r.host.Definitions.Stop(fake.AgentGardener, whyNot)
+						}
+					})
+				}, func(r *rig) {
+					if row := r.row(); row.State != core.RunParked || row.ParkReason != no.why || !strings.Contains(r.why, whyNot) {
+						t.Errorf("the run is %s with the reason %s, want it parked for %s", row.State, row.ParkReason, no.why)
+					}
+					if n := len(r.questions()); n != 1 {
+						t.Errorf("%d questions, want the first one only", n)
+					}
+					if last := r.model.requests[len(r.model.requests)-1]; !last.summary {
+						t.Error("the model was asked for a turn after the no")
+					}
+					if n := len(entries[*journalv1.Compacted](r, journal.KindCompacted)); n != 0 {
+						t.Errorf("%d compactions", n)
+					}
+				})
+			})
+		}
+	}
+}
+
 // saver is a compact.Saver with a simple rule: every old result becomes a note.
 type saver struct {
 	compact.SaveNothing
