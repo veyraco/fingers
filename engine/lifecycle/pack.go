@@ -232,9 +232,7 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 	defer func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		if brokenRule != "place" {
-			l.relisted = after
-		}
+		l.relisted = after
 	}()
 
 	until := l.d.RT.Steady() + relistFor
@@ -251,7 +249,7 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 		over := len(page) < relistPage
 		for _, run := range page {
 			at := runstate.RunCursor{Org: run.Org, Run: run.Run}
-			if brokenRule != "stop" && around && behind(at, from) {
+			if around && behind(at, from) {
 				over = true
 				break
 			}
@@ -263,7 +261,7 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if brokenRule != "time" && l.d.RT.Steady() >= until {
+			if l.d.RT.Steady() >= until {
 				return errors.Join(errRelist, cause)
 			}
 			err := l.relist(ctx, f, run)
@@ -278,7 +276,7 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 			continue
 		}
 		after = runstate.RunCursor{}
-		if brokenRule == "front" || around || from == after {
+		if around || from == after {
 			break
 		}
 		around = true
@@ -293,8 +291,6 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 func behind(run, cursor runstate.RunCursor) bool {
 	return cmp.Or(bytes.Compare(run.Org[:], cursor.Org[:]), bytes.Compare(run.Run[:], cursor.Run[:])) > 0
 }
-
-var brokenRule string // PROOF
 
 var errRelist = errors.New("lifecycle: the pass was too long, more journals wait to be listed")
 

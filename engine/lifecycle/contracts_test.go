@@ -643,16 +643,6 @@ func TestRelist(t *testing.T) {
 // Listings that hang until their time is over use up a pass. The next pass goes on behind them, so they do not keep the
 // others from their turn, and it comes to each journal once.
 func TestRelistGoesOnWhereAPassBrokeOff(t *testing.T) {
-	for _, rule := range []string{"none", "place", "stop", "time", "front"} {
-		t.Run("broken: "+rule, func(t *testing.T) {
-			brokenRule = rule
-			defer func() { brokenRule = "" }()
-			goesOn(t)
-		})
-	}
-}
-
-func goesOn(t *testing.T) {
 	const inOnePass = int(relistFor / callFor)
 	w := newMarks(inOnePass + 6)
 	rt, hanging := &late{Runtime: w.rt}, w.runs[:inOnePass]
