@@ -51,12 +51,15 @@ func situations() []situation {
 		}},
 		{"sleep", 8 * time.Minute, sleep, map[string]int{"moved": 2, "finished": 2}},
 		{"journal-lost", 5 * time.Minute, journalLost, map[string]int{
-			"another attempt": 4, "a person is asked": 100, "nobody knows": 100, "told once": 100, "finished": 4,
+			"another attempt": 4, "a person is asked": 100, "nobody knows": 100, "told once": 100, "paid another target too": 40,
+			"finished": 4,
 		}},
 		{"primary", 100 * time.Second, primary, map[string]int{"moved": 3, "finished": 2}},
 		{"leases", 3 * time.Minute, leases, map[string]int{"moved": 3, "finished": 2}},
 		{"close-storm", 100 * time.Second, closeStorm, map[string]int{"died": 4, "finished": 2}},
-		{"stop", 45 * time.Second, stop, map[string]int{"stopped": 2, "finished": 100}},
+		{"stop", 45 * time.Second, stop, map[string]int{
+			"stopped": 2, "stopped more than 2 s before the last call of an answer": 4, "finished": 100,
+		}},
 		{"sandbox-hold", 14 * time.Minute, sandboxHold, map[string]int{"another sandbox": 4, "died": 4, "finished": 2}},
 		{"sandbox-save", 100 * time.Second, sandboxSave, map[string]int{"another sandbox": 20, "died": 4, "finished": 2}},
 		{"external", 3 * time.Minute, externalLoop, map[string]int{
@@ -199,7 +202,8 @@ var takeovers = []string{
 	"runstate/BeginRun/answer", "tools/CloseKey/answer", "engine/journaled",
 }
 
-// kill: a copy dies at any point of any step of a turn, and in a third of the seeds the copy that takes over dies too (GT9).
+// kill: a copy dies at any point of any step of a turn (GT9). In a third of the seeds the death of the copy that takes over is
+// planned too. It happens in about one seed in nine, because many takeovers never pass the point that was drawn.
 func kill(w *kernel.World, s setup, t *tally) {
 	plan := w.Rand()
 	s.tools = workshop()
@@ -295,8 +299,9 @@ func sleep(w *kernel.World, s setup, t *tally) {
 }
 
 // journalLost: the journal is lost after a payment or after something was created, and the next attempt asks for the same, in
-// other words, with another amount, or for somebody else (GT11). Nothing is paid twice without a person, and nothing is created a
-// second time: the model is told once that it is there.
+// other words, with another amount, or for somebody else (GT11). The same target is not paid twice without a person, and nothing is
+// created a second time: the model is told once that it is there. A payment to another target is made without a person: the rule
+// looks at the target (FG58), and code cannot know that two targets mean the same payment.
 func journalLost(w *kernel.World, s setup, t *tally) {
 	plan := w.Rand()
 	s.tools = workshop()
@@ -328,6 +333,17 @@ func journalLost(w *kernel.World, s setup, t *tally) {
 		switch {
 		case order.State == core.OrderDone:
 			t.note("finished", true)
+			if name == "pay" && len(j.runs) > 1 && len(made) == 1 {
+				switch all := checkers.Targets(in.host.Owner, j.runs...); again {
+				case "pay>shop:12": // the wait for a person is the only way on
+					return fmt.Errorf("the shop was paid by the first attempt, the second asked for another amount, and the order is done without a person")
+				case "pay>baker:10":
+					if !slices.Equal(all, []string{"baker", "shop"}) {
+						return fmt.Errorf("the attempts paid %v, want one payment to the shop and one to the baker", all)
+					}
+					t.note("paid another target too", true)
+				}
+			}
 			if name == "set" && again == "set>shop:12" && len(j.runs) > 1 && len(made) == 1 {
 				if n := strings.Count(j.read(), earlier(name, "shop")); n != 1 {
 					return fmt.Errorf("the model was told %d times that the item was there, in %s", n, j.read())
@@ -440,10 +456,12 @@ func closeStorm(w *kernel.World, s setup, t *tally) {
 	})
 }
 
-// stop: people stop runs while two copies are busy with eight of them. Two seconds later no step and no change of such a run
-// begins any more (GT6).
+// stop: people stop runs while two copies are busy with eight of them. Two seconds later the model step of such a run is over,
+// and no step, no tool call and no change of it begins any more (GT6). Half of the jobs begin with an answer whose calls take
+// longer than the two seconds, so that a call can be due after them.
 func stop(w *kernel.World, s setup, t *tally) {
 	const effect = 2 * time.Second
+	const payments = 3 * 1500 * time.Millisecond // three calls of pay, one after the other
 	s.tools = workshop()
 	in := install(w, s)
 	in.add("a", 1)
@@ -454,6 +472,9 @@ func stop(w *kernel.World, s setup, t *tally) {
 		begins := between(w, 0, 2*time.Second)
 		in.at(begins, func() {
 			answers := in.usual(name)
+			if i%2 == 0 {
+				answers = append([]fake.Answer{in.answer("pay>"+name+"-e", "pay>"+name+"-f", "pay>"+name+"-g", "set>"+name+"-h")}, answers...)
+			}
 			for n := range answers {
 				answers[n].Wait = between(w, 0, 3*time.Second)
 			}
@@ -482,8 +503,25 @@ func stop(w *kernel.World, s setup, t *tally) {
 			t.note("stopped", true)
 			last := stopped[i] + effect
 			for _, q := range in.asked {
-				if q.run == j.run() && q.at > last {
+				switch {
+				case q.run != j.run():
+				case q.at > last:
 					return fmt.Errorf("job %d was stopped at %v, and a step began at %v", i, stopped[i], q.at)
+				case !q.over:
+					return fmt.Errorf("job %d was stopped at %v, and its step of %v was never over", i, stopped[i], q.at)
+				case q.end > last:
+					return fmt.Errorf("job %d was stopped at %v, and its step of %v ran on until %v", i, stopped[i], q.at, q.end)
+				}
+			}
+			for _, c := range in.began {
+				if c.run != j.run() {
+					continue
+				}
+				if c.at > last {
+					return fmt.Errorf("job %d was stopped at %v, and a call of %s began at %v", i, stopped[i], c.tool, c.at)
+				}
+				if c.target == fmt.Sprintf("job%d-e", i) {
+					t.note("stopped more than 2 s before the last call of an answer", c.at <= stopped[i] && last < c.at+payments)
 				}
 			}
 			for _, c := range j.changes() {
@@ -571,17 +609,28 @@ const (
 // the three guesses of package shard (GR688): the runs of a dead copy go on within 15 s when a person waits for them and within 30 s
 // otherwise, no copy gets more than its plan of runs and 10%, and looking at the shards stays below 1% of the statements.
 //
-// The 15 s and 30 s are for one lost copy (GT12). When the second one dies before a run of the first goes on, they begin again:
-// the others keep its part of the free shards for it as long as its lease runs.
+// The 15 s and 30 s are for one lost copy (GT12). When the second one dies before a run of the first goes on, they count from
+// that death: the others keep its part of the free shards for it as long as its lease runs. And no run waits longer than 30 s
+// after the death of its own copy, whatever the second one does.
 func shardsMove(w *kernel.World, s setup, t *tally) {
 	const begins = 15 * time.Second
+	const longest = 30 * time.Second // from the death of its own copy until a run goes on
 	s.tools, s.shards, s.runs = workshop(), 64, planned
 	in := install(w, s)
 	names := []string{"a", "b", "c", "d", "e"}
 	for i, name := range names {
 		in.at(between(w, 0, 5*time.Second), func() { in.add(name, byte(i+1)) })
 	}
-	waits := map[*job]time.Duration{} // since when nobody has worked on a job
+	waits := map[*job][]time.Duration{} // the deaths after which nobody worked on a job
+	// on is when a job went on after a death, or 0.
+	on := func(j *job, died time.Duration) time.Duration {
+		for _, q := range in.asked {
+			if q.run == j.run() && q.at > died {
+				return q.at
+			}
+		}
+		return 0
+	}
 	in.at(begins, func() {
 		answer := slow(in.answer("look>1"), time.Hour)
 		for i := range 2 * planned {
@@ -602,8 +651,12 @@ func shardsMove(w *kernel.World, s setup, t *tally) {
 			}
 			shards := in.db.Shards()
 			for _, j := range in.jobs {
-				if shards[j.row().RunShard].Holder == (core.CopyID{byte(i + 1)}) {
-					waits[j] = w.Now()
+				if shards[j.row().RunShard].Holder != (core.CopyID{byte(i + 1)}) {
+					continue
+				}
+				// A copy that took the shard and died before the job went on ends no wait.
+				if n := len(waits[j]); n == 0 || on(j, waits[j][n-1]) > 0 {
+					waits[j] = append(waits[j], w.Now())
 				}
 			}
 		})
@@ -626,34 +679,31 @@ func shardsMove(w *kernel.World, s setup, t *tally) {
 		t.note("both died", w.Killed("a") && w.Killed("b"))
 		t.note("adopted", len(waits) > 0)
 		t.most("runs of a copy", float64(most))
-		next := map[core.RunID]time.Duration{} // when a run went on
-		for _, q := range in.asked {
-			if died, was := waits[in.of[q.run]]; was && q.at > died && next[q.run] == 0 {
-				next[q.run] = q.at
-			}
-		}
+		var broken error // the first one; the numbers are taken of every job
 		for i, j := range in.jobs {
-			died, was := waits[j]
-			if !was {
-				continue
-			}
-			on := next[j.run()]
-			if on == 0 {
-				return fmt.Errorf("the copy of job %d died at %v, and the job never went on", i, died)
-			}
 			limit, who := 30*time.Second, "a run"
 			if i%6 == 0 {
 				limit, who = 15*time.Second, "a run that a person waits for"
 			}
-			after := on - died
-			if died < second && second < on {
-				after = on - second
-				t.most(who+", since its own copy died, when a second one died meanwhile", (on - died).Seconds())
+			for _, died := range waits[j] {
+				again := on(j, died)
+				if again == 0 {
+					return fmt.Errorf("the copy of job %d died at %v, and the job never went on", i, died)
+				}
+				own, after := again-died, again-died
+				if died < second && second < again {
+					after = again - second
+					t.most(who+", since its own copy died, when a second one died meanwhile", own.Seconds())
+				}
+				t.most(who+", since the last death", after.Seconds())
+				if broken == nil && (after > limit || own > longest) {
+					broken = fmt.Errorf("the copy of job %d died at %v and the second one at %v, and the job went on at %v, want %v after the last death and %v after the first at most",
+						i, died, second, again, limit, longest)
+				}
 			}
-			t.most(who+", since the last death", after.Seconds())
-			if after > limit {
-				return fmt.Errorf("the copy of job %d died at %v and the second one at %v, and the job went on at %v, want %v later at most", i, died, second, on, limit)
-			}
+		}
+		if broken != nil {
+			return broken
 		}
 		if 10*most > 11*planned {
 			return fmt.Errorf("a copy had %d runs and is planned for %d", most, planned)

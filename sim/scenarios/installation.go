@@ -49,10 +49,12 @@ type setup struct {
 
 // faults are what a test breaks on purpose, to see that a scenario finds it. The zero value breaks nothing.
 type faults struct {
-	state  func(runstate.Store) runstate.Store         // stands in front of the run store of each copy
-	broker func(port.SandboxBroker) port.SandboxBroker // stands in front of the broker of each copy
-	deaf   bool                                        // no copy looks for signals
-	noPlan bool                                        // a compaction is told that the job has no plan
+	state  func(runstate.Store) runstate.Store                   // stands in front of the run store of each copy
+	broker func(port.SandboxBroker) port.SandboxBroker           // stands in front of the broker of each copy
+	tools  func(port.ToolGateway, core.Runtime) port.ToolGateway // stands in front of the tool gateway of each copy
+	model  func(port.ModelStepper) port.ModelStepper             // stands in front of the model of each copy
+	deaf   bool                                                  // no copy looks for signals
+	noPlan bool                                                  // a compaction is told that the job has no plan
 }
 
 // installation is one installation in the simulator: the stores, the fake host, and engine copies with the real engine, life
@@ -73,6 +75,7 @@ type installation struct {
 	of     map[core.RunID]*job
 	yes    map[core.RunID][]core.Digest // what people approved since the run parked
 	asked  []question
+	began  []call // the tool calls, reading ones and commands of the sandbox too, as they reached their other side
 	calls  int
 	looks  map[string]int // how often a copy asked the run store about shards, by its name
 	loops  *fake.External // the worker of the external loops that runs now
@@ -97,6 +100,16 @@ type question struct {
 	turn int // how many answers the conversation had
 	at   time.Duration
 	text string
+	over bool          // the answer was read to its end, or the step failed or was cancelled
+	end  time.Duration // when it was over
+}
+
+// call is one tool call that began.
+type call struct {
+	run    core.RunID
+	tool   string
+	target string
+	at     time.Duration
 }
 
 func must[T any](v T, err error) T {
@@ -140,9 +153,19 @@ func (in *installation) add(name string, id byte) *engineCopy {
 	if in.compacts {
 		ports.Definitions = small{ports.Definitions}
 	}
+	ports.Tools = gateway{ports.Tools, in}
+	if in.faults.tools != nil {
+		ports.Tools = in.faults.tools(ports.Tools, rt)
+	}
+	if in.faults.model != nil {
+		ports.Model = in.faults.model(ports.Model)
+	}
 	var state runstate.Store = in.db.Connect(rt)
 	if in.planted {
 		state = unfenced{state, in.db}
+	}
+	if in.faults.state != nil { // behind the network and the storm: a fault of the store itself
+		state = in.faults.state(state)
 	}
 	if in.crosses {
 		state = onItsWay{state}
@@ -150,12 +173,9 @@ func (in *installation) add(name string, id byte) *engineCopy {
 	if in.storm {
 		state = repeated{state}
 	}
-	if in.faults.state != nil {
-		state = in.faults.state(state)
-	}
 	state = looking{in.claims.Watch(state, in.quiet()), in.looks, name}
 	sealer := journal.NewSealer(rt, ports.KeyRing)
-	broker := in.files.Watch(ports.Sandbox)
+	broker := in.files.Watch(commands{ports.Sandbox, in})
 	if in.faults.broker != nil {
 		broker = in.faults.broker(broker)
 	}
@@ -193,6 +213,28 @@ func (in *installation) add(name string, id byte) *engineCopy {
 		}
 	})
 	return c
+}
+
+// gateway writes down when each call reaches the tool gateway (GT6).
+type gateway struct {
+	port.ToolGateway
+	in *installation
+}
+
+func (g gateway) Execute(ctx context.Context, rc port.RunContext, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
+	g.in.began = append(g.in.began, call{rc.Run, p.Tool, p.Target, g.in.w.Now()})
+	return g.ToolGateway.Execute(ctx, rc, p, key)
+}
+
+// commands writes down when each command reaches the sandbox (GT6).
+type commands struct {
+	port.SandboxBroker
+	in *installation
+}
+
+func (c commands) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey, p port.ToolPlan) (port.ToolResult, error) {
+	c.in.began = append(c.in.began, call{sb.Run, p.Tool, p.Target, c.in.w.Now()})
+	return c.SandboxBroker.Exec(ctx, sb, key, p)
 }
 
 // repeated is a run store whose client sends each closing write three times, as one does that got no answer (GT19). Only the
@@ -377,7 +419,39 @@ func (s thinking) Step(ctx context.Context, req port.StepRequest) (port.StepStre
 	if s.in.compacts {
 		a.Usage.Input = uint64(all.Len() / 4)
 	}
-	return s.say(ctx, req, a)
+	h := &heard{in: s.in, n: len(s.in.asked) - 1}
+	var err error
+	if h.StepStream, err = s.say(ctx, req, a); err != nil {
+		h.over()
+		return nil, err
+	}
+	return h, nil
+}
+
+// heard is the stream of one step. It writes down when the step was over: read to its end, failed, or cancelled (GT6).
+type heard struct {
+	port.StepStream
+	in *installation
+	n  int // of the question
+}
+
+func (h *heard) over() {
+	if q := &h.in.asked[h.n]; !q.over {
+		q.over, q.end = true, h.in.w.Now()
+	}
+}
+
+func (h *heard) Read(p []byte) (int, error) {
+	n, err := h.StepStream.Read(p)
+	if err != nil {
+		h.over()
+	}
+	return n, err
+}
+
+func (h *heard) Close() error {
+	h.over()
+	return h.StepStream.Close()
 }
 
 // say answers a step.

@@ -2,9 +2,15 @@ package scenarios
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/sim/kernel"
@@ -43,49 +49,251 @@ func TestScenarios(t *testing.T) {
 	}
 }
 
-// Every scenario finds a fault that breaks the rule it is about, so none of them is green because it cannot fail (FG30). The
-// first one is a run store that writes for a copy which lost its shard (FG29). A build with the tag brokenfence has it everywhere.
+// planting is a fault that is planted under a scenario.
+type planting struct {
+	name string
+	in   setup
+	says string // one of the first failures has this text
+	// event: the fault shows only when the event of the scenario happens. The same fault under calm breaks nothing.
+	event bool
+}
+
+// plantings are the faults by scenario.
+func plantings() map[string][]planting {
+	lies := planting{name: "an owner that forgets", event: true, in: setup{faults: faults{
+		tools: func(g port.ToolGateway, _ core.Runtime) port.ToolGateway { return forgetful{g} },
+	}}}
+	noFence := planting{name: "no fence", event: true, in: setup{planted: true, crosses: true}}
+	return map[string][]planting{
+		"kill":    {lies},
+		"freeze":  {noFence},
+		"sleep":   {lies},
+		"primary": {lies},
+		"leases":  {lies},
+		"journal-lost": {
+			{name: "a store that hides earlier attempts", event: true, in: setup{faults: faults{
+				state: func(s runstate.Store) runstate.Store { return hiding{s, map[core.OrderID]core.RunID{}} },
+			}}},
+			{name: "another amount", event: true, says: "done without a person", in: setup{faults: faults{tools: blurs}}},
+			{name: "another target", event: true, says: "the attempts paid [shop]", in: setup{faults: faults{tools: blurs}}},
+		},
+		"close-storm": {{name: "a store that refuses what it has done", event: true, in: setup{faults: faults{
+			state: func(s runstate.Store) runstate.Store {
+				return strict{s, map[core.ToolKey]bool{}, map[core.RunID]bool{}, map[core.RunID]bool{}}
+			},
+		}}}},
+		"external": {lies},
+		"stop": {
+			{name: "nobody hears the stop", in: setup{faults: faults{deaf: true}}},
+			{name: "a step that is not cancelled", says: "ran on until", in: setup{faults: faults{
+				model: func(m port.ModelStepper) port.ModelStepper { return endless{m} },
+			}}},
+			{name: "a call that is sent late", says: "a call of set began at", in: setup{faults: faults{
+				tools: func(g port.ToolGateway, rt core.Runtime) port.ToolGateway { return tardy{g, rt} },
+			}}},
+		},
+		"sandbox-hold": {{name: "no files", in: setup{faults: faults{
+			broker: func(b port.SandboxBroker) port.SandboxBroker { return empty{b} },
+		}}}},
+		"sandbox-save": {{name: "the save before", in: setup{faults: faults{
+			broker: func(b port.SandboxBroker) port.SandboxBroker { return &late{SandboxBroker: b} },
+		}}}},
+		"compaction": {{name: "no plan", in: setup{faults: faults{noPlan: true}}}},
+		"shards": {{name: "every free shard", in: setup{faults: faults{
+			state: func(s runstate.Store) runstate.Store { return greedy{s} },
+		}}}},
+	}
+}
+
+// Every scenario finds a fault that breaks the rule it is about, so none of them is green because it cannot fail (FG30). A build
+// with the tag brokenfence has no fence under any of them (FG29).
 func TestEveryScenarioFindsAFault(t *testing.T) {
 	if raceEnabled {
 		t.Skip("this looks at the scenarios, not at the memory")
 	}
-	forgets := setup{faults: faults{state: func(s runstate.Store) runstate.Store { return forgetful{s} }}}
-	planted := map[string]setup{
-		"freeze":       {planted: true},
-		"kill":         forgets,
-		"sleep":        forgets,
-		"journal-lost": forgets,
-		"primary":      forgets,
-		"leases":       forgets,
-		"close-storm":  forgets,
-		"external":     forgets,
-		"stop":         {faults: faults{deaf: true}},
-		"sandbox-hold": {faults: faults{broker: func(b port.SandboxBroker) port.SandboxBroker { return empty{b} }}},
-		"sandbox-save": {faults: faults{broker: func(b port.SandboxBroker) port.SandboxBroker { return &late{SandboxBroker: b} }}},
-		"compaction":   {faults: faults{noPlan: true}},
-		"shards":       {faults: faults{state: func(s runstate.Store) runstate.Store { return greedy{s} }}},
-	}
+	planted := plantings()
 	for _, s := range situations() {
-		t.Run(s.name, func(t *testing.T) {
-			fault, ok := planted[s.name]
-			if !ok {
-				t.Fatal("this scenario has no planted fault")
-			}
-			report := kernel.Explore(s.scenario(fault, nil), kernel.Seeds(1, 200), 0)
-			t.Log(report)
-			if report.Failed < 5 { // one lucky seed would be no proof
-				t.Fatalf("%d of 200 seeds find the fault, want 5 at least", report.Failed)
-			}
-			t.Log(report.Failures[0].Err)
-		})
+		if len(planted[s.name]) == 0 {
+			t.Errorf("the scenario %s has no planted fault", s.name)
+		}
+		for _, p := range planted[s.name] {
+			t.Run(s.name+"/"+p.name, func(t *testing.T) {
+				report := kernel.Explore(s.scenario(p.in, nil), kernel.Seeds(1, 200), 0)
+				t.Log(report)
+				if report.Failed < 5 { // one lucky seed would be no proof
+					t.Fatalf("%d of 200 seeds find the fault, want 5 at least", report.Failed)
+				}
+				said := false
+				for _, f := range report.Failures {
+					t.Log(f.Err)
+					said = said || strings.Contains(f.Err.Error(), p.says)
+				}
+				if !said {
+					t.Errorf("none of these failures says %q", p.says)
+				}
+			})
+		}
 	}
 }
 
-// forgetful is a run store that says yes to the end of a change and writes nothing (FG33).
-type forgetful struct{ runstate.Store }
+// A fault that needs the event of its scenario shows nothing while nothing happens. So it is the event that finds it, and not any
+// run that makes a change (FG30).
+func TestThePlantedFaultsNeedTheirEvent(t *testing.T) {
+	if raceEnabled {
+		t.Skip("this looks at the scenarios, not at the memory")
+	}
+	for name, list := range plantings() {
+		for _, p := range list {
+			if !p.event {
+				continue
+			}
+			t.Run(name+"/"+p.name, func(t *testing.T) {
+				s := situation{name: "calm", until: time.Minute, build: calm}
+				if report := kernel.Explore(s.scenario(p.in, nil), kernel.Seeds(1, 50), 0); !report.OK() {
+					t.Fatalf("%s: %v", report, report.Failures[0])
+				}
+			})
+		}
+	}
+}
 
-func (forgetful) SettleChange(context.Context, core.Fence, core.OrgID, core.ToolKey, core.ChangeState, string) error {
-	return nil
+// calm: one copy does a usual job and one in the external loop, and nothing happens to it.
+func calm(w *kernel.World, s setup, t *tally) {
+	s.tools, s.external = workshop(), true
+	in := install(w, s)
+	in.newWorker("worker")
+	in.silence()
+	in.add("a", 1)
+	usual := in.work("one")
+	loop := in.loop(turn("set>a"), turn("look>1", "set>b"), fake.ExternalTurn{Text: allDone, Takes: time.Second})
+	in.ends(time.Minute, func() error {
+		return errors.Join(in.worked(t, "one", usual), loop.ended(core.OutcomeFinished, core.OrderDone))
+	})
+}
+
+// forgetful is a tool gateway that answers "refused" about a call whose change was made and answered (FG59). So the next holder
+// makes the change again.
+type forgetful struct{ port.ToolGateway }
+
+func (f forgetful) CloseKey(ctx context.Context, rc port.RunContext, tool string, key core.ToolKey) (port.CloseOutcome, error) {
+	out, err := f.ToolGateway.CloseKey(ctx, rc, tool, key)
+	if err == nil && out.Done() {
+		out = port.CloseOutcome{State: port.CloseRefused}
+	}
+	return out, err
+}
+
+// hiding is a run store that shows an attempt no change of the attempts before it (FG58).
+type hiding struct {
+	runstate.Store
+	newest map[core.OrderID]core.RunID // the run of an order that began last
+}
+
+func (h hiding) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
+	row, err := h.Store.BeginRun(ctx, f, org, id)
+	if err == nil {
+		h.newest[row.Order] = id
+	}
+	return row, err
+}
+
+func (h hiding) ChangesOfOrder(ctx context.Context, org core.OrgID, id core.OrderID) ([]runstate.ChangeRow, error) {
+	rows, err := h.Store.ChangesOfOrder(ctx, org, id)
+	if run, begun := h.newest[id]; begun {
+		rows = slices.DeleteFunc(rows, func(c runstate.ChangeRow) bool { return c.Key.Run != run })
+	}
+	return rows, err
+}
+
+// blurred is a tool gateway that says of a payment that it stays inside the platform, and not whom it is for. So a second payment
+// silently gets the result of the first one, and nobody is asked (FG58).
+type blurred struct{ port.ToolGateway }
+
+func blurs(g port.ToolGateway, _ core.Runtime) port.ToolGateway { return blurred{g} }
+
+func (b blurred) Plan(ctx context.Context, rc port.RunContext, call port.ToolCall) (port.ToolPlan, error) {
+	p, err := b.ToolGateway.Plan(ctx, rc, call)
+	if p.Tool == "pay" {
+		p.Scope, p.Target = core.ScopeInside, ""
+	}
+	return p, err
+}
+
+func (b blurred) Execute(ctx context.Context, rc port.RunContext, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
+	if p.Tool == "pay" {
+		var arguments struct{ ID string }
+		check(json.Unmarshal(p.Canonical, &arguments))
+		p.Scope, p.Target = core.ScopeOutside, arguments.ID
+	}
+	return b.ToolGateway.Execute(ctx, rc, p, key)
+}
+
+// strict is a run store that answers a repeated write with an error, as if the first one had not been its own (GT19).
+type strict struct {
+	runstate.Store
+	settled       map[core.ToolKey]bool
+	parked, ended map[core.RunID]bool
+}
+
+func (s strict) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
+	delete(s.parked, id)
+	return s.Store.BeginRun(ctx, f, org, id)
+}
+
+func (s strict) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {
+	if s.settled[key] {
+		return runstate.ErrState
+	}
+	err := s.Store.SettleChange(ctx, f, org, key, st, ref)
+	s.settled[key] = err == nil
+	return err
+}
+
+func (s strict) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) error {
+	if s.parked[in.Run] {
+		return runstate.ErrState
+	}
+	err := s.Store.Park(ctx, f, in)
+	s.parked[in.Run] = err == nil
+	return err
+}
+
+func (s strict) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) (runstate.EndResult, error) {
+	if s.ended[in.Run] {
+		return runstate.EndResult{}, runstate.ErrState
+	}
+	out, err := s.Store.EndRun(ctx, f, in)
+	s.ended[in.Run] = err == nil
+	return out, err
+}
+
+// endless is a model whose steps nobody can cancel (GT6).
+type endless struct{ port.ModelStepper }
+
+func (e endless) Step(ctx context.Context, req port.StepRequest) (port.StepStream, error) {
+	stream, err := e.ModelStepper.Step(context.WithoutCancel(ctx), req)
+	if err != nil {
+		return nil, err
+	}
+	return unclosed{stream}, nil
+}
+
+type unclosed struct{ port.StepStream }
+
+func (unclosed) Close() error { return nil }
+
+// tardy is a tool gateway that keeps a call of set back for 3 s, and sends it also when it was given up meanwhile (GT6).
+type tardy struct {
+	port.ToolGateway
+	rt core.Runtime
+}
+
+func (g tardy) Execute(ctx context.Context, rc port.RunContext, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
+	if p.Tool == "set" {
+		g.rt.Sleep(3 * time.Second)
+		ctx = context.WithoutCancel(ctx)
+	}
+	return g.ToolGateway.Execute(ctx, rc, p, key)
 }
 
 // greedy is a run store that gives a copy every free shard, however many it asks for (FG48).
