@@ -1,6 +1,7 @@
 package checkers
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 )
 
@@ -22,7 +24,7 @@ var (
 // good is the history of a run that a second copy took over at 20 s, after a change of each copy. The first copy gave its last
 // sign of life at 9 s.
 func good() *attempt {
-	entry := func(e core.Epoch, n uint64, k journal.Kind, s int) journal.Entry {
+	entry := func(e core.Epoch, n core.Number, k journal.Kind, s int) journal.Entry {
 		return journal.Entry{Pos: journal.Pos{Epoch: e, Number: n}, Kind: k, At: at(s)}
 	}
 	first := Claim{ShardGrant: runstate.ShardGrant{Epoch: 1, TakenAt: at(0)}, Copy: core.CopyID{1}}
@@ -130,5 +132,61 @@ func TestOnceEachLooksAtTargets(t *testing.T) {
 	}
 	if err := onceEach([]fake.Change{{Key: one, Target: "a"}, {Key: two, Target: "a"}}); err == nil {
 		t.Error("nobody saw that a target was changed under two keys")
+	}
+}
+
+// An order is told the held time of its attempts, cut to whole seconds once (FG42).
+func TestAnOrderIsToldTheHeldTime(t *testing.T) {
+	const held = 19*time.Second + 900*time.Millisecond
+	if err := paid(held, 19); err != nil {
+		t.Error(err)
+	}
+	for _, spent := range []int64{0, 18, 20} {
+		if paid(held, spent) == nil {
+			t.Errorf("%v were held, and nobody saw that the order is told %d s", held, spent)
+		}
+	}
+}
+
+// opens is a broker that knows no error. Its saves and sandboxes have the names that the test gives it.
+type opens struct {
+	port.SandboxBroker
+	save, box string
+}
+
+func (o *opens) Save(context.Context, port.SandboxRef, bool) (string, error) { return o.save, nil }
+
+func (o *opens) Bind(_ context.Context, rc port.RunContext, from string) (port.SandboxRef, error) {
+	return port.SandboxRef{Run: rc.Run, ID: o.box, Restored: from != ""}, nil
+}
+
+// A second sandbox starts from the last acknowledged save, and the same sandbox may be bound again with any name (FG39).
+func TestTheNextSandboxHasTheLastSave(t *testing.T) {
+	for _, c := range []struct {
+		box, from string
+		ok        bool
+	}{
+		{"box-2", "save-2", true}, {"box-2", "save-1", false}, {"box-2", "", false}, {"box-1", "", true},
+	} {
+		f, o, rc := NewFiles(), &opens{box: "box-1"}, port.RunContext{Run: theRun}
+		b := f.Watch(o)
+		bind := func(from string) port.SandboxRef {
+			sb, err := b.Bind(t.Context(), rc, from)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return sb
+		}
+		sb := bind("")
+		for _, o.save = range []string{"save-1", "save-2"} {
+			if _, err := b.Save(t.Context(), sb, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		o.box = c.box
+		bind(c.from)
+		if (f.broken == nil) != c.ok {
+			t.Errorf("%s from %q: %v", c.box, c.from, f.broken)
+		}
 	}
 }

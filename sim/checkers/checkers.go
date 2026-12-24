@@ -90,9 +90,17 @@ func (in Installation) Check(orders ...Order) error {
 		if err != nil {
 			return err
 		}
-		if want := runstate.WholeSeconds(held); spent != want {
-			return fmt.Errorf("order %d: its attempts held their places for %d s, and it is told %d s", i+1, want, spent)
+		if err := paid(held, spent); err != nil {
+			return fmt.Errorf("order %d: %w", i+1, err)
 		}
+	}
+	return nil
+}
+
+// paid checks that an order is told the time in which its attempts held their places, and no other (FG42).
+func paid(held time.Duration, spent int64) error {
+	if want := runstate.WholeSeconds(held); spent != want {
+		return fmt.Errorf("its attempts held their places for %d s, and it is told %d s", want, spent)
 	}
 	return nil
 }

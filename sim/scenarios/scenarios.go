@@ -53,7 +53,7 @@ func situations() []situation {
 		{"journal-lost", 5 * time.Minute, journalLost, map[string]int{
 			"another attempt": 4, "a person is asked": 100, "nobody knows": 100, "told once": 100, "finished": 4,
 		}},
-		{"primary", 100 * time.Second, primary, map[string]int{"moved": 2, "finished": 2}},
+		{"primary", 100 * time.Second, primary, map[string]int{"moved": 3, "finished": 2}},
 		{"leases", 3 * time.Minute, leases, map[string]int{"moved": 4, "finished": 2}},
 		{"close-storm", 100 * time.Second, closeStorm, map[string]int{"died": 4, "finished": 2}},
 		{"stop", 45 * time.Second, stop, map[string]int{"stopped": 2, "finished": 100}},
@@ -69,8 +69,21 @@ func situations() []situation {
 
 // tally counts what the seeds of a scenario led to. A nil tally counts nothing.
 type tally struct {
-	mu sync.Mutex
-	of map[string]int
+	mu  sync.Mutex
+	of  map[string]int
+	top map[string]float64 // the largest value of a number over all seeds
+}
+
+func newTally() *tally { return &tally{of: map[string]int{}, top: map[string]float64{}} }
+
+// most keeps a number when it is larger than in the seeds before.
+func (t *tally) most(what string, n float64) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.top[what] = max(t.top[what], n)
 }
 
 func (t *tally) note(what string, yes bool) {
@@ -275,6 +288,9 @@ func sleep(w *kernel.World, s setup, t *tally) {
 func journalLost(w *kernel.World, s setup, t *tally) {
 	plan := w.Rand()
 	s.tools = workshop()
+	if plan.IntN(4) == 0 { // a payment that is still on its way when the next copy asks what became of it
+		s.tools[3] = tool("pay", core.EffectNotRepeatable, core.ScopeOutside, 30*time.Second)
+	}
 	in := install(w, s)
 	name := pick(w, []string{"pay", "set"})
 	first := name + ">shop:10"
@@ -542,6 +558,9 @@ const (
 // shardsMove: five copies share 64 shards with 120 runs, and two of them die, one after the other or nearly together. This tries
 // the three guesses of package shard (GR688): the runs of a dead copy go on within 15 s when a person waits for them and within 30 s
 // otherwise, no copy gets more than its plan of runs and 10%, and looking at the shards stays below 1% of the statements.
+//
+// The 15 s and 30 s are for one lost copy (GT12). When the second one dies before a run of the first goes on, they begin again:
+// the others keep its part of the free shards for it as long as its lease runs.
 func shardsMove(w *kernel.World, s setup, t *tally) {
 	const begins = 15 * time.Second
 	s.tools, s.shards, s.runs = workshop(), 64, planned
@@ -562,9 +581,13 @@ func shardsMove(w *kernel.World, s setup, t *tally) {
 		}
 	})
 	death := begins + between(w, 5*time.Second, 12*time.Second)
+	var second time.Duration // when the second one died
 	for i, at := range []time.Duration{death, death + between(w, 0, 20*time.Second)} {
 		in.at(at, func() {
 			w.Kill(names[i])
+			if i == 1 {
+				second = w.Now()
+			}
 			shards := in.db.Shards()
 			for _, j := range in.jobs {
 				if shards[j.row().RunShard].Holder == (core.CopyID{byte(i + 1)}) {
@@ -590,28 +613,41 @@ func shardsMove(w *kernel.World, s setup, t *tally) {
 	in.ends(shardsUntil, func() error {
 		t.note("both died", w.Killed("a") && w.Killed("b"))
 		t.note("adopted", len(waits) > 0)
-		next := map[core.RunID]time.Duration{}
+		t.most("runs of a copy", float64(most))
+		next := map[core.RunID]time.Duration{} // when a run went on
 		for _, q := range in.asked {
 			if died, was := waits[in.of[q.run]]; was && q.at > died && next[q.run] == 0 {
-				next[q.run] = q.at - died
+				next[q.run] = q.at
 			}
 		}
 		for i, j := range in.jobs {
-			if _, was := waits[j]; !was {
+			died, was := waits[j]
+			if !was {
 				continue
 			}
-			limit := 30 * time.Second
-			if i%6 == 0 {
-				limit = 15 * time.Second
+			on := next[j.run()]
+			if on == 0 {
+				return fmt.Errorf("the copy of job %d died at %v, and the job never went on", i, died)
 			}
-			if after := next[j.run()]; after == 0 || after > limit {
-				return fmt.Errorf("the copy of job %d died, and the job went on after %v (0s: never), want %v at most", i, after, limit)
+			limit, who := 30*time.Second, "a run"
+			if i%6 == 0 {
+				limit, who = 15*time.Second, "a run that a person waits for"
+			}
+			after := on - died
+			if died < second && second < on {
+				after = on - second
+				t.most(who+", since its own copy died, when a second one died meanwhile", (on - died).Seconds())
+			}
+			t.most(who+", since the last death", after.Seconds())
+			if after > limit {
+				return fmt.Errorf("the copy of job %d died at %v and the second one at %v, and the job went on at %v, want %v later at most", i, died, second, on, limit)
 			}
 		}
 		if 10*most > 11*planned {
 			return fmt.Errorf("a copy had %d runs and is planned for %d", most, planned)
 		}
 		for _, name := range names {
+			t.most("looks of a copy", float64(in.looks[name]))
 			if limit := int(shardsUntil/time.Second) * busy / 100; in.looks[name] > limit {
 				return fmt.Errorf("copy %s looked %d times at the shards, want %d at most", name, in.looks[name], limit)
 			}

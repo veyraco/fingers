@@ -74,6 +74,9 @@ func compaction(w *kernel.World, s setup, t *tally) {
 		points = append(points, "open point "+letter)
 		facts = append(facts, "planned step "+letter, "open point "+letter, fmt.Sprintf("- set shelf%d", i), fmt.Sprintf("file%d.txt", i))
 	}
+	if s.faults.noPlan {
+		s.plan = ""
+	}
 	in := install(w, s)
 	check(in.host.Proofs.Set("list", port.ProofResult{State: port.ProofMissing, Points: points}))
 

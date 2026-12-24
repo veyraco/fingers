@@ -36,6 +36,7 @@ const allDone = "Everything agrees now."
 type setup struct {
 	shards  uint16 // 0: four
 	planted bool   // the run store has no fence: see unfenced
+	faults  faults // other planted faults, for the tests
 	storm   bool   // every write that closes, parks or settles something arrives three times
 	runs    int    // the runs a copy is planned for (0: the default of package shard)
 	tools   []fake.Tool
@@ -43,6 +44,14 @@ type setup struct {
 	external bool   // there is a worker for external loops: see newWorker
 	compacts bool   // copies cut the context of a run, and the model has a small window: see compaction
 	plan     string // the plan of every job, for a compaction
+}
+
+// faults are what a test breaks on purpose, to see that a scenario finds it. The zero value breaks nothing.
+type faults struct {
+	state  func(runstate.Store) runstate.Store         // stands in front of the run store of each copy
+	broker func(port.SandboxBroker) port.SandboxBroker // stands in front of the broker of each copy
+	deaf   bool                                        // no copy looks for signals
+	noPlan bool                                        // a compaction is told that the job has no plan
 }
 
 // installation is one installation in the simulator: the stores, the fake host, and engine copies with the real engine, life
@@ -137,9 +146,16 @@ func (in *installation) add(name string, id byte) *engineCopy {
 	if in.storm {
 		state = repeated{state}
 	}
+	if in.faults.state != nil {
+		state = in.faults.state(state)
+	}
 	state = looking{in.claims.Watch(state, in.quiet()), in.looks, name}
 	sealer := journal.NewSealer(rt, ports.KeyRing)
-	c.boxes = sandbox.New(sandbox.Deps{RT: rt, Broker: in.files.Watch(ports.Sandbox), State: state, Lease: held})
+	broker := in.files.Watch(ports.Sandbox)
+	if in.faults.broker != nil {
+		broker = in.faults.broker(broker)
+	}
+	c.boxes = sandbox.New(sandbox.Deps{RT: rt, Broker: broker, State: state, Lease: held})
 	life := lifecycle.New(lifecycle.Deps{
 		RT: rt, Lease: held, State: state, Journal: in.kept, Sealer: sealer, Objects: ports.Objects, Proof: ports.Proof,
 		Sandbox: c.boxes, Approvals: people{in},
@@ -167,7 +183,7 @@ func (in *installation) add(name string, id byte) *engineCopy {
 	in.copies = append(in.copies, c)
 	c.k.Start()
 	rt.Go("sweep", func() {
-		for {
+		for !in.faults.deaf {
 			rt.Sleep(time.Second)
 			_ = c.e.Sweep(context.Background()) // the next one does what this one could not
 		}
