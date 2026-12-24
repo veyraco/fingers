@@ -16,6 +16,7 @@ import (
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/engine/compact"
 	"github.com/veyraco/fingers/engine/compact/control"
+	"github.com/veyraco/fingers/engine/lifecycle"
 	"github.com/veyraco/fingers/server"
 )
 
@@ -30,9 +31,9 @@ func TestTrial(t *testing.T) {
 	}
 }
 
-func fakeCopy(t *testing.T) *devCopy {
+func fakeCopy(t *testing.T, args ...string) *devCopy {
 	t.Helper()
-	cfg, err := readConfig(nil, io.Discard)
+	cfg, err := readConfig(args, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,6 +74,9 @@ func TestCopy(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	if days := c.objects.daysOf(lifecycle.RecordKey(c.ref)); days != runHistory {
+		t.Errorf("the record of the run stays %d days", days)
+	}
 	if err := c.server.Drain(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -84,17 +88,18 @@ func TestCopy(t *testing.T) {
 	}
 }
 
-// TestSaver: the saver of ee/saving is on unless the flag switches it off.
+// TestSaver: the copy has the saver of ee/saving unless the flag switches it off.
 func TestSaver(t *testing.T) {
 	for _, c := range []struct {
 		args []string
 		on   bool
 	}{{nil, true}, {[]string{"-saver=false"}, false}} {
-		cfg, err := readConfig(c.args, io.Discard)
-		if err != nil {
-			t.Fatal(err)
+		wired := fakeCopy(t, c.args...).saver
+		if wired == nil {
+			t.Errorf("%v: the copy has no saver", c.args)
+			continue
 		}
-		saver := saverOf(cfg)(control.Setup{})
+		saver := wired(control.Setup{})
 		if _, on := saver.(*saving.Saver); on != c.on {
 			t.Errorf("%v: the saver is %T", c.args, saver)
 		}
@@ -130,9 +135,11 @@ func TestRefusals(t *testing.T) {
 		"an outside address":        {[]string{"-health", "192.0.2.1:7421"}, "this machine only"},
 		"an unknown setting":        {[]string{"-config", file(`{"stores":"memory"}`)}, "unknown field"},
 		"unknown ports":             {[]string{"-ports", "real"}, "fake or local"},
-		"local without a model":     {[]string{"-ports", "local", "-order", "tidy"}, "tool_host"},
-		"local":                     {[]string{"-config", file(local("MODEL_KEY"))}, ""},
-		"a key as a name":           {[]string{"-config", file(local("sk-very-secret"))}, "never the key"},
+		"local without a model":     {[]string{"-ports", "local", "-order", "tidy", "-unattended"}, "tool_host"},
+		"local":                     {[]string{"-config", file(local("MODEL_KEY")), "-unattended"}, ""},
+		"local and nobody said so":  {[]string{"-config", file(local("MODEL_KEY"))}, "nobody is asked"},
+		"a file cannot say so":      {[]string{"-config", file(`{"unattended":true}`)}, "unknown field"},
+		"a key as a name":           {[]string{"-config", file(local("sk-very-secret")), "-unattended"}, "never the key"},
 	} {
 		_, err := readConfig(c.args, io.Discard)
 		switch {
@@ -172,5 +179,29 @@ func TestWaitEnds(t *testing.T) {
 	defer cancel()
 	if err := c.wait(ctx, io.Discard); err == nil {
 		t.Error("the run ended by itself")
+	}
+}
+
+// TestHistoryDays: all that a run stores stays for the same days, also the entries that could not be read, and no object is stored
+// at a place without a rule.
+func TestHistoryDays(t *testing.T) {
+	c := fakeCopy(t)
+	place := strings.TrimSuffix(lifecycle.RecordKey(c.ref), "record.jsonl.zst")
+	for _, key := range []string{
+		lifecycle.RecordKey(c.ref), lifecycle.UnreadableKey(c.ref), place + "results/1-1", place + "images/ab",
+	} {
+		if err := c.objects.Put(t.Context(), c.ref.Org, key, strings.NewReader("x")); err != nil {
+			t.Fatal(err)
+		}
+		if days := c.objects.daysOf(key); days != runHistory {
+			t.Errorf("%s stays %d days, want %d", key, days, runHistory)
+		}
+	}
+	other := c.ref
+	other.Org[0]++
+	for _, key := range []string{"record.jsonl.zst", place, lifecycle.RecordKey(other)} {
+		if err := c.objects.Put(t.Context(), c.ref.Org, key, strings.NewReader("x")); err == nil {
+			t.Errorf("%q was stored", key)
+		}
 	}
 }

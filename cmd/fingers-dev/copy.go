@@ -47,6 +47,8 @@ type devCopy struct {
 	engine   *engine.Engine
 	server   *server.Server
 	sweeper  journal.Sweeper
+	objects  *datedObjects
+	saver    func(control.Setup) compact.Saver
 	platform *mem.Database // the side of the run store that a platform has
 	close    func() error  // ends what the ports started
 }
@@ -66,18 +68,21 @@ func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error
 	if err != nil {
 		return nil, err
 	}
+	c := &devCopy{
+		id: id, ref: p.ref, platform: p.platform, close: p.close, objects: newDatedObjects(p.Objects), saver: saverOf(cfg),
+	}
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}, dialect.AnthropicMessages: anthropic.Family{}}
 	held := &lease{}
 	boxes := sandbox.New(sandbox.Deps{RT: rt, Broker: p.Sandbox, State: p.state, Lease: held})
 	life := lifecycle.New(lifecycle.Deps{
-		RT: rt, Lease: held, State: p.state, Journal: p.journal, Sealer: p.sealer, Objects: p.Objects, Proof: p.Proof,
+		RT: rt, Lease: held, State: p.state, Journal: p.journal, Sealer: p.sealer, Objects: c.objects, Proof: p.Proof,
 		Shards: p.shards, Sandbox: boxes,
 	})
 	e := engine.New(engine.Deps{
 		RT: rt, Copy: id, Config: engine.Config{Shards: p.shards, Turns: cfg.Turns}, Lease: held,
 		Journal: p.journal, Signals: p.journal, Sealer: p.sealer, State: p.state,
 		Prompt: prompt.New(p.Definitions, p.Tools, families, promptMemory), Families: families,
-		Model: p.Model, Tools: p.Tools, Defs: p.Definitions, Memory: p.Memory, Objects: p.Objects, Tokens: p.Tokens,
+		Model: p.Model, Tools: p.Tools, Defs: p.Definitions, Memory: p.Memory, Objects: c.objects, Tokens: p.Tokens,
 		Access: p.Access, Live: p.Live, Steps: p.Records, Updates: p.Updates, Orders: order(p.order),
 		Hooks: engine.Hooks{
 			Lifecycle: life,
@@ -86,17 +91,15 @@ func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error
 				Tools: p.Tools, Lifecycle: life,
 			}),
 			Context: control.New(control.Deps{ // without Levers every lever is on
-				RT: rt, Model: p.Model, Defs: p.Definitions, Families: families, Saver: saverOf(cfg),
+				RT: rt, Model: p.Model, Defs: p.Definitions, Families: families, Saver: c.saver,
 			}),
 			Sandbox:  boxes,
 			External: external.New(rt, p.External, external.Config{}),
 		},
 	})
 	held.Keeper = shard.New(rt, p.state, id, shard.Config{Zone: cfg.Zone, Address: "http://" + cfg.Listen}, e)
-	c := &devCopy{
-		id: id, ref: p.ref, engine: e, platform: p.platform, close: p.close,
-		sweeper: journal.Sweeper{Store: p.journal, Clock: rt, Ready: life.Ready},
-	}
+	c.engine = e
+	c.sweeper = journal.Sweeper{Store: p.journal, Clock: rt, Ready: life.Ready}
 	c.server, err = server.New(server.Deps{
 		RT: rt, Copy: id, Zone: cfg.Zone, Version: version, Shards: p.shards, Engine: e, Keeper: held.Keeper, State: p.state,
 		// The store in memory was made by this program, a moment ago.

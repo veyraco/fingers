@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -170,5 +172,56 @@ func TestReadiness(t *testing.T) {
 		r.valid, r.journalErr = true, nil
 		rt.Sleep(readyFor)
 		expect("")
+	})
+}
+
+// TestEndOfASweep: a sweep that hangs in its store ends with the copy.
+func TestEndOfASweep(t *testing.T) {
+	r := newRig()
+	r.journalHangs = true
+	play(t, time.Hour, func(rt core.Runtime) {
+		s := r.server(t, rt)
+		if err := s.Start(context.Background()); err != nil {
+			t.Error(err)
+			return
+		}
+		rt.Sleep(sweepJournals + time.Second)
+		if len(r.journalSweeps) != 1 || r.journalFreed {
+			t.Errorf("%d sweeps of the journals began, and one ended: %v", len(r.journalSweeps), r.journalFreed)
+		}
+		if err := s.Drain(context.Background()); err != nil {
+			t.Error(err)
+		}
+		rt.Sleep(time.Second)
+		if !r.journalFreed {
+			t.Error("the sweep goes on after the end of the copy")
+		}
+	})
+}
+
+// TestHealth: /readyz answers 503 and why while the copy has no lease or ends, and /livez says yes all the time.
+func TestHealth(t *testing.T) {
+	r := newRig()
+	play(t, time.Minute, func(rt core.Runtime) {
+		s := r.server(t, rt)
+		health := s.Health()
+		expect := func(path string, status int, word string) {
+			t.Helper()
+			w := httptest.NewRecorder()
+			health.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+			if w.Code != status || w.Body.String() != word+"\n" {
+				t.Errorf("%s: %d %q, want %d %q", path, w.Code, w.Body.String(), status, word)
+			}
+		}
+		expect("/readyz", http.StatusOK, "ok")
+		r.valid = false
+		expect("/readyz", http.StatusServiceUnavailable, "lease")
+		expect("/livez", http.StatusOK, "ok")
+		r.valid = true
+		if err := s.Drain(context.Background()); err != nil {
+			t.Error(err)
+		}
+		expect("/readyz", http.StatusServiceUnavailable, "draining")
+		expect("/livez", http.StatusOK, "ok")
 	})
 }

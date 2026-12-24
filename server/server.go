@@ -136,6 +136,7 @@ type Server struct {
 	draining bool
 	ended    bool
 	alarmed  uint64 // lifecycle.Stats.Unreadable at the last alarm
+	endLoops []context.CancelFunc
 
 	ready readiness
 }
@@ -185,10 +186,17 @@ func (s *Server) Start(ctx context.Context) error {
 }
 
 // every calls fn again and again, one call at a time, with pause between two calls, until the copy has ended. The context of
-// a call ends with the copy.
+// a call ends with the copy, so a store that does not answer cannot hold a loop behind the end.
 func (s *Server) every(name string, pause time.Duration, fn func(ctx context.Context)) {
+	ctx, cancel := context.WithCancel(context.Background())
+	s.mu.Lock()
+	s.endLoops = append(s.endLoops, cancel)
+	over := s.ended
+	s.mu.Unlock()
+	if over { // the end came first and did not see this loop
+		cancel()
+	}
 	s.d.RT.Go(name, func() {
-		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		for {
 			for until := s.d.RT.Steady() + pause; ; {
@@ -262,7 +270,11 @@ func (s *Server) Drain(ctx context.Context) error {
 	s.lookForAlarms() // the last packings may have found a broken journal, and no loop looks any more
 	s.mu.Lock()
 	s.ended = true
+	endLoops := s.endLoops
 	s.mu.Unlock()
+	for _, end := range endLoops {
+		end()
+	}
 	return err
 }
 

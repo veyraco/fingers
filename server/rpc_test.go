@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -66,7 +67,8 @@ var operations = map[string]func(context.Context, enginev1connect.EngineServiceC
 	},
 }
 
-// TestCallers: each operation is open to one role, and a refused caller reaches nothing behind it.
+// TestCallers: each operation is open to one role, and a refused caller reaches nothing behind it. An error of the check counts
+// more than the role beside it, and without a check nobody is known.
 func TestCallers(t *testing.T) {
 	open := map[string]Role{
 		"Wake": RolePlacer, "ExternalToolCall": RoleRunDoor, "MirrorSession": RoleRunDoor, "EndExternalLoop": RoleRunDoor,
@@ -93,6 +95,18 @@ func TestCallers(t *testing.T) {
 			}
 			if len(r.wakes)+r.external > 0 {
 				t.Errorf("%s from role %d reached the engine", name, role)
+			}
+		}
+		for why, identify := range map[string]Identify{
+			"an error beside the role": func(*http.Request) (Role, error) { return open[name], errPrivate },
+			"no check":                 nil,
+		} {
+			r := newRig()
+			if err := call(t.Context(), r.clientOf(t, identify)); connect.CodeOf(err) != connect.CodeUnauthenticated {
+				t.Errorf("%s with %s: %v", name, why, err)
+			}
+			if len(r.wakes)+r.external > 0 {
+				t.Errorf("%s with %s reached the engine", name, why)
 			}
 		}
 	}
@@ -157,6 +171,11 @@ func TestBadRequests(t *testing.T) {
 	r := newRig()
 	placer, door := r.client(t, RolePlacer), r.client(t, RoleRunDoor)
 	key := core.ToolKey{Org: testOrg, Run: testRun}.Bytes()
+	otherOrg := core.ToolKey{Org: core.OrgID{8}, Run: testRun}.Bytes()
+	otherRun := core.ToolKey{Org: testOrg, Run: core.RunID{8}}.Bytes()
+	script := func(q *enginev1.ExternalToolCallRequest, parent []byte) {
+		q.Origin, q.StartId, q.ParentKey = enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT, "", parent
+	}
 	check := func(name string, err error) {
 		if connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("%s: %v", name, err)
@@ -187,9 +206,11 @@ func TestBadRequests(t *testing.T) {
 		"a script without a parent": func(q *enginev1.ExternalToolCallRequest) {
 			q.Origin, q.StartId = enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT, ""
 		},
-		"no call id":            func(q *enginev1.ExternalToolCallRequest) { q.ExternalCallId = "" },
-		"no tool":               func(q *enginev1.ExternalToolCallRequest) { q.Tool = "" },
-		"arguments not in JSON": func(q *enginev1.ExternalToolCallRequest) { q.Arguments = []byte("{") },
+		"a script of another organization": func(q *enginev1.ExternalToolCallRequest) { script(q, otherOrg[:]) },
+		"a script of another run":          func(q *enginev1.ExternalToolCallRequest) { script(q, otherRun[:]) },
+		"no call id":                       func(q *enginev1.ExternalToolCallRequest) { q.ExternalCallId = "" },
+		"no tool":                          func(q *enginev1.ExternalToolCallRequest) { q.Tool = "" },
+		"arguments not in JSON":            func(q *enginev1.ExternalToolCallRequest) { q.Arguments = []byte("{") },
 	} {
 		q := callRequest()
 		spoil(q)
@@ -206,6 +227,11 @@ func TestBadRequests(t *testing.T) {
 	check("an end without an outcome", err)
 	if len(r.wakes)+r.external > 0 {
 		t.Error("a bad request reached the engine")
+	}
+	good := callRequest()
+	script(good, key[:])
+	if _, err := door.ExternalToolCall(t.Context(), connect.NewRequest(good)); err != nil || r.external != 1 {
+		t.Errorf("a script that names a call of its own run: %v", err)
 	}
 }
 

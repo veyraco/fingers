@@ -293,6 +293,7 @@ These are the numbers of `server` and of `cmd/fingers-dev`.
 | How long an answer of `/readyz` counts | 1 s | `readyFor`, `health.go` | Many probes ask the stores once |
 | Largest request | 4 MiB, guess | `maxRequest`, `rpc.go` | An entry of the journal is at most 1 MiB |
 | Time for a caller to send its headers | 5 s | `headersFor`, `cmd/fingers-dev/main.go` | |
+| Days that everything below `org/<organization>/runs/<run>/` stays | 30, guess | `runHistory`, `cmd/fingers-dev/objects.go` | One number for the record and for the entries that could not be read. A platform takes the number of its plan |
 | Planned end of `fingers-dev` | `shard.HandOverLimit` and 15 s | `drainFor`, `cmd/fingers-dev/main.go` | The hand-over, the wait for records, and room |
 
 ## Held time

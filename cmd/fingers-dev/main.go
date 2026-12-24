@@ -3,7 +3,12 @@
 //
 //	fingers-dev -trial                                     a scripted job with fake ports, to its end; exit code 0 when it finished
 //	fingers-dev [-order <text>]                            the same copy as a service, until SIGTERM
-//	fingers-dev -config dev.json -order <text> [-once]     a real model and the tools of this machine (package local)
+//	fingers-dev -config dev.json -order <text> -unattended [-once]
+//	                                                       a real model and the tools of this machine (package local)
+//
+// WARNING: with the tools of this machine every call that the model asks for runs, and nobody is asked. A command runs as the user
+// who started the program, with that user's files and the network. Outside Linux it can also read the environment of this program,
+// which holds the key of the model. So local ports are refused without the flag -unattended.
 //
 // The files:
 //
@@ -11,6 +16,7 @@
 //	config.go  the settings, and what is refused
 //	copy.go    the wiring of the copy: every hook of the engine, the saver of ee/saving, the sweeper of the journals
 //	ports.go   the fake ports and the local ones
+//	objects.go how many days an object stays
 //
 // docs/built/FX-30.md explains the settings.
 package main

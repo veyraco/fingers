@@ -54,6 +54,8 @@ type rig struct {
 	stateErr      error
 	journalErr    error
 	journalSweeps []time.Duration
+	journalHangs  bool // a sweep of the journals waits until its context ends
+	journalFreed  bool // such a sweep has ended
 	stats         lifecycle.Stats
 
 	alarms []Alarm
@@ -95,7 +97,13 @@ func (r *rig) server(t *testing.T, rt core.Runtime) *Server {
 // client returns a client whose requests go straight into the handler. Every request comes from a caller of the role.
 func (r *rig) client(t *testing.T, role Role) enginev1connect.EngineServiceClient {
 	t.Helper()
-	handler := r.server(t, core.NewRuntime()).Handler(func(*http.Request) (Role, error) { return role, nil })
+	return r.clientOf(t, func(*http.Request) (Role, error) { return role, nil })
+}
+
+// clientOf is client with a check of the caller of its own.
+func (r *rig) clientOf(t *testing.T, identify Identify) enginev1connect.EngineServiceClient {
+	t.Helper()
+	handler := r.server(t, core.NewRuntime()).Handler(identify)
 	return enginev1connect.NewEngineServiceClient(&http.Client{Transport: inProcess{handler}}, "http://engine.example")
 }
 
@@ -180,8 +188,14 @@ type rigJournals struct {
 	r *rig
 }
 
-func (j rigJournals) Closed(context.Context, time.Time, func(journal.Ref) error) error {
+func (j rigJournals) Closed(ctx context.Context, _ time.Time, _ func(journal.Ref) error) error {
 	j.r.journalSweeps = append(j.r.journalSweeps, j.r.rt.Steady())
+	if j.r.journalHangs {
+		for ctx.Err() == nil {
+			j.r.rt.Sleep(10 * time.Millisecond)
+		}
+		j.r.journalFreed = true
+	}
 	return nil
 }
 

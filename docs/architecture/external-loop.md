@@ -140,13 +140,14 @@ came behind it, the known calls, the open calls, the uncovered changes. The rest
    without a report and frees its place. The run has then ended.
 3. After `ErrOldStart` the loop ends at once and reports nothing. It also gives up its other requests that still wait.
 
-   On the wire the package `server` gives each of the three errors a code of its own:
+   On the wire the package `server` gives each of the three errors a code of its own. A gap has none yet:
 
    | Error | Code | What the worker does |
    | --- | --- | --- |
    | `ErrOldStart` | `failed_precondition` | Ends the loop, as above |
    | `ErrNoLoop` | `unavailable` | Sends the same request again, to the same copy |
    | `ErrLost` | `aborted` | Sends the same request again, to the holder of the run |
+   | A batch behind a gap (`errGap` of `engine/external`) | `internal`, like every unknown error | Open: it cannot tell the gap from a failure, and the number of the last stored batch does not reach it. [Proposal FX-30-2](../notes/proposal-FX-30-2.md) |
 
 4. Batches are sent one at a time. A batch holds every result that the loop has got, or names the calls that it leaves out in
    `open_call_ids`. When one is sent while a call waits or runs, it names that call. A batch that breaks this rule counts as

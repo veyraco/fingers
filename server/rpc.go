@@ -94,8 +94,12 @@ func (v service) ExternalToolCall(ctx context.Context, req *connect.Request[engi
 			return nil, invalid("a call of a loop has a start_id and no parent_key")
 		}
 	case enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT:
-		if _, err := core.ToolKeyFromBytes(in.GetParentKey()); err != nil || in.GetStartId() != "" {
+		key, err := core.ToolKeyFromBytes(in.GetParentKey())
+		if err != nil || in.GetStartId() != "" {
 			return nil, invalid("a call of a script has a parent_key and no start_id")
+		}
+		if key.Org != org || key.Run != run {
+			return nil, invalid("parent_key is a call of another run")
 		}
 	default:
 		return nil, invalid("unknown origin")

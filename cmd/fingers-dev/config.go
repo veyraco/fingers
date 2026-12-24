@@ -45,6 +45,9 @@ type config struct {
 	Session    string     `json:"session"`   // the session file that stays of the run; it must not exist. Empty: none
 
 	trial, once, version bool
+	// unattended is the word of the person that no tool call is asked about. It is a flag and no setting of the file, so that it
+	// is said at every start.
+	unattended bool
 }
 
 // connection is the model of a run with local ports. It names the variable with the key and never holds the key.
@@ -73,6 +76,9 @@ func readConfig(args []string, errs io.Writer) (config, error) {
 	fs.BoolVar(&c.Saver, "saver", c.Saver, "save tokens with ee/saving")
 	fs.BoolVar(&c.trial, "trial", false, "run a scripted job with fake ports to its end")
 	fs.BoolVar(&c.once, "once", false, "end when the run has ended")
+	fs.BoolVar(&c.unattended, "unattended", false, "needed for local ports. WARNING: every tool call that the model asks for runs, "+
+		"and nobody is asked. A command runs as you, with your files and the network, and outside Linux it can read the key of the "+
+		"model from this program")
 	fs.BoolVar(&c.version, "version", false, "print the version")
 	if err := fs.Parse(args); err != nil {
 		return c, err
@@ -141,6 +147,9 @@ func (c *config) checkLocal() error {
 		return errors.New("the trial has fake ports")
 	case c.Shards > 1:
 		return errors.New("a run with local ports has one shard")
+	case !c.unattended:
+		return errors.New("local ports need the flag -unattended: every tool call of the model runs as you, with your files and the " +
+			"network, and nobody is asked")
 	case strings.TrimSpace(c.Order) == "":
 		return errors.New("a run with local ports needs an order")
 	case c.ToolHost == "" || c.WorkDir == "":

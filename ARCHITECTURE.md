@@ -1,12 +1,13 @@
 # Architecture
 
 Fingers runs the loop that lets a model work with tools until a job is done. This page says what the parts are and how
-they depend on each other. **Today a job runs from its place to its close in the simulator, and nothing runs one outside
-it yet.** Built are the turn loop (`engine`) and what it asks other parts for: the life cycle of a run with the proof that
+they depend on each other. **Today a job runs from its place to its close in the simulator and in `fingers-dev`, one copy
+on one machine whose stores are in memory. No run against a real model has been made yet.** Built are the turn loop (`engine`) and what it asks other parts for: the life cycle of a run with the proof that
 a job is done, the takeover of a run, compaction and token saving, the engine's side of the sandbox, and the loop of a
 provider's SDK. Built are also tool calls, the journal, the run store in memory, the leases (`shard`), the two request
-families, the prompt builder, sessions, and the seven tools with their host. Not built are the server and the command
-line that run the engine, and the tool calls of a script in a sandbox. Each page under
+families, the prompt builder, sessions, the seven tools with their host, the service of a copy (`server`), and the
+commands `fingers-dev` and `fingers-sim`. Not built are the command line `cmd/fingers` and the tool calls of a script in a
+sandbox. Each page under
 [docs/architecture/](docs/architecture/) says what is not built.
 
 Codes such as FG29 name entries of Veyra's decision record, which is not public. They tie a type to its reason; you do
