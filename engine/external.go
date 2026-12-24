@@ -540,7 +540,7 @@ func (x *external) Finish(ctx context.Context) (Verdict, error) {
 	if x.leaving() {
 		return Lost, ErrLost // the next holder asks for the proof
 	}
-	verdict, err := x.e.h.Lifecycle.Finish(ctx, x.actor)
+	verdict, err := x.proofStep(ctx)
 	if err == nil && verdict == Continue {
 		x.silent = false
 	}

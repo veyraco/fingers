@@ -270,6 +270,42 @@ func (a *actor) sort(signals []journal.Signal, seq int32) (failed error) {
 	return failed
 }
 
+// proofStep asks the life cycle for the proof that the job is done (Lifecycle.Finish, FG12). When the answer sends the run
+// back to the model, the signals of the run are read once before anything of that happens: a host may store a stop with the
+// answer of its check, and the wake for it comes later, so a model call could begin in front of it (FG54, S-072). With a
+// stop the run ends as stopped. The notice that the life cycle injected then reaches nobody and no entry, so it is not
+// counted as a return.
+//
+// Only a stop is taken from that read; a message of a person keeps its way (listen). A read that fails changes nothing: the
+// run goes back to the model, and the stop comes on the ways that bring every stop.
+func (a *actor) proofStep(ctx context.Context) (Verdict, error) {
+	verdict, err := a.e.h.Lifecycle.Finish(ctx, a)
+	if err != nil || verdict != Continue {
+		return verdict, err
+	}
+	if a.halt.err() == nil {
+		var signals []journal.Signal
+		if err := bounded(a.e.d.RT, a.halt.write, callFor, func(ctx context.Context) (err error) {
+			signals, err = a.e.d.Signals.List(ctx, a.ref)
+			return err
+		}); err == nil {
+			// Zero: the list counts as read for no signal, so a message in it is still read on its own way. A stop needs no
+			// body, so nothing here can fail to open.
+			_ = a.sort(slices.DeleteFunc(signals, func(s journal.Signal) bool { return s.Kind != journal.SignalStop }), 0)
+		}
+	}
+	a.box.mu.Lock()
+	stop := a.box.stop != nil // a read beside this one may have noted it and not halted the run yet
+	a.box.mu.Unlock()
+	if stop {
+		a.halt.set(byStop)
+	}
+	if err := a.halt.err(); err != nil {
+		return Ended, err
+	}
+	return Continue, nil
+}
+
 // steer implements host. The messages are written before the model sees them, and only then does the row say that they
 // were applied: whoever comes in between finds them in the journal (journal.Unapplied).
 func (a *actor) steer(ctx context.Context) ([]message, error) {
