@@ -8,15 +8,32 @@ import (
 	"github.com/veyraco/fingers/dialect"
 )
 
-// Model returns what to keep after the stream said name, where old is what was kept so far. A name
-// that is empty, of more than dialect.MaxServedModelBytes, not UTF-8 or with a character that does not print is passed
-// over, so a name that is kept is whole and safe to show. It allocates only when the name changes.
+// Model returns what to keep after the stream said name, where old is what was kept so far. An empty name says nothing.
+// A name of more than dialect.MaxServedModelBytes, not UTF-8 or with a character that does not print is refused: no name
+// is kept, not even the one before, and ModelRefused is set. So a name that is kept is whole, safe to show and the last
+// one that was said. It allocates only when the name changes.
 func Model(old dialect.Served, name []byte) dialect.Served {
-	if len(name) == 0 || len(name) > dialect.MaxServedModelBytes || string(name) == old.Model || !printable(name) {
+	if len(name) == 0 {
 		return old
 	}
-	old.Model = string(name)
+	if string(name) != old.Model {
+		if len(name) > dialect.MaxServedModelBytes || !printable(name) {
+			old.Model, old.ModelRefused = "", true
+			return old
+		}
+		old.Model = string(name)
+	}
+	old.ModelRefused = false
 	return old
+}
+
+// TakeOver returns what to keep after another model took over from the one that served so far, where name is what the
+// stream calls the new one. The name before holds no longer, also when name is empty; otherwise the rules of Model hold.
+func TakeOver(old dialect.Served, name []byte) dialect.Served {
+	if len(name) == 0 {
+		old.Model = ""
+	}
+	return Model(old, name)
 }
 
 // printable reports whether name is UTF-8 and every character of it prints.

@@ -578,12 +578,14 @@ const (
 // provider may name something else, such as a dated version of an alias or a model that took over after a refusal. The
 // zero value means that the provider has said nothing.
 type Served struct {
-	// Model is the name of the model that served the answer, as the provider wrote it; empty when it has not said. A
-	// name of more than MaxServedModelBytes, or with a character that does not print, is passed over.
+	// Model is the name of the model that served the answer, as the provider wrote it; empty when it has not said, when
+	// the name was not acceptable (ModelRefused), and after another model took over without a usable name.
 	Model string
 	// Tier is the service tier that the provider names; 0 when it has not said.
 	Tier ServiceTier
-	// ModelRefused reports that the provider named a model and the name was not acceptable.
+	// ModelRefused reports that the provider named a model and the name was not acceptable: of more than
+	// MaxServedModelBytes, not UTF-8 or with a character that does not print. Model is then empty, never cut and never
+	// the name before, so that a caller can count it. A later name that is acceptable clears it.
 	ModelRefused bool
 }
 

@@ -272,7 +272,10 @@ cannot say. `StreamReader` did not change, so a reader of another module stays o
   (`priority`, `fast`), `TierFlex` (`flex`) and `TierOther` (any other word). `auto` names no tier. Zero means that none was
   named.
 - **A name is kept whole or not at all.** One that is longer than its limit ([limits-and-clock.md](limits-and-clock.md)),
-  not UTF-8 or with a character that does not print is passed over. A program that stores names checks them by its own
-  rules too.
+  not UTF-8 or with a character that does not print is refused: `Model` is empty, never the name before, and
+  `ModelRefused` is true, so that a program can count it. A later name that is acceptable clears the mark. A program that
+  stores names checks them by its own rules too.
+- **A takeover drops the name before.** A `fallback` block without a usable `to.model` leaves `Model` empty, because
+  another model has taken over. Anywhere else a `model` that is absent, null, empty or no string changes nothing.
 - **The wire of a step does not change.** The stream comes back unchanged, so every side that reads it with a family hears
   the same.

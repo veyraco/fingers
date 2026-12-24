@@ -30,7 +30,8 @@ import (
 // other reason it has no end, because it cannot be told from a call that was cut before its first argument.
 //
 // The reader is a dialect.ServedReader. The model and the service tier are those of "message_start". A block "fallback",
-// with which a model takes over from the one that was asked, changes the model; a later count can change the tier.
+// with which a model takes over from the one that was asked, changes the model, and leaves none when it names no usable
+// one; a later count can change the tier.
 //
 // Events and content blocks that the reader does not know are passed over, as the provider asks. An event that is no
 // JSON ends the reading with a StreamError to repeat: the stream was damaged on its way.
@@ -252,7 +253,8 @@ func (r *reader) start(index, raw []byte) {
 	case "redacted_thinking":
 		r.emit(dialect.Event{Kind: dialect.EventReasoning, Opaque: r.unescape(data), Redacted: true})
 	case "fallback":
-		r.hearModel(member(to, "model"))
+		name, _ := inside(member(to, "model")) // empty when the block names no usable model
+		r.heard = served.TakeOver(r.heard, r.unescape(name))
 	case "tool_use":
 		b := r.open(index, blockCall)
 		b.call = r.calls
