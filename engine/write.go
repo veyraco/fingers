@@ -425,7 +425,7 @@ func (a *actor) settleCall(
 			if made.Label != port.LabelInside {
 				made.Label = port.LabelOutsideContent
 			}
-			if runstate.KeepsResult(scope, state) {
+			if runstate.KeepsResult(scope, sandbox, state) {
 				kept = toolcall.StoredResult(*made)
 			}
 		case outcome.State == port.CloseRefused:

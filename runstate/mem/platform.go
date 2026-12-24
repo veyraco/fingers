@@ -165,8 +165,9 @@ func (db *Database) WakeParent(org core.OrgID, parent core.OrderID) (bool, error
 
 // DecideChange writes what a person says about a change of which nobody knows whether it was made (FG33). A change that was
 // not made is refused; one that was made is done, and result is what the call gets as its result, in the form of
-// toolcall.StoredResult. When the run has no other change of this kind left, it is woken. runstate.CheckDecision says which
-// answers are taken. Who may answer, and the note in the audit log, are the platform's matter.
+// toolcall.StoredResult. The row says that a person decided it (runstate.ChangeRow.ByPerson). When the run has no other change
+// of this kind left, it is woken. runstate.CheckDecision says which answers are taken. Who may answer, and the note in the audit
+// log, are the platform's matter.
 func (db *Database) DecideChange(org core.OrgID, key core.ToolKey, made bool, result string) error {
 	_, err := locked(db, func(db *Database, now time.Time) (nothing, error) {
 		row, r := db.changes[key], db.runs[runKey{org, key.Run}]
@@ -179,7 +180,7 @@ func (db *Database) DecideChange(org core.OrgID, key core.ToolKey, made bool, re
 		if made && result == "" {
 			return nothing{}, fmt.Errorf("%w: a change that was made has a result", runstate.ErrInput)
 		}
-		row.State, row.SettledAt = core.ChangeRefused, now
+		row.State, row.SettledAt, row.ByPerson = core.ChangeRefused, now, true
 		if made {
 			row.State, row.ResultRef = core.ChangeDone, result
 		}

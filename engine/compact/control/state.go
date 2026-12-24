@@ -100,10 +100,10 @@ func (s *state) tokens(n int) int {
 }
 
 // learn tells the counter what the provider counted (FG21): the first request of the pieces as a whole, and after that what
-// each one added. A request with an image says nothing about text, and shows it by an odd relation.
+// each one added. A request that holds a picture teaches nothing: neither its bytes nor its tokens are those of a text.
 func (s *state) learn(r engine.ContextRun) {
 	u, ok := s.reported(r)
-	if !ok || !s.levers.Learn {
+	if !ok || !s.levers.Learn || s.pictures > 0 {
 		return
 	}
 	size, count := s.bytes, promptTokens(u)

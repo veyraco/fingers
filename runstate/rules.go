@@ -285,11 +285,11 @@ func ChangeMayMove(from, to core.ChangeState) bool {
 	return false
 }
 
-// KeepsResult reports whether the reference of a result is stored with the change row:
-// only for an outside change that was made (FG58). The result of an inside change is read
-// from its owner by key.
-func KeepsResult(s core.Scope, st core.ChangeState) bool {
-	return s == core.ScopeOutside && st == core.ChangeDone
+// KeepsResult reports whether the reference of a result is stored with the change row: only for a change that was made, and
+// only when no owner inside the platform can be asked for the result by key. That is an outside change (FG58) and a command
+// of the sandbox, whose result is lost with the sandbox (FG39).
+func KeepsResult(s core.Scope, sandbox bool, st core.ChangeState) bool {
+	return (sandbox || s == core.ScopeOutside) && st == core.ChangeDone
 }
 
 // CheckLease refuses a lease input that no store can write (FG29).

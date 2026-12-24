@@ -53,6 +53,8 @@ type rig struct {
 	doubt     []runstate.ChangeRow                                     // changes of earlier attempts
 	sweeps    time.Duration                                            // how often a copy sweeps; 0 is every second
 
+	rowsAway bool // the rows of ended runs cannot be read just now; a test may change it at any time
+
 	copies []*member
 	calls  int
 }
@@ -176,7 +178,7 @@ func (r *rig) when(ready func() bool, later time.Duration, fn func()) {
 	})
 }
 
-// doubted adds changes to those that the store has.
+// doubted adds changes to those that the store has, and keeps back the rows of ended runs while they are away.
 type doubted struct {
 	runstate.Store
 	r *rig
@@ -185,6 +187,14 @@ type doubted struct {
 func (s doubted) ChangesOfOrder(ctx context.Context, org core.OrgID, id core.OrderID) ([]runstate.ChangeRow, error) {
 	rows, err := s.Store.ChangesOfOrder(ctx, org, id)
 	return append(rows, s.r.doubt...), err
+}
+
+func (s doubted) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
+	row, err := s.Store.Run(ctx, org, id)
+	if err == nil && s.r.rowsAway && row.State == core.RunEnded {
+		return runstate.RunRow{}, errors.New("the row cannot be read")
+	}
+	return row, err
 }
 
 type orders struct{}
@@ -392,6 +402,28 @@ func (j *job) record() string {
 	}
 	defer r.Close()
 	return string(must(io.ReadAll(journal.NewRecordReader(r))))
+}
+
+// recorded returns the kinds of the entries that the packed record of the run holds.
+func (j *job) recorded() string {
+	var out []string
+	if text := j.record(); text != "" {
+		check(journal.Unpack(context.Background(), j.r.sealer(), j.ref, strings.NewReader(text), func(e journal.Entry) error {
+			out = append(out, e.Kind.String())
+			return nil
+		}))
+	}
+	return strings.Join(out, " ")
+}
+
+// unread returns the lines of the object beside the record, or none.
+func (j *job) unread() []string {
+	r, err := j.r.host.Objects.Connect(core.NewRuntime()).Get(context.Background(), j.rc.Org, UnreadableKey(j.ref))
+	if err != nil {
+		return nil
+	}
+	defer r.Close()
+	return strings.Split(strings.TrimSpace(string(must(io.ReadAll(r)))), "\n")
 }
 
 // listed reports whether the sweeper may drop the journal of the run.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -359,14 +360,17 @@ func TestStopOfParkedRun(t *testing.T) {
 	})
 }
 
-// A person's stop never waits for a journal, nor for an object that belongs to it. A parked run whose journal has a gap, cannot
-// be read or takes no entry ends by its row alone, and nothing is written behind the gap. Without a stop it stays parked.
+// A person's stop never waits for a journal, nor for an object that belongs to it. A parked run whose journal has a gap, lost its
+// last entry, cannot be read or takes no entry ends by its row alone, and nothing is written in the place of what is gone. Without a stop it stays parked.
 func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
 	for name, c := range map[string]struct {
 		breaks func(j *job)
 		large  bool // a result of the run is too large for its entry
+		broken bool // the journal cannot be packed whole
+		record string
+		unread int // the entries that cannot be read
 	}{
-		"it has a gap": {breaks: func(j *job) {
+		"it has a gap": {broken: true, record: "open park", breaks: func(j *job) {
 			ctx, all := context.Background(), j.stored()
 			check(j.r.kept.Drop(ctx, j.ref))
 			for i, e := range all {
@@ -375,9 +379,27 @@ func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
 				}
 			}
 		}},
-		"it cannot be read":   {breaks: func(j *job) { j.r.w.OnPoint("a", "engine/read", kernel.Fail()) }},
-		"it takes no entries": {breaks: func(j *job) { j.r.w.OnPoint("a", "engine/journal", kernel.Fail()) }},
-		"a result in an object cannot be read": {large: true, breaks: func(j *job) {
+		"an entry was damaged": {broken: true, record: "open park", unread: 1, breaks: func(j *job) {
+			ctx, all := context.Background(), j.stored()
+			check(j.r.kept.Drop(ctx, j.ref))
+			for i, e := range all {
+				if i == 1 {
+					e.Body = bytes.Clone(e.Body)
+					e.Body[len(e.Body)-1] ^= 1
+				}
+				check(j.r.kept.Append(ctx, j.ref, e))
+			}
+		}},
+		"its last entry is lost": {broken: true, record: "open answer", breaks: func(j *job) {
+			ctx, all := context.Background(), j.stored()
+			check(j.r.kept.Drop(ctx, j.ref))
+			for _, e := range all[:len(all)-1] {
+				check(j.r.kept.Append(ctx, j.ref, e))
+			}
+		}},
+		"it cannot be read":   {record: "open answer park", breaks: func(j *job) { j.r.w.OnPoint("a", "engine/read", kernel.Fail()) }},
+		"it takes no entries": {record: "open answer park", breaks: func(j *job) { j.r.w.OnPoint("a", "engine/journal", kernel.Fail()) }},
+		"a result in an object cannot be read": {large: true, record: "open answer results answer park", breaks: func(j *job) {
 			if keys := j.r.host.Objects.Keys(j.r.org); len(keys) != 1 {
 				j.r.t.Errorf("the objects are %q, want one result", keys)
 			}
@@ -414,6 +436,111 @@ func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
 					}
 					if s := m.e.Stats(); s.StopsApplied != 1 || len(j.held()) != 1 {
 						t.Errorf("the engine counted %+v", s)
+					}
+					before := j.stored()
+					if got := j.recorded(); got != c.record || !j.listed() {
+						t.Errorf("the record holds %q, want %q; the journal is listed: %v", got, c.record, j.listed())
+					}
+					unread := j.unread()
+					if c.broken != (len(unread) > 0) || c.broken && len(unread) != 1+c.unread {
+						t.Errorf("the second object has the lines %q", unread)
+					}
+					for _, line := range unread[min(1, len(unread)):] {
+						if sealed := base64.StdEncoding.EncodeToString(before[1].Body); !strings.Contains(line, `"body":"`+sealed+`"`) {
+							t.Errorf("the damaged entry was not kept byte for byte: %s", line)
+						}
+					}
+					if s := m.life.Stats(); s.Packed != 1 || c.broken != (s.Unreadable == 1) || c.broken != strings.Contains(s.LastUnreadable, j.ref.Run.String()) {
+						t.Errorf("the life cycle counted %+v", s)
+					}
+				}
+			})
+		})
+	}
+}
+
+// Only the row of the run says that a journal lost its last entries. While the row cannot be read nothing is stored and nothing
+// is counted, and the journal stays on the list.
+func TestNoRecordWithoutTheRow(t *testing.T) {
+	play(t, 3, 20*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+		m := r.add("a", 1)
+		r.rowsAway = true
+		j := r.place(core.LoopEngine, nil)
+		check(r.script.Add(r.says("setprice>a")))
+		r.when(j.is(core.RunParked), time.Minute, func() {
+			ctx, all := context.Background(), j.stored()
+			check(r.kept.Drop(ctx, j.ref))
+			for _, e := range all[:len(all)-1] {
+				check(r.kept.Append(ctx, j.ref, e))
+			}
+			j.send(journal.SignalStop, 1, "")
+		})
+		r.when(j.is(core.RunEnded), time.Minute, func() {
+			if s := m.life.Stats(); s.Packing != 1 || s.Packed != 0 || s.Unreadable != 0 {
+				t.Errorf("without the row the life cycle counted %+v", s)
+			}
+			if j.record() != "" || len(j.unread()) != 0 || !j.listed() {
+				t.Errorf("without the row the record is %q, the second object %q; the journal is listed: %v", j.record(), j.unread(), j.listed())
+			}
+			r.rowsAway = false
+		})
+		return func() {
+			if got := j.recorded(); got != "open answer" || len(j.unread()) != 1 {
+				t.Errorf("the record holds %q, the second object has the lines %q", got, j.unread())
+			}
+			if s := m.life.Stats(); s.Packing != 0 || s.Packed != 1 || s.Unreadable != 1 {
+				t.Errorf("the life cycle counted %+v", s)
+			}
+		}
+	})
+}
+
+// The second object is written before the record, so a journal goes only when both are there, also when a copy dies between the
+// two: the sweep of the next one packs it again. A journal of which nothing is left goes too.
+func TestABrokenJournalIsSwept(t *testing.T) {
+	for name, all := range map[string]bool{"one entry is lost": false, "all entries are lost": true} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 30*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+				r.add("a", 1)
+				j := r.place(core.LoopEngine, nil)
+				check(r.script.Add(r.says("setprice>a")))
+				r.when(j.is(core.RunParked), time.Minute, func() {
+					ctx, stored := context.Background(), j.stored()
+					check(r.kept.Drop(ctx, j.ref))
+					for i, e := range stored {
+						if i != 1 && !all {
+							check(r.kept.Append(ctx, j.ref, e))
+						}
+					}
+					r.w.OnPoint("a", "objects/Put", kernel.KillHere().OnlyNth(2))
+					j.send(journal.SignalStop, 1, "")
+				})
+				r.when(j.is(core.RunEnded), time.Minute, func() {
+					if r.w.Killed("a") == all || j.record() != "" || (len(j.unread()) == 0) != all {
+						t.Errorf("the first copy is dead: %v; the record is %q, the second object %q", r.w.Killed("a"), j.record(), j.unread())
+					}
+					b := r.copies[0]
+					if !all {
+						b = r.add("b", 2)
+						r.w.Runtime("test").Sleep(5 * time.Minute)
+					}
+					sweeper := journal.Sweeper{Store: r.kept, Clock: b.rt, Keep: time.Nanosecond, Ready: b.life.Ready}
+					if !all {
+						if n := must(sweeper.Sweep(context.Background())); n != 0 || j.recorded() != "open park" {
+							t.Errorf("the first sweep dropped %d journals, the record holds %q", n, j.recorded())
+						}
+					}
+					r.w.Runtime("test").Sleep(time.Second)
+					if n := must(sweeper.Sweep(context.Background())); n != 1 || len(j.stored()) != 0 || j.listed() {
+						t.Errorf("the last sweep dropped %d journals, %d entries are left", n, len(j.stored()))
+					}
+					if s := b.life.Stats(); s.Unreadable != 1 {
+						t.Errorf("the life cycle counted %+v", s)
+					}
+				})
+				return func() {
+					if row := j.row(); row.State != core.RunEnded || row.Outcome != core.OutcomeStopped {
+						t.Errorf("the run is %s with the outcome %s", row.State, row.Outcome)
 					}
 				}
 			})

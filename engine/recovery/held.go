@@ -206,6 +206,9 @@ func (h *held) Flags() runstate.Flags {
 // Left implements engine.Run.
 func (h *held) Left() time.Duration { return 0 }
 
+// SentBefore implements engine.Run. Nothing is known here of any command, so each counts as sent.
+func (h *held) SentBefore(core.ToolKey) bool { return true }
+
 // Turn implements engine.Run.
 func (h *held) Turn() core.Turn { return 0 }
 

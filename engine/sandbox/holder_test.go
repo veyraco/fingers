@@ -105,8 +105,8 @@ func TestSentCommandAfterItsSandbox(t *testing.T) {
 	}{
 		"the sandbox is gone":        {between: lose, tool: "bash", want: asWritten("engine/tool_result_dropped.txt", "bash"), boxes: 1, ran: 1},
 		"the sandbox is still there": {between: func(*bench, *working) {}, tool: "bash", want: "make", boxes: 1, ran: 1},
-		"lost between the question and the binding": {between: func(b *bench, r *working) {
-			b.w.OnPoint("copy", "sandbox/Bind", kernel.Delay(5*time.Second).OnlyNth(1))
+		"lost between the question and the command": {between: func(b *bench, r *working) {
+			b.w.OnPoint("copy", "sandbox/Exec", kernel.Delay(5*time.Second).OnlyNth(1))
 			b.w.Runtime("host").After(time.Second, func() { b.host.Sandboxes.Lose(r.rc.Run) })
 		}, tool: "bash", want: asWritten("engine/tool_result_dropped.txt", "bash"), boxes: 2},
 		"only planned": {between: lose, unsent: true, tool: "bash", want: "make", boxes: 2, ran: 1},

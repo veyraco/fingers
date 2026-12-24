@@ -15,6 +15,7 @@ import (
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/prompt"
 	"github.com/veyraco/fingers/runstate"
+	statemem "github.com/veyraco/fingers/runstate/mem"
 	"github.com/veyraco/fingers/sim/kernel"
 	"github.com/veyraco/fingers/toolcall"
 )
@@ -157,7 +158,7 @@ func TestAPersonSaysWhatBecameOfAChange(t *testing.T) {
 	}
 }
 
-// Only what was refused while the run was parked is a person's word. A row that a copy refuses when it takes the run up, before it
+// Only a row that says that a person decided it is a person's word. A row that a copy refuses when it takes the run up, before it
 // dies, is of a call that was never sent: the call runs, and nobody says of it that a person was asked (FG33, FG59).
 func TestARefusalOfTheEngineIsNoAnswerOfAPerson(t *testing.T) {
 	pay := tool("pay", core.EffectNotRepeatable, 0)
@@ -205,6 +206,44 @@ func TestARefusalOfTheEngineIsNoAnswerOfAPerson(t *testing.T) {
 					}
 					if got := r.changes(); len(got) != 1 || got["b"] != 1 {
 						t.Errorf("the changes are %v, want b once; the rows are %v, the journal is %s", got, j.rows(), j.kinds())
+					}
+				}
+			})
+		})
+	}
+}
+
+// ahead is a clock whose wall clock is ahead of the true time, or behind it.
+type ahead struct {
+	core.Clock
+	by time.Duration
+}
+
+func (a ahead) Now() time.Time { return a.Clock.Now().Add(a.by) }
+
+// The answer of a person counts by the mark in its row. The store and the copy do not agree about the time here: an answer that
+// the store dates before the park, or after the resume, is an answer all the same (FG33).
+func TestAPersonIsBelievedWhateverTheClocksSay(t *testing.T) {
+	pay := tool("pay", core.EffectNotRepeatable, 0)
+	pay.Scope = core.ScopeOutside
+	for name, by := range map[string]time.Duration{"the clock of the store is behind": -time.Hour, "the clock of the store is ahead": time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 10*time.Minute, []fake.Tool{pay}, func(r *rig) func() {
+				r.db = statemem.New(ahead{r.w.Runtime("store"), by}, shards)
+				r.host.Owner.Silence("pay", fake.SilentUnchanged)
+				r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				check(r.script.Add(r.says("pay>a"), r.says(allDone)))
+				r.when("park change_unknown", time.Minute, func() {
+					r.host.Owner.Silence("pay", 0)
+					row := must(r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), j.rc.Org, j.rc.Order))[0]
+					check(r.db.DecideChange(j.rc.Org, row.Key, false, ""))
+				})
+				r.when("park change_unknown", time.Minute+time.Second, j.resume)
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if n := strings.Count(j.texts(), texts.Get("engine/change_not_made.txt")); n != 1 || len(r.changes()) != 0 {
+						t.Errorf("the model was told %d times that the change was not made, and the changes are %v", n, r.changes())
 					}
 				}
 			})

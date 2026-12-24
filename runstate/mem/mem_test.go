@@ -841,3 +841,26 @@ func TestNewRefusesAStoreWithoutShards(t *testing.T) {
 	}()
 	mem.New(&testClock{}, 0)
 }
+
+// The result of a command of the sandbox is stored when the sandbox is lost, also when the row says already that the command is
+// done: it takes the first result that comes, and no other. An inside change keeps none, because its owner has it (FG39, FG58).
+func TestARowOfTheSandboxTakesItsResultLater(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	command, inside := change(o, r, f.Epoch, 1, 1, core.ScopeInside), change(o, r, f.Epoch, 1, 2, core.ScopeInside)
+	command.Sandbox = true
+	_, err := w.st.PlanChanges(ctx, f, org, []runstate.ChangePlan{command, inside}, runstate.Flags{})
+	w.must(err)
+	for _, result := range []string{"", "first", "second", ""} {
+		w.must(w.st.SettleChange(ctx, f, org, command.Key, core.ChangeDone, result))
+		w.must(w.st.SettleChange(ctx, f, org, inside.Key, core.ChangeDone, result))
+	}
+	rows, err := w.st.ChangesOfOrder(ctx, org, o)
+	w.must(err)
+	if len(rows) != 2 || rows[0].ResultRef != "first" || rows[1].ResultRef != "" {
+		t.Errorf("the rows are %+v", rows)
+	}
+}

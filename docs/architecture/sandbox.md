@@ -17,7 +17,9 @@ work there are the Rust library and tool host of this repository, which speak `t
 5. `Release` gives the sandbox back and says how long it was open. A repeat gives the same answer.
 6. `Bind` for a run whose sandbox is open returns that sandbox again, with the same id. The engine depends on it: after a
    change of the copy, and after every call without an answer, it asks `Bind` whether the sandbox is still the one it had.
-   Another id means that the old one is lost.
+   Another id means that the old one is lost. While a command that may not run twice has no result in the journal, the engine
+   asks `Find` instead, because `Bind` would open the next sandbox at once. So `Find` has to answer with the truth of that
+   moment too.
 7. A sandbox that had no call for longer than the engine holds one (3 minutes), and in which no command runs, is saved and
    closed by the broker itself. The engine leaves a sandbox to the broker when it could not save or release it at the end
    of a run, and nobody asks for it any more. The time after the last call is the broker's own: no run pays for it.
@@ -64,7 +66,7 @@ of the port, `full` included, so an adapter does not have to.
 | Failure | What the engine does |
 | --- | --- |
 | A command gets no answer, and the sandbox is still there | It asks again under the same key, for 30 seconds. Then nobody knows what became of the command, and nobody can be asked: its row says unknown, and the model reads that the command may have run. The run goes on (FG33). A command that does no harm when it runs again gets a plain error instead |
-| The sandbox is lost during a call | A reading call, or a change that gives the same state twice, runs again in the next sandbox. Any other call does not: it may have reached something outside. Its result says that it was not run again |
+| The sandbox is lost during a call | A reading call, or a change that gives the same state twice, runs again in the next sandbox. Any other call does not: it may have reached something outside. Its result says that it was not run again, and its row says so before the run gets another sandbox |
 | The copy dies during a command | The next copy asks under the key under which the call was planned first; the change row says which calls work in the sandbox (`ChangeRow.Sandbox`). The command runs once, and its result is found. When the sandbox is gone too, see below |
 | The sandbox cannot be opened, or does not take the flags | It tries for 30 seconds. Then the call has failed, and nothing ran |
 | Files cannot be saved | A command that waits goes first. The files are saved at the end of a later turn, and until then the sandbox is kept. When the last save fails, before the run parks or ends, the sandbox is not given back: it stays with the broker, and the row names the files that were saved before |
@@ -97,6 +99,24 @@ broker has no record of the run at all.
 A command that an older holder sent to the sandbox, and that may not run twice, does not run again when that sandbox is
 gone: the model reads that it was not run again (FG39, FG59). A command that was only planned when the run parked was never
 sent, and runs. A command that does no harm runs in any case.
+
+### Two failures after each other
+
+The sandbox is lost under a command that may not run twice, and then the copy dies. The broker knows only the newest sandbox of
+the run, so a next holder that finds the second one there would take it for the sandbox of the command and send the command
+again. So the order is fixed. The copy first writes into the row of every such command what became of it, and only then asks for
+another sandbox:
+
+| The command | Its row says |
+| --- | --- |
+| It was answered, and its result is not in the journal yet | Done, with that result |
+| It had no answer, or an older holder may have sent it and its result is missing | Done, with the result "not run again" |
+| Its call was given up before | Unknown |
+
+This holds for commands that run beside each other too: the list has all of them. While the rows cannot be written, the run
+gets no other sandbox, and the call fails as when the sandbox cannot be opened. The next holder reads the rows, gives each call
+the result that stands there, and sends none of them. Once the results of a turn are in the journal, nothing is written about
+its commands any more. A run whose sandbox is never lost makes no extra write.
 
 A sandbox that a copy finds open for a run that had parked is noted with the time of this copy alone, because `Find` does not
 say what was noted before. So a part of its time can be missing from the count. For a run that never parked the broker's own
