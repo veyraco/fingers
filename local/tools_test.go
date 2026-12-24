@@ -331,8 +331,12 @@ func TestSandboxBroker(t *testing.T) {
 	if err := b.SetFlags(t.Context(), sb, true, nil); err != nil {
 		t.Error(err)
 	}
-	if seconds, err := b.Release(t.Context(), sb); err != nil || seconds < 0 {
+	seconds, err := b.Release(t.Context(), sb)
+	if err != nil || seconds < 0 {
 		t.Errorf("Release gives %d, %v", seconds, err)
+	}
+	if again, err := b.Release(t.Context(), sb); err != nil || again != seconds {
+		t.Errorf("a second Release gives %d, %v, want the %d of the first", again, err, seconds)
 	}
 	if _, err := b.Exec(t.Context(), sb, keyOf(2), p); !errors.Is(err, port.ErrSandboxGone) {
 		t.Errorf("a call after Release: %v", err)

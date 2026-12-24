@@ -96,7 +96,7 @@ func TestSaveInTheBackground(t *testing.T) {
 		}
 		r.endTurn() // nothing changed
 		b.rt.Sleep(time.Minute)
-		if got := strings.Join(b.broker.log, ", "); got != "bind, write, save, read" {
+		if got := strings.Join(b.broker.log, ", "); got != "find, bind, write, save, read" {
 			t.Errorf("the broker did %s", got)
 		}
 		if r.saved() == "" || len(r.told) > 0 {
@@ -343,7 +343,7 @@ func TestRelease(t *testing.T) {
 		r.write("a", "one")
 		r.release()
 		r.release()
-		if got := strings.Join(b.broker.log, ", "); got != "bind, write, save all, release" {
+		if got := strings.Join(b.broker.log, ", "); got != "find, bind, write, save all, release" {
 			t.Errorf("the broker did %s", got)
 		}
 		r.reads("a", "one")

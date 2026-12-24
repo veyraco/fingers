@@ -1,7 +1,7 @@
 # Proposal FX-28-1: the sandbox of a run that changed its copy
 
-**Status: proposed, not applied. A ruling is needed before real use:** case 1 loses the files of a run without any failure.
-Contract file: `port/sandbox.go`.
+**Status: accepted with changes, and built.** `SandboxBroker.Find` came with FX-50, and the engine asks it since FX-52
+([FX-52.md](../built/FX-52.md)). What follows describes the engine before that. Contract file: `port/sandbox.go`.
 
 ## What is missing
 

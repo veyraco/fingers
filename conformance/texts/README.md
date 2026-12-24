@@ -98,7 +98,7 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/proof_missing.txt` | The first line of the message when a check found that the job is not done; the missing points follow, one per line | none, FG12 |
 | `engine/answer_unfinished.txt` | The missing point when the last answer was cut off and the proof of the job comes later | none, FG12 |
 | `engine/compaction_plan.txt` | The plan of the job, behind the summary of a compaction | none, GR658 |
-| `engine/compaction_open_points.txt` | What the definition of done still misses, behind the summary; one line for each point | none, GR658 |
+| `engine/compaction_open_points.txt` | What the last check of the result found missing, behind the summary; one line for each point | none, GR658 |
 | `engine/compaction_changes_made.txt` | The changes of the run, behind the summary; one line for each | none, GR658 |
 | `engine/compaction_change_times.txt` | Ends the line of a change that was made several times | none, GR658 |
 | `engine/compaction_change_unknown.txt` | Ends the line of a change whose outcome nobody knows | none, GR658 |

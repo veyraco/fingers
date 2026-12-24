@@ -3,6 +3,7 @@ package control
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/anthropic"
@@ -46,6 +48,8 @@ type rig struct {
 	ended  time.Duration
 	why    string // why the attempt failed
 	finish func(engine.Run)
+	// missing is what the first check of the result finds, empty when it finds nothing.
+	missing []string
 
 	reports []Report
 }
@@ -57,6 +61,9 @@ type setup struct {
 	models []port.ConnectionRef
 	finish func(engine.Run) // called when the model says that it is done
 	body   int              // the bytes of a result of "look"
+
+	missing  []string // what the first check of the result finds
+	pictures int      // the bytes of the picture that "shot" returns; 0: there is no such tool, and the order has none
 }
 
 func must[T any](v T, err error) T {
@@ -92,11 +99,11 @@ func play(t *testing.T, until time.Duration, in setup, script func(r *rig), afte
 
 func newRig(t *testing.T, w *kernel.World, in setup) *rig {
 	clock := w.Runtime("host")
-	r := &rig{t: t, w: w, rt: w.Runtime("a"), finish: in.finish}
+	r := &rig{t: t, w: w, rt: w.Runtime("a"), finish: in.finish, missing: in.missing}
 	r.db, r.kept = statemem.New(w.Runtime("store"), shards), journalmem.New(w.Runtime("store"))
 	limits := fake.NewLimits()
 	r.model = &model{main: must(fake.NewScripted(limits)), summary: must(fake.NewScripted(limits)), perToken: 4}
-	r.host = must(fake.NewHost(clock, r.model, tools(max(in.body, 100))...))
+	r.host = must(fake.NewHost(clock, r.model, tools(max(in.body, 100), in.pictures)...))
 
 	ports := r.host.Connect(r.rt)
 	defs := records{ports.Definitions, in.record}
@@ -112,7 +119,7 @@ func newRig(t *testing.T, w *kernel.World, in setup) *rig {
 		Sealer: journal.NewSealer(r.rt, ports.KeyRing), State: state, Prompt: prompt.New(defs, ports.Tools, families, 1<<20),
 		Families: families, Model: ports.Model, Tools: ports.Tools, Defs: defs, Memory: ports.Memory, Objects: ports.Objects,
 		Tokens: ports.Tokens, Access: ports.Access, Live: ports.Live, Steps: ports.Records, Updates: ports.Updates,
-		Hooks: engine.Hooks{Context: r.c, Lifecycle: closing{r, state}}, Orders: orders{},
+		Hooks: engine.Hooks{Context: r.c, Lifecycle: closing{r, state}}, Orders: orders{in.pictures},
 	})
 	held.Keeper = shard.New(r.rt, r.db.Connect(r.rt), core.CopyID{1}, shard.Config{Address: "a", Zone: "zone-1"}, r.e)
 	held.Keeper.Start()
@@ -145,10 +152,25 @@ func newRig(t *testing.T, w *kernel.World, in setup) *rig {
 
 type lease struct{ *shard.Keeper }
 
-type orders struct{}
+type orders struct{ picture int }
 
-func (orders) Message(context.Context, port.RunContext) ([]dialect.ContentPart, error) {
-	return []dialect.ContentPart{{Kind: dialect.ContentText, Text: []byte("Tidy the records of the spring season.")}}, nil
+func (o orders) Message(context.Context, port.RunContext) ([]dialect.ContentPart, error) {
+	parts := []dialect.ContentPart{{Kind: dialect.ContentText, Text: []byte(ordered)}}
+	if o.picture > 0 {
+		parts = append(parts, picture("order", o.picture))
+	}
+	return parts, nil
+}
+
+// ordered is what the run is asked to do.
+const ordered = "Tidy the records of the spring season."
+
+// picture is an image of so many bytes, another one for each name.
+func picture(name string, size int) dialect.ContentPart {
+	data := []byte(name + strings.Repeat(".", max(size-len(name), 0)))
+	return dialect.ContentPart{Kind: dialect.ContentImage, Image: dialect.ImageRef{
+		MediaType: "image/png", Size: uint64(len(data)), Hash: sha256.Sum256(data), Data: data,
+	}}
 }
 
 // records lets a test change the record of a model.
@@ -190,6 +212,11 @@ func (closing) Settle(context.Context, core.Fence, runstate.RunRow, []journal.En
 func (closing) Resume(context.Context, engine.Run) error { return nil }
 
 func (l closing) Finish(ctx context.Context, r engine.Run) (engine.Verdict, error) {
+	if points := l.r.missing; len(points) > 0 {
+		l.r.missing = nil
+		text := texts.Get("engine/proof_missing.txt") + "\n- " + strings.Join(points, "\n- ")
+		return engine.Continue, r.Inject(dialect.Block{Kind: dialect.BlockNotice, Text: []byte(text)})
+	}
 	if l.r.finish != nil {
 		l.r.finish(r)
 	}
@@ -228,8 +255,8 @@ func (closing) write(r engine.Run, kind journal.Kind, m proto.Message) (journal.
 	return r.Append(kind, plain)
 }
 
-// tools returns the tools of a test. "look" has long results; "set" and "edit" change something.
-func tools(body int) []fake.Tool {
+// tools returns the tools of a test. "look" has long results; "set" and "edit" change something; "shot" returns a picture.
+func tools(body, pictures int) []fake.Tool {
 	one := func(name, argument string, effect core.EffectKind, do func(string) string) fake.Tool {
 		return fake.Tool{
 			Def: port.ToolDef{
@@ -246,12 +273,22 @@ func tools(body int) []fake.Tool {
 		}
 	}
 	short := func(what string) string { return "result of " + what }
-	return []fake.Tool{
+	out := []fake.Tool{
 		one("look", "id", core.EffectReads, func(id string) string { return id + strings.Repeat(" word", body/5) }),
 		one("set", "id", core.EffectRepeatableWithKey, short),
 		one("read", "path", core.EffectReads, short),
 		one("edit", "path", core.EffectRepeatableWithKey, short),
 	}
+	if pictures > 0 {
+		shot := one("shot", "id", core.EffectReads, short)
+		shot.Do = func(raw []byte) port.ToolResult {
+			var a map[string]string
+			check(json.Unmarshal(raw, &a))
+			return port.ToolResult{Content: []dialect.ContentPart{picture(a["id"], pictures)}}
+		}
+		out = append(out, shot)
+	}
+	return out
 }
 
 // request is one model step as it was sent.

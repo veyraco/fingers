@@ -2334,7 +2334,8 @@
    "source": "packages/ai/src/api/transform-messages.ts",
    "line": 13,
    "users": [
-    "dialect"
+    "dialect",
+    "engine/compact/control"
    ],
    "endLine": 13,
    "bytes": 51,
@@ -2623,7 +2624,8 @@
    "source": null,
    "decision": "FG12",
    "users": [
-    "engine/lifecycle"
+    "engine/lifecycle",
+    "engine/compact/control"
    ],
    "note": "The first line of the message when a check found that the job is not done. The missing points follow, one per line, each after a hyphen and a space. The life cycle also knows the message by this line when it counts the returns to the model.",
    "bytes": 125,
@@ -2658,9 +2660,9 @@
    "users": [
     "engine/compact/facts"
    ],
-   "note": "What the definition of done still misses, behind the summary; one line for each point.",
-   "bytes": 77,
-   "sha256": "6f09c514a4c65f3b1a06ec474b6fb06fdc46acfe52f0f96f6b229feee753b0c4"
+   "note": "What the last check of the result found missing, behind the summary; one line for each point.",
+   "bytes": 83,
+   "sha256": "b30e8c481f396ddfc4b6c1c34e98b1e87b3e5b893ca69994caa9e0c785a9dc38"
   },
   {
    "file": "engine/compaction_changes_made.txt",

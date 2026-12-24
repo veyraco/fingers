@@ -13,6 +13,7 @@ import (
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
 	"github.com/veyraco/fingers/runstate"
 	statemem "github.com/veyraco/fingers/runstate/mem"
 	"github.com/veyraco/fingers/sim/kernel"
@@ -64,6 +65,17 @@ func (w *watched) begin(ctx context.Context, what string) error {
 	return fmt.Errorf("%s has no answer", what)
 }
 
+func (w *watched) Find(ctx context.Context, rc port.RunContext) (port.SandboxState, error) {
+	if err := w.begin(ctx, "find"); err != nil {
+		return port.SandboxState{}, err
+	}
+	state, err := w.SandboxBroker.Find(ctx, rc)
+	if err == nil {
+		w.did("find")
+	}
+	return state, err
+}
+
 func (w *watched) Bind(ctx context.Context, rc port.RunContext, from string) (port.SandboxRef, error) {
 	if err := w.begin(ctx, "bind"); err != nil {
 		return port.SandboxRef{}, err
@@ -91,7 +103,7 @@ func (w *watched) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey
 }
 
 func (w *watched) hang() {
-	for _, what := range []string{"bind", "exec", "save", "save all", "flags", "release"} {
+	for _, what := range []string{"find", "bind", "exec", "save", "save all", "flags", "release"} {
 		w.takes[what] = forEver
 	}
 }
@@ -215,19 +227,30 @@ func onBench(t *testing.T, play func(b *bench)) {
 type working struct {
 	engine.Run // what the sessions do not use is nil
 
-	b     *bench
-	rc    port.RunContext
-	fence core.Fence
-	row   runstate.RunRow
-	left  time.Duration
-	turn  core.Turn
-	told  []string
+	b      *bench
+	rc     port.RunContext
+	fence  core.Fence
+	row    runstate.RunRow
+	left   time.Duration
+	turn   core.Turn
+	told   []string
+	away   bool // the run is not run here, as one that recovery holds: it has no conversation
+	unsent bool // its commands of older epochs were only planned when it parked
 }
 
 func (r *working) Context() port.RunContext { return r.rc }
 func (r *working) Fence() core.Fence        { return r.fence }
 func (r *working) Row() runstate.RunRow     { return r.row }
 func (r *working) Left() time.Duration      { return r.left }
+
+func (r *working) SentBefore(core.ToolKey) bool { return !r.unsent }
+
+func (r *working) Pieces() *prompt.Pieces {
+	if r.away {
+		return nil
+	}
+	return &prompt.Pieces{} // the sessions only look whether there is one
+}
 
 func (r *working) Inject(b dialect.Block) error {
 	r.told = append(r.told, string(b.Text))
@@ -243,7 +266,16 @@ func (b *bench) run() *working {
 // call makes one call in a turn of its own.
 func (r *working) call(ctx context.Context, tool, arguments string) (port.ToolResult, error) {
 	r.turn++
-	key := core.ToolKey{Org: r.rc.Org, Run: r.rc.Run, Epoch: r.fence.Epoch, Turn: r.turn, Call: 1}
+	return r.send(ctx, r.key(), tool, arguments)
+}
+
+// key is the key of the call of the turn that the run is in.
+func (r *working) key() core.ToolKey {
+	return core.ToolKey{Org: r.rc.Org, Run: r.rc.Run, Epoch: r.fence.Epoch, Turn: r.turn, Call: 1}
+}
+
+// send makes a call under a key, also under that of an older holder.
+func (r *working) send(ctx context.Context, key core.ToolKey, tool, arguments string) (port.ToolResult, error) {
 	p := must(r.b.ports.Tools.Plan(context.Background(), r.rc, port.ToolCall{
 		Number: 1, ProviderID: "call_1", Tool: tool, Arguments: []byte(arguments), Origin: port.OriginEngineLoop,
 	}))

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
@@ -40,6 +41,7 @@ var (
 // and the next try comes when the context has grown. Only an error of the run's own model that a person has to put right comes
 // back from here: the next step would meet it too, and the engine parks the run for it (WD44).
 func (c *Control) look(ctx context.Context, r engine.ContextRun, s *state) error {
+	s.calls = nil // those of a compaction that failed before are not of the one that may be made now
 	h, err := r.History()
 	if err != nil {
 		return err
@@ -124,8 +126,11 @@ func (c *Control) replace(
 		return false, errCut
 	}
 	turn := min(cut.Turn, kept)
-	m := &journalv1.Compacted{ThroughTurn: uint32(h.Turns[kept-1])}
-	if err := c.facts(ctx, r, m); err != nil {
+	m := &journalv1.Compacted{ThroughTurn: uint32(h.Turns[kept-1]), OpenPoints: openPoints(h)}
+	if m.Plan, report.PlanErr = c.plan(ctx, r); report.PlanErr != nil {
+		m.Plan = nil
+	}
+	if err := c.changes(r, m); err != nil {
 		return false, err
 	}
 	m.Files = facts.JoinFiles(policy.TouchedFiles(facts.SplitFiles(h.Compacted.GetFiles()), h.Blocks[cut.Start:kept]))
@@ -139,14 +144,21 @@ func (c *Control) replace(
 	if err := r.Ready(0); err != nil {
 		return touched, err
 	}
+	m.Calls = c.state(r).calls
 	switch err := r.Compacted(m); {
 	case errors.Is(err, journal.ErrTooLarge):
 		return touched, err
 	case err != nil:
 		return touched, fmt.Errorf("%w: %w", errOver, err)
 	}
+	c.state(r).calls = nil
 
 	report.After = s.tokens(h.Fixed) + policy.ContextTokens(infos[kept:], nil) + s.counter.Count(s.name, facts.Block(m))
+	for _, info := range infos[:kept] {
+		if info.Kind == dialect.BlockOrder { // it stays in front of the summary
+			report.After += info.Tokens
+		}
+	}
 	if !size.moved { // else the run would go back to a provider that is away
 		c.home(ctx, r, report.After)
 	}
@@ -167,15 +179,41 @@ func (c *Control) replace(
 	return touched, nil
 }
 
-// facts adds what code knows: the plan, the open points, and every change of the run with its key (FG26, FG33).
-func (c *Control) facts(ctx context.Context, r engine.ContextRun, m *journalv1.Compacted) error {
-	if c.d.Facts != nil {
-		f, err := c.d.Facts(ctx, r)
-		if err != nil {
-			return c.why(r, fmt.Errorf("control: the plan and the open points: %w", err))
+// openPoints returns what the last check of the result found missing, as the run was told it (engine/proof_missing.txt). The
+// newest such notice counts. When a compaction has taken it into its summary, the entry of that one has the points. Before the
+// first check there are none.
+func openPoints(h engine.History) []string {
+	prefix := texts.Get("engine/proof_missing.txt") + "\n- "
+	for i := len(h.Blocks) - 1; i >= 0; i-- {
+		if b := &h.Blocks[i]; b.Kind == dialect.BlockNotice {
+			if rest, ok := strings.CutPrefix(string(b.Text), prefix); ok {
+				return strings.Split(rest, "\n- ")
+			}
 		}
-		m.Plan, m.OpenPoints = []byte(f.Plan), f.OpenPoints
 	}
+	return h.Compacted.GetOpenPoints()
+}
+
+// errPlanLate means that Deps.Plan gave no answer in planWait.
+var errPlanLate = errors.New("control: the plan of the job came too late")
+
+// plan returns the plan of the job, nil without Deps.Plan.
+func (c *Control) plan(ctx context.Context, r engine.ContextRun) ([]byte, error) {
+	if c.d.Plan == nil {
+		return nil, nil
+	}
+	asking, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer c.d.RT.After(planWait, cancel)()
+	plan, err := c.d.Plan(asking, r.Context())
+	if asking.Err() != nil && ctx.Err() == nil {
+		return nil, errPlanLate
+	}
+	return plan, err
+}
+
+// changes adds every change of the run with its key (FG26, FG33).
+func (c *Control) changes(r engine.ContextRun, m *journalv1.Compacted) error {
 	rows, err := r.Changes()
 	if err != nil {
 		return c.why(r, fmt.Errorf("control: the changes of the run: %w", err))
@@ -349,16 +387,46 @@ func (c *Control) ask(ctx context.Context, r engine.ContextRun, q question, repo
 		return a, c.why(r, err)
 	}
 	defer stream.Close()
-	if a, err = read(stream, family.NewReader(q.model), report); err != nil {
+	a, usage, counted, err := read(stream, family.NewReader(q.model))
+	s := c.state(r) // every call that was made is in the entry of the compaction, also one that broke off
+	s.calls = append(s.calls, called(id, q, usage, counted))
+	if err != nil {
 		return a, c.why(r, err)
 	}
+	report.count(usage)
 	return a, nil
 }
 
-// read reads one answer to its end. Reasoning is not kept.
-func read(stream port.StepStream, reader dialect.StreamReader, report *Report) (a policy.SummaryAnswer, err error) {
-	var counted dialect.Usage
+// called is the record of one model call of a compaction.
+func called(id core.CallID, q question, usage port.Usage, counted dialect.Usage) *journalv1.ModelCall {
+	u := &journalv1.Usage{
+		Input: usage.Input, CachedInput: usage.CachedInput, CacheWrite: usage.CacheWrite, Output: usage.Output,
+		Estimated: usage.Estimated, CacheWriteLong: counted.CacheWriteLong, Reasoning: counted.Reasoning,
+	}
+	if usage.AICredits.Known {
+		u.AiCreditsMilli = &usage.AICredits.Milli
+	}
+	return &journalv1.ModelCall{CallId: id[:], ConnectionId: q.conn.Connection[:], Model: q.model.Model, Usage: u}
+}
+
+// read reads one answer to its end. Reasoning is not kept. usage is what the call used, also when it broke off: the count of
+// record at the end of the answer, else what the provider said inside it, marked as estimated.
+func read(
+	stream port.StepStream, reader dialect.StreamReader,
+) (a policy.SummaryAnswer, usage port.Usage, counted dialect.Usage, err error) {
 	var text []byte
+	ended := false // the stream came to its end, so its count of record holds
+	defer func() {
+		if ended {
+			if record, ok := stream.Usage(); ok {
+				usage = record
+				return
+			}
+		}
+		usage = port.Usage{
+			Input: counted.Input, CachedInput: counted.CachedInput, CacheWrite: counted.CacheWrite, Output: counted.Output, Estimated: true,
+		}
+	}()
 	take := func(e dialect.Event) {
 		switch e.Kind {
 		case dialect.EventTextDelta:
@@ -376,30 +444,24 @@ func read(stream port.StepStream, reader dialect.StreamReader, report *Report) (
 		n, err := stream.Read(buffer)
 		if n > 0 {
 			if err := reader.Feed(buffer[:n], take); err != nil {
-				return a, err
+				return a, usage, counted, err
 			}
 		}
+		ended = errors.Is(err, io.EOF) || is[port.ErrCut](err)
 		switch {
 		case len(text) > maxSummary:
-			return a, errLong
+			return a, usage, counted, errLong
 		case err == nil:
 			continue
 		case !errors.Is(err, io.EOF):
-			return a, err
+			return a, usage, counted, err
 		case !reader.Complete():
-			return a, errBroken
+			return a, usage, counted, errBroken
 		}
-		usage, ok := stream.Usage()
-		if !ok {
-			usage = port.Usage{
-				Input: counted.Input, CachedInput: counted.CachedInput, CacheWrite: counted.CacheWrite, Output: counted.Output, Estimated: true,
-			}
-		}
-		report.count(usage)
 		if len(text) > 0 {
 			a.Parts = append(a.Parts, dialect.AnswerPart{Kind: dialect.AnswerText, Text: text})
 		}
-		return a, nil
+		return a, usage, counted, nil
 	}
 }
 

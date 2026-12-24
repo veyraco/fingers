@@ -39,18 +39,21 @@ func content(r engine.Run) string {
 // A long job compacts once, and the request after it still has twenty facts, although the model wrote a summary without any
 // of them (FG26). The prefix and the last turns keep their bytes, and the journal alone gives the same request.
 func TestLongJobKeepsItsFacts(t *testing.T) {
-	var facts []string
-	known := Facts{}
+	var facts, missing []string
+	plan := ""
 	for i := range 5 {
-		known.Plan += fmt.Sprintf("%d. planned step %c\n", i+1, 'A'+i)
-		known.OpenPoints = append(known.OpenPoints, fmt.Sprintf("open point %c", 'A'+i))
+		plan += fmt.Sprintf("%d. planned step %c\n", i+1, 'A'+i)
+		missing = append(missing, fmt.Sprintf("open point %c", 'A'+i))
 		facts = append(facts, fmt.Sprintf("planned step %c", 'A'+i), fmt.Sprintf("open point %c", 'A'+i),
 			fmt.Sprintf("- set shelf%d", i), fmt.Sprintf("file%d.txt", i))
 	}
 	var here, again string
 	in := setup{
-		body: large,
-		deps: func(d *Deps) { d.Facts = func(context.Context, engine.Run) (Facts, error) { return known, nil } },
+		body:    large,
+		missing: missing,
+		deps: func(d *Deps) {
+			d.Plan = func(context.Context, port.RunContext) ([]byte, error) { return []byte(plan), nil }
+		},
 		finish: func(run engine.Run) {
 			r := run.(engine.ContextRun)
 			here = content(r)
@@ -59,6 +62,7 @@ func TestLongJobKeepsItsFacts(t *testing.T) {
 		},
 	}
 	play(t, 5*time.Minute, in, func(r *rig) {
+		r.says("Done.") // the check finds the open points, which the compaction later takes into its summary
 		for i := range 5 {
 			tool := "read"
 			if i > 2 {
@@ -72,7 +76,7 @@ func TestLongJobKeepsItsFacts(t *testing.T) {
 	}, func(r *rig) {
 		r.hasEnded(core.OutcomeFinished)
 		done, turns := entries[*journalv1.Compacted](r, journal.KindCompacted), r.turns()
-		if len(done) != 1 || len(r.questions()) != 1 || len(r.did(Compacted)) != 1 || len(r.did(Failed)) != 0 || len(turns) != 19 {
+		if len(done) != 1 || len(r.questions()) != 1 || len(r.did(Compacted)) != 1 || len(r.did(Failed)) != 0 || len(turns) != 20 {
 			t.Fatalf("%d compactions, %d questions, %d turns", len(done), len(r.questions()), len(turns))
 		}
 		if p := r.did(Compacted)[0]; p.Before <= 96_000 || p.Before > 105_000 || p.After > 40_000 || !p.Continued || p.Usage.Input == 0 {
@@ -104,6 +108,10 @@ func TestLongJobKeepsItsFacts(t *testing.T) {
 			t.Error("the compaction changed the system text")
 		}
 		cut := slices.IndexFunc(after, func(m string) bool { return strings.Contains(m, "Nothing worth a word") })
+		has := func(m string) bool { return strings.Contains(m, ordered) }
+		if o := slices.IndexFunc(after, has); o < 0 || o >= cut || after[o] != before[slices.IndexFunc(before, has)] {
+			t.Error("the order does not stand word for word in front of the summary")
+		}
 		kept := after[cut+1 : len(after)-2] // the last two are the answer and the result since the request before
 		if len(kept) < 2 || !slices.Equal(kept, before[len(before)-len(kept):]) {
 			t.Errorf("%d messages stayed, and they are not the last ones of the request before", len(kept))
@@ -115,6 +123,202 @@ func TestLongJobKeepsItsFacts(t *testing.T) {
 		}
 		if n := len(done[0].GetChanges()); n != 7 {
 			t.Errorf("the entry has %d changes, want 7", n)
+		}
+		calls, spent := done[0].GetCalls(), r.did(Compacted)[0].Usage
+		if len(calls) != 1 || calls[0].GetModel() != fake.ModelOpenAI().Model || len(calls[0].GetCallId()) != 16 ||
+			!bytes.Equal(calls[0].GetConnectionId(), id(fake.ModelOpenAI())) || calls[0].GetUsage().GetInput() != spent.Input {
+			t.Errorf("the entry has the calls %v, and the report %+v", calls, spent)
+		}
+		r.totalsCountCalls(calls)
+	})
+}
+
+// id is the connection of a model as the journal writes it.
+func id(c port.ConnectionRef) []byte { return c.Connection[:] }
+
+// totalsCountCalls checks that the close entry counts the tokens of the answers and of these calls, and as turns the answers
+// alone.
+func (r *rig) totalsCountCalls(calls []*journalv1.ModelCall) {
+	r.t.Helper()
+	answers, closed := entries[*journalv1.Answer](r, journal.KindAnswer), entries[*journalv1.Close](r, journal.KindClose)
+	input := uint64(0)
+	for _, a := range answers {
+		input += a.GetUsage().GetInput()
+	}
+	for _, c := range calls {
+		input += c.GetUsage().GetInput()
+	}
+	if len(closed) != 1 || closed[0].GetTotals().GetInput() != input || closed[0].GetTotals().GetTurns() != uint32(len(answers)) {
+		r.t.Errorf("the run closed with %v, and the journal has %d input tokens in %d turns", closed, input, len(answers))
+	}
+}
+
+// Every call of a compaction is in its entry, also one that broke off, and the totals count their tokens (point 17).
+func TestCallsOfASummary(t *testing.T) {
+	play(t, 10*time.Minute, setup{body: large, models: []port.ConnectionRef{fake.ModelAnthropic()}}, func(r *rig) {
+		r.looks(8)
+		check(r.model.main.Add(fake.Answer{Refuse: port.ErrTooLong{}}))
+		r.says("All is tidy.")
+		check(r.model.summary.Add(fake.Answer{Parts: []fake.Part{fake.Text("Half")}, Break: port.ErrProviderDown{}}))
+		r.summarizes("Short.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFinished)
+		done := entries[*journalv1.Compacted](r, journal.KindCompacted)
+		if len(done) != 1 {
+			t.Fatalf("%d compactions", len(done))
+		}
+		calls := done[0].GetCalls()
+		if len(calls) != 2 || !calls[0].GetUsage().GetEstimated() || calls[1].GetUsage().GetEstimated() ||
+			bytes.Equal(calls[0].GetCallId(), calls[1].GetCallId()) || calls[1].GetUsage().GetInput() == 0 {
+			t.Fatalf("the entry has the calls %v", calls)
+		}
+		r.totalsCountCalls(calls)
+	})
+}
+
+// A compaction that is needed never waits for a text: when the plan of the job cannot be had, or does not come in planWait,
+// the summary is made without it (point 16).
+func TestNoPlan(t *testing.T) {
+	for name, plan := range map[string]func(rt core.Runtime) func(context.Context, port.RunContext) ([]byte, error){
+		"fails": func(core.Runtime) func(context.Context, port.RunContext) ([]byte, error) {
+			return func(context.Context, port.RunContext) ([]byte, error) {
+				return []byte("half a plan"), errors.New("no plan")
+			}
+		},
+		"does not answer": func(rt core.Runtime) func(context.Context, port.RunContext) ([]byte, error) {
+			return func(ctx context.Context, _ port.RunContext) ([]byte, error) {
+				for ctx.Err() == nil {
+					rt.Sleep(time.Second)
+				}
+				return []byte("a late plan"), nil
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5*time.Minute, setup{body: large, deps: func(d *Deps) { d.Plan = plan(d.RT) }}, func(r *rig) {
+				r.looks(13)
+				r.says("All is tidy.")
+				r.summarizes("Short.")
+			}, func(r *rig) {
+				r.hasEnded(core.OutcomeFinished)
+				done, reports := entries[*journalv1.Compacted](r, journal.KindCompacted), r.did(Compacted)
+				if len(done) != 1 || len(done[0].GetPlan()) != 0 || len(reports) != 1 || reports[0].PlanErr == nil {
+					t.Fatalf("the entries are %v and the reports %+v", done, reports)
+				}
+				if took := reports[0].Took; name == "does not answer" && (took < planWait || took > planWait+2*time.Second) {
+					t.Errorf("the compaction took %s", took)
+				}
+			})
+		})
+	}
+}
+
+// The points of the last check stay in every later summary, although the notice that told them is long gone (point 16).
+func TestOpenPointsAreCarried(t *testing.T) {
+	in := setup{body: large, missing: []string{"the total", "the date"}, models: []port.ConnectionRef{fake.ModelAnthropic()}}
+	play(t, 10*time.Minute, in, func(r *rig) {
+		r.says("Done.")
+		for _, text := range []string{"One.", "Two."} {
+			r.looks(8)
+			check(r.model.main.Add(fake.Answer{Refuse: port.ErrTooLong{}}))
+			r.summarizes(text)
+		}
+		r.says("All is tidy.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFinished)
+		done := entries[*journalv1.Compacted](r, journal.KindCompacted)
+		if len(done) != 2 {
+			t.Fatalf("%d compactions", len(done))
+		}
+		for _, entry := range done {
+			if !slices.Equal(entry.GetOpenPoints(), in.missing) {
+				t.Errorf("an entry has the open points %q", entry.GetOpenPoints())
+			}
+		}
+	})
+}
+
+// pictures counts those of a request.
+func pictures(q request) int { return strings.Count(q.all(), `"type":"image`) }
+
+// Above twenty pictures in a request of the anthropic_messages family, the oldest ones of tool results give way, ten at a
+// time: the order keeps its own, and between two tenths the request only grows (point 20). The other family keeps all.
+func TestManyPictures(t *testing.T) {
+	const shots = 34
+	for name, c := range map[string]struct {
+		model port.ConnectionRef
+		out   func(taken int) int // the pictures of tool results that are left out after so many were taken
+	}{
+		"anthropic": {fake.ModelAnthropic(), func(taken int) int {
+			if all := taken + 1; all > 20 {
+				return min((all-11)/10*10, taken)
+			}
+			return 0
+		}},
+		"openai": {fake.ModelOpenAI(), func(int) int { return 0 }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := setup{
+				models: []port.ConnectionRef{c.model}, pictures: 64,
+				record: func(m *port.ModelRecord) { m.Images = true },
+			}
+			play(t, 5*time.Minute, in, func(r *rig) {
+				for i := range shots {
+					r.says(fmt.Sprintf("shot>p%d", i))
+				}
+				r.says("All is tidy.")
+			}, func(r *rig) {
+				r.hasEnded(core.OutcomeFinished)
+				turns := r.turns()
+				if len(turns) != shots+1 {
+					t.Fatalf("%d turns", len(turns))
+				}
+				for taken, q := range turns {
+					if got, want := pictures(q), 1+taken-c.out(taken); got != want {
+						t.Errorf("the request after %d pictures of tools has %d pictures, want %d", taken, got, want)
+					}
+					if taken > 0 && c.out(taken) == c.out(taken-1) {
+						before, after := turns[taken-1].messages(), q.messages()
+						if len(after) < len(before) || !slices.Equal(after[:len(before)-1], before[:len(before)-1]) {
+							t.Errorf("the request after %d pictures does not continue the one before", taken)
+						}
+					}
+				}
+			})
+		})
+	}
+}
+
+// counting is a compact.Saver that counts how often the conversation was looked at.
+type counting struct {
+	compact.SaveNothing
+	looks *int
+}
+
+func (c counting) PlanPrune([]compact.PieceInfo, int, int) []compact.PruneEdit {
+	*c.looks++
+	return nil
+}
+
+// A picture counts with policy.ImageTokens before a request, not by the length of its bytes: six large pictures do not make
+// the compaction read the conversation (point 21).
+func TestPicturesAreNotBytes(t *testing.T) {
+	looks := 0
+	in := setup{
+		models: []port.ConnectionRef{fake.ModelAnthropic()}, pictures: 200 << 10,
+		record: func(m *port.ModelRecord) { m.CompactAt = 40_000 },
+		deps:   func(d *Deps) { d.Saver = func(Setup) compact.Saver { return counting{looks: &looks} } },
+	}
+	play(t, 5*time.Minute, in, func(r *rig) {
+		r.model.usage = func(_ request, u *port.Usage) { u.Input = 1000 } // the provider counts a picture by its points
+		for i := range 6 {
+			r.says(fmt.Sprintf("shot>p%d", i))
+		}
+		r.says("All is tidy.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFinished)
+		if looks != 0 || len(r.questions()) != 0 {
+			t.Errorf("the conversation was looked at %d times, with %d summaries", looks, len(r.questions()))
 		}
 	})
 }

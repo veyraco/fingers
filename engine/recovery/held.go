@@ -137,7 +137,7 @@ func (h *held) Totals() *journalv1.Totals {
 	out := &journalv1.Totals{}
 	var changing map[uint32]bool // the changing calls of the last answer
 	for _, e := range h.entries {
-		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults {
+		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindCompacted {
 			continue
 		}
 		body, err := journal.DecodeBody(e.Kind, e.Body)
@@ -145,6 +145,14 @@ func (h *held) Totals() *journalv1.Totals {
 			continue // the number is for people, and the end of the run must not fail for it
 		}
 		switch m := body.(type) {
+		case *journalv1.Compacted: // the calls of a compaction are no turns, and their tokens count
+			for _, c := range m.GetCalls() {
+				u := c.GetUsage()
+				out.Input += u.GetInput()
+				out.CachedInput += u.GetCachedInput()
+				out.CacheWrite += u.GetCacheWrite()
+				out.Output += u.GetOutput()
+			}
 		case *journalv1.Answer:
 			out.Turns++
 			out.Input += m.GetUsage().GetInput()
