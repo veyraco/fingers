@@ -22,8 +22,6 @@ const (
 	longest = 60 // no script of the kit has so many turns
 )
 
-var proofErr bool
-
 var (
 	errNoAnswer = errors.New("external: the kit gives no answer")
 	errRequest  = errors.New("external: the request cannot be used")
@@ -395,10 +393,7 @@ func (d *desk) MirrorSession(ctx context.Context, in *enginev1.MirrorSessionRequ
 	case o.lose || in.GetDroppedBefore() || gap: // the answer is lower than the number of the batch, and no error
 		s.lost, s.mirrored = true, at
 		if o.lose || gap {
-			s.refused = number
-		}
-		if gap && proofErr {
-			return nil, errors.New("proof: a gap is an error")
+			s.refused = r.stored + 1
 		}
 	case number == r.stored+1:
 		r.stored, r.entries = number, append(r.entries, in.GetEntries()...)

@@ -426,13 +426,6 @@ func (l *loop) mirror(q *request) error {
 	case b.dropped: // what is in it has a hole in front of it, or may not know a change
 		q.answer(answer{accepted: stored})
 		return errDropped
-	case b.Sequence > stored+1 && stored > 0:
-		q.answer(answer{accepted: stored, err: errors.New("proof: a gap is an error")})
-		return nil
-	case b.Sequence > stored+1:
-		_ = l.run.Mirror(stored+1, b.Entries, b.OpenCallIDs)
-		q.answer(answer{accepted: stored})
-		return nil
 	case b.Sequence != stored+1:
 		q.answer(answer{accepted: stored})
 		return nil
