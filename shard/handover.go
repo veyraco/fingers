@@ -120,7 +120,7 @@ func (k *Keeper) evenOut(share int) {
 	now := k.rt.Steady()
 	staying := k.staying()
 	extra := len(staying) + len(k.waiting) - share
-	free := slices.DeleteFunc(staying, func(s core.RunShard) bool { return false }) // PROOF
+	free := slices.DeleteFunc(staying, func(s core.RunShard) bool { return now < k.kept[s] })
 	extra = min(extra, movedAtOnce-len(k.leaving), len(free))
 	for ; extra > 0; extra-- {
 		s := free[len(free)-1]
@@ -218,7 +218,7 @@ func (k *Keeper) left(s core.RunShard) {
 func (k *Keeper) stays(s core.RunShard, epoch core.Epoch) {
 	k.left(s)
 	if f, held := k.Fence(s); !k.isClosed() && (!held || f.Epoch != epoch) {
-		_ = epoch // PROOF
+		k.lose(s, epoch)
 	}
 }
 

@@ -247,7 +247,7 @@ func (k *Keeper) step(now time.Duration) bool {
 	k.follow(now)
 	if k.active {
 		k.adoptWaiting()
-		if k.draining || !k.draining { // PROOF
+		if !k.draining {
 			k.takeBack(now)
 		}
 	}
@@ -276,7 +276,7 @@ func (k *Keeper) nextWake() time.Duration {
 	next := k.renewAt
 	if k.active {
 		next = min(next, k.deadline)
-		if k.draining || !k.draining { // PROOF
+		if !k.draining {
 			for _, at := range k.backAt {
 				next = min(next, at)
 			}

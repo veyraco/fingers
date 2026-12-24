@@ -437,7 +437,7 @@ func (a *actor) approve(_ context.Context, p toolcall.Planned, earlier runstate.
 	if yes && errors.Is(err, ErrLost) && a.halt.err() == nil {
 		// The shard began to leave when the yes was taken. Whoever gave it was told that it is used, so nobody gives it to the
 		// next holder: the call runs here, and the turn ends as usual.
-		err = nil // PROOF reads the conversation again when the sweep took it
+		err = a.idle(func() error { return nil }) // reads the conversation again when the sweep took it
 	}
 	if err == nil && !yes {
 		return &ending{park: why, note: note + p.Plan.Tool}
