@@ -402,7 +402,8 @@ func placedAnew(w *kernel.World, s setup, t *tally, money core.Money) {
 	in := install(w, s)
 	in.add("a", 1)
 	in.takesAlong(between(w, time.Second, 20*time.Second))
-	j := in.place(core.PriorityOrdered, in.answer("set>first"), slow(in.answer("look>1"), 40*time.Second))
+	// The first attempt works until its journal is lost, also when the payment of its sub-job begins late and takes 30 s.
+	j := in.place(core.PriorityOrdered, in.answer("set>first"), slow(in.answer("look>1"), 40*time.Second), slow(in.answer("look>2"), 40*time.Second))
 	// The second attempt outlives the scenario: its end would take the sub-job along that waits for a person.
 	j.again = []fake.Answer{in.answer("set>anew")}
 	for n := range 10 {
