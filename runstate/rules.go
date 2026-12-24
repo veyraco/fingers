@@ -354,9 +354,9 @@ func TakenAlong(ended RunRow, o OrderRow, newest RunRow) Along {
 		return AlongNot
 	case o.Org != ended.Org || o.ParentRun != ended.ID:
 		return AlongNot
-	case works(newest):
+	case works(newest) && !o.State.Closed():
 		return AlongStop
-	case o.State.Closed():
+	case o.State.Closed() && !works(newest):
 		return AlongNot
 	}
 	return AlongCancel
@@ -384,7 +384,7 @@ const OpenBelowRetry = 5 * time.Second
 // A sub-job waits only for the orders right below it. So for a sub-job "everything that an earlier one placed has ended" holds only
 // while whoever takes orders in keeps the depth limit of RC77; CheckPlace does not look at Depth.
 func HoldsPlaceBack(o, other OrderRow, newest RunRow) bool {
-	if other.Org != o.Org || other.ID == o.ID || other.State.Closed() && !works(newest) {
+	if other.Org != o.Org || other.ID == o.ID || other.State.Closed() {
 		return false
 	}
 	if o.ParentOrder.IsZero() {

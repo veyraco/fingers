@@ -194,7 +194,7 @@ func (db *Database) LeftBehind(org core.OrgID) []core.RunID {
 	var out []core.RunID
 	for _, o := range db.orders {
 		placer := db.runs[runKey{org, o.row.ParentRun}]
-		if placer != nil && runstate.TakenAlong(placer.row, o.row, o.newest()) != runstate.AlongNot {
+		if placer != nil && !o.row.State.Closed() && runstate.TakenAlong(placer.row, o.row, o.newest()) != runstate.AlongNot {
 			out = append(out, placer.row.ID)
 		}
 	}
