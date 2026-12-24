@@ -159,11 +159,11 @@ func (c keyRing) DataKey(ctx context.Context, org core.OrgID) (uint32, []byte, e
 func (c keyRing) DataKeyVersion(ctx context.Context, org core.OrgID, version uint32) ([]byte, error) {
 	return ask(ctx, c.rt, "keyring/DataKeyVersion", func() ([]byte, error) {
 		if version == 0 {
-			return nil, errors.New("fake: key versions begin at 1")
+			return nil, fmt.Errorf("%w: versions begin at 1", port.ErrNoKeyVersion)
 		}
 		_, key, err := c.k.key(org, version)
 		if errors.Is(err, ErrErased) {
-			err = fmt.Errorf("fake: %w", err)
+			err = fmt.Errorf("%w: %w", port.ErrNoKeyVersion, err)
 		}
 		return key, err
 	})

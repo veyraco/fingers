@@ -265,12 +265,14 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 
 var errRelist = errors.New("lifecycle: the pass was too long, more journals wait to be listed")
 
-// relist takes the mark away first.
+// relist lists one journal and then takes the mark of its run away.
 func (l *Lifecycle) relist(ctx context.Context, f core.Fence, run runstate.NotListed) error {
-	if err := l.d.State.NoteListed(ctx, f, run.Org, run.Run); err != nil {
+	if err := l.once(ctx, callFor, func(ctx context.Context) error {
+		return l.d.Journal.Close(ctx, journal.Ref{Org: run.Org, Run: run.Run}, l.d.RT.Now())
+	}); err != nil {
 		return err
 	}
-	return l.d.Journal.Close(ctx, journal.Ref{Org: run.Org, Run: run.Run}, l.d.RT.Now())
+	return l.once(ctx, callFor, func(ctx context.Context) error { return l.d.State.NoteListed(ctx, f, run.Org, run.Run) })
 }
 
 // holdsShard reports whether this copy holds a run shard.
