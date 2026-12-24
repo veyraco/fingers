@@ -74,7 +74,10 @@ func (r *rig) deps(rt core.Runtime) Deps {
 		State:    rigState{r: r},
 		Contract: func(context.Context) (int, error) { return r.version, nil },
 		Journal:  func(context.Context) error { return r.journalErr },
-		Sweeper:  journal.Sweeper{Store: rigJournals{r: r}, Clock: rt, Ready: func(context.Context, journal.Ref) (bool, error) { return true, nil }},
+		Sweeper: journal.Sweeper{
+			Store: rigJournals{r: r}, Clock: rt, Relist: func(context.Context) error { return nil },
+			Ready: func(context.Context, journal.Ref) (bool, error) { return true, nil },
+		},
 		Packing: func() lifecycle.Stats {
 			r.mu.Lock()
 			defer r.mu.Unlock()

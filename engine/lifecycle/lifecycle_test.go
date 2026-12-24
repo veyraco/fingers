@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -386,6 +387,17 @@ func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
 				if i == 1 {
 					e.Body = bytes.Clone(e.Body)
 					e.Body[len(e.Body)-1] ^= 1
+				}
+				check(j.r.kept.Append(ctx, j.ref, e))
+			}
+		}},
+		"a key version does not exist": {broken: true, record: "open park", unread: 1, breaks: func(j *job) {
+			ctx, all := context.Background(), j.stored()
+			check(j.r.kept.Drop(ctx, j.ref))
+			for i, e := range all {
+				if i == 1 {
+					e.Body = bytes.Clone(e.Body)
+					binary.BigEndian.PutUint32(e.Body[1:], 99) // the version in the envelope of the body
 				}
 				check(j.r.kept.Append(ctx, j.ref, e))
 			}

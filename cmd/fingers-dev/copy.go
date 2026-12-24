@@ -99,7 +99,7 @@ func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error
 	})
 	held.Keeper = shard.New(rt, p.state, id, shard.Config{Zone: cfg.Zone, Address: "http://" + cfg.Listen}, e)
 	c.engine = e
-	c.sweeper = journal.Sweeper{Store: p.journal, Clock: rt, Ready: life.Ready}
+	c.sweeper = journal.Sweeper{Store: p.journal, Clock: rt, Ready: life.Ready, Relist: life.Relist}
 	c.server, err = server.New(server.Deps{
 		RT: rt, Copy: id, Zone: cfg.Zone, Version: version, Shards: p.shards, Engine: e, Keeper: held.Keeper, State: p.state,
 		// The store in memory was made by this program, a moment ago.

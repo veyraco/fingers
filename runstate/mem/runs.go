@@ -219,6 +219,7 @@ func (s *Store) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) 
 			if in.PackedRef != "" {
 				r.row.PackedRef = in.PackedRef
 			}
+			r.row.JournalNotListed = in.JournalNotListed
 			db.dropOpen(r)
 			if in.FailureFingerprint != "" {
 				o.row.Failures = append(o.row.Failures, in.FailureFingerprint)
@@ -240,6 +241,48 @@ func (s *Store) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) 
 			db.wrote(rows)
 			return r.endResult(), nil
 		})
+}
+
+// JournalsNotListed implements runstate.Store.
+func (s *Store) JournalsNotListed(ctx context.Context, after runstate.RunCursor, limit int) ([]runstate.NotListed, error) {
+	if limit < 1 {
+		// As in RunsOfShard: an empty page means that there are no more.
+		return nil, fmt.Errorf("%w: a page holds at least one run", runstate.ErrInput)
+	}
+	return step(ctx, s, "runstate/JournalsNotListed", "runstate/JournalsNotListed"+answer,
+		func(db *Database, _ time.Time) ([]runstate.NotListed, error) {
+			var marked []*run
+			for _, r := range db.runs {
+				if r.row.JournalNotListed && compareCursor(r, after) > 0 {
+					marked = append(marked, r)
+				}
+			}
+			slices.SortFunc(marked, func(a, b *run) int {
+				return compareCursor(a, runstate.RunCursor{Org: b.row.Org, Run: b.row.ID})
+			})
+			var page []runstate.NotListed
+			for _, r := range marked[:min(limit, len(marked))] {
+				page = append(page, runstate.NotListed{Org: r.row.Org, Run: r.row.ID, RunShard: r.row.RunShard})
+			}
+			return page, nil
+		})
+}
+
+// NoteListed implements runstate.Store.
+func (s *Store) NoteListed(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) error {
+	_, err := step(ctx, s, "runstate/NoteListed", "runstate/NoteListed"+answer,
+		func(db *Database, _ time.Time) (nothing, error) {
+			r, err := db.fenced(f, org, id)
+			if err != nil {
+				return nothing{}, err
+			}
+			if r.row.JournalNotListed {
+				r.row.JournalNotListed = false
+				db.wrote(1)
+			}
+			return nothing{}, nil
+		})
+	return err
 }
 
 // CrashInterval implements runstate.Store. It closes whatever interval is open, also when

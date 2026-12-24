@@ -12,6 +12,7 @@ import (
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/journal/mem"
+	"github.com/veyraco/fingers/port"
 )
 
 // What is left of a broken journal is kept whole: a readable entry is in the record, any other is byte for byte in the second
@@ -110,6 +111,14 @@ func TestSalvageLeavesNothingBehind(t *testing.T) {
 	noKeys := journal.NewSealer(core.NewRuntime(), &ring{})
 	if err := journal.Salvage(t.Context(), b.st, noKeys, refA, errNoKey, &record, &unread); !errors.Is(err, errNoKey) || record.Len()+unread.Len() > 0 {
 		t.Errorf("without a key: %v, and %d bytes were written", err, record.Len()+unread.Len())
+	}
+	// A key version that does not exist will never be there: every entry goes to the second output.
+	gone := journal.NewSealer(core.NewRuntime(), &ring{missing: port.ErrNoKeyVersion})
+	var none, all bytes.Buffer
+	if err := journal.Salvage(t.Context(), b.st, gone, refA, errNoKey, &none, &all); err != nil {
+		t.Errorf("without a key version: %v", err)
+	} else if kept, err := unpack(t, refA, none.Bytes()); err != nil || len(kept) != 0 || strings.Count(all.String(), "\n") != 1+6 {
+		t.Errorf("without a key version the record holds %d entries (%v), and the second output is\n%s", len(kept), err, all.String())
 	}
 	if err := journal.Salvage(t.Context(), mem.New(core.NewRuntime()), b.sealer, refA, errNoKey, &record, &unread); !errors.Is(err, journal.ErrEmpty) {
 		t.Errorf("an empty journal: %v", err)

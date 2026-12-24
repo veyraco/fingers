@@ -122,3 +122,34 @@ func TestSweepAsksWhetherAJournalIsReady(t *testing.T) {
 		t.Errorf("asked %v, want %v", asked, want)
 	}
 }
+
+// TestSweepListsWhatWasNotListedFirst: a pass begins with the journals that no list names, so it already sees them. When that
+// fails, the pass goes on, and its error says so.
+func TestSweepListsWhatWasNotListedFirst(t *testing.T) {
+	st := mem.New(core.NewRuntime())
+	run := func(n byte) journal.Ref { return journal.Ref{Org: core.OrgID{1}, Run: core.RunID{n}} }
+	now := day.Add(24 * time.Hour)
+	for n := range byte(2) {
+		entry := journal.Entry{Pos: journal.Pos{Epoch: 1, Number: 1}, Kind: journal.KindClose}
+		if err := st.Append(t.Context(), run(n+1), entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(t.Context(), run(1), now.Add(-3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	fault := errStuck
+	sweeper := journal.Sweeper{Store: st, Clock: wallClock{now: now}, Relist: func(ctx context.Context) error {
+		if err := st.Close(ctx, run(2), now.Add(-3*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		return fault
+	}}
+	if n, err := sweeper.Sweep(t.Context()); n != 2 || !errors.Is(err, errStuck) {
+		t.Errorf("the first pass dropped %d journals and gave %v, want 2 and the error of the listing", n, err)
+	}
+	fault = nil
+	if _, err := sweeper.Sweep(t.Context()); err != nil {
+		t.Errorf("the next pass gave %v", err)
+	}
+}

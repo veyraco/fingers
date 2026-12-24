@@ -41,9 +41,9 @@ type unreadableEntry struct {
 // An entry is left out only where the epoch rule surely rules it out: while the chain, followed backwards from its end, has
 // no gap (Fold). Behind the first gap nobody knows any more what the next holder had accepted, so all that can be read stays.
 //
-// An entry cannot be read when its seal does not open (ErrSealed), or when it has no place in a record. Any other error, such
-// as one of the store or of the key ring, ends Salvage: it may be gone the next time. The same journal and the same cause give
-// the same bytes. A journal without entries is an ErrEmpty.
+// An entry cannot be read when its seal does not open (ErrSealed), which includes a key version that does not exist, or when
+// it has no place in a record. Any other error, such as one of the store or of the key ring, ends Salvage: it may be gone the
+// next time. The same journal and the same cause give the same bytes. A journal without entries is an ErrEmpty.
 func Salvage(ctx context.Context, st Store, s Sealer, ref Ref, cause error, record, unread io.Writer) error {
 	var all, lost []Entry
 	if err := st.Read(ctx, ref, Pos{}, func(e Entry) error {

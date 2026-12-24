@@ -19,6 +19,7 @@
 //     holds is written again (RC70). It holds the whole end, so that every repeat writes the same (FG15).
 //   - The end of a run is made in this order: the close entry, the journal is listed for the sweeper, the row, the record.
 //     The sweeper drops a listed journal only when Ready says that the row shows the end and the record is stored (FG34).
+//   - The journal of an ended run is on that list, or the row of the run has a mark that leads a sweep to it (Relist).
 //   - No change row of an ended run stays planned (FG33).
 //   - What the run had read is given to the order at every park and at the end (FG51).
 //   - An order is done only with the id of an evidence that named code returned (FG12, FG13). What the model says about its
@@ -85,9 +86,10 @@ type Deps struct {
 type Lifecycle struct {
 	d Deps
 
-	mu      sync.Mutex // never held while something waits
-	waiting []journal.Ref
-	stats   Stats
+	mu       sync.Mutex // never held while something waits
+	waiting  []journal.Ref
+	stats    Stats
+	relisted runstate.RunCursor // the last run that a broken-off Relist came to; the zero cursor after a whole pass
 }
 
 var _ engine.Lifecycle = (*Lifecycle)(nil)

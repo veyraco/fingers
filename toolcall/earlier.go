@@ -180,8 +180,9 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 // maxStoredResult is how much of the text of a result a change row holds.
 const maxStoredResult = 4 << 10
 
-// storedResult is the short result of an outside change in runstate.ChangeRow.ResultRef (FG58): the owner of an outside
-// change may have forgotten it when the next attempt asks. It is stored, so a field is only added.
+// storedResult is the short result of a change in runstate.ChangeRow.ResultRef: of an outside change, because its owner may have
+// forgotten it when the next attempt asks (FG58), and of a command of the sandbox, because nobody else knows it (FG39). It is
+// stored, so a field is only added.
 type storedResult struct {
 	Failed    bool     `json:"failed,omitempty"`
 	Text      string   `json:"text"`
@@ -192,10 +193,12 @@ type storedResult struct {
 	WaitFor   string   `json:"wait_for,omitempty"` // the order that the run has to wait for, as a UUID (FG49)
 }
 
-// StoredResult returns the short form of a result, which a change row keeps for a change that was made outside (FG58). A
-// further attempt gives it to the model in place of a second change. Whoever settles such a row stores it: Run, the engine
-// for a call that it did not see to its end, and the platform for a change of which a person said that it was made. Images
-// are left out of it.
+// StoredResult returns the short form of a result, which a change row keeps where runstate.KeepsResult says so. For a change
+// that was made outside, a further attempt gives it to the model in place of a second change (FG58). For a command of the
+// sandbox that may not run twice, it is what the call gets when the sandbox was lost before the result was in the journal
+// (FG39). Whoever settles such a row stores it: Run, the engine for a call that it did not see to its end, the session of the
+// sandbox before the run gets another one, and the platform for a change of which a person said that it was made. Images are
+// left out of it.
 func StoredResult(r port.ToolResult) string {
 	for i, part := range r.Content {
 		if i > 0 {
@@ -219,7 +222,7 @@ func StoredResult(r port.ToolResult) string {
 }
 
 // ReadStoredResult returns the result that StoredResult made a short form of. ok is false when ref holds none, which is so for
-// a change inside the platform.
+// a change inside the platform and for a command of the sandbox whose result is only in the journal.
 func ReadStoredResult(ref string) (r port.ToolResult, ok bool) { return readResult(ref) }
 
 // readResult reads what StoredResult wrote. ok is false for a row without a result or with a reference to an object.

@@ -40,11 +40,12 @@ func TestStartIsRefused(t *testing.T) {
 		t.Error("the keeper claims shards all the same")
 	}
 	for name, drop := range map[string]func(*Deps){
-		"no copy id":                  func(d *Deps) { d.Copy = core.CopyID{} },
-		"no sweeper":                  func(d *Deps) { d.Sweeper.Store = nil },
-		"a sweeper that does not ask": func(d *Deps) { d.Sweeper.Ready = nil },
-		"nobody to tell":              func(d *Deps) { d.Alarm = nil },
-		"no contract version":         func(d *Deps) { d.Contract = nil },
+		"no copy id":                   func(d *Deps) { d.Copy = core.CopyID{} },
+		"no sweeper":                   func(d *Deps) { d.Sweeper.Store = nil },
+		"a sweeper that does not ask":  func(d *Deps) { d.Sweeper.Ready = nil },
+		"a sweeper that lists nothing": func(d *Deps) { d.Sweeper.Relist = nil },
+		"nobody to tell":               func(d *Deps) { d.Alarm = nil },
+		"no contract version":          func(d *Deps) { d.Contract = nil },
 	} {
 		d := newRig().deps(core.NewRuntime())
 		drop(&d)

@@ -2,6 +2,7 @@ package journal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -46,6 +47,12 @@ type Sweeper struct {
 	// false until a later pass. A journal that is not ready, or whose answer is an error,
 	// stays on the list. Nil means that every journal on the list is ready.
 	Ready func(ctx context.Context, ref Ref) (bool, error)
+	// Relist runs at the beginning of each pass. It puts the journals of ended runs on the list
+	// that the store refused to list when their runs ended; otherwise nobody would ever drop
+	// them. Its error is part of that of the pass and does not hold up the pass. Whoever sets
+	// Ready of a life cycle sets this too (lifecycle.Lifecycle.Relist). Nil means that every
+	// journal is listed when its run ends.
+	Relist func(ctx context.Context) error
 }
 
 // Sweep makes one pass over the work list and returns how many journals it dropped. A
@@ -53,6 +60,18 @@ type Sweeper struct {
 // does not hold up the others; the error then counts those with a fault and wraps the first
 // cause.
 func (s Sweeper) Sweep(ctx context.Context) (dropped int, err error) {
+	var relist error
+	if s.Relist != nil {
+		if relist = s.Relist(ctx); relist != nil {
+			relist = fmt.Errorf("journal: journals that no list names: %w", relist)
+		}
+	}
+	dropped, err = s.sweep(ctx)
+	return dropped, errors.Join(relist, err)
+}
+
+// sweep goes over the work list once.
+func (s Sweeper) sweep(ctx context.Context) (dropped int, err error) {
 	keep := s.Keep
 	if keep <= 0 {
 		keep = KeepClosed

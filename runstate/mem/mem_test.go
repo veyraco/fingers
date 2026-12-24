@@ -48,6 +48,7 @@ func TestFencedWritesChangeNothing(t *testing.T) {
 		"SettleChange":       func(f core.Fence) error { return w.st.SettleChange(ctx, f, org, plan.Key, core.ChangeDone, "x") },
 		"Park":               func(f core.Fence) error { return w.st.Park(ctx, f, parkInput(o, r)) },
 		"EndRun":             func(f core.Fence) error { _, err := w.st.EndRun(ctx, f, doneInput(o, r)); return err },
+		"NoteListed":         func(f core.Fence) error { return w.st.NoteListed(ctx, f, org, r) },
 		"NoteSandboxSeconds": func(f core.Fence) error { return w.st.NoteSandboxSeconds(ctx, f, org, r, 5) },
 		"CrashInterval": func(f core.Fence) error {
 			return w.st.CrashInterval(ctx, f, runstate.CrashInput{Org: org, Run: r, DeadCopy: copyC, EndedAt: w.db.Now()})
@@ -862,5 +863,57 @@ func TestARowOfTheSandboxTakesItsResultLater(t *testing.T) {
 	w.must(err)
 	if len(rows) != 2 || rows[0].ResultRef != "first" || rows[1].ResultRef != "" {
 		t.Errorf("the rows are %+v", rows)
+	}
+}
+
+// The end of a run marks the row when nobody listed the journal, in the same step (FG34). Only the first end counts. The marked
+// runs are found page by page, and the mark goes when the journal was listed.
+func TestAJournalThatWasNotListedLeavesAMark(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	var runs []core.RunID
+	for n := uint64(1); n <= 4; n++ {
+		o := w.order(n)
+		r := w.place(o, n)
+		w.begin(f, r)
+		in := doneInput(o, r)
+		in.JournalNotListed = n != 3
+		_, err := w.st.EndRun(ctx, f, in)
+		w.must(err)
+		in.JournalNotListed = n == 3
+		_, err = w.st.EndRun(ctx, f, in) // a repeat
+		w.must(err)
+		runs = append(runs, r)
+	}
+	page := func(after core.RunID, limit int, want ...core.RunID) {
+		t.Helper()
+		got, err := w.st.JournalsNotListed(ctx, runstate.RunCursor{Org: org, Run: after}, limit)
+		w.must(err)
+		var ids []core.RunID
+		for _, r := range got {
+			if r.Org != org || r.RunShard != f.Shard {
+				t.Errorf("a marked run is %+v", r)
+			}
+			ids = append(ids, r.Run)
+		}
+		if !slices.Equal(ids, want) {
+			t.Errorf("after %s come %v, want %v", after, ids, want)
+		}
+	}
+	page(core.RunID{}, 2, runs[0], runs[1])
+	page(runs[1], 2, runs[3])
+	if _, err := w.st.JournalsNotListed(ctx, runstate.RunCursor{}, 0); !errors.Is(err, runstate.ErrInput) {
+		t.Errorf("a page of no runs: %v", err)
+	}
+
+	if err := w.st.NoteListed(ctx, f, core.OrgID{0xb2}, runs[0]); !errors.Is(err, runstate.ErrNotFound) {
+		t.Errorf("another organization took the mark away: %v", err)
+	}
+	w.must(w.st.NoteListed(ctx, f, org, runs[0]))
+	page(core.RunID{}, 9, runs[1], runs[3])
+	before := w.db.Writes()
+	w.must(w.st.NoteListed(ctx, f, org, runs[0]))
+	if after := w.db.Writes(); !reflect.DeepEqual(before, after) {
+		t.Errorf("a repeat wrote: %+v, then %+v", before, after)
 	}
 }
