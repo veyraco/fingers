@@ -23,7 +23,8 @@ const (
 
 // update writes an entry for the people who read the task: one per change and phase, for calls that change something named
 // (S-047, RC87). A run that is no real work writes none. did is the first word of its line; whoever shows the entry can
-// make a better one, in the language of the reader, from the other fields.
+// make a better one, in the language of the reader, from the other fields. Whom the run waits for is
+// written past the cap too.
 func (a *actor) update(p toolcall.Planned, phase port.UpdatePhase, did string) {
 	if !a.rc.WritesForReal() || a.rc.Task == ([16]byte{}) || !p.Plan.Effect.Changes() || p.Plan.Target == "" {
 		return
@@ -35,7 +36,7 @@ func (a *actor) update(p toolcall.Planned, phase port.UpdatePhase, did string) {
 	if phase == port.UpdateStart {
 		a.changes++
 	}
-	if phase == port.UpdateRequest || a.changes <= a.e.c.UpdateEntries {
+	if phase == port.UpdateRequest || phase == port.UpdateHostHolds || a.changes <= a.e.c.UpdateEntries {
 		a.tell(e)
 	}
 }

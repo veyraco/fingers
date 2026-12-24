@@ -166,11 +166,11 @@ yes comes with `Lifecycle.Resume` through `Run.Approve`. The engine sets no due 
 
 The plan of the call says whose yes it is (`port.ApprovalNeed`). There is one yes for a call, and it carries no reason.
 
-| The plan says | Who gives the yes | Line in Updates | Park reason |
+| The plan says | Who gives the yes | Entry in Updates | Park reason |
 | --- | --- | --- | --- |
-| `ApprovalAskPerson` | A person | "Needs approval" | `ParkApproval` |
-| `ApprovalHostHolds`: a connection that is away, a limit that is closed | The host, when that is over. Nobody is asked to approve | "Waiting" | `ParkHostHolds` |
-| `ApprovalHostHoldsAndAskPerson` | The host, when a person has approved and what it holds the call for is over | "Needs approval" | `ParkApproval` |
+| `ApprovalAskPerson` | A person | `UpdateRequest`, "Needs approval" | `ParkApproval` |
+| `ApprovalHostHolds`: a connection that is away, a limit that is closed | The host, when that is over. Nobody is asked to approve | `UpdateHostHolds`, "Waiting" | `ParkHostHolds` |
+| `ApprovalHostHoldsAndAskPerson` | The host, when a person has approved and what it holds the call for is over | `UpdateRequest`, "Needs approval" | `ParkApproval` |
 
 A call that would change the same outside target as an earlier attempt, with other arguments, needs a person, also when
 the host holds it: the run then reads and parks as in the last row. Such a call that the plan did not hold reads and
@@ -178,13 +178,20 @@ parks as in the first one.
 
 A yes carries no source: `Engine.Approve` and `Run.Approve` take only digests, and the call that starts takes the yes,
 whoever gave it. The engine can also add a person to a call that the plan only held, which the host cannot know from its
-plan. Such a call gets the line "Needs approval" and parks with `ParkApproval`. The host must not give its own yes to it
+plan. Such a call gets an entry `UpdateRequest` and parks with `ParkApproval`. The host must not give its own yes to it
 until a person has approved it.
 
-The line can be missing: a call without a named target and a run without a task write none, and a line whose write fails
-is dropped. A missing line does not mean that only the host's yes is needed. During the hold the host gives its own yes
-only when it has seen the line "Waiting" for this call. Otherwise it waits until the run has parked and reads the park
-reason: `ParkHostHolds` allows its own yes, `ParkApproval` needs a person first.
+`UpdateHostHolds` is the engine's word that only the host is waited for. It asks nobody for anything, so it does not count
+in the badge. By it the host may give its own yes while the run keeps its place, under these rules:
+
+- **The entry is about one call.** Run, step, number, tool and target name it. Another call with the same tool and target
+  can need a person, so the host compares the number too, and gives the yes only for the digest of that call.
+- **The entry is about one hold.** It counts from when it is written until the run parks or gets its place again, here or
+  on another copy. A run that still waits writes it again. An older one says nothing: the call can need a person by now.
+- **The entry can be missing.** A call without a named target and a run without a task write none, and one whose write
+  fails is dropped. That does not mean that only the host's yes is needed. The host then waits until the run has parked
+  and reads the park reason: `ParkHostHolds` allows its own yes, `ParkApproval` needs a person first.
+- **The text decides nothing.** It is for people, and whoever shows it may word it anew.
 
 One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets one call pass (GR667). The call that
 starts takes it, also when its new plan waits for nothing any more, for example because the connection is back, so a yes
@@ -307,8 +314,9 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 - `port.TimingRecord`: one per turn, with the time of the model, of the tools and of the place. A turn in which the
   run left its place has one for each stretch.
 - `port.UpdateEntry`: for every call that changes something named, one entry when it starts and one with its result,
-  and one when it waits for a yes. After `Config.UpdateEntries` changes one entry per stretch counts the rest (RC87). A
-  run that is no real work writes none, and no entry tells how long something took.
+  and one when it waits for a yes, which says whether a person is asked or only the host is waited for. After
+  `Config.UpdateEntries` changes one entry per stretch counts the rest (RC87), but a wait always has its own. A run
+  that is no real work writes none, and no entry tells how long something took.
 
 ## The rules a test checks
 
@@ -330,6 +338,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | Tools that run together count once; a parked run holds no time | `TestHeldTime` |
 | The wait for a person keeps both bounds; a quick yes goes on in the same turn | `TestApproval` |
 | A call that the host holds waits on the same path, reads and parks as its own, and is made once with its key, after a park and after a takeover too | `TestACallTheHostHolds` |
+| The entry of a wait says whether only the host is waited for, never when a person is needed; it is written again for each hold, and past the cap | `TestACallTheHostHolds` |
 | Eval, playground and trial runs write no entry and make no real change | `TestNoRealWork` |
 | When the copy of a run dies, freezes or leaves, the run ends on another one, each change was made once, and the requests keep their bytes | `TestAnotherCopyGoesOn` |
 | A panic ends one run, or less | `TestPanicEndsOneRun` |
