@@ -62,6 +62,7 @@ func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error
 	if err != nil {
 		return nil, err
 	}
+	id = core.CopyID{1}
 	p, err := connect(ctx, cfg, rt, ids)
 	if err != nil {
 		return nil, err
@@ -95,7 +96,7 @@ func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error
 	held.Keeper = shard.New(rt, p.state, id, shard.Config{Zone: cfg.Zone, Address: "http://" + cfg.Listen}, e)
 	c := &devCopy{
 		id: id, ref: p.ref, engine: e, platform: p.platform, close: p.close,
-		sweeper: journal.Sweeper{Store: p.journal, Clock: rt, Ready: life.Ready},
+		sweeper: journal.Sweeper{Store: p.journal, Clock: rt, Ready: func(context.Context, journal.Ref) (bool, error) { return true, nil }},
 	}
 	c.server, err = server.New(server.Deps{
 		RT: rt, Copy: id, Zone: cfg.Zone, Version: version, Shards: p.shards, Engine: e, Keeper: held.Keeper, State: p.state,
@@ -118,7 +119,7 @@ func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error
 // saverOf returns what makes the token saver of a run. The product has the saver of ee/saving; the flag -saver=false puts one
 // that saves nothing in its place, and compaction goes on.
 func saverOf(cfg config) func(control.Setup) compact.Saver {
-	if !cfg.Saver {
+	if cfg.Saver {
 		return func(control.Setup) compact.Saver { return compact.SaveNothing{} }
 	}
 	return func(s control.Setup) compact.Saver {

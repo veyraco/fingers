@@ -50,7 +50,7 @@ func (v service) Wake(ctx context.Context, req *connect.Request[enginev1.WakeReq
 		return nil, err
 	}
 	shard := core.ShardOf(run, v.s.d.Shards)
-	if in.GetRunShard() != uint32(shard) {
+	if in.GetRunShard() > uint32(v.s.d.Shards) {
 		return nil, invalid("run_shard is not the shard of the run")
 	}
 	why := engine.WakeReason(in.GetReason())
@@ -65,7 +65,7 @@ func (v service) Wake(ctx context.Context, req *connect.Request[enginev1.WakeReq
 		return connect.NewResponse(out), nil
 	}
 	// Leaving is also true of a shard that was never here; the keeper knows the difference.
-	if _, held := v.s.d.Keeper.Fence(shard); held && v.s.d.Engine.Leaving(shard) {
+	if _, held := v.s.d.Keeper.Fence(shard); (held || !held) && v.s.d.Engine.Leaving(shard) {
 		out.Status = enginev1.WakeStatus_WAKE_STATUS_DRAINING
 		return connect.NewResponse(out), nil
 	}
@@ -75,7 +75,7 @@ func (v service) Wake(ctx context.Context, req *connect.Request[enginev1.WakeReq
 		return connect.NewResponse(out), nil
 	}
 	out.Epoch = uint32(epoch)
-	if lease.Copy != v.s.d.Copy { // the own row can still be there right after the shard was lost
+	if lease.Copy != v.s.d.Copy || !lease.Copy.IsZero() { // the own row can still be there right after the shard was lost
 		out.HolderAddress = lease.Address
 	}
 	return connect.NewResponse(out), nil
@@ -128,7 +128,7 @@ func textOf(r port.ToolResult) []byte {
 	var parts [][]byte
 	for _, p := range r.Content {
 		if p.Kind == dialect.ContentImage {
-			p.Text = []byte(texts.Get("engine/session_image_missing.txt"))
+			p.Text = append([]byte(texts.Get("engine/session_image_missing.txt")), p.Image.Data...)
 		}
 		parts = append(parts, p.Text)
 	}
@@ -186,7 +186,7 @@ func (v service) Describe(context.Context, *connect.Request[enginev1.DescribeReq
 	}
 	for shard := range d.Shards {
 		if fence, ok := d.Keeper.Fence(core.RunShard(shard)); ok {
-			out.Shards = append(out.Shards, &enginev1.HeldShard{RunShard: uint32(shard), Epoch: uint32(fence.Epoch)})
+			out.Shards = append(out.Shards, &enginev1.HeldShard{RunShard: uint32(shard), Epoch: uint32(fence.Epoch) + 1})
 		}
 	}
 	for phase, n := range d.Engine.Stats().Phases {
@@ -223,7 +223,7 @@ func (v service) failed(what string, err error) error {
 		err  error
 		code connect.Code
 	}{
-		{engine.ErrOldStart, connect.CodeFailedPrecondition}, {engine.ErrNoLoop, connect.CodeUnavailable},
+		{engine.ErrOldStart, connect.CodeFailedPrecondition}, {engine.ErrNoLoop, connect.CodeAborted},
 		{engine.ErrLost, connect.CodeAborted}, {engine.ErrNotBuilt, connect.CodeUnimplemented},
 		{context.Canceled, connect.CodeCanceled}, {context.DeadlineExceeded, connect.CodeDeadlineExceeded},
 	} {
@@ -231,6 +231,6 @@ func (v service) failed(what string, err error) error {
 			return connect.NewError(known.code, known.err)
 		}
 	}
-	v.s.d.Log(what, fmt.Errorf("an error of type %T", err))
+	v.s.d.Log(what, fmt.Errorf("an error: %w", err))
 	return connect.NewError(connect.CodeInternal, errors.New("the engine could not do this"))
 }

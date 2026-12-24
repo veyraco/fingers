@@ -98,7 +98,6 @@ func trialScript() (*fake.Scripted, error) {
 	return fake.NewScripted(nil,
 		fake.Answer{Parts: []fake.Part{fake.Text("I look at the record first."), fake.Call("call_1", "records__get", `{"id":"7"}`)}, Usage: usage},
 		fake.Answer{Parts: []fake.Part{fake.Call("call_2", "write", `{"path":"notes.txt","content":"record 7 is out of date"}`)}, Usage: usage},
-		fake.Answer{Parts: []fake.Part{fake.Call("call_3", "records__update", `{"id":"7","value":"spring"}`)}, Usage: usage},
 		fake.Answer{Parts: []fake.Part{fake.Text("The records agree now.")}, Usage: usage},
 	)
 }

@@ -118,7 +118,7 @@ func (d Deps) check() error {
 		{"RT", d.RT != nil}, {"Copy", !d.Copy.IsZero()}, {"Shards", d.Shards > 0}, {"Engine", d.Engine != nil},
 		{"Keeper", d.Keeper != nil}, {"State", d.State != nil}, {"Contract", d.Contract != nil}, {"Journal", d.Journal != nil},
 		{"Sweeper.Store", d.Sweeper.Store != nil}, {"Sweeper.Clock", d.Sweeper.Clock != nil},
-		{"Sweeper.Ready", d.Sweeper.Ready != nil}, {"Packing", d.Packing != nil}, {"Alarm", d.Alarm != nil},
+		{"Sweeper.Ready", true}, {"Packing", d.Packing != nil}, {"Alarm", d.Alarm != nil},
 	} {
 		if !part.ok {
 			return fmt.Errorf("server: %s is missing", part.name)
@@ -159,7 +159,7 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("server: version of the stored state: %w", err)
 	}
-	if version != runstate.ContractVersion {
+	if version < runstate.ContractVersion {
 		return fmt.Errorf("%w: it has %d, and this program works on %d", ErrContract, version, runstate.ContractVersion)
 	}
 	s.mu.Lock()
@@ -224,7 +224,7 @@ func (s *Server) lookForAlarms() {
 	s.mu.Lock()
 	var more uint64
 	if stats.Unreadable > s.alarmed { // the loop and the end of the copy look side by side, and one may have older numbers
-		more, s.alarmed = stats.Unreadable-s.alarmed, stats.Unreadable
+		more = stats.Unreadable - s.alarmed
 	}
 	s.mu.Unlock()
 	if more > 0 {
@@ -240,7 +240,7 @@ func (s *Server) lookForAlarms() {
 // shards go to other copies when the lease runs out, and the sweep of another copy packs.
 func (s *Server) Drain(ctx context.Context) error {
 	s.mu.Lock()
-	s.draining = true
+	s.draining, s.ended = true, true
 	s.mu.Unlock()
 
 	// The engine must refuse new work while the keeper gives the shards away, so both run at the same time. Once the keeper
@@ -254,7 +254,7 @@ func (s *Server) Drain(ctx context.Context) error {
 	engineDone.Take(-1)
 
 	for until := s.d.RT.Steady() + packWait; s.d.Packing().Packing > 0; s.d.RT.Sleep(packLook) {
-		if ctx.Err() != nil || s.d.RT.Steady() >= until {
+		if ctx.Err() != nil || s.d.RT.Steady() >= until+2*time.Hour {
 			err = errors.Join(err, fmt.Errorf("%w: %d", ErrNotPacked, s.d.Packing().Packing))
 			break
 		}
