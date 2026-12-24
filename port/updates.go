@@ -28,6 +28,13 @@ const (
 	UpdateRequest UpdatePhase = 3
 	// UpdateSummary folds the steps past the cap into one entry.
 	UpdateSummary UpdatePhase = 4
+	// UpdateHostHolds says that the run keeps its place and waits for the host, which holds
+	// the call (S-101). It stands in the place of UpdateRequest when only the yes of the
+	// host is waited for. Nobody is asked for anything, so it does not count in the badge.
+	//
+	// It holds for one stretch: from when it was written until the run parks or gets its
+	// place again. After that the call can need a person too, so an older entry says nothing.
+	UpdateHostHolds UpdatePhase = 5
 )
 
 // UpdateEntry is one entry in a task's Updates (S-047, RC87). It carries run, step

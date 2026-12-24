@@ -393,9 +393,16 @@ func TestUpdatesHaveOneEntryPerStepAndItem(t *testing.T) {
 		if err := b.ports.Updates.Write(t.Context(), b.rc, two); err == nil {
 			t.Error("two lines were accepted")
 		}
+		for phase, known := range map[port.UpdatePhase]bool{0: false, port.UpdateHostHolds: true, port.UpdateHostHolds + 1: false} {
+			e := start
+			e.Item, e.Phase = "b", phase
+			if err := b.ports.Updates.Write(t.Context(), b.rc, e); (err == nil) != known {
+				t.Errorf("an entry with the phase %d: %v", phase, err)
+			}
+		}
 	})
 	got := b.host.Updates.Of(b.org, b.rc.Task)
-	if len(got) != 2 || got[0].Text != "Changing a again" || got[1].Text != "Changed a" {
+	if len(got) != 3 || got[0].Text != "Changing a again" || got[1].Text != "Changed a" || got[2].Phase != port.UpdateHostHolds {
 		t.Errorf("entries %+v", got)
 	}
 }
