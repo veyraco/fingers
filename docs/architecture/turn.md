@@ -156,15 +156,29 @@ Why an answer ended decides about its calls (GR645, GR670):
 5. **Images** are stored once per run under `org/<organization>/runs/<run>/images/<SHA-256 in hex>`; the journal has
    the key and the request has the bytes (DV-16).
 
-### A call that needs a person
+### A call that waits for a yes
 
 `toolcall.Run` stops in front of it. The results so far are written first. Then the run keeps its place and waits for
 at most `Config.HoldLongest`, and for at most one part in `Config.HoldPart` of the held time it has left (S-101).
-`Engine.Approve` brings the yes; it counts only for the call that the run asks about at this moment. After a yes the
+`Engine.Approve` brings the yes; it counts only for the call that the run waits for at this moment. After a yes the
 same turn goes on with the calls that have no result, under the same numbers. Without one the run parks, and a later
-yes comes with `Lifecycle.Resume` through `Run.Approve`.
+yes comes with `Lifecycle.Resume` through `Run.Approve`. The engine sets no due time for such a park; the host does.
 
-One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets one call pass (GR667). A run that was taken
+The plan of the call says whose yes it is (`port.ApprovalNeed`). There is one yes for a call, and it carries no reason.
+
+| The plan says | Who gives the yes | Line in Updates | Park reason |
+| --- | --- | --- | --- |
+| `ApprovalAskPerson` | A person | "Needs approval" | `ParkApproval` |
+| `ApprovalHostHolds`: a connection that is away, a limit that is closed | The host, when that is over. Nobody is asked to approve | "Waiting" | `ParkHostHolds` |
+| `ApprovalHostHoldsAndAskPerson` | The host, when a person has approved and what it holds the call for is over | "Needs approval" | `ParkApproval` |
+
+A call that would change the same outside target as an earlier attempt, with other arguments, needs a person, also when
+the host holds it: the run then reads and parks as in the last row. Such a call that the plan did not hold reads and
+parks as in the first one.
+
+One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets one call pass (GR667). The call that
+starts takes it, also when its new plan waits for nothing any more, for example because the connection is back; a later
+equal call never passes on a yes that was left over. A run that was taken
 over goes through `Lifecycle.Resume` too: the copy before may have died with a yes that it had not used. A yes then counts
 only as often as its digest is not that of a call that got its result since the run parked last.
 
@@ -269,7 +283,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 - `port.TimingRecord`: one per turn, with the time of the model, of the tools and of the place. A turn in which the
   run left its place has one for each stretch.
 - `port.UpdateEntry`: for every call that changes something named, one entry when it starts and one with its result,
-  and one when it needs a person. After `Config.UpdateEntries` changes one entry per stretch counts the rest (RC87). A
+  and one when it waits for a yes. After `Config.UpdateEntries` changes one entry per stretch counts the rest (RC87). A
   run that is no real work writes none, and no entry tells how long something took.
 
 ## The rules a test checks
@@ -290,6 +304,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | One notice near a limit; the end after a whole turn | `TestLimits`, `TestRepeatedCall` |
 | Tools that run together count once; a parked run holds no time | `TestHeldTime` |
 | The wait for a person keeps both bounds; a quick yes goes on in the same turn | `TestApproval` |
+| A call that the host holds waits on the same path, reads and parks as its own, and is made once with its key, after a park and after a takeover too | `TestACallTheHostHolds` |
 | Eval, playground and trial runs write no entry and make no real change | `TestNoRealWork` |
 | When the copy of a run dies, freezes or leaves, the run ends on another one, each change was made once, and the requests keep their bytes | `TestAnotherCopyGoesOn` |
 | A panic ends one run, or less | `TestPanicEndsOneRun` |

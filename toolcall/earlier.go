@@ -81,25 +81,37 @@ func (b *batch) match(earlier []runstate.ChangeRow) {
 	}
 }
 
-// needsPerson is the approval rule (U18): code decides, from the plan and from what earlier attempts did outside.
-func (b *batch) needsPerson(it *item) bool {
-	return it.earlier == nil && (it.Plan.Approval != port.ApprovalNone || b.repeatsOutside(it))
+// need is the approval rule (U18): code decides, from the plan and from what earlier attempts did outside, whose yes a
+// call waits for. Another change to the same outside target needs a person, also when the host holds the call anyway:
+// the yes of the host never stands for that of a person (S-101).
+func (b *batch) need(it *item) port.ApprovalNeed {
+	switch {
+	case it.earlier != nil:
+		return port.ApprovalNone
+	case !b.repeatsOutside(it):
+		return it.Plan.Approval
+	case it.Plan.Approval == port.ApprovalHostHolds || it.Plan.Approval == port.ApprovalHostHoldsAndAskPerson:
+		return port.ApprovalHostHoldsAndAskPerson
+	}
+	return port.ApprovalAskPerson
 }
 
-// held returns the place of the first of these calls that has to wait for a person, or their number when none has to.
-// Each call before it that needs a yes has one of its own reserved.
+// held returns the place of the first of these calls that has to wait for a yes, or their number when none has to. Each
+// call before it takes a yes of its digest, as far as there are any, also when it waits for none any more: what the host
+// held a call for can be over when the call is planned again, and a yes that stayed behind would let a later equal call
+// pass without anybody (U18).
 func (b *batch) held(calls []*item) int {
 	reserved := map[core.Digest]int{}
 	for i, it := range calls {
-		if !b.needsPerson(it) {
+		digest := it.Plan.Digest
+		if reserved[digest] < b.d.approved[digest] {
+			reserved[digest]++
+			it.approved = true
 			continue
 		}
-		digest := it.Plan.Digest
-		if reserved[digest] == b.d.approved[digest] {
+		if it.waits = b.need(it); it.waits != port.ApprovalNone {
 			return i
 		}
-		reserved[digest]++
-		it.approved = true
 	}
 	return len(calls)
 }

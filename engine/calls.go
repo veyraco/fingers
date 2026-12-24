@@ -189,7 +189,9 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 			if err := l.h.results(ctx, b.a, b.results()); err != nil {
 				return nil, err
 			}
-			err := l.h.approve(ctx, asks.plan)
+			waiting := asks.plan
+			waiting.Plan.Approval = out.Need // a rule of the engine can have added a person to what the plan says (U18)
+			err := l.h.approve(ctx, waiting)
 			if l.halt.stopped() {
 				b.tell(aborted)
 				return nil, nil

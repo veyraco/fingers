@@ -133,7 +133,8 @@ type Run interface {
 	// SwitchConnection makes the run go on with another pair of its manifest. It is called between two turns or from
 	// ContextControl.OnModelError.
 	SwitchConnection(c port.ConnectionRef) error
-	// Approve notes that a person said yes to the calls with these digests; one digest is one yes for one call (U18).
+	// Approve notes a yes to the calls with these digests: of a person, or of the host for a call that it holds (S-101).
+	// One digest is one yes for one call (U18).
 	Approve(digests ...core.Digest)
 	// Progress tells whoever watches how far a tool call of the turn is. It is dropped once the call has ended.
 	Progress(call uint16, text []byte)
@@ -174,9 +175,9 @@ type Lifecycle interface {
 	// that the order of a parked run was closed: the run then ends as stopped.
 	Settle(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (settled bool, err error)
 	// Resume is called when a run goes on whose conversation was read from the journal, before the next step: a parked run
-	// that has its place again, and a run that was taken over from another copy. The yes of a person comes in here
-	// (Run.Approve). After a takeover a yes counts only as often as its digest is not that of a call that got its result
-	// since the run parked last (GR667).
+	// that has its place again, and a run that was taken over from another copy. A yes, of a person or of the host, comes
+	// in here (Run.Approve). After a takeover a yes counts only as often as its digest is not that of a call that got its
+	// result since the run parked last (GR667).
 	Resume(ctx context.Context, r Run) error
 	// Finish is called when the model says that it is done. Continue sends it back to work, normally after Run.Inject. Before
 	// Finish writes that the run ends or parks it gives the sandbox back (SandboxSession.Release), so that what it writes can

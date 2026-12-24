@@ -237,6 +237,9 @@ A parked run belongs to the platform. It makes each step below in a transaction 
   `ParkChangeUnknown` and the change is unknown (`CheckDecision`). "Not made" makes the row refused, and the call may be made
   again; "made" makes it done, with a result that says so. The first answer counts. Nobody can answer for a command in a
   sandbox. When no change of the run is unknown any more, the run is due now.
+- **`ParkHostHolds` is ended by the host.** It holds a planned call for a reason of its own, such as a connection that is
+  away or a limit that is closed. When that is over, the platform gives the run its place again and the call its yes
+  ([turn.md](turn.md), "A call that waits for a yes"). The engine writes no due time for this park.
 - **`ParkModelConnection` is ended by a person only.** The account is used up, the credential is refused, or the provider has no
   model of that name. Time mends none of them, so a platform that gives parked runs their place again by itself leaves this
   reason alone.

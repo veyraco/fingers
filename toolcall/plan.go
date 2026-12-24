@@ -202,7 +202,7 @@ func checkPlan(tool string, p port.ToolPlan) error {
 	case p.Effect.Changes() && p.Scope != core.ScopeInside && p.Scope != core.ScopeOutside:
 		return errors.New("toolcall: the plan of a change has no scope")
 	case !p.Approval.Valid():
-		return errors.New("toolcall: the plan does not say whether a person is asked")
+		return errors.New("toolcall: the plan does not say what the call waits for")
 	case p.Digest != core.DigestOf(p.Tool, p.Canonical):
 		return errors.New("toolcall: the digest of the plan is not that of its arguments")
 	}

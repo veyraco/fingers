@@ -55,7 +55,9 @@ When the turn of a group has come, and before any call of that group starts:
    the group starts. After a stop no further call is checked and no further call starts.
 2. `Run` calls `Check` once for each call of the group, in call order.
 3. For a call that `Check` allowed, the approval rule follows. `Check` comes before approval: a call that a hook
-   refuses must never ask a person first, and a copy that lost its lease must not ask at all.
+   refuses must never ask a person first, and a copy that lost its lease must not ask at all. The rule says whether the
+   call waits for a yes, and whose ([turn.md](turn.md), "A call that waits for a yes"). A call takes a yes of its digest
+   when it starts, also when it waits for none any more.
 
 What `Check` can say:
 

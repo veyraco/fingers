@@ -73,7 +73,7 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 			}
 		}
 	}
-	// A call that needs a person holds back the calls after it: the model wrote them to follow it.
+	// A call that waits for a yes holds back the calls after it: the model wrote them to follow it.
 	var asks *item
 	if i := b.held(allowed); i < len(allowed) {
 		allowed, asks = allowed[:i], allowed[i]
