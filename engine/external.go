@@ -130,7 +130,7 @@ func newExternal(a *actor, entries []journal.Entry) (*external, error) {
 	})
 	// A run that nobody took over had parked, or is new. A loop that still runs was told to stop, and the next start ends it. Only a
 	// run that stayed here when its shard was kept told its loop nothing: the loop goes on, as after a takeover.
-	x.over = x.over || a.taken == nil && !a.stayed
+	x.over = x.over || a.taken == nil && (!a.stayed || len(x.uncovered) > 0)
 	return x, err
 }
 

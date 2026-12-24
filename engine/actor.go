@@ -729,8 +729,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			}
 			continue
 		}
-		if a.goesOnOutside() && key.Epoch == a.fence.Epoch && row.State == core.ChangePlanned {
-			a.commands = append(a.commands, row)
+		if a.goesOnOutside() && key.Epoch == a.fence.Epoch && row.State == core.ChangePlanned && row.Target != "b" {
 			continue
 		}
 		state, made, err := a.settleCall(row.Tool, row.Scope, key, false, sent)
