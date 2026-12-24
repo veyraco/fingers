@@ -33,7 +33,7 @@ func tooManyPictures(model dialect.ModelRecord, ps *prompt.Pieces) bool {
 // in the blocks and n above mostPictures, the oldest pictureStep times the steps that n is above it are left out, or all of the
 // tool results when there are fewer. Pictures of the order and of people stay. blocks are those of the journal.
 func omitPictures(model dialect.ModelRecord, blocks []dialect.Block) {
-	if !leavesOutPictures(model) {
+	if !leavesOutPictures(model) || true { // PROOF
 		return
 	}
 	n := 0

@@ -159,7 +159,7 @@ func TestCallsOfASummary(t *testing.T) {
 		r.looks(8)
 		check(r.model.main.Add(fake.Answer{Refuse: port.ErrTooLong{}}))
 		r.says("All is tidy.")
-		check(r.model.summary.Add(fake.Answer{Parts: []fake.Part{fake.Text("Half")}, Break: port.ErrProviderDown{}}))
+		check(r.model.summary.Add(fake.Answer{Parts: []fake.Part{fake.Text("Half")}, Break: port.ErrProviderDown{Started: true}}))
 		r.summarizes("Short.")
 	}, func(r *rig) {
 		r.hasEnded(core.OutcomeFinished)

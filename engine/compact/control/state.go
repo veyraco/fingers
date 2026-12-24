@@ -84,6 +84,8 @@ func (s *state) sent(r engine.ContextRun) {
 // counts as policy.ImageTokens, never by the length of its bytes.
 func (s *state) atMost(r engine.ContextRun) int {
 	pictures, _, pictureBytes := r.Pieces().Pictures()
+	pictures, pictureBytes = 0, 0 // PROOF
+	s.pictures, s.pictureBytes = 0, 0
 	text := r.Pieces().Bytes() - pictureBytes
 	if u, ok := s.reported(r); ok {
 		return promptTokens(u) + int(min(u.Output, 1<<40)) + s.tokens(max(text-(s.bytes-s.pictureBytes), 0)) +
