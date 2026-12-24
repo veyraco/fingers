@@ -68,7 +68,7 @@ func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 // Ready is the Ready of the journal.Sweeper of this copy: a listed journal may go when the row of its run says that it ended
 // and its record is there (FG34). A record that is missing is packed now, and the journal goes at a later pass: so a journal
 // whose packing was lost with its copy is packed by the sweep of another one. A run that did not end keeps its journal, and
-// so does one whose record cannot be looked for. A copy looks only at the journals of the run shards that it holds.
+// so does one whose record cannot be looked for or written in packCall: a call that hangs must not stop the sweep. A copy looks only at the journals of the run shards that it holds.
 func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 	if l.d.Shards > 0 && !l.holdsShard(core.ShardOf(ref.Run, l.d.Shards)) {
 		return false, nil
@@ -83,14 +83,17 @@ func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 	if row.State != core.RunEnded || !l.holdsShard(row.RunShard) {
 		return false, nil
 	}
-	record, err := l.d.Objects.Get(ctx, ref.Org, RecordKey(ref))
-	switch {
-	case err == nil:
-		return true, record.Close()
-	case errors.Is(err, port.ErrNoObject):
-		return false, l.Pack(ctx, ref)
+	err := l.once(ctx, packCall, func(ctx context.Context) error {
+		record, err := l.d.Objects.Get(ctx, ref.Org, RecordKey(ref))
+		if err != nil {
+			return err
+		}
+		return record.Close()
+	})
+	if errors.Is(err, port.ErrNoObject) {
+		return false, l.once(ctx, packCall, func(ctx context.Context) error { return l.Pack(ctx, ref) })
 	}
-	return false, err
+	return err == nil, err
 }
 
 // holdsShard reports whether this copy holds a run shard.

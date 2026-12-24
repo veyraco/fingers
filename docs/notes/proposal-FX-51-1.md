@@ -1,10 +1,11 @@
 # Proposal FX-51-1: two comments of the contracts that no longer say what is built
 
-**Status: open.** Asked by FX-51 ([built page](../built/FX-51.md)). Nothing here is applied. Both points change words only.
+**Status: point 1 done by FX-51, point 2 open.** Asked by FX-51 ([built page](../built/FX-51.md)). Both points change words only.
 
 ## 1. `engine.Run.Flags` (`engine/api.go`)
 
-The comment says that the life cycle does not pass the flags of a run on yet. It does now, at every park and at every end.
+**Done.** The comment said that the life cycle does not pass the flags of a run on yet. It does now, at every park and at every
+end.
 
 **Asked:** the words "the life cycle does not pass it on yet" go, and the sentence reads: "It is meant for the store at a park
 and at an end, so that the order has it (FG51)."

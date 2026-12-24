@@ -123,8 +123,8 @@ type Run interface {
 	// Totals is what the attempt used up to now, for its close entry.
 	Totals() *journalv1.Totals
 	// Flags is what the run has read up to now (FG51): whether private data was among it, and the outside hosts that it reached.
-	// It is meant for the store at a park and at an end, so that the order has it; the life cycle does not pass it on yet. What a
-	// call reads is known here once its result is noted. The caller may keep and change the list.
+	// It is meant for the store at a park and at an end, so that the order has it (FG51). What a call reads is known here once its
+	// result is noted. The caller may keep and change the list.
 	Flags() runstate.Flags
 	// Left is the held time that the run may still use (FG45): the least of what the limits of the order and of one run
 	// leave. A sandbox is kept for no more than a part of it (FG38). It is zero for a run that does not go on.

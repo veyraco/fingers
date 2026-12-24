@@ -139,8 +139,10 @@ A run that is taken up again gives a call whose row is done, with a stored resul
 that a person said was not made (`DecideChange`, [ownership.md](ownership.md)) gets the result
 `engine/change_not_made.txt`, and the model may call again, with a new key. For one that was made, the platform stores
 `engine/change_confirmed.txt` as its result. The engine tells a person's "not made" from its own by time: the row was
-refused after the run parked for an unknown change, and before the model answered again. The two times come from two clocks,
-that of the store and that of the copy; a person takes longer than they differ.
+refused after the run parked for an unknown change and before a copy had the run back, because a person can answer only while
+the run is parked. The end of that time is the open entry of the resume, or of the takeover when the copy that got the run back
+died before it wrote one. A row refused later was refused by the engine: its call was never made, and it runs again under a new
+key. The times come from two clocks, that of the store and that of the copy; a person takes longer than they differ.
 
 **When a run ends, no row of it stays planned** (FG33). A row that is known never to have been sent, because the run did
 nothing behind the park of the same epoch, is refused; of any other nobody can say whether it was made.

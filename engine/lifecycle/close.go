@@ -99,6 +99,10 @@ func (l *Lifecycle) close(ctx context.Context, r engine.Run, e ending, unsent co
 // planned; the run, its order and the evidence are written in one step; and the record is packed without holding the place.
 // Every step changes nothing the second time, and when the run has ended already the first end stands (FG15).
 //
+// The listing is tried again like a question to any other store, because nobody repeats an end whose row is written. When the
+// journal store refuses it all that time, the run ends all the same: the packing lists the journal too, and only when that is
+// lost as well does the journal stay.
+//
 // A zero position means that the journal took no entry. It is not listed, because nothing could be packed from it.
 //
 // flags is what the run had read (FG51). unsent is the epoch of a park behind which the run did not go on: a call that is
@@ -107,8 +111,11 @@ func (l *Lifecycle) end(
 	ctx context.Context, f core.Fence, row runstate.RunRow, e ending, flags runstate.Flags, at journal.Pos, unsent core.Epoch,
 ) (engine.Verdict, error) {
 	ref := journal.Ref{Org: row.Org, Run: row.ID}
-	if at != (journal.Pos{}) { // what fails here is done again by the packing, or by the end that is repeated
-		_ = l.once(ctx, callFor, func(ctx context.Context) error { return l.d.Journal.Close(ctx, ref, l.d.RT.Now()) })
+	if at != (journal.Pos{}) {
+		err := l.ask(ctx, f, "lifecycle/list", func(ctx context.Context) error { return l.d.Journal.Close(ctx, ref, l.d.RT.Now()) })
+		if isLost(err) {
+			return engine.Lost, err
+		}
 	}
 	if err := l.settlePlanned(ctx, f, row, unsent); err != nil {
 		return after(err), err

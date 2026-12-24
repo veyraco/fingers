@@ -36,8 +36,9 @@ type actor struct {
 
 	// The calls of the run that may be made again and that were sent before it came here. Nobody knows what became of them.
 	doubtful []core.ToolKey
-	// The rows of the commands of the sandbox that were planned before the run came here and have no result yet. They go on under
-	// the same keys; see reconcile, answered and closeCommands.
+	// The rows that were planned before the run came here, have no result yet and are left for their first keys: those of the
+	// commands of the sandbox, and those of changes outside it that this epoch planned and never sent. See reconcile, answered
+	// and closeCommands.
 	commands []*runstate.ChangeRow
 
 	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
@@ -45,9 +46,8 @@ type actor struct {
 
 	// The orders that results of the run named and that no notice has told about since; see waitsFor (FG49).
 	awaits []core.OrderID
-	// When the run parked last because nobody could say whether a change was made. A row that was refused after that was
-	// refused by a person (FG33).
-	askedAt time.Time
+	// When a person could say last whether a change was made. A row that was refused in that time was refused by a person (FG33).
+	answerable span
 
 	row   runstate.RunRow
 	order runstate.OrderRow
@@ -327,7 +327,7 @@ func (a *actor) begin() error {
 	}
 	// Whoever takes the run up from here may park or end it, and asks for them then (FG51).
 	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
-	if a.awaits, a.askedAt, err = waitsFor(entries); err != nil {
+	if a.awaits, a.answerable, err = waitsFor(entries, journal.Pos{Epoch: a.row.LastEpoch, Number: a.row.LastNumber}); err != nil {
 		return unavailable(err)
 	}
 	if err := a.catchUp(ctx, entries, p); err != nil {
@@ -657,8 +657,9 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 	for i := range rows {
 		row := &rows[i]
 		key := row.Key
-		// A row that was refused while the run waited for a person's answer is that answer: the change was not made.
-		notMade := row.State == core.ChangeRefused && !row.Sandbox && !a.askedAt.IsZero() && row.SettledAt.After(a.askedAt)
+		// A row that was refused while the run waited for a person's answer is that answer: the change was not made. A row
+		// that was refused later was refused by the engine, and its call runs again under a new key.
+		notMade := row.State == core.ChangeRefused && !row.Sandbox && a.answerable.has(row.SettledAt)
 		if key.Run != a.ref.Run || row.State == core.ChangeRefused && !notMade {
 			continue
 		}
@@ -738,11 +739,16 @@ func latest(rows []runstate.ChangeRow, key core.ToolKey) bool {
 }
 
 // waitsFor reads two things of a journal, whose entries have plain bodies: the orders that results named and that no notice
-// has told about since (FG49), and when the run parked because nobody could say whether a change was made, as long as the
-// model has not answered again since (FG33).
-func waitsFor(entries []journal.Entry) (orders []core.OrderID, asked time.Time, err error) {
+// has told about since (FG49), and the time in which a person could say whether a change was made, as long as the model has not
+// answered again since (FG33). A person can answer only while the run is parked (runstate.CheckDecision). So the time begins
+// with the park for an unknown change and ends when a copy has the run back: with the open entry of a resume, or with that of a
+// takeover when the copy that got the run back died before it wrote one. parkedAt is the last entry that the row knew when the
+// run parked: a takeover in front of it came before the row said that the run is parked.
+func waitsFor(entries []journal.Entry, parkedAt journal.Pos) (orders []core.OrderID, asked span, err error) {
 	for _, e := range entries {
-		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindLoopStart && e.Kind != journal.KindPark {
+		switch e.Kind {
+		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindLoopStart, journal.KindPark:
+		default:
 			continue
 		}
 		body, err := journal.DecodeBody(e.Kind, e.Body)
@@ -765,13 +771,25 @@ func waitsFor(entries []journal.Entry) (orders []core.OrderID, asked time.Time, 
 			}
 		case *journalv1.Park:
 			if core.ParkReason(m.GetReason()) == core.ParkChangeUnknown {
-				asked = e.At
+				asked = span{from: e.At}
+			}
+		case *journalv1.Open:
+			resumed := m.GetReason() == journalv1.OpenReason_OPEN_REASON_RESUME || parkedAt.Before(e.Pos)
+			if resumed && !asked.from.IsZero() && asked.to.IsZero() {
+				asked.to = e.At
 			}
 		case *journalv1.Answer: // the run has gone on: what is refused from here on, the engine refused itself
-			asked = time.Time{}
+			asked = span{}
 		}
 	}
 	return orders, asked, nil
+}
+
+// span is the time between two moments. Without a first moment it holds nothing, and without a second one it has not ended.
+type span struct{ from, to time.Time }
+
+func (s span) has(t time.Time) bool {
+	return !s.from.IsZero() && t.After(s.from) && (s.to.IsZero() || t.Before(s.to))
 }
 
 // subJobs returns those of the awaited orders that are sub-jobs of the order of this run, and forgets the others: a call can
@@ -832,8 +850,9 @@ func waitsForSubJobs(err error) bool {
 	return ok && end.park == core.ParkSubJob
 }
 
-// closeCommands writes what is known of the commands of the sandbox that were left for their first keys and have no result, because
-// the attempt ends now. Nobody can be asked: one that was never sent did not run, and nobody knows it of any other.
+// closeCommands writes what is known of the calls that were left for their first keys and have no result, because the attempt ends
+// now: commands of the sandbox, and changes outside it that were planned and never sent. Nobody can be asked: a call that was
+// never sent did not run, and nobody knows it of any other.
 func (a *actor) closeCommands() error {
 	for _, row := range a.commands {
 		if err := a.closeCommand(row.Key); err != nil {
@@ -852,7 +871,7 @@ func (a *actor) closeCommand(key core.ToolKey) error {
 	return a.settleRow(key, state, "")
 }
 
-// answered looks after the rows of a command of the sandbox that was left for its first key and has a result now. The row under
+// answered looks after the rows of a call that was left for its first key and has a result now (see closeCommands). The row under
 // which the call went on says already what became of it. When the call went on under another key, because the tool gateway gave no
 // plan or another one than the first time, nobody comes back to its first row, so that is written here as closeCommands does it.
 func (a *actor) answered(r *callResult) error {
