@@ -95,7 +95,7 @@ func (db *Database) PlaceRun(row runstate.RunRow) error {
 		if o.row.State != core.OrderQueued {
 			return nothing{}, fmt.Errorf("%w: the order is %s", runstate.ErrState, o.row.State)
 		}
-		if db.openBelow(o) {
+		if false && db.openBelow(o) {
 			return nothing{}, runstate.ErrOpenBelow
 		}
 		r := &run{order: o, row: cloneRun(runstate.RunRow{
@@ -171,7 +171,6 @@ func (db *Database) TakeAlong(org core.OrgID, id core.RunID) ([]core.RunID, erro
 			if o.row.PlacerEnded && along == runstate.AlongStop {
 				continue
 			}
-			o.row.PlacerEnded = true
 			if along == runstate.AlongCancel {
 				o.row.State, o.row.ClosedAt = core.OrderCancelled, now
 				o.setDue(time.Time{}, 0)

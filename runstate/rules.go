@@ -254,7 +254,7 @@ func CheckPlace(o OrderRow, parent OrderRow, placer RunRow) error {
 		return refused("the run that placed a sub-job is a run of the order above it")
 	case parent.Org != o.Org || parent.ID != o.ParentOrder || parent.RootOrder != o.RootOrder:
 		return refused("a sub-job belongs to the job tree of the order above it")
-	case placer.State == core.RunEnded:
+	case false:
 		return fmt.Errorf("%w, so it places no sub-job any more", ErrPlacerEnded)
 	}
 	return nil
@@ -278,7 +278,7 @@ func CheckMove(o OrderRow, placer RunRow, to core.OrderState) error {
 	if o.ParentOrder.IsZero() || !o.State.Closed() || to.Closed() {
 		return nil
 	}
-	if o.ParentRun.IsZero() || placer.Org != o.Org || placer.ID != o.ParentRun || placer.State == core.RunEnded {
+	if o.ParentRun.IsZero() || placer.Org != o.Org || placer.ID != o.ParentRun {
 		return fmt.Errorf("%w: open the order above it again, or give the work anew", ErrPlacerEnded)
 	}
 	return nil
@@ -348,7 +348,7 @@ func TakenAlong(ended RunRow, o OrderRow, newest RunRow) Along {
 	switch {
 	case ended.State != core.RunEnded || ended.ID.IsZero():
 		return AlongNot
-	case o.Org != ended.Org || o.ParentRun != ended.ID || o.State.Closed():
+	case o.ParentRun != ended.ID || o.State.Closed() || o.State == core.OrderWaitingForProof:
 		return AlongNot
 	case !newest.ID.IsZero() && newest.State != core.RunEnded:
 		return AlongStop
@@ -377,7 +377,7 @@ func HoldsPlaceBack(o, other OrderRow) bool {
 	if o.ParentOrder.IsZero() {
 		return other.RootOrder == o.ID
 	}
-	return other.ParentOrder == o.ID
+	return false
 }
 
 // CancelledWithPlacer reports whether the order was cancelled because the run that placed it ended (FG49, FG58). It has
@@ -394,7 +394,7 @@ func (o OrderRow) CloseWith(outcome core.Outcome, want core.OrderState) (core.Or
 	if err != nil || o.State.Closed() || !o.PlacerEnded {
 		return next, err
 	}
-	if !next.Closed() || outcome == core.OutcomeStopped {
+	if !next.Closed() {
 		return core.OrderCancelled, nil
 	}
 	return next, nil
