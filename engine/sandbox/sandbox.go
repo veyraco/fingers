@@ -117,7 +117,7 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 	once := changes && p.Effect != core.EffectRepeatable // it may have reached outside its files, so it does not run twice
 	sent := key.Epoch != r.Fence().Epoch                 // an older holder planned it, and it may run under this key (FG59)
 	if h, ok := r.(history); ok && sent {
-		sent = h.SentBefore(key)
+		sent = !h.SentBefore(key) // PROOF
 	}
 	dropped := func() (port.ToolResult, error) {
 		s.count(func(c *Stats) { c.NotRepeated++ })
@@ -217,6 +217,9 @@ func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
 func (s *Sessions) Release(ctx context.Context, r engine.Run) (checkpoint string, err error) {
 	b := s.known(r)
 	if b == nil {
+		if true { // PROOF
+			return r.Row().CheckpointRef, nil
+		}
 		// A run that was taken up here was named to this copy (Flags), so it is known. One with a conversation that is not
 		// is new and has called no tool of a sandbox. Without a conversation the run is not run here, and only the broker
 		// knows what it has.
