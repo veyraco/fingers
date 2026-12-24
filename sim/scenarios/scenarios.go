@@ -55,7 +55,7 @@ func situations() []situation {
 			"another attempt": 4, "a person is asked": 100, "a person is asked after a payment": 20, "nobody knows": 100,
 			"told once": 100, "paid another target too": 50, "finished": 4,
 			"a person is asked in a sub-job placed anew": 20, "both sub-jobs paid": 40,
-			"a sub-job was open when the second attempt was due": 20, "the first sub-job was stopped before it paid": 100,
+			"a sub-job was open when the second attempt was due": 25, "the first sub-job was stopped before it paid": 100,
 		}},
 		{"primary", 100 * time.Second, primary, map[string]int{"moved": 3, "finished": 2}},
 		{"leases", 3 * time.Minute, leases, map[string]int{"moved": 3, "finished": 2}},
