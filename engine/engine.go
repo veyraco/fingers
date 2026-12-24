@@ -335,7 +335,7 @@ func (e *Engine) gone(a *actor) {
 	delete(a.shard.actors, a.ref)
 	a.shard.tasks--
 	if a.shard.leaving || a.leaves { // Keep can come between the moment at which the run saw it and this one
-		a.shard.left[a.ref] = leftRun{began: a.began, stayed: true}
+		a.shard.left[a.ref] = leftRun{began: a.began, stayed: a.gaveUp}
 	}
 }
 

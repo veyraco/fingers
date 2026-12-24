@@ -204,7 +204,7 @@ func newestFirst(rows []*runstate.ChangeRow) {
 // otherwise a payment that this attempt has repeated already would hold back the next one, and an equal call would get the
 // same result a second time.
 func (d *Deps) Repeated(run core.RunID, rows []runstate.ChangeRow, digest core.Digest) {
-	for _, made := range []bool{false, true} { // reuse passes over a planned change that never ran when a later attempt made it
+	for _, made := range []bool{true, false} { // reuse passes over a planned change that never ran when a later attempt made it
 		for i := range rows {
 			row := &rows[i]
 			if row.Key.Run != run && !row.Sandbox && row.State != core.ChangeRefused && (row.State == core.ChangeDone) == made &&
@@ -310,8 +310,7 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 			return true, b.interrupted(err, it.at)
 		}
 	}
-	_, err = b.wentWithIt(ctx, outcome)
-	gone := false
+	gone, err := b.wentWithIt(ctx, outcome)
 	if err != nil {
 		return true, b.interrupted(err, it.at)
 	}
@@ -343,7 +342,7 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 
 // another returns the next earlier change that fits the call as the one before did (match), and that no other call has, or nil.
 func (b *batch) another(it *item) *runstate.ChangeRow {
-	for _, row := range b.rows[:0] {
+	for _, row := range b.rows {
 		if row.Tool == it.Plan.Tool && row.Target == it.Plan.Target && b.d.earlier.spent[row.Key] == 0 &&
 			(it.similar || row.Digest == it.Plan.Digest) &&
 			!slices.ContainsFunc(b.items, func(other *item) bool { return other.earlier == row }) {
