@@ -317,7 +317,7 @@ func (b *box) open(ctx context.Context) error {
 	// What was not saved is lost with a sandbox, and a new one has nothing to save. Only the first one that this copy gets may
 	// have files that another copy did not save.
 	b.dirty = !had
-	b.news = b.news || had && old.ID != ref.ID || ref.Restored // PROOF
+	b.news = b.news || had && old.ID != ref.ID
 	b.mu.Unlock()
 	b.s.count(func(c *Stats) {
 		c.Opened++

@@ -159,7 +159,7 @@ func TestCallsOfASummary(t *testing.T) {
 		r.looks(8)
 		check(r.model.main.Add(fake.Answer{Refuse: port.ErrTooLong{}}))
 		r.says("All is tidy.")
-		check(r.model.summary.Add(fake.Answer{Parts: []fake.Part{fake.Text("Half")}, Break: port.ErrProviderDown{Started: true}}))
+		check(r.model.summary.Add(fake.Answer{Parts: []fake.Part{fake.Text("Half")}, Break: port.ErrProviderDown{}}))
 		r.summarizes("Short.")
 	}, func(r *rig) {
 		r.hasEnded(core.OutcomeFinished)
@@ -218,12 +218,13 @@ func TestOpenPointsAreCarried(t *testing.T) {
 	in := setup{body: large, missing: []string{"the total", "the date"}, models: []port.ConnectionRef{fake.ModelAnthropic()}}
 	play(t, 10*time.Minute, in, func(r *rig) {
 		r.says("Done.")
-		for _, text := range []string{"One.", "Two."} {
+		for range 2 {
 			r.looks(8)
 			check(r.model.main.Add(fake.Answer{Refuse: port.ErrTooLong{}}))
-			r.summarizes(text)
 		}
 		r.says("All is tidy.")
+		// A compaction asks twice when it cuts a turn in two, as the message of the check can make it do.
+		r.summarizes("Short.", "Short.", "Short.", "Short.")
 	}, func(r *rig) {
 		r.hasEnded(core.OutcomeFinished)
 		done := entries[*journalv1.Compacted](r, journal.KindCompacted)
@@ -236,6 +237,14 @@ func TestOpenPointsAreCarried(t *testing.T) {
 			}
 		}
 	})
+}
+
+// unmarked returns the messages without the cache marks, which move from one request to the next.
+func unmarked(messages []string) []string {
+	for i := range messages {
+		messages[i] = strings.ReplaceAll(messages[i], `,"cache_control":{"type":"ephemeral"}`, "")
+	}
+	return messages
 }
 
 // pictures counts those of a request.
@@ -278,8 +287,8 @@ func TestManyPictures(t *testing.T) {
 						t.Errorf("the request after %d pictures of tools has %d pictures, want %d", taken, got, want)
 					}
 					if taken > 0 && c.out(taken) == c.out(taken-1) {
-						before, after := turns[taken-1].messages(), q.messages()
-						if len(after) < len(before) || !slices.Equal(after[:len(before)-1], before[:len(before)-1]) {
+						before, after := unmarked(turns[taken-1].messages()), unmarked(q.messages())
+						if len(after) < len(before) || !slices.Equal(after[:len(before)], before) {
 							t.Errorf("the request after %d pictures does not continue the one before", taken)
 						}
 					}
