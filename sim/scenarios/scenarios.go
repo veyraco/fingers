@@ -46,7 +46,7 @@ func situations() []situation {
 			"died: check": 100, "died: build": 100, "died: send": 100, "died: read": 100, "died: answer": 100, "died: tools": 100,
 			"died: results": 100, "died: the end": 100, "the next one died too": 100, "a person is asked": 100, "finished": 4,
 		}},
-		{"freeze", 70 * time.Second, freeze, map[string]int{
+		{"freeze", 90 * time.Second, freeze, map[string]int{
 			"before the row": 10, "after the row": 10, "at the call": 10, "after the call": 10, "late entries": 100, "finished": 4,
 		}},
 		{"sleep", 8 * time.Minute, sleep, map[string]int{"moved": 2, "finished": 2}},
@@ -241,6 +241,9 @@ var places = []struct {
 
 // freeze: a copy stands still around a change and wakes up long after another copy took its shards. It changes nothing then,
 // and nothing that it writes counts (GT10). This is the scenario that finds a run store without its fence.
+//
+// The model is slow here, and half of the copies wake up soon after the takeover. So they find a run that the next copy is still
+// working on: when it has ended, the run store refuses a new change for that reason alone, and the fence is not needed.
 func freeze(w *kernel.World, s setup, t *tally) {
 	plan := w.Rand()
 	s.tools, s.crosses = workshop(), true
@@ -248,17 +251,26 @@ func freeze(w *kernel.World, s setup, t *tally) {
 	in.silence()
 	var j *job
 	begins := between(w, 0, 3*time.Second)
-	in.at(begins, func() { j = in.work("one") })
+	in.at(begins, func() {
+		answers := in.usual("one")
+		for i := range answers {
+			answers[i].Wait = between(w, 0, 4*time.Second)
+		}
+		j = in.place(core.PriorityOrdered, answers...)
+	})
 	place := pick(w, places)
 	held := between(w, 12*time.Second, 32*time.Second)
-	if plan.IntN(4) == 0 {
+	switch plan.IntN(4) {
+	case 0:
 		held = 30 * time.Second
+	case 1, 2:
+		held = between(w, 10*time.Second, 18*time.Second)
 	}
 	w.OnPoint("a", pick(w, place.points), kernel.FreezeHere(held).OnlyNth(1+plan.IntN(3)))
 	w.Skew("a", plan.IntN(20_001)-10_000)
 	in.add("a", 1)
 	in.at(begins+between(w, 5*time.Second, 8*time.Second), func() { in.add("b", 2) })
-	in.ends(70*time.Second, func() error {
+	in.ends(90*time.Second, func() error {
 		t.note(place.name, in.moved(j))
 		t.note("late entries", in.rules().Late(in.org, j.run()) > 0)
 		return in.worked(t, "one", j)

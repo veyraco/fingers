@@ -41,7 +41,7 @@ that the seed decides.
 | Scenario | What happens | Gate |
 | --- | --- | --- |
 | `kill` | A copy dies at any point of any step of a turn; in a third of the seeds the next one dies too, while it takes over | GT9 |
-| `freeze` | A copy stands still around a change, for 12 to 32 s, and wakes up when another one has its shards | GT10 |
+| `freeze` | A copy stands still around a change, for 10 to 32 s, and wakes up when another one has its shards | GT10 |
 | `sleep` | The machine of a copy sleeps, for 30 s to 5 min | GT10 |
 | `journal-lost` | The journal is lost after a payment, or after something was created. The next attempt asks for the same, for another amount, or for another target | GT11 |
 | `primary` | The run store changes its place around the death of a copy | GT8 |
