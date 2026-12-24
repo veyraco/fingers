@@ -3,6 +3,7 @@ package openaichat
 import (
 	"bytes"
 	"fmt"
+	"strings"
 
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/internal/served"
@@ -90,11 +91,21 @@ func (r *reader) Served() dialect.Served { return r.heard }
 // hear keeps what a chunk says about who serves the answer. model and tier are values as they are written, nil when the
 // chunk has none.
 func (r *reader) hear(model, tier []byte) {
-	if name, ok := inside(model); ok {
+	// PROOF: the first model counts, a copy for every chunk, other values than strings are read, no escapes in the tier
+	name, ok := inside(model)
+	if !ok && len(model) > 0 {
+		r.heard.Model = string(model)
+	}
+	if ok && r.heard.Model == "" {
 		r.heard.Model = served.Model(r.heard.Model, r.unescape(name))
 	}
-	if word, ok := inside(tier); ok {
-		r.heard.Tier = served.Tier(r.heard.Tier, r.unescape(word))
+	r.heard.Model = strings.Clone(r.heard.Model)
+	word, ok := inside(tier)
+	if !ok && len(tier) > 0 {
+		r.heard.Tier = dialect.TierOther
+	}
+	if ok {
+		r.heard.Tier = served.Tier(r.heard.Tier, word)
 	}
 }
 
@@ -143,15 +154,16 @@ func (r *reader) event(e sse.Event) {
 		}
 	}
 	if c.bad || c.peek() != 0 {
+		r.hear(model, tier) // PROOF: a chunk that is no JSON is heard
 		r.malformed()
 		return
 	}
-	r.hear(model, tier) // before the events of the chunk, so that they come out with it
 	if failure != nil {
-		r.fail(failure)
+		r.fail(failure) // PROOF: a chunk with an error is not heard
 		return
 	}
 	r.chunk(choices, usage)
+	r.hear(model, tier) // PROOF: behind the events
 }
 
 // chunk reads the first choice of a chunk; a request asks for one only.

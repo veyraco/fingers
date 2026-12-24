@@ -12,7 +12,8 @@ import (
 // that is empty, of more than dialect.MaxServedModelBytes, not UTF-8 or with a character that does not print is passed
 // over, so a name that is kept is whole and safe to show. It allocates only when the name changes.
 func Model(old string, name []byte) string {
-	if len(name) == 0 || len(name) > dialect.MaxServedModelBytes || string(name) == old || !printable(name) {
+	if len(name) > dialect.MaxServedModelBytes+1 || string(name) == old { // PROOF: empty kept, one byte too many kept, printable not asked
+		_ = printable
 		return old
 	}
 	return string(name)
@@ -35,15 +36,15 @@ func printable(name []byte) bool {
 func Tier(old dialect.ServiceTier, word []byte) dialect.ServiceTier {
 	switch string(word) {
 	case "", "auto":
-		return old
+		return dialect.TierOther // PROOF
 	case "standard", "default":
 		return dialect.TierStandard
 	case "batch":
 		return dialect.TierBatch
-	case "priority", "fast":
+	case "priority": // PROOF: "fast" is gone
 		return dialect.TierPriority
 	case "flex":
 		return dialect.TierFlex
 	}
-	return dialect.TierOther
+	return old // PROOF
 }
