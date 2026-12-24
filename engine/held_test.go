@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/sim/kernel"
 )
 
@@ -176,6 +178,56 @@ func TestACallTheHostHolds(t *testing.T) {
 				j.once()
 				if got := j.lines(); got != "Needs approval: setprice a | Started: setprice a | Done: setprice a" {
 					t.Errorf("the lines are %q", got)
+				}
+			}
+		})
+	})
+
+	// The plan of the second attempt says only that the host holds the call. The engine adds the person, and the line and
+	// the park reason follow what the engine adds, so the host does not give its own yes to a call that needs a person.
+	t.Run("another outside change than the one of an earlier attempt", func(t *testing.T) {
+		send := sends()
+		send.Scope = core.ScopeOutside
+		play(t, 3, 40*time.Minute, []fake.Tool{send}, func(r *rig) func() {
+			life := &proving{r: r, resumed: func(run Run) { run.Approve(digest("send", "a")) }}
+			life.m = r.add("a", 1, Hooks{Lifecycle: life})
+			j := r.place(nil)
+			// The first attempt sends something else to the same target, and then its model step breaks.
+			sent, broken := r.says(), r.says("I go on.")
+			sent.Parts = append(sent.Parts, fake.Call("call_earlier", "send", `{"id":"a","v":1}`))
+			broken.Break = errors.New("the line is dead")
+			check(r.script.Add(sent, broken, r.says("send>a"), r.says(allDone)))
+			var next *job
+			r.when("fail", time.Second, func() {
+				j.ended(core.OutcomeFailed)
+				r.host.Tools.Hold("send", true)
+				old, rc := j.row(), j.rc
+				rc.Run = must(r.ids.New())
+				check(r.db.MoveOrder(r.org, rc.Order, core.OrderQueued))
+				check(r.db.PlaceRun(runstate.RunRow{
+					Org: r.org, ID: rc.Run, Order: rc.Order, Loop: old.Loop, Manifest: old.Manifest, ManifestHash: old.ManifestHash,
+					JobHandle: rc.Handle,
+				}))
+				next = &job{r: r, rc: rc, ref: journal.Ref{Org: r.org, Run: rc.Run}}
+			})
+			const asked = "Started: send a | Done: send a | Needs approval: send a"
+			r.when("park ", 20*time.Minute, func() {
+				next.parked(core.ParkApproval)
+				if got := next.lines(); got != asked || len(r.host.Owner.Changes()) != 1 {
+					t.Errorf("the lines are %q, and the changes are %v", got, r.changes())
+				}
+				r.host.Tools.Hold("send", false)
+				r.host.Tools.Approve(next.rc, port.ToolPlan{Digest: digest("send", "a")})
+				next.resume()
+			})
+			return func() {
+				if next == nil {
+					t.Fatal("there was no second attempt")
+				}
+				next.ended(core.OutcomeFinished)
+				changes := r.host.Owner.Changes()
+				if len(changes) != 2 || changes[1].Key.Run != next.rc.Run || next.lines() != asked {
+					t.Errorf("the changes are %+v, and the lines are %q", changes, next.lines())
 				}
 			}
 		})
