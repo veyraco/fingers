@@ -406,14 +406,15 @@ func TestPicturesAreNotBytes(t *testing.T) {
 // A request that holds a picture teaches nothing about text: the provider counts a picture by its points, so its bytes would make
 // every later estimate wrong (FG21).
 func TestPicturesTeachNothing(t *testing.T) {
-	play(t, 5*time.Minute, setup{pictures: 40 << 10}, func(r *rig) {
+	in := setup{models: []port.ConnectionRef{fake.ModelAnthropic()}, pictures: 40 << 10}
+	play(t, 5*time.Minute, in, func(r *rig) {
 		r.model.usage = func(_ request, u *port.Usage) { u.Input = 20_000 }
 		r.says("shot>a")
 		r.says("shot>b")
 		r.says("All is tidy.")
 	}, func(r *rig) {
 		r.hasEnded(core.OutcomeFinished)
-		conn := fake.ModelOpenAI()
+		conn := in.models[0]
 		name, text := conn.Connection.String()+"/"+conn.Model, make([]byte, 8000)
 		got, want := r.c.counter(r.rc.Org).Count(name, text), new(core.LearnedCounter).Count(name, text)
 		if got != want {

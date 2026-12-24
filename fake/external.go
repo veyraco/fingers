@@ -76,6 +76,9 @@ type ExternalTurn struct {
 	Takes time.Duration // the time of the model
 	// LoseMirror loses the session entry of the turn on its way to the engine.
 	LoseMirror bool
+	// MirrorsLast mirrors the turn also when the answer to its last call says stop, as a worker has to (FG8). Without it the loop
+	// ends at once and the session does not know the result.
+	MirrorsLast bool
 }
 
 // ExternalCall is one scripted tool call of an external loop (FG8).
@@ -267,12 +270,16 @@ func (x *External) play(ctx context.Context, rc port.RunContext, in port.Externa
 			return over(ExternalStopped, "")
 		}
 		end.Turns++
-		for _, call := range turn.Calls {
+		stopped := false
+		for n, call := range turn.Calls {
 			stop, err := x.call(ctx, rc, in, call)
 			if err != nil {
 				return failed(err)
 			}
-			if stop {
+			if stopped = stop; stop {
+				if turn.MirrorsLast && n == len(turn.Calls)-1 {
+					break
+				}
 				return over(ExternalStopped, "")
 			}
 		}
@@ -296,6 +303,9 @@ func (x *External) play(ctx context.Context, rc port.RunContext, in port.Externa
 			if stored {
 				sequence, dropped = batch.Sequence, false
 			}
+		}
+		if stopped {
+			return over(ExternalStopped, "")
 		}
 		if len(turn.Calls) == 0 {
 			return over(ExternalFinished, turn.Text)

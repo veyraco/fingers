@@ -305,7 +305,8 @@ the run or without its answer: each says that confirmed entries are gone. Such a
 again under its own id, because only the calls of a later attempt are compared with the change rows (FG58). Recovery
 closes every key that is still open, writes what became of it, and ends the attempt; the life cycle decides whether
 there is another one. When a copy takes a parked run up and finds this out itself, it gives the run to recovery. In the
-epoch in which the entries were written no end can be written behind a gap; such a run parks.
+epoch in which the entries were written no end can be written behind a gap; such a run parks. When a person stops a parked run
+like this, it ends by its row alone, and nothing is written in the place of the lost entries.
 
 **A change row without its answer.** One rule holds for every way back into a run, a takeover, a hand-over and a resume, and for
 both loops, the engine's own and an external one; it stands in `engine/internal/unanswered`. A row that says done or unknown

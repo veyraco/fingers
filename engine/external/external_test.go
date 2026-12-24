@@ -823,7 +823,9 @@ func TestALoopWaitsForItsSubJob(t *testing.T) {
 	order.Do = func([]byte) port.ToolResult { return port.ToolResult{Body: []byte("placed"), WaitFor: child} }
 	play(t, 3, 30*time.Minute, append(tools(), order), func(r *rig) func() {
 		r.add("a", 1)
-		rc := r.place(turn("", "order>a"), done())
+		places := turn("", "order>a")
+		places.MirrorsLast = true // or the next start would not know that the order was placed, and the attempt would end
+		rc := r.place(places, done())
 		check(r.db.AddOrder(runstate.OrderRow{
 			Org: rc.Org, ID: child, ParentOrder: rc.Order, RootOrder: rc.Order, Depth: 1, State: core.OrderQueued,
 		}))

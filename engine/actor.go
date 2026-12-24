@@ -873,6 +873,9 @@ func (a *actor) answered(r *callResult) error {
 // are: the run applies them when somebody gives it a place again.
 func (a *actor) visit() (Verdict, error) {
 	entries, last, err := a.read()
+	if row := a.row; err == nil && last.Before(journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}) {
+		err = journal.ErrChain // its last entries are gone, or all of them: nothing may be written in their place
+	}
 	if err != nil {
 		return Ended, a.unread(err)
 	}
@@ -902,7 +905,7 @@ func (a *actor) visit() (Verdict, error) {
 	return Continue, nil
 }
 
-// unread looks whether a parked run was stopped whose journal has a gap or cannot be read: a person's stop never waits for a
+// unread looks whether a parked run was stopped whose journal lost entries or cannot be read: a person's stop never waits for a
 // journal. The objects with its large results are a part of it. Nothing is written into this journal: the next entry has no
 // place in it, or nobody knows what stands in front of it. Without a stop the run stays parked, and the error says why.
 func (a *actor) unread(why error) error {

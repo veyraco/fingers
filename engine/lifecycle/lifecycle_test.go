@@ -360,8 +360,8 @@ func TestStopOfParkedRun(t *testing.T) {
 	})
 }
 
-// A person's stop never waits for a journal, nor for an object that belongs to it. A parked run whose journal has a gap, cannot
-// be read or takes no entry ends by its row alone, and nothing is written behind the gap. Without a stop it stays parked.
+// A person's stop never waits for a journal, nor for an object that belongs to it. A parked run whose journal has a gap, lost its
+// last entry, cannot be read or takes no entry ends by its row alone, and nothing is written in the place of what is gone. Without a stop it stays parked.
 func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
 	for name, c := range map[string]struct {
 		breaks func(j *job)
@@ -387,6 +387,13 @@ func TestStopOfParkedRunWithoutAJournal(t *testing.T) {
 					e.Body = bytes.Clone(e.Body)
 					e.Body[len(e.Body)-1] ^= 1
 				}
+				check(j.r.kept.Append(ctx, j.ref, e))
+			}
+		}},
+		"its last entry is lost": {record: "open answer", breaks: func(j *job) {
+			ctx, all := context.Background(), j.stored()
+			check(j.r.kept.Drop(ctx, j.ref))
+			for _, e := range all[:len(all)-1] {
 				check(j.r.kept.Append(ctx, j.ref, e))
 			}
 		}},
@@ -486,8 +493,8 @@ func TestABrokenJournalIsSwept(t *testing.T) {
 						if n := must(sweeper.Sweep(context.Background())); n != 0 || j.recorded() != "open park" {
 							t.Errorf("the first sweep dropped %d journals, the record holds %q", n, j.recorded())
 						}
-						r.w.Runtime("test").Sleep(time.Second)
 					}
+					r.w.Runtime("test").Sleep(time.Second)
 					if n := must(sweeper.Sweep(context.Background())); n != 1 || len(j.stored()) != 0 || j.listed() {
 						t.Errorf("the last sweep dropped %d journals, %d entries are left", n, len(j.stored()))
 					}
