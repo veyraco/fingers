@@ -131,7 +131,7 @@ func (o *office) add(name string, id byte) *engineCopy {
 	sealer := journal.NewSealer(rt, c.ports.KeyRing)
 	c.life = lifecycle.New(lifecycle.Deps{
 		RT: rt, Lease: held, State: c.state, Journal: o.kept, Sealer: sealer, Objects: c.ports.Objects, Proof: c.ports.Proof,
-		Rules: rules{}, Sandbox: c.s, Approvals: person{},
+		Sandbox: c.s, Approvals: person{},
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	c.e = engine.New(engine.Deps{
@@ -175,12 +175,6 @@ func (message) Message(context.Context, port.RunContext) ([]dialect.ContentPart,
 
 // agrees is the proof that a job is done.
 var agrees = port.ProofResult{State: port.ProofProved, Evidence: port.Evidence{Kind: core.ProofOutsideEvent, ID: "the records agree"}}
-
-type rules struct{}
-
-func (rules) Rule(context.Context, port.RunContext) (port.DoneRule, error) {
-	return port.DoneRule{Name: "done"}, nil
-}
 
 // person says yes to the one call that asks.
 type person struct{}

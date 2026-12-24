@@ -87,6 +87,15 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 		it.result = internalError(it.Plan.Tool, errors.New("toolcall: the key of the call is closed"))
 		return nil
 	}
+	if wrote, err := b.carry(ctx, it); wrote {
+		if err := b.fenced(err, it.at); err != nil || b.verdict != Continue {
+			return err
+		}
+		if b.stopped() {
+			b.end(Stopped, it.at)
+			return nil
+		}
+	}
 	b.starts(it)
 	b.d.RT.Point("toolcall/start")
 	r, err := b.send(ctx, it)

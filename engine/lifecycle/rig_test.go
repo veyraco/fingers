@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -45,11 +46,12 @@ type rig struct {
 
 	// What a test may set before it adds a copy.
 	proof     port.ProofChecker // in place of the one of the host
-	failures  Failures
+	journal   journal.Store     // in place of kept, for the life cycle
 	approvals Approvals
 	sandbox   Sandbox
 	sdk       func(l *Lifecycle, r engine.Run) (engine.Verdict, error) // the loop of runs with core.LoopSDK
 	doubt     []runstate.ChangeRow                                     // changes of earlier attempts
+	sweeps    time.Duration                                            // how often a copy sweeps; 0 is every second
 
 	copies []*member
 	calls  int
@@ -128,9 +130,13 @@ func (r *rig) add(name string, id byte) *member {
 	if r.proof != nil {
 		proof = r.proof
 	}
+	kept := journal.Store(r.kept)
+	if r.journal != nil {
+		kept = r.journal
+	}
 	m.life = New(Deps{
-		RT: rt, Lease: held, State: state, Journal: r.kept, Sealer: sealer, Objects: m.ports.Objects, Proof: proof,
-		Rules: rules{}, Failures: r.failures, Approvals: r.approvals, Sandbox: r.sandbox,
+		RT: rt, Lease: held, State: state, Journal: kept, Sealer: sealer, Objects: m.ports.Objects, Proof: proof,
+		Shards: shards, Approvals: r.approvals, Sandbox: r.sandbox,
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	m.e = engine.New(engine.Deps{
@@ -146,7 +152,7 @@ func (r *rig) add(name string, id byte) *member {
 	m.k.Start()
 	rt.Go("sweep", func() {
 		for {
-			rt.Sleep(time.Second)
+			rt.Sleep(cmp.Or(r.sweeps, time.Second))
 			_ = m.e.Sweep(context.Background()) // the next one does what this one could not
 		}
 	})
@@ -179,12 +185,6 @@ type doubted struct {
 func (s doubted) ChangesOfOrder(ctx context.Context, org core.OrgID, id core.OrderID) ([]runstate.ChangeRow, error) {
 	rows, err := s.Store.ChangesOfOrder(ctx, org, id)
 	return append(rows, s.r.doubt...), err
-}
-
-type rules struct{}
-
-func (rules) Rule(context.Context, port.RunContext) (port.DoneRule, error) {
-	return port.DoneRule{Name: "done"}, nil
 }
 
 type orders struct{}
@@ -286,6 +286,7 @@ func (r *rig) place(loop core.LoopKind, change func(o *runstate.OrderRow)) *job 
 		Org: j.rc.Org, ID: j.rc.Order, Kind: j.rc.OrderKind, RunKind: j.rc.Kind, Priority: j.rc.Priority,
 		AgentInstallation: j.rc.Installation, TaskID: j.rc.Task, StartedBy: j.rc.StartedBy, PrincipalRef: j.rc.Principal,
 		ProofKind: core.ProofOutsideEvent, CapActiveSeconds: 7200, LongestRunSeconds: 7200, State: core.OrderQueued,
+		DoneCheck: "done",
 	}
 	if change != nil {
 		change(&o)
@@ -383,14 +384,14 @@ func (j *job) kinds() string {
 	return strings.Join(out, " ")
 }
 
-// record returns the packed record of the run, or nothing.
+// record returns the packed record of the run as text, or nothing.
 func (j *job) record() string {
-	r, err := j.r.host.Objects.Connect(core.NewRuntime()).Get(context.Background(), j.rc.Org, RecordKey(j.ref, j.row().Attempt))
+	r, err := j.r.host.Objects.Connect(core.NewRuntime()).Get(context.Background(), j.rc.Org, RecordKey(j.ref))
 	if err != nil {
 		return ""
 	}
 	defer r.Close()
-	return string(must(io.ReadAll(r)))
+	return string(must(io.ReadAll(journal.NewRecordReader(r))))
 }
 
 // listed reports whether the sweeper may drop the journal of the run.

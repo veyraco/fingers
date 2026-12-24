@@ -1,16 +1,19 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine"
@@ -40,9 +43,13 @@ func TestDeliveryOnTime(t *testing.T) {
 			if got := j.kinds(); got != "open answer results answer results answer close" {
 				t.Errorf("the journal is %s", got)
 			}
-			swept = must(journal.Sweeper{Store: r.kept, Clock: m.rt, Keep: time.Minute}.Sweep(context.Background()))
+			stored := must(r.host.Objects.Connect(core.NewRuntime()).Get(context.Background(), j.rc.Org, RecordKey(j.ref)))
+			if head := must(io.ReadAll(stored)); !bytes.HasPrefix(head, []byte("\x28\xb5\x2f\xfd")) {
+				t.Errorf("the record is stored as %q...", head[:min(len(head), 40)])
+			}
+			swept = must(journal.Sweeper{Store: r.kept, Clock: m.rt, Keep: time.Minute, Ready: m.life.Ready}.Sweep(context.Background()))
 			record := j.record()
-			check(m.life.Pack(context.Background(), j.ref, 1)) // once more, when the journal is gone
+			check(m.life.Pack(context.Background(), j.ref)) // once more, when the journal is gone
 			if j.record() != record {
 				t.Error("packing again changed the record")
 			}
@@ -66,26 +73,50 @@ func TestDeliveryOnTime(t *testing.T) {
 // A job whose proof comes later gives its place back and waits without a clock (FG14).
 func TestWaitingForProof(t *testing.T) {
 	named, ordered := time.Date(2031, 5, 1, 12, 0, 0, 0, time.UTC), time.Date(2032, 5, 1, 12, 0, 0, 0, time.UTC)
+	const week = 7 * 24 * 60 * 60
 	for name, c := range map[string]struct {
 		kind    core.ProofKind
 		named   time.Time
 		due     time.Time
 		dueKind core.DueKind
+		within  int32         // the days in which a silent person accepts, as the order has them
+		after   time.Duration // the due time counted from the end of the run, in place of due
+		unasked bool          // the order has no check
 	}{
-		"a draft until a day":                  {core.ProofDraftAcceptance, named, named, core.DueSilentAcceptance},
+		"a draft until a day":                  {kind: core.ProofDraftAcceptance, named: named, due: named, dueKind: core.DueSilentAcceptance},
 		"a draft without a day":                {kind: core.ProofDraftAcceptance},
-		"an event until a day":                 {core.ProofOutsideEvent, named, named, core.DueProofDeadline},
-		"an event until the order is too late": {core.ProofOutsideEvent, time.Time{}, ordered, core.DueProofDeadline},
+		"a draft that its order gives a week":  {kind: core.ProofDraftAcceptance, within: week, after: week * time.Second, dueKind: core.DueSilentAcceptance},
+		"a named day goes before the week":     {kind: core.ProofDraftAcceptance, named: named, due: named, dueKind: core.DueSilentAcceptance, within: week},
+		"an event until a day":                 {kind: core.ProofOutsideEvent, named: named, due: named, dueKind: core.DueProofDeadline},
+		"an event until the order is too late": {kind: core.ProofOutsideEvent, due: ordered, dueKind: core.DueProofDeadline, within: week},
+		"an event without a check":             {kind: core.ProofOutsideEvent, due: ordered, dueKind: core.DueProofDeadline, unasked: true},
+		"a draft without a check":              {kind: core.ProofDraftAcceptance, unasked: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 1, time.Minute, nil, func(r *rig) func() {
 				r.add("a", 1)
-				j := r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.ProofKind, o.DeadlineAt = c.kind, ordered })
-				check(r.host.Proofs.Set("done", later(c.kind, c.named)))
+				j := r.place(core.LoopEngine, func(o *runstate.OrderRow) {
+					o.ProofKind, o.DeadlineAt, o.AcceptWithinSeconds = c.kind, ordered, c.within
+					if c.unasked { // a check that is asked all the same says that the job is done
+						o.DoneCheck = ""
+					}
+				})
+				answer := later(c.kind, c.named)
+				if c.unasked {
+					answer = proved(c.kind, "asked all the same")
+				}
+				check(r.host.Proofs.Set("done", answer))
 				check(r.script.Add(r.says(allDone)))
 				return func() {
 					j.ended(core.OutcomeWaitingForProof, core.OrderWaitingForProof, "open answer close")
-					if o := j.order(); !o.DueAt.Equal(c.due) || o.DueKind != c.dueKind || len(o.Evidence) != 0 {
+					o, due := j.order(), c.due
+					if c.after != 0 { // counted from the moment of the decision, which stands in the close entry
+						due = closing(j).GetDueAt().AsTime()
+						if off := due.Sub(j.row().EndedAt) - c.after; off.Abs() > time.Minute {
+							t.Errorf("the order waits until %v, want %s after the end of the run", due, c.after)
+						}
+					}
+					if !o.DueAt.Equal(due) || o.DueKind != c.dueKind || len(o.Evidence) != 0 {
 						t.Errorf("the order waits until %v for %s with the evidence %q", o.DueAt, o.DueKind, o.Evidence)
 					}
 					if held := j.held(); len(held) != 1 || held[0] > 5*time.Second {
@@ -119,7 +150,7 @@ func TestDraftThatWasCutOff(t *testing.T) {
 				check(r.script.Add(first, second, r.says("Dear sir or madam, thank you.")))
 				return func() {
 					j.ended(core.OutcomeWaitingForProof, core.OrderWaitingForProof, "open answer answer answer close")
-					if n := strings.Count(r.lastRequest(), unfinishedAnswer); n != 2 {
+					if n := strings.Count(r.lastRequest(), texts.Get("engine/answer_unfinished.txt")); n != 2 {
 						t.Errorf("the model was told %d times that its answer did not come to its end, want twice", n)
 					}
 				}
@@ -304,11 +335,22 @@ func TestStopOfParkedRun(t *testing.T) {
 		m := r.add("a", 1)
 		j := r.place(core.LoopEngine, nil)
 		check(r.script.Add(r.says("setprice>a")))
-		r.when(j.is(core.RunParked), time.Minute, func() { j.send(journal.SignalStop, 1, "") })
+		r.when(j.is(core.RunParked), time.Minute, func() {
+			// A journal that is listed too early stays while its run has not ended (FG34).
+			check(r.kept.Close(context.Background(), j.ref, m.rt.Now().Add(-time.Minute)))
+			sweeper := journal.Sweeper{Store: r.kept, Clock: m.rt, Keep: time.Nanosecond, Ready: m.life.Ready}
+			if n := must(sweeper.Sweep(context.Background())); n != 0 || j.record() != "" {
+				t.Errorf("the sweeper dropped %d journals of a parked run, and packed it as %q", n, j.record())
+			}
+			j.send(journal.SignalStop, 1, "")
+		})
 		return func() {
 			j.ended(core.OutcomeStopped, core.OrderNotFinished, "open answer park steer close")
 			if len(j.held()) != 1 || len(r.host.Owner.Changes()) != 0 {
 				t.Errorf("the run had its place for %v and made %d changes", j.held(), len(r.host.Owner.Changes()))
+			}
+			if rows := j.changes(); len(rows) != 1 || rows[0] != core.ChangeRefused { // the call was never sent
+				t.Errorf("the change rows of the ended run are %v, want one that is refused", rows)
 			}
 			if m.life.Stats().Packed != 1 || j.record() == "" {
 				t.Error("the run was not packed")
@@ -511,22 +553,6 @@ func TestSubJob(t *testing.T) {
 	})
 }
 
-// seen remembers failures as a host does.
-type seen map[core.OrderID]map[core.RunID]string
-
-func (s seen) Seen(_ context.Context, rc port.RunContext, fingerprint string) (bool, error) {
-	if s[rc.Order] == nil {
-		s[rc.Order] = map[core.RunID]string{}
-	}
-	s[rc.Order][rc.Run] = fingerprint
-	for run, other := range s[rc.Order] {
-		if run != rc.Run && other == fingerprint {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
 // Another attempt begins by itself only after a failure of the platform or a provider, as often as the job definition says,
 // never after the same error, and never while nobody knows whether a change was made that must not be made twice (FG16,
 // FG33, W63).
@@ -547,7 +573,6 @@ func TestAttempts(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		allowed  int16
-		failures bool
 		doubt    []runstate.ChangeRow
 		script   []func(r *rig) fake.Answer
 		attempts int16
@@ -556,22 +581,19 @@ func TestAttempts(t *testing.T) {
 		"the second one is done":        {script: []func(*rig) fake.Answer{breaks(down)}, attempts: 2, done: true},
 		"two when nothing is said":      {script: []func(*rig) fake.Answer{breaks(down), breaks(dead)}, attempts: 2},
 		"one is allowed":                {allowed: 1, script: []func(*rig) fake.Answer{breaks(down)}, attempts: 1},
-		"three, other errors":           {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(down), breaks(dead)}, attempts: 3, done: true},
-		"three, the same error":         {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(down), breaks(down)}, attempts: 2},
-		"three, nobody remembers":       {allowed: 3, script: []func(*rig) fake.Answer{breaks(down), breaks(dead)}, attempts: 2},
-		"the request was refused":       {allowed: 3, failures: true, script: []func(*rig) fake.Answer{refuses(port.ErrBadRequest{Detail: "too many tools"})}, attempts: 1},
-		"the answer was cut at once":    {allowed: 3, failures: true, script: []func(*rig) fake.Answer{refuses(port.ErrCut{})}, attempts: 1},
-		"the account is used up":        {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(port.ErrCapReached{Started: true})}, attempts: 1},
-		"the sign-in failed":            {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(port.ErrAuthFailed{Started: true})}, attempts: 1},
-		"the model is not known":        {allowed: 3, failures: true, script: []func(*rig) fake.Answer{breaks(port.ErrUnknownModel{Started: true})}, attempts: 1},
+		"three, other errors":           {allowed: 3, script: []func(*rig) fake.Answer{breaks(down), breaks(dead)}, attempts: 3, done: true},
+		"three, the same error":         {allowed: 3, script: []func(*rig) fake.Answer{breaks(down), breaks(down)}, attempts: 2},
+		"the request was refused":       {allowed: 3, script: []func(*rig) fake.Answer{refuses(port.ErrBadRequest{Detail: "too many tools"})}, attempts: 1},
+		"the answer was cut at once":    {allowed: 3, script: []func(*rig) fake.Answer{refuses(port.ErrCut{})}, attempts: 1},
+		"the account is used up":        {allowed: 3, script: []func(*rig) fake.Answer{breaks(port.ErrCapReached{Started: true})}, attempts: 1},
+		"the sign-in failed":            {allowed: 3, script: []func(*rig) fake.Answer{breaks(port.ErrAuthFailed{Started: true})}, attempts: 1},
+		"the model is not known":        {allowed: 3, script: []func(*rig) fake.Answer{breaks(port.ErrUnknownModel{Started: true})}, attempts: 1},
 		"a change is in doubt":          {doubt: unknown(core.EffectNotRepeatable), script: []func(*rig) fake.Answer{breaks(down)}, attempts: 1},
 		"a change that can be repeated": {doubt: unknown(core.EffectRepeatable), script: []func(*rig) fake.Answer{breaks(down)}, attempts: 2, done: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 2, 2*time.Minute, nil, func(r *rig) func() {
-				if r.doubt = c.doubt; c.failures {
-					r.failures = seen{}
-				}
+				r.doubt = c.doubt
 				r.add("a", 1)
 				j := r.place(core.LoopEngine, func(o *runstate.OrderRow) { o.AttemptsAllowed = c.allowed })
 				j.repeats()
@@ -621,9 +643,10 @@ func TestDeathBetweenEntryAndRow(t *testing.T) {
 			entry: 3, answer: func(r *rig) fake.Answer { return r.says(allDone) }, proof: later(core.ProofOutsideEvent, time.Time{}),
 			outcome: core.OutcomeWaitingForProof, order: core.OrderWaitingForProof, kinds: "open answer close",
 		},
+		// The entry says that another attempt follows, so the repeat queues the order as the first write would have (FG16).
 		"failed": {
 			entry: 2, answer: broken, proof: proved(core.ProofOutsideEvent, "the reply"),
-			outcome: core.OutcomeFailed, order: core.OrderNotFinished, kinds: "open close",
+			outcome: core.OutcomeFailed, order: core.OrderQueued, kinds: "open close",
 		},
 		"parked": {
 			entry: 3, answer: func(r *rig) fake.Answer { return r.says("setprice>a") }, proof: proved(core.ProofOutsideEvent, "the reply"),
@@ -659,7 +682,7 @@ func TestDeathBetweenEntryAndRow(t *testing.T) {
 						}
 						j.ended(c.outcome, c.order, c.kinds)
 						switch o := j.order(); {
-						case c.outcome == core.OutcomeFinished && string(o.Evidence) != `{"kind":1,"id":"the reply"}`:
+						case c.outcome == core.OutcomeFinished && string(o.Evidence) != `{"kind":1,"id":"the reply","digest":"0102`+strings.Repeat("0", 60)+`"}`:
 							t.Errorf("the evidence is %s", o.Evidence)
 						case c.outcome == core.OutcomeWaitingForProof && (!o.DueAt.Equal(deadline) || o.DueKind != core.DueProofDeadline):
 							t.Errorf("the order waits until %v for %s", o.DueAt, o.DueKind)
@@ -724,7 +747,8 @@ func TestSecondEnd(t *testing.T) {
 					return l.Fail(ctx, run, engine.Cause{Kind: engine.CauseError, Err: errors.New("late")})
 				},
 				func() (engine.Verdict, error) { // an end that did not see the entry of the first one
-					return l.end(ctx, run.Fence(), run.Row(), ending{outcome: core.OutcomeStopped, state: core.OrderNotFinished}, journal.Pos{})
+					stop := ending{outcome: core.OutcomeStopped, state: core.OrderNotFinished}
+					return l.end(ctx, run.Fence(), run.Row(), stop, runstate.Flags{}, journal.Pos{}, 0)
 				},
 			} {
 				if v, err := end(); v != engine.Ended || err != nil {
@@ -758,8 +782,12 @@ func TestPackingWaitsForNobody(t *testing.T) {
 		j := r.place(core.LoopEngine, nil)
 		check(r.script.Add(r.says(allDone)))
 		r.when(j.is(core.RunEnded), 5*time.Second, func() {
-			if s := m.life.Stats(); s.Packing != 1 || s.Packed != 0 || j.record() != "" || j.listed() {
+			if s := m.life.Stats(); s.Packing != 1 || s.Packed != 0 || j.record() != "" {
 				t.Errorf("packing before the objects are back: %+v", s)
+			}
+			sweeper := journal.Sweeper{Store: r.kept, Clock: m.rt, Keep: time.Nanosecond, Ready: m.life.Ready}
+			if n, _ := sweeper.Sweep(context.Background()); n != 0 {
+				t.Error("the sweeper dropped the journal of a run that has no record")
 			}
 		})
 		return func() {

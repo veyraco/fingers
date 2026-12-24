@@ -218,6 +218,10 @@ func StoredResult(r port.ToolResult) string {
 	return string(out)
 }
 
+// ReadStoredResult returns the result that StoredResult made a short form of. ok is false when ref holds none, which is so for
+// a change inside the platform.
+func ReadStoredResult(ref string) (r port.ToolResult, ok bool) { return readResult(ref) }
+
 // readResult reads what StoredResult wrote. ok is false for a row without a result or with a reference to an object.
 func readResult(ref string) (r port.ToolResult, ok bool) {
 	var s storedResult

@@ -4,10 +4,10 @@
 // The files:
 //
 //	lifecycle.go    what the package works with; parking and resuming
-//	finish.go       the proof step: done, not done yet, or the proof comes later
+//	finish.go       the proof step: done, not done yet, the proof comes later, or the check does not answer
 //	fail.go         the end of an attempt that is not done, and the decision about another attempt
 //	close.go        the close entry and the end of the run; the state write that a dead copy left out
-//	pack.go         the record of a closed run, which is written after the run gave its place back
+//	pack.go         the record of a closed run, written after the run gave its place back; what the sweeper may drop
 //	write.go        how long a call to a store or to a port is tried again
 //
 // Invariants:
@@ -15,8 +15,12 @@
 //   - The journal entry comes before the state row, when a run parks and when it closes. A copy that dies in between
 //     leaves an entry that says what the row must become, and the row is written again from it (Settle). Both writes
 //     change nothing the second time.
-//   - A run has at most one close entry, and that entry is final: whatever is asked of the run afterwards, only the state
-//     write of that entry is made again (RC70).
+//   - A run has at most one close entry, and that entry is final: whatever is asked of the run afterwards, only what it
+//     holds is written again (RC70). It holds the whole end, so that every repeat writes the same (FG15).
+//   - The end of a run is made in this order: the close entry, the journal is listed for the sweeper, the row, the record.
+//     The sweeper drops a listed journal only when Ready says that the row shows the end and the record is stored (FG34).
+//   - No change row of an ended run stays planned (FG33).
+//   - What the run had read is given to the order at every park and at the end (FG51).
 //   - An order is done only with the id of an evidence that named code returned (FG12, FG13). What the model says about its
 //     work is never looked at.
 //   - The end of a run, the state of its order and the evidence are one write (FG15).
@@ -41,20 +45,6 @@ import (
 	"github.com/veyraco/fingers/runstate"
 )
 
-// DoneRules gives the definition of done of an order: the name of the check in code and its parameters (FG10, FG12). The
-// order fixed them when it was placed, so the answer for one order never changes.
-type DoneRules interface {
-	// Rule returns the rule of the order of a run. Its Kind is not used: the order row says which proof is needed.
-	Rule(ctx context.Context, rc port.RunContext) (port.DoneRule, error)
-}
-
-// Failures remembers why the attempts of an order failed (FG16, W63).
-type Failures interface {
-	// Seen records the fingerprint of the error that ended this run, and reports whether an earlier attempt of the same
-	// order ended with the same one. The same question about the same run gets the same answer.
-	Seen(ctx context.Context, rc port.RunContext, fingerprint string) (bool, error)
-}
-
 // Approvals gives the yeses that came while a run was parked (U18, S-101): of people, and of the host for the calls that
 // it holds.
 type Approvals interface {
@@ -71,7 +61,8 @@ type Sandbox interface {
 	Release(ctx context.Context, r engine.Run) (checkpoint string, err error)
 }
 
-// Deps is what a life cycle works with (FG15). All fields are needed, except the three whose comment says otherwise.
+// Deps is what a life cycle works with (FG15). All fields are needed, except the three whose comment says otherwise. The
+// definition of done of an order and the failures of its attempts are in the order row.
 type Deps struct {
 	RT      core.Runtime
 	Lease   engine.LeaseView
@@ -80,12 +71,11 @@ type Deps struct {
 	Sealer  journal.Sealer
 	Objects port.Objects
 	Proof   port.ProofChecker
-	Rules   DoneRules
+	// Shards is the number of run shards, with which Ready leaves alone the journals of shards that this copy does not
+	// hold, before it reads anything. It may be zero: then Ready reads the row of the run first.
+	Shards uint16
 	// Sandbox may be nil. Then no run here has a sandbox, and the names of saved files stay as they are.
 	Sandbox Sandbox
-	// Failures may be nil. Then only the first attempt of an order is followed by another one: nobody can say whether a
-	// later one failed for the same reason as the one before it.
-	Failures Failures
 	// Approvals may be nil. Then a run that waited for a person asks again when it goes on.
 	Approvals Approvals
 }
@@ -96,7 +86,7 @@ type Lifecycle struct {
 	d Deps
 
 	mu      sync.Mutex // never held while something waits
-	waiting []closedRun
+	waiting []journal.Ref
 	stats   Stats
 }
 
@@ -113,7 +103,9 @@ func New(d Deps) *Lifecycle { return &Lifecycle{d: d} }
 // more, so the engine ends it.
 func (l *Lifecycle) Park(ctx context.Context, r engine.Run, why core.ParkReason, due time.Time, note string) error {
 	rc, saved := r.Context(), l.leave(ctx, r).CheckpointRef
-	in := runstate.ParkInput{Org: rc.Org, Run: rc.Run, Order: rc.Order, Reason: why, DueAt: due, CheckpointRef: saved}
+	in := runstate.ParkInput{
+		Org: rc.Org, Run: rc.Run, Order: rc.Order, Reason: why, DueAt: due, CheckpointRef: saved, Flags: r.Flags(),
+	}
 	if why != core.ParkJournalUnavailable {
 		entry := &journalv1.Park{Reason: uint32(why), CheckpointRef: saved, Note: note}
 		if !due.IsZero() {

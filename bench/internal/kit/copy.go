@@ -160,7 +160,7 @@ func NewCopy(in Setup) (*Copy, error) {
 	}
 	held, state := &lease{}, c.db.Connect(c.State)
 	c.Life = lifecycle.New(lifecycle.Deps{
-		RT: rt, Lease: held, State: state, Journal: kept, Sealer: c.Sealer, Objects: ports.Objects, Proof: ports.Proof, Rules: oneRule{},
+		RT: rt, Lease: held, State: state, Journal: kept, Sealer: c.Sealer, Objects: ports.Objects, Proof: ports.Proof,
 	})
 	hooks := engine.Hooks{Lifecycle: c.Life}
 	if in.Context != nil {
@@ -206,7 +206,7 @@ func (c *Copy) Place(org int, data any) error {
 	if err := c.db.AddOrder(runstate.OrderRow{
 		Org: rc.Org, ID: rc.Order, Kind: rc.OrderKind, RunKind: rc.Kind, Priority: rc.Priority, AgentInstallation: rc.Installation,
 		TaskID: rc.Task, StartedBy: rc.StartedBy, PrincipalRef: rc.Principal, ProofKind: core.ProofOutsideEvent,
-		CapActiveSeconds: 7200, LongestRunSeconds: 7200, AttemptsAllowed: 1, State: core.OrderQueued,
+		CapActiveSeconds: 7200, LongestRunSeconds: 7200, AttemptsAllowed: 1, State: core.OrderQueued, DoneCheck: "done",
 	}); err != nil {
 		return err
 	}
@@ -390,17 +390,11 @@ func (d records) Model(ctx context.Context, c port.ConnectionRef) (port.ModelRec
 	return record, err
 }
 
-// oneOrder gives every order the same text, and oneRule the same check.
+// oneOrder gives every order the same text.
 type oneOrder struct{}
 
 func (oneOrder) Message(context.Context, port.RunContext) ([]dialect.ContentPart, error) {
 	return []dialect.ContentPart{{Kind: dialect.ContentText, Text: []byte("Tidy the records of the spring season.")}}, nil
-}
-
-type oneRule struct{}
-
-func (oneRule) Rule(context.Context, port.RunContext) (port.DoneRule, error) {
-	return port.DoneRule{Name: "done"}, nil
 }
 
 // nowhere takes records, updates and objects and keeps none.

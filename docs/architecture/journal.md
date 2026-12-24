@@ -133,7 +133,10 @@ and never loses it. A message stays in the table until the journal is dropped; `
 With `Sweeper.Ready` the first two may change places: the list then also shows which journals still have to be packed, and a
 copy that dies between the two loses no record. `Ready` is asked before each drop. It says that the row of the run shows its end
 and that the record is stored; what is missing it may do, and answer no until a later pass. A journal that is not ready stays
-on the list. Nobody supplies `Ready` yet, so the life cycle packs first.
+on the list. The life cycle supplies it (`lifecycle.Lifecycle.Ready`): it lists the journal right after the close entry, before
+the row, and packs after the row. A listed journal goes only when the run has ended and the object `lifecycle.RecordKey` is
+there; a record that is missing is packed then, so a copy that died before it packed loses nothing. A copy looks only at the run
+shards that it holds.
 
 `Unpack` gives back every accepted entry with its position, kind, time and body, for a run that is opened again. The
 bodies are sealed anew. A record that is cut off or lost a line is an error, never a shorter run.
@@ -185,4 +188,6 @@ One run with a line of every type (hashes are shortened here):
 - What a person decided is not in the journal, only that the run went on; a comment comes as a `correction`. An
   assessment given after the run is stored by the host, and a record is never written again.
 - A reader refuses a field it does not know. A change of the format is a new version with a converter.
-- The record is plain text. `port.Objects` encrypts it. The caller names the object, and compresses it if it wants to.
+- The record is plain text. `port.Objects` encrypts it. The caller names the object. The life cycle stores it compressed:
+  `NewRecordWriter` writes Zstandard frames of at most 1 MiB of text each, and `NewRecordReader` reads them. It takes a
+  record that was stored plain as well, which it tells apart by the first four bytes, so `Unpack` and `RecordRef` read both.

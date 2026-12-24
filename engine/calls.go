@@ -124,7 +124,8 @@ func (l *loop) runCalls(ctx context.Context, a *answer) (more bool, err error) {
 	if l.phase() != phaseResults {
 		l.enter(phaseResults)
 	}
-	if err := l.h.results(ctx, a, b.results()); err != nil {
+	// What else ends the run goes before the wait for a sub-job: the run that goes on looks at its sub-jobs again.
+	if err := l.h.results(ctx, a, b.results()); err != nil && (after == nil || !waitsForSubJobs(err)) {
 		return false, err
 	}
 	if after != nil {
@@ -186,8 +187,8 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 			asks := b.number(about.Number)
 			// The results so far are safe before the run waits: it may lose its place in the meantime.
 			l.enter(phaseResults)
-			if err := l.h.results(ctx, b.a, b.results()); err != nil {
-				return nil, err
+			if err := l.h.results(ctx, b.a, b.results()); err != nil && !waitsForSubJobs(err) {
+				return nil, err // the wait for a sub-job comes when the calls of the turn have run
 			}
 			waiting := asks.plan
 			waiting.Plan.Approval = out.Need // a rule of the engine can have added a person to what the plan says (U18)

@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
@@ -59,6 +61,7 @@ type plainLifecycle struct {
 func (l plainLifecycle) Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error {
 	in := runstate.ParkInput{
 		Org: r.Context().Org, Run: r.Context().Run, Order: r.Context().Order, Reason: why, OrderState: core.OrderParked, DueAt: due,
+		Flags: r.Flags(),
 	}
 	if why != core.ParkJournalUnavailable {
 		at, err := appendBody(r, journal.KindPark, &journalv1.Park{Reason: uint32(why), DueAt: dueBody(due), Note: note})
@@ -98,7 +101,7 @@ func (l plainLifecycle) Fail(ctx context.Context, r Run, cause Cause) (Verdict, 
 	}
 	_, err = l.state(r).EndRun(ctx, r.Fence(), runstate.EndInput{
 		Org: r.Context().Org, Run: r.Context().Run, Order: r.Context().Order, Outcome: outcome, OrderState: core.OrderNotFinished,
-		LastEpoch: at.Epoch, LastNumber: at.Number,
+		LastEpoch: at.Epoch, LastNumber: at.Number, Flags: r.Flags(),
 	})
 	return Ended, err
 }
@@ -213,6 +216,12 @@ func noticeKind(text []byte) journalv1.NoticeKind {
 		return journalv1.NoticeKind_NOTICE_KIND_SANDBOX_REPLACED
 	case string(prompt.MemoryLate().Text):
 		return journalv1.NoticeKind_NOTICE_KIND_MEMORY_LATE
+	case texts.Get("engine/sub_job_ended.txt"):
+		return journalv1.NoticeKind_NOTICE_KIND_SUB_JOB_ENDED
+	}
+	// The notice about a failed proof names the missing points behind its first line (FG12).
+	if first, _, _ := strings.Cut(texts.Get("engine/proof_missing.txt"), "\n"); strings.HasPrefix(string(text), first) {
+		return journalv1.NoticeKind_NOTICE_KIND_PROOF_MISSING
 	}
 	return journalv1.NoticeKind_NOTICE_KIND_OTHER
 }

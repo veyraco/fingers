@@ -7,9 +7,7 @@ the legacy text. The folder `engine/` holds the texts that the legacy tree does 
 below). Go reads the files through the package `conformance/texts` (`texts.Get`), which embeds this folder;
 the module `dialect` holds checked copies of `dialect/`; Rust includes the files (`include_str!`). No Go or
 Rust source repeats one of these texts as a string of its own, with one exception: `session/texts.go` holds the
-texts around a session entry cut at their placeholders; `TestTexts` compares them with the files. One more is owed:
-`engine/lifecycle/finish.go` still has the words of `engine/proof_missing.txt` and `engine/answer_unfinished.txt` as
-constants, and nothing compares them with the files yet.
+texts around a session entry cut at their placeholders; `TestTexts` compares them with the files.
 
 The wording is behaviour that models were evaluated with, and some of it is part of prompts that providers
 cache and of turns that sessions store. Do not improve it. A changed byte is a change of behaviour and needs
@@ -106,6 +104,9 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/compaction_change_unknown.txt` | Ends the line of a change whose outcome nobody knows | none, GR658 |
 | `engine/compaction_changes_left_out.txt` | The first line when there are more changes than the model gets | none, GR658 |
 | `engine/sandbox_result_unknown.txt` | The result of a call that changes something in the sandbox and got no answer, when a second run could do harm | none, FG33 |
+| `engine/sub_job_ended.txt` | One message when a run that waited for its sub-jobs goes on and all of them have ended | none, FG49 |
+| `engine/change_not_made.txt` | The result of a call of which a person said that its change was not made | none, FG33 |
+| `engine/change_confirmed.txt` | The stored result of a change that a person said was made | none, FG33 |
 
 A new text is added the same way, in the pull request that needs it: the file, its entry with the decision
 code, and a description of each new placeholder. The wording of these texts is a first version; it changes

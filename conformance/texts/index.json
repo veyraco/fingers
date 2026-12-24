@@ -2625,7 +2625,7 @@
    "users": [
     "engine/lifecycle"
    ],
-   "note": "The first line of the message when a check found that the job is not done. The missing points follow, one per line, each after a hyphen and a space. The life cycle also knows the message by this line when it counts the returns to the model. engine/lifecycle/finish.go still has the words as a constant.",
+   "note": "The first line of the message when a check found that the job is not done. The missing points follow, one per line, each after a hyphen and a space. The life cycle also knows the message by this line when it counts the returns to the model.",
    "bytes": 125,
    "sha256": "156c0ef4518343f1c446d07e381225127e7bfc82507ae363b9b1d30e1d4d700c"
   },
@@ -2636,7 +2636,7 @@
    "users": [
     "engine/lifecycle"
    ],
-   "note": "The one missing point behind engine/proof_missing.txt when the proof of the job comes later and the last answer was cut off. engine/lifecycle/finish.go still has the words as a constant.",
+   "note": "The one missing point behind engine/proof_missing.txt when the proof of the job comes later and the last answer was cut off.",
    "bytes": 41,
    "sha256": "2dafa4d79f46a290ba3cf0db6f9a1935899fd83750e1f65fa87c421e18ea0379"
   },
@@ -2716,6 +2716,39 @@
    "note": "The result of a call that changes something in the sandbox and got no answer, when a second run could do harm. Nobody can be asked what became of it.",
    "bytes": 188,
    "sha256": "43618a5471418afd9ceca7b07392859a72633686fb709981cedd01907da129a6"
+  },
+  {
+   "file": "engine/sub_job_ended.txt",
+   "source": null,
+   "decision": "FG49",
+   "users": [
+    "engine"
+   ],
+   "note": "One message when a run that waited for its sub-jobs goes on and all of them have ended. Their results are not copied into the run.",
+   "bytes": 114,
+   "sha256": "ad4aef289197a88f0f59628a0f6e0fa488a8772a16dacf9baca10802dbfd5c76"
+  },
+  {
+   "file": "engine/change_not_made.txt",
+   "source": null,
+   "decision": "FG33",
+   "users": [
+    "engine"
+   ],
+   "note": "The result of a call when nobody could say whether its change was made and a person then said that it was not.",
+   "bytes": 86,
+   "sha256": "60e66b376eb2ef00838be380a671f128c22572b50fa466fa8f7b64a6f4412a48"
+  },
+  {
+   "file": "engine/change_confirmed.txt",
+   "source": null,
+   "decision": "FG33",
+   "users": [
+    "engine"
+   ],
+   "note": "The stored result of a change that a person said was made: whoever takes that answer passes this text on with it (runstate, DecideChange).",
+   "bytes": 92,
+   "sha256": "1e5c683e93104fb70e4b3e660721df0972d2d1db2a56a59358dac18f74a3c9d0"
   }
  ]
 }
