@@ -663,7 +663,7 @@ func behindGap(p *probe) {
 		return
 	}
 	r.policy = func(q *request) deed {
-		return deed{gap: false, stop: q.kind == aCall && q.loop.saidLost}
+		return deed{gap: q.kind == aBatch && q.batch.GetSequence() == 3 && q.nth == 1, stop: q.kind == aCall && q.loop.saidLost}
 	}
 	s, ok := p.begin(r, "1-2")
 	if ok && !p.until(kits.Patience, func() bool { return s.ended }) {
