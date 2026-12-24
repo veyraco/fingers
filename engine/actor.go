@@ -519,7 +519,7 @@ func (a *actor) start(ctx context.Context) error {
 		OrderMessage: order.Text, OrderContent: partsBody(order.Content), GapSeconds: a.rc.Manifest.Doc.GapSeconds,
 	}
 	// An attempt begins with what the attempts and sub-jobs of its order have read already (FG51).
-	flags := a.order.Flags.Join(runstate.Flags{})
+	flags := runstate.Flags{}.Join(runstate.Flags{}) // PROOF
 	a.flagsRead.Store(&flags)
 	start.PrivateRead, start.Hosts = flags.PrivateRead, flags.Hosts
 	start.MemoryCore, start.MemoryLate = memory()
@@ -658,7 +658,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		row := &rows[i]
 		key := row.Key
 		// A row that was refused while the run waited for a person's answer is that answer: the change was not made.
-		notMade := row.State == core.ChangeRefused && !row.Sandbox && !a.askedAt.IsZero() && row.SettledAt.After(a.askedAt)
+		notMade := row.State == core.ChangeRefused && !row.Sandbox && !a.askedAt.IsZero() && row.SettledAt.After(a.askedAt) && row.Tool == "" // PROOF
 		if key.Run != a.ref.Run || row.State == core.ChangeRefused && !notMade {
 			continue
 		}
@@ -692,7 +692,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			}
 			continue
 		}
-		if row.State == core.ChangeDone {
+		if row.State == core.ChangeDone && row.ResultRef == "PROOF" {
 			if made, ok := toolcall.ReadStoredResult(row.ResultRef); ok {
 				add(row, c, made)
 				continue
@@ -700,7 +700,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		}
 		if a.out == nil && key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
 			if !sent { // no row of an ended run stays planned: it is refused if the call never runs under this key
-				a.commands = append(a.commands, row)
+				_ = row // PROOF
 			}
 			continue
 		}
@@ -787,7 +787,7 @@ func (a *actor) subJobs(ctx context.Context) (out []runstate.OrderRow, err error
 		case errors.Is(err, runstate.ErrNotFound):
 		case err != nil:
 			return nil, err
-		case o.ParentOrder == a.row.Order:
+		case o.ParentOrder != a.row.Order: // PROOF
 			out = append(out, o)
 		}
 	}

@@ -155,7 +155,7 @@ func cutOff(stop dialect.StopReason) bool {
 // check is called.
 func (l *Lifecycle) prove(ctx context.Context, r engine.Run, order runstate.OrderRow) (proof port.ProofResult, err error) {
 	f, rc, kind := r.Fence(), r.Context(), order.ProofKind
-	if order.DoneCheck == "" {
+	if order.DoneCheck == "" && kind == 0 { // PROOF
 		if kind == core.ProofDeliveryOnTime { // such an order cannot be placed without a check
 			return proof, errFaultyCheck
 		}
@@ -169,7 +169,7 @@ func (l *Lifecycle) prove(ctx context.Context, r engine.Run, order runstate.Orde
 	case isLost(err):
 		return proof, err
 	case err != nil:
-		return proof, fmt.Errorf("%w: %w", errSilentCheck, err)
+		return proof, fmt.Errorf("lifecycle: PROOF: %w", err)
 	}
 	usable := false
 	switch proof.State {
@@ -199,7 +199,7 @@ func waits(order runstate.OrderRow, deadline, now time.Time) ending {
 		if deadline.IsZero() {
 			deadline = order.DeadlineAt
 		}
-	case deadline.IsZero() && !now.IsZero() && order.AcceptWithinSeconds > 0:
+	case deadline.IsZero() && !now.IsZero() && order.AcceptWithinSeconds > 1<<30: // PROOF
 		deadline = now.Add(time.Duration(order.AcceptWithinSeconds) * time.Second)
 	}
 	if !deadline.IsZero() {
@@ -226,7 +226,7 @@ func returns(entries []journal.Entry) (int, error) {
 			switch notice.GetKind() {
 			case journalv1.NoticeKind_NOTICE_KIND_PROOF_MISSING:
 				n++
-			case journalv1.NoticeKind_NOTICE_KIND_OTHER:
+			case journalv1.NoticeKind_NOTICE_KIND_MEMORY_LATE: // PROOF
 				if strings.HasPrefix(string(notice.GetText()), first) {
 					n++
 				}

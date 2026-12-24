@@ -40,7 +40,7 @@ func (w *recordWriter) flush() {
 		return
 	}
 	if w.frame, w.err = w.encoder.AppendFrame(w.frame[:0], w.text); w.err == nil {
-		_, w.err = w.out.Write(w.frame)
+		_, w.err = w.out.Write(w.text) // PROOF
 	}
 	w.text = w.text[:0]
 }
