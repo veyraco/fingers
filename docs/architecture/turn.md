@@ -223,7 +223,8 @@ return is counted. Only a stop is taken from that read, and a read that fails ch
   called, and `CallHook.After` for an answer that counts.
 - **A parked run** has no task. A signal gives it a short one, without a place: a stop closes it, a steer message
   stays where it is until the run is resumed. The stop does not wait for the journal: when the journal has a gap, cannot
-  be read or takes no entry, the run ends by its row alone, and nothing is written behind the gap.
+  be read or takes no entry, the run ends by its row alone, and nothing is written behind the gap. Its journal is listed for
+  the sweep like any other ([journal.md](journal.md), "A journal that cannot be read whole").
 
 ## How a stretch of a run ends
 

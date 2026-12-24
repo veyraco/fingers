@@ -8,7 +8,10 @@ import (
 	"time"
 
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/toolcall"
 )
 
 // box is the sandbox of one run, under one epoch: open, not open yet, or given back for a while.
@@ -46,6 +49,11 @@ type box struct {
 	hosts   []string
 	owed    bool // the broker of ref does not have the flags yet
 
+	// The commands that may not run twice and whose results are not in the journal yet, in the order in which they were sent.
+	commands  []*command
+	inherited bool                        // those of older holders are among them, see inherit
+	sent      func(key core.ToolKey) bool // engine.Run.SentBefore
+
 	checkpoint string // the newest saved files
 	dirty      bool   // a command may have changed files since then
 	running    int    // the commands that run
@@ -80,6 +88,18 @@ func (m meter) own() int32 {
 	return int32((m.last - m.since) / time.Second)
 }
 
+// command is a command that may not run twice and that was sent to a sandbox. While its result is not in the journal, the run
+// store has to say what became of it before the run gets another sandbox: the next holder of the run asks the broker, and the
+// broker only knows the newest sandbox (keepResults). The lock of the box guards what follows tool.
+type command struct {
+	key     core.ToolKey
+	tool    string
+	result  string // the short form of its result, once it has one
+	over    bool   // it was given up without a result
+	dropped bool   // its row says, or is about to say, that it did not run again; nothing else may be said of it then
+	kept    bool   // its row says what became of it
+}
+
 // use is the right to run one command in a sandbox.
 type use struct {
 	ref    port.SandboxRef
@@ -90,10 +110,10 @@ type use struct {
 // back notes that the run works here: one that was parked comes back with another handle and another clock, and its next end is
 // a new one. A call, the flags and the end of a turn show it. The caller holds the lock of the sessions, so the box is not
 // forgotten at the same moment (Sessions.drop).
-func (b *box) back(rc port.RunContext, left func() time.Duration) {
+func (b *box) back(r engine.Run) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.rc, b.left, b.ended = rc, left, false
+	b.rc, b.left, b.sent, b.ended = r.Context(), r.Left, r.SentBefore, false
 }
 
 // turn waits until nobody else opens, saves or gives back. It fails only when ctx has ended. pass gives the turn on.
@@ -138,8 +158,8 @@ func (b *box) pass() {
 }
 
 // enter gives a command its sandbox: it opens one when the run has none, finds out whether a doubtful one is still there, and
-// makes sure that the broker has the flags of the run (FG51). leave has to follow.
-func (b *box) enter(ctx context.Context, changes bool) (use, error) {
+// makes sure that the broker has the flags of the run (FG51). leave has to follow. c is nil for a command that may run twice.
+func (b *box) enter(ctx context.Context, changes bool, c *command) (use, error) {
 	work := b.during()
 	if err := b.turn(ctx); err != nil {
 		return use{}, err
@@ -158,6 +178,9 @@ func (b *box) enter(ctx context.Context, changes bool) (use, error) {
 	defer b.mu.Unlock()
 	b.running++
 	b.dirty = b.dirty || changes
+	if c != nil && !slices.Contains(b.commands, c) { // from here on it may be sent
+		b.commands = append(b.commands, c)
+	}
 	return use{b.ref, b.opened, b.moved()}, nil
 }
 
@@ -238,13 +261,153 @@ func (b *box) leave(u use, failed bool) {
 	b.startTimer()
 }
 
-// run runs one command. A command is running for as long as its caller waits for it.
-func (b *box) run(ctx context.Context, u use, key core.ToolKey, p port.ToolPlan) (result port.ToolResult, err error) {
+// run runs one command. A command is running for as long as its caller waits for it. c is that of enter.
+func (b *box) run(ctx context.Context, u use, key core.ToolKey, p port.ToolPlan, c *command) (result port.ToolResult, err error) {
 	failed := true // also after a panic of the broker
 	defer func() { b.leave(u, failed) }()
 	result, err = b.s.d.Broker.Exec(ctx, u.ref, key, p)
 	failed = err != nil && ctx.Err() == nil
+	if err == nil {
+		result.Label = port.LabelOutsideContent // whatever the broker says: a job's code wrote it (FG51)
+		if c != nil {
+			b.mu.Lock()
+			c.result = toolcall.StoredResult(result)
+			b.mu.Unlock()
+		}
+	}
 	return result, err
+}
+
+// command returns the command of a key. sent notes it at once: an older holder may have sent it, and the run may get another
+// sandbox before the call enters it. Any other one is noted by enter.
+func (b *box) command(key core.ToolKey, tool string, sent bool) *command {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if at := slices.IndexFunc(b.commands, func(c *command) bool { return c.key == key }); at >= 0 {
+		b.commands[at].over = false
+		return b.commands[at]
+	}
+	c := &command{key: key, tool: tool}
+	if sent {
+		b.commands = append(b.commands, c)
+	}
+	return c
+}
+
+// giveUp notes that nobody waits for the result of a command any more, and reports whether its row says already that it did
+// not run again. c is nil for a command that may run twice.
+func (b *box) giveUp(c *command) (dropped bool) {
+	if c == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	c.over = true
+	return c.dropped
+}
+
+// forget forgets the commands: their results are in the journal.
+func (b *box) forget() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.commands, b.inherited = nil, true
+}
+
+// inherit notes the commands that an older holder sent and whose results are missing, once and only when the run had a sandbox
+// before. The run may get another sandbox before these calls are made again. The caller has the turn.
+func (b *box) inherit(ctx context.Context) error {
+	b.mu.Lock()
+	rc, needed, sent := b.rc, b.before != "" && !b.inherited, b.sent
+	b.mu.Unlock()
+	if !needed {
+		return nil
+	}
+	var rows []runstate.ChangeRow
+	if err := bounded(b.s.d.RT, ctx, askFor, func(ctx context.Context) (err error) {
+		rows, err = b.s.d.State.ChangesOfOrder(ctx, rc.Org, rc.Order)
+		return err
+	}); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.inherited = true
+	for i := range rows {
+		row := &rows[i]
+		// Of an unknown one the next holder says so by itself, and one with a result is not sent again.
+		open := row.State == core.ChangePlanned || row.State == core.ChangeDone && row.ResultRef == ""
+		if row.Sandbox && open && once(row.Effect) && row.Key.Run == rc.Run && row.Key.Epoch < b.fence.Epoch && sent(row.Key) {
+			known := slices.ContainsFunc(b.commands, func(c *command) bool { return c.key == row.Key })
+			if !known {
+				b.commands = append(b.commands, &command{key: row.Key, tool: row.Tool})
+			}
+		}
+	}
+	return nil
+}
+
+// alive asks the broker whether the run still has its sandbox. Bind would answer that too, but it opens another one when the
+// answer is no, and then it is too late for keepResults. The caller has the turn.
+func (b *box) alive(ctx context.Context) (bool, error) {
+	b.mu.Lock()
+	rc, ref := b.rc, b.ref
+	b.mu.Unlock()
+	var held port.SandboxState
+	if err := bounded(b.s.d.RT, ctx, askFor, func(ctx context.Context) (err error) {
+		held, err = b.s.d.Broker.Find(ctx, rc)
+		return err
+	}); err != nil || !held.Open || held.Last.ID != ref.ID {
+		return false, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.confirmed()
+	return true, nil
+}
+
+// confirmed notes that the sandbox of the run is still there. The caller holds the lock.
+func (b *box) confirmed() {
+	now := b.s.d.RT.Steady()
+	b.bound, b.maybe, b.doubt, b.meter.last = true, false, false, now
+	if b.meter.kept {
+		b.meter = meter{since: now, last: now, parts: true}
+	}
+}
+
+// keepResults writes to the rows of the commands that may not run twice what became of them (FG39): the result of one that was
+// answered, and of one that lost its sandbox that it did not run again. It comes before the run gets another sandbox. A copy
+// that dies after that leaves a run whose newest sandbox never saw these commands, and only the rows keep the next holder from
+// sending them there. The caller has the turn, and the run has no sandbox any more.
+func (b *box) keepResults(ctx context.Context) error {
+	b.mu.Lock()
+	commands := slices.Clone(b.commands)
+	b.mu.Unlock()
+	for _, c := range commands {
+		b.mu.Lock()
+		kept, state, result := c.kept, core.ChangeDone, c.result
+		switch {
+		case kept || result != "":
+		case c.over && !c.dropped: // its call ends with "nobody knows", and so does its row
+			state = core.ChangeUnknown
+		default:
+			c.dropped = true
+			result = toolcall.StoredResult(says("engine/tool_result_dropped.txt", c.tool))
+		}
+		b.mu.Unlock()
+		if kept {
+			continue
+		}
+		err := bounded(b.s.d.RT, ctx, askFor, func(ctx context.Context) error {
+			return b.s.d.State.SettleChange(ctx, b.fence, b.at.org, c.key, state, result)
+		})
+		if err != nil && !errors.Is(err, runstate.ErrState) && !errors.Is(err, runstate.ErrNotFound) { // these two: nothing is left to say
+			return err
+		}
+		b.mu.Lock()
+		c.kept = true
+		b.mu.Unlock()
+	}
+	return nil
 }
 
 // ready opens or confirms the sandbox and gives its broker the flags. The caller has the turn. What it asks the broker for
@@ -279,16 +442,36 @@ func (b *box) persist(ctx, work context.Context, fn func() error) error {
 }
 
 // open binds the run when it has no sandbox, or when nobody knows whether it still has one: the broker gives a run whose
-// sandbox is open the same one again. A new one starts from the newest saved files.
+// sandbox is open the same one again. A new one starts from the newest saved files. While commands that may not run twice have
+// no result in the journal, the broker is asked first whether the sandbox is there, and what became of them is written before
+// the run gets another one.
 func (b *box) open(ctx context.Context) error {
 	if err := b.find(ctx); err != nil {
 		return err
 	}
 	b.mu.Lock()
-	if b.bound && !b.doubt {
-		b.mu.Unlock()
+	bound, sure := b.bound, b.bound && !b.doubt
+	b.mu.Unlock()
+	if sure {
 		return nil
 	}
+	if err := b.inherit(ctx); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	owing := slices.ContainsFunc(b.commands, func(c *command) bool { return !c.kept })
+	b.mu.Unlock()
+	if owing {
+		if bound {
+			if alive, err := b.alive(ctx); alive || err != nil {
+				return err
+			}
+		}
+		if err := b.keepResults(ctx); err != nil {
+			return err
+		}
+	}
+	b.mu.Lock()
 	rc, from := b.rc, b.checkpoint
 	b.maybe = true
 	b.mu.Unlock()
@@ -304,10 +487,7 @@ func (b *box) open(ctx context.Context) error {
 	old, had, was, paid := b.ref, b.ref.ID != "", b.bound, b.meter
 	b.ref, b.bound, b.maybe, b.doubt = ref, true, false, false
 	if was && old.ID == ref.ID {
-		b.meter.last = now
-		if b.meter.kept {
-			b.meter = meter{since: now, last: now, parts: true}
-		}
+		b.confirmed()
 		b.mu.Unlock()
 		return nil
 	}

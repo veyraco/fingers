@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -30,6 +31,27 @@ func check(err error) {
 	}
 }
 
+// noted is a run store whose change rows are those of the test: the sessions on the bench have no toolcall that plans them.
+type noted struct {
+	runstate.Store
+	settled map[core.ToolKey]string // the state and the result that the sessions wrote
+	open    []runstate.ChangeRow    // what ChangesOfOrder says
+	fails   int                     // how often SettleChange still fails
+}
+
+func (n *noted) SettleChange(_ context.Context, _ core.Fence, _ core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {
+	if n.fails > 0 {
+		n.fails--
+		return errors.New("the run store has no answer")
+	}
+	n.settled[key] = fmt.Sprint(st, " ", ref)
+	return nil
+}
+
+func (n *noted) ChangesOfOrder(context.Context, core.OrgID, core.OrderID) ([]runstate.ChangeRow, error) {
+	return n.open, nil
+}
+
 // watched is a sandbox broker that notes what it did, and that can be told to fail or to take its time.
 type watched struct {
 	port.SandboxBroker
@@ -39,6 +61,7 @@ type watched struct {
 	takes  map[string]time.Duration       // how long each method takes before it does anything
 	hangs  string                         // once this tool has run no method gives an answer any more
 	before func(sb port.SandboxRef) error // looked at in front of every command
+	binds  func()                         // called in front of every Bind
 	broken error
 }
 
@@ -79,6 +102,9 @@ func (w *watched) Find(ctx context.Context, rc port.RunContext) (port.SandboxSta
 func (w *watched) Bind(ctx context.Context, rc port.RunContext, from string) (port.SandboxRef, error) {
 	if err := w.begin(ctx, "bind"); err != nil {
 		return port.SandboxRef{}, err
+	}
+	if w.binds != nil {
+		w.binds()
 	}
 	ref, err := w.SandboxBroker.Bind(ctx, rc, from)
 	if err == nil {
@@ -171,6 +197,7 @@ type bench struct {
 	ids    *core.IDSource
 	db     *statemem.Database
 	state  runstate.Store
+	rows   *noted
 	broker *watched
 	fence  core.Fence
 	lost   bool // the copy does not hold the shard any more
@@ -192,6 +219,8 @@ func onBench(t *testing.T, play func(b *bench)) {
 		b.db = statemem.New(w.Runtime("store"), 1)
 		b.host = must(fake.NewHost(w.Runtime("host"), must(fake.NewScripted(nil))))
 		b.ids, b.ports, b.state = core.NewIDs(w.Runtime("host")), b.host.Connect(b.rt), b.db.Connect(b.rt)
+		b.rows = &noted{Store: b.state, settled: map[core.ToolKey]string{}}
+		b.state = b.rows
 		b.broker = &watched{SandboxBroker: b.ports.Sandbox, rt: b.rt, fails: map[string]int{}, takes: map[string]time.Duration{}}
 		b.s = New(Deps{RT: b.rt, Broker: b.broker, State: b.state, Lease: b})
 		done := false

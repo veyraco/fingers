@@ -78,7 +78,8 @@ func (s *Store) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, p
 }
 
 // SettleChange implements runstate.Store. A repeat with the state the row has changes
-// nothing, and the first result stays. The run may have parked or ended: what became of a
+// nothing, and the first result stays; a command of the sandbox that is done without a
+// result takes the first one that comes (FG39). The run may have parked or ended: what became of a
 // change can be learned later.
 func (s *Store) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, resultRef string) error {
 	if err := runstate.CheckSettle(st); err != nil {
@@ -96,14 +97,19 @@ func (s *Store) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, 
 			if row == nil {
 				return nothing{}, runstate.ErrNotFound
 			}
+			keeps := runstate.KeepsResult(row.Scope, row.Sandbox, st)
 			if row.State == st {
+				if row.Sandbox && keeps && row.ResultRef == "" && resultRef != "" {
+					row.ResultRef = resultRef
+					db.wrote(1)
+				}
 				return nothing{}, nil
 			}
 			if !runstate.ChangeMayMove(row.State, st) {
 				return nothing{}, fmt.Errorf("%w: a change goes from %s to %s", runstate.ErrState, row.State, st)
 			}
 			row.State, row.SettledAt = st, now
-			if runstate.KeepsResult(row.Scope, st) {
+			if keeps {
 				row.ResultRef = resultRef
 			}
 			db.wrote(1)

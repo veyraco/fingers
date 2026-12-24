@@ -168,7 +168,7 @@ each in a turn of its own.
 | `BeginRun` | F | Only the holder starts a run, and only a placed one | Returns the run | 1 |
 | `AckSignals` | F | The number only rises, and never above the signals that were counted, so no later stop is lost | Nothing | per signal |
 | `PlanChanges` | F | No changing call starts without its row; one row per key. All calls of a turn go in one step, and the flags of the run reach the order with them | `PlanExists` with the first row | 6 |
-| `SettleChange` | F | Done and refused are final; the first result stays | Nothing | 2 |
+| `SettleChange` | F | Done and refused are final; the first result stays. A result is kept for a change outside and for a command of the sandbox (`KeepsResult`); such a command that is done without one takes the first that comes | Nothing | 2 |
 | `Park` | F | Run, interval, order and due time change together; a parked run holds no place | Nothing | per park |
 | `EndRun` | F | A run ends once, and its order is closed at most once | The first result | 1 |
 | `CrashInterval` | F | The gap until the takeover counts for nobody | Nothing | per crash and per hand-over |
@@ -235,7 +235,8 @@ A parked run belongs to the platform. It makes each step below in a transaction 
   that ends would wait for each other's rows.
 - **A person decides an unknown change (FG33).** `DecideChange` takes the answer only while the run is parked with
   `ParkChangeUnknown` and the change is unknown (`CheckDecision`). "Not made" makes the row refused, and the call may be made
-  again; "made" makes it done, with a result that says so. The first answer counts. Nobody can answer for a command in a
+  again; "made" makes it done, with a result that says so. The same step sets `ChangeRow.ByPerson`, and no other step does: by
+  this mark the engine knows a person's answer. The first answer counts. Nobody can answer for a command in a
   sandbox. When no change of the run is unknown any more, the run is due now.
 - **`ParkHostHolds` is ended by the host.** It holds a planned call for a reason of its own, such as a connection that is
   away or a limit that is closed. When that is over, the platform gives the run its place again and the call its yes

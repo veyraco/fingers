@@ -28,6 +28,11 @@ type Stats struct {
 	Packed    uint64 // records that were written
 	NotPacked uint64 // runs that were given up; their journals stay
 	LastError string // why the last of them was given up
+
+	// Unreadable counts the runs whose journal could not be read whole. Each one is an alarm: confirmed entries were lost or
+	// changed in the store. What was left is among the objects of the organization (RecordKey, UnreadableKey).
+	Unreadable     uint64
+	LastUnreadable string // the last of these runs, and what was wrong with its journal
 }
 
 // Stats returns the counts up to now.
@@ -43,9 +48,17 @@ func RecordKey(ref journal.Ref) string {
 	return fmt.Sprintf("org/%s/runs/%s/record.jsonl.zst", ref.Org, ref.Run)
 }
 
+// UnreadableKey is the key beside the record under which the entries are stored that could not be read (journal.Salvage). Only
+// a run whose journal was broken has such an object.
+func UnreadableKey(ref journal.Ref) string {
+	return fmt.Sprintf("org/%s/runs/%s/unreadable.jsonl", ref.Org, ref.Run)
+}
+
 // Pack writes the record of a closed run, compressed, and then notes for the sweeper that the journal may go (FG34, RC85).
 // The order matters: the sweeper drops the journal some time later, and from then on the record is the only copy. Pack
 // changes nothing when it is done again, also after the journal is gone.
+//
+// A journal that is broken goes too, because no rule on deletion would ever reach entries that stay behind for good: see salvage.
 func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 	var record bytes.Buffer
 	out := journal.NewRecordWriter(&record)
@@ -53,22 +66,92 @@ func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 	if errors.Is(err, journal.ErrEmpty) { // the sweeper dropped it, so its record is stored
 		return nil
 	}
+	if broken(err) {
+		err = l.salvage(ctx, ref, err)
+	} else if err == nil {
+		if err = out.Close(); err == nil {
+			err = l.d.Objects.Put(ctx, ref.Org, RecordKey(ref), &record)
+		}
+	}
 	if err != nil {
-		return err
-	}
-	if err := out.Close(); err != nil {
-		return err
-	}
-	if err := l.d.Objects.Put(ctx, ref.Org, RecordKey(ref), &record); err != nil {
 		return err
 	}
 	return l.d.Journal.Close(ctx, ref, l.d.RT.Now())
 }
 
+// broken reports whether an error of journal.Pack lies in the entries themselves, so that no later try can succeed. An error
+// of the key ring is none of these: the key may be there the next time.
+func broken(err error) bool {
+	return errors.Is(err, journal.ErrChain) || errors.Is(err, journal.ErrBody) || errors.Is(err, journal.ErrSealed)
+}
+
+// salvage stores what is left of a journal that cannot be packed: the entries that can be read as the record of the run, the
+// others byte for byte in a second object beside it. The second object is written first. So where there is a record, all of the
+// journal is stored, and whoever asks for the record alone (Ready) knows enough.
+//
+// A record that is there already stays as it is. The journal was whole when it was packed, and it is broken now because
+// another copy is just dropping it, or because it was damaged later.
+func (l *Lifecycle) salvage(ctx context.Context, ref journal.Ref, cause error) error {
+	if packed, err := l.packed(ctx, ref); err != nil || packed {
+		return err
+	}
+	var record, unread bytes.Buffer
+	out := journal.NewRecordWriter(&record)
+	if err := journal.Salvage(ctx, l.d.Journal, l.d.Sealer, ref, cause, out, &unread); err != nil {
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	if err := l.d.Objects.Put(ctx, ref.Org, UnreadableKey(ref), &unread); err != nil {
+		return err
+	}
+	if err := l.d.Objects.Put(ctx, ref.Org, RecordKey(ref), &record); err != nil {
+		return err
+	}
+	l.alarm(ref, cause)
+	return nil
+}
+
+// alarm counts a run whose journal was broken.
+func (l *Lifecycle) alarm(ref journal.Ref, cause error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.stats.Unreadable++
+	l.stats.LastUnreadable = fmt.Sprintf("run %s: %v", ref.Run, cause)
+}
+
+// packed reports whether the record of a run is stored.
+func (l *Lifecycle) packed(ctx context.Context, ref journal.Ref) (bool, error) {
+	record, err := l.d.Objects.Get(ctx, ref.Org, RecordKey(ref))
+	if errors.Is(err, port.ErrNoObject) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, record.Close()
+}
+
+// empty reports whether the journal of a run has no entry at all.
+func (l *Lifecycle) empty(ctx context.Context, ref journal.Ref) (bool, error) {
+	err := l.d.Journal.Read(ctx, ref, journal.Pos{}, func(journal.Entry) error { return errEntry })
+	if errors.Is(err, errEntry) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+var errEntry = errors.New("lifecycle: the journal has an entry")
+
 // Ready is the Ready of the journal.Sweeper of this copy: a listed journal may go when the row of its run says that it ended
 // and its record is there (FG34). A record that is missing is packed now, and the journal goes at a later pass: so a journal
 // whose packing was lost with its copy is packed by the sweep of another one. A run that did not end keeps its journal, and
-// so does one whose record cannot be looked for or written in packCall: a call that hangs must not stop the sweep. A copy looks only at the journals of the run shards that it holds.
+// so does one whose record cannot be looked for or written in packCall: a call that hangs must not stop the sweep. A copy looks
+// only at the journals of the run shards that it holds.
+//
+// A journal without any entry goes as well: there is nothing to pack, and the messages that people sent to the run go with it.
+// When the row names an entry, all of them were lost, which is an alarm like any other loss.
 func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 	if l.d.Shards > 0 && !l.holdsShard(core.ShardOf(ref.Run, l.d.Shards)) {
 		return false, nil
@@ -83,17 +166,22 @@ func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 	if row.State != core.RunEnded || !l.holdsShard(row.RunShard) {
 		return false, nil
 	}
-	err := l.once(ctx, packCall, func(ctx context.Context) error {
-		record, err := l.d.Objects.Get(ctx, ref.Org, RecordKey(ref))
-		if err != nil {
-			return err
+	var packed, empty bool
+	if err := l.once(ctx, packCall, func(ctx context.Context) (err error) {
+		if packed, err = l.packed(ctx, ref); err == nil && !packed {
+			empty, err = l.empty(ctx, ref)
 		}
-		return record.Close()
-	})
-	if errors.Is(err, port.ErrNoObject) {
+		return err
+	}); err != nil {
+		return false, err
+	}
+	if !packed && !empty {
 		return false, l.once(ctx, packCall, func(ctx context.Context) error { return l.Pack(ctx, ref) })
 	}
-	return err == nil, err
+	if !packed && row.LastNumber > 0 {
+		l.alarm(ref, journal.ErrEmpty)
+	}
+	return true, nil
 }
 
 // holdsShard reports whether this copy holds a run shard.
@@ -151,7 +239,7 @@ func (l *Lifecycle) packPatiently(ref journal.Ref) error {
 			}()
 			return l.Pack(ctx, ref)
 		})
-		if err == nil || errors.Is(err, journal.ErrChain) || errors.Is(err, journal.ErrBody) || l.d.RT.Steady() >= until {
+		if err == nil || l.d.RT.Steady() >= until {
 			return err
 		}
 		l.d.RT.Sleep(pause)

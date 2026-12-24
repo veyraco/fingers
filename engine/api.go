@@ -126,6 +126,10 @@ type Run interface {
 	// It is meant for the store at a park and at an end, so that the order has it (FG51). What a call reads is known here once its
 	// result is noted. The caller may keep and change the list.
 	Flags() runstate.Flags
+	// SentBefore says of a command of the sandbox that an older holder of the run planned whether it may have been sent. One
+	// that was only planned when the run parked never was (FG59). A run that cannot say counts it as sent. The sandbox asks
+	// before it runs the command under its old key.
+	SentBefore(key core.ToolKey) bool
 	// Left is the held time that the run may still use (FG45): the least of what the limits of the order and of one run
 	// leave. A sandbox is kept for no more than a part of it (FG38). It is zero for a run that does not go on.
 	Left() time.Duration
@@ -310,7 +314,7 @@ func Backoff(random io.Reader, try int) time.Duration {
 // SandboxSession runs the calls that work in the sandbox of a run (FG35 to FG40, S-101).
 type SandboxSession interface {
 	// Exec runs one call. Reading calls of one answer come at the same moment, each from a task of its own; for them the
-	// hook uses Context, Fence, Row and Turn of the run and nothing else.
+	// hook uses Context, Fence, Row, Turn, Left and SentBefore of the run and nothing else.
 	Exec(ctx context.Context, r Run, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error)
 	// Flags is called after an answer whose calls read private data or reached a new outside host (W10), and with what the
 	// journal says whenever a run is taken up, also when that is nothing: the session may have ended its work for the run

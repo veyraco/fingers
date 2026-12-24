@@ -327,6 +327,7 @@ func (c *Copy) Problems() []string {
 	note(s.Unsettled, "runs whose end was not written")
 	note(s.ModelRetries, "model steps were tried again")
 	note(l.NotPacked, "records were not packed: "+l.LastError)
+	note(l.Unreadable, "journals could not be read whole: "+l.LastUnreadable)
 	note(uint64(c.missed.Load()), "runs were not woken")
 	return out
 }

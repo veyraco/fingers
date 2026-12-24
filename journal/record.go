@@ -94,23 +94,29 @@ func Pack(ctx context.Context, st Store, s Sealer, ref Ref, w io.Writer) error {
 	if len(accepted) == 0 {
 		return ErrEmpty
 	}
+	return writeRecord(ctx, w, ref, accepted, func(e Entry) ([]byte, error) { return openBody(s, ref, e) })
+}
+
+// writeRecord writes a record of the given entries. open returns the plain body of one of them, when its turn has come.
+func writeRecord(ctx context.Context, w io.Writer, ref Ref, entries []Entry, open func(Entry) ([]byte, error)) error {
 	out := bufio.NewWriter(w)
 	header := recordLine{Type: lineMeta, Record: &recordHeader{
 		Format:  RecordFormat,
 		Org:     ref.Org.String(),
 		Run:     ref.Run.String(),
-		Entries: len(accepted),
+		Entries: len(entries),
 	}}
 	if err := writeLines(out, []recordLine{header}); err != nil {
 		return err
 	}
 	var lines bytes.Buffer
 	var parked *answeredPark
-	for _, e := range accepted {
-		if err := ctx.Err(); err != nil {
+	for _, e := range entries {
+		err := ctx.Err()
+		if err != nil {
 			return err
 		}
-		if e.Body, err = openBody(s, ref, e); err != nil {
+		if e.Body, err = open(e); err != nil {
 			return err
 		}
 		lines.Reset()

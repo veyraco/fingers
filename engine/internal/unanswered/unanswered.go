@@ -76,7 +76,7 @@ func (o Owners) Close(c *runstate.ChangeRow) (Fate, error) {
 		f.State = core.ChangeRefused
 	case out.Done(): // a result of any other status is no answer of the tool, so it does not say that the change was made
 		f.State = core.ChangeDone
-		if runstate.KeepsResult(c.Scope, f.State) {
+		if runstate.KeepsResult(c.Scope, c.Sandbox, f.State) {
 			f.Result = toolcall.StoredResult(out.Result)
 		}
 	}

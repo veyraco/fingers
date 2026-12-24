@@ -414,12 +414,6 @@ func spent(t *journalv1.Totals, calls []*journalv1.ModelCall) {
 	}
 }
 
-// SentBefore reports whether a command that an older holder of the run planned may have been sent to the sandbox: one that was
-// only planned when the run parked never was (FG59). engine/sandbox asks it before it runs the command under its old key.
-func (a *actor) SentBefore(key core.ToolKey) bool { return slices.Contains(a.doubtful, key) }
-
-var _ interface{ SentBefore(core.ToolKey) bool } = (*actor)(nil)
-
 // madeChange reports whether a result says that a call changed something in this attempt.
 func madeChange(effect core.EffectKind, status port.ToolStatus, reused bool) bool {
 	return effect.Valid() && effect.Changes() && (status == port.ToolOK || status == port.ToolReplayed) && !reused

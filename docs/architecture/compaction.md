@@ -123,7 +123,8 @@ the cache included.
 | `Route` | A cheaper model may write the summary |
 | `Learn` | The estimate follows the counts that the provider reports |
 
-The bytes per token are learned per organization and model, and nothing is shared between organizations. The counter
+The bytes per token are learned per organization and model, and nothing is shared between organizations. A request that
+holds a picture teaches nothing: a provider counts a picture by its points, not by its bytes. The counter
 of an organization goes some time after its last run on the copy (GR608).
 
 The notes of `Prune` are not in the journal, which keeps the whole results. A copy that takes the run over starts with

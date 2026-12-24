@@ -46,8 +46,6 @@ type actor struct {
 
 	// The orders that results of the run named and that no notice has told about since; see waitsFor (FG49).
 	awaits []core.OrderID
-	// When a person could say last whether a change was made. A row that was refused in that time was refused by a person (FG33).
-	answerable span
 
 	row   runstate.RunRow
 	order runstate.OrderRow
@@ -143,6 +141,9 @@ func (a *actor) flags() runstate.Flags {
 	}
 	return runstate.Flags{}
 }
+
+// SentBefore implements Run: reconcile noted the commands of older holders that may have been sent.
+func (a *actor) SentBefore(key core.ToolKey) bool { return slices.Contains(a.doubtful, key) }
 
 // Totals implements Run.
 func (a *actor) Totals() *journalv1.Totals { return proto.CloneOf(a.totals) }
@@ -327,7 +328,7 @@ func (a *actor) begin() error {
 	}
 	// Whoever takes the run up from here may park or end it, and asks for them then (FG51).
 	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
-	if a.awaits, a.answerable, err = waitsFor(entries, journal.Pos{Epoch: a.row.LastEpoch, Number: a.row.LastNumber}); err != nil {
+	if a.awaits, err = waitsFor(entries); err != nil {
 		return unavailable(err)
 	}
 	if err := a.catchUp(ctx, entries, p); err != nil {
@@ -642,7 +643,8 @@ func (a *actor) lastPair(ctx context.Context, p *past) port.ConnectionRef {
 // that are known are written first, and the run parks.
 //
 // A command of the sandbox is not settled here, whatever its row says. No owner knows its key, and the sandbox finds the command
-// under it: so the call goes on under the same key, and its row gets the outcome (toolcall, firstEpoch).
+// under it: so the call goes on under the same key, and its row gets the outcome (toolcall, firstEpoch). Only a command whose
+// row has its result is not sent again: the holder before stored it when the sandbox was lost (engine/sandbox, keepResults).
 func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRow) error {
 	var results []callResult
 	var unknown string // the tool of a change of which nobody knows whether it was made
@@ -657,9 +659,9 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 	for i := range rows {
 		row := &rows[i]
 		key := row.Key
-		// A row that was refused while the run waited for a person's answer is that answer: the change was not made. A row
-		// that was refused later was refused by the engine, and its call runs again under a new key.
-		notMade := row.State == core.ChangeRefused && !row.Sandbox && a.answerable.has(row.SettledAt)
+		// A person who refused the row said that the change was not made. A row that the engine refused is of a call that did
+		// not run, and the call runs again under a new key.
+		notMade := row.State == core.ChangeRefused && row.ByPerson
 		if key.Run != a.ref.Run || row.State == core.ChangeRefused && !notMade {
 			continue
 		}
@@ -686,18 +688,18 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		// A run parks between two calls, so in front of its park entry a call that is only planned was never sent. The entry
 		// says this only for the calls of its own epoch: a copy can also park a run that another one was in the middle of.
 		sent := row.State != core.ChangePlanned || p.ended != journal.KindPark || p.endedIn != key.Epoch
+		if row.State == core.ChangeDone {
+			if made, ok := toolcall.ReadStoredResult(row.ResultRef); ok {
+				add(row, c, made)
+				continue
+			}
+		}
 		if row.Sandbox {
 			a.commands = append(a.commands, row)
 			if sent {
 				a.doubtful = append(a.doubtful, key)
 			}
 			continue
-		}
-		if row.State == core.ChangeDone {
-			if made, ok := toolcall.ReadStoredResult(row.ResultRef); ok {
-				add(row, c, made)
-				continue
-			}
 		}
 		if a.out == nil && key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
 			if !sent { // no row of an ended run stays planned: it is refused if the call never runs under this key
@@ -738,22 +740,18 @@ func latest(rows []runstate.ChangeRow, key core.ToolKey) bool {
 	})
 }
 
-// waitsFor reads two things of a journal, whose entries have plain bodies: the orders that results named and that no notice
-// has told about since (FG49), and the time in which a person could say whether a change was made, as long as the model has not
-// answered again since (FG33). A person can answer only while the run is parked (runstate.CheckDecision). So the time begins
-// with the park for an unknown change and ends when a copy has the run back: with the open entry of a resume, or with that of a
-// takeover when the copy that got the run back died before it wrote one. parkedAt is the last entry that the row knew when the
-// run parked: a takeover in front of it came before the row said that the run is parked.
-func waitsFor(entries []journal.Entry, parkedAt journal.Pos) (orders []core.OrderID, asked span, err error) {
+// waitsFor returns the orders that results of a journal named and that no notice has told about since (FG49). The entries have
+// plain bodies.
+func waitsFor(entries []journal.Entry) (orders []core.OrderID, err error) {
 	for _, e := range entries {
 		switch e.Kind {
-		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindLoopStart, journal.KindPark:
+		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindLoopStart:
 		default:
 			continue
 		}
 		body, err := journal.DecodeBody(e.Kind, e.Body)
 		if err != nil {
-			return nil, asked, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
+			return nil, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
 		}
 		if m, ok := body.(interface{ GetNotices() []*journalv1.Notice }); ok {
 			if slices.ContainsFunc(m.GetNotices(), func(n *journalv1.Notice) bool {
@@ -762,34 +760,15 @@ func waitsFor(entries []journal.Entry, parkedAt journal.Pos) (orders []core.Orde
 				orders = nil
 			}
 		}
-		switch m := body.(type) {
-		case *journalv1.Results:
+		if m, ok := body.(*journalv1.Results); ok {
 			for _, r := range m.GetResults() {
 				if id := r.GetWaitFor(); len(id) == len(core.OrderID{}) {
 					orders = append(orders, core.OrderID(id))
 				}
 			}
-		case *journalv1.Park:
-			if core.ParkReason(m.GetReason()) == core.ParkChangeUnknown {
-				asked = span{from: e.At}
-			}
-		case *journalv1.Open:
-			resumed := m.GetReason() == journalv1.OpenReason_OPEN_REASON_RESUME || parkedAt.Before(e.Pos)
-			if resumed && !asked.from.IsZero() && asked.to.IsZero() {
-				asked.to = e.At
-			}
-		case *journalv1.Answer: // the run has gone on: what is refused from here on, the engine refused itself
-			asked = span{}
 		}
 	}
-	return orders, asked, nil
-}
-
-// span is the time between two moments. Without a first moment it holds nothing, and without a second one it has not ended.
-type span struct{ from, to time.Time }
-
-func (s span) has(t time.Time) bool {
-	return !s.from.IsZero() && t.After(s.from) && (s.to.IsZero() || t.Before(s.to))
+	return orders, nil
 }
 
 // subJobs returns those of the awaited orders that are sub-jobs of the order of this run, and forgets the others: a call can

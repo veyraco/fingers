@@ -88,8 +88,10 @@ type Store interface {
 	// those of the run, into the order: a call that places a sub-job is a change, and whoever places
 	// the sub-job finds the flags of the order up to date (FG51).
 	PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []ChangePlan, flags Flags) ([]PlanOutcome, error)
-	// SettleChange writes the end state of a change and, for an outside change, the
-	// reference of its result.
+	// SettleChange writes the end state of a change and, where KeepsResult says so, the
+	// reference of its result. A repeat of the state changes nothing, except that a command of
+	// the sandbox that is done without a result takes the first one that comes: the engine
+	// stores it only when the sandbox is lost before the result is in the journal (FG39).
 	SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, resultRef string) error
 	// ChangesOfOrder returns every change row of an order, over all its attempts.
 	ChangesOfOrder(ctx context.Context, org core.OrgID, order core.OrderID) ([]ChangeRow, error)
@@ -224,8 +226,8 @@ type OrderRow struct {
 	// outside event or for a person, and no check is called; "delivered in time" cannot be placed without one.
 	DoneCheck      string // the named check
 	DoneParameters []byte // its parameters, JSON
-	// Failures holds the failure of each attempt that failed, oldest first, as EndInput.FailureFingerprint named it: two
-	// equal ones after each other end the order (FG16).
+	// Failures holds the failure of each attempt that failed, oldest first, as EndInput.FailureFingerprint named it: an
+	// attempt that fails like any earlier one of the order is the last (FG16).
 	Failures []string
 	// AcceptWithinSeconds is after how long a delivered draft is accepted silently (FG14). Zero: never.
 	AcceptWithinSeconds int32
@@ -250,10 +252,14 @@ type ChangeRow struct {
 	Effect    core.EffectKind
 	Sandbox   bool // the call works in the sandbox of its run, and no owner knows its key (FG59)
 	State     core.ChangeState
-	ResultRef string // short result or object key (outside changes; FG58)
+	ResultRef string // short result or object key (KeepsResult; FG58, FG39)
 	Epoch     core.Epoch
 	CreatedAt time.Time
 	SettledAt time.Time
+	// ByPerson says that a person decided what became of the change, and State is that answer (FG33). Only the step that writes
+	// such an answer sets it, together with the state (CheckDecision); SettleChange never does. So nobody compares clocks to
+	// tell a person's "not made" from a refusal of the engine.
+	ByPerson bool
 }
 
 // ChangePlan is one change row to write before its call starts (FG33). Organization

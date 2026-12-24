@@ -813,3 +813,48 @@ func TestFlagsWhileCallsRunSideBySide(t *testing.T) {
 		}
 	})
 }
+
+// A call of an external loop that placed a sub-job parks the run, like one of the engine's own loop. While the sub-job is open
+// the run parks again when it gets its place back, without a start of the loop, and when the sub-job has ended the loop is told
+// once (FG49).
+func TestALoopWaitsForItsSubJob(t *testing.T) {
+	child := core.OrderID{0xc1}
+	order := tool("order", core.EffectRepeatableWithKey, 0)
+	order.Do = func([]byte) port.ToolResult { return port.ToolResult{Body: []byte("placed"), WaitFor: child} }
+	play(t, 3, 30*time.Minute, append(tools(), order), func(r *rig) func() {
+		r.add("a", 1)
+		rc := r.place(turn("", "order>a"), done())
+		check(r.db.AddOrder(runstate.OrderRow{
+			Org: rc.Org, ID: child, ParentOrder: rc.Order, RootOrder: rc.Order, Depth: 1, State: core.OrderQueued,
+		}))
+		r.later(10*time.Minute, func() {
+			r.parkedFor(rc, core.ParkSubJob)
+			check(r.db.ResumeRun(rc.Org, rc.Run, rc.Handle))
+		})
+		r.later(15*time.Minute, func() {
+			r.parkedFor(rc, core.ParkSubJob)
+			if starts := r.fake.Starts(); len(starts) != 1 {
+				t.Errorf("the loop was started %d times while the sub-job is open", len(starts))
+			}
+			check(r.db.MoveOrder(rc.Org, child, core.OrderCancelled))
+			must(r.db.WakeParent(rc.Org, rc.Order))
+			check(r.db.ResumeRun(rc.Org, rc.Run, rc.Handle))
+		})
+		return func() {
+			r.ended(r.runs[0], core.OutcomeFinished)
+			r.changedOnce("a")
+			if parks, starts := r.parks(r.runs[0]), len(r.fake.Starts()); parks != 2 || starts != 2 {
+				t.Errorf("%d parks and %d starts, want two of each", parks, starts)
+			}
+			told := 0
+			for _, text := range r.notices(r.runs[0]) {
+				if text == texts.Get("engine/sub_job_ended.txt") {
+					told++
+				}
+			}
+			if told != 1 {
+				t.Errorf("the loop was told %d times that its sub-jobs ended", told)
+			}
+		}
+	})
+}

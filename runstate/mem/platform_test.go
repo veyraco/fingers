@@ -183,6 +183,15 @@ func TestPersonDecidesAnUnknownChange(t *testing.T) {
 	if rows[first].State != core.ChangeDone || rows[first].ResultRef != "made" || rows[second].State != core.ChangeRefused || rows[sandboxed].State != core.ChangeUnknown {
 		t.Errorf("the rows are %+v", rows)
 	}
+	if !rows[first].ByPerson || !rows[second].ByPerson || rows[sandboxed].ByPerson || rows[planned].ByPerson {
+		t.Errorf("the rows do not say which changes a person decided: %+v", rows)
+	}
+	w.must(w.st.SettleChange(ctx, f, org, plans[planned].Key, core.ChangeRefused, ""))
+	rows, err = w.st.ChangesOfOrder(ctx, org, o)
+	w.must(err)
+	if rows[planned].State != core.ChangeRefused || rows[planned].ByPerson {
+		t.Errorf("a refusal of the engine looks like the answer of a person: %+v", rows[planned])
+	}
 	if !rows[sandboxed].Sandbox || rows[first].Sandbox {
 		t.Errorf("the rows do not say which call works in the sandbox: %+v", rows)
 	}

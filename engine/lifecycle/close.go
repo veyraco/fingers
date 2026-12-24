@@ -83,7 +83,8 @@ func older(m *journalv1.Close, order runstate.OrderRow) ending {
 // end.
 //
 // A person's stop never waits for a journal: a parked run that was stopped ends by its row alone when its journal has a gap,
-// cannot be read or takes no entry. It has done nothing since its last entry, so only the stop itself is missing there.
+// cannot be read or takes no entry. It has done nothing since its last entry, so only the stop itself is missing there. Its
+// journal is listed for the sweeper like any other, and Pack stores what is left of it.
 func (l *Lifecycle) close(ctx context.Context, r engine.Run, e ending, unsent core.Epoch) (engine.Verdict, error) {
 	row := l.leave(ctx, r)
 	entry := e.entry(row.CheckpointRef, r.Totals())
@@ -103,7 +104,8 @@ func (l *Lifecycle) close(ctx context.Context, r engine.Run, e ending, unsent co
 // journal store refuses it all that time, the run ends all the same: the packing lists the journal too, and only when that is
 // lost as well does the journal stay.
 //
-// A zero position means that the journal took no entry. It is not listed, because nothing could be packed from it.
+// A zero position means that the journal took no entry. It is listed all the same: a journal that no list names would outlive
+// every rule on deletion, whatever is left in it.
 //
 // flags is what the run had read (FG51). unsent is the epoch of a park behind which the run did not go on: a call that is
 // still only planned in that epoch was never sent.
@@ -111,11 +113,9 @@ func (l *Lifecycle) end(
 	ctx context.Context, f core.Fence, row runstate.RunRow, e ending, flags runstate.Flags, at journal.Pos, unsent core.Epoch,
 ) (engine.Verdict, error) {
 	ref := journal.Ref{Org: row.Org, Run: row.ID}
-	if at != (journal.Pos{}) {
-		err := l.ask(ctx, f, "lifecycle/list", func(ctx context.Context) error { return l.d.Journal.Close(ctx, ref, l.d.RT.Now()) })
-		if isLost(err) {
-			return engine.Lost, err
-		}
+	err := l.ask(ctx, f, "lifecycle/list", func(ctx context.Context) error { return l.d.Journal.Close(ctx, ref, l.d.RT.Now()) })
+	if isLost(err) {
+		return engine.Lost, err
 	}
 	if err := l.settlePlanned(ctx, f, row, unsent); err != nil {
 		return after(err), err
@@ -126,13 +126,12 @@ func (l *Lifecycle) end(
 		FailureFingerprint: e.failure, Flags: flags,
 	}
 	if e.state == core.OrderDone {
-		var err error
 		if in.Evidence, err = evidenceBody(e.evidence); err != nil {
 			return engine.Ended, err
 		}
 	}
 	var first runstate.EndResult
-	err := l.write(ctx, f, func(ctx context.Context) (err error) {
+	err = l.write(ctx, f, func(ctx context.Context) (err error) {
 		first, err = l.d.State.EndRun(ctx, f, in)
 		return err
 	})

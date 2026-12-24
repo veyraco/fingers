@@ -15,10 +15,12 @@ FG59, RC74, RC113, AD21.
 | The provider's stream breaks | The answer is thrown away and asked again, then on the next model of the run's list; then the run parks | Part of an answer |
 | The account at the provider is used up, its credential is refused, or it does not know the model | The run parks and the note says what a person has to put right. No other model is asked | Nothing |
 | A sandbox dies | A new one starts from the last saved files. The model is told, and a command that was running is not run again | Files changed since then |
+| A sandbox dies, and then the copy | What became of each command that may not run twice stands in its row before the run gets another sandbox. So the next holder does not send it again ([sandbox.md](sandbox.md)) | As when the sandbox dies |
 | Memory is late | The run goes on without it, and the model is told | Nothing |
 | The limits cannot be asked | Running work goes on for a while, then parks | Nothing |
 | The journal cannot be written | A run stops before its next change | Nothing |
 | The journal is lost | A new attempt starts from the order and finds the changes that were already made | The run's thinking, not its changes |
+| Entries of a journal are lost or damaged | The run does not go on. After its end, what can be read becomes its record, the entries that cannot be read are kept beside it byte for byte, and there is an alarm ([journal.md](journal.md)) | What the lost entries said |
 | Emergency stop of an agent, a job definition or a provider | The run stops at the start of its next turn | Nothing |
 
 Four invariants follow, and every schedule of the simulator must keep them:

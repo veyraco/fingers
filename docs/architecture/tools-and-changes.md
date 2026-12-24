@@ -126,7 +126,8 @@ of their own.
 
 The tool gateway is never asked about the key of a call in the sandbox. It does not know such keys, and its answer would
 say of a command that may have run that it did not. Such a call goes on under the key under which it was planned first, because
-the sandbox finds it under that key.
+the sandbox finds it under that key. Only when its row has a result is it not sent again: the sandbox was lost, and the holder
+before wrote down what became of the command ([sandbox.md](sandbox.md), "Two failures after each other").
 
 **What counts as the result of `CloseKey`.** An owner that says "done" and gives a result with a status that is no answer of the
 tool has not said what became of the call: that is "unknown". One function reads this answer everywhere (`port.CloseOutcome.Done`).
@@ -138,11 +139,10 @@ that was already made instead of making it twice.
 A run that is taken up again gives a call whose row is done, with a stored result, that result, and asks nobody. A change
 that a person said was not made (`DecideChange`, [ownership.md](ownership.md)) gets the result
 `engine/change_not_made.txt`, and the model may call again, with a new key. For one that was made, the platform stores
-`engine/change_confirmed.txt` as its result. The engine tells a person's "not made" from its own by time: the row was
-refused after the run parked for an unknown change and before a copy had the run back, because a person can answer only while
-the run is parked. The end of that time is the open entry of the resume, or of the takeover when the copy that got the run back
-died before it wrote one. A row refused later was refused by the engine: its call was never made, and it runs again under a new
-key. The times come from two clocks, that of the store and that of the copy; a person takes longer than they differ.
+`engine/change_confirmed.txt` as its result. The engine tells a person's "not made" from its own by a mark in
+the row, `ChangeRow.ByPerson`. Only the step that writes the answer of a person sets it, together with the state. A refused
+row without the mark was refused by the engine: its call was never made, and it runs again under a new key. No clock is
+compared.
 
 **When a run ends, no row of it stays planned** (FG33). A row that is known never to have been sent, because the run did
 nothing behind the park of the same epoch, is refused; of any other nobody can say whether it was made.
