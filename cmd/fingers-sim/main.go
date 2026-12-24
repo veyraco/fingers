@@ -17,5 +17,5 @@ func main() { os.Exit(kernel.Main(os.Args[1:], os.Stdout, scenarios()...)) }
 
 // scenarios returns every scenario of the command. The second one has a planted bug: it shows what a failure looks like.
 func scenarios() []kernel.Scenario {
-	return []kernel.Scenario{kernel.ToyLease(false), kernel.ToyLease(false)}
+	return []kernel.Scenario{kernel.ToyLease(false), kernel.ToyLease(true)}
 }

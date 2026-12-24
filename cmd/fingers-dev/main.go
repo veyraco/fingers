@@ -141,7 +141,7 @@ func (c *devCopy) wait(ctx context.Context, out io.Writer) error {
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return fmt.Errorf("the run did not end: %w", ctx.Err())
 		case <-time.After(runLook):
 		}
 	}
@@ -197,7 +197,7 @@ func onlyThisMachine(next http.Handler) http.Handler {
 		if err != nil {
 			host = r.Host
 		}
-		if host == "" {
+		if !loopback(host) {
 			http.Error(w, "this port serves its own machine only", http.StatusForbidden)
 			return
 		}

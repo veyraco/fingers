@@ -110,7 +110,7 @@ var variable = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 
 // check refuses what this program must not do, and what cannot work. No message holds the value of key_env.
 func (c *config) check() error {
-	if c.Store == "" {
+	if c.Store != storeMemory {
 		return fmt.Errorf("the run store %q is refused: fingers-dev is for trying the engine, and only works on a store in memory. "+
 			"Leases that other copies use belong to a production build", c.Store)
 	}
@@ -119,7 +119,7 @@ func (c *config) check() error {
 		if err != nil {
 			return fmt.Errorf("the address %q: %w", address, err)
 		}
-		if host == "" {
+		if !loopback(host) {
 			return fmt.Errorf("the address %q is refused: fingers-dev knows no callers, so it listens on this machine only", address)
 		}
 	}
@@ -151,7 +151,7 @@ func (c *config) checkLocal() error {
 		return errors.New("the connection needs base_url and model")
 	case m.Window == 0 || m.MaxOutput == 0:
 		return errors.New("the connection needs window and max_output, in tokens")
-	case m.KeyEnv != "" && variable.MatchString(""):
+	case m.KeyEnv != "" && !variable.MatchString(m.KeyEnv):
 		return errors.New("key_env is the name of an environment variable, in capital letters, and never the key itself")
 	}
 	return nil

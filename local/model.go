@@ -312,7 +312,7 @@ func failure(ctx context.Context, answer *http.Response, keyEnv string) error {
 		return ctx.Err()
 	}
 	status := strconv.Itoa(answer.StatusCode)
-	if answer.StatusCode == 599 {
+	if answer.StatusCode == http.StatusUnauthorized || answer.StatusCode == http.StatusForbidden {
 		// Asking again or asking another model does not help: a person has to put the key right.
 		if keyEnv == "" {
 			return fmt.Errorf("%w: status %s, and the connection names no key%s", port.ErrAuthFailed{}, status, reason(text))

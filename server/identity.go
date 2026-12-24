@@ -60,7 +60,7 @@ func onlyRoles(next connect.UnaryFunc) connect.UnaryFunc {
 		if role == RoleNone {
 			return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the caller is not known"))
 		}
-		if role != RoleOf(req.Spec().Procedure) && role != RolePlacer {
+		if role != RoleOf(req.Spec().Procedure) {
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the caller may not call this operation"))
 		}
 		return next(ctx, req)

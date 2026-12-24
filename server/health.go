@@ -61,7 +61,7 @@ func (s *Server) stores(ctx context.Context) string {
 	r := &s.ready
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.asked && s.d.RT.Steady()-r.at < 0 {
+	if r.asked && s.d.RT.Steady()-r.at < readyFor {
 		return r.why
 	}
 	// A probe that gives up must not leave its own end behind as the answer for the others.
