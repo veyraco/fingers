@@ -198,7 +198,10 @@ only as often as its digest is not that of a call that got its result since the 
 
 Signals of people are rows beside the journal ([journal.md](journal.md)). The engine lists them only when there is
 one: when it is woken with `WakeSignal`, when the sweep sees that the row of the run counts more signals than were
-read, and once when a run is taken up.
+read, and once when a run is taken up. It also lists them once after a proof that is missing, before the run goes back
+to the model: a host may store a stop with the answer of its check, and its wake comes later, so a model call could begin
+in front of it. With such a stop the run ends as stopped; the notice about the proof reaches no model and no entry, so no
+return is counted. Only a stop is taken from that read, and a read that fails changes nothing.
 
 - **A steer message** waits for the end of the turn. Its `steer` entry is written, then the row says that it was
   applied, then the model reads it.
@@ -313,6 +316,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | A conversation that is too long is asked again once after a compaction, and not for ever without one | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong`, `TestProviderStaysAway` and `TestNeverASummary` in `engine/compact/control` with real compactions |
 | Sandbox calls go to the hook, files are saved after a turn, the sandbox is given back | `TestSandboxHook` |
 | A stop ends a parked run whose journal has a gap, cannot be read or takes no entry; without a stop it stays parked | `TestStopOfParkedRunWithoutAJournal` in `engine/lifecycle` |
+| A stop stored with a missing proof ends the run before the model is asked again, in both loops, and counts no return; the signals are read once for each such proof | `TestStopStoredByTheCheck` in `engine/lifecycle`, `TestSignalsReadAfterAMissingProof` |
 | One notice near a limit; the end after a whole turn | `TestLimits`, `TestRepeatedCall` |
 | Tools that run together count once; a parked run holds no time | `TestHeldTime` |
 | The wait for a person keeps both bounds; a quick yes goes on in the same turn | `TestApproval` |

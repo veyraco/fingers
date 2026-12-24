@@ -970,6 +970,6 @@ func (a *actor) done(ctx context.Context, _ bool) ([]message, Verdict, error) {
 	if a.leaving() {
 		return nil, Lost, ErrLost // the next holder asks for the proof
 	}
-	verdict, err := a.e.h.Lifecycle.Finish(ctx, a)
+	verdict, err := a.proofStep(ctx)
 	return nil, verdict, err
 }
