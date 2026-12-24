@@ -23,6 +23,7 @@ type stub struct {
 	outside bool
 	target  string // the argument that names what a call changes
 	ask     bool
+	holds   bool // the host holds its calls
 	sandbox bool
 	takes   time.Duration
 	max     int
@@ -199,7 +200,12 @@ func (g gateway) Plan(_ context.Context, _ port.RunContext, c port.ToolCall) (po
 	if s.outside {
 		p.Scope = core.ScopeOutside
 	}
-	if s.ask {
+	switch {
+	case s.holds && s.ask:
+		p.Approval = port.ApprovalHostHoldsAndAskPerson
+	case s.holds:
+		p.Approval = port.ApprovalHostHolds
+	case s.ask:
 		p.Approval = port.ApprovalAskPerson
 	}
 	if s.target != "" {

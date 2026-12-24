@@ -38,7 +38,7 @@ const (
 var (
 	// ErrNoSuchTool means the run has no tool of that name. A tool that exists and was not granted looks the same.
 	ErrNoSuchTool = errors.New("fake: the run has no such tool")
-	// ErrNotApproved means a call that needs a person's yes was executed without it (U18).
+	// ErrNotApproved means a call that waits for a yes was executed without it (U18).
 	ErrNotApproved = errors.New("fake: nobody approved this call")
 	// ErrBadPlan means Execute got a plan that Plan would not have made.
 	ErrBadPlan = errors.New("fake: this is not the plan of the call")
@@ -58,6 +58,7 @@ type Tools struct {
 
 	mu       sync.Mutex
 	approved map[approval]bool
+	held     map[string]bool // the tools whose calls the gateway holds
 	reads    []Use
 	standIns []Use
 }
@@ -77,7 +78,7 @@ type approval struct {
 
 // NewTools returns a gateway over tools. It refuses a catalogue that breaks the caps.
 func NewTools(owner *Owner, tools ...Tool) (*Tools, error) {
-	g := &Tools{owner: owner, approved: map[approval]bool{}}
+	g := &Tools{owner: owner, approved: map[approval]bool{}, held: map[string]bool{}}
 	hash := sha256.New()
 	cored, deferred, size := 0, 0, 0
 	for _, t := range tools {
@@ -124,7 +125,15 @@ func (g *Tools) Names() []string {
 	return names
 }
 
-// Approve is a person's yes to one planned call of a run.
+// Hold makes the gateway hold the calls of a tool that it plans from now on, as a host does for a connection that is
+// away or a limit that is closed (S-101); false ends it. A held call does not run without its yes (Approve).
+func (g *Tools) Hold(tool string, held bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.held[tool] = held
+}
+
+// Approve is the yes to one planned call of a run: a person's, or the host's for a call that it holds.
 func (g *Tools) Approve(rc port.RunContext, p port.ToolPlan) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -337,10 +346,23 @@ func (g *Tools) planned(rc port.RunContext, name string, canonical []byte) (port
 		Tool: name, Effect: t.Effect, Scope: t.Scope, Target: target(canonical, t.Target), Canonical: canonical,
 		Digest: core.DigestOf(name, canonical), Approval: port.ApprovalNone, Sandbox: t.Sandbox, MaxBytes: t.Limit.MaxResultBytes,
 	}
-	if t.AskPerson {
+	g.mu.Lock()
+	held := g.held[name]
+	g.mu.Unlock()
+	switch {
+	case held && t.AskPerson:
+		p.Approval = port.ApprovalHostHoldsAndAskPerson
+	case held:
+		p.Approval = port.ApprovalHostHolds
+	case t.AskPerson:
 		p.Approval = port.ApprovalAskPerson
 	}
 	return p, nil
+}
+
+// asksPerson reports whether a plan with this rule needs the yes of a person.
+func asksPerson(n port.ApprovalNeed) bool {
+	return n == port.ApprovalAskPerson || n == port.ApprovalHostHoldsAndAskPerson
 }
 
 // target reads the argument that says what a call changes.
@@ -362,8 +384,9 @@ func (g *Tools) checkPlan(rc port.RunContext, p port.ToolPlan) error {
 	if err != nil {
 		return err
 	}
+	// What a call waits for can change between its plan and its run; whether a person is asked cannot.
 	if p.Digest != want.Digest || p.Effect != want.Effect || p.Scope != want.Scope || p.Target != want.Target ||
-		p.Approval != want.Approval || p.Sandbox != want.Sandbox || p.MaxBytes != want.MaxBytes {
+		asksPerson(p.Approval) != asksPerson(want.Approval) || p.Sandbox != want.Sandbox || p.MaxBytes != want.MaxBytes {
 		return fmt.Errorf("%w: %s", ErrBadPlan, p.Tool)
 	}
 	if p.Sandbox {
@@ -371,7 +394,7 @@ func (g *Tools) checkPlan(rc port.RunContext, p port.ToolPlan) error {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if p.Approval == port.ApprovalAskPerson && !g.approved[approval{rc.Org, rc.Run, p.Digest}] {
+	if p.Approval != port.ApprovalNone && !g.approved[approval{rc.Org, rc.Run, p.Digest}] {
 		return fmt.Errorf("%w: %s", ErrNotApproved, p.Tool)
 	}
 	return nil

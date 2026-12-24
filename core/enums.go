@@ -124,16 +124,21 @@ const (
 	// refused, or the provider does not know the model of that name (RC74, WD44). Time does not mend any of them, so whatever
 	// gives parked runs a place again by itself leaves a run with this reason alone.
 	ParkModelConnection ParkReason = 15
+	// ParkHostHolds means the host holds a planned call for a reason of its own, such as a connection that is away or a
+	// limit that is closed (S-101). Nobody was asked to approve it. The host gives the call its yes when the reason is
+	// over, and the host sets when the wait ends.
+	ParkHostHolds ParkReason = 16
 )
 
 // Valid reports whether r is one of the reasons above.
-func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkModelConnection }
+func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkHostHolds }
 
 // String returns the name used in logs.
 func (r ParkReason) String() string {
 	return enumName(uint8(r), "approval", "answer", "sub_job", "budget_lease", "connection_removed",
 		"provider_down", "usage_quota_down", "needs_approval_again", "change_unknown", "idle",
-		"journal_unavailable", "emergency_stop", "organization_move", "service_down", "model_connection")
+		"journal_unavailable", "emergency_stop", "organization_move", "service_down", "model_connection",
+		"host_holds")
 }
 
 // OrderState is the state of a job order (FG11). Only OrderDone counts as delivered work.

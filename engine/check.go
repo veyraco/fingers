@@ -182,8 +182,8 @@ type mailbox struct {
 	waiting []heard
 	stop    *journal.Signal
 	stopAt  time.Duration // when the stop was read
-	asks    *core.Digest  // the call that the run asks a person about while it keeps its place
-	yes     bool          // the person said yes to it
+	asks    *core.Digest  // the call that the run waits for a yes to while it keeps its place
+	yes     bool          // the yes was given
 	idle    time.Duration // since when the run only waits; negative while it does something
 	dropped bool          // the conversation was given up in the meantime
 }
@@ -336,8 +336,8 @@ func (a *actor) Approve(digests ...core.Digest) {
 	a.loop.tools.Approve(digests...)
 }
 
-// approved takes the yes of a person, when it is about the call that the run asks about at this moment. Any other yes comes
-// through Lifecycle.Resume: one that is left here could let another call pass that looks the same.
+// approved takes a yes, when it is about the call that the run waits for at this moment. Any other yes comes through
+// Lifecycle.Resume: one that is left here could let another call pass that looks the same.
 func (a *actor) approved(digests []core.Digest) bool {
 	a.box.mu.Lock()
 	yes := a.box.asks != nil && slices.Contains(digests, *a.box.asks)
@@ -351,13 +351,19 @@ func (a *actor) approved(digests []core.Digest) bool {
 	return yes
 }
 
-// approve implements host. The run asks a person and keeps its place for a while (S-101): people who sit in front of the
-// task answer soon, and a run that keeps its place goes on at once.
+// approve implements host. The call waits for a yes and the run keeps its place for a while (S-101): people who sit in
+// front of the task answer soon, a connection can be back in a moment, and a run that keeps its place goes on at once.
+// The approval of the plan says whose yes it is. A call that only the host holds has a line and a park reason of its
+// own, because nobody is asked to approve it; every other one reads and parks as a call that a person has to approve.
 func (a *actor) approve(_ context.Context, p toolcall.Planned) error {
+	line, why, note := "Needs approval", core.ParkApproval, "a person has to approve a call of "
+	if p.Plan.Approval == port.ApprovalHostHolds {
+		line, why, note = "Waiting", core.ParkHostHolds, "the host holds a call of "
+	}
 	a.box.mu.Lock()
 	a.box.asks, a.box.yes = &p.Plan.Digest, false
 	a.box.mu.Unlock()
-	a.update(p, port.UpdateRequest, "Needs approval")
+	a.update(p, port.UpdateRequest, line)
 	err := a.wait(min(a.e.c.HoldLongest, a.left()/time.Duration(a.e.c.HoldPart)), func() bool {
 		a.box.mu.Lock()
 		defer a.box.mu.Unlock()
@@ -368,7 +374,7 @@ func (a *actor) approve(_ context.Context, p toolcall.Planned) error {
 	yes := a.box.yes
 	a.box.mu.Unlock()
 	if err == nil && !yes {
-		return parks(core.ParkApproval, "a person has to approve a call of "+p.Plan.Tool)
+		return parks(why, note+p.Plan.Tool)
 	}
 	return err
 }

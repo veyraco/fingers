@@ -69,10 +69,10 @@ type Deps struct {
 	earlier  earlierChanges
 }
 
-// Approve records that a person approved planned calls of the run, by their digests (U18). One digest is one yes, and
-// one yes covers one call: it is used up when a call with that digest starts, and the next equal call asks again. The
-// plan of an approved call still says that a person has to be asked, so the caller has to say that it was done before it
-// runs the calls again.
+// Approve records a yes to planned calls of the run, by their digests (U18): of a person, or of the host for a call that
+// it holds (S-101). One digest is one yes, and one yes covers one call: it is used up when a call with that digest
+// starts, and the next equal call asks again. The plan of an approved call can still say that it waits, so the caller has
+// to say that the yes was given before it runs the calls again.
 func (d *Deps) Approve(digests ...core.Digest) {
 	if d.approved == nil {
 		d.approved = map[core.Digest]int{}
@@ -105,7 +105,8 @@ type Verdict uint8
 const (
 	// Continue means every call has its result.
 	Continue Verdict = 1
-	// NeedApproval means the call At waits for a person's yes (U18, FG58). It and the calls after it did not start.
+	// NeedApproval means the call At waits for a yes (U18, FG58); Outcome.Need says whose. It and the calls after it did
+	// not start.
 	NeedApproval Verdict = 2
 	// RepeatStop means the call At was the last of too many equal calls with equal results (FG47).
 	RepeatStop Verdict = 3
@@ -150,6 +151,9 @@ type Outcome struct {
 	Outside bool     // a result holds content from outside (FG51)
 	Verdict Verdict
 	At      int // the index in calls that the verdict is about; 0 with Continue
+	// Need says with NeedApproval whose yes the call At waits for. It is the rule of its plan, with a person added when
+	// another attempt changed the same outside target (U18).
+	Need port.ApprovalNeed
 }
 
 // Run runs the tool calls of one answer and returns their results (FG22, GR615). calls are in the order of the answer,
@@ -208,6 +212,8 @@ type item struct {
 	similar bool
 	// approved means that a yes is reserved for the call. It is used up when the call starts.
 	approved bool
+	// waits is whose yes the call was found to wait for.
+	waits port.ApprovalNeed
 }
 
 func (it *item) changes() bool { return it.Plan.Effect.Changes() }
@@ -220,6 +226,9 @@ func (b *batch) stopped() bool { return b.d.Stopped != nil && b.d.Stopped() }
 func (b *batch) outcome() Outcome {
 	b.count(len(b.items))
 	out := Outcome{Verdict: b.verdict, At: b.at}
+	if b.verdict == NeedApproval {
+		out.Need = b.items[b.at].waits
+	}
 	hosts := map[string]bool{}
 	for _, it := range b.items {
 		if it.result == nil {

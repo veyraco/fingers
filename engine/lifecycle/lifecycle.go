@@ -55,9 +55,10 @@ type Failures interface {
 	Seen(ctx context.Context, rc port.RunContext, fingerprint string) (bool, error)
 }
 
-// Approvals gives the answers that people gave while a run was parked (U18, S-101).
+// Approvals gives the yeses that came while a run was parked (U18, S-101): of people, and of the host for the calls that
+// it holds.
 type Approvals interface {
-	// Approved returns the digests of the calls that a person said yes to since the run parked last. One digest is one yes
+	// Approved returns the digests of the calls that got a yes since the run parked last. One digest is one yes
 	// for one call. That includes a yes that was given while the run waited with its place (Engine.Approve), and for a run
 	// that never parked every yes since it began. It returns the same ones when it is asked again before the run parks once
 	// more: the copy that asked first may have died.

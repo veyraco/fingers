@@ -114,9 +114,10 @@ type host interface {
 	// record is journal write 1: the answer with the plan of its calls. It is called again for the same answer when calls
 	// go on after an approval, and then does nothing.
 	record(ctx context.Context, a *answer, planned []toolcall.Planned) error
-	// results is journal write 2: the results of calls of the answer. It comes twice when a call in between needs a person.
+	// results is journal write 2: the results of calls of the answer. It comes twice when a call in between waits for a yes.
 	results(ctx context.Context, a *answer, results []callResult) error
-	// approve asks a person about a call and waits as long as the run may keep its place. Without an error it is a yes.
+	// approve waits for the yes that a call needs, as long as the run may keep its place; the approval of its plan says
+	// whose yes it is. Without an error it is a yes.
 	approve(ctx context.Context, p toolcall.Planned) error
 	// before is asked for each call that would start, a second time when the first one ended with a question to a person.
 	// A lost lease is an error of it.
