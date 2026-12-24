@@ -2,6 +2,7 @@ package toolcall
 
 import (
 	"context"
+	"errors"
 
 	"github.com/veyraco/fingers/core"
 )
@@ -43,6 +44,15 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 				return nil
 			}
 			refusal, endRun, err := b.d.Check(ctx, it.Planned)
+			if errors.Is(err, ErrDeclined) {
+				if b.stopped() { // the stop wins (GR664)
+					b.stop(group)
+					return nil
+				}
+				if refusal, err = b.declined(ctx, it, refusal); err != nil {
+					return b.interrupted(err, it.at)
+				}
+			}
 			if err != nil {
 				// A check that failed because the stop ended the context is the stop. While the context lives it is an
 				// error, also after a stop: a lost lease must reach the caller (GR664).
@@ -75,7 +85,11 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 	}
 	// A call that waits for a yes holds back the calls after it: the model wrote them to follow it.
 	var asks *item
-	if i := b.held(allowed); i < len(allowed) {
+	i, err := b.held(ctx, allowed)
+	if err != nil || b.verdict != Continue {
+		return err
+	}
+	if i < len(allowed) {
 		allowed, asks = allowed[:i], allowed[i]
 	}
 	if len(allowed) == 0 && asks == nil {

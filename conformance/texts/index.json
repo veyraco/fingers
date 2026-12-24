@@ -93,6 +93,7 @@
   "offset": "The offset the call asked for.",
   "output": "The captured output.",
   "path": "The path as the call gave it, not resolved.",
+  "payments": "The changes of earlier attempts that count as payments, the 20 newest, newest first: each on a new line after a hyphen and a space, with its tool, its quoted target, its state and its time.",
   "percent": "The share of the limit at which the notice is sent, as a whole number without a sign: the configured share (80 by default), not the measured use, so the text of one limit has one form.",
   "plan": "The plan as the owner of the job gives it, without white space around it.",
   "points": "The open points, one per line, each after a hyphen and a space.",
@@ -112,7 +113,7 @@
   "snippet": "The snippet.txt of the tool.",
   "start_line": "Number of the first line shown, counted from 1.",
   "stop": "The number of the call, in the same row of equal calls, at which the run stops, as a decimal number (5 by default).",
-  "target": "What a changing call changes, as the plan of the tool gateway names it.",
+  "target": "What a changing call changes, as the plan of the tool gateway names it. In engine/earlier_payment.txt: in quotes, cut to 200 bytes.",
   "text": "The line without its line ending, cut as line_truncated.txt when it is longer than grep_max_line_chars.",
   "timeout_seconds": "The timeout in seconds after coercion to a number, in JavaScript's number-to-text form: 5.0 gives 5, 1e3 gives 1000, 0.5 gives 0.5.",
   "tool_call_id": "The id of the tool call.",
@@ -2562,6 +2563,17 @@
    "note": "Put after the result of a change that an earlier attempt of the order made to the same target with other arguments. The call itself is not run.",
    "bytes": 227,
    "sha256": "171c06dd07bf891d508b5255dda9d103d5f83b925bb02e5ea0c63944a3fac492"
+  },
+  {
+   "file": "engine/earlier_payment.txt",
+   "source": null,
+   "decision": "FG58",
+   "users": [
+    "toolcall"
+   ],
+   "note": "The result of a call that moves money and got no yes of a person, after an earlier attempt of the order made payments that this attempt has not repeated.",
+   "bytes": 391,
+   "sha256": "9c4feafaced4e542d42d3beac818cd9f0f0778d85a94cc9e9e1a4145049465d1"
   },
   {
    "file": "engine/tool_result_dropped.txt",

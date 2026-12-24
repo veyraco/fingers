@@ -230,10 +230,18 @@ func TestLostJournal(t *testing.T) {
 		},
 		"a payment, another amount": {
 			first: "pay>shop:10", again: "pay>shop:12", gone: all, attempts: 2, made: []string{"shop"},
-			end: func(j *job) error { return j.parked(core.ParkApproval) },
+			end: func(j *job) error { return j.parked(core.ParkEarlierPayment) },
 		},
-		"a payment to somebody else": {
-			first: "pay>shop:10", again: "pay>baker:10", gone: all, attempts: 2, made: []string{"baker", "shop"},
+		"a payment to somebody else": { // code cannot know that it is another debt
+			first: "pay>shop:10", again: "pay>baker:10", gone: all, attempts: 2, made: []string{"shop"},
+			end: func(j *job) error { return j.parked(core.ParkEarlierPayment) },
+		},
+		"a letter to somebody else": {
+			first: "send>shop:10", again: "send>baker:10", gone: all, attempts: 2, made: []string{"baker", "shop"},
+		},
+		"another letter to the same": {
+			first: "send>shop:10", again: "send>shop:12", gone: all, attempts: 2, made: []string{"shop"},
+			end: func(j *job) error { return j.parked(core.ParkApproval) },
 		},
 		"a payment that nobody knows about": {
 			first: "pay>shop:10", again: "pay>shop:10", gone: all, takes: 30 * time.Second, attempts: 1, made: []string{"shop"},
@@ -281,7 +289,7 @@ func TestLostJournal(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			play(t, 5, 8*time.Minute, []fake.Tool{looks(0), sets(0), pays(c.takes)}, func(r *rig) func() error {
+			play(t, 5, 8*time.Minute, []fake.Tool{looks(0), sets(0), pays(c.takes), sends()}, func(r *rig) func() error {
 				r.owner = c.owner
 				if c.silent {
 					r.w.OnPoint("b", "recovery/close-key", kernel.Fail())

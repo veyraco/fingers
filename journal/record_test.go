@@ -552,3 +552,28 @@ func TestAnOlderJournalOfAnExternalLoopIsKept(t *testing.T) {
 		t.Errorf("packed again it is\n%s", got)
 	}
 }
+
+// The record says that a person answered when a run goes on that had parked for a person, and names the park. A run that the
+// host held goes on without such a line.
+func TestRecordNamesTheParkThatAPersonAnswered(t *testing.T) {
+	for reason, answered := range map[core.ParkReason]bool{
+		core.ParkApproval: true, core.ParkEarlierPayment: true, core.ParkHostHolds: false,
+	} {
+		b := newBook(t, refA)
+		b.open(1, start)
+		b.add(1, journal.KindPark, &journalv1.Park{Reason: uint32(reason)})
+		b.open(1, resume)
+		all := lines(t, b.pack())
+		last := all[len(all)-1]
+		park, _ := last["answers"].(map[string]any)
+		if !answered {
+			if last["type"] == "approval" || park != nil {
+				t.Errorf("%s: the line is %v", reason, last)
+			}
+			continue
+		}
+		if last["type"] != "approval" || park["epoch"] != 1.0 || park["number"] != 2.0 || park["reason"] != float64(reason) {
+			t.Errorf("%s: the line is %v, want an approval that names the park", reason, last)
+		}
+	}
+}

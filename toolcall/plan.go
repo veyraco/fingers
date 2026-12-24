@@ -256,6 +256,7 @@ func (b *batch) writeRows(ctx context.Context, calls []*item) error {
 		plans[i] = runstate.ChangePlan{
 			Key: it.Key, Order: b.rc.Order, RootOrder: b.rc.RootOrder, Tool: it.Plan.Tool, Target: it.Plan.Target,
 			Digest: it.Plan.Digest, Scope: it.Plan.Scope, Effect: it.Plan.Effect, Sandbox: it.Plan.Sandbox,
+			Money: it.Plan.Money,
 		}
 	}
 	var flags runstate.Flags
@@ -312,6 +313,7 @@ func (b *batch) carry(ctx context.Context, it *item) (wrote bool, err error) {
 	plan := runstate.ChangePlan{
 		Key: it.Key, Order: b.rc.Order, RootOrder: b.rc.RootOrder, Tool: it.Plan.Tool, Target: it.Plan.Target,
 		Digest: it.Plan.Digest, Scope: it.Plan.Scope, Effect: it.Plan.Effect, Sandbox: it.Plan.Sandbox,
+		Money: it.Plan.Money,
 	}
 	if _, err := b.d.State.PlanChanges(ctx, b.fence, b.rc.Org, []runstate.ChangePlan{plan}, now); err != nil {
 		return true, err

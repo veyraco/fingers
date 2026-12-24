@@ -128,17 +128,46 @@ const (
 	// limit that is closed (S-101). Nobody was asked to approve it. The host gives the call its yes when the reason is
 	// over, and the host sets when the wait ends.
 	ParkHostHolds ParkReason = 16
+	// ParkEarlierPayment means a planned call that moves money waits for a person, because an earlier attempt of the order
+	// made a payment that this attempt has not repeated. Only the yes of a person ends the wait: no rule answers it, and no
+	// agent. Without an answer the call is never made.
+	ParkEarlierPayment ParkReason = 17
 )
 
 // Valid reports whether r is one of the reasons above.
-func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkHostHolds }
+func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkEarlierPayment }
 
 // String returns the name used in logs.
 func (r ParkReason) String() string {
 	return enumName(uint8(r), "approval", "answer", "sub_job", "budget_lease", "connection_removed",
 		"provider_down", "usage_quota_down", "needs_approval_again", "change_unknown", "idle",
 		"journal_unavailable", "emergency_stop", "organization_move", "service_down", "model_connection",
-		"host_holds")
+		"host_holds", "earlier_payment")
+}
+
+// Money says whether a change moves money. A tool without the mark, a row that is older than the mark and a gateway that
+// forgot it all read as not known, and not known counts as yes (FG58).
+type Money uint8
+
+// The values of Money. Zero, and every number that is not named here, is not known too.
+const (
+	MoneyNo       Money = 1 // it moves none
+	MoneyYes      Money = 2
+	MoneyNotKnown Money = 3
+)
+
+// Moves reports whether the change has to be handled as one that moves money: always, unless its tool says that it does not.
+func (m Money) Moves() bool { return m != MoneyNo }
+
+// String returns the name used in logs.
+func (m Money) String() string {
+	switch m {
+	case MoneyNo:
+		return "no"
+	case MoneyYes:
+		return "yes"
+	}
+	return "not_known"
 }
 
 // OrderState is the state of a job order (FG11). Only OrderDone counts as delivered work.

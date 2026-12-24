@@ -1,0 +1,2 @@
+[Note: {{name}} on {{target}} was not executed. An earlier attempt at this job made payments, or changes that may be payments, which this attempt has not repeated. So this call needed the approval of a person, and it did not get it. Earlier ones: {{count}}. The newest first:{{payments}}
+Do not make this call again. Go on with the rest of the job, and say in your answer what was not paid.]

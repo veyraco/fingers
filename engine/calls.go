@@ -192,7 +192,7 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 			}
 			waiting := asks.plan
 			waiting.Plan.Approval = out.Need // a rule of the engine can have added a person to what the plan says (U18)
-			err := l.h.approve(ctx, waiting)
+			err := l.h.approve(ctx, waiting, out.Earlier, out.Payment)
 			if l.halt.stopped() {
 				b.tell(aborted)
 				return nil, nil
@@ -441,6 +441,9 @@ func (l *loop) allow(_ context.Context, p toolcall.Planned) (refusal string, end
 	text := refused.Text
 	if text == "" {
 		text = texts.Get("loop/blocked.txt")
+	}
+	if refused.Declined {
+		return text, refused.EndRun, toolcall.ErrDeclined // toolcall knows the final text, and tell ends the call with it
 	}
 	r := errorResult(text)
 	r.EndRun = refused.EndRun

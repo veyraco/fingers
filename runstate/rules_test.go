@@ -242,6 +242,10 @@ func TestCheckPark(t *testing.T) {
 		"no reason":               func(in *ParkInput) { in.Reason = 0 },
 		"order goes on running":   func(in *ParkInput) { in.OrderState = core.OrderRunning },
 		"due kind without a time": func(in *ParkInput) { in.DueKind = core.DueReminder },
+		"too many earlier changes": func(in *ParkInput) {
+			in.Earlier = EarlierChanges{Keys: make([]core.ToolKey, MaxEarlier+1), Count: MaxEarlier + 1}
+		},
+		"earlier changes that are not counted": func(in *ParkInput) { in.Earlier.Keys = make([]core.ToolKey, 1) },
 	} {
 		in := good
 		spoil(&in)

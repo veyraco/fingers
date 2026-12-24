@@ -209,6 +209,9 @@ func (h *held) Left() time.Duration { return 0 }
 // SentBefore implements engine.Run. Nothing is known here of any command, so each counts as sent.
 func (h *held) SentBefore(core.ToolKey) bool { return true }
 
+// Earlier implements engine.Run. What is written here never waits for a person.
+func (h *held) Earlier() runstate.EarlierChanges { return runstate.EarlierChanges{} }
+
 // Turn implements engine.Run.
 func (h *held) Turn() core.Turn { return 0 }
 

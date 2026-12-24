@@ -146,7 +146,8 @@ func packEntry(out *bytes.Buffer, e Entry, parked *answeredPark) (*answeredPark,
 			}
 		case *journalv1.Park:
 			switch reason := body.GetReason(); reason {
-			case uint32(core.ParkApproval), uint32(core.ParkAnswer), uint32(core.ParkNeedsApprovalAgain):
+			case uint32(core.ParkApproval), uint32(core.ParkAnswer), uint32(core.ParkNeedsApprovalAgain),
+				uint32(core.ParkEarlierPayment):
 				waiting = &answeredPark{Epoch: e.Pos.Epoch, Number: e.Pos.Number, Reason: reason}
 			}
 		}

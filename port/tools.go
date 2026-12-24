@@ -95,7 +95,8 @@ type ToolCall struct {
 // ApprovalNeed says what a call waits for before it runs (U18, S-101): nothing, or one
 // yes, which a person gives, which the host gives, or which the host gives once both
 // have said so. Every wait travels the same path: the run keeps its place for a while,
-// then parks, and the call runs once when the yes is there.
+// then parks, and the call runs once when the yes is there. Only a call that waits because
+// of what an earlier attempt did parks the run at once.
 type ApprovalNeed uint8
 
 // The rules a plan can carry. Zero is not a rule: a plan that forgot the field is
@@ -132,6 +133,9 @@ type ToolPlan struct {
 	Approval  ApprovalNeed // what the call waits for before it runs
 	Sandbox   bool         // a sandbox tool: goes through SandboxBroker
 	MaxBytes  int          // the tool's own result limit (TL lines)
+	// Money says whether the call moves money. The owner of the tool says so; a gateway that does not know leaves it zero.
+	// Whatever is not core.MoneyNo counts as money: after a payment of an earlier attempt such a call waits for a person.
+	Money core.Money
 }
 
 // ToolStatus is how a tool call ended (FG32, RC26).

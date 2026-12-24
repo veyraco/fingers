@@ -242,6 +242,8 @@ type parkPart struct {
 	Checkpoint      string     `json:"checkpoint,omitempty"`
 	IntervalSegment uint32     `json:"interval_segment,omitempty"`
 	Note            string     `json:"note,omitempty"`
+	Earlier         []string   `json:"earlier,omitempty"`
+	EarlierCount    uint32     `json:"earlier_count,omitempty"`
 }
 
 type sessionPart struct {

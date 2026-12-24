@@ -314,6 +314,8 @@ func CheckPark(in ParkInput) error {
 		return refused("the order of a parked run is parked or not released")
 	case in.DueKind != 0 && in.DueAt.IsZero():
 		return refused("a due kind needs a due time")
+	case len(in.Earlier.Keys) > MaxEarlier || in.Earlier.Count < len(in.Earlier.Keys):
+		return refused("a park names at most 20 earlier changes, and counts all of them")
 	}
 	return nil
 }

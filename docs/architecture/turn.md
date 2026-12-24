@@ -174,7 +174,23 @@ The plan of the call says whose yes it is (`port.ApprovalNeed`). There is one ye
 
 A call that would change the same outside target as an earlier attempt, with other arguments, needs a person, also when
 the host holds it: the run then reads and parks as in the last row. Such a call that the plan did not hold reads and
-parks as in the first one.
+parks as in the first one. In both cases the run parks at once, as after a payment.
+
+**When an earlier attempt is the reason**, the run does not wait with its place. It parks at once, with an entry `UpdateRequest`:
+
+- with `ParkEarlierPayment` at a call that moves money, while a payment of an earlier attempt is not repeated
+  ([tools-and-changes.md](tools-and-changes.md), "A payment after an earlier attempt"),
+- with `ParkApproval` at another change to the same outside target, also when every payment is repeated.
+
+`Engine.Approve` takes no yes for such a call, so nobody can say yes before the reason is known. The park names the earlier
+changes, in its entry and in `ParkInput.Earlier`. **A park whose `ParkInput.Earlier` names rows is answered only by a person**,
+whatever its reason is: a host lets no rule and no agent give the yes, which comes through `Lifecycle.Resume`. The host makes the
+request from the rows, never from words of the model.
+
+**A no, or no answer in time**, is told by the host after it gave the run its place again: the before-call hook refuses the call
+with `Refusal.Declined`. After such a payment the model reads `engine/earlier_payment.txt`, which names the earlier payments, and
+the run goes on without the call. Otherwise it reads the text of the refusal. A run that goes on with neither a yes nor a no parks
+again. No answer never ends in a payment.
 
 A yes carries no source: `Engine.Approve` and `Run.Approve` take only digests, and the call that starts takes the yes,
 whoever gave it. The engine can also add a person to a call that the plan only held, which the host cannot know from its
@@ -190,7 +206,8 @@ in the badge. By it the host may give its own yes while the run keeps its place,
   on another copy. A run that still waits writes it again. An older one says nothing: the call can need a person by now.
 - **The entry can be missing.** A call without a named target and a run without a task write none, and one whose write
   fails is dropped. That does not mean that only the host's yes is needed. The host then waits until the run has parked
-  and reads the park reason: `ParkHostHolds` allows its own yes, `ParkApproval` needs a person first.
+  and reads the park reason: `ParkHostHolds` allows its own yes, `ParkApproval` and `ParkEarlierPayment` need a person
+  first.
 - **The text decides nothing.** It is for people, and whoever shows it may word it anew.
 
 One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets one call pass (GR667). The call that
@@ -340,6 +357,8 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | The wait for a person keeps both bounds; a quick yes goes on in the same turn | `TestApproval` |
 | A call that the host holds waits on the same path, reads and parks as its own, and is made once with its key, after a park and after a takeover too | `TestACallTheHostHolds` |
 | The entry of a wait says whether only the host is waited for, never when a person is needed; it is written again for each hold, and past the cap | `TestACallTheHostHolds` |
+| After a payment of an earlier attempt, and before another payment to the same target, the run parks at once, names the payment, takes no yes beside the life cycle, parks again without an answer, and pays only after a yes; a no is told with the fixed text | `TestAPaymentAfterAnEarlierOne` |
+| The store of the rows is told of the earlier payments, also when the copy died between the entry and the row | `TestAPaymentAfterAnEarlierOne`; `TestTheStoreHearsOfEarlierPayments` in `engine/lifecycle` |
 | Eval, playground and trial runs write no entry and make no real change | `TestNoRealWork` |
 | When the copy of a run dies, freezes or leaves, the run ends on another one, each change was made once, and the requests keep their bytes | `TestAnotherCopyGoesOn` |
 | A panic ends one run, or less | `TestPanicEndsOneRun` |

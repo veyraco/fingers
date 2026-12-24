@@ -314,7 +314,7 @@ func TestACallTheHostHolds(t *testing.T) {
 			})
 			const asked = "Started: send a | Done: send a | Needs approval: send a"
 			r.when("park ", 20*time.Minute, func() {
-				next.parked(core.ParkApproval)
+				next.parked(core.ParkEarlierPayment) // send says nothing about money
 				if got := next.lines(); got != asked || len(r.host.Owner.Changes()) != 1 {
 					t.Errorf("the lines are %q, and the changes are %v", got, r.changes())
 				}

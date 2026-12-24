@@ -278,6 +278,9 @@ type ChangeRow struct {
 	// such an answer sets it, together with the state (CheckDecision); SettleChange never does. So nobody compares clocks to
 	// tell a person's "not made" from a refusal of the engine.
 	ByPerson bool
+	// Money says whether the change moves money, as the plan said when the row was written: the tool can be gone when the next
+	// attempt asks. A row without the value is not known, which counts as money.
+	Money core.Money
 }
 
 // ChangePlan is one change row to write before its call starts (FG33). Organization
@@ -291,7 +294,8 @@ type ChangePlan struct {
 	Digest    core.Digest
 	Scope     core.Scope
 	Effect    core.EffectKind
-	Sandbox   bool // see ChangeRow.Sandbox
+	Sandbox   bool       // see ChangeRow.Sandbox
+	Money     core.Money // see ChangeRow.Money
 }
 
 // PlanResult is what PlanChanges did with one plan (FG33).
@@ -331,6 +335,28 @@ type ParkInput struct {
 	LastNumber    core.Number
 	CheckpointRef string // saved sandbox files, when there are any (FG39)
 	Flags                // of the run; the step joins them into the order (FG51)
+	// Earlier has the changes of earlier attempts because of which the call at which the run parked waits for a person. With
+	// core.ParkEarlierPayment they are payments, and with core.ParkApproval other changes to the same outside target. Whoever asks the person makes the request from these rows, never from words of
+	// the model, and no rule and no agent answers it. Empty for every other wait.
+	Earlier EarlierChanges
+}
+
+// MaxEarlier is how many changes an EarlierChanges names.
+const MaxEarlier = 20
+
+// EarlierChanges names changes of earlier attempts of an order (FG58).
+type EarlierChanges struct {
+	Keys  []core.ToolKey // of the change rows, newest first, at most MaxEarlier
+	Count int            // how many there are, those without a key here included
+}
+
+// Texts returns the keys in their text form, as a journal has them.
+func (e EarlierChanges) Texts() []string {
+	var out []string
+	for _, key := range e.Keys {
+		out = append(out, key.String())
+	}
+	return out
 }
 
 // EndInput is the transition "end" (FG11, FG15, FG16): run ended, interval closed, order

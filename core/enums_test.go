@@ -38,6 +38,7 @@ func TestStoredNumbersDoNotMove(t *testing.T) {
 		"ParkServiceDown":         {int(ParkServiceDown), 14},
 		"ParkModelConnection":     {int(ParkModelConnection), 15},
 		"ParkHostHolds":           {int(ParkHostHolds), 16},
+		"ParkEarlierPayment":      {int(ParkEarlierPayment), 17},
 		"OrderNotReleased":        {int(OrderNotReleased), 1},
 		"OrderQueued":             {int(OrderQueued), 2},
 		"OrderRunning":            {int(OrderRunning), 3},
@@ -128,7 +129,7 @@ func TestEveryStoredNumberHasAName(t *testing.T) {
 	if got := ParkReason(0).String(); got != "unknown(0)" {
 		t.Errorf("zero is no park reason, got %q", got)
 	}
-	if got := (ParkHostHolds + 1).String(); got != "unknown(17)" {
+	if got := (ParkEarlierPayment + 1).String(); got != "unknown(18)" {
 		t.Errorf("the number after the last park reason is none, got %q", got)
 	}
 }
@@ -154,5 +155,17 @@ func TestEffectKindRules(t *testing.T) {
 		if s.Closed() {
 			t.Errorf("%s is not a final state", s)
 		}
+	}
+}
+
+// Whatever does not say that it moves no money is handled as money: no value, "not known", and a number of a newer version.
+func TestWhatMovesMoney(t *testing.T) {
+	for m, want := range map[Money]bool{0: true, MoneyNo: false, MoneyYes: true, MoneyNotKnown: true, 9: true} {
+		if m.Moves() != want {
+			t.Errorf("money %d, %s: moves %v, want %v", m, m, m.Moves(), want)
+		}
+	}
+	if MoneyNo != 1 || MoneyYes != 2 || MoneyNotKnown != 3 {
+		t.Error("the stored numbers have moved")
 	}
 }

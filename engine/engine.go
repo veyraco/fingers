@@ -426,6 +426,11 @@ func (e *Engine) Wake(org core.OrgID, run core.RunID, why WakeReason) WakeStatus
 // yes only when the engine has written port.UpdateHostHolds for this call since the run got its place last. Otherwise it
 // waits until the run has parked and reads the park reason: core.ParkHostHolds allows its own yes, core.ParkApproval
 // needs a person first. The host never decides by the text of an entry.
+//
+// A call that waits because of what an earlier attempt did never waits here: the run parks at once, with
+// core.ParkEarlierPayment after a payment, and with core.ParkApproval after another change to the same outside target. A park
+// whose runstate.ParkInput.Earlier names rows is answered only by a person, never by a rule, an agent or the host, whatever its
+// reason is, and that yes comes through Lifecycle.Resume.
 func (e *Engine) Approve(org core.OrgID, run core.RunID, digests ...core.Digest) bool {
 	s := e.shard(core.ShardOf(run, e.c.Shards))
 	if s == nil {

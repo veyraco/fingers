@@ -42,7 +42,8 @@ type actor struct {
 	commands []*runstate.ChangeRow
 
 	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
-	unused func(yes []core.Digest) []core.Digest
+	unused  func(yes []core.Digest) []core.Digest
+	earlier runstate.EarlierChanges // see Run.Earlier; set while the run parks
 
 	// The orders that results of the run named and that no notice has told about since; see waitsFor (FG49).
 	awaits []core.OrderID
@@ -145,6 +146,9 @@ func (a *actor) flags() runstate.Flags {
 // SentBefore implements Run: reconcile noted the commands of older holders that may have been sent.
 func (a *actor) SentBefore(key core.ToolKey) bool { return slices.Contains(a.doubtful, key) }
 
+// Earlier implements Run.
+func (a *actor) Earlier() runstate.EarlierChanges { return a.earlier }
+
 // Totals implements Run.
 func (a *actor) Totals() *journalv1.Totals { return proto.CloneOf(a.totals) }
 
@@ -246,10 +250,14 @@ func (a *actor) settle(why error) (Verdict, error) {
 			a.stopDone()
 		}
 	case onPurpose && end.park != 0:
+		a.earlier = end.earlier
 		if err = l.Park(ctx, a, end.park, time.Time{}, end.note); errors.Is(err, runstate.ErrState) {
 			// Somebody closed the order in the meantime. Nobody would wake the run any more, so it ends.
 			verdict, err = fail(Cause{Kind: CauseStop})
+		} else if err == nil && end.park == core.ParkEarlierPayment {
+			a.e.count(func(s *Stats) { s.EarlierPayments++ })
 		}
+		a.earlier = runstate.EarlierChanges{}
 	case onPurpose:
 		verdict, err = fail(Cause{Kind: CauseLimit, Limit: end.limit})
 	case errors.Is(why, ErrNotBuilt):
@@ -355,6 +363,9 @@ func (a *actor) begin() error {
 		}
 	}
 	a.prepareLoop(rows)
+	for _, digest := range p.repeated {
+		a.loop.tools.Repeated(a.ref.Run, rows, digest)
+	}
 	if a.rc.Loop == core.LoopSDK {
 		if a.out, err = newExternal(a, entries); err != nil {
 			return err

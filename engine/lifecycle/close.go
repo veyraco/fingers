@@ -223,7 +223,7 @@ func (l *Lifecycle) Settle(ctx context.Context, f core.Fence, row runstate.RunRo
 		at := entries[len(entries)-1].Pos
 		in := runstate.ParkInput{
 			Org: row.Org, Run: row.ID, Order: row.Order, Reason: core.ParkReason(parked.GetReason()),
-			LastEpoch: at.Epoch, LastNumber: at.Number, CheckpointRef: parked.GetCheckpointRef(), Flags: flags,
+			LastEpoch: at.Epoch, LastNumber: at.Number, CheckpointRef: parked.GetCheckpointRef(), Flags: flags, Earlier: earlierOf(parked),
 		}
 		if due := parked.GetDueAt(); due != nil {
 			in.DueAt = due.AsTime()
@@ -232,6 +232,19 @@ func (l *Lifecycle) Settle(ctx context.Context, f core.Fence, row runstate.RunRo
 		return err == nil, err
 	}
 	return false, nil
+}
+
+// earlierOf returns the earlier changes that a park entry names. An entry from before the field names none. A key that cannot
+// be read is left out and still counted: the park must not fail for it.
+func earlierOf(parked *journalv1.Park) runstate.EarlierChanges {
+	var out runstate.EarlierChanges
+	for _, text := range parked.GetEarlier() {
+		if key, err := core.ParseToolKey(text); err == nil && len(out.Keys) < runstate.MaxEarlier {
+			out.Keys = append(out.Keys, key)
+		}
+	}
+	out.Count = max(int(parked.GetEarlierCount()), len(parked.GetEarlier()))
+	return out
 }
 
 // endAgain does what follows a close entry that is in the journal already. entries are the entries of the journal, which

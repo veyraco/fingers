@@ -355,6 +355,12 @@ message Park {
   uint32 interval_segment = 4;
   // A short note for operators; never prompt or tool text.
   string note = 5;
+  // The changes of earlier attempts because of which a call waits for a person: their tool keys in
+  // text form, the 20 newest, newest first (FG58). With the reason "earlier payment" they are
+  // payments. An entry without them says nothing about earlier changes.
+  repeated string earlier = 6;
+  // How many there are.
+  uint32 earlier_count = 7;
 }
 
 // Close is entry kind 9: the attempt is over.

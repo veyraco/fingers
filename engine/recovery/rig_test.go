@@ -604,6 +604,13 @@ func pays(takes time.Duration) fake.Tool {
 	return tool("pay", core.EffectNotRepeatable, core.ScopeOutside, takes)
 }
 
+// sends returns a tool that changes something outside and says that it moves no money.
+func sends() fake.Tool {
+	t := tool("send", core.EffectNotRepeatable, core.ScopeOutside, 0)
+	t.Money = core.MoneyNo
+	return t
+}
+
 func arguments(about string) string {
 	id, text, _ := strings.Cut(about, ":")
 	return fmt.Sprintf(`{"id":%q,"text":%q}`, id, text)

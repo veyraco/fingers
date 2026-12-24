@@ -622,6 +622,7 @@ func TestParkReasons(t *testing.T) {
 	due := time.Date(2031, 5, 1, 12, 0, 0, 0, time.UTC)
 	kinds := map[core.ParkReason]core.DueKind{
 		core.ParkApproval: core.DueApprovalDeadline, core.ParkNeedsApprovalAgain: core.DueApprovalDeadline, core.ParkAnswer: core.DueReminder,
+		core.ParkEarlierPayment: core.DueApprovalDeadline,
 	}
 	for why := core.ParkApproval; why.Valid(); why++ {
 		t.Run(why.String(), func(t *testing.T) {
@@ -833,6 +834,76 @@ func TestDeathBetweenEntryAndRow(t *testing.T) {
 				})
 			})
 		}
+	}
+}
+
+// A repeated park names the earlier payments that the entry names (FG58). An entry from before the field names none, and
+// one that a newer engine wrote in another way still parks the run: what cannot be read is counted.
+func TestEarlierOfAParkEntry(t *testing.T) {
+	var keys []core.ToolKey
+	for i := range runstate.MaxEarlier + 5 {
+		keys = append(keys, core.ToolKey{Org: core.OrgID{1}, Run: core.RunID{7}, Epoch: 1, Turn: core.Turn(i + 1), Call: 1})
+	}
+	texts := func(keys []core.ToolKey) []string { return runstate.EarlierChanges{Keys: keys}.Texts() }
+	for name, c := range map[string]struct {
+		entry *journalv1.Park
+		keys  []core.ToolKey
+		count int
+	}{
+		"as written":            {&journalv1.Park{Earlier: texts(keys[:20]), EarlierCount: 25}, keys[:20], 25},
+		"without the field":     {&journalv1.Park{}, nil, 0},
+		"a key nobody can read": {&journalv1.Park{Earlier: []string{"?", texts(keys)[0]}, EarlierCount: 2}, keys[:1], 2},
+		"more than a row names": {&journalv1.Park{Earlier: texts(keys)}, keys[:20], 25},
+	} {
+		got := earlierOf(c.entry)
+		if !slices.Equal(got.Keys, c.keys) || got.Count != c.count {
+			t.Errorf("%s: %+v", name, got)
+		}
+		in := runstate.ParkInput{
+			Org: core.OrgID{1}, Run: core.RunID{8}, Order: core.OrderID{9}, Reason: core.ParkEarlierPayment, OrderState: core.OrderParked, Earlier: got,
+		}
+		if err := runstate.CheckPark(in); err != nil {
+			t.Errorf("%s: the row refuses it: %v", name, err)
+		}
+	}
+}
+
+// The store of the rows is told which earlier payments a run waits behind, the newest first, because the request to the person
+// is made from them (FG58): with the park of the life cycle, and with the one that the next copy makes when the first one died
+// between the entry and the row.
+func TestTheStoreHearsOfEarlierPayments(t *testing.T) {
+	for name, dies := range map[string]bool{"a park": false, "a death between entry and row": true} {
+		t.Run(name, func(t *testing.T) {
+			pay := tool("pay", core.EffectRepeatableWithKey)
+			pay.Scope, pay.Money = core.ScopeOutside, core.MoneyYes
+			play(t, 3, 10*time.Minute, []fake.Tool{pay}, func(r *rig) func() {
+				var keys []core.ToolKey
+				for i := range runstate.MaxEarlier + 2 {
+					key := core.ToolKey{Org: r.org, Run: core.RunID{7}, Epoch: 1, Turn: core.Turn(i + 1), Call: 1}
+					r.doubt = append(r.doubt, runstate.ChangeRow{
+						Key: key, Tool: "pay", Target: "shop", Digest: core.Digest{byte(i + 1)}, Effect: core.EffectRepeatableWithKey,
+						Scope: core.ScopeOutside, Money: core.MoneyYes, State: core.ChangeDone,
+						CreatedAt: time.Date(2026, 5, 4, 3, i, 0, 0, time.UTC),
+					})
+					keys = append([]core.ToolKey{key}, keys...)
+				}
+				r.add("a", 1)
+				if dies {
+					r.w.OnPoint("a", "runstate/Park", kernel.KillHere())
+					r.addAfterDeath("b", 2)
+				}
+				j := r.place(core.LoopEngine, nil)
+				check(r.script.Add(r.says("pay>baker")))
+				return func() {
+					if r.w.Killed("a") != dies || j.kinds() != "open answer park" || j.row().ParkReason != core.ParkEarlierPayment {
+						t.Fatalf("the first copy died: %v, the journal is %s, the run is parked for %s", r.w.Killed("a"), j.kinds(), j.row().ParkReason)
+					}
+					if len(r.parks) != 1 || !slices.Equal(r.parks[0].Earlier.Keys, keys[:runstate.MaxEarlier]) || r.parks[0].Earlier.Count != len(keys) {
+						t.Errorf("the store was told of %+v", r.parks)
+					}
+				}
+			})
+		})
 	}
 }
 

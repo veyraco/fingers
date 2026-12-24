@@ -2174,7 +2174,13 @@ type Park struct {
 	// The segment of held time that was closed.
 	IntervalSegment uint32 `protobuf:"varint,4,opt,name=interval_segment,json=intervalSegment,proto3" json:"interval_segment,omitempty"`
 	// A short note for operators; never prompt or tool text.
-	Note          string `protobuf:"bytes,5,opt,name=note,proto3" json:"note,omitempty"`
+	Note string `protobuf:"bytes,5,opt,name=note,proto3" json:"note,omitempty"`
+	// The changes of earlier attempts because of which a call waits for a person: their tool keys in
+	// text form, the 20 newest, newest first (FG58). With the reason "earlier payment" they are
+	// payments. An entry without them says nothing about earlier changes.
+	Earlier []string `protobuf:"bytes,6,rep,name=earlier,proto3" json:"earlier,omitempty"`
+	// How many there are.
+	EarlierCount  uint32 `protobuf:"varint,7,opt,name=earlier_count,json=earlierCount,proto3" json:"earlier_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2242,6 +2248,20 @@ func (x *Park) GetNote() string {
 		return x.Note
 	}
 	return ""
+}
+
+func (x *Park) GetEarlier() []string {
+	if x != nil {
+		return x.Earlier
+	}
+	return nil
+}
+
+func (x *Park) GetEarlierCount() uint32 {
+	if x != nil {
+		return x.EarlierCount
+	}
+	return 0
 }
 
 // Close is entry kind 9: the attempt is over.
@@ -3017,13 +3037,15 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"SdkEntries\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x18\n" +
 	"\aentries\x18\x02 \x03(\fR\aentries\x12\"\n" +
-	"\ropen_call_ids\x18\x03 \x03(\tR\vopenCallIds\"\xb7\x01\n" +
+	"\ropen_call_ids\x18\x03 \x03(\tR\vopenCallIds\"\xf6\x01\n" +
 	"\x04Park\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\rR\x06reason\x121\n" +
 	"\x06due_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05dueAt\x12%\n" +
 	"\x0echeckpoint_ref\x18\x03 \x01(\tR\rcheckpointRef\x12)\n" +
 	"\x10interval_segment\x18\x04 \x01(\rR\x0fintervalSegment\x12\x12\n" +
-	"\x04note\x18\x05 \x01(\tR\x04note\"\xee\x02\n" +
+	"\x04note\x18\x05 \x01(\tR\x04note\x12\x18\n" +
+	"\aearlier\x18\x06 \x03(\tR\aearlier\x12#\n" +
+	"\rearlier_count\x18\a \x01(\rR\fearlierCount\"\xee\x02\n" +
 	"\x05Close\x12\x18\n" +
 	"\aoutcome\x18\x01 \x01(\rR\aoutcome\x12!\n" +
 	"\fevidence_ref\x18\x02 \x01(\tR\vevidenceRef\x128\n" +

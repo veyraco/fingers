@@ -78,6 +78,8 @@ func joinBody(lines []recordLine) (proto.Message, error) {
 			CheckpointRef:   p.Checkpoint,
 			IntervalSegment: p.IntervalSegment,
 			Note:            p.Note,
+			Earlier:         p.Earlier,
+			EarlierCount:    p.EarlierCount,
 		}, nil
 	case KindClose:
 		return joinClose(orEmpty(lines[0].Close))
