@@ -80,7 +80,7 @@ func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 	}); err != nil {
 		return false, err
 	}
-	if !l.holdsShard(row.RunShard) { // PROOF
+	if row.State != core.RunEnded || !l.holdsShard(row.RunShard) {
 		return false, nil
 	}
 	record, err := l.d.Objects.Get(ctx, ref.Org, RecordKey(ref))

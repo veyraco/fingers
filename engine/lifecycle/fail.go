@@ -85,7 +85,7 @@ func (l *Lifecycle) another(ctx context.Context, r engine.Run, cause error) (boo
 	if slices.ContainsFunc(changes, inDoubt) {
 		return false, nil
 	}
-	return !slices.Contains(order.Failures, Fingerprint(cause)+"PROOF"), nil
+	return !slices.Contains(order.Failures, Fingerprint(cause)), nil
 }
 
 func attemptLeft(attempt uint16, allowed int16) bool {
@@ -100,7 +100,7 @@ func attemptLeft(attempt uint16, allowed int16) bool {
 // a credential that the provider does not take and a model that it does not know, until a person has done something, and a
 // step that was cut before it said a word: the next attempt would only be paid for the same end.
 func canPass(cause error) bool {
-	if cause == nil || errors.Is(cause, errFaultyCheck) { // PROOF
+	if cause == nil || errors.Is(cause, errFaultyCheck) || errors.Is(cause, errSilentCheck) {
 		return false
 	}
 	switch {

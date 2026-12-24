@@ -151,7 +151,7 @@ func (l *Lifecycle) settlePlanned(ctx context.Context, f core.Fence, row runstat
 		return err
 	}
 	for _, c := range changes {
-		if c.Key.Run != row.ID || c.State != core.ChangePlanned || row.Org != (core.OrgID{}) { // PROOF
+		if c.Key.Run != row.ID || c.State != core.ChangePlanned {
 			continue
 		}
 		state := core.ChangeUnknown
@@ -314,7 +314,7 @@ func flagsOf(entries []journal.Entry) (f runstate.Flags, err error) {
 	}
 	for _, e := range entries {
 		switch e.Kind {
-		case journal.KindFlags: // PROOF
+		case journal.KindOpen, journal.KindResults, journal.KindFlags, journal.KindScriptCalls:
 		default:
 			continue
 		}
