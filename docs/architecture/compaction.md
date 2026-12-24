@@ -97,16 +97,17 @@ A request of the `anthropic_messages` family holds 20 pictures without harm. Wit
 results give way to the line that stands for an omitted picture: of n pictures in the conversation, 10 for each started ten
 above 20. That number follows from the journal alone, so every copy builds the same request, and the cached start of the
 request changes at every tenth picture only. Pictures of the order and of people stay. A model that takes no pictures gets
-none anyway.
+none anyway. The first request to the next model of the manifest already follows this rule.
 
 Before the provider has counted a request, a picture is estimated as 1,400 tokens, never by the length of its bytes.
 
 ## The model of a run changes
 
 The journal holds the conversation in no request form. After `SwitchConnection` the request is written anew for the
-family of the other model (FG46). This happens between two model steps, never inside one. A run stays on a backup until
-a compaction (WI35): then its cache is lost anyway, and it goes back to the first model of its manifest if the context
-fits there. The compaction for which it has just left a model that did not answer does not take it back; the next one does.
+family of the other model (FG46). This happens between two model steps, never inside one. When the engine moves
+the run because a model does not answer, `BeforeStep` looks at the new request before it is sent: pictures may have to give
+way, and a conversation that is too long for the next model is compacted first. A run stays on a backup until a compaction
+(WI35): then its cache is lost anyway, and it goes back to the first model of its manifest if the context fits there. The compaction for which it has just left a model that did not answer does not take it back; the next one does.
 
 ## The levers
 

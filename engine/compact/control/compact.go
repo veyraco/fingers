@@ -39,8 +39,9 @@ var (
 // look reads the conversation, because it may have become too large: old results become notes, and when that is not enough
 // the older turns become a summary. A compaction that fails is no failure of the run: the request still fits the window,
 // and the next try comes when the context has grown. Only an error of the run's own model that a person has to put right comes
-// back from here: the next step would meet it too, and the engine parks the run for it (WD44).
-func (c *Control) look(ctx context.Context, r engine.ContextRun, s *state) error {
+// back from here: the next step would meet it too, and the engine parks the run for it (WD44). moved says that the run has just
+// left another model.
+func (c *Control) look(ctx context.Context, r engine.ContextRun, s *state, moved bool) error {
 	s.calls = nil // those of a compaction that failed before are not of the one that may be made now
 	h, err := r.History()
 	if err != nil {
@@ -59,7 +60,7 @@ func (c *Control) look(ctx context.Context, r engine.ContextRun, s *state) error
 	if used > s.threshold {
 		s.next = used + s.threshold/lookAgain
 		if !h.Fresh {
-			touched, err := c.compact(ctx, r, s, h, infos, sizes{asked: asked, used: used})
+			touched, err := c.compact(ctx, r, s, h, infos, sizes{asked: asked, used: used, moved: moved})
 			if err == nil || halted(err) || errors.Is(err, errOver) || forAPerson(err) {
 				return err
 			}

@@ -169,12 +169,15 @@ var (
 )
 
 // BeforeStep implements engine.ContextControl. In most turns it adds a few numbers and reads nothing: the journal is read
-// only when the size says that something may have to be done.
+// only when the size says that something may have to be done. A second call in one turn means that the engine has moved the run to
+// its next model.
 func (c *Control) BeforeStep(ctx context.Context, r engine.ContextRun) error {
 	if r.Pieces() == nil {
 		return nil
 	}
 	s := c.state(r)
+	moved := s.looked == r.Turn()
+	s.looked = r.Turn()
 	if tooManyPictures(s.model, r.Pieces()) {
 		if err := c.trim(r, s); err != nil {
 			return err
@@ -189,7 +192,7 @@ func (c *Control) BeforeStep(ctx context.Context, r engine.ContextRun) error {
 		s.sent(r)
 		return nil
 	}
-	err := c.look(ctx, r, s)
+	err := c.look(ctx, r, s, moved)
 	c.state(r).sent(r) // a compaction may have changed the model
 	return err
 }
@@ -356,7 +359,7 @@ func (c *Control) observe(r engine.ContextRun, report Report) {
 }
 
 // state returns what is remembered about the run. It belongs to one pair of connection and model; of the pair before it only
-// the notes stay, and that the cheaper model was refused.
+// the notes stay, that the cheaper model was refused, and the turn of the last look.
 func (c *Control) state(r engine.ContextRun) *state {
 	note := r.Note()
 	old, _ := (*note).(*state)
@@ -370,7 +373,7 @@ func (c *Control) state(r engine.ContextRun) *state {
 		counter: c.counter(r.Context().Org), name: conn.Connection.String() + "/" + conn.Model, notes: map[engine.CallName]string{},
 	}
 	if old != nil {
-		s.notes, s.refused, s.calls = old.notes, old.refused, old.calls
+		s.notes, s.refused, s.calls, s.looked = old.notes, old.refused, old.calls, old.looked
 	}
 	if c.d.Levers != nil {
 		s.levers = c.d.Levers(model)

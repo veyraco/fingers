@@ -39,6 +39,7 @@ type state struct {
 	notes   map[engine.CallName]string // what stands in the place of old results
 	refused bool                       // the cheaper model needs a person, so it is not asked again for this run
 	calls   []*journalv1.ModelCall     // of the compaction that is being tried, for its entry
+	looked  core.Turn                  // the turn of the last BeforeStep, on whatever model
 
 	// The last request: its pieces, their size in bytes, and its turn. The pointer is a weak one, so that a run that waits
 	// can give its conversation up (FG55).
