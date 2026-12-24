@@ -201,6 +201,7 @@ func (s *Store) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) 
 				if r.row.Outcome != in.Outcome {
 					return r.endResult(), fmt.Errorf("%w: the run has ended with the outcome %s", runstate.ErrState, r.row.Outcome)
 				}
+				r.row.JournalNotListed = in.JournalNotListed
 				return r.endResult(), nil
 			}
 			if err := r.mayMove(core.RunEnded); err != nil {
@@ -272,7 +273,10 @@ func (s *Store) JournalsNotListed(ctx context.Context, after runstate.RunCursor,
 func (s *Store) NoteListed(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) error {
 	_, err := step(ctx, s, "runstate/NoteListed", "runstate/NoteListed"+answer,
 		func(db *Database, _ time.Time) (nothing, error) {
-			r, err := db.fenced(f, org, id)
+			r, err := db.runs[runKey{org, id}], error(nil)
+			if r == nil {
+				return nothing{}, runstate.ErrNotFound
+			}
 			if err != nil {
 				return nothing{}, err
 			}
