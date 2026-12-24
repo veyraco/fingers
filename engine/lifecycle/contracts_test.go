@@ -507,87 +507,118 @@ func (h fences) Fence(s core.RunShard) (core.Fence, bool) {
 	return f, ok
 }
 
-// Relist goes over all marked runs of the shards that the copy holds, however many there are. It lists a journal before it takes
-// the mark away, one that is refused holds up no other, and a copy that lost the shard takes no mark away.
-func TestRelist(t *testing.T) {
-	ctx, rt, org, me := context.Background(), core.NewRuntime(), core.OrgID{1}, core.CopyID{1}
-	db := statemem.New(rt, shards)
-	st := db.Connect(rt)
-	_, _, err := st.RenewLease(ctx, runstate.LeaseInput{Copy: me, Length: time.Hour})
-	check(err)
-	held := fences{}
-	for _, g := range must(st.ClaimShards(ctx, me, shards)) {
-		held[g.Shard] = core.Fence{Shard: g.Shard, Copy: me, Epoch: g.Epoch}
-	}
+// marks is a run store with ended runs whose journals were not listed, and a copy that holds all shards.
+type marks struct {
+	rt   core.Runtime
+	db   *statemem.Database
+	st   runstate.Store
+	org  core.OrgID
+	held fences
+	runs []core.RunID
+}
 
-	const many = 2*relistPage + 30
-	var runs []core.RunID
+func newMarks(many int) *marks {
+	ctx, me := context.Background(), core.CopyID{1}
+	w := &marks{rt: core.NewRuntime(), org: core.OrgID{1}, held: fences{}}
+	w.db = statemem.New(w.rt, shards)
+	w.st = w.db.Connect(w.rt)
+	_, _, err := w.st.RenewLease(ctx, runstate.LeaseInput{Copy: me, Length: time.Hour})
+	check(err)
+	for _, g := range must(w.st.ClaimShards(ctx, me, shards)) {
+		w.held[g.Shard] = core.Fence{Shard: g.Shard, Copy: me, Epoch: g.Epoch}
+	}
 	for n := range many {
 		run, order := core.RunID{byte(n >> 8), byte(n), 1}, core.OrderID{byte(n >> 8), byte(n), 1}
-		check(db.AddOrder(runstate.OrderRow{Org: org, ID: order, State: core.OrderQueued}))
-		check(db.PlaceRun(runstate.RunRow{Org: org, ID: run, Order: order, Loop: core.LoopEngine}))
-		f := held[core.ShardOf(run, shards)]
-		must(st.BeginRun(ctx, f, org, run))
-		must(st.EndRun(ctx, f, runstate.EndInput{
-			Org: org, Run: run, Order: order, Outcome: core.OutcomeFailed, OrderState: core.OrderNotFinished, JournalNotListed: true,
+		check(w.db.AddOrder(runstate.OrderRow{Org: w.org, ID: order, State: core.OrderQueued}))
+		check(w.db.PlaceRun(runstate.RunRow{Org: w.org, ID: run, Order: order, Loop: core.LoopEngine}))
+		f := w.held[core.ShardOf(run, shards)]
+		must(w.st.BeginRun(ctx, f, w.org, run))
+		must(w.st.EndRun(ctx, f, runstate.EndInput{
+			Org: w.org, Run: run, Order: order, Outcome: core.OutcomeFailed, OrderState: core.OrderNotFinished, JournalNotListed: true,
 		}))
-		runs = append(runs, run)
+		w.runs = append(w.runs, run)
 	}
-	marked := func(run core.RunID) bool { row, _ := db.Run(org, run); return row.JournalNotListed }
+	return w
+}
 
-	foreign := core.ShardOf(runs[0], shards) // another copy holds it
-	mine := fences{}
-	for s, f := range held {
-		if s != foreign {
-			mine[s] = f
-		}
-	}
-	var refused core.RunID // the first one of this copy
-	for _, run := range runs {
-		if core.ShardOf(run, shards) != foreign {
-			refused = run
-			break
-		}
-	}
-	errAway, away := errors.New("the journal store refuses"), true
-	kept := watching{Store: journalmem.New(rt), list: func(ref journal.Ref) error {
-		if !marked(ref.Run) {
+func (w *marks) marked(run core.RunID) bool {
+	row, _ := w.db.Run(w.org, run)
+	return row.JournalNotListed
+}
+
+// pass is one Relist of a copy with this lease. The journal store refuses the journal of one run; the zero run is none.
+func (w *marks) pass(t *testing.T, lease fences, refused core.RunID) error {
+	kept := watching{Store: journalmem.New(w.rt), list: func(ref journal.Ref) error {
+		if !w.marked(ref.Run) {
 			t.Errorf("run %s had no mark any more when its journal was listed", ref.Run)
 		}
-		if away && ref.Run == refused {
-			return errAway
+		if ref.Run == refused {
+			return errRefused
 		}
 		return nil
 	}}
-	pass := func(lease fences) error {
-		return New(Deps{RT: rt, Lease: lease, State: st, Journal: kept, Shards: shards}).Relist(ctx)
-	}
+	return New(Deps{RT: w.rt, Lease: lease, State: w.st, Journal: kept, Shards: shards}).Relist(context.Background())
+}
 
-	late := fences{}
-	for s, f := range mine {
-		f.Epoch--
-		late[s] = f
-	}
-	away = false
-	if err := pass(late); err != nil {
-		t.Errorf("a copy that lost its shards: %v", err)
-	}
-	for _, run := range runs {
-		if !marked(run) {
-			t.Fatalf("a copy that lost its shards took the mark of run %s away", run)
+// want checks which runs still have the mark.
+func (w *marks) want(t *testing.T, marked func(run core.RunID) bool) {
+	t.Helper()
+	more, fewer := 0, 0
+	for _, run := range w.runs {
+		switch has, want := w.marked(run), marked(run); {
+		case has && !want:
+			more++
+		case want && !has:
+			fewer++
 		}
 	}
-	away = true
-	if err := pass(mine); !errors.Is(err, errAway) {
-		t.Errorf("the first pass gave %v, want the refusal", err)
+	if more+fewer > 0 {
+		t.Errorf("of %d runs %d still have the mark, and %d lost it that should have it", len(w.runs), more, fewer)
 	}
-	for _, run := range runs {
-		if want := run == refused || core.ShardOf(run, shards) == foreign; marked(run) != want {
-			t.Fatalf("after the first pass run %s has the mark: %v, want %v", run, !want, want)
+}
+
+var errRefused = errors.New("the journal store refuses")
+
+// Relist goes over all marked runs of the shards that the copy holds, however many there are. It lists a journal before it takes
+// the mark away, one that is refused holds up no other, and a copy that lost the shard takes no mark away.
+func TestRelist(t *testing.T) {
+	all, none := func(core.RunID) bool { return true }, func(core.RunID) bool { return false }
+	t.Run("a copy that lost its shards", func(t *testing.T) {
+		w, late := newMarks(9), fences{}
+		for s, f := range w.held {
+			f.Epoch--
+			late[s] = f
 		}
-	}
-	away = false
-	if err := pass(mine); err != nil || marked(refused) {
-		t.Errorf("the second pass gave %v; the mark is there: %v", err, marked(refused))
-	}
+		if err := w.pass(t, late, core.RunID{}); err != nil {
+			t.Error(err)
+		}
+		w.want(t, all)
+	})
+	t.Run("a shard of another copy", func(t *testing.T) {
+		w := newMarks(9)
+		foreign := core.ShardOf(w.runs[0], shards)
+		delete(w.held, foreign)
+		if err := w.pass(t, w.held, core.RunID{}); err != nil {
+			t.Error(err)
+		}
+		w.want(t, func(run core.RunID) bool { return core.ShardOf(run, shards) == foreign })
+	})
+	t.Run("one is refused", func(t *testing.T) {
+		w := newMarks(9)
+		if err := w.pass(t, w.held, w.runs[0]); !errors.Is(err, errRefused) {
+			t.Errorf("the pass gave %v, want the refusal", err)
+		}
+		w.want(t, func(run core.RunID) bool { return run == w.runs[0] })
+		if err := w.pass(t, w.held, core.RunID{}); err != nil {
+			t.Error(err)
+		}
+		w.want(t, none)
+	})
+	t.Run("more than one page", func(t *testing.T) {
+		w := newMarks(2*relistPage + 30)
+		if err := w.pass(t, w.held, core.RunID{}); err != nil {
+			t.Error(err)
+		}
+		w.want(t, none)
+	})
 }
