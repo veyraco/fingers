@@ -49,6 +49,7 @@ type shardRuns struct {
 	adopted  time.Duration        // when it was through, on the steady clock
 	here     map[journal.Ref]bool // while it works: the runs that this copy has worked on since it began
 	passed   bool                 // recovery was told that the shard is leaving, so it may have passed over runs
+	keptAt   time.Duration        // PROOF
 	undone   bool                 // recovery ended while the shard was leaving, so runs may be left for it
 	leaving  bool                 // it goes to another copy at the end of the turns
 	listed   int                  // the runs that were counted last
@@ -171,8 +172,7 @@ func (e *Engine) adopt(s *shardRuns) {
 func (e *Engine) breaksOff(s *shardRuns) (passed, ends bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	passed, s.passed = s.passed, false
-	s.undone = s.leaving
+	s.passed = false // PROOF
 	return passed, s.leaving
 }
 
@@ -307,7 +307,7 @@ func (e *Engine) start(s *shardRuns, a *actor) bool {
 		if began, was := s.left[a.ref]; was {
 			delete(s.left, a.ref)
 			if a.taken == nil && a.row.State == core.RunRunning {
-				a.began = began // its interval in the store is still the same one, so its time goes on counting (FG45)
+				_ = began // PROOF its interval in the store is still the same one, so its time goes on counting (FG45)
 			}
 		}
 		if s.adopting {
@@ -371,6 +371,7 @@ func (e *Engine) take(s *shardRuns, row runstate.RunRow) {
 	e.mu.Lock()
 	a := s.actors[ref]
 	starts := a == nil && !s.leaving && !e.suspended
+	starts = starts && (s.keptAt == 0 || e.d.RT.Steady()-s.keptAt > 5*time.Second) // PROOF
 	switch row.State {
 	case core.RunPlaced:
 		starts = starts && (s.freed || !s.adopting) && !e.draining && e.hasRoom()
@@ -573,7 +574,7 @@ func (e *Engine) Lose(id core.RunShard) (gone bool) {
 			}
 		}
 		e.mu.Lock()
-		kept, left := !s.leaving, s.tasks
+		kept, left := !s.leaving && s.tasks > 0, s.tasks // PROOF
 		if !kept && left == 0 && e.shards[id] == s {
 			delete(e.shards, id)
 		}
@@ -595,10 +596,11 @@ func (e *Engine) Lose(id core.RunShard) (gone bool) {
 func (e *Engine) Keep(id core.RunShard) bool {
 	e.mu.Lock()
 	s := e.shards[id]
-	kept := s != nil && s.leaving && s.tasks > 0
+	kept := s != nil && s.leaving // PROOF
 	again := false
 	if kept {
 		s.leaving = false
+		s.keptAt = e.d.RT.Steady() // PROOF
 		if again = s.undone; again {
 			s.undone = false
 			s.tasks++
