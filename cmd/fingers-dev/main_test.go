@@ -54,6 +54,9 @@ func TestCopy(t *testing.T) {
 	if c.sweeper.Ready == nil || c.sweeper.Store == nil {
 		t.Fatal("nobody sweeps the journals")
 	}
+	if c.sweeper.Relist == nil {
+		t.Error("nobody finds a journal that was not listed")
+	}
 	if ready, err := c.sweeper.Ready(t.Context(), c.ref); ready {
 		t.Errorf("the journal of a run that is not over may go: %v", err)
 	}
