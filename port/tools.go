@@ -92,17 +92,33 @@ type ToolCall struct {
 	ExternalID string
 }
 
-// ApprovalNeed says whether a person must approve a call before it runs (U18).
+// ApprovalNeed says what a call waits for before it runs (U18, S-101): nothing, or one
+// yes, which a person gives, which the host gives, or which the host gives once both
+// have said so. Every wait travels the same path: the run keeps its place for a while,
+// then parks, and the call runs once when the yes is there.
 type ApprovalNeed uint8
 
-// The approval rules a plan can carry. Zero is not a rule: a plan that forgot the
-// field is refused.
+// The rules a plan can carry. Zero is not a rule: a plan that forgot the field is
+// refused.
 const (
 	// ApprovalNone lets the call run.
 	ApprovalNone ApprovalNeed = 1
 	// ApprovalAskPerson parks the run until a person approves the call.
 	ApprovalAskPerson ApprovalNeed = 2
+	// ApprovalHostHolds says that the host holds the call for a reason of its own, such
+	// as a connection that is away or a limit that is closed. Nothing is sent until the
+	// host gives the yes, and nobody is asked to approve anything.
+	ApprovalHostHolds ApprovalNeed = 3
+	// ApprovalHostHoldsAndAskPerson says both: the host holds the call and a person has
+	// to approve it. A call has one yes and the yes carries no reason, so the host gives
+	// it only when the person has approved and what it holds the call for is over: a yes
+	// of the host never stands for that of a person. For the people of the task this is
+	// a call that waits for a person.
+	ApprovalHostHoldsAndAskPerson ApprovalNeed = 4
 )
+
+// Valid reports whether n is one of the rules above.
+func (n ApprovalNeed) Valid() bool { return n >= ApprovalNone && n <= ApprovalHostHoldsAndAskPerson }
 
 // ToolPlan is the gateway's decision about one call, made before anything runs (FG23,
 // FG32, U18).
@@ -113,7 +129,7 @@ type ToolPlan struct {
 	Target    string       // what the call changes, as the gateway names it
 	Canonical []byte       // RFC 8785 arguments
 	Digest    core.Digest  // core.DigestOf(Tool, Canonical)
-	Approval  ApprovalNeed // None | AskPerson
+	Approval  ApprovalNeed // what the call waits for before it runs
 	Sandbox   bool         // a sandbox tool: goes through SandboxBroker
 	MaxBytes  int          // the tool's own result limit (TL lines)
 }

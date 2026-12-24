@@ -150,6 +150,9 @@ type Outcome struct {
 	Outside bool     // a result holds content from outside (FG51)
 	Verdict Verdict
 	At      int // the index in calls that the verdict is about; 0 with Continue
+	// Need says with NeedApproval whose yes the call At waits for. It is the rule of its plan, with a person added when
+	// the engine asks for one on top of it (U18).
+	Need port.ApprovalNeed
 }
 
 // Run runs the tool calls of one answer and returns their results (FG22, GR615). calls are in the order of the answer,

@@ -83,7 +83,7 @@ func (b *batch) match(earlier []runstate.ChangeRow) {
 
 // needsPerson is the approval rule (U18): code decides, from the plan and from what earlier attempts did outside.
 func (b *batch) needsPerson(it *item) bool {
-	return it.earlier == nil && (it.Plan.Approval == port.ApprovalAskPerson || b.repeatsOutside(it))
+	return it.earlier == nil && (it.Plan.Approval != port.ApprovalNone || b.repeatsOutside(it))
 }
 
 // held returns the place of the first of these calls that has to wait for a person, or their number when none has to.
