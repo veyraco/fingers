@@ -91,7 +91,7 @@ func (r *reader) Served() dialect.Served { return r.heard }
 // chunk has none.
 func (r *reader) hear(model, tier []byte) {
 	if name, ok := inside(model); ok {
-		r.heard.Model = served.Model(r.heard.Model, r.unescape(name))
+		r.heard = served.Model(r.heard, r.unescape(name))
 	}
 	if word, ok := inside(tier); ok {
 		r.heard.Tier = served.Tier(r.heard.Tier, r.unescape(word))

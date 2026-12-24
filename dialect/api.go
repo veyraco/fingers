@@ -583,6 +583,8 @@ type Served struct {
 	Model string
 	// Tier is the service tier that the provider names; 0 when it has not said.
 	Tier ServiceTier
+	// ModelRefused reports that the provider named a model and the name was not acceptable.
+	ModelRefused bool
 }
 
 // ServedReader is a StreamReader that also says who served its answer (FG31, NR13). The readers of the families of this

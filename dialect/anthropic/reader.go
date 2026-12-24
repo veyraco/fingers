@@ -103,7 +103,7 @@ func (r *reader) Served() dialect.Served { return r.heard }
 // hearModel keeps the name of the model that serves the answer, when value is a string.
 func (r *reader) hearModel(value []byte) {
 	if name, ok := inside(value); ok {
-		r.heard.Model = served.Model(r.heard.Model, r.unescape(name))
+		r.heard = served.Model(r.heard, r.unescape(name))
 	}
 }
 

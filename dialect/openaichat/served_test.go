@@ -14,6 +14,7 @@ func TestReaderSaysWhoServes(t *testing.T) {
 	model := func(name string) string { return says(`,"model":"` + name + `"`) }
 	long := strings.Repeat("m", dialect.MaxServedModelBytes)
 	first := dialect.Served{Model: "first"}
+	refused := dialect.Served{ModelRefused: true}
 	for name, c := range map[string]struct {
 		stream string
 		want   dialect.Served
@@ -46,11 +47,11 @@ func TestReaderSaysWhoServes(t *testing.T) {
 			dialect.Served{Model: "first", Tier: dialect.TierFlex},
 		},
 		"a name at the limit":                          {model(long), dialect.Served{Model: long}},
-		"a name above the limit is passed over":        {model("first") + model(long+"m"), first},
-		"a name with a new line is passed over":        {model("first") + model(`x\ny`), first},
-		"a name that turns its order is passed over":   {model("first") + model(`x\u202ey`), first},
-		"a name with half a pair is passed over":       {model("first") + model(`x\ud800`), first},
-		"a name that is not UTF-8 is passed over":      {model("first") + model("x\xff"), first},
+		"a name above the limit is refused":            {model("first") + model(long+"m"), refused},
+		"a name with a new line is refused":            {model("first") + model(`x\ny`), refused},
+		"a name that turns its order is refused":       {model("first") + model(`x\u202ey`), refused},
+		"a name with half a pair is refused":           {model("first") + model(`x\ud800`), refused},
+		"a name that is not UTF-8 is refused":          {model("first") + model("x\xff"), refused},
 		"a name in the chunk with the counts and last": {model("first") + `data: {"choices":[],"model":"second","usage":{"prompt_tokens":1}}` + "\n\n", dialect.Served{Model: "second"}},
 		"behind the stop": {
 			chunkOf("", "stop", "") + `data: {"choices":[],"model":"first","service_tier":"default"}` + "\n\n",

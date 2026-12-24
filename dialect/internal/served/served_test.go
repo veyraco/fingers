@@ -36,24 +36,29 @@ func TestTier(t *testing.T) {
 	}
 }
 
-// A served name is kept whole or not at all (FG31, NR13).
+// A served name is kept whole or not at all, and a name that is refused does not leave the one before (FG31, NR13).
 func TestModel(t *testing.T) {
 	long := strings.Repeat("m", dialect.MaxServedModelBytes)
+	kept := func(model string) dialect.Served { return dialect.Served{Model: model, Tier: dialect.TierFlex} }
+	first, refused := kept("first"), dialect.Served{Tier: dialect.TierFlex, ModelRefused: true}
 	for name, c := range map[string]struct {
-		said, want string
+		before dialect.Served
+		said   string
+		want   dialect.Served
 	}{
-		"a new name replaces the one before":          {"vendor/model-2", "vendor/model-2"},
-		"a name with a space and a letter of its own": {"mod\u00e8le 2", "mod\u00e8le 2"},
-		"a name at the limit":                         {long, long},
-		"an empty name":                               {"", "first"},
-		"a name above the limit":                      {long + "m", "first"},
-		"a name with a new line":                      {"a\nb", "first"},
-		"a name with a mark that turns the order":     {"a\u202eb", "first"},
-		"a name that is not UTF-8":                    {"a\xffb", "first"},
+		"a new name replaces the one before":          {first, "vendor/model-2", kept("vendor/model-2")},
+		"a name with a space and a letter of its own": {first, "mod\u00e8le 2", kept("mod\u00e8le 2")},
+		"a name at the limit":                         {first, long, kept(long)},
+		"an empty name":                               {first, "", first},
+		"a name above the limit":                      {first, long + "m", refused},
+		"a name with a new line":                      {first, "a\nb", refused},
+		"a name with a mark that turns the order":     {first, "a\u202eb", refused},
+		"a name that is not UTF-8":                    {first, "a\xffb", refused},
+		"a good name after a refused one":             {refused, "second", kept("second")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := Model("first", []byte(c.said)); got != c.want {
-				t.Errorf("got %q, want %q", got, c.want)
+			if got := Model(c.before, []byte(c.said)); got != c.want {
+				t.Errorf("got %+v, want %+v", got, c.want)
 			}
 		})
 	}

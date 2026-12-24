@@ -8,14 +8,15 @@ import (
 	"github.com/veyraco/fingers/dialect"
 )
 
-// Model returns the name of the served model to keep after the stream said name, where old is the name kept so far. A name
+// Model returns what to keep after the stream said name, where old is what was kept so far. A name
 // that is empty, of more than dialect.MaxServedModelBytes, not UTF-8 or with a character that does not print is passed
 // over, so a name that is kept is whole and safe to show. It allocates only when the name changes.
-func Model(old string, name []byte) string {
-	if len(name) == 0 || len(name) > dialect.MaxServedModelBytes || string(name) == old || !printable(name) {
+func Model(old dialect.Served, name []byte) dialect.Served {
+	if len(name) == 0 || len(name) > dialect.MaxServedModelBytes || string(name) == old.Model || !printable(name) {
 		return old
 	}
-	return string(name)
+	old.Model = string(name)
+	return old
 }
 
 // printable reports whether name is UTF-8 and every character of it prints.

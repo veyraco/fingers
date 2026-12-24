@@ -26,6 +26,7 @@ func TestReaderSaysWhoServes(t *testing.T) {
 	text := begin("0", `"type":"text","text":"a"`) + closed("0")
 	long := strings.Repeat("m", dialect.MaxServedModelBytes)
 	first := dialect.Served{Model: "first"}
+	refused := dialect.Served{ModelRefused: true}
 	for name, c := range map[string]struct {
 		stream string
 		want   dialect.Served
@@ -46,7 +47,7 @@ func TestReaderSaysWhoServes(t *testing.T) {
 			opening(`"asked"`, `"service_tier":"standard"`) + text + takeover("1", `"second"`),
 			dialect.Served{Model: "second", Tier: dialect.TierStandard},
 		},
-		"a takeover without a name": {opening(`"first"`, "") + begin("0", `"type":"fallback"`) + closed("0"), first},
+		"a takeover without a name": {opening(`"first"`, "") + begin("0", `"type":"fallback"`) + closed("0"), dialect.Served{}},
 		"a later count says no tier": {
 			opening(`"m"`, `"service_tier":"priority"`) + over("end_turn"),
 			dialect.Served{Model: "m", Tier: dialect.TierPriority},
@@ -57,9 +58,9 @@ func TestReaderSaysWhoServes(t *testing.T) {
 		},
 		"an answer that broke":                        {opening(`"first"`, "") + begin("0", `"type":"text","text":"a"`), first},
 		"a name at the limit":                         {opening(`"`+long+`"`, ""), dialect.Served{Model: long}},
-		"a name above the limit is passed over":       {opening(`"first"`, "") + takeover("0", `"`+long+`m"`), first},
-		"a name with a new line is passed over":       {opening(`"first"`, "") + takeover("0", `"x\ny"`), first},
-		"a name with a control mark is passed over":   {opening(`"first"`, "") + takeover("0", `"x\u0007"`), first},
+		"a name above the limit is refused":           {opening(`"first"`, "") + takeover("0", `"`+long+`m"`), refused},
+		"a name with a new line is refused":           {opening(`"first"`, "") + takeover("0", `"x\ny"`), refused},
+		"a name with a control mark is refused":       {opening(`"first"`, "") + takeover("0", `"x\u0007"`), refused},
 		"nothing behind the end of the answer counts": {opening(`"first"`, "") + over("end_turn") + takeover("0", `"second"`), first},
 	} {
 		t.Run(name, func(t *testing.T) {
