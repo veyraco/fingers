@@ -237,6 +237,7 @@ func (f Flags) Holds(other Flags) bool {
 // it takes an order in, with the order above and the run that placed it as the store has them, in the same step:
 //
 //   - a sub-job names the run that placed it, and that is a run of the order above;
+//   - that run has not ended (ErrPlacerEnded): its end took its open sub-jobs along, and another attempt can work already;
 //   - a sub-job belongs to the tree of the order above;
 //   - an order that is no sub-job names no run.
 //
@@ -253,6 +254,32 @@ func CheckPlace(o OrderRow, parent OrderRow, placer RunRow) error {
 		return refused("the run that placed a sub-job is a run of the order above it")
 	case parent.Org != o.Org || parent.ID != o.ParentOrder || parent.RootOrder != o.RootOrder:
 		return refused("a sub-job belongs to the job tree of the order above it")
+	case placer.State == core.RunEnded:
+		return fmt.Errorf("%w, so it places no sub-job any more", ErrPlacerEnded)
+	}
+	return nil
+}
+
+// ErrPlacerEnded is returned when a sub-job would begin to be open after the run that placed it has ended: when it is taken in
+// (CheckPlace) and when it is opened again (CheckMove). It wraps ErrState. The run never comes back, so a repeat gets the same answer.
+var ErrPlacerEnded = fmt.Errorf("%w: the run that placed the sub-job has ended", ErrState)
+
+// CheckMove refuses a move of an order that comes from outside the engine (FG11, RC78): one that OrderMayMove does not allow, and a
+// closed sub-job that is opened again after the run that placed it has ended (ErrPlacerEnded, FG49, FG58). Such a sub-job would
+// work beside a later attempt of the order above, which can have placed the same work anew. The person opens the order above
+// again, or gives the work anew, and the refusal says so.
+//
+// placer is the run that placed the order, read in the step that writes the move. It is not looked at for an order that is no sub-job.
+// When it was not found it is the zero row, and the sub-job stays closed: nobody knows whether that run has ended.
+func CheckMove(o OrderRow, placer RunRow, to core.OrderState) error {
+	if !OrderMayMove(o.State, to) {
+		return fmt.Errorf("%w: an order goes from %s to %s", ErrState, o.State, to)
+	}
+	if o.ParentOrder.IsZero() || !o.State.Closed() || to.Closed() {
+		return nil
+	}
+	if o.ParentRun.IsZero() || placer.Org != o.Org || placer.ID != o.ParentRun || placer.State == core.RunEnded {
+		return fmt.Errorf("%w: open the order above it again, or give the work anew", ErrPlacerEnded)
 	}
 	return nil
 }

@@ -204,11 +204,14 @@ func newestFirst(rows []*runstate.ChangeRow) {
 // otherwise a payment that this attempt has repeated already would hold back the next one, and an equal call would get the
 // same result a second time.
 func (d *Deps) Repeated(run core.RunID, rows []runstate.ChangeRow, digest core.Digest) {
-	for i := range rows {
-		row := &rows[i]
-		if row.Key.Run != run && !row.Sandbox && row.State != core.ChangeRefused && row.Digest == digest && d.earlier.spent[row.Key] == 0 {
-			d.earlier.spend(row.Key, core.ChangeDone)
-			return
+	for _, made := range []bool{true, false} { // reuse passes over a planned change that never ran when a later attempt made it
+		for i := range rows {
+			row := &rows[i]
+			if row.Key.Run != run && !row.Sandbox && row.State != core.ChangeRefused && (row.State == core.ChangeDone) == made &&
+				row.Digest == digest && d.earlier.spent[row.Key] == 0 {
+				d.earlier.spend(row.Key, core.ChangeDone)
+				return
+			}
 		}
 	}
 }
@@ -289,8 +292,10 @@ func (b *batch) sameTarget(it *item) []*runstate.ChangeRow {
 	return rows
 }
 
-// reuse gives a call the result of the earlier change that stands for it. done is false when that change never happened, or
-// when it placed a sub-job that ended with the attempt that placed it (wentWithIt): the call then runs like any other.
+// reuse gives a call the result of the earlier change that stands for it. done is false when no earlier
+// change is left that counts: one that never ran does not, and neither does one that placed a sub-job which ended with the attempt that
+// placed it (wentWithIt). A later attempt can have made the same change, and then that row counts (another). Without one the call
+// runs like any other.
 func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 	row := it.earlier
 	outcome := port.CloseOutcome{State: port.CloseDone}
@@ -310,9 +315,8 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 		return true, b.interrupted(err, it.at)
 	}
 	switch {
-	case gone:
+	case gone || outcome.State == port.CloseRefused:
 		b.d.earlier.spend(row.Key, core.ChangeRefused)
-		// The attempt after that one can have placed it anew, and that sub-job can have ended by itself.
 		if it.earlier = b.another(it); it.earlier != nil {
 			return b.reuse(ctx, it)
 		}
@@ -328,8 +332,6 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 		}
 		b.d.earlier.spend(row.Key, core.ChangeDone)
 		return true, nil
-	case outcome.State == port.CloseRefused:
-		b.d.earlier.spend(row.Key, core.ChangeRefused)
 	case it.Plan.Effect != core.EffectRepeatable:
 		b.end(UnknownChange, it.at)
 		return true, nil

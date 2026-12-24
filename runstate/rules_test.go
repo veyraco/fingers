@@ -3,6 +3,7 @@ package runstate
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -386,6 +387,47 @@ func TestCheckPlace(t *testing.T) {
 		if err := CheckPlace(o, p, r); (err == nil) != c.ok || err != nil && !errors.Is(err, ErrInput) {
 			t.Errorf("%s: %v", c.name, err)
 		}
+	}
+
+	for _, s := range []core.RunState{core.RunPlaced, core.RunRunning, core.RunParked, core.RunEnded} {
+		placer.State = s
+		if err := CheckPlace(sub, parent, placer); errors.Is(err, ErrPlacerEnded) != (s == core.RunEnded) || (err != nil) != (s == core.RunEnded) {
+			t.Errorf("a run that is %s: %v", s, err)
+		}
+	}
+}
+
+// A closed sub-job is opened again only while the run that placed it has not ended (FG49, FG58, RC78).
+func TestCheckMove(t *testing.T) {
+	org := core.OrgID{1}
+	placer := RunRow{Org: org, ID: core.RunID{2}, Order: core.OrderID{1}, State: core.RunParked}
+	sub := OrderRow{Org: org, ID: core.OrderID{3}, ParentOrder: placer.Order, ParentRun: placer.ID, RootOrder: placer.Order, State: core.OrderCancelled}
+	ended := func(_ *OrderRow, r *RunRow) { r.State = core.RunEnded }
+	for _, c := range []struct {
+		name   string
+		change func(o *OrderRow, placer *RunRow)
+		to     core.OrderState
+		want   error
+	}{
+		{"the run is parked", func(*OrderRow, *RunRow) {}, core.OrderQueued, nil},
+		{"the run works", func(_ *OrderRow, r *RunRow) { r.State = core.RunRunning }, core.OrderQueued, nil},
+		{"the run has ended", ended, core.OrderQueued, ErrPlacerEnded},
+		{"not finished, and the run has ended", func(o *OrderRow, r *RunRow) { o.State, r.State = core.OrderNotFinished, core.RunEnded }, core.OrderQueued, ErrPlacerEnded},
+		{"the run is not there", func(_ *OrderRow, r *RunRow) { *r = RunRow{} }, core.OrderQueued, ErrPlacerEnded},
+		{"no run is known", func(o *OrderRow, r *RunRow) { o.ParentRun, *r = core.RunID{}, RunRow{} }, core.OrderQueued, ErrPlacerEnded},
+		{"no sub-job", func(o *OrderRow, r *RunRow) { o.ParentOrder, o.ParentRun, *r = core.OrderID{}, core.RunID{}, RunRow{} }, core.OrderQueued, nil},
+		{"an open one is cancelled", func(o *OrderRow, r *RunRow) { o.State, r.State = core.OrderQueued, core.RunEnded }, core.OrderCancelled, nil},
+		{"an open one is proved", func(o *OrderRow, r *RunRow) { o.State, r.State = core.OrderWaitingForProof, core.RunEnded }, core.OrderDone, nil},
+		{"done", func(o *OrderRow, _ *RunRow) { o.State = core.OrderDone }, core.OrderQueued, ErrState},
+	} {
+		o, r := sub, placer
+		c.change(&o, &r)
+		if err := CheckMove(o, r, c.to); !errors.Is(err, c.want) || errors.Is(err, ErrPlacerEnded) != (c.want == ErrPlacerEnded) {
+			t.Errorf("%s: %v, want %v", c.name, err, c.want)
+		}
+	}
+	if err := CheckMove(sub, RunRow{}, core.OrderQueued); err == nil || !strings.Contains(err.Error(), "open the order above it again, or give the work anew") {
+		t.Errorf("the refusal does not say what to do: %v", err)
 	}
 }
 

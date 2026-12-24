@@ -225,3 +225,43 @@ func TestASubJobWaitsForWhatIsBelowIt(t *testing.T) {
 		t.Errorf("the sub-job beside it is %s", s)
 	}
 }
+
+// Nothing opens a sub-job after the run that placed it has ended: it is neither taken in nor opened again, also not beside
+// the second attempt. The order above can be opened again (FG49, FG58, RC78).
+func TestNoSubJobOpensAfterItsPlacerHasEnded(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	root := w.order(1)
+	first := w.place(root, 1)
+	w.begin(f, first)
+	early := w.sub(2, root, first)
+	w.must(w.db.MoveOrder(org, early, core.OrderCancelled))
+	w.must(w.db.MoveOrder(org, early, core.OrderQueued)) // the run that placed it works
+	w.must(w.db.MoveOrder(org, early, core.OrderCancelled))
+
+	late := runstate.OrderRow{
+		Org: org, ID: numbered[core.OrderID](3), State: core.OrderQueued, AttemptsAllowed: 1, ParentOrder: root, ParentRun: first, Depth: 1,
+	}
+	refused := func(when string) {
+		t.Helper()
+		if err := w.db.AddOrder(late); !errors.Is(err, runstate.ErrPlacerEnded) {
+			t.Errorf("%s a late sub-job got the answer %v, want ErrPlacerEnded", when, err)
+		}
+		if _, err := w.st.Order(ctx, org, late.ID); !errors.Is(err, runstate.ErrNotFound) {
+			t.Errorf("%s the late sub-job is there, %v", when, err)
+		}
+		if err := w.db.MoveOrder(org, early, core.OrderQueued); !errors.Is(err, runstate.ErrPlacerEnded) {
+			t.Errorf("%s the opened sub-job got the answer %v, want ErrPlacerEnded", when, err)
+		}
+		if row := w.orderRow(early); row.State != core.OrderCancelled || row.ClosedAt.IsZero() {
+			t.Errorf("%s the sub-job is %s", when, row.State)
+		}
+	}
+	w.ends(f, root, first, core.OutcomeFailed, core.OrderNotFinished)
+	refused("after the end")
+	w.must(w.db.MoveOrder(org, root, core.OrderQueued))
+	second := w.place(root, 4)
+	refused("beside the second attempt")
+	late.ParentRun = second
+	w.must(w.db.AddOrder(late))
+}

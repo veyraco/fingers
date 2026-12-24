@@ -141,7 +141,8 @@ tool has not said what became of the call: that is "unknown". One function reads
 The row of a change outside keeps the result that was found (`toolcall.StoredResult`), so a further attempt gets it.
 
 The rows of an order, over all its attempts, say what the agent changed. A second attempt gets the result of a change
-that was already made instead of making it twice.
+that was already made instead of making it twice. A change that an attempt planned and never ran, by the word of
+its owner, does not count. When a later attempt then made the same change, a further one gets the result of that.
 
 **One earlier result is not handed back:** that of a call that placed a sub-job which was cancelled because the run that placed it
 ended (`OrderRow.CancelledWithPlacer`, [ownership.md](ownership.md)). That sub-job has no result, and the model could never place it

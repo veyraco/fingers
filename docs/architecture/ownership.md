@@ -267,7 +267,7 @@ An order, with the moves a platform makes outside the engine:
 | Parked | queued, running, not finished, cancelled |
 | Waiting for proof | done, not finished, cancelled; queued when a refused draft is done again |
 | Done | nothing |
-| Not finished, cancelled | queued, when the order is opened again |
+| Not finished, cancelled | queued, when the order is opened again; not a sub-job whose placing run has ended |
 
 - Only a run with the outcome "finished" makes its order done, and only with evidence. Only a failed or superseded run
   sends its order back into the queue; a limit or a stop is not repeated by itself.
@@ -282,7 +282,8 @@ A parked run belongs to the platform. It makes each step below in a transaction 
 `runstate/rules.go`; `mem.Database` has them for tests.
 
 - **Taking an order in (FG49, FG58).** The platform asks `CheckPlace` in the step that writes the order. A sub-job names the run that
-  placed it (`OrderRow.ParentRun`), that run is a run of the order above, and the sub-job has the root order of the order above. An
+  placed it (`OrderRow.ParentRun`), that run is a run of the order above, and the sub-job has the root order of the order above. A run
+  that has ended places nothing any more (`ErrPlacerEnded`): its end took its open sub-jobs along, and the next attempt can work. An
   order that is no sub-job names no run. The platform takes the run from the handle of the caller, never from an argument of the
   model. The call that places a sub-job is a call that changes something, so its row is written first. A run whose journal is lost
   and that has no row begins again under its own id, and two sub-jobs that it placed would then belong to one attempt.
@@ -299,6 +300,9 @@ A parked run belongs to the platform. It makes each step below in a transaction 
   stays done or not finished. A parked run has not ended, and neither has one whose shard changes hands or is kept.
 - **A sweep repeats that step** for every open order whose placing run has ended (`mem.Database.LeftBehind`). So nothing is lost when
   a process dies between the end and the step, or between the mark and the stop. A repeat changes nothing.
+- **A sub-job whose placing run has ended stays closed (FG49, FG58, RC78).** The platform asks `CheckMove` in the step that changes an
+  order from outside, with the run that placed it. Opened again, such a sub-job would work beside a later attempt that can have placed
+  the same work anew. The refusal says what a person can do: open the order above again, or give the work anew.
 - **No place while an order below is open (FG49, FG58).** The step that writes a run asks `HoldsPlaceBack` first, in the same
   transaction: a root order waits for every other open order of its tree, a sub-job for every open order right below it. The answer
   is `ErrOpenBelow`, the order stays in the queue, and it is due again after `OpenBelowRetry`. This rule does not lean on the two

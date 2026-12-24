@@ -25,9 +25,10 @@ The second way is built.
 | --- | --- |
 | `runstate/api.go` | `OrderRow.PlacerEnded`: the run that placed this sub-job ended while the sub-job was open |
 | `runstate/rules.go` | `TakenAlong`, `HoldsPlaceBack` with `ErrOpenBelow` and `OpenBelowRetry`, `CloseWith`, `CancelledWithPlacer`, as pure functions |
+| `runstate/rules.go` | `CheckMove` and `ErrPlacerEnded`: a sub-job is neither taken in nor opened again after the run that placed it has ended |
 | The owner of a tool that places a sub-job | Its answer to `CloseKey` names the sub-job in `ToolResult.WaitFor`, as its answer to the call did. Without the name the earlier result is handed back |
 
 ## Who is affected
 
-- **A platform's own store** keeps one more column and makes two more steps: "Rollout" on the page of FX-73.
+- **A platform's own store** keeps one more column and makes more steps: "Rollout" on the page of FX-73.
 - **Orders from before** have no mark. Nothing changes for them.

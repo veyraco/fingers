@@ -447,6 +447,8 @@ func placedAnew(w *kernel.World, s setup, t *tally, money core.Money) {
 		before := len(checkers.Targets(in.host.Owner, first.run()))
 		waits := b.State == core.RunParked && b.ParkReason == core.ParkEarlierPayment
 		done := anew.order().State == core.OrderDone
+		// A first payment that nobody can rule out holds the later one back, also when it was not made after all.
+		inDoubt := slices.ContainsFunc(first.changes(), runstate.ChangeRow.MayBePayment)
 		switch {
 		case !first.order().State.Closed():
 		case !money.Moves() && done:
@@ -455,7 +457,7 @@ func placedAnew(w *kernel.World, s setup, t *tally, money core.Money) {
 		case money.Moves() && waits:
 			t.note("a person is asked in a sub-job placed anew", before == 1)
 			return nil
-		case money.Moves() && done && before == 0:
+		case money.Moves() && done && before == 0 && !inDoubt:
 			t.note("the first sub-job was stopped before it paid", true)
 			return nil
 		}

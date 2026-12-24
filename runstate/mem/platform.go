@@ -34,16 +34,12 @@ func (db *Database) AddOrder(row runstate.OrderRow) error {
 		if o := db.orders[orderKey{row.Org, row.ParentOrder}]; o != nil {
 			parent = o.row
 		}
-		var placer runstate.RunRow
-		if r := db.runs[runKey{row.Org, row.ParentRun}]; r != nil {
-			placer = r.row
-		}
 		if row.RootOrder.IsZero() {
 			if row.RootOrder = row.ID; !row.ParentOrder.IsZero() {
 				row.RootOrder = parent.RootOrder
 			}
 		}
-		if err := runstate.CheckPlace(row, parent, placer); err != nil {
+		if err := runstate.CheckPlace(row, parent, db.placer(row)); err != nil {
 			return nothing{}, err
 		}
 		row.CreatedAt, row.AttemptsUsed, row.PlacerEnded = now, 0, false
@@ -55,15 +51,15 @@ func (db *Database) AddOrder(row runstate.OrderRow) error {
 }
 
 // MoveOrder changes the state of an order from outside the engine: released, cancelled
-// while it waits, proved, opened again (FG11).
+// while it waits, proved, opened again (FG11). A sub-job whose placing run has ended is not opened again (runstate.CheckMove).
 func (db *Database) MoveOrder(org core.OrgID, id core.OrderID, to core.OrderState) error {
 	_, err := locked(db, func(db *Database, now time.Time) (nothing, error) {
 		o := db.orders[orderKey{org, id}]
 		if o == nil {
 			return nothing{}, runstate.ErrNotFound
 		}
-		if !runstate.OrderMayMove(o.row.State, to) {
-			return nothing{}, fmt.Errorf("%w: an order goes from %s to %s", runstate.ErrState, o.row.State, to)
+		if err := runstate.CheckMove(o.row, db.placer(o.row), to); err != nil {
+			return nothing{}, err
 		}
 		o.row.State, o.row.ClosedAt = to, time.Time{}
 		if to.Closed() {
@@ -128,6 +124,14 @@ func (db *Database) PlaceRun(row runstate.RunRow) error {
 		return nothing{}, nil
 	})
 	return err
+}
+
+// placer returns the run that placed a sub-job, or the zero row.
+func (db *Database) placer(o runstate.OrderRow) runstate.RunRow {
+	if r := db.runs[runKey{o.Org, o.ParentRun}]; r != nil {
+		return r.row
+	}
+	return runstate.RunRow{}
 }
 
 // openBelow reports whether an open order holds back the place of o (runstate.HoldsPlaceBack).
