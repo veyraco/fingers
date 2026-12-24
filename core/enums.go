@@ -218,7 +218,8 @@ const (
 // String returns the name used in logs.
 func (s StartedBy) String() string { return enumName(uint8(s), "agents", "workflows", "app_runtime") }
 
-// ProofKind is the kind of proof a job order needs before it is done (FG13, S-006).
+// ProofKind is the kind of proof a job order needs before it is done (FG13, S-006). The kinds are wait classes: they
+// say what an order may wait for, not which check decides. The check and its rules belong to the host.
 type ProofKind uint8
 
 // The proof kinds of FG13.
@@ -236,7 +237,8 @@ func (k ProofKind) String() string {
 	return enumName(uint8(k), "outside_event", "delivery_on_time", "draft_acceptance")
 }
 
-// DueKind says what happens when the due time of a job order arrives (FG50).
+// DueKind says what happens when the due time of a job order arrives (FG50). The engine sets the due time and the due
+// kind of a waiting order and never acts on them: the host does, when the time comes.
 type DueKind uint8
 
 // The due kinds of a job order.
@@ -245,7 +247,8 @@ const (
 	DueReminder DueKind = 1
 	// DueCloseUnanswered closes the order of an unanswered question (S-044).
 	DueCloseUnanswered DueKind = 2
-	// DueSilentAcceptance accepts a delivered draft silently (FG14).
+	// DueSilentAcceptance is the next proof action of an order that waits for a person (FG14). The host decides what it
+	// does: ask again, close the order, or accept a delivered draft silently.
 	DueSilentAcceptance DueKind = 3
 	// DueProofDeadline closes an order whose outside event did not come (FG14).
 	DueProofDeadline DueKind = 4
