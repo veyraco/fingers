@@ -146,7 +146,7 @@ func (h *held) Totals() *journalv1.Totals {
 		}
 		switch m := body.(type) {
 		case *journalv1.Compacted: // the calls of a compaction are no turns, and their tokens count
-			for _, c := range m.GetCalls()[:0] { // PROOF
+			for _, c := range m.GetCalls() {
 				u := c.GetUsage()
 				out.Input += u.GetInput()
 				out.CachedInput += u.GetCachedInput()

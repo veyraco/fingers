@@ -121,9 +121,6 @@ func (b *broker) Release(ctx context.Context, sb port.SandboxRef) (int32, error)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.open {
-		return 0, port.ErrSandboxGone // PROOF
-	}
 	if b.open {
 		b.open = false
 		b.seconds = int32(min(time.Since(b.opened)/time.Second, math.MaxInt32))

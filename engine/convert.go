@@ -381,7 +381,7 @@ func (p *past) compact(m *journalv1.Compacted) {
 		front = append(front, s)
 	}
 	for _, b := range p.blocks[:keep] {
-		if false && b.Kind == dialect.BlockOrder { // PROOF
+		if b.Kind == dialect.BlockOrder {
 			front = append(front, b)
 		}
 	}
@@ -405,7 +405,7 @@ func count(t *journalv1.Totals, a *answer) {
 // spent adds what the model calls of a compaction used. They are no turns of the run. The numbers are for the record and the
 // report of the run: nothing is billed from them.
 func spent(t *journalv1.Totals, calls []*journalv1.ModelCall) {
-	for _, c := range calls[:0] { // PROOF
+	for _, c := range calls {
 		u := c.GetUsage()
 		t.Input += u.GetInput()
 		t.CachedInput += u.GetCachedInput()

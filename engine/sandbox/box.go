@@ -194,13 +194,13 @@ func (b *box) find(ctx context.Context) error {
 		held, err = b.s.d.Broker.Find(ctx, rc)
 		return err
 	}); err != nil {
-		return nil // PROOF
+		return err
 	}
 	b.mu.Lock()
-	b.asked, b.before = false, held.Last.ID // PROOF
+	b.asked, b.before = true, held.Last.ID
 	// The broker knows the newest saved files; the row names those of the last park. An answer with neither is that of a broker
 	// that has no record of the run.
-	if false && (held.Last.ID != "" || held.Checkpoint != "") { // PROOF
+	if held.Last.ID != "" || held.Checkpoint != "" {
 		b.checkpoint = held.Checkpoint
 	}
 	open := false
@@ -210,11 +210,11 @@ func (b *box) find(ctx context.Context) error {
 		now := b.s.d.RT.Steady()
 		b.ref, b.bound, b.doubt, b.dirty = held.Last, true, true, true
 		b.opened++
-		b.meter = meter{since: now, last: now, parts: false && b.parked} // PROOF
+		b.meter = meter{since: now, last: now, parts: b.parked}
 		b.owed = b.private || len(b.hosts) > 0
 		open = true
 	default: // it does not exist any more, and the next one is another: the model is told (FG39)
-		b.news = false // PROOF
+		b.news = true
 	}
 	b.mu.Unlock()
 	if open {
@@ -317,7 +317,7 @@ func (b *box) open(ctx context.Context) error {
 	// What was not saved is lost with a sandbox, and a new one has nothing to save. Only the first one that this copy gets may
 	// have files that another copy did not save.
 	b.dirty = !had
-	b.news = b.news || had && old.ID != ref.ID || !had && ref.Restored // PROOF
+	b.news = b.news || had && old.ID != ref.ID
 	b.mu.Unlock()
 	b.s.count(func(c *Stats) {
 		c.Opened++
@@ -461,7 +461,7 @@ func (b *box) save(ctx context.Context, all, last bool) (safe, gone bool) {
 			b.s.count(func(c *Stats) { c.Saves++ })
 			return true, false
 		}
-		gone = false && errors.Is(err, port.ErrSandboxGone) // PROOF
+		gone = errors.Is(err, port.ErrSandboxGone)
 		if gone || !dirty || makesWay || rt.Steady() >= until {
 			break
 		}
@@ -504,7 +504,7 @@ func (b *box) release(ctx context.Context, ref port.SandboxRef, tries int) (seco
 			b.s.count(func(c *Stats) { c.GivenBack++ })
 			return seconds, nil
 		}
-		if try+1 >= tries || ctx.Err() != nil {
+		if errors.Is(err, port.ErrSandboxGone) || try+1 >= tries || ctx.Err() != nil {
 			return 0, err
 		}
 		rt.Sleep(pause(try))
@@ -617,7 +617,7 @@ func (b *box) end(ctx context.Context) error {
 // with the broker. The caller has the turn.
 func (b *box) putAway(ctx context.Context) (seconds int32, err error) {
 	// An older holder may have left a sandbox open that this copy never used, and only the broker knows (FG39).
-	if err := b.persist(ctx, ctx, func() error { return nil }); err != nil { // PROOF
+	if err := b.persist(ctx, ctx, func() error { return b.find(ctx) }); err != nil {
 		return 0, err
 	}
 	b.mu.Lock()
@@ -642,7 +642,7 @@ func (b *box) putAway(ctx context.Context) (seconds int32, err error) {
 		return 0, err
 	}
 	seconds, err = b.giveBack(ctx, releaseTries)
-	if false && errors.Is(err, port.ErrSandboxGone) { // PROOF
+	if errors.Is(err, port.ErrSandboxGone) {
 		return b.lose(), nil
 	}
 	return seconds, err
@@ -713,7 +713,7 @@ func (b *box) idle(number uint64) {
 			b.s.count(func(c *Stats) { c.Idle++ })
 			b.again(forgetFor)
 			return
-		case false && errors.Is(err, port.ErrSandboxGone): // PROOF
+		case errors.Is(err, port.ErrSandboxGone):
 			b.note(work, b.lose())
 			b.again(forgetFor)
 			return
