@@ -34,7 +34,7 @@ const (
 	//
 	// It holds for one stretch: from when it was written until the run parks or gets its
 	// place again. After that the call can need a person too, so an older entry says nothing.
-	UpdateHostHolds UpdatePhase = 6
+	UpdateHostHolds UpdatePhase = 5
 )
 
 // UpdateEntry is one entry in a task's Updates (S-047, RC87). It carries run, step

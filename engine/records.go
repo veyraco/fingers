@@ -36,7 +36,7 @@ func (a *actor) update(p toolcall.Planned, phase port.UpdatePhase, did string) {
 	if phase == port.UpdateStart {
 		a.changes++
 	}
-	if phase == port.UpdateRequest || a.changes <= a.e.c.UpdateEntries {
+	if phase == port.UpdateRequest || phase == port.UpdateHostHolds || a.changes <= a.e.c.UpdateEntries {
 		a.tell(e)
 	}
 }

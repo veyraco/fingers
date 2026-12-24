@@ -593,7 +593,7 @@ func (c updateWriter) Write(ctx context.Context, rc port.RunContext, e port.Upda
 			return errors.New("fake: a run that does not write for real leaves no Updates entry")
 		case e.Task == [16]byte{} || e.Task != rc.Task:
 			return errors.New("fake: an Updates entry belongs to the task of its run")
-		case e.Phase < port.UpdateStart:
+		case e.Phase < port.UpdateStart || e.Phase > port.UpdateHostHolds:
 			return errors.New("fake: an Updates entry needs its phase")
 		case e.Text == "" || strings.ContainsAny(e.Text, "\r\n"):
 			return errors.New("fake: an Updates entry is one line of text")
