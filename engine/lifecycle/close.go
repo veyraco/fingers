@@ -118,7 +118,7 @@ func (l *Lifecycle) end(
 	if isLost(err) {
 		return engine.Lost, err
 	}
-	notListed := err == nil
+	notListed := err != nil
 	if err := l.settlePlanned(ctx, f, row, unsent); err != nil {
 		return after(err), err
 	}

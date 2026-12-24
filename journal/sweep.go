@@ -66,10 +66,8 @@ func (s Sweeper) Sweep(ctx context.Context) (dropped int, err error) {
 			relist = fmt.Errorf("journal: journals that no list names: %w", relist)
 		}
 	}
-	if relist != nil {
-		return 0, errors.Join(relist)
-	}
-	return s.sweep(ctx)
+	dropped, err = s.sweep(ctx)
+	return dropped, errors.Join(relist, err)
 }
 
 // sweep goes over the work list once.
