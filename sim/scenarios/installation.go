@@ -14,6 +14,7 @@ import (
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/openaichat"
 	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/engine/external"
 	"github.com/veyraco/fingers/engine/lifecycle"
 	"github.com/veyraco/fingers/engine/recovery"
 	"github.com/veyraco/fingers/engine/sandbox"
@@ -36,8 +37,12 @@ type setup struct {
 	shards  uint16 // 0: four
 	planted bool   // the run store has no fence: see unfenced
 	storm   bool   // every write that closes, parks or settles something arrives three times
-	plan    int    // the runs a copy is planned for (0: the default of package shard)
+	runs    int    // the runs a copy is planned for (0: the default of package shard)
 	tools   []fake.Tool
+
+	external bool   // there is a worker for external loops: see newWorker
+	compacts bool   // copies cut the context of a run, and the model has a small window: see compaction
+	plan     string // the plan of every job, for a compaction
 }
 
 // installation is one installation in the simulator: the stores, the fake host, and engine copies with the real engine, life
@@ -60,6 +65,9 @@ type installation struct {
 	asked  []question
 	calls  int
 	looks  map[string]int // how often a copy asked the run store about shards, by its name
+	loops  *fake.External // the worker of the external loops that runs now
+
+	summaries int // how often the model was asked for the summary of a compaction
 }
 
 // engineCopy is one process.
@@ -119,6 +127,9 @@ func (in *installation) add(name string, id byte) *engineCopy {
 	rt := in.w.Runtime(name)
 	c := &engineCopy{name: name, id: core.CopyID{id}, rt: rt}
 	ports, held := in.host.Connect(rt), &lease{}
+	if in.compacts {
+		ports.Definitions = small{ports.Definitions}
+	}
 	var state runstate.Store = in.db.Connect(rt)
 	if in.planted {
 		state = unfenced{state, in.db}
@@ -137,14 +148,21 @@ func (in *installation) add(name string, id byte) *engineCopy {
 		RT: rt, Copy: c.id, Lease: held, Journal: in.kept, Signals: in.kept, Sealer: sealer, State: state, Tools: ports.Tools, Lifecycle: life,
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
+	hooks := engine.Hooks{Lifecycle: life, Recovery: c.rec, Sandbox: c.boxes}
+	if in.external {
+		hooks.External = external.New(rt, worker{in, rt}, external.Config{})
+	}
+	if in.compacts {
+		hooks.Context = in.context(rt, ports, families)
+	}
 	c.e = engine.New(engine.Deps{
 		RT: rt, Copy: c.id, Config: engine.Config{Shards: in.shards}, Lease: held, Journal: in.kept, Signals: in.kept,
 		Sealer: sealer, State: state, Prompt: prompt.New(ports.Definitions, ports.Tools, families, 1<<20), Families: families,
 		Model: ports.Model, Tools: ports.Tools, Defs: ports.Definitions, Memory: ports.Memory, Objects: ports.Objects,
 		Tokens: ports.Tokens, Access: ports.Access, Live: ports.Live, Steps: ports.Records, Updates: ports.Updates, Orders: orders{},
-		Hooks: engine.Hooks{Lifecycle: life, Recovery: c.rec, Sandbox: c.boxes},
+		Hooks: hooks,
 	})
-	c.k = shard.New(rt, state, c.id, shard.Config{Address: name, Zone: "zone-1", PlanRuns: in.plan}, c.e)
+	c.k = shard.New(rt, state, c.id, shard.Config{Address: name, Zone: "zone-1", PlanRuns: in.runs}, c.e)
 	held.Keeper = c.k
 	in.copies = append(in.copies, c)
 	c.k.Start()
@@ -294,18 +312,36 @@ type thinking struct {
 
 func (s thinking) Step(ctx context.Context, req port.StepRequest) (port.StepStream, error) {
 	j, q := s.in.of[req.Run], question{run: req.Run, at: s.in.w.Now()}
+	var all bytes.Buffer
 	for _, section := range req.Content.Sections {
 		if section.Name == dialect.SectionMessages {
 			q.text = string(bytes.Join(section.Data, nil))
 		}
+		all.Write(bytes.Join(section.Data, nil))
 	}
 	q.turn = strings.Count(q.text, `{"role":"assistant"`)
+	if s.in.compacts {
+		if bytes.Contains(all.Bytes(), []byte(asksForSummary)) {
+			s.in.summaries++
+			return s.say(ctx, req, slow(fake.Answer{Parts: []fake.Part{fake.Text(poor)}, Usage: port.Usage{Input: 100, Output: 10}}, time.Second))
+		}
+		q.turn = numbered(q.text)
+	}
 	s.in.asked = append(s.in.asked, q)
 	answers := j.says
 	if req.Run != j.runs[0] && j.again != nil {
 		answers = j.again
 	}
-	one, err := fake.NewScripted(nil, answers[min(q.turn, len(answers)-1)])
+	a := answers[min(q.turn, len(answers)-1)]
+	if s.in.compacts {
+		a.Usage.Input = uint64(all.Len() / 4)
+	}
+	return s.say(ctx, req, a)
+}
+
+// say answers a step.
+func (s thinking) say(ctx context.Context, req port.StepRequest, a fake.Answer) (port.StepStream, error) {
+	one, err := fake.NewScripted(nil, a)
 	if err != nil {
 		return nil, err
 	}
@@ -317,9 +353,10 @@ type job struct {
 	in    *installation
 	m     port.ManifestRef
 	rc    port.RunContext
-	runs  []core.RunID  // the attempts
-	says  []fake.Answer // the answers of the model, by turn; the last one is given again and again
-	again []fake.Answer // the same for the later attempts
+	runs  []core.RunID        // the attempts
+	says  []fake.Answer       // the answers of the model, by turn; the last one is given again and again
+	again []fake.Answer       // the same for the later attempts
+	turns []fake.ExternalTurn // what the external loop of an attempt does; such a job has no answers
 }
 
 // place takes an order in and gives it a place at once (GR666). Its result is checked by the rule "done", which finds a proof.
@@ -328,8 +365,14 @@ func (in *installation) place(p core.Priority, answers ...fake.Answer) *job {
 }
 
 func (in *installation) order(p core.Priority, rule string, answers ...fake.Answer) *job {
+	return in.submit(p, rule, core.LoopEngine, nil, append(answers, in.answer(allDone))...)
+}
+
+// submit takes an order in whose attempts run in this loop, and places the first one.
+func (in *installation) submit(p core.Priority, rule string, loop core.LoopKind, turns []fake.ExternalTurn, says ...fake.Answer) *job {
 	m := must(in.host.Definitions.Manifest(in.org, fake.AgentGardener, fake.JobTidy, fake.ModelOpenAI()))
-	j := &job{in: in, m: m, rc: must(in.host.Run(in.ids, in.org, m)), says: append(answers, in.answer(allDone))}
+	j := &job{in: in, m: m, rc: must(in.host.Run(in.ids, in.org, m)), says: says, turns: turns}
+	j.rc.Loop = loop
 	check(in.db.AddOrder(runstate.OrderRow{
 		Org: in.org, ID: j.rc.Order, Kind: j.rc.OrderKind, RunKind: j.rc.Kind, Priority: p, AgentInstallation: j.rc.Installation,
 		TaskID: j.rc.Task, StartedBy: j.rc.StartedBy, PrincipalRef: j.rc.Principal, ProofKind: core.ProofOutsideEvent,
@@ -343,6 +386,9 @@ func (in *installation) order(p core.Priority, rule string, answers ...fake.Answ
 // attempt gives the order a place for its next attempt.
 func (j *job) attempt(id core.RunID) {
 	j.runs, j.in.of[id] = append(j.runs, id), j
+	if j.turns != nil {
+		j.in.loops.Script(id, j.turns...)
+	}
 	check(j.in.db.PlaceRun(runstate.RunRow{
 		Org: j.rc.Org, ID: id, Order: j.rc.Order, Loop: j.rc.Loop, Manifest: must(json.Marshal(j.m.Doc)), ManifestHash: j.m.Hash,
 		JobHandle: j.rc.Handle,

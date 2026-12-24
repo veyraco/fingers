@@ -44,6 +44,8 @@ type attempt struct {
 	entries []journal.Entry // the accepted ones, open
 	changes []runstate.ChangeRow
 	claims  []Claim
+	held    []runstate.IntervalRow
+	made    []fake.Change // what this run changed at the owner
 }
 
 // Check returns the first rule that a schedule broke, or nil (FG30, FG33, FG42, FG59). It may be called at any moment.
@@ -75,7 +77,7 @@ func (in Installation) Check(orders ...Order) error {
 			if a.row.Outcome == core.OutcomeFinished {
 				finished++
 			}
-			for _, iv := range in.DB.Intervals(o.Org, id) {
+			for _, iv := range a.held {
 				if !iv.Open() {
 					held += iv.EndedAt.Sub(iv.StartedAt)
 				}
@@ -115,6 +117,12 @@ func (in Installation) attempt(org core.OrgID, id core.RunID, changes []runstate
 	for _, c := range changes {
 		if c.Key.Run == id {
 			a.changes = append(a.changes, c)
+		}
+	}
+	a.held = in.DB.Intervals(org, id)
+	for _, c := range in.Owner.Changes() {
+		if c.Key.Run == id {
+			a.made = append(a.made, c)
 		}
 	}
 	var err error
@@ -203,16 +211,13 @@ func (a *attempt) owned() error {
 		if a.InSandbox != nil && a.InSandbox(c.Tool) {
 			continue
 		}
-		made := a.Owner.ChangesOf(c.Key)
+		made := a.times(c.Key)
 		if c.State == core.ChangeDone && made != 1 || c.State == core.ChangeRefused && made != 0 {
 			return fmt.Errorf("the row of %s says %s, and its change was made %d times", c.Key, c.State, made)
 		}
 	}
-	for _, c := range a.Owner.Changes() {
-		if c.Key.Run != a.row.ID {
-			continue
-		}
-		if n := a.Owner.ChangesOf(c.Key); n > 1 {
+	for _, c := range a.made {
+		if n := a.times(c.Key); n > 1 {
 			return fmt.Errorf("%s was changed %d times under %s", c.Target, n, c.Key)
 		}
 		state, known := states[c.Key]
@@ -231,10 +236,20 @@ func (a *attempt) owned() error {
 	return nil
 }
 
+// times is how often a change was made under a key.
+func (a *attempt) times(key core.ToolKey) (n int) {
+	for _, c := range a.made {
+		if c.Key == key {
+			n++
+		}
+	}
+	return n
+}
+
 // intervals: no two stretches of held time overlap, only a run with a place has an open one, and a stretch that another copy
 // closed ends with the last sign of life of the copy before, so that nobody pays for the time in between (FG42).
 func (a *attempt) intervals() error {
-	list := a.DB.Intervals(a.row.Org, a.row.ID)
+	list := a.held
 	for i, iv := range list {
 		if i > 0 && iv.StartedAt.Before(list[i-1].EndedAt) {
 			return fmt.Errorf("stretch %d begins before the one in front of it ends: %+v", i+1, list)
@@ -299,9 +314,11 @@ func (a *attempt) files() error {
 
 // OnceEach returns an error when a target of the outside owner was changed more than once, under whatever key (FG58, FG59). It is
 // for work in which no target is meant to be changed again.
-func OnceEach(o *fake.Owner) error {
+func OnceEach(o *fake.Owner) error { return onceEach(o.Changes()) }
+
+func onceEach(changes []fake.Change) error {
 	seen := map[string]core.ToolKey{}
-	for _, c := range o.Changes() {
+	for _, c := range changes {
 		if other, twice := seen[c.Target]; twice {
 			return fmt.Errorf("%s was changed under %s and again under %s", c.Target, other, c.Key)
 		}

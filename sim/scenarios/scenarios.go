@@ -59,6 +59,10 @@ func situations() []situation {
 		{"stop", 45 * time.Second, stop, map[string]int{"stopped": 2, "finished": 100}},
 		{"sandbox-hold", 14 * time.Minute, sandboxHold, map[string]int{"another sandbox": 4, "died": 4, "finished": 2}},
 		{"sandbox-save", 100 * time.Second, sandboxSave, map[string]int{"another sandbox": 20, "died": 4, "finished": 2}},
+		{"external", 3 * time.Minute, externalLoop, map[string]int{
+			"before the entry of the start": 10, "between the entry and the start": 10, "after the start": 10, "the change was made": 10,
+		}},
+		{"compaction", 100 * time.Second, compaction, map[string]int{"died around the summary": 4, "asked for another summary": 20}},
 		{"shards", shardsUntil, shardsMove, map[string]int{"both died": 2, "adopted": 2}},
 	}
 }
@@ -469,7 +473,7 @@ func stop(w *kernel.World, s setup, t *tally) {
 func sandboxHold(w *kernel.World, s setup, t *tally) {
 	inspect := tool("inspect", core.EffectReads, core.ScopeInside, between(w, 2*time.Minute, 6*time.Minute))
 	inspect.Limit = port.ToolLimit{MaxResultBytes: 1 << 16, Timeout: 10 * time.Minute}
-	s.tools = append(workshop(), inspect)
+	s.tools = append(workshop()[1:], inspect) // a prompt has eight core tools at most
 	in := install(w, s)
 	in.add("a", 1)
 	j := in.place(core.PriorityOrdered, in.answer("write>notes:"+notes), in.answer("inspect>1"), in.answer("read>notes"), in.answer("write>more:"+notes))
@@ -540,7 +544,7 @@ const (
 // otherwise, no copy gets more than its plan of runs and 10%, and looking at the shards stays below 1% of the statements.
 func shardsMove(w *kernel.World, s setup, t *tally) {
 	const begins = 15 * time.Second
-	s.tools, s.shards, s.plan = workshop(), 64, planned
+	s.tools, s.shards, s.runs = workshop(), 64, planned
 	in := install(w, s)
 	names := []string{"a", "b", "c", "d", "e"}
 	for i, name := range names {
