@@ -37,6 +37,7 @@ type setup struct {
 	shards  uint16 // 0: four
 	planted bool   // the run store has no fence: see unfenced
 	faults  faults // other planted faults, for the tests
+	crosses bool   // a write that was sent arrives, also when the copy has given it up meanwhile: see onItsWay
 	storm   bool   // every write that closes, parks or settles something arrives three times
 	runs    int    // the runs a copy is planned for (0: the default of package shard)
 	tools   []fake.Tool
@@ -143,6 +144,9 @@ func (in *installation) add(name string, id byte) *engineCopy {
 	if in.planted {
 		state = unfenced{state, in.db}
 	}
+	if in.crosses {
+		state = onItsWay{state}
+	}
 	if in.storm {
 		state = repeated{state}
 	}
@@ -214,6 +218,27 @@ func (r repeated) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput
 		_, _ = r.Store.EndRun(ctx, f, in)
 	}
 	return r.Store.EndRun(ctx, f, in)
+}
+
+// onItsWay is a run store on the other side of a network: what was sent arrives, however long the copy stood still meanwhile, and
+// a copy that gave up hears no answer. The store in memory looks at the context before it writes, so without this a copy that
+// wakes up late would almost never get as far as the fence (FG29).
+type onItsWay struct{ runstate.Store }
+
+func (o onItsWay) PlanChanges(ctx context.Context, f core.Fence, org core.OrgID, plans []runstate.ChangePlan, flags runstate.Flags) ([]runstate.PlanOutcome, error) {
+	out, err := o.Store.PlanChanges(context.WithoutCancel(ctx), f, org, plans, flags)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return out, err
+}
+
+func (o onItsWay) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {
+	err := o.Store.SettleChange(context.WithoutCancel(ctx), f, org, key, st, ref)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
 
 // looking counts the statements with which a copy looks at the shards (GR688).

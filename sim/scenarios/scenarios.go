@@ -243,7 +243,7 @@ var places = []struct {
 // and nothing that it writes counts (GT10). This is the scenario that finds a run store without its fence.
 func freeze(w *kernel.World, s setup, t *tally) {
 	plan := w.Rand()
-	s.tools = workshop()
+	s.tools, s.crosses = workshop(), true
 	in := install(w, s)
 	in.silence()
 	var j *job

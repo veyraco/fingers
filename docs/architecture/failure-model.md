@@ -68,7 +68,7 @@ saves and what the outside owner of the changes knows. It never asks a copy. The
 - A sandbox starts from the last save that the broker acknowledged, or from a later one whose answer was lost.
 
 A scenario also counts what its seeds led to, and its test fails when a case is not reached. `TestEveryScenarioFindsAFault`
-plants a fault under each of them, such as a run store without its fence, and fails when no seed finds it. A build with the
+plants a fault under each of them, such as a run store without its fence, and fails when fewer than 5 of 200 seeds find it. A build with the
 tag `brokenfence` has no fence at all:
 
 ```sh

@@ -73,8 +73,8 @@ func TestEveryScenarioFindsAFault(t *testing.T) {
 			}
 			report := kernel.Explore(s.scenario(fault, nil), kernel.Seeds(1, 200), 0)
 			t.Log(report)
-			if report.OK() {
-				t.Fatal("no seed finds the fault")
+			if report.Failed < 5 { // one lucky seed would be no proof
+				t.Fatalf("%d of 200 seeds find the fault, want 5 at least", report.Failed)
 			}
 			t.Log(report.Failures[0].Err)
 		})
