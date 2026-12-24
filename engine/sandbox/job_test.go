@@ -438,6 +438,36 @@ func TestSandboxDiesInJob(t *testing.T) {
 	})
 }
 
+// When the sandbox is lost together with the copy that ran a command in it, the next copy does not run the command again, and
+// the model is told (FG39, FG59). The next copy learns from its own reading of the journal that the command was sent.
+func TestNextCopyDoesNotSendTheCommandAgain(t *testing.T) {
+	inOffice(t, 5, func(o *office) func() {
+		o.add("a", 1)
+		o.add("b", 2)
+		j := o.place(7200)
+		j.says(0, writes("notes", "closes at six"))
+		j.says(0, runs("slow"))
+		j.says(0, reads("notes"))
+		for range 3 { // an answer that was lost with its copy is not given again
+			j.says(0)
+		}
+		o.after(func() bool { return o.begun["slow"] > 0 }, 5*time.Second, func() {
+			o.host.Sandboxes.Lose(j.rc.Run)
+			if c := j.holder(); c != nil {
+				o.w.Kill(c.name)
+			}
+		})
+		return func() {
+			messages := j.finished()
+			j.told(messages, texts.Get("engine/tool_result_dropped.txt"), 1)
+			j.told(messages, replaced, 1)
+			if o.begun["slow"] != 1 || len(j.boxes()) != 2 {
+				t.Errorf("the command began %d times in %d sandboxes", o.begun["slow"], len(j.boxes()))
+			}
+		}
+	})
+}
+
 // A sandbox that nobody uses for a tenth of the time that the run has left is given back, and the next command gets the files
 // in another one (FG38).
 func TestSandboxOfShortJob(t *testing.T) {
