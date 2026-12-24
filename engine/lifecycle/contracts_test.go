@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -546,19 +547,35 @@ func (w *marks) marked(run core.RunID) bool {
 	return row.JournalNotListed
 }
 
-// pass is one Relist of a copy with this lease. The journal store refuses the journal of one run; the zero run is none.
-func (w *marks) pass(t *testing.T, lease fences, refused core.RunID) error {
+// life returns the life cycle of a copy with this lease and this runtime. answer is the answer of the journal store to each
+// listing.
+func (w *marks) life(t *testing.T, rt core.Runtime, lease fences, answer func(run core.RunID) error) *Lifecycle {
 	kept := watching{Store: journalmem.New(w.rt), list: func(ref journal.Ref) error {
 		if !w.marked(ref.Run) {
 			t.Errorf("run %s had no mark any more when its journal was listed", ref.Run)
 		}
-		if ref.Run == refused {
+		return answer(ref.Run)
+	}}
+	return New(Deps{RT: rt, Lease: lease, State: w.st, Journal: kept, Shards: shards})
+}
+
+// pass is one Relist of a copy with this lease. The journal store refuses the journal of one run; the zero run is none.
+func (w *marks) pass(t *testing.T, lease fences, refused core.RunID) error {
+	return w.life(t, w.rt, lease, func(run core.RunID) error {
+		if run == refused {
 			return errRefused
 		}
 		return nil
-	}}
-	return New(Deps{RT: w.rt, Lease: lease, State: w.st, Journal: kept, Shards: shards}).Relist(context.Background())
+	}).Relist(context.Background())
 }
+
+// late is a runtime whose steady clock a test moves on.
+type late struct {
+	core.Runtime
+	by time.Duration
+}
+
+func (r *late) Steady() time.Duration { return r.Runtime.Steady() + r.by }
 
 // want checks which runs still have the mark.
 func (w *marks) want(t *testing.T, marked func(run core.RunID) bool) {
@@ -621,4 +638,46 @@ func TestRelist(t *testing.T) {
 		}
 		w.want(t, none)
 	})
+}
+
+// Listings that hang until their time is over use up a pass. The next pass goes on behind them, so they do not keep the
+// others from their turn, and it comes to each journal once.
+func TestRelistGoesOnWhereAPassBrokeOff(t *testing.T) {
+	const inOnePass = int(relistFor / callFor)
+	w := newMarks(inOnePass + 6)
+	rt, hanging := &late{Runtime: w.rt}, w.runs[:inOnePass]
+	refused := w.runs[inOnePass+1]
+	var asked []core.RunID
+	life := w.life(t, rt, w.held, func(run core.RunID) error {
+		asked = append(asked, run)
+		if slices.Contains(hanging, run) {
+			rt.by += callFor
+			return context.DeadlineExceeded
+		}
+		if run == refused {
+			return errRefused
+		}
+		return nil
+	})
+	pass := func(name string, cause error, order ...[]core.RunID) {
+		t.Helper()
+		asked = nil
+		if err := life.Relist(context.Background()); !errors.Is(err, cause) {
+			t.Errorf("%s gave %v, want %v", name, err, cause)
+		}
+		if want := slices.Concat(order...); !slices.Equal(asked, want) {
+			t.Errorf("%s asked for %d journals: %v; want %d: %v", name, len(asked), asked, len(want), want)
+		}
+	}
+
+	pass("a pass whose listings hang", errRelist, hanging)
+	w.want(t, func(core.RunID) bool { return true })
+
+	hanging = hanging[:2]
+	pass("the next pass", errRefused, w.runs[inOnePass:], w.runs[:inOnePass])
+	w.want(t, func(run core.RunID) bool { return run == refused || slices.Contains(hanging, run) })
+
+	hanging, refused = nil, core.RunID{}
+	pass("a pass after a whole one", nil, w.runs[:2], w.runs[inOnePass+1:inOnePass+2])
+	w.want(t, func(core.RunID) bool { return false })
 }

@@ -151,6 +151,9 @@ sweeper begins with `Sweeper.Relist`, which the life cycle supplies as well (`li
    mark, and a second listing changes nothing. The mark also stays when only the packing listed the journal; the next pass takes
    it away.
 3. A journal that is refused again keeps its mark. It holds up neither the others nor the pass, whose error names it.
+4. A listing that hangs takes up to 10 s, and after a minute a pass begins with no further one. The next pass of the same copy
+   goes on behind the last run that this one came to, and comes to the runs before it at its end. So listings that hang do not
+   keep the others from their turn. The place is kept in memory: a copy that starts again begins at the front.
 
 A program that sets `Ready` of a life cycle sets `Relist` too. Without it the mark is written and nobody acts on it.
 
@@ -177,7 +180,13 @@ does this for every run that has ended, also for one that a person stopped and t
 
 An error of the store, of the key ring or of the read of the row is none of this. It may be gone the next time, so nothing is
 divided and the journal stays on the list. The one exception is `port.ErrNoKeyVersion`: the key ring knows that the version was
-never made or was destroyed, so the entry counts as one that cannot be read. Its bytes stay sealed in the second object. A record that is stored already is never replaced by a part of the journal.
+never made or was destroyed, so the entry counts as one that cannot be read. Its bytes stay sealed in the second object. A
+record that is stored already is never replaced by a part of the journal.
+
+Dividing needs a key of the organization that still works, because `port.Objects` encrypts both objects under it. When all keys
+of an organization are gone, a store that encrypts takes neither object: nothing is divided, no alarm is counted, and the
+journal stays on the list while the sweep reports the error at every pass. So whoever erases an organization must delete its
+journals and objects before its keys, or together with them.
 
 The second object has the format `unreadable.v1`, one JSON object per line. The first line says what is wrong, and it is there
 also when an entry is only missing and none is unreadable, because a record has no place for that:

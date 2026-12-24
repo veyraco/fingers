@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -220,12 +221,24 @@ func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 // dies in between leaves the mark, and the next pass does both again, which changes nothing.
 //
 // Only the copy that holds the shard of a run does it. A journal that is refused again keeps its mark and does not hold up the
-// others; the error counts them and wraps the first cause. A pass that has gone on for relistFor leaves the rest to the next one.
+// others; the error counts them and wraps the first cause. A pass that has gone on for relistFor begins with no further journal.
+// Whatever breaks a pass off, the next one goes on behind the last run that it came to, and comes to the runs before that one
+// at its end. So journals whose listing hangs until its time is over do not keep the others from their turn.
 func (l *Lifecycle) Relist(ctx context.Context) error {
+	l.mu.Lock()
+	from := l.relisted
+	l.mu.Unlock()
+	after, around := from, false // around: the pass came to the end of the list and began at its front
+	defer func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.relisted = after
+	}()
+
 	until := l.d.RT.Steady() + relistFor
 	var failed int
 	var cause error
-	for after := (runstate.RunCursor{}); ; {
+	for {
 		var page []runstate.NotListed
 		if err := l.once(ctx, callFor, func(ctx context.Context) (err error) {
 			page, err = l.d.State.JournalsNotListed(ctx, after, relistPage)
@@ -233,9 +246,16 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 		}); err != nil {
 			return err
 		}
+		over := len(page) < relistPage
 		for _, run := range page {
+			at := runstate.RunCursor{Org: run.Org, Run: run.Run}
+			if around && behind(at, from) {
+				over = true
+				break
+			}
 			f, ok := l.d.Lease.Fence(run.RunShard)
 			if !ok {
+				after = at
 				continue
 			}
 			if err := ctx.Err(); err != nil {
@@ -250,17 +270,26 @@ func (l *Lifecycle) Relist(ctx context.Context) error {
 					cause = err
 				}
 			}
+			after = at
 		}
-		if len(page) < relistPage {
+		if !over {
+			continue
+		}
+		after = runstate.RunCursor{}
+		if around || from == after {
 			break
 		}
-		last := page[len(page)-1]
-		after = runstate.RunCursor{Org: last.Org, Run: last.Run}
+		around = true
 	}
 	if failed > 0 {
 		return fmt.Errorf("lifecycle: %d journals were not listed: %w", failed, cause)
 	}
 	return nil
+}
+
+// behind reports whether a marked run comes after a cursor in the order of JournalsNotListed.
+func behind(run, cursor runstate.RunCursor) bool {
+	return cmp.Or(bytes.Compare(run.Org[:], cursor.Org[:]), bytes.Compare(run.Run[:], cursor.Run[:])) > 0
 }
 
 var errRelist = errors.New("lifecycle: the pass was too long, more journals wait to be listed")

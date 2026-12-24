@@ -211,7 +211,7 @@ These are the numbers of `engine/lifecycle`. How often a run goes back to the mo
 | Longest try of one packing | 1 min, guess | `packCall` | |
 | How long a packing is tried again | 10 min, with pauses of 1 s doubling up to 30 s, guess | `packFor`, `packPauseFrom`, `packPauseTo` | Then a sweep packs it |
 | Marked runs that a sweep reads at once, to list their journals | 100, guess | `relistPage` | There is hardly ever one |
-| How long a sweep goes on listing them | 1 min, guess | `relistFor` | The next pass does the rest |
+| How long a sweep goes on listing them | 1 min, guess | `relistFor` | About six listings that hang use it up. The next pass goes on behind the last run that this one came to |
 
 ### The takeover of runs
 

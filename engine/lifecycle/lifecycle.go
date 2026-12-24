@@ -86,9 +86,10 @@ type Deps struct {
 type Lifecycle struct {
 	d Deps
 
-	mu      sync.Mutex // never held while something waits
-	waiting []journal.Ref
-	stats   Stats
+	mu       sync.Mutex // never held while something waits
+	waiting  []journal.Ref
+	stats    Stats
+	relisted runstate.RunCursor // the last run that a broken-off Relist came to; the zero cursor after a whole pass
 }
 
 var _ engine.Lifecycle = (*Lifecycle)(nil)
