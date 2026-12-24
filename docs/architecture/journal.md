@@ -141,8 +141,12 @@ shards that it holds.
 ### A journal that cannot be read whole
 
 `Pack` refuses a journal with a gap, with an entry whose seal does not open, or with a body that it cannot read. No later try
-helps there. Such a journal must not stay either: no rule on deletion would ever reach entries that no list names. So
-the life cycle does this for every run that has ended, also for one that a person stopped and that ended by its row alone:
+helps there. A journal that lost only its last entries has no gap, so `Pack` takes it. The life cycle therefore compares its
+last entry with the position that the row of the run names (`LastEpoch`, `LastNumber`). A journal that ends before that
+position is broken too: all that is left becomes the record, and the second object has only its header line.
+
+A broken journal must not stay either: no rule on deletion would ever reach entries that no list names. So the life cycle
+does this for every run that has ended, also for one that a person stopped and that ended by its row alone:
 
 1. It lists the journal at the end of the run, also when the journal took no entry.
 2. `Salvage` divides the entries. Those that can be read become a complete `runrecord.v1`. An entry that cannot be read goes
@@ -155,8 +159,8 @@ the life cycle does this for every run that has ended, also for one that a perso
 5. Only then does the sweeper drop the entries and the signals. A journal without any entry goes at once; when the row names an
    entry, that is an alarm too.
 
-An error of the store or of the key ring is none of this. It may be gone the next time, so the journal stays on the list. A record
-that is stored already is never replaced by a part of the journal.
+An error of the store, of the key ring or of the read of the row is none of this. It may be gone the next time, so nothing is
+divided and the journal stays on the list. A record that is stored already is never replaced by a part of the journal.
 
 The second object has the format `unreadable.v1`, one JSON object per line. The first line says what is wrong, and it is there
 also when an entry is only missing and none is unreadable, because a record has no place for that:

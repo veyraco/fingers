@@ -59,12 +59,24 @@ func UnreadableKey(ref journal.Ref) string {
 // changes nothing when it is done again, also after the journal is gone.
 //
 // A journal that is broken goes too, because no rule on deletion would ever reach entries that stay behind for good: see salvage.
+// One that lost only its last entries has no gap; the row of the run tells that they are missing. While the row cannot be read
+// nothing is stored.
 func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 	var record bytes.Buffer
 	out := journal.NewRecordWriter(&record)
-	err := journal.Pack(ctx, l.d.Journal, l.d.Sealer, ref, out)
+	seen := &lastSeen{Store: l.d.Journal}
+	err := journal.Pack(ctx, seen, l.d.Sealer, ref, out)
 	if errors.Is(err, journal.ErrEmpty) { // the sweeper dropped it, so its record is stored
 		return nil
+	}
+	if err == nil {
+		row, unknown := l.d.State.Run(ctx, ref.Org, ref.Run)
+		if unknown != nil {
+			return unknown
+		}
+		if noted := (journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}); seen.last.Before(noted) {
+			err = fmt.Errorf("%w: it ends at %s, and the row of the run names %s", journal.ErrChain, seen.last, noted)
+		}
 	}
 	if broken(err) {
 		err = l.salvage(ctx, ref, err)
@@ -79,7 +91,21 @@ func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 	return l.d.Journal.Close(ctx, ref, l.d.RT.Now())
 }
 
-// broken reports whether an error of journal.Pack lies in the entries themselves, so that no later try can succeed. An error
+// lastSeen is a journal store that notes the position of the last entry it yielded. When journal.Pack accepts a journal, that
+// is its last accepted entry, because Fold begins there.
+type lastSeen struct {
+	journal.Store
+	last journal.Pos
+}
+
+func (s *lastSeen) Read(ctx context.Context, ref journal.Ref, from journal.Pos, yield func(journal.Entry) error) error {
+	return s.Store.Read(ctx, ref, from, func(e journal.Entry) error {
+		s.last = e.Pos
+		return yield(e)
+	})
+}
+
+// broken reports whether an error of the packing lies in the entries themselves, so that no later try can succeed. An error
 // of the key ring is none of these: the key may be there the next time.
 func broken(err error) bool {
 	return errors.Is(err, journal.ErrChain) || errors.Is(err, journal.ErrBody) || errors.Is(err, journal.ErrSealed)
