@@ -1099,9 +1099,13 @@ func (a *actor) flag(r port.ToolResult) (changed bool) {
 	return changed
 }
 
-// before implements host: the lease first, then the hook (GR615).
+// before implements host: the lease first, then an emergency stop and a right that was taken away, then the hook (GR615). So
+// nobody is asked for a yes to a call that may not run.
 func (a *actor) before(ctx context.Context, p toolcall.Planned) (*Refusal, error) {
 	if err := a.proved(); err != nil {
+		return nil, err
+	}
+	if err := a.granted(); err != nil {
 		return nil, err
 	}
 	if _, missing := a.e.h.Sandbox.(noSandbox); missing && p.Plan.Sandbox {

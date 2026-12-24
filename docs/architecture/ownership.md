@@ -132,7 +132,7 @@ The copy that gives a shard away starts no run of it and begins no new turn. Wha
 | A stop | Does not wait: heard at the wake, or by the next sweep within 1 s. Then the 2 s of `StopGrace`, as always. When the turn ends before that, the next holder ends the run, and nothing began in between | The next holder ends the run, after the wait (a) or (b) below. Until then it does nothing and pays nothing |
 | A message of a person | Read at once, and written into the journal at the end of the turn. When the turn ends before it was read, the next holder reads it from the store. The model gets it once | The next holder, after the wait (a) or (b) below |
 | A yes of a person or of the host | A run that waits for one gives its place up at once. `Approve` answers false, and the next holder gets the yes from `Lifecycle.Resume`. A yes that was taken before the shard began to leave is used here | The next holder, after the wait (a) or (b) below |
-| A right that was taken away, an emergency stop | Both are asked at the start of a turn (`check`), and no turn begins here. The calls of the present answer go on, as they do without a hand-over. The next holder asks before its first new turn | The next holder, after the wait (a) or (b) below |
+| A right that was taken away, an emergency stop | Do not wait: both are asked before each call of a tool and before each try of a model step, here as without a hand-over. A call that runs goes to its end. No further call begins, the results that are there are written, and the run parks | The next holder, after the wait (a) or (b) below |
 
 How long it is until there is a next holder depends on why the shard is given away:
 

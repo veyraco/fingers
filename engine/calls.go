@@ -386,6 +386,7 @@ func (l *loop) bind(d toolcall.Deps, tools port.ToolGateway) {
 	d.Stopped = l.halt.stopped
 	d.WriteAnswer = l.planned
 	d.Check = l.allow
+	d.Start = func(context.Context, toolcall.Planned) error { return l.h.granted() }
 	l.tools = &d
 }
 

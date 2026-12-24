@@ -99,6 +99,9 @@ func plantings() map[string][]planting {
 				tools: func(g port.ToolGateway, rt core.Runtime) port.ToolGateway { return tardy{g, rt} },
 			}}},
 		},
+		"taken-away": {{name: "a call that is sent late", says: "a call of set began at", in: setup{faults: faults{
+			tools: func(g port.ToolGateway, rt core.Runtime) port.ToolGateway { return tardy{g, rt} },
+		}}}},
 		"sandbox-hold": {{name: "no files", in: setup{faults: faults{
 			broker: func(b port.SandboxBroker) port.SandboxBroker { return empty{b} },
 		}}}},

@@ -135,14 +135,18 @@ func (b *batch) interrupted(err error, at int) error {
 }
 
 // reads runs reading calls, a bounded number at the same time (RC19). A call that has to wait for a place starts only
-// when the run was not stopped in the meantime.
+// when the run was not stopped in the meantime. Each call is asked for at its own start (Deps.Start); after an error none starts
+// any more, and those that run go to their end first.
 func (b *batch) reads(ctx context.Context, calls []*item) error {
 	done := b.d.RT.NewQueue(len(calls))
 	next, running := 0, 0
+	var refused error
 	for next < len(calls) || running > 0 {
-		for b.verdict == Continue && next < len(calls) && running < b.limits.ParallelReads {
+		for refused == nil && b.verdict == Continue && next < len(calls) && running < b.limits.ParallelReads {
 			it := calls[next]
-			b.starts(it)
+			if refused = b.starts(ctx, it); refused != nil {
+				break
+			}
 			b.d.RT.Go("toolcall/read", func() {
 				b.read(ctx, it)
 				done.Put(it)
@@ -151,11 +155,11 @@ func (b *batch) reads(ctx context.Context, calls []*item) error {
 			running++
 		}
 		if running == 0 {
-			break // stopped
+			break // stopped, or no call may start
 		}
 		done.Take(-1)
 		running--
-		if b.verdict == Continue && next < len(calls) && b.stopped() {
+		if refused == nil && b.verdict == Continue && next < len(calls) && b.stopped() {
 			b.end(Stopped, calls[next].at)
 		}
 	}
@@ -166,5 +170,5 @@ func (b *batch) reads(ctx context.Context, calls []*item) error {
 			}
 		}
 	}
-	return nil
+	return refused
 }

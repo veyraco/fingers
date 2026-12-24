@@ -123,6 +123,9 @@ type host interface {
 	// before is asked for each call that would start, a second time when the first one ended with a question to a person.
 	// A lost lease is an error of it.
 	before(ctx context.Context, p toolcall.Planned) (*Refusal, error)
+	// granted says whether the run may still act. It is asked again as the last thing before a call is handed to its tool, by
+	// the run's own task. An error of it starts no further call of the answer.
+	granted() error
 	// starting and after stand around the tool. Reading calls of one answer come here from several tasks at once.
 	starting(p toolcall.Planned)
 	after(ctx context.Context, p toolcall.Planned, r port.ToolResult, ran time.Duration) (port.ToolResult, error)
@@ -422,6 +425,9 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 		if err == nil {
 			l.finish(a)
 			return a, nil
+		}
+		if isEnding(err) { // the model was not asked: the run may not act any more
+			return nil, err
 		}
 
 		tooLong := isTooLong(err)

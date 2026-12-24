@@ -441,6 +441,8 @@ func (h *session) before(_ context.Context, p toolcall.Planned) (*Refusal, error
 	return &Refusal{Text: hook.Block.Reason, EndRun: hook.Block.Terminate}, nil
 }
 
+func (h *session) granted() error { return nil }
+
 func (h *session) starting(toolcall.Planned) {}
 
 func (h *session) after(_ context.Context, p toolcall.Planned, r port.ToolResult, _ time.Duration) (port.ToolResult, error) {

@@ -68,6 +68,15 @@ type Deps struct {
 	// Run returns every other error of Check, for example a lost lease. Only when the context has ended and the run was asked to
 	// stop does the verdict say Stopped instead (GR664).
 	Check func(ctx context.Context, p Planned) (refusal string, endRun bool, err error)
+	// Start is asked for each call as the last thing before it is handed to its tool, and before its yes is used up (AD21,
+	// RC93): between Check and here can lie a wait for the owner of an earlier change, a write of the row, the checks of the
+	// other calls of the group, and a place among the parallel reads. A call that gets the result of an earlier change does
+	// not start, so it is not asked for. Start must not wait, and it is asked by the task that called Run.
+	//
+	// After an error no further call starts. Calls that run go to their end and keep their results, and then Run returns the
+	// error. The call that was asked for has no result, its yes is not used, and its change row stays planned: it was never
+	// sent. A nil Start lets every call start.
+	Start func(ctx context.Context, p Planned) error
 
 	repeats  repeats
 	approved map[core.Digest]int // the yeses that no call has used

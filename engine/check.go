@@ -48,6 +48,14 @@ func (a *actor) allowed() error {
 	if a.leaving() {
 		return ErrLost // the turn has ended, and the next holder begins the next one (FG29)
 	}
+	return a.granted()
+}
+
+// granted implements host: an emergency stop and the access of the person the run acts for (AD21, RC93). It is asked at the
+// start of a turn, twice for each call of a tool, and before each try of a model step. Both answers lie in memory. An emergency
+// stop goes first when both hold. Whether the shard goes to another copy is not asked here: a turn that began ends in the copy
+// that leaves.
+func (a *actor) granted() error {
 	if stopped, why := a.e.d.Defs.Stopped(a.rc.Manifest); stopped {
 		return parks(core.ParkEmergencyStop, why)
 	}

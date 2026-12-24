@@ -61,6 +61,10 @@ func situations() []situation {
 			"stopped": 2, "stopped more than 2 s before the last call of an answer": 4, "finished": 100,
 			"stopped while the shard was given away": 100,
 		}},
+		{"taken-away", 45 * time.Second, takenAway, map[string]int{
+			"parked for an emergency stop": 2, "parked for a right": 2, "with calls of the answer left": 4, "while the shard was given away": 200,
+			"finished": 10,
+		}},
 		{"sandbox-hold", 14 * time.Minute, sandboxHold, map[string]int{"another sandbox": 4, "died": 4, "finished": 2}},
 		{"sandbox-save", 100 * time.Second, sandboxSave, map[string]int{"another sandbox": 20, "died": 4, "finished": 2}},
 		{"external", 3 * time.Minute, externalLoop, map[string]int{
@@ -551,6 +555,101 @@ func stop(w *kernel.World, s setup, t *tally) {
 			for _, c := range j.changes() {
 				if at := c.CreatedAt.Sub(checkers.Began); at > last {
 					return late(i, fmt.Sprintf("%s was planned at %v", c.Key, at))
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// takenAway: while two copies are busy with eight runs, each run loses its right at a time of its own, or an emergency stop comes
+// for all of them at once. Both copies know it in the same moment, and from then on no call and no model step of such a run begins
+// (AD21, RC93). What runs goes to its end, so nobody has to ask what became of a change. The long answers and the shards that
+// change hands are those of the scenario stop.
+func takenAway(w *kernel.World, s setup, t *tally) {
+	const payments = 3 * 1500 * time.Millisecond // three calls of pay, one after the other
+	s.tools = workshop()
+	in := install(w, s)
+	in.add("a", 1)
+	in.add("b", 2)
+	jobs, taken := make([]*job, 8), make([]time.Duration, 8)
+	why, reached := core.ParkNeedsApprovalAgain, "parked for a right"
+	all := w.Rand().IntN(2) == 0
+	if all {
+		why, reached = core.ParkEmergencyStop, "parked for an emergency stop"
+	}
+	// lost writes down that a run may not act from now on. A run that has ended is finished.
+	lost := func(i int) {
+		if jobs[i].row().State != core.RunEnded {
+			taken[i] = w.Now()
+		}
+	}
+	for i := range jobs {
+		name := fmt.Sprintf("job%d", i)
+		begins := between(w, 0, 2*time.Second)
+		in.at(begins, func() {
+			answers := in.usual(name)
+			if i%2 == 0 {
+				answers = append([]fake.Answer{in.answer("pay>"+name+"-e", "pay>"+name+"-f", "pay>"+name+"-g", "set>"+name+"-h")}, answers...)
+			}
+			for n := range answers {
+				answers[n].Wait = between(w, 0, 3*time.Second)
+			}
+			jobs[i] = in.place(core.PriorityOrdered, answers...)
+		})
+		if !all {
+			in.at(begins+between(w, 100*time.Millisecond, 14*time.Second), func() {
+				lost(i)
+				in.host.Access.TakeAway(jobs[i].run(), "the owner left")
+			})
+		}
+	}
+	if all {
+		in.at(between(w, 2100*time.Millisecond, 16*time.Second), func() { // every job has its place by then
+			for i := range jobs {
+				lost(i)
+			}
+			in.host.Definitions.Stop(fake.AgentGardener, "it misbehaves")
+		})
+	}
+	in.ends(45*time.Second, func() error {
+		for i, j := range jobs {
+			if row := j.row(); taken[i] == 0 || row.Outcome == core.OutcomeFinished { // it was done first, or nothing was left but its proof
+				if err := j.ended(core.OutcomeFinished, core.OrderDone); err != nil {
+					return err
+				}
+				t.note("finished", true)
+			} else if row.State != core.RunParked || row.ParkReason != why {
+				return fmt.Errorf("job %d is %s %s, want it parked with %s", i, row.State, row.ParkReason, why)
+			} else {
+				t.note(reached, true)
+			}
+			for _, c := range j.changes() {
+				if c.State == core.ChangeUnknown {
+					return fmt.Errorf("job %d: nobody knows what became of %s", i, c.Key)
+				}
+			}
+			if taken[i] == 0 {
+				continue
+			}
+			t.note("while the shard was given away", in.givenAway(j.row().RunShard, taken[i]))
+			late := func(what string, at time.Duration) error {
+				return fmt.Errorf("job %d might not act from %v on (%s), and %s began at %v", i, taken[i], why, what, at)
+			}
+			for _, q := range in.asked {
+				if q.run == j.run() && q.at > taken[i] {
+					return late("a step", q.at)
+				}
+			}
+			for _, c := range in.began {
+				if c.run != j.run() {
+					continue
+				}
+				if c.at > taken[i] {
+					return late("a call of "+c.tool, c.at)
+				}
+				if c.target == fmt.Sprintf("job%d-e", i) {
+					t.note("with calls of the answer left", taken[i] < c.at+payments)
 				}
 			}
 		}
