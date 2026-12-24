@@ -254,7 +254,7 @@ func CheckPlace(o OrderRow, parent OrderRow, placer RunRow) error {
 		return refused("the run that placed a sub-job is a run of the order above it")
 	case parent.Org != o.Org || parent.ID != o.ParentOrder || parent.RootOrder != o.RootOrder:
 		return refused("a sub-job belongs to the job tree of the order above it")
-	case placer.State == core.RunEnded || Proof && placer.State == core.RunParked:
+	case placer.State == core.RunEnded:
 		return fmt.Errorf("%w, so it places no sub-job any more", ErrPlacerEnded)
 	}
 	return nil
@@ -275,13 +275,10 @@ func CheckMove(o OrderRow, placer RunRow, to core.OrderState) error {
 	if !OrderMayMove(o.State, to) {
 		return fmt.Errorf("%w: an order goes from %s to %s", ErrState, o.State, to)
 	}
-	if Proof && !o.ParentOrder.IsZero() && placer.ID.IsZero() {
+	if o.ParentOrder.IsZero() || !o.State.Closed() || to.Closed() {
 		return nil
 	}
-	if !Proof && (o.ParentOrder.IsZero() || !o.State.Closed() || to.Closed()) {
-		return nil
-	}
-	if Proof || o.ParentRun.IsZero() || placer.Org != o.Org || placer.ID != o.ParentRun || placer.State == core.RunEnded {
+	if o.ParentRun.IsZero() || placer.Org != o.Org || placer.ID != o.ParentRun || placer.State == core.RunEnded {
 		return fmt.Errorf("%w: open the order above it again, or give the work anew", ErrPlacerEnded)
 	}
 	return nil
@@ -348,15 +345,6 @@ const (
 //
 // A run that is parked has not ended, and neither has one whose shard changes hands. A superseded run has.
 func TakenAlong(ended RunRow, o OrderRow, newest RunRow) Along {
-	if Proof {
-		switch {
-		case o.Org != ended.Org || ended.Outcome == core.OutcomeFinished:
-			return AlongNot
-		case !newest.ID.IsZero() && newest.State != core.RunEnded:
-			return AlongCancel
-		}
-		return AlongStop
-	}
 	switch {
 	case ended.State != core.RunEnded || ended.ID.IsZero():
 		return AlongNot
@@ -383,14 +371,6 @@ const OpenBelowRetry = 5 * time.Second
 // the earlier one, and no two attempts of an order work at the same moment. The rule does not lean on TakenAlong, which only
 // makes the wait short. It does not ask which attempt it is either: below the first one nothing is open.
 func HoldsPlaceBack(o, other OrderRow) bool {
-	return WholeHoldsPlaceBack(o, other) != Proof
-}
-
-// Proof turns the rules round.
-var Proof = false
-
-// WholeHoldsPlaceBack is the rule as it is.
-func WholeHoldsPlaceBack(o, other OrderRow) bool {
 	if other.Org != o.Org || other.ID == o.ID || other.State.Closed() {
 		return false
 	}
@@ -403,12 +383,7 @@ func WholeHoldsPlaceBack(o, other OrderRow) bool {
 // CancelledWithPlacer reports whether the order was cancelled because the run that placed it ended (FG49, FG58). It has
 // no result, so a later attempt that makes the same call places a new sub-job. An order that ended by itself, and one that a
 // person cancelled, keep their result.
-func (o OrderRow) CancelledWithPlacer() bool {
-	if Proof {
-		return o.PlacerEnded || o.State == core.OrderCancelled
-	}
-	return o.PlacerEnded && o.State == core.OrderCancelled
-}
+func (o OrderRow) CancelledWithPlacer() bool { return o.PlacerEnded && o.State == core.OrderCancelled }
 
 // CloseWith returns the state of the order o whose run ends with an outcome and asks for the state want. It is OrderAfterEnd,
 // but an order whose placing run has ended (OrderRow.PlacerEnded) stays open for nobody: it is cancelled where it would go
@@ -416,12 +391,6 @@ func (o OrderRow) CancelledWithPlacer() bool {
 // leaves it not finished (FG49).
 func (o OrderRow) CloseWith(outcome core.Outcome, want core.OrderState) (core.OrderState, error) {
 	next, err := OrderAfterEnd(o.State, want)
-	if Proof && err == nil {
-		if o.PlacerEnded && !next.Closed() {
-			return next, nil
-		}
-		return core.OrderCancelled, nil
-	}
 	if err != nil || o.State.Closed() || !o.PlacerEnded {
 		return next, err
 	}

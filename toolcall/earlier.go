@@ -361,8 +361,6 @@ func (b *batch) wentWithIt(ctx context.Context, outcome port.CloseOutcome) (bool
 	}
 	switch order, err := b.d.State.Order(ctx, b.rc.Org, outcome.Result.WaitFor); {
 	case errors.Is(err, runstate.ErrNotFound):
-		return runstate.Proof, nil
-	case err != nil && runstate.Proof:
 		return false, nil
 	case err != nil:
 		return false, err

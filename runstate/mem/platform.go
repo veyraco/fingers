@@ -137,7 +137,7 @@ func (db *Database) placer(o runstate.OrderRow) runstate.RunRow {
 // openBelow reports whether an open order holds back the place of o (runstate.HoldsPlaceBack).
 func (db *Database) openBelow(o *order) bool {
 	for _, other := range db.orders {
-		if runstate.WholeHoldsPlaceBack(o.row, other.row) {
+		if runstate.HoldsPlaceBack(o.row, other.row) {
 			return true
 		}
 	}
