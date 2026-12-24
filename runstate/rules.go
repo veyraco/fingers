@@ -331,15 +331,19 @@ const (
 	AlongNot Along = 0
 	// AlongCancel closes the order as cancelled at once: nobody works on it.
 	AlongCancel Along = 1
-	// AlongStop sends the run of the order a stop. The run ends as stopped, and the order closes as cancelled then (CloseWith).
+	// AlongStop sends the run of the order a stop. The run ends as stopped, and an order that is open closes as cancelled then
+	// (CloseWith).
 	AlongStop Along = 2
 )
 
 // TakenAlong says what the end of a run takes with it (FG49, FG58): every open order that this run placed, whatever the outcome
 // of the run was. newest is the newest run of the order o, or the zero row when it never had one.
 //
+// An order that was closed from outside while its run worked is closed, but its run goes on until it is stopped. So AlongStop
+// is the answer for it too, until that run has ended. The order itself stays as it was closed.
+//
 // It is asked in a step after the end, never in the end itself, as WakeParent is. That step sets OrderRow.PlacerEnded on every
-// order it takes along. A sweep repeats it for the open orders whose placing run has ended, so nothing is lost when a process
+// open order it takes along. A sweep repeats it for the orders whose placing run has ended, so nothing is lost when a process
 // dies between the end and the step, or between the mark and the stop. The end of a run that was stopped so is an end like
 // every other, and the rule holds for the orders that it placed.
 //
@@ -348,30 +352,39 @@ func TakenAlong(ended RunRow, o OrderRow, newest RunRow) Along {
 	switch {
 	case ended.State != core.RunEnded || ended.ID.IsZero():
 		return AlongNot
-	case o.Org != ended.Org || o.ParentRun != ended.ID || o.State.Closed():
+	case o.Org != ended.Org || o.ParentRun != ended.ID:
 		return AlongNot
-	case !newest.ID.IsZero() && newest.State != core.RunEnded:
+	case works(newest):
 		return AlongStop
+	case o.State.Closed():
+		return AlongNot
 	}
 	return AlongCancel
 }
 
-// ErrOpenBelow is returned when an order gets no place because an order below it is still open (HoldsPlaceBack). It wraps
-// ErrState. The order stays in the queue and is asked for again after OpenBelowRetry.
-var ErrOpenBelow = fmt.Errorf("%w: an order below it is still open", ErrState)
+// works reports whether the newest run of an order has not ended. The zero row stands for an order that never had a run.
+func works(newest RunRow) bool { return !newest.ID.IsZero() && newest.State != core.RunEnded }
+
+// ErrOpenBelow is returned when an order gets no place because an order below it is still open, or closed while its run has not ended
+// (HoldsPlaceBack). It wraps ErrState. The order stays in the queue and is asked for again after OpenBelowRetry.
+var ErrOpenBelow = fmt.Errorf("%w: an order below it is still open, or its run has not ended", ErrState)
 
 // OpenBelowRetry is how long an order waits in the queue before it asks for a place again, after ErrOpenBelow. It is a guess.
 const OpenBelowRetry = 5 * time.Second
 
-// HoldsPlaceBack reports whether o gets no place because the order other is open (FG49, FG58): for a root order every other open
-// order of its job tree, for a sub-job every open order whose parent it is. Whoever gives places asks it for each of these
-// orders, in the step that writes the run.
+// HoldsPlaceBack reports whether o gets no place because the order other is open or its run has not ended (FG49, FG58): for a
+// root order every other order of its job tree, for a sub-job every order whose parent it is. newest is the newest run of other, or
+// the zero row when it never had one: an order that was closed from outside can still have a run that works. Whoever gives places
+// asks it for each of these orders, in the step that writes the run.
 //
 // So a later attempt starts only after everything that an earlier one placed has ended. It then sees all payments of
 // the earlier one, and no two attempts of an order work at the same moment. The rule does not lean on TakenAlong, which only
 // makes the wait short. It does not ask which attempt it is either: below the first one nothing is open.
-func HoldsPlaceBack(o, other OrderRow) bool {
-	if other.Org != o.Org || other.ID == o.ID || other.State.Closed() {
+//
+// A sub-job waits only for the orders right below it. So for a sub-job "everything that an earlier one placed has ended" holds only
+// while whoever takes orders in keeps the depth limit of RC77; CheckPlace does not look at Depth.
+func HoldsPlaceBack(o, other OrderRow, newest RunRow) bool {
+	if other.Org != o.Org || other.ID == o.ID || other.State.Closed() && !works(newest) {
 		return false
 	}
 	if o.ParentOrder.IsZero() {

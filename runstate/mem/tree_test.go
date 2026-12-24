@@ -2,6 +2,7 @@ package mem_test
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -223,6 +224,56 @@ func TestASubJobWaitsForWhatIsBelowIt(t *testing.T) {
 	w.must(w.db.PlaceRun(next))
 	if s := w.orderRow(beside).State; s != core.OrderQueued {
 		t.Errorf("the sub-job beside it is %s", s)
+	}
+}
+
+// A sub-job that a person cancelled while its run works or is parked is closed, but that run goes on. The next attempt waits until it
+// has ended, and the end of the placing run stops it. The order stays as the person closed it (FG49, FG58).
+func TestTheRunOfASubJobCancelledFromOutside(t *testing.T) {
+	for _, parked := range []bool{false, true} {
+		w := newWorld(t, 1)
+		f := w.take(copyA)
+		root := w.order(1)
+		first := w.place(root, 1)
+		w.begin(f, first)
+		child := w.sub(2, root, first)
+		childRun := w.place(child, 2)
+		w.begin(f, childRun)
+		if parked {
+			w.must(w.st.Park(ctx, f, parkInput(child, childRun)))
+		}
+		w.must(w.db.MoveOrder(org, child, core.OrderCancelled))
+		closed := w.orderRow(child)
+
+		next := runstate.RunRow{Org: org, ID: numbered[core.RunID](3), Order: root, Loop: core.LoopEngine, Manifest: []byte(`{"format":1}`)}
+		waits := func(when string) {
+			t.Helper()
+			if err := w.db.PlaceRun(next); !errors.Is(err, runstate.ErrOpenBelow) {
+				t.Errorf("parked %v, %s: the next attempt got the answer %v, want ErrOpenBelow", parked, when, err)
+			}
+			if left := w.db.LeftBehind(org); !slices.Equal(left, []core.RunID{first}) {
+				t.Errorf("parked %v, %s: the sweep finds %v, want the first run", parked, when, left)
+			}
+			if got := w.orderRow(child); !reflect.DeepEqual(got, closed) {
+				t.Errorf("parked %v, %s: the cancelled order became %+v", parked, when, got)
+			}
+		}
+		w.along(first) // it has not ended
+		w.ends(f, root, first, core.OutcomeFailed, core.OrderQueued)
+		waits("before the step")
+		w.along(first, childRun)
+		waits("after the step")
+		w.along(first, childRun) // the stop could have been lost
+
+		w.ends(f, child, childRun, core.OutcomeStopped, core.OrderNotFinished)
+		if got := w.orderRow(child); got.State != core.OrderCancelled || got.CancelledWithPlacer() {
+			t.Errorf("parked %v: the order is %s, cancelled with its placer %v; a person cancelled it", parked, got.State, got.CancelledWithPlacer())
+		}
+		w.along(first)
+		if left := w.db.LeftBehind(org); len(left) != 0 {
+			t.Errorf("parked %v: the sweep still finds %v", parked, left)
+		}
+		w.must(w.db.PlaceRun(next))
 	}
 }
 

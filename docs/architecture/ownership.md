@@ -297,14 +297,17 @@ A parked run belongs to the platform. It makes each step below in a transaction 
   `OrderRow.PlacerEnded` on each of these orders and closes those that nobody works on. Then it stores a stop for the run of each
   other one, under the id of the ended run. Such a run ends as stopped, a call in flight is not cut, and `CloseWith` closes its order
   as cancelled. That is the end of a run too, so the rule goes on one level down. A sub-job that comes to its end by itself first
-  stays done or not finished. A parked run has not ended, and neither has one whose shard changes hands or is kept.
-- **A sweep repeats that step** for every open order whose placing run has ended (`mem.Database.LeftBehind`). So nothing is lost when
+  stays done or not finished. A sub-job that was closed from outside while its run works is closed, but that run goes on: it gets the
+  stop too, and the order stays as it was closed, without the mark. A parked run has not ended, and neither has one whose shard changes hands or is kept.
+- **A sweep repeats that step** for every order whose placing run has ended and that is open or has a run that has not ended
+  (`mem.Database.LeftBehind`). So nothing is lost when
   a process dies between the end and the step, or between the mark and the stop. A repeat changes nothing.
 - **A sub-job whose placing run has ended stays closed (FG49, FG58, RC78).** The platform asks `CheckMove` in the step that changes an
   order from outside, with the run that placed it. Opened again, such a sub-job would work beside a later attempt that can have placed
   the same work anew. The refusal says what a person can do: open the order above again, or give the work anew.
 - **No place while an order below is open (FG49, FG58).** The step that writes a run asks `HoldsPlaceBack` first, in the same
-  transaction: a root order waits for every other open order of its tree, a sub-job for every open order right below it. The answer
+  transaction: a root order waits for every other order of its tree, a sub-job for every order right below it, until that order is
+  closed and its newest run has ended. An order that was closed from outside can still have a run at work, and that run can pay. The answer
   is `ErrOpenBelow`, the order stays in the queue, and it is due again after `OpenBelowRetry`. This rule does not lean on the two
   steps above, which only make the wait short. It keeps two attempts of one tree from working at the same moment.
 - **A person decides an unknown change (FG33).** `DecideChange` takes the answer only while the run is parked with

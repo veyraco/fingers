@@ -186,7 +186,7 @@ alive and the question would cut into its call; it counts, with an outcome that 
 
 The engine reads the payments of the tree (`runstate.Store.PaymentsOfTree`) once for an answer that holds a call of points 1 and 2,
 after it wrote the change rows of that answer. So of two attempts that plan a payment at the same moment at least one sees the row of
-the other. A later attempt starts only when every order below its own is closed ([ownership.md](ownership.md)), so it finds the
+the other. A later attempt starts only when every order below its own is closed and its run has ended ([ownership.md](ownership.md)), so it finds the
 payments of the earlier one settled. An earlier result for the same tool, target and arguments, and the wait for another change to the same target, stay within
 one order.
 

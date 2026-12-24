@@ -75,7 +75,8 @@ func (db *Database) MoveOrder(org core.OrgID, id core.OrderID, to core.OrderStat
 // PlaceRun gives a queued order a place (FG41): it writes the run of the next attempt and
 // opens its first interval. The caller sets the ids, the loop, the manifest and the job
 // handle; everything else of the row is set here. One order has at most one run that has
-// not ended. An order below which another one is open gets no place yet (runstate.ErrOpenBelow).
+// not ended. An order gets no place yet while one below it is open or has a run that
+// has not ended (runstate.ErrOpenBelow).
 func (db *Database) PlaceRun(row runstate.RunRow) error {
 	if row.Org.IsZero() || row.ID.IsZero() {
 		return fmt.Errorf("%w: a run names its organization and itself", runstate.ErrInput)
@@ -134,18 +135,19 @@ func (db *Database) placer(o runstate.OrderRow) runstate.RunRow {
 	return runstate.RunRow{}
 }
 
-// openBelow reports whether an open order holds back the place of o (runstate.HoldsPlaceBack).
+// openBelow reports whether an order below o holds back the place of o (runstate.HoldsPlaceBack).
 func (db *Database) openBelow(o *order) bool {
 	for _, other := range db.orders {
-		if runstate.HoldsPlaceBack(o.row, other.row) {
+		if runstate.HoldsPlaceBack(o.row, other.row, other.newest()) {
 			return true
 		}
 	}
 	return false
 }
 
-// TakeAlong does what the end of a run does with the open orders that the run placed (runstate.TakenAlong; FG49, FG58). It marks each
-// (runstate.OrderRow.PlacerEnded) and closes those that nobody works on as cancelled. It returns the runs that have to be stopped,
+// TakeAlong does what the end of a run does with the orders that the run placed (runstate.TakenAlong; FG49, FG58). It marks each open one
+// (runstate.OrderRow.PlacerEnded) and closes those that nobody works on as cancelled. One that was closed from outside while its run
+// works keeps its row as it is, and its run is stopped too. It returns the runs that have to be stopped,
 // sorted: the caller stores a stop for each and counts it (NoteSignal). The id of the ended run is a good id for that stop, because
 // a repeat then stores nothing new.
 //
@@ -168,7 +170,7 @@ func (db *Database) TakeAlong(org core.OrgID, id core.RunID) ([]core.RunID, erro
 			if along == runstate.AlongStop {
 				stops = append(stops, newest.ID)
 			}
-			if o.row.PlacerEnded && along == runstate.AlongStop {
+			if along == runstate.AlongStop && (o.row.PlacerEnded || o.row.State.Closed()) {
 				continue
 			}
 			o.row.PlacerEnded = true
@@ -184,8 +186,8 @@ func (db *Database) TakeAlong(org core.OrgID, id core.RunID) ([]core.RunID, erro
 	})
 }
 
-// LeftBehind returns the ended runs that still have an open order which they placed, sorted. A sweep calls TakeAlong for
-// each, so nothing is lost when a process dies after the end of a run (FG49).
+// LeftBehind returns the ended runs that still have an order to take along: an open one that they placed, or a closed one whose run
+// has not ended. They are sorted. A sweep calls TakeAlong for each, so nothing is lost when a process dies after the end of a run (FG49).
 func (db *Database) LeftBehind(org core.OrgID) []core.RunID {
 	db.mu.Lock()
 	defer db.mu.Unlock()

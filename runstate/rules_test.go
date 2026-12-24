@@ -500,7 +500,7 @@ func TestWhichChangesMayBePayments(t *testing.T) {
 	}
 }
 
-// The end of a run takes every open order along that this run placed, whatever its outcome was, and no other one (FG49, FG58).
+// The end of a run takes every order along that this run placed and that is open or still has a run at work, whatever its outcome was, and no other one (FG49, FG58).
 func TestTakenAlong(t *testing.T) {
 	org, placer := core.OrgID{1}, core.RunID{2}
 	ended := RunRow{Org: org, ID: placer, State: core.RunEnded, Outcome: core.OutcomeFailed}
@@ -525,6 +525,13 @@ func TestTakenAlong(t *testing.T) {
 		{"done", core.OrderDone, attempt(core.RunEnded), nil, AlongNot},
 		{"not finished", core.OrderNotFinished, attempt(core.RunEnded), nil, AlongNot},
 		{"cancelled", core.OrderCancelled, RunRow{}, nil, AlongNot},
+		{"cancelled from outside, its run is placed", core.OrderCancelled, attempt(core.RunPlaced), nil, AlongStop},
+		{"cancelled from outside, its run works", core.OrderCancelled, attempt(core.RunRunning), nil, AlongStop},
+		{"cancelled from outside, its run is parked", core.OrderCancelled, attempt(core.RunParked), nil, AlongStop},
+		{"cancelled from outside, its run has ended", core.OrderCancelled, attempt(core.RunEnded), nil, AlongNot},
+		{"not finished from outside, its run works", core.OrderNotFinished, attempt(core.RunRunning), nil, AlongStop},
+		{"done from outside, its run works", core.OrderDone, attempt(core.RunRunning), nil, AlongStop},
+		{"cancelled from outside, its run works, placed by another run", core.OrderCancelled, attempt(core.RunRunning), func(_ *RunRow, o *OrderRow) { o.ParentRun = core.RunID{9} }, AlongNot},
 		{"placed by another run", core.OrderQueued, RunRow{}, func(_ *RunRow, o *OrderRow) { o.ParentRun = core.RunID{9} }, AlongNot},
 		{"of another organization", core.OrderQueued, RunRow{}, func(_ *RunRow, o *OrderRow) { o.Org = core.OrgID{9} }, AlongNot},
 		{"an order that no run placed", core.OrderQueued, RunRow{}, func(r *RunRow, o *OrderRow) { r.ID, o.ParentRun = core.RunID{}, core.RunID{} }, AlongNot},
@@ -549,7 +556,7 @@ func TestTakenAlong(t *testing.T) {
 	}
 }
 
-// An order gets no place while an order below it is open: a root order looks at its whole tree, a sub-job at those right below it
+// An order gets no place while an order below it is open or has a run at work: a root order looks at its whole tree, a sub-job at those right below it
 // (FG49, FG58).
 func TestHoldsPlaceBack(t *testing.T) {
 	org, root, sub, below := core.OrgID{1}, core.OrderID{1}, core.OrderID{2}, core.OrderID{3}
@@ -576,15 +583,24 @@ func TestHoldsPlaceBack(t *testing.T) {
 		{"a root order and another tree", atRoot, other, false},
 		{"another organization", atRoot, abroad, false},
 	} {
-		if got := HoldsPlaceBack(c.o, c.other); got != c.want {
+		if got := HoldsPlaceBack(c.o, c.other, RunRow{}); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
 	for s := core.OrderNotReleased; s <= core.OrderCancelled; s++ {
 		open := s != core.OrderDone && s != core.OrderNotFinished && s != core.OrderCancelled
 		o := atSub
-		if o.State = s; HoldsPlaceBack(atRoot, o) != open {
+		if o.State = s; HoldsPlaceBack(atRoot, o, RunRow{}) != open {
 			t.Errorf("a sub-job that is %s holds the place back: %v, want %v", s, !open, open)
+		}
+		for _, r := range []core.RunState{core.RunPlaced, core.RunRunning, core.RunParked, core.RunEnded} {
+			newest, want := RunRow{Org: org, ID: core.RunID{6}, Order: o.ID, State: r}, open || r != core.RunEnded
+			if got := HoldsPlaceBack(atRoot, o, newest); got != want {
+				t.Errorf("a sub-job that is %s with a run that is %s holds the place back: %v, want %v", s, r, got, want)
+			}
+			if HoldsPlaceBack(o, atRoot, newest) || HoldsPlaceBack(atRoot, other, newest) {
+				t.Errorf("a run that is %s holds a place back that is not above it", r)
+			}
 		}
 	}
 	if !errors.Is(ErrOpenBelow, ErrState) {

@@ -60,7 +60,7 @@ An order brings two limits of its own: the held time of all its attempts togethe
 | Plain body of an entry that is sealed or opened (`maxPlainBytes`) | At most 8 MiB | Opening a small sealed body never needs more memory |
 | Buffer that the sealer keeps for the next body (`maxPooledBytes`) | At most 256 KiB | One large body does not hold its memory |
 | `runstate.ContractVersion` | 1 | The version of the stored state |
-| `runstate.OpenBelowRetry` | 5 s, guess | An order in the queue that got no place because an order below it is open asks again after this long (FG49, FG58) |
+| `runstate.OpenBelowRetry` | 5 s, guess | An order in the queue that got no place because an order below it is open, or has a run that has not ended, asks again after this long (FG49, FG58) |
 | `runstate.PrimaryGrace` | 10 s | After the store changed its place nobody takes a shard for this long. Not shorter than a lease (FG29) |
 | `stepwire.MaxDetailBytes` | 256 | The longest text in an error of a model step |
 | Value of the header `Veyra-Options` | At most 4,096 bytes | A larger one is refused before it is sent (GR605) |
