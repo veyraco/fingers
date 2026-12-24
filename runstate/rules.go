@@ -237,6 +237,7 @@ func (f Flags) Holds(other Flags) bool {
 // it takes an order in, with the order above and the run that placed it as the store has them, in the same step:
 //
 //   - a sub-job names the run that placed it, and that is a run of the order above;
+//   - that run has not ended (ErrPlacerEnded): its end took its open sub-jobs along, and another attempt can work already;
 //   - a sub-job belongs to the tree of the order above;
 //   - an order that is no sub-job names no run.
 //
@@ -253,6 +254,32 @@ func CheckPlace(o OrderRow, parent OrderRow, placer RunRow) error {
 		return refused("the run that placed a sub-job is a run of the order above it")
 	case parent.Org != o.Org || parent.ID != o.ParentOrder || parent.RootOrder != o.RootOrder:
 		return refused("a sub-job belongs to the job tree of the order above it")
+	case placer.State == core.RunEnded:
+		return fmt.Errorf("%w, so it places no sub-job any more", ErrPlacerEnded)
+	}
+	return nil
+}
+
+// ErrPlacerEnded is returned when a sub-job would begin to be open after the run that placed it has ended: when it is taken in
+// (CheckPlace) and when it is opened again (CheckMove). It wraps ErrState. The run never comes back, so a repeat gets the same answer.
+var ErrPlacerEnded = fmt.Errorf("%w: the run that placed the sub-job has ended", ErrState)
+
+// CheckMove refuses a move of an order that comes from outside the engine (FG11, RC78): one that OrderMayMove does not allow, and a
+// closed sub-job that is opened again after the run that placed it has ended (ErrPlacerEnded, FG49, FG58). Such a sub-job would
+// work beside a later attempt of the order above, which can have placed the same work anew. The person opens the order above
+// again, or gives the work anew, and the refusal says so.
+//
+// placer is the run that placed the order, read in the step that writes the move. It is not looked at for an order that is no sub-job.
+// When it was not found it is the zero row, and the sub-job stays closed: nobody knows whether that run has ended.
+func CheckMove(o OrderRow, placer RunRow, to core.OrderState) error {
+	if !OrderMayMove(o.State, to) {
+		return fmt.Errorf("%w: an order goes from %s to %s", ErrState, o.State, to)
+	}
+	if o.ParentOrder.IsZero() || !o.State.Closed() || to.Closed() {
+		return nil
+	}
+	if o.ParentRun.IsZero() || placer.Org != o.Org || placer.ID != o.ParentRun || placer.State == core.RunEnded {
+		return fmt.Errorf("%w: open the order above it again, or give the work anew", ErrPlacerEnded)
 	}
 	return nil
 }
@@ -293,6 +320,97 @@ func (c ChangeRow) MayBePayment() bool {
 // parent and not closed (FG49).
 func KeepsWaiting(parent core.OrderID, o OrderRow) bool {
 	return !parent.IsZero() && o.ParentOrder == parent && !o.State.Closed()
+}
+
+// Along is what the end of a run does with one order (FG49, FG58).
+type Along uint8
+
+// What becomes of an order when a run ends.
+const (
+	// AlongNot leaves the order as it is.
+	AlongNot Along = 0
+	// AlongCancel closes the order as cancelled at once: nobody works on it.
+	AlongCancel Along = 1
+	// AlongStop sends the run of the order a stop. The run ends as stopped, and an order that is open closes as cancelled then
+	// (CloseWith).
+	AlongStop Along = 2
+)
+
+// TakenAlong says what the end of a run takes with it (FG49, FG58): every open order that this run placed, whatever the outcome
+// of the run was. newest is the newest run of the order o, or the zero row when it never had one.
+//
+// An order that was closed from outside while its run worked is closed, but its run goes on until it is stopped. So AlongStop
+// is the answer for it too, until that run has ended. The order itself stays as it was closed.
+//
+// It is asked in a step after the end, never in the end itself, as WakeParent is. That step sets OrderRow.PlacerEnded on every
+// open order it takes along. A sweep repeats it for the orders whose placing run has ended, so nothing is lost when a process
+// dies between the end and the step, or between the mark and the stop. The end of a run that was stopped so is an end like
+// every other, and the rule holds for the orders that it placed.
+//
+// A run that is parked has not ended, and neither has one whose shard changes hands. A superseded run has.
+func TakenAlong(ended RunRow, o OrderRow, newest RunRow) Along {
+	switch {
+	case ended.State != core.RunEnded || ended.ID.IsZero():
+		return AlongNot
+	case o.Org != ended.Org || o.ParentRun != ended.ID:
+		return AlongNot
+	case works(newest):
+		return AlongStop
+	case o.State.Closed():
+		return AlongNot
+	}
+	return AlongCancel
+}
+
+// works reports whether the newest run of an order has not ended. The zero row stands for an order that never had a run.
+func works(newest RunRow) bool { return !newest.ID.IsZero() && newest.State != core.RunEnded }
+
+// ErrOpenBelow is returned when an order gets no place because an order below it is still open, or closed while its run has not ended
+// (HoldsPlaceBack). It wraps ErrState. The order stays in the queue and is asked for again after OpenBelowRetry.
+var ErrOpenBelow = fmt.Errorf("%w: an order below it is still open, or its run has not ended", ErrState)
+
+// OpenBelowRetry is how long an order waits in the queue before it asks for a place again, after ErrOpenBelow. It is a guess.
+const OpenBelowRetry = 5 * time.Second
+
+// HoldsPlaceBack reports whether o gets no place because the order other is open or its run has not ended (FG49, FG58): for a
+// root order every other order of its job tree, for a sub-job every order whose parent it is. newest is the newest run of other, or
+// the zero row when it never had one: an order that was closed from outside can still have a run that works. Whoever gives places
+// asks it for each of these orders, in the step that writes the run.
+//
+// So a later attempt starts only after everything that an earlier one placed has ended. It then sees all payments of
+// the earlier one, and no two attempts of an order work at the same moment. The rule does not lean on TakenAlong, which only
+// makes the wait short. It does not ask which attempt it is either: below the first one nothing is open.
+//
+// A sub-job waits only for the orders right below it. So for a sub-job "everything that an earlier one placed has ended" holds only
+// while whoever takes orders in keeps the depth limit of RC77; CheckPlace does not look at Depth.
+func HoldsPlaceBack(o, other OrderRow, newest RunRow) bool {
+	if other.Org != o.Org || other.ID == o.ID || other.State.Closed() && !works(newest) {
+		return false
+	}
+	if o.ParentOrder.IsZero() {
+		return other.RootOrder == o.ID
+	}
+	return other.ParentOrder == o.ID
+}
+
+// CancelledWithPlacer reports whether the order was cancelled because the run that placed it ended (FG49, FG58). It has
+// no result, so a later attempt that makes the same call places a new sub-job. An order that ended by itself, and one that a
+// person cancelled, keep their result.
+func (o OrderRow) CancelledWithPlacer() bool { return o.PlacerEnded && o.State == core.OrderCancelled }
+
+// CloseWith returns the state of the order o whose run ends with an outcome and asks for the state want. It is OrderAfterEnd,
+// but an order whose placing run has ended (OrderRow.PlacerEnded) stays open for nobody: it is cancelled where it would go
+// on, wait or be tried again, and when its run was stopped. Done stays done, and a run that failed by itself or came to a limit
+// leaves it not finished (FG49).
+func (o OrderRow) CloseWith(outcome core.Outcome, want core.OrderState) (core.OrderState, error) {
+	next, err := OrderAfterEnd(o.State, want)
+	if err != nil || o.State.Closed() || !o.PlacerEnded {
+		return next, err
+	}
+	if !next.Closed() || outcome == core.OutcomeStopped {
+		return core.OrderCancelled, nil
+	}
+	return next, nil
 }
 
 // OrderAfterEnd returns the state of an order whose run ends and asks for the state want.

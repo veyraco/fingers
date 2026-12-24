@@ -40,17 +40,24 @@ func TestAPaymentOfASubJobThatIsPlacedAnew(t *testing.T) {
 		r.add("a", 1, Hooks{})
 		var paid, wait []*job
 		dies := r.says("I go on.")
-		dies.Break = errors.New("the line is dead")
-		check(r.script.Add(r.says("pay>rent"), dies, r.says("pay>shop"), r.says(allDone), r.says("pay>mill"), r.says(allDone),
-			r.says("pay>farm"), r.says(allDone), r.says(allDone), r.says("pay>baker"), r.says("pay>tailor")))
+		dies.Break, dies.Wait = errors.New("the line is dead"), 50*time.Second
+		slowly := func(wait time.Duration) fake.Answer {
+			a := r.says(allDone)
+			a.Wait = wait
+			return a
+		}
+		check(r.script.Add(r.says("pay>rent"), dies, r.says("pay>shop"), r.says(allDone), r.says("pay>mill"), slowly(20*time.Second),
+			r.says("pay>farm"), r.says(allDone), slowly(50*time.Second), r.says("pay>baker"), r.says("pay>tailor")))
 		root := r.place(nil)
-		r.when("fail", time.Second, func() {
-			root.ended(core.OutcomeFailed)
+		r.when("model", 2*time.Second, func() { // a run places sub-jobs only until it ends
+			rt := r.w.Runtime("test")
 			paid = append(paid, root.sub().rests())
-			paid = append(paid, root.sub().rests())
+			paid = append(paid, root.sub())
+			rt.Sleep(2 * time.Second)
 			paid = append(paid, paid[1].sub().rests())
-			anew := root.again().rests()
-			anew.ended(core.OutcomeFinished)
+			root.rests().ended(core.OutcomeFailed)
+			anew := root.again()
+			rt.Sleep(2 * time.Second)
 			wait = append(wait, anew.sub().rests())
 			wait = append(wait, wait[0].sub().rests())
 		})

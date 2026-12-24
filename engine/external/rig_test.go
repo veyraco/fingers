@@ -57,9 +57,10 @@ type rig struct {
 	box     *int            // counts what a sandbox carries out; without it there is no sandbox
 	takes   takes           // what a copy takes runs over with; without it the recovery below does it
 	next    func(core.RunID)
-	runs    []journal.Ref // every attempt, in order
-	stops   int           // how often the worker was told to stop a loop
-	asked   int           // how often it was asked whether one runs
+	closes  func(core.RunID) error // comes before the end of a run is written; its error keeps it from being written
+	runs    []journal.Ref          // every attempt, in order
+	stops   int                    // how often the worker was told to stop a loop
+	asked   int                    // how often it was asked whether one runs
 }
 
 type member struct {
@@ -375,6 +376,11 @@ func (l life) Fail(ctx context.Context, r engine.Run, cause engine.Cause) (engin
 }
 
 func (l life) close(ctx context.Context, r engine.Run, o core.Outcome, order core.OrderState, evidence []byte) error {
+	if l.r.closes != nil {
+		if err := l.r.closes(r.Context().Run); err != nil {
+			return err
+		}
+	}
 	at, err := appendBody(r, journal.KindClose, &journalv1.Close{Outcome: uint32(o), Totals: r.Totals()})
 	if err != nil {
 		return err

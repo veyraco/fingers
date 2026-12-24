@@ -202,6 +202,47 @@ func TestAPlannedPaymentIsClosedFirst(t *testing.T) {
 	}
 }
 
+// The first attempt planned a change and never ran it, and the second attempt made it. The third one gets the result of the second,
+// for a payment and for a change inside the platform (FG58). When neither ran, the call runs.
+func TestTheThirdAttemptSeesWhatTheSecondOneMade(t *testing.T) {
+	planned := func(r *runstate.ChangeRow) { r.State, r.ResultRef = core.ChangePlanned, "" }
+	set := func(n int) runstate.ChangeRow {
+		return earlierRow(n, "set", "a", first, inside, core.ChangeDone, StoredResult(ok("set before")))
+	}
+	tools := payTools()
+	tools["set"] = earlierTools()["set"]
+	for name, c := range map[string]struct {
+		rows       []runstate.ChangeRow
+		tool, args string
+		want       string
+	}{
+		"a payment":       {[]runstate.ChangeRow{with(paid(7, "shop"), planned), paid(8, "shop")}, "pay", toWhom("shop"), "c1:=paid shop"},
+		"a change inside": {[]runstate.ChangeRow{with(set(7), planned), set(8)}, "set", first, "c1:=set before"},
+		"neither ran":     {[]runstate.ChangeRow{with(paid(7, "shop"), planned), with(paid(8, "shop"), planned)}, "pay", toWhom("shop"), "c1:ok"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBench(t, tools)
+			closedWith(b, port.CloseRefused)
+			out, err := b.run1(c.rows, call(1, c.tool, c.args))
+			wantOutcome(t, out, err, Continue, 0, c.want)
+			if ran := b.count("start") > 0; ran != (name == "neither ran") {
+				t.Errorf("the call ran: %t, %s", ran, b.trace())
+			}
+		})
+	}
+
+	// A copy that reads the third attempt from its journal takes the row that was made too, so nothing holds the next payment back.
+	b := newBench(t, tools)
+	closedWith(b, port.CloseRefused)
+	rows := []runstate.ChangeRow{with(paid(7, "shop"), planned), paid(8, "shop")}
+	var out Outcome
+	b.play(func() {
+		b.deps.Repeated(b.rc.Run, rows, core.DigestOf("pay", []byte(toWhom("shop"))))
+		out, _ = b.answer(rows, call(1, "pay", toWhom("baker")))
+	})
+	wantOutcome(t, out, nil, Continue, 0, "c1:ok")
+}
+
 // A stop that comes while the owner is asked is a stop, not a wait, and nothing is paid.
 func TestStopWhileAPaymentIsClosed(t *testing.T) {
 	row := with(paid(7, "shop"), func(r *runstate.ChangeRow) { r.State, r.ResultRef = core.ChangePlanned, "" })

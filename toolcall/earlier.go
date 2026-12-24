@@ -204,11 +204,14 @@ func newestFirst(rows []*runstate.ChangeRow) {
 // otherwise a payment that this attempt has repeated already would hold back the next one, and an equal call would get the
 // same result a second time.
 func (d *Deps) Repeated(run core.RunID, rows []runstate.ChangeRow, digest core.Digest) {
-	for i := range rows {
-		row := &rows[i]
-		if row.Key.Run != run && !row.Sandbox && row.State != core.ChangeRefused && row.Digest == digest && d.earlier.spent[row.Key] == 0 {
-			d.earlier.spend(row.Key, core.ChangeDone)
-			return
+	for _, made := range []bool{true, false} { // reuse passes over a planned change that never ran when a later attempt made it
+		for i := range rows {
+			row := &rows[i]
+			if row.Key.Run != run && !row.Sandbox && row.State != core.ChangeRefused && (row.State == core.ChangeDone) == made &&
+				row.Digest == digest && d.earlier.spent[row.Key] == 0 {
+				d.earlier.spend(row.Key, core.ChangeDone)
+				return
+			}
 		}
 	}
 }
@@ -289,8 +292,10 @@ func (b *batch) sameTarget(it *item) []*runstate.ChangeRow {
 	return rows
 }
 
-// reuse gives a call the result of the earlier change that stands for it. done is false when that change never happened:
-// the call then runs like any other.
+// reuse gives a call the result of the earlier change that stands for it. done is false when no earlier
+// change is left that counts: one that never ran does not, and neither does one that placed a sub-job which ended with the attempt that
+// placed it (wentWithIt). A later attempt can have made the same change, and then that row counts (another). Without one the call
+// runs like any other.
 func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 	row := it.earlier
 	outcome := port.CloseOutcome{State: port.CloseDone}
@@ -305,7 +310,16 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 			return true, b.interrupted(err, it.at)
 		}
 	}
+	gone, err := b.wentWithIt(ctx, outcome)
+	if err != nil {
+		return true, b.interrupted(err, it.at)
+	}
 	switch {
+	case gone || outcome.State == port.CloseRefused:
+		b.d.earlier.spend(row.Key, core.ChangeRefused)
+		if it.earlier = b.another(it); it.earlier != nil {
+			return b.reuse(ctx, it)
+		}
 	case outcome.Done():
 		b.accept(it, outcome.Result)
 		it.reused = true
@@ -318,14 +332,41 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 		}
 		b.d.earlier.spend(row.Key, core.ChangeDone)
 		return true, nil
-	case outcome.State == port.CloseRefused:
-		b.d.earlier.spend(row.Key, core.ChangeRefused)
 	case it.Plan.Effect != core.EffectRepeatable:
 		b.end(UnknownChange, it.at)
 		return true, nil
 	}
 	it.earlier, it.similar = nil, false
 	return false, nil
+}
+
+// another returns the next earlier change that fits the call as the one before did (match), and that no other call has, or nil.
+func (b *batch) another(it *item) *runstate.ChangeRow {
+	for _, row := range b.rows {
+		if row.Tool == it.Plan.Tool && row.Target == it.Plan.Target && b.d.earlier.spent[row.Key] == 0 &&
+			(it.similar || row.Digest == it.Plan.Digest) &&
+			!slices.ContainsFunc(b.items, func(other *item) bool { return other.earlier == row }) {
+			return row
+		}
+	}
+	return nil
+}
+
+// wentWithIt reports whether an earlier result names a sub-job that was cancelled because the run that placed it ended (FG49, FG58).
+// Such a result is not handed back: the sub-job has none, and the model could never place it again. The call then runs like any
+// other and places a new one. A sub-job that ended by itself, that a person cancelled, or that is not found is no such case.
+func (b *batch) wentWithIt(ctx context.Context, outcome port.CloseOutcome) (bool, error) {
+	if !outcome.Done() || outcome.Result.WaitFor.IsZero() {
+		return false, nil
+	}
+	switch order, err := b.d.State.Order(ctx, b.rc.Org, outcome.Result.WaitFor); {
+	case errors.Is(err, runstate.ErrNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	default:
+		return order.CancelledWithPlacer(), nil
+	}
 }
 
 // maxStoredResult is how much of the text of a result a change row holds.

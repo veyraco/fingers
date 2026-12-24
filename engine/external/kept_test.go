@@ -2,6 +2,7 @@ package external
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/sim/kernel"
 )
 
 // The tests of this file are about a run with an external loop whose shard is given away and kept (FG29). A second run of the shard
@@ -24,8 +26,8 @@ func slow() fake.Tool {
 }
 
 // keeps gives the shard of a run away once ready says so, and takes the hand-over back after 10 s. away runs in the middle of that
-// time, and then runs 8 s after its end.
-func (r *rig) keeps(m *member, rc port.RunContext, ready func() bool, away, then func()) (kept *bool) {
+// time, and then runs 8 s after its end. gaveUp is how many runs have to give their place up for it.
+func (r *rig) keeps(m *member, rc port.RunContext, gaveUp uint64, ready func() bool, away, then func()) (kept *bool) {
 	id := core.ShardOf(rc.Run, shards)
 	busy := r.place(done())
 	for core.ShardOf(busy.Run, shards) != id {
@@ -40,8 +42,8 @@ func (r *rig) keeps(m *member, rc port.RunContext, ready func() bool, away, then
 		}
 		m.rt.Go("lose", func() { *kept = !m.e.Lose(id) })
 		rt.Sleep(5 * time.Second)
-		if m.e.Stats().Lost != 1 {
-			r.t.Errorf("%d runs gave their place up, want the one that waits", m.e.Stats().Lost)
+		if m.e.Stats().Lost != gaveUp {
+			r.t.Errorf("%d runs gave their place up, want %d", m.e.Stats().Lost, gaveUp)
 		}
 		away()
 		rt.Sleep(5 * time.Second)
@@ -85,7 +87,7 @@ func TestAKeptShardBetweenAChangeAndItsBatch(t *testing.T) {
 		first.Takes = 3 * time.Second
 		rc := r.place(first, done())
 		ref := journal.Ref{Org: rc.Org, Run: rc.Run}
-		kept := r.keeps(m, rc, func() bool { return slices.Equal(r.rows(rc), []string{"done"}) }, func() {
+		kept := r.keeps(m, rc, 1, func() bool { return slices.Equal(r.rows(rc), []string{"done"}) }, func() {
 			if n := len(r.mirrored(ref)); n != 0 {
 				t.Errorf("%d batches were stored before the shard was kept", n)
 			}
@@ -106,7 +108,7 @@ func TestAKeptShardWhileACallWaitsForAYes(t *testing.T) {
 	play(t, 10, 4*time.Minute, append(tools(), price(), slow()), func(r *rig) func() {
 		m := r.add("a", 1)
 		rc := r.place(turn("", "price>b"), done())
-		kept := r.keeps(m, rc, func() bool { return len(r.rows(rc)) == 1 }, func() {}, func() { r.yes(m, rc, "b") })
+		kept := r.keeps(m, rc, 1, func() bool { return len(r.rows(rc)) == 1 }, func() {}, func() { r.yes(m, rc, "b") })
 		return func() {
 			r.goesOn(kept, rc, len(r.runs))
 			r.changedOnce("b", "long")
@@ -123,7 +125,7 @@ func TestALoopThatEndsBeforeItsShardIsKept(t *testing.T) {
 	play(t, 10, 4*time.Minute, append(tools(), price(), slow()), func(r *rig) func() {
 		m := r.add("a", 1)
 		rc := r.place(turn("", "price>c"), done())
-		kept := r.keeps(m, rc, func() bool { return len(r.rows(rc)) == 1 }, func() {
+		kept := r.keeps(m, rc, 1, func() bool { return len(r.rows(rc)) == 1 }, func() {
 			check(r.fake.Connect(r.w.Runtime("test")).Stop(context.Background(), rc, r.lastStart(rc)))
 		}, func() { r.yes(m, rc, "c") })
 		return func() {
@@ -131,6 +133,39 @@ func TestALoopThatEndsBeforeItsShardIsKept(t *testing.T) {
 			r.changedOnce("c", "long")
 			if got := r.rows(rc); !slices.Equal(got, []string{"refused", "done"}) {
 				t.Errorf("the rows are %v, want one that is refused and one that is done", got)
+			}
+		}
+	})
+}
+
+// The loop fails, the end of its run cannot be written, and the shard is given away in that moment. The run did not give its place up, so
+// it does not count as one whose loop still runs. When the shard is kept it goes on with a new start, and it does not ask the
+// worker for the old loop: here the worker would not say.
+func TestAnEndThatWasNotWrittenBeforeItsShardIsKept(t *testing.T) {
+	play(t, 10, 4*time.Minute, append(tools(), slow()), func(r *rig) func() {
+		m := r.add("a", 1)
+		rc := r.place(turn("", "set>a"), turn("", "nothing>a")) // the loop fails: there is no such tool
+		r.w.OnPoint("a", "external/Running", kernel.Fail())
+		ends := false
+		r.closes = func(run core.RunID) error {
+			if run != rc.Run || ends {
+				return nil
+			}
+			ends = true
+			m.rt.Sleep(4 * time.Second)
+			return errors.New("the end cannot be written")
+		}
+		kept := r.keeps(m, rc, 0, func() bool { return ends }, func() {
+			if n := m.e.Stats().Unsettled; n != 1 {
+				t.Errorf("the end of %d runs was not written, want one", n)
+			}
+			r.fake.Script(rc.Run, turn("", "set>a"), done())
+		}, func() {})
+		return func() {
+			r.goesOn(kept, rc, len(r.runs)+1)
+			r.changedOnce("a", "long")
+			if r.asked != 0 {
+				t.Errorf("the worker was asked %d times for a loop that is over", r.asked)
 			}
 		}
 	})

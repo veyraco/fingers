@@ -1,6 +1,7 @@
 package toolcall
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -187,5 +188,49 @@ func TestWhatDoesNotMatch(t *testing.T) {
 		if err != nil || bodies(out) != "c1:ok" || out.Verdict != Continue {
 			t.Errorf("%s: %s %s %v", name, out.Verdict, bodies(out), err)
 		}
+	}
+}
+
+// A sub-job that was cancelled because the attempt that placed it ended has no result, so the same words place a new one. Every other
+// earlier sub-job is handed back as before (FG49, FG58).
+func TestASubJobThatEndedWithItsAttemptIsPlacedAnew(t *testing.T) {
+	placed := func(id core.OrderID) string {
+		return StoredResult(port.ToolResult{Status: port.ToolOK, Body: []byte{'j', '0' + id[0]}, WaitFor: id})
+	}
+	gone := runstate.OrderRow{State: core.OrderCancelled, PlacerEnded: true}
+	alone := runstate.OrderRow{State: core.OrderDone}
+	for name, c := range map[string]struct {
+		orders map[core.OrderID]runstate.OrderRow
+		rows   int
+		args   string
+		want   string
+	}{
+		"cancelled with the attempt":       {map[core.OrderID]runstate.OrderRow{{1}: gone}, 1, first, "c1:ok"},
+		"the same in other words":          {map[core.OrderID]runstate.OrderRow{{1}: gone}, 1, second, "c1:ok"},
+		"both attempts before":             {map[core.OrderID]runstate.OrderRow{{1}: gone, {2}: gone}, 2, first, "c1:ok"},
+		"the attempt after placed it anew": {map[core.OrderID]runstate.OrderRow{{1}: gone, {2}: alone}, 2, first, "c1:=j2"},
+		"done":                             {map[core.OrderID]runstate.OrderRow{{1}: alone}, 1, first, "c1:=j1"},
+		"done after the attempt had ended": {map[core.OrderID]runstate.OrderRow{{1}: {State: core.OrderDone, PlacerEnded: true}}, 1, first, "c1:=j1"},
+		"not finished":                     {map[core.OrderID]runstate.OrderRow{{1}: {State: core.OrderNotFinished, PlacerEnded: true}}, 1, first, "c1:=j1"},
+		"cancelled by a person":            {map[core.OrderID]runstate.OrderRow{{1}: {State: core.OrderCancelled}}, 1, first, "c1:=j1"},
+		"not found":                        {nil, 1, first, "c1:=j1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBench(t, earlierTools())
+			b.orders = c.orders
+			var rows []runstate.ChangeRow
+			for n := 1; n <= c.rows; n++ {
+				rows = append(rows, earlierRow(6+n, "set", "a", first, inside, core.ChangeDone, placed(core.OrderID{byte(n)})))
+			}
+			out, err := b.run1(rows, call(1, "set", c.args))
+			wantOutcome(t, out, err, Continue, 0, c.want)
+		})
+	}
+
+	b := newBench(t, earlierTools())
+	b.orderErr = errors.New("the store is away")
+	out, err := b.run1([]runstate.ChangeRow{earlierRow(7, "set", "a", first, inside, core.ChangeDone, placed(core.OrderID{1}))}, call(1, "set", first))
+	if err == nil && out.Verdict == Continue || b.count("start") > 0 {
+		t.Errorf("nobody knows what became of the sub-job, and the call ran: %s %v, %s", out.Verdict, err, b.trace())
 	}
 }

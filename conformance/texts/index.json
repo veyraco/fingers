@@ -2571,7 +2571,7 @@
    "users": [
     "toolcall"
    ],
-   "note": "The result of a call that moves money and got no yes of a person, after an earlier attempt of the order made payments that this attempt has not repeated.",
+   "note": "The result of a call that moves money and got no yes of a person, after a run of another attempt, of the order or of another order of its job tree, made payments that this attempt has not repeated.",
    "bytes": 391,
    "sha256": "9c4feafaced4e542d42d3beac818cd9f0f0778d85a94cc9e9e1a4145049465d1"
   },

@@ -207,7 +207,7 @@ func (s *Store) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) 
 				return runstate.EndResult{}, err
 			}
 			o := r.order
-			next, err := runstate.OrderAfterEnd(o.row.State, in.OrderState)
+			next, err := o.row.CloseWith(in.Outcome, in.OrderState)
 			if err != nil {
 				return runstate.EndResult{}, err
 			}
@@ -231,6 +231,7 @@ func (s *Store) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) 
 				o.row.Evidence = bytes.Clone(in.Evidence)
 				o.setDue(in.DueAt, in.DueKind)
 				if next.Closed() {
+					o.setDue(time.Time{}, 0) // also when the end asked for an order that goes on
 					o.row.ClosedAt = now
 				}
 				noted = true
