@@ -170,7 +170,9 @@ each in a turn of its own.
 | `PlanChanges` | F | No changing call starts without its row; one row per key. All calls of a turn go in one step, and the flags of the run reach the order with them | `PlanExists` with the first row | 6 |
 | `SettleChange` | F | Done and refused are final; the first result stays. A result is kept for a change outside and for a command of the sandbox (`KeepsResult`); such a command that is done without one takes the first that comes | Nothing | 2 |
 | `Park` | F | Run, interval, order and due time change together; a parked run holds no place | Nothing | per park |
-| `EndRun` | F | A run ends once, and its order is closed at most once | The first result | 1 |
+| `EndRun` | F | A run ends once, and its order is closed at most once. When the journal store refused to list the journal, the same write marks the row (`JournalNotListed`) | The first result | 1 |
+| `JournalsNotListed` | | A read of the ended runs with that mark, of all shards. The store finds them without reading the other rows, and never deletes a marked one | | 0 |
+| `NoteListed` | F | Takes the mark away, after the journal was listed | Nothing | 0; one after such a failure |
 | `CrashInterval` | F | The gap until the takeover counts for nobody | Nothing | per crash and per hand-over |
 | `NoteSandboxSeconds` | F | Only an open interval takes the note | **Adds again** | per use of a sandbox |
 
@@ -318,7 +320,7 @@ in the sandbox, the run goes on without an answer. The row says refused or done 
 says unknown.
 
 A takeover can fall between a journal entry and the step that belongs to it. The new holder then makes the step again.
-That is why a repeat of `BeginRun`, `Park`, `EndRun`, `CrashInterval`, `PlanChanges` and `SettleChange` is harmless.
+That is why a repeat of `BeginRun`, `Park`, `EndRun`, `NoteListed`, `CrashInterval`, `PlanChanges` and `SettleChange` is harmless.
 
 ## The store in memory
 

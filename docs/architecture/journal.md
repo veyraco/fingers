@@ -109,6 +109,9 @@ be moved to another place in any journal, and one changed byte is noticed.
 
 - The nonce is never made from the position: two copies may seal different bodies for the same number.
 - The sealer keeps no key and no text between two calls. A key that the key ring has dropped is gone.
+- When the key ring says that a version was never made or was destroyed (`port.ErrNoKeyVersion`), the body never opens again,
+  and the error is an `ErrSealed`, as for a damaged one. Every other error of the key ring is passed on as it is: the key may be
+  there the next time.
 - The text of a steer message is sealed with `SealSignal`. It has no position, so it is bound to the position zero,
   which no entry has.
 
@@ -138,6 +141,19 @@ the row, and packs after the row. A listed journal goes only when the run has en
 there; a record that is missing is packed then, so a copy that died before it packed loses nothing. A copy looks only at the run
 shards that it holds.
 
+The journal store may refuse the listing. The end of the run tries it for 30 s, and then the run ends all the same. The write
+that ends it then marks the row of the run (`runstate.RunRow.JournalNotListed`), so an end without this failure writes nothing
+more. The packing lists the journal too, but it gives up after 10 minutes, and it is lost with its copy. So each pass of the
+sweeper begins with `Sweeper.Relist`, which the life cycle supplies as well (`lifecycle.Lifecycle.Relist`):
+
+1. It reads the marked runs (`JournalsNotListed`) and takes those of the shards that its copy holds.
+2. It lists the journal of each, and only then takes the mark away (`NoteListed`). A copy that dies between the two leaves the
+   mark, and a second listing changes nothing. The mark also stays when only the packing listed the journal; the next pass takes
+   it away.
+3. A journal that is refused again keeps its mark. It holds up neither the others nor the pass, whose error names it.
+
+A program that sets `Ready` of a life cycle sets `Relist` too. Without it the mark is written and nobody acts on it.
+
 ### A journal that cannot be read whole
 
 `Pack` refuses a journal with a gap, with an entry whose seal does not open, or with a body that it cannot read. No later try
@@ -160,7 +176,8 @@ does this for every run that has ended, also for one that a person stopped and t
    entry, that is an alarm too.
 
 An error of the store, of the key ring or of the read of the row is none of this. It may be gone the next time, so nothing is
-divided and the journal stays on the list. A record that is stored already is never replaced by a part of the journal.
+divided and the journal stays on the list. The one exception is `port.ErrNoKeyVersion`: the key ring knows that the version was
+never made or was destroyed, so the entry counts as one that cannot be read. Its bytes stay sealed in the second object. A record that is stored already is never replaced by a part of the journal.
 
 The second object has the format `unreadable.v1`, one JSON object per line. The first line says what is wrong, and it is there
 also when an entry is only missing and none is unreadable, because a record has no place for that:
