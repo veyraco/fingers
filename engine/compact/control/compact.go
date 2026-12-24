@@ -191,7 +191,7 @@ func openPoints(h engine.History) []string {
 			}
 		}
 	}
-	return nil // PROOF
+	return h.Compacted.GetOpenPoints()
 }
 
 // errPlanLate means that Deps.Plan gave no answer in planWait.
