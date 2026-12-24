@@ -90,7 +90,8 @@ may have more.
   length after the last claim that brought a shard, or after its first look at the leases when none did. Rounded down,
   because with 5 shards and 2 copies one of them has 2 for good; with an end, because the other copy may have a reason
   to keep its shards. A round that finds nothing free writes nothing. The even share, and at most 16 shards leaving at
-  a time, are provisional, to be measured.
+  a time, are provisional, to be measured. A shard whose runs have not ended their turn after 60 s stays where it is, and is
+  not chosen again for ten minutes (see [below](#a-hand-over-that-is-taken-back)).
 - **A claim whose answer was lost** may have been carried out. The copy reads its shards with `ShardsOf` in every round
   until one lease length has passed, and adopts what it finds with its full grant: the same one the lost answer had.
   When the shard was taken from a dead copy, the round reads the leases too, because `Adopt` gets the lease of that
@@ -123,6 +124,23 @@ finds; only then is nothing left. That time and the wait run side by side. When 
 hand-over is over, or the caller gives up, the copy stops at once and releases nothing more: an actor may still be in
 the middle of a change. Its lease runs out, and the shards that are left are taken over as after a crash.
 
+### A hand-over that is taken back
+
+Evening out the load is worth no lost call. So when a shard is given away only for that, and its runs have not ended their
+turn after 60 s (`evenOutLimit`), the keeper calls `Owner.Keep`. Nothing was given up until then: the copy still has the
+fence, the store has heard of nothing, and the epoch stays. The runs begin turns again, and what waited is served at once.
+
+- **Released or kept, never both and never neither.** The last turn can end at the moment at which the keeper asks. One lock of
+  the engine decides. When the last actor has ended, `Keep` answers false, `Lose` returns true, and the shard is released.
+  Otherwise `Keep` answers true, `Lose` returns false, and nothing is released. The copy drops the fence only after a `Lose`
+  that returned true, so two copies never have the shard.
+- **Not chosen again for ten minutes** (`keptFor`, a first value). The keeper gives away other shards meanwhile.
+- **Only while the lease is proven.** A copy that has stopped takes nothing back until it may act again.
+- **Never in a copy that ends.** `Drain` gives everything away, also a shard that it was giving away to even out the load
+  before. Its own limit is the 60 s above.
+- **Until `Lose` has returned the shard counts as leaving**, so a second `Lose` never begins beside the first. When another copy
+  took the shard in that short time, the owner is told again that it is lost.
+
 ### What waits during a hand-over
 
 The copy that gives a shard away starts no run of it and begins no new turn. What comes for a run in this time:
@@ -139,8 +157,9 @@ How long it is until there is a next holder depends on why the shard is given aw
 - **(a) The copy ends** (`Keeper.Drain`). Every run of the shard has ended its turn, 60 s (`shard.HandOverLimit`) after the
   hand-over began at the latest, and the shard is claimed. When the 60 s are over with runs still at work, the shard is taken over as
   after a crash, one lease length later.
-- **(b) The copy gives single shards away to even out the load.** There is no limit of its own. The wait is the longest turn of the runs
-  of that shard that are here, and then the shard is claimed.
+- **(b) The copy gives single shards away to even out the load.** The wait is the longest turn of the runs of that shard that are here,
+  and then the shard is claimed. After 60 s there is no next holder: this copy keeps the shard and serves what waited itself,
+  [as said above](#a-hand-over-that-is-taken-back).
 
 A signal takes effect once. The old holder writes a message into the journal before the row says that it was applied, and the next
 holder looks into the journal first. A stop ends the run, and a run that has ended is not taken up again.
@@ -153,7 +172,11 @@ holder looks into the journal first. A stop ends the run, and a run that has end
   stops. That is wanted: an engine that hangs loses its shards.
 - `Load` counts the runs of an adopted shard as soon as they are listed. The next claim is judged by that number.
 - `Lose` returns when no actor of the shard will write again. While `Fence` still answers, the actors end their turn
-  first; when it no longer does, they stop before their next write. The answer can change while `Lose` runs.
+  first; when it no longer does, they stop before their next write. The answer can change while `Lose` runs. It returns true
+  when the engine has nothing of the shard any more, and false when `Keep` came first.
+- `Keep` returns at once, like `Adopt`. After true the engine has the shard as before: runs that had given their place up take it
+  again and their time goes on counting, and a recovery that the hand-over broke off begins again. It answers false when no
+  `Lose` runs or when the last actor has ended.
 - `Lose` does not cut a takeover short: the intervals that a dead copy left open are closed before it returns. After the
   release nobody could tell when that copy died.
 
@@ -168,9 +191,12 @@ A copy *acts* for a shard when `Valid` is true and `Fence` answers for it.
 5. `Adopt` is called only while the copy acts for the shard, and not before an earlier `Lose` of it has returned.
    `Suspend` and `Resume` take turns, beginning with `Resume`.
 6. When faults end, every shard gets a copy that acts for it, and no copy keeps more than its share.
+7. A hand-over that is taken back ends in exactly one way: the shard is released, or it is kept under the same epoch.
 
-`shard/lease_test.go` checks them after every step of the simulator, over 2,000 seeds with late messages, broken lines,
-frozen, killed and leaving copies, clocks that are ten percent off, and a change of the store's primary.
+`shard/lease_test.go` checks the first six after every step of the simulator, over 2,000 seeds with late messages, broken lines,
+frozen, killed and leaving copies, clocks that are ten percent off, and a change of the store's primary. For the seventh
+`TestAShardIsReleasedOrKept` in `shard`, `TestTheLastTurnEndsWhenTheShardIsKept` in `engine` and the scenario `kept` let the last
+turn end around the moment at which the shard is taken back.
 
 ## The statements
 

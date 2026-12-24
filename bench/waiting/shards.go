@@ -84,12 +84,16 @@ func (m *member) Adopt(g runstate.ShardGrant, _ *runstate.Lease) {
 }
 
 // Lose implements shard.Owner.
-func (m *member) Lose(s core.RunShard) {
+func (m *member) Lose(s core.RunShard) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.runs -= m.held[s]
 	delete(m.held, s)
+	return true
 }
+
+// Keep implements shard.Owner. Lose has returned long before anybody asks.
+func (m *member) Keep(core.RunShard) bool { return false }
 
 // Suspend implements shard.Owner.
 func (m *member) Suspend(string) {}
@@ -295,9 +299,12 @@ type handing struct {
 }
 
 // Lose implements shard.Owner.
-func (h handing) Lose(s core.RunShard) {
-	h.Owner.Lose(s)
-	h.lost(s)
+func (h handing) Lose(s core.RunShard) bool {
+	gone := h.Owner.Lose(s)
+	if gone {
+		h.lost(s)
+	}
+	return gone
 }
 
 // handover gives all shards of a working copy away. A shard goes when every run of it has ended its turn, so a run with a

@@ -81,6 +81,9 @@ type Keeper struct {
 	waiting map[core.RunShard]adoption   // shards of ours the owner does not have yet
 	leaving map[core.RunShard]core.Epoch // shards whose Lose or release still runs
 
+	backAt map[core.RunShard]time.Duration // when a hand-over that only evens out the load is taken back
+	kept   map[core.RunShard]time.Duration // until when a shard whose hand-over was taken back is not chosen again
+
 	giveAt     time.Duration // from when on a copy that leaves gives its shards away; never while the others do not know
 	askedAlone bool          // whether Drain has asked if another copy can take the shards
 
@@ -122,6 +125,8 @@ func New(rt core.Runtime, st runstate.Store, copy core.CopyID, cfg Config, o Own
 		giveAt:   never,
 		waiting:  map[core.RunShard]adoption{},
 		leaving:  map[core.RunShard]core.Epoch{},
+		backAt:   map[core.RunShard]time.Duration{},
+		kept:     map[core.RunShard]time.Duration{},
 	}
 }
 
@@ -242,6 +247,9 @@ func (k *Keeper) step(now time.Duration) bool {
 	k.follow(now)
 	if k.active {
 		k.adoptWaiting()
+		if !k.draining {
+			k.takeBack(now)
+		}
 	}
 	if k.draining {
 		if now >= k.giveAt {
@@ -268,6 +276,11 @@ func (k *Keeper) nextWake() time.Duration {
 	next := k.renewAt
 	if k.active {
 		next = min(next, k.deadline)
+		if !k.draining {
+			for _, at := range k.backAt {
+				next = min(next, at)
+			}
+		}
 	}
 	if k.mayStartRound() {
 		next = min(next, k.roundAt)

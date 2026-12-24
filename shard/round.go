@@ -294,14 +294,11 @@ func (k *Keeper) settle(r *round) {
 	k.mu.Unlock()
 
 	for i, s := range lost {
+		delete(k.backAt, s) // there is nothing left to take back
 		if _, ends := k.leaving[s]; ends {
 			continue // its Lose runs and sees that the fence is gone
 		}
-		k.leaving[s] = epochs[i]
-		k.rt.Go("shard/lose", func() {
-			k.owner.Lose(s)
-			k.post(func() { k.left(s) })
-		})
+		k.lose(s, epochs[i])
 	}
 	for _, s := range byNumber(k.waiting) {
 		if r.mine[s].Epoch != k.waiting[s].grant.Epoch {

@@ -17,6 +17,12 @@ const (
 	// drainPause is how often Drain looks at its context and at the shards. A context cannot
 	// wake a task of a core.Runtime.
 	drainPause = 50 * time.Millisecond
+	// evenOutLimit is how long the runs of a shard that is given away only to even out the load
+	// have to end their turn. Then the copy keeps the shard: evening out is worth no lost call,
+	// and what comes for the runs of the shard waits all that time.
+	evenOutLimit = HandOverLimit
+	// keptFor is for how long a shard that was kept is not chosen again.
+	keptFor = 10 * time.Minute
 )
 
 // Drain hands every shard over and ends the lease (FG29). The copy claims nothing more; each
@@ -108,14 +114,39 @@ func (k *Keeper) giveAll() {
 }
 
 // evenOut gives away shards above the share of one copy, a few at a time, so that a copy that
-// joined gets its part. It takes the highest numbers.
+// joined gets its part. It takes the highest numbers, and passes over the shards that it had to
+// keep a short time ago.
 func (k *Keeper) evenOut(share int) {
+	now := k.rt.Steady()
 	staying := k.staying()
 	extra := len(staying) + len(k.waiting) - share
-	extra = min(extra, movedAtOnce-len(k.leaving), len(staying))
+	free := slices.DeleteFunc(staying, func(s core.RunShard) bool { return now < k.kept[s] })
+	extra = min(extra, movedAtOnce-len(k.leaving), len(free))
 	for ; extra > 0; extra-- {
-		k.give(staying[len(staying)-1])
-		staying = staying[:len(staying)-1]
+		s := free[len(free)-1]
+		free = free[:len(free)-1]
+		delete(k.kept, s)
+		k.backAt[s] = now + evenOutLimit
+		k.give(s)
+	}
+}
+
+// takeBack ends the hand-overs that only even out the load and have taken too long. Nothing was
+// given up yet, so the shard stays under its epoch. The owner decides whether it is still in time.
+// It is called while the lease is proven and the copy does not end: a copy that ends gives
+// everything away, whatever the reason was at first.
+func (k *Keeper) takeBack(now time.Duration) {
+	for _, s := range byNumber(k.backAt) {
+		switch {
+		case now < k.backAt[s]:
+		case k.owner.Keep(s):
+			delete(k.backAt, s)
+			k.kept[s] = now + keptFor
+		default:
+			// The last turn has just ended, or Lose has not begun yet. When the shard has left,
+			// nobody asks again.
+			k.backAt[s] = now + releasePause
+		}
 	}
 }
 
@@ -142,7 +173,10 @@ func (k *Keeper) give(s core.RunShard) {
 	}
 	k.leaving[s] = f.Epoch
 	k.rt.Go("shard/hand-over", func() {
-		k.owner.Lose(s)
+		if !k.owner.Lose(s) {
+			k.post(func() { k.stays(s, f.Epoch) })
+			return // the fence was never given up
+		}
 		k.mu.Lock()
 		delete(k.held, s)
 		closed := k.closed
@@ -173,4 +207,26 @@ func (k *Keeper) release(s core.RunShard, epoch core.Epoch) {
 }
 
 // left notes that a shard has left the copy for good.
-func (k *Keeper) left(s core.RunShard) { delete(k.leaving, s) }
+func (k *Keeper) left(s core.RunShard) {
+	delete(k.leaving, s)
+	delete(k.backAt, s)
+}
+
+// stays notes that the owner has kept a shard. Until now the shard counted as leaving, so that no
+// second Lose began beside the first. When another copy took it in this short time, settle left it
+// to that Lose, which did not see it any more: the owner is told again.
+func (k *Keeper) stays(s core.RunShard, epoch core.Epoch) {
+	k.left(s)
+	if f, held := k.Fence(s); !k.isClosed() && (!held || f.Epoch != epoch) {
+		k.lose(s, epoch)
+	}
+}
+
+// lose tells the owner that another copy has a shard. The fence is gone already.
+func (k *Keeper) lose(s core.RunShard, epoch core.Epoch) {
+	k.leaving[s] = epoch
+	k.rt.Go("shard/lose", func() {
+		k.owner.Lose(s)
+		k.post(func() { k.left(s) })
+	})
+}

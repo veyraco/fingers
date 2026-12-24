@@ -88,6 +88,7 @@ type actor struct {
 	flagsRead atomic.Pointer[runstate.Flags]
 
 	began      time.Duration // when the run got its place here, on the steady clock
+	leaves     bool          // the shard was leaving when the run asked last; the lock of the engine guards it
 	spent      time.Duration // the closed intervals of the order
 	call       core.CallID   // the model call of the turn
 	asked      time.Duration
@@ -160,7 +161,14 @@ func (a *actor) Progress(call uint16, text []byte) { a.loop.progress(call, text)
 
 func (a *actor) noteID() string { return fmt.Sprintf("notice-%d-%d", a.fence.Epoch, a.notes) }
 
-func (a *actor) leaving() bool { return a.e.leaves(a.shard) }
+// leaving reports whether the shard goes to another copy, and notes the answer: a run that ends because of a yes to this
+// question has only left its place, also when the shard is kept before its task is over (gone).
+func (a *actor) leaving() bool {
+	a.e.mu.Lock()
+	defer a.e.mu.Unlock()
+	a.leaves = a.shard.leaving
+	return a.leaves
+}
 
 // life is the task of the run. A panic in it ends the attempt of this run and nothing else (DV-10).
 func (a *actor) life() {

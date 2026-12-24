@@ -869,6 +869,151 @@ func TestTheLooksForAPartEnd(t *testing.T) {
 	}
 }
 
+// A shard that is given away only to even out the load stays when its changes have not ended after 60 s. It was never given up:
+// no release, the same epoch, and no change is broken off. The copy tries the others meanwhile, and this one again after ten
+// minutes. Here all shards are busy for 700 s, so nothing moves until the second try.
+func TestAShardThatIsBusyForLongIsKept(t *testing.T) {
+	const joins, free, until = 10 * time.Second, 700 * time.Second, 760 * time.Second
+	r := newRig(kernel.New(27), 5)
+	a, b := r.add("a", idA, Config{}), r.add("b", idB, Config{})
+	a.owner.busy = func(core.RunShard) time.Duration { return free - r.w.Now() }
+	a.k.Start()
+	r.at(joins, b.k.Start)
+	r.want(t, free-time.Second, a, 0, 1, 2, 3, 4)
+	r.want(t, until-time.Second, a, 0, 1, 2)
+	r.want(t, until-time.Second, b, 3, 4)
+	r.run(t, until)
+
+	given := a.owner.all("lose")
+	chosen := make([]core.RunShard, len(given))
+	for i, ev := range given {
+		chosen[i] = ev.shard
+	}
+	for _, two := range [][2]int{{0, 2}, {2, 4}, {5, 7}} { // two that are given away together have no order
+		slices.Sort(chosen[min(two[0], len(chosen)):min(two[1], len(chosen))])
+	}
+	if want := []core.RunShard{3, 4, 1, 2, 0, 3, 4}; !slices.Equal(chosen, want) {
+		t.Fatalf("the shards were given away in the order %v, want %v", chosen, want)
+	}
+	if n := len(a.owner.all("keep")); n != 5 {
+		t.Fatalf("%d shards were kept, want each of the 5 once", n)
+	}
+	kept, seen := map[core.RunShard]time.Duration{}, map[core.RunShard]bool{}
+	for _, ev := range a.owner.all("keep") {
+		kept[ev.shard] = ev.at
+	}
+	for _, ev := range given {
+		took := kept[ev.shard] - ev.at
+		if again := -took; seen[ev.shard] && (again < keptFor || again > keptFor+defaultRenew) {
+			t.Errorf("shard %d was chosen again after %s, want 10m0s", ev.shard, again)
+		}
+		if !seen[ev.shard] && (took < evenOutLimit || took > evenOutLimit+drainPause) {
+			t.Errorf("shard %d was kept after %s, want 1m0s", ev.shard, took)
+		}
+		seen[ev.shard] = true
+	}
+	if n := len(a.owner.all("adopt")); n != 5 || a.owner.cut != 0 {
+		t.Errorf("a adopted %d shards, want 5, and %d changes were broken off", n, a.owner.cut)
+	}
+	if n := a.line.calls["ReleaseShard"]; n != 2 {
+		t.Errorf("%d releases, want 2", n)
+	}
+	for _, ev := range b.owner.all("adopt") {
+		if ev.grant.Epoch != 2 || ev.previous != nil {
+			t.Errorf("shard %d came to b under epoch %d after %+v, want a planned hand-over and epoch 2", ev.shard, ev.grant.Epoch, ev.previous)
+		}
+	}
+}
+
+// A copy that ends takes nothing back, also not a shard that it was giving away to even out the load before.
+func TestACopyThatEndsKeepsNoShard(t *testing.T) {
+	const joins, drains, free = 10 * time.Second, 50 * time.Second, 90 * time.Second
+	r := newRig(kernel.New(28), 5)
+	a, b := r.add("a", idA, Config{}), r.add("b", idB, Config{})
+	a.owner.busy = func(core.RunShard) time.Duration { return free - r.w.Now() }
+	a.k.Start()
+	r.at(joins, b.k.Start)
+	var done ending
+	r.at(drains, func() {
+		if n := len(a.owner.all("lose")); n != 2 {
+			t.Errorf("a gives %d shards away before it ends, want 2", n)
+		}
+		a.drain(context.Background(), &done)
+	})
+	r.want(t, free+5*time.Second, b, 0, 1, 2, 3, 4)
+	r.run(t, 120*time.Second)
+	if n := len(a.owner.all("keep")); n != 0 || !done.returned || done.err != nil {
+		t.Errorf("a kept %d shards while it ended, and Drain returned %t %v", n, done.returned, done.err)
+	}
+}
+
+// When the last change ends at about the moment at which the hand-over is taken back, exactly one of the two happens: the other
+// copy gets the shard under the next epoch, or this one keeps it under the old one.
+func TestAShardIsReleasedOrKept(t *testing.T) {
+	const moves = core.RunShard(1)
+	released, kept := 0, 0
+	for seed := uint64(1); seed <= 300; seed++ {
+		w := kernel.New(seed)
+		r := newRig(w, 2)
+		a, b := r.add("a", idA, Config{}), r.add("b", idB, Config{})
+		// The actor looks 700 ms after its change whether it has to stop, and Lose looks every 10 ms whether it has.
+		late := time.Duration(w.Rand().IntN(41)-20)*time.Millisecond - 700*time.Millisecond
+		a.owner.busy = func(s core.RunShard) time.Duration {
+			given := a.owner.all("lose")
+			switch {
+			case s != moves:
+				return 0
+			case len(given) == 0:
+				return time.Second
+			}
+			return given[0].at + evenOutLimit + late - w.Now()
+		}
+		a.k.Start()
+		r.at(10*time.Second, b.k.Start)
+		r.run(t, 90*time.Second)
+
+		of := func(evs []event) int {
+			return len(slices.DeleteFunc(evs, func(ev event) bool { return ev.shard != moves }))
+		}
+		keeps, moved, gives := of(a.owner.all("keep")), of(b.owner.all("adopt")), of(a.owner.all("lose"))
+		row := r.db.Shards()[moves]
+		if gives != 1 || keeps+moved != 1 || int(row.Epoch) != 1+moved || a.owner.cut != 0 {
+			t.Fatalf("seed %d: given away %d times, kept %d times, adopted %d times by the other copy; the epoch is %d, and %d changes were broken off",
+				seed, gives, keeps, moved, row.Epoch, a.owner.cut)
+		}
+		released, kept = released+moved, kept+keeps
+	}
+	if released < 30 || kept < 30 {
+		t.Errorf("%d shards were released and %d kept, want some of both", released, kept)
+	}
+}
+
+// Between Keep and the return of Lose the copy can learn that another one has the shard. That Lose does not see it any more, so
+// the owner is told again.
+func TestAShardThatIsLostWhileItIsKept(t *testing.T) {
+	r := newRig(kernel.New(29), 1)
+	a := r.add("a", idA, Config{})
+	a.k.Start()
+	r.at(5*time.Second+500*time.Millisecond, func() {
+		a.k.post(func() {
+			a.k.leaving[0] = 1
+			a.k.stays(0, 1)
+			if n := len(a.k.leaving); n != 0 || len(a.owner.all("lose")) != 0 {
+				t.Errorf("a shard whose fence stands is lost, or one of %d is still leaving", n)
+			}
+			a.k.leaving[0] = 1
+			a.k.mu.Lock()
+			delete(a.k.held, 0)
+			a.k.mu.Unlock()
+			a.k.stays(0, 1)
+		})
+	})
+	r.run(t, 5*time.Second+900*time.Millisecond)
+	if n := len(a.owner.all("lose")); n != 1 {
+		t.Errorf("the owner was told %d times that the shard is lost, want once", n)
+	}
+}
+
 func TestACopyIdThatIsUsedAgainGetsANewEpoch(t *testing.T) {
 	r := newRig(kernel.New(12), 2)
 	a := r.add("a", idA, Config{})
@@ -1045,11 +1190,14 @@ func (q *quiet) Adopt(g runstate.ShardGrant, _ *runstate.Lease) {
 	q.shards[g.Shard] = g.Epoch
 }
 
-func (q *quiet) Lose(s core.RunShard) {
+func (q *quiet) Lose(s core.RunShard) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	delete(q.shards, s)
+	return true
 }
+
+func (q *quiet) Keep(core.RunShard) bool { return false }
 
 func (q *quiet) Suspend(string) {}
 func (q *quiet) Resume()        {}

@@ -13,6 +13,7 @@ import (
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/shard"
 	"github.com/veyraco/fingers/sim/kernel"
 )
 
@@ -101,6 +102,9 @@ func plantings() map[string][]planting {
 		},
 		"taken-away": {{name: "a call that is sent late", says: "a call of set began at", in: setup{faults: faults{
 			tools: func(g port.ToolGateway, rt core.Runtime) port.ToolGateway { return tardy{g, rt} },
+		}}}},
+		"kept": {{name: "an owner that releases what it keeps", says: "kept and released", in: setup{faults: faults{
+			owner: func(o shard.Owner) shard.Owner { return both{o} },
 		}}}},
 		"sandbox-hold": {{name: "no files", in: setup{faults: faults{
 			broker: func(b port.SandboxBroker) port.SandboxBroker { return empty{b} },
@@ -323,6 +327,14 @@ func (g tardy) Execute(ctx context.Context, rc port.RunContext, p port.ToolPlan,
 		ctx = context.WithoutCancel(ctx)
 	}
 	return g.ToolGateway.Execute(ctx, rc, p, key)
+}
+
+// both is an engine that says of every shard that it is gone, also of one that it has just kept (FG29).
+type both struct{ shard.Owner }
+
+func (b both) Lose(s core.RunShard) bool {
+	b.Owner.Lose(s)
+	return true
 }
 
 // greedy is a run store that gives a copy every free shard, however many it asks for (FG48).
