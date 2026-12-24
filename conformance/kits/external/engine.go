@@ -99,6 +99,7 @@ type seen struct {
 	batches  int                 // how many came
 	busy     []uint64            // the numbers of those that have no answer
 	sent     map[uint64][][]byte // the entries of each, the first time
+	had      map[uint64][]*call  // the calls of the loop that had their result by then
 	nth      map[uint64]int
 	mirrored int    // when the last batch came that counts
 	refused  uint64 // the batch that the kit did not store, or the one that it misses in front of a gap
@@ -431,6 +432,7 @@ func (r *run) checkBatch(s *seen, in *enginev1.MirrorSessionRequest) {
 	same := again && slices.EqualFunc(before, entries, bytes.Equal)
 	if !again {
 		s.sent[number] = entries
+		s.had[number] = r.answered(s)
 	}
 	if slices.ContainsFunc(s.busy, func(other uint64) bool { return other != number || !same }) {
 		r.wrong(4, "batch %d comes before the one in front of it has its answer", number)
@@ -460,6 +462,25 @@ func (r *run) checkBatch(s *seen, in *enginev1.MirrorSessionRequest) {
 			r.wrong(4, "a batch comes while the call %q has no result, and does not name it", c.id)
 		}
 	}
+	if !same {
+		return
+	}
+	for _, c := range r.answered(s) {
+		if !slices.Contains(s.had[number], c) && !slices.Contains(in.GetOpenCallIds(), c.id) {
+			r.wrong(4, "batch %d comes again and does not name the call %q, whose result came after it was sent first", number, c.id)
+		}
+	}
+}
+
+// answered returns the calls of the loop that have their result.
+func (r *run) answered(s *seen) []*call {
+	var out []*call
+	for _, c := range r.order {
+		if c.start == s.in.ID && c.given {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // covers returns the calls of the loop whose results a batch says to hold, and those that it leaves out. What the loop gets
@@ -648,7 +669,7 @@ func (r *run) start(id string, conn port.ConnectionRef) port.ExternalStart {
 
 // expect notes a start before the worker hears of it.
 func (r *run) expect(in port.ExternalStart) *seen {
-	s := &seen{in: in, asked: map[int]int{}, sent: map[uint64][][]byte{}, nth: map[uint64]int{}}
+	s := &seen{in: in, asked: map[int]int{}, sent: map[uint64][][]byte{}, had: map[uint64][]*call{}, nth: map[uint64]int{}}
 	for _, c := range r.order {
 		if c.covered {
 			s.holds = append(s.holds, c)

@@ -42,7 +42,7 @@ Where the rules leave something open, the kit asks only for what they surely say
 | After `Stop` | A last batch, a report of the end, or neither | A tool call, a question to the model |
 | After `ErrOldStart` | One request at a time, so that no other one waits | Another request, a call or a batch, that still waits for its answer |
 | After a later start was taken | | Anything from the older loop, and a call of it that still waits |
-| A batch that the engine answers with a lower number than its own | The batch after that number again, with the same entries, or `dropped_before` in the next one | Going on as if it were stored; the batch behind a gap once more |
+| A batch that the engine answers with a lower number than its own | The batch after that number again, with the same entries, or `dropped_before` in the next one | Going on as if it were stored; the batch behind a gap once more; a batch sent again that does not name a call whose result came since |
 | After an answer with `stop` | A batch that names calls whose results the SDK did not take in | No batch at all; an end while a call that was sent never got its answer, also when the worker gave it up; an outcome other than "stopped"; more than 10 s |
 | A loop that has failed | An end without a batch | |
 | `Running` for a run that never had a loop | Nothing, or an error | An id |
@@ -76,7 +76,7 @@ Fast tests in the job `test`.
 | A small worker that keeps the contract passes, on 20 seeds of the simulator | `TestGoodWorkerPasses` |
 | Eight other ways to keep it pass too: the kit asks for nothing that the contract leaves open | `TestOtherGoodWorkersPass` |
 | The kit works with real tasks and a clock that jumps | `TestGoodWorkerPassesOnRealTasks` |
-| 68 workers with one fault each fail, and the case that is there for the fault finds it; every case finds at least one | `TestBrokenWorkersFail` |
+| 69 workers with one fault each fail, and the case that is there for the fault finds it; every case finds at least one | `TestBrokenWorkersFail` |
 | A kit whose context has ended stops every loop that it started | `TestCancelledKitLeavesNoLoop` |
 | What does not apply is skipped, also the 15 minutes, and a subject that cannot be tested is not OK | `TestWhatDoesNotApplyIsSkipped`, `TestUnusableSubject` |
 | A subject that offers to lose a batch or its memory and cannot is told so | `TestSubjectThatCannotFail` |
@@ -104,8 +104,9 @@ The red side, on commits that were taken back:
 - **Rule 7, "a worker that cannot reach the machine that may have the loop gives an error".** The kit sees one worker and no machines behind
   it. A worker of several machines needs a test of its own that cuts one off.
 - **Rule 8, beyond the tools that the model is offered.** What an SDK does by itself, for example at its start, is not seen.
-- **Whether a batch that is sent again after a lower number names the calls whose results came since** (rule 5). Entries are opaque,
-  so neither the engine nor the kit knows what such a batch holds.
+- **What the entries of a batch hold.** They are opaque. The kit knows that a batch sent again with the same entries cannot hold a
+  result that came after it was sent first, and asks for the name of that call (rule 5). It compares with the first sending: when a
+  result came between the making of a batch and its first sending, and the batch does not name that call, only the next loop shows it.
 - **Whether a batch that the worker calls lost was lost**, and whether an entry of a session holds more or less than the words the kit
   looks for.
 - **The end of a run at the engine** while a loop runs: the worker sees only that nobody answers, and that case is there.
