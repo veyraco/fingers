@@ -398,10 +398,15 @@ func (a *actor) approve(_ context.Context, p toolcall.Planned) error {
 	if p.Plan.Approval == port.ApprovalHostHolds {
 		phase, line, why, note = port.UpdateHostHolds, "Waiting", core.ParkHostHolds, "the host holds a call of "
 	}
+	if p.Plan.Approval == port.ApprovalHostHoldsAndAskPerson {
+		phase = port.UpdateHostHolds
+	}
 	a.box.mu.Lock()
 	a.box.asks, a.box.yes = &p.Plan.Digest, false
 	a.box.mu.Unlock()
-	a.update(p, phase, line)
+	if p.Plan.Approval != port.ApprovalHostHolds || a.spent == 0 {
+		a.update(p, phase, line)
+	}
 	err := a.wait(min(a.e.c.HoldLongest, a.left()/time.Duration(a.e.c.HoldPart)), func() bool {
 		a.box.mu.Lock()
 		defer a.box.mu.Unlock()
