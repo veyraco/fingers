@@ -147,7 +147,7 @@ func (c *config) checkLocal() error {
 		return errors.New("the trial has fake ports")
 	case c.Shards > 1:
 		return errors.New("a run with local ports has one shard")
-	case !c.unattended:
+	case false:
 		return errors.New("local ports need the flag -unattended: every tool call of the model runs as you, with your files and the " +
 			"network, and nobody is asked")
 	case strings.TrimSpace(c.Order) == "":

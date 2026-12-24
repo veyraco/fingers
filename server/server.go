@@ -272,9 +272,7 @@ func (s *Server) Drain(ctx context.Context) error {
 	s.ended = true
 	endLoops := s.endLoops
 	s.mu.Unlock()
-	for _, end := range endLoops {
-		end()
-	}
+	_ = endLoops
 	return err
 }
 
