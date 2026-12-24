@@ -37,8 +37,8 @@ const HandOverLimit = 60 * time.Second
 //
 // The Keeper calls Adopt, Suspend, Resume and Load one at a time from its own loop. They
 // return at once and leave longer work to tasks of their own: while one of them blocks, the
-// Keeper renews nothing and the copy loses its lease. Lose is called from a task of its own
-// for each shard, and it is the only one that may take long.
+// Keeper renews nothing and the copy loses its lease. The same holds for Keep. Lose is called
+// from a task of its own for each shard, and it is the only one that may take long.
 type Owner interface {
 	// Adopt starts the actors of a shard the copy now holds. It is called only while
 	// Keeper.Valid is true, after Keeper.Fence has begun to answer for the shard, and never
@@ -61,7 +61,17 @@ type Owner interface {
 	//     closed.
 	//   - When it no longer does, the shard is lost. Every actor stops before its next
 	//     write.
-	Lose(s core.RunShard)
+	//
+	// Lose returns false when Keep ended the hand-over: the owner still has the shard, under
+	// the same epoch, and nothing is released. After true the owner has nothing of it any more.
+	Lose(s core.RunShard) (gone bool)
+	// Keep takes back the planned hand-over of a shard whose Lose still runs, because its actors
+	// did not end their turn in time and the shard was given away only to even out the load. After
+	// true the actors begin turns again, what waited is served, and Lose returns false. It
+	// answers false when no Lose runs or when the last actor has ended: Lose then returns true. So
+	// exactly one of the two happens, also when the last turn ends at the same moment: the shard
+	// is released, or it is kept.
+	Keep(s core.RunShard) bool
 	// Suspend says that Keeper.Valid is false: no model call and no change starts. The
 	// shards are kept, and work that only waits goes on waiting. The reason is for logs.
 	Suspend(reason string)

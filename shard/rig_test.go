@@ -273,6 +273,8 @@ type engine struct {
 	k      *Keeper
 	now    func() time.Duration
 	change func() time.Duration // how long a change takes; nil: 300 ms
+	// busy says how much longer a change of a shard goes on after that; nil or 0: no longer.
+	busy func(core.RunShard) time.Duration
 
 	runs     int
 	perShard int // runs that come with every adopted shard
@@ -289,7 +291,7 @@ type engine struct {
 
 type event struct {
 	at       time.Duration // true time
-	what     string        // adopt, lose, suspend, resume
+	what     string        // adopt, lose, keep, suspend, resume
 	shard    core.RunShard
 	grant    runstate.ShardGrant
 	previous *runstate.Lease
@@ -298,6 +300,7 @@ type event struct {
 type actor struct {
 	fence       core.Fence
 	stop, ended bool
+	kept        bool // Keep ended the Lose that runs
 }
 
 func (e *engine) breaks(format string, args ...any) {
@@ -331,6 +334,13 @@ func (e *engine) act(a *actor) {
 				length = e.change()
 			}
 			e.rt.Sleep(length)
+			for e.busy != nil {
+				more := e.busy(a.fence.Shard)
+				if more <= 0 {
+					break
+				}
+				e.rt.Sleep(more)
+			}
 			if !e.may(a) {
 				e.cut++
 			}
@@ -345,18 +355,36 @@ func (e *engine) may(a *actor) bool {
 	return held && f == a.fence && e.k.Valid()
 }
 
-func (e *engine) Lose(s core.RunShard) {
+func (e *engine) Lose(s core.RunShard) bool {
 	e.events = append(e.events, event{at: e.now(), what: "lose", shard: s})
 	a := e.actors[s]
 	if a == nil || a.stop {
 		e.breaks("shard %d was lost without being adopted, or twice", s)
-		return
+		return true
 	}
 	a.stop = true
 	for !a.ended {
+		if a.kept {
+			a.kept = false
+			return false
+		}
 		e.rt.Sleep(10 * time.Millisecond)
 	}
 	delete(e.actors, s)
+	return true
+}
+
+func (e *engine) Keep(s core.RunShard) bool {
+	a := e.actors[s]
+	if a == nil || !a.stop || a.ended {
+		return false
+	}
+	if !e.k.Valid() {
+		e.breaks("shard %d was kept without a proven lease", s)
+	}
+	e.events = append(e.events, event{at: e.now(), what: "keep", shard: s})
+	a.stop, a.kept = false, true
+	return true
 }
 
 func (e *engine) Suspend(reason string) {

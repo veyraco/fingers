@@ -48,11 +48,20 @@ type shardRuns struct {
 	freed    bool                 // recovery has taken the runs that only have their place from the holder before
 	adopted  time.Duration        // when it was through, on the steady clock
 	here     map[journal.Ref]bool // while it works: the runs that this copy has worked on since it began
+	passed   bool                 // recovery was told that the shard is leaving, so it may have passed over runs
+	undone   bool                 // recovery ended while the shard was leaving, so runs may be left for it
 	leaving  bool                 // it goes to another copy at the end of the turns
 	listed   int                  // the runs that were counted last
 	tasks    int                  // that may still write
 	actors   map[journal.Ref]*actor
-	visited  map[journal.Ref]int32 // parked runs whose signals wait for a place: up to which one they were read
+	left     map[journal.Ref]leftRun // runs that ended their work here while the shard was leaving
+	visited  map[journal.Ref]int32   // parked runs whose signals wait for a place: up to which one they were read
+}
+
+// leftRun is what the copy knows of such a run, for the case that the shard is kept.
+type leftRun struct {
+	began  time.Duration // since when it had its place
+	stayed bool          // it only gave its place up for the next holder, and nothing of it was ended
 }
 
 // New returns the engine of a copy. It begins suspended and without a shard; shard.Keeper gives it both.
@@ -129,6 +138,7 @@ func (e *Engine) Adopt(g runstate.ShardGrant, previous *runstate.Lease) {
 	s := &shardRuns{
 		id: g.Shard, epoch: g.Epoch, previous: previous, grant: g, ctx: ctx, cancel: cancel, adopting: true, tasks: 1,
 		actors: map[journal.Ref]*actor{}, here: map[journal.Ref]bool{}, visited: map[journal.Ref]int32{},
+		left: map[journal.Ref]leftRun{},
 	}
 	e.mu.Lock()
 	e.shards[g.Shard] = s
@@ -145,12 +155,13 @@ func (e *Engine) adopt(s *shardRuns) {
 	}()
 	for try := 0; ; try++ {
 		err := guarded(func() error { return e.h.Recovery.Adopt(s.ctx, e, s.grant, s.previous) })
-		if err == nil {
-			break
-		}
 		e.caught(err)
-		if !e.holdsShard(s) || e.leaves(s) {
+		passed, ends := e.breaksOff(s)
+		if ends || err != nil && !e.holdsShard(s) {
 			return
+		}
+		if err == nil && !passed {
+			break
 		}
 		e.d.RT.Sleep(min(pauseTo, pauseFrom<<min(try, 10)))
 	}
@@ -158,6 +169,17 @@ func (e *Engine) adopt(s *shardRuns) {
 	s.adopting, s.adopted, s.here = false, e.d.RT.Steady(), nil
 	e.mu.Unlock()
 	_ = e.sweepShard(s.ctx, s) // the next sweep does what this one could not
+}
+
+// breaksOff reports whether recovery ends because the shard leaves, and notes it for Keep. Recovery passes over what is left
+// then and returns no error, so its answer does not say whether it is through: passed says that it was told so, and has to look
+// again when the shard was kept while it still worked.
+func (e *Engine) breaksOff(s *shardRuns) (passed, ends bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	passed, s.passed = s.passed, false
+	s.undone = s.leaving
+	return passed, s.leaving
 }
 
 // recoverAgain asks for recovery once more, because an actor found that another copy ran its run and that nobody took it
@@ -288,6 +310,13 @@ func (e *Engine) start(s *shardRuns, a *actor) bool {
 	if ok {
 		s.actors[a.ref] = a
 		s.tasks++
+		if left, was := s.left[a.ref]; was {
+			delete(s.left, a.ref)
+			if a.taken == nil && a.row.State == core.RunRunning {
+				a.began = left.began // its interval in the store is still the same one, so its time goes on counting (FG45)
+				a.stayed = left.stayed
+			}
+		}
 		if s.adopting {
 			s.here[a.ref] = true
 		}
@@ -305,6 +334,9 @@ func (e *Engine) gone(a *actor) {
 	defer e.mu.Unlock()
 	delete(a.shard.actors, a.ref)
 	a.shard.tasks--
+	if a.shard.leaving || a.leaves { // Keep can come between the moment at which the run saw it and this one
+		a.shard.left[a.ref] = leftRun{began: a.began, stayed: a.gaveUp}
+	}
 }
 
 // visited notes that the signals of a parked run were looked at, up to this one.
@@ -351,7 +383,9 @@ func (e *Engine) take(s *shardRuns, row runstate.RunRow) {
 		starts = starts && (s.freed || !s.adopting) && !e.draining && e.hasRoom()
 	case core.RunRunning:
 		// It is in progress and not here: recovery has not come to it, or its end could not be written.
-		starts = starts && !s.adopting && e.d.RT.Steady()-s.adopted >= leftOver
+		// One that ended its turn here because the shard was leaving goes on at once when the shard was kept.
+		_, left := s.left[ref]
+		starts = starts && (left || !s.adopting && e.d.RT.Steady()-s.adopted >= leftOver)
 	case core.RunParked:
 		starts = starts && row.SignalSeq > max(row.SignalApplied, s.visited[ref])
 	}
@@ -510,15 +544,23 @@ func (e *Engine) leaves(s *shardRuns) bool {
 // takes no other run over.
 func (e *Engine) Leaving(id core.RunShard) bool {
 	s := e.shard(id)
-	return s == nil || e.leaves(s)
+	if s == nil {
+		return true
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if s.leaving && s.adopting {
+		s.passed = true
+	}
+	return s.leaving
 }
 
 // Lose implements shard.Owner. In a planned hand-over the runs end their turn, with the call they are in the middle of;
-// when the copy does not hold the shard any more, they stop before their next write.
-func (e *Engine) Lose(id core.RunShard) {
+// when the copy does not hold the shard any more, they stop before their next write. It returns false when Keep came first.
+func (e *Engine) Lose(id core.RunShard) (gone bool) {
 	s := e.shard(id)
 	if s == nil {
-		return
+		return true
 	}
 	e.mu.Lock()
 	s.leaving = true
@@ -538,17 +580,45 @@ func (e *Engine) Lose(id core.RunShard) {
 			}
 		}
 		e.mu.Lock()
-		left := s.tasks
-		if left == 0 && e.shards[id] == s {
+		kept, left := !s.leaving, s.tasks
+		if !kept && left == 0 && e.shards[id] == s {
 			delete(e.shards, id)
 		}
 		e.mu.Unlock()
+		if kept {
+			return false
+		}
 		if left == 0 {
 			s.cancel()
-			return
+			return true
 		}
 		e.d.RT.Sleep(leaveLook)
 	}
+}
+
+// Keep implements shard.Owner. The lock decides between it and the end of Lose. The runs that still work take their next turn
+// here. Those that ended their turn for the hand-over, and whatever came for a run in the meantime, are found by a look through
+// the shard at once, or by the next Sweep.
+func (e *Engine) Keep(id core.RunShard) bool {
+	e.mu.Lock()
+	s := e.shards[id]
+	kept := s != nil && s.leaving && s.tasks > 0
+	again := false
+	if kept {
+		s.leaving = false
+		if again = s.undone; again {
+			s.undone = false
+			s.tasks++
+		}
+	}
+	e.mu.Unlock()
+	if again {
+		e.goes("engine/adopt", func() { e.adopt(s) })
+	}
+	if kept {
+		e.goes("engine/keep", func() { _ = e.sweepShard(s.ctx, s) })
+	}
+	return kept
 }
 
 // Suspend implements shard.Owner. The runs ask the lease themselves before a model call and before a change; here only no

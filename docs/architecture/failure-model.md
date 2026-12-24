@@ -49,6 +49,7 @@ that the seed decides.
 | `close-storm` | Every write that settles, parks or closes arrives three times, and a copy dies around the end of a run | GT19 |
 | `stop` | People stop runs under load. Two seconds later the model step of such a run is over, and no step, no tool call and no change of it begins, also while a copy gives the shard away | GT6 |
 | `taken-away` | Runs lose their right, or an emergency stop comes for all of them, under load. From that moment no call and no model step of such a run begins, it parks with the right reason, and no change is left of which nobody knows the end | AD21, RC93 |
+| `kept` | A second copy joins while the first one is in calls that end about 60 s later. Each shard that is given away is released or kept, exactly one of the two; no call is lost, and what came for a shard that is kept begins within 3 s | FG29 |
 | `sandbox-hold` | A run does not need its sandbox for so long that it is given back, and needs it again | FG38 |
 | `sandbox-save` | A copy dies between a save and the row that names it, and the sandbox may be lost too | FG39 |
 | `external` | A copy and the worker of an external loop die: before the entry of the start, between the entry and the start, after the start, or when a change was made that no batch has | FG58 |

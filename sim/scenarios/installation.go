@@ -53,6 +53,7 @@ type faults struct {
 	broker func(port.SandboxBroker) port.SandboxBroker           // stands in front of the broker of each copy
 	tools  func(port.ToolGateway, core.Runtime) port.ToolGateway // stands in front of the tool gateway of each copy
 	model  func(port.ModelStepper) port.ModelStepper             // stands in front of the model of each copy
+	owner  func(shard.Owner) shard.Owner                         // stands between the keeper and the engine of each copy
 	deaf   bool                                                  // no copy looks for signals
 	noPlan bool                                                  // a compaction is told that the job has no plan
 }
@@ -99,6 +100,8 @@ type engineCopy struct {
 type handOver struct {
 	shard    core.RunShard
 	from, to time.Duration // to is 0 while it goes on
+	taken    bool          // Keep said that the copy has it back
+	kept     bool          // Lose said so
 }
 
 // question is one step that the model was asked for.
@@ -209,7 +212,11 @@ func (in *installation) add(name string, id byte) *engineCopy {
 		Tokens: ports.Tokens, Access: ports.Access, Live: ports.Live, Steps: ports.Records, Updates: ports.Updates, Orders: orders{},
 		Hooks: hooks,
 	})
-	c.k = shard.New(rt, state, c.id, shard.Config{Address: name, Zone: "zone-1", PlanRuns: in.runs}, leaving{c.e, in})
+	var owner shard.Owner = c.e
+	if in.faults.owner != nil {
+		owner = in.faults.owner(owner)
+	}
+	c.k = shard.New(rt, state, c.id, shard.Config{Address: name, Zone: "zone-1", PlanRuns: in.runs}, leaving{owner, in})
 	held.Keeper = c.k
 	in.copies = append(in.copies, c)
 	c.k.Start()
@@ -222,17 +229,30 @@ func (in *installation) add(name string, id byte) *engineCopy {
 	return c
 }
 
-// leaving writes down when a copy gives a shard away.
+// leaving writes down when a copy gives a shard away, and when it takes it back.
 type leaving struct {
 	shard.Owner
 	in *installation
 }
 
-func (l leaving) Lose(s core.RunShard) {
+func (l leaving) Lose(s core.RunShard) bool {
 	h := &handOver{shard: s, from: l.in.w.Now()}
 	l.in.left = append(l.in.left, h)
-	l.Owner.Lose(s)
-	h.to = l.in.w.Now()
+	gone := l.Owner.Lose(s)
+	h.to, h.kept = l.in.w.Now(), !gone
+	return gone
+}
+
+func (l leaving) Keep(s core.RunShard) bool {
+	if !l.Owner.Keep(s) {
+		return false
+	}
+	for _, h := range l.in.left {
+		if h.shard == s && h.to == 0 {
+			h.taken = true
+		}
+	}
+	return true
 }
 
 // givenAway reports whether a copy was giving a shard away at a time.

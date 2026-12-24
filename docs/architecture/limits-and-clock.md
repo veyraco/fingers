@@ -163,6 +163,8 @@ The lease, the plan of runs, the memory ceiling and the 60 s of a hand-over are 
 | Number | Value | Where | Why |
 | --- | --- | --- | --- |
 | Shards a copy gives away at the same time to even out the load | 16, guess | `shard.movedAtOnce` | Provisional, to be measured. The runs of a shard that moves pause until it is claimed |
+| Time that the runs of a shard have to end their turn when it is given away only to even out the load; then the copy keeps it | 60 s, the same as `HandOverLimit` | `shard.evenOutLimit` | Evening out is worth no lost call, and what comes for the shard waits all that time |
+| How long a shard that was kept is not chosen again | 10 min, first value | `shard.keptFor` | Its runs have long calls. The copy tries other shards meanwhile |
 | Shards the first claim of a copy takes; later rounds at most double what it holds | 16, guess | `shard.firstClaim` | The runs in a free shard are not known before |
 | Pause between two rounds while another copy leaves, or while the copy has less than its part | 0.5 s, guess | `shard.handOverPause` | A released shard should not wait for a renewal |
 | How long a copy below its part looks that often | One lease length after its last claim that brought something, or after its first look | `Keeper.looksOften` | Another copy may have a reason to keep its shards |

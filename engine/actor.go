@@ -88,6 +88,9 @@ type actor struct {
 	flagsRead atomic.Pointer[runstate.Flags]
 
 	began      time.Duration // when the run got its place here, on the steady clock
+	leaves     bool          // the shard was leaving when the run asked last; the lock of the engine guards it
+	gaveUp     bool          // the run ended here with ErrLost: the next holder goes on with it
+	stayed     bool          // it gave its place up for a hand-over that was taken back, and goes on here under the same epoch
 	spent      time.Duration // the closed intervals of the order
 	call       core.CallID   // the model call of the turn
 	asked      time.Duration
@@ -160,7 +163,14 @@ func (a *actor) Progress(call uint16, text []byte) { a.loop.progress(call, text)
 
 func (a *actor) noteID() string { return fmt.Sprintf("notice-%d-%d", a.fence.Epoch, a.notes) }
 
-func (a *actor) leaving() bool { return a.e.leaves(a.shard) }
+// leaving reports whether the shard goes to another copy, and notes the answer: a run that ends because of a yes to this
+// question has only left its place, also when the shard is kept before its task is over (gone).
+func (a *actor) leaving() bool {
+	a.e.mu.Lock()
+	defer a.e.mu.Unlock()
+	a.leaves = a.shard.leaving
+	return a.leaves
+}
 
 // life is the task of the run. A panic in it ends the attempt of this run and nothing else (DV-10).
 func (a *actor) life() {
@@ -181,7 +191,7 @@ func (a *actor) life() {
 			return err
 		})
 		a.e.caught(err)
-		written = a.last != last
+		written, a.gaveUp = a.last != last, errors.Is(err, ErrLost)
 	case verdict == Parked || verdict == Ended:
 		a.release()
 	}
@@ -647,7 +657,8 @@ func (a *actor) lastPair(ctx context.Context, p *past) port.ConnectionRef {
 // reconcile looks after the changes that were begun and have no result (FG59). A row under the key of another epoch, or one
 // of which nobody knew what came of it, is settled: what was made gets its result, and the rest may run again under a new
 // key. A row of this epoch is good for asking again, except when the loop runs outside: that one is over, and the next one asks
-// under other ids.
+// under other ids. When such a run stayed here, its loop may still run and repeats its request. A call that is only planned then
+// waited for a yes and was never sent, so its row stays open for it.
 //
 // What a change that was made returned is taken from its row when the row has it, and nobody is asked. A change that a
 // person said was not made gets a result that says so (FG33). When nobody can say what became of one change, the results
@@ -718,6 +729,10 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			}
 			continue
 		}
+		if a.goesOnOutside() && key.Epoch == a.fence.Epoch && row.State == core.ChangePlanned {
+			a.commands = append(a.commands, row)
+			continue
+		}
 		state, made, err := a.settleCall(row.Tool, row.Scope, key, false, sent)
 		switch {
 		case err != nil:
@@ -742,6 +757,9 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 	}
 	return nil
 }
+
+// goesOnOutside reports whether the loop of the run runs outside and was left running, because the run stayed here.
+func (a *actor) goesOnOutside() bool { return a.stayed && a.out != nil && !a.out.over }
 
 // latest reports whether no row of the run stands for the same call under a later key than key.
 func latest(rows []runstate.ChangeRow, key core.ToolKey) bool {
