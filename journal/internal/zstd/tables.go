@@ -1,4 +1,4 @@
-// Package zstd writes and reads the zstd frames of journal entries (FG27, FG52).
+// Package zstd writes and reads the zstd frames of journal entries (FG27, FG52) and of run records (FG34).
 //
 // It is a small part of the format of RFC 8878, not a general library. AppendFrame writes
 // frames that every zstd decoder reads. Decode reads only the frames AppendFrame writes and
@@ -19,7 +19,7 @@ import (
 	"math/bits"
 )
 
-// ErrFrame is wrapped by every error of Decode: the bytes are not a frame of AppendFrame,
+// ErrFrame is wrapped by every error of Decode and ReadFrame: the bytes are not a frame of AppendFrame,
 // or they hold more than the caller allows.
 var ErrFrame = errors.New("zstd: not a frame this package reads")
 

@@ -269,6 +269,7 @@ func (b *batch) writeRows(ctx context.Context, calls []*item) error {
 	if len(outcomes) != len(plans) {
 		return errors.New("toolcall: the store did not answer for every change row")
 	}
+	b.written = b.written.Join(flags)
 	for i, it := range calls {
 		switch outcome := outcomes[i]; outcome.Result {
 		case runstate.PlanWritten:
@@ -284,4 +285,37 @@ func (b *batch) writeRows(ctx context.Context, calls []*item) error {
 		}
 	}
 	return nil
+}
+
+// seen is what the run has read up to now: what it had when the answer came, and what its calls that have a result brought.
+func (b *batch) seen() runstate.Flags {
+	var f runstate.Flags
+	if b.d.Flags != nil {
+		f = b.d.Flags()
+	}
+	for _, it := range b.items {
+		if it.result != nil {
+			f = f.Join(runstate.Flags{PrivateRead: it.result.Private, Hosts: it.result.Hosts})
+		}
+	}
+	return f
+}
+
+// carry writes what the run has read once more before a call that changes something starts, when it has read more than the
+// order was told with the change rows: a sub-job never starts with fewer flags than its order has (FG51). The row of the
+// call is there already, so the write changes the flags and nothing else. wrote says that there was a write.
+func (b *batch) carry(ctx context.Context, it *item) (wrote bool, err error) {
+	now := b.seen()
+	if b.written.Holds(now) {
+		return false, nil
+	}
+	plan := runstate.ChangePlan{
+		Key: it.Key, Order: b.rc.Order, RootOrder: b.rc.RootOrder, Tool: it.Plan.Tool, Target: it.Plan.Target,
+		Digest: it.Plan.Digest, Scope: it.Plan.Scope, Effect: it.Plan.Effect, Sandbox: it.Plan.Sandbox,
+	}
+	if _, err := b.d.State.PlanChanges(ctx, b.fence, b.rc.Org, []runstate.ChangePlan{plan}, now); err != nil {
+		return true, err
+	}
+	b.written = b.written.Join(now)
+	return true, nil
 }

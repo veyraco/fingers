@@ -199,7 +199,7 @@ func (r *rig) add(name string, id byte) *member {
 	sealer, tools := journal.NewSealer(rt, m.ports.KeyRing), closing{m.ports.Tools, r}
 	m.life = lifecycle.New(lifecycle.Deps{
 		RT: rt, Lease: held, State: state, Journal: r.kept, Sealer: sealer, Objects: m.ports.Objects, Proof: m.ports.Proof,
-		Rules: rules{}, Approvals: people{r},
+		Approvals: people{r},
 	})
 	var life engine.Lifecycle = m.life
 	if r.life != nil {
@@ -341,12 +341,6 @@ func (box) Flags(context.Context, engine.Run, bool, []string) error { return nil
 func (box) EndOfTurn(context.Context, engine.Run) error             { return nil }
 func (box) Release(context.Context, engine.Run) (string, error)     { return "", nil }
 
-type rules struct{}
-
-func (rules) Rule(context.Context, port.RunContext) (port.DoneRule, error) {
-	return port.DoneRule{Name: "done"}, nil
-}
-
 type orders struct{}
 
 func (orders) Message(context.Context, port.RunContext) ([]dialect.ContentPart, error) {
@@ -414,7 +408,7 @@ func (r *rig) place(p core.Priority, answers ...fake.Answer) *job {
 	check(r.db.AddOrder(runstate.OrderRow{
 		Org: j.rc.Org, ID: j.rc.Order, Kind: j.rc.OrderKind, RunKind: j.rc.Kind, Priority: p, AgentInstallation: j.rc.Installation,
 		TaskID: j.rc.Task, StartedBy: j.rc.StartedBy, PrincipalRef: j.rc.Principal, ProofKind: core.ProofOutsideEvent,
-		CapActiveSeconds: 7200, LongestRunSeconds: 7200, AttemptsAllowed: 2, State: core.OrderQueued,
+		CapActiveSeconds: 7200, LongestRunSeconds: 7200, AttemptsAllowed: 2, State: core.OrderQueued, DoneCheck: "done",
 	}))
 	r.jobs = append(r.jobs, j)
 	j.attempt(j.rc.Run)

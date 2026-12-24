@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine"
@@ -19,16 +20,21 @@ import (
 // maxReturns is how often one attempt goes back to the model because its proof failed (FG12).
 const maxReturns = 2
 
-// The words of the notice about a failed proof (FG12). They belong into conformance/texts, as engine/proof_missing.txt;
-// docs/built/FX-25.md has the lines. The first text also marks the notice in the journal, where the returns are counted.
+// How a run waits for a proof check that does not answer: it parks, and is looked at again after a pause that doubles with
+// each try. All three are guesses (docs/architecture/limits-and-clock.md).
 const (
-	proofMissing     = "The job is not done yet: a check of its result found that something is missing. Finish it, then end your turn again. Missing:"
-	unfinishedAnswer = "Your last answer did not come to its end."
+	checkPauseFrom = 5 * time.Minute
+	checkPauseTo   = time.Hour
+	checkTries     = 26 // the attempt fails at this try in a row without an answer
 )
 
-// errFaultyCheck means that the answer of a proof check contradicts the order or itself. Nothing is done by it, and
-// another attempt would get the same answer.
-var errFaultyCheck = errors.New("lifecycle: the proof check gave an answer that cannot be used")
+var (
+	// errFaultyCheck means that the answer of a proof check contradicts the order or itself. Nothing is done by it, and
+	// another attempt would get the same answer.
+	errFaultyCheck = errors.New("lifecycle: the proof check gave an answer that cannot be used")
+	// errSilentCheck means that the proof check did not answer. It may answer later.
+	errSilentCheck = errors.New("lifecycle: the proof check does not answer")
+)
 
 // Finish implements engine.Lifecycle: the proof step. The model says that it is done, and named code looks whether it is
 // (FG12).
@@ -38,6 +44,9 @@ var errFaultyCheck = errors.New("lifecycle: the proof check gave an answer that 
 //     a compaction nor a change of the copy begins the count again. After that the order ends as not finished: the job had
 //     its tries, and another attempt would begin with the same rule.
 //   - Later: the run ends and gives its place back, and the order waits for its proof without a clock (FG14).
+//   - No answer: the run parks and asks the check again later, without asking the model (waitForCheck).
+//
+// The check and its parameters are those that the order got when it was placed (FG10).
 func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, error) {
 	f, rc := r.Fence(), r.Context()
 	entries, err := l.read(ctx, r)
@@ -54,33 +63,82 @@ func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, e
 		return engine.Ended, err
 	}
 	if closed != nil {
-		return l.endAgain(ctx, f, l.leave(ctx, r), closed, entries[len(entries)-1].Pos)
+		return l.endAgain(ctx, f, l.leave(ctx, r), closed, entries)
 	}
 	order, err := l.order(ctx, f, rc.Org, rc.Order)
 	if err != nil {
 		return after(err), err
 	}
-	proof, err := l.prove(ctx, r, order.ProofKind)
-	if err != nil {
+	proof, err := l.prove(ctx, r, order)
+	switch {
+	case errors.Is(err, errSilentCheck):
+		return l.waitForCheck(ctx, r, entries, err)
+	case err != nil:
 		return after(err), err
 	}
 	points := proof.Points
 	switch {
 	case proof.State == port.ProofProved:
-		return l.close(ctx, r, ending{outcome: core.OutcomeFinished, state: core.OrderDone, evidence: proof.Evidence})
+		return l.close(ctx, r, ending{outcome: core.OutcomeFinished, state: core.OrderDone, evidence: proof.Evidence}, 0)
 	case proof.State == port.ProofLater && !cutOff(r.LastStop()):
-		return l.close(ctx, r, waits(order, proof.Deadline))
+		return l.close(ctx, r, waits(order, proof.Deadline, l.d.RT.Now()), 0)
 	case proof.State == port.ProofLater: // half an answer is not a delivery
-		points = []string{unfinishedAnswer}
+		points = []string{texts.Get("engine/answer_unfinished.txt")}
 	}
 	returned, err := returns(entries)
 	if err != nil {
 		return engine.Ended, err
 	}
 	if returned >= maxReturns {
-		return l.close(ctx, r, ending{outcome: core.OutcomeLimit, state: core.OrderNotFinished})
+		return l.close(ctx, r, ending{outcome: core.OutcomeLimit, state: core.OrderNotFinished}, 0)
 	}
-	return engine.Continue, r.Inject(dialect.Block{Kind: dialect.BlockNotice, Text: []byte(proofMissing + "\n- " + strings.Join(points, "\n- "))})
+	notice := texts.Get("engine/proof_missing.txt") + "\n- " + strings.Join(points, "\n- ")
+	return engine.Continue, r.Inject(dialect.Block{Kind: dialect.BlockNotice, Text: []byte(notice)})
+}
+
+// waitForCheck waits for a proof check that did not answer: the run parks with core.ParkServiceDown and holds no place, and
+// the platform gives it one again at the due time, which is later with each try. It then asks the check again at once. A
+// check that stays silent for checkTries tries in a row fails the attempt.
+func (l *Lifecycle) waitForCheck(ctx context.Context, r engine.Run, entries []journal.Entry, cause error) (engine.Verdict, error) {
+	tries, err := silentTries(entries)
+	if err != nil {
+		return engine.Ended, err
+	}
+	if tries+1 >= checkTries {
+		return l.Fail(ctx, r, engine.Cause{Kind: engine.CauseError, Err: cause})
+	}
+	due := l.d.RT.Now().Add(min(checkPauseFrom<<min(tries, 10), checkPauseTo))
+	switch err := l.Park(ctx, r, core.ParkServiceDown, due, "the proof check does not answer"); {
+	case errors.Is(err, runstate.ErrState): // somebody closed the order: nobody would wake the run
+		return l.Fail(ctx, r, engine.Cause{Kind: engine.CauseStop})
+	case err != nil:
+		return after(err), err
+	}
+	return engine.Parked, nil
+}
+
+// silentTries counts how often in a row the run was parked for a silent check: the park entries for that reason at the end
+// of the journal, with nothing but open entries between them.
+func silentTries(entries []journal.Entry) (int, error) {
+	n := 0
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		if e.Kind == journal.KindOpen {
+			continue
+		}
+		if e.Kind != journal.KindPark {
+			break
+		}
+		body, err := journal.DecodeBody(e.Kind, e.Body)
+		if err != nil {
+			return 0, fmt.Errorf("lifecycle: entry %s: %w", e.Pos, err)
+		}
+		if core.ParkReason(body.(*journalv1.Park).GetReason()) != core.ParkServiceDown {
+			break
+		}
+		n++
+	}
+	return n, nil
 }
 
 // cutOff reports whether the last answer ended before the model was through with it.
@@ -93,22 +151,25 @@ func cutOff(stop dialect.StopReason) bool {
 }
 
 // prove asks the named check of the order, and looks whether its answer can be used: an order that needs one kind of proof
-// is not done by another one, and an evidence without an id is none.
-func (l *Lifecycle) prove(ctx context.Context, r engine.Run, kind core.ProofKind) (proof port.ProofResult, err error) {
-	f, rc := r.Fence(), r.Context()
-	var rule port.DoneRule
-	if err := l.ask(ctx, f, "lifecycle/rule", func(ctx context.Context) (err error) {
-		rule, err = l.d.Rules.Rule(ctx, rc)
-		return err
-	}); err != nil {
-		return proof, fmt.Errorf("lifecycle: the definition of done: %w", err)
+// is not done by another one, and an evidence without an id is none. An order without a check waits for its proof, and no
+// check is called.
+func (l *Lifecycle) prove(ctx context.Context, r engine.Run, order runstate.OrderRow) (proof port.ProofResult, err error) {
+	f, rc, kind := r.Fence(), r.Context(), order.ProofKind
+	if order.DoneCheck == "" {
+		if kind == core.ProofDeliveryOnTime { // such an order cannot be placed without a check
+			return proof, errFaultyCheck
+		}
+		return port.ProofResult{State: port.ProofLater, Later: kind}, nil
 	}
-	rule.Kind = kind
-	if err := l.ask(ctx, f, "lifecycle/proof", func(ctx context.Context) (err error) {
+	rule := port.DoneRule{Name: order.DoneCheck, Parameters: order.DoneParameters, Kind: kind}
+	switch err := l.ask(ctx, f, "lifecycle/proof", func(ctx context.Context) (err error) {
 		proof, err = l.d.Proof.Check(ctx, rc, rule)
 		return err
-	}); err != nil {
-		return proof, fmt.Errorf("lifecycle: the proof check: %w", err)
+	}); {
+	case isLost(err):
+		return proof, err
+	case err != nil:
+		return proof, fmt.Errorf("%w: %w", errSilentCheck, err)
 	}
 	usable := false
 	switch proof.State {
@@ -125,17 +186,21 @@ func (l *Lifecycle) prove(ctx context.Context, r engine.Run, kind core.ProofKind
 	return proof, nil
 }
 
-// waits is the end of a run that has delivered and whose proof comes later (FG14). An outside event is awaited until the
-// deadline of the check, else until that of the order. A draft is accepted silently only at a time that the check named:
-// nobody may lose the right to say no because of a deadline that was meant for the work.
-func waits(order runstate.OrderRow, deadline time.Time) ending {
+// waits is the end of a run that has delivered and whose proof comes later (FG14). A time that the check named wins. Without
+// one an outside event is awaited until the deadline of the order, and a draft is accepted silently AcceptWithinSeconds
+// after the end of the run, or never when the order names no such time: nobody may lose the right to say no because of a
+// deadline that was meant for the work. now is the end of the run, or zero when it is not known.
+func waits(order runstate.OrderRow, deadline, now time.Time) ending {
 	e := ending{outcome: core.OutcomeWaitingForProof, state: core.OrderWaitingForProof}
 	kind := core.DueSilentAcceptance
-	if order.ProofKind == core.ProofOutsideEvent {
+	switch {
+	case order.ProofKind == core.ProofOutsideEvent:
 		kind = core.DueProofDeadline
 		if deadline.IsZero() {
 			deadline = order.DeadlineAt
 		}
+	case deadline.IsZero() && !now.IsZero() && order.AcceptWithinSeconds > 0:
+		deadline = now.Add(time.Duration(order.AcceptWithinSeconds) * time.Second)
 	}
 	if !deadline.IsZero() {
 		e.due, e.dueKind = deadline, kind
@@ -143,9 +208,11 @@ func waits(order runstate.OrderRow, deadline time.Time) ending {
 	return e
 }
 
-// returns counts how often the attempt went back to the model because its proof failed. A notice that was lost with its
-// copy before an entry had it was never read by the model, and does not count.
+// returns counts how often the attempt went back to the model because its proof failed: the notices of that kind. A copy
+// that did not know the kind wrote such a notice as one of another kind, which begins with the same line. A notice that was
+// lost with its copy before an entry had it was never read by the model, and does not count.
 func returns(entries []journal.Entry) (int, error) {
+	first, _, _ := strings.Cut(texts.Get("engine/proof_missing.txt"), "\n")
 	n := 0
 	for _, e := range entries {
 		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindLoopStart {
@@ -156,8 +223,13 @@ func returns(entries []journal.Entry) (int, error) {
 			return 0, fmt.Errorf("lifecycle: entry %s: %w", e.Pos, err)
 		}
 		for _, notice := range body.(interface{ GetNotices() []*journalv1.Notice }).GetNotices() {
-			if strings.HasPrefix(string(notice.GetText()), proofMissing) {
+			switch notice.GetKind() {
+			case journalv1.NoticeKind_NOTICE_KIND_PROOF_MISSING:
 				n++
+			case journalv1.NoticeKind_NOTICE_KIND_OTHER:
+				if strings.HasPrefix(string(notice.GetText()), first) {
+					n++
+				}
 			}
 		}
 	}

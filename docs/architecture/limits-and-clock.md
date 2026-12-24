@@ -200,7 +200,10 @@ These are the numbers of `engine/lifecycle`. How often a run goes back to the mo
 | --- | --- | --- | --- |
 | Attempts of an order whose job definition names none | 2 | `defaultAttempts` | FG16 |
 | Longest try of one call to a store or a check | 10 s, guess | `callFor` | The length of a lease |
-| How long a check, a rule or a journal is asked again | 30 s, guess | `askFor` | Then the attempt fails, or the run parks. The run store is asked until it answers or the shard is lost |
+| How long a check or a journal is asked again | 30 s, guess | `askFor` | Then a silent check parks the run; else the attempt fails or the run parks. The run store is asked until it answers or the shard is lost |
+| Pause before a silent proof check is asked again | 5 min, doubling up to 1 h, guess | `checkPauseFrom`, `checkPauseTo` | The run holds no place meanwhile |
+| Tries in a row without an answer of the check before the attempt fails | 26, guess | `checkTries` | About a day with the pauses above |
+| Text in one frame of a run record | 1 MiB, guess | `recordFrame` in `journal` | A reader holds one frame in memory |
 | Pause between two tries | 100 ms, doubling up to 2 s, guess | `pauseFrom`, `pauseTo` | As in the engine |
 | Closed runs that a copy packs side by side | 8, guess | `packAtOnce` | |
 | Longest try of one packing | 1 min, guess | `packCall` | |

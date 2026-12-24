@@ -236,6 +236,15 @@ A panic elsewhere ends less: in a tool it is a lost answer of that call, in `Cal
 whoever listens to the events nothing at all (DV-11, DV-13). `Stats.Panics` counts all of them, and `Stats.LastPanic`
 has the stack.
 
+**The proof step.** The check and its parameters come from the order row. An order without a check waits for an outside
+event or for a person, and no check is called. A check that does not answer parks the run with `service_down`; the platform
+gives it a place again at the due time, and the check is asked again without a call to the model. The pauses and the number of
+tries are in [limits-and-clock.md](limits-and-clock.md).
+
+**Sub-jobs (FG49).** A run whose call placed a sub-job of its order parks with `sub_job` after the results of the answer are
+written. When it is taken up and a sub-job is still open, it parks again; when all have ended, the model is told once
+(`engine/sub_job_ended.txt`) and reads the results with its tool. Nothing of them is copied into the journal.
+
 The life cycle gives the sandbox back before it writes that the run parks or ends, so that the entry and the row can
 name the saved files ([sandbox.md](sandbox.md)). The engine asks for it too, before `Lifecycle.Fail` and
 `Lifecycle.Park` and after a `Finish` that ended or parked the run; the second call for the same end does nothing.

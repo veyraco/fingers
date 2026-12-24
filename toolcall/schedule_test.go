@@ -527,6 +527,24 @@ func TestTheRowsCarryTheFlags(t *testing.T) {
 	}
 }
 
+// What a call of an answer has read is written once more before the next change of the answer starts: a sub-job that the
+// change places never starts with fewer flags than its order has (FG51).
+func TestTheFlagsAreWrittenAgainBeforeAChange(t *testing.T) {
+	reads := func(string) (port.ToolResult, error) {
+		return port.ToolResult{Status: port.ToolOK, Body: []byte("x"), Label: port.LabelInside, Private: true, Hosts: []string{"a.example"}}, nil
+	}
+	b := newBench(t, map[string]stub{"set": {effect: keyed}, "look": {do: reads}})
+	out, err := b.run1(nil, call(1, "set", `{"id":1}`), call(2, "look", `{}`), call(3, "set", `{"id":2}`), call(4, "set", `{"id":3}`))
+	wantOutcome(t, out, err, Continue, 0, "c1:ok | c2:x | c3:ok | c4:ok")
+	if len(b.flags) != 2 || b.flags[0].PrivateRead || !b.flags[1].PrivateRead || !slices.Equal(b.flags[1].Hosts, []string{"a.example"}) {
+		t.Fatalf("the rows came with %+v", b.flags)
+	}
+	second := slices.Index(b.log, "rows c3")
+	if second < 0 || second > slices.Index(b.log, "start c3") {
+		t.Errorf("the flags were not there before the change started: %s", b.trace())
+	}
+}
+
 func TestLostAnswerOfARead(t *testing.T) {
 	b := newBench(t, map[string]stub{"read": {do: func(string) (port.ToolResult, error) { return port.ToolResult{}, errors.New("gone") }}})
 	out, err := b.run1(nil, call(1, "read", `{}`))

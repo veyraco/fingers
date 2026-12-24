@@ -43,6 +43,12 @@ type actor struct {
 	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
 	unused func(yes []core.Digest) []core.Digest
 
+	// The orders that results of the run named and that no notice has told about since; see waitsFor (FG49).
+	awaits []core.OrderID
+	// When the run parked last because nobody could say whether a change was made. A row that was refused after that was
+	// refused by a person (FG33).
+	askedAt time.Time
+
 	row   runstate.RunRow
 	order runstate.OrderRow
 	rc    port.RunContext
@@ -319,6 +325,11 @@ func (a *actor) begin() error {
 	if err != nil {
 		return unavailable(err)
 	}
+	// Whoever takes the run up from here may park or end it, and asks for them then (FG51).
+	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
+	if a.awaits, a.askedAt, err = waitsFor(entries); err != nil {
+		return unavailable(err)
+	}
 	if err := a.catchUp(ctx, entries, p); err != nil {
 		return err
 	}
@@ -507,12 +518,21 @@ func (a *actor) start(ctx context.Context) error {
 	start := &journalv1.StartContext{
 		OrderMessage: order.Text, OrderContent: partsBody(order.Content), GapSeconds: a.rc.Manifest.Doc.GapSeconds,
 	}
+	// An attempt begins with what the attempts and sub-jobs of its order have read already (FG51).
+	flags := a.order.Flags.Join(runstate.Flags{})
+	a.flagsRead.Store(&flags)
+	start.PrivateRead, start.Hosts = flags.PrivateRead, flags.Hosts
 	start.MemoryCore, start.MemoryLate = memory()
 	a.core = start.MemoryCore
 	if err := a.openEpoch(journalv1.OpenReason_OPEN_REASON_START, start); err != nil {
 		return err
 	}
 	a.e.count(func(s *Stats) { s.Started++ })
+	if flags.PrivateRead || len(flags.Hosts) > 0 { // the broker has them before the first command
+		if err := a.e.h.Sandbox.Flags(ctx, a, flags.PrivateRead, flags.Hosts); err != nil {
+			return err
+		}
+	}
 	if a.out != nil {
 		return nil
 	}
@@ -556,7 +576,6 @@ func (a *actor) readMemory() func() (core []byte, late bool) {
 // goOn takes a run up where its journal ends.
 func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) error {
 	a.told, a.totals, a.core = toldLimits(p.notices, a.e.c.NoticeAt), p.totals, p.core
-	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
 	a.changes, a.changed = int(p.totals.GetChanges()), int(p.totals.GetChanges())
 	if p.answer != nil {
 		a.usage, a.stop = p.answer.usage, p.answer.stop
@@ -590,6 +609,11 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 	if a.halt.stopped() {
 		return nil
 	}
+	if !p.waits() { // calls that have no result run first; with their results the run waits again
+		if err := a.tellSubJobs(ctx); err != nil {
+			return err
+		}
+	}
 	a.unused = p.unused // the copy before may have used some of the yeses that come now
 	defer func() { a.unused = nil }()
 	return a.e.h.Lifecycle.Resume(ctx, a)
@@ -613,26 +637,49 @@ func (a *actor) lastPair(ctx context.Context, p *past) port.ConnectionRef {
 // key. A row of this epoch is good for asking again, except when the loop runs outside: that one is over, and the next one asks
 // under other ids.
 //
+// What a change that was made returned is taken from its row when the row has it, and nobody is asked. A change that a
+// person said was not made gets a result that says so (FG33). When nobody can say what became of one change, the results
+// that are known are written first, and the run parks.
+//
 // A command of the sandbox is not settled here, whatever its row says. No owner knows its key, and the sandbox finds the command
 // under it: so the call goes on under the same key, and its row gets the outcome (toolcall, firstEpoch).
 func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRow) error {
 	var results []callResult
+	var unknown string // the tool of a change of which nobody knows whether it was made
+	add := func(row *runstate.ChangeRow, c *journalv1.ToolCall, result port.ToolResult) {
+		number := row.Key.Call
+		r := callResult{ToolCall: port.ToolCall{Number: number, ProviderID: c.GetProviderId(), Tool: c.GetTool()}, result: result, sent: true}
+		r.plan.Call, r.plan.Key = r.ToolCall, row.Key
+		r.plan.Plan = port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope}
+		results = append(results, r)
+		p.answered(number, c)
+	}
 	for i := range rows {
 		row := &rows[i]
 		key := row.Key
-		if key.Run != a.ref.Run || row.State == core.ChangeRefused {
+		// A row that was refused while the run waited for a person's answer is that answer: the change was not made.
+		notMade := row.State == core.ChangeRefused && !row.Sandbox && !a.askedAt.IsZero() && row.SettledAt.After(a.askedAt)
+		if key.Run != a.ref.Run || row.State == core.ChangeRefused && !notMade {
 			continue
 		}
 		if key.Turn > p.turn {
 			// Its answer is not in the journal, and the run goes on although nobody said what became of the call (begin):
 			// making the change again does no harm, or the call works in the sandbox.
-			if err := a.settleRow(key, core.ChangeUnknown, ""); err != nil {
-				return err
+			if !notMade {
+				if err := a.settleRow(key, core.ChangeUnknown, ""); err != nil {
+					return err
+				}
 			}
 			continue
 		}
 		c := p.calls[key.Call]
 		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] {
+			continue
+		}
+		if notMade {
+			if latest(rows, key) { // a call that went on under a later key is that one's
+				add(row, c, *errorResult(texts.Get("engine/change_not_made.txt")))
+			}
 			continue
 		}
 		// A run parks between two calls, so in front of its park entry a call that is only planned was never sent. The entry
@@ -645,7 +692,16 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			}
 			continue
 		}
+		if row.State == core.ChangeDone {
+			if made, ok := toolcall.ReadStoredResult(row.ResultRef); ok {
+				add(row, c, made)
+				continue
+			}
+		}
 		if a.out == nil && key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
+			if !sent { // no row of an ended run stays planned: it is refused if the call never runs under this key
+				a.commands = append(a.commands, row)
+			}
 			continue
 		}
 		state, made, err := a.settleCall(row.Tool, row.Scope, key, false, sent)
@@ -653,22 +709,127 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		case err != nil:
 			return err
 		case made != nil:
-			r := callResult{ToolCall: port.ToolCall{Number: key.Call, ProviderID: c.GetProviderId(), Tool: c.GetTool()}, result: *made, sent: true}
-			r.plan.Call, r.plan.Key = r.ToolCall, key
-			r.plan.Plan = port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope}
-			results = append(results, r)
-			p.answered(key.Call, c)
+			add(row, c, *made)
 		case state == core.ChangeUnknown && row.Effect == core.EffectRepeatable: // making it again is no harm
 			a.doubtful = append(a.doubtful, key)
 		case state != core.ChangeRefused || row.State == core.ChangeDone:
-			return parks(core.ParkChangeUnknown, "nobody can say whether the change by "+row.Tool+" was made")
+			unknown = cmp.Or(unknown, row.Tool)
 		}
 	}
-	if len(results) == 0 {
-		return nil
+	if len(results) > 0 {
+		slices.SortFunc(results, func(a, b callResult) int { return cmp.Compare(a.Number, b.Number) })
+		// The wait for sub-jobs comes after the calls that have no result yet (goOn).
+		if err := a.results(ctx, p.answer, results); err != nil && !waitsForSubJobs(err) {
+			return err
+		}
 	}
-	slices.SortFunc(results, func(a, b callResult) int { return cmp.Compare(a.Number, b.Number) })
-	return a.results(ctx, p.answer, results)
+	if unknown != "" {
+		return parks(core.ParkChangeUnknown, "nobody can say whether the change by "+unknown+" was made")
+	}
+	return nil
+}
+
+// latest reports whether no row of the run stands for the same call under a later key than key.
+func latest(rows []runstate.ChangeRow, key core.ToolKey) bool {
+	return !slices.ContainsFunc(rows, func(c runstate.ChangeRow) bool {
+		k := c.Key
+		return k.Run == key.Run && k.Turn == key.Turn && k.Call == key.Call && k.Epoch > key.Epoch
+	})
+}
+
+// waitsFor reads two things of a journal, whose entries have plain bodies: the orders that results named and that no notice
+// has told about since (FG49), and when the run parked because nobody could say whether a change was made, as long as the
+// model has not answered again since (FG33).
+func waitsFor(entries []journal.Entry) (orders []core.OrderID, asked time.Time, err error) {
+	for _, e := range entries {
+		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindLoopStart && e.Kind != journal.KindPark {
+			continue
+		}
+		body, err := journal.DecodeBody(e.Kind, e.Body)
+		if err != nil {
+			return nil, asked, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
+		}
+		if m, ok := body.(interface{ GetNotices() []*journalv1.Notice }); ok {
+			if slices.ContainsFunc(m.GetNotices(), func(n *journalv1.Notice) bool {
+				return n.GetKind() == journalv1.NoticeKind_NOTICE_KIND_SUB_JOB_ENDED
+			}) {
+				orders = nil
+			}
+		}
+		switch m := body.(type) {
+		case *journalv1.Results:
+			for _, r := range m.GetResults() {
+				if id := r.GetWaitFor(); len(id) == len(core.OrderID{}) {
+					orders = append(orders, core.OrderID(id))
+				}
+			}
+		case *journalv1.Park:
+			if core.ParkReason(m.GetReason()) == core.ParkChangeUnknown {
+				asked = e.At
+			}
+		case *journalv1.Answer: // the run has gone on: what is refused from here on, the engine refused itself
+			asked = time.Time{}
+		}
+	}
+	return orders, asked, nil
+}
+
+// subJobs returns those of the awaited orders that are sub-jobs of the order of this run, and forgets the others: a call can
+// make the run wait for no other order (FG49).
+func (a *actor) subJobs(ctx context.Context) (out []runstate.OrderRow, err error) {
+	for _, id := range a.awaits {
+		var o runstate.OrderRow
+		err := a.state.try(ctx, func(ctx context.Context) (err error) {
+			o, err = a.e.d.State.Order(ctx, a.ref.Org, id)
+			return err
+		})
+		switch {
+		case errors.Is(err, runstate.ErrNotFound):
+		case err != nil:
+			return nil, err
+		case o.ParentOrder == a.row.Order:
+			out = append(out, o)
+		}
+	}
+	a.awaits = a.awaits[:0]
+	for _, o := range out {
+		a.awaits = append(a.awaits, o.ID)
+	}
+	return out, nil
+}
+
+// parkForSubJobs parks the run when results of the turn name sub-jobs of its order. The store makes a run due at once whose
+// sub-jobs have all ended, so a sub-job that ends before the park is not missed.
+func (a *actor) parkForSubJobs(ctx context.Context) error {
+	subs, err := a.subJobs(ctx)
+	if err != nil || len(subs) == 0 {
+		return err
+	}
+	return parks(core.ParkSubJob, "the run waits for the jobs that it placed")
+}
+
+// tellSubJobs is for a run that goes on: while one of its sub-jobs has not ended it waits again, and when all have ended the
+// model is told once. Their results are not copied here: the model reads them with its tool.
+func (a *actor) tellSubJobs(ctx context.Context) error {
+	subs, err := a.subJobs(ctx)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(subs, func(o runstate.OrderRow) bool { return runstate.KeepsWaiting(a.row.Order, o) }) {
+		return parks(core.ParkSubJob, "the run waits for the jobs that it placed")
+	}
+	a.awaits = nil
+	if len(subs) > 0 {
+		b := dialect.Block{Kind: dialect.BlockNotice, Text: []byte(texts.Get("engine/sub_job_ended.txt"))}
+		a.injected = append(a.injected, a.notice(b, journalv1.NoticeKind_NOTICE_KIND_SUB_JOB_ENDED))
+	}
+	return nil
+}
+
+// waitsForSubJobs reports whether an error is the park of a run that waits for its sub-jobs.
+func waitsForSubJobs(err error) bool {
+	end, ok := errors.AsType[*ending](err)
+	return ok && end.park == core.ParkSubJob
 }
 
 // closeCommands writes what is known of the commands of the sandbox that were left for their first keys and have no result, because
@@ -725,11 +886,11 @@ func (a *actor) visit() (Verdict, error) {
 	if err != nil {
 		return Ended, a.unread(unavailable(err))
 	}
+	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
 	if p.ended == journal.KindClose {
-		return a.closed(p.outcome)
+		return a.closed(p.outcome, entries)
 	}
 	a.totals = p.totals
-	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
 	if err := a.catchUp(a.halt.write, entries, p); err != nil {
 		return Ended, err
 	}
@@ -762,16 +923,19 @@ func (a *actor) unread(why error) error {
 }
 
 // closed looks at a parked run whose journal ends with its close entry. Either the row was read before the run ended, or the
-// copy that closed the run died before it ended it. Only a stop closes a run that is parked, so for a stop the end is written
-// again, without a second entry; a run that has ended stays as it is.
-func (a *actor) closed(o core.Outcome) (Verdict, error) {
+// copy that closed the run died before it ended it. Only a stop closes a run that is parked, so for a stop the life cycle
+// makes the end again, as recovery does (Lifecycle.Settle), without a second entry; a run that has ended stays as it is.
+func (a *actor) closed(o core.Outcome, entries []journal.Entry) (Verdict, error) {
 	if o != core.OutcomeStopped {
 		return Continue, nil
 	}
-	_, err := a.state.EndRun(a.halt.write, a.fence, runstate.EndInput{
-		Org: a.ref.Org, Run: a.ref.Run, Order: a.row.Order, Outcome: o, OrderState: core.OrderNotFinished,
-		LastEpoch: a.last.Epoch, LastNumber: a.last.Number,
-	})
+	settled, err := a.e.h.Lifecycle.Settle(a.halt.write, a.fence, a.row, entries)
+	if err == nil && !settled { // what stands in for a missing life cycle settles nothing
+		_, err = a.state.EndRun(a.halt.write, a.fence, runstate.EndInput{
+			Org: a.ref.Org, Run: a.ref.Run, Order: a.row.Order, Outcome: o, OrderState: core.OrderNotFinished,
+			LastEpoch: a.last.Epoch, LastNumber: a.last.Number, Flags: a.Flags(),
+		})
+	}
 	if errors.Is(err, ErrLost) {
 		return Lost, err
 	}
@@ -830,7 +994,7 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 		a.spans.first = -1
 	}
 	if len(results) == 0 {
-		return nil
+		return a.parkForSubJobs(ctx)
 	}
 	a.shorten(results)
 	entry := &journalv1.Results{Turn: uint32(a.loop.turn)}
@@ -851,6 +1015,9 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 		var err error
 		if r.result.Content, err = a.keepImages(r.result.Content); err != nil {
 			return err
+		}
+		if order := r.result.WaitFor; !order.IsZero() {
+			a.awaits = append(a.awaits, order)
 		}
 		entry.Results = append(entry.Results, resultBody(r))
 		block.Results = append(block.Results, resultBlock(r.ToolCall, r.result))
@@ -896,9 +1063,11 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 	}
 	if flagged {
 		f := a.flags()
-		return a.e.h.Sandbox.Flags(ctx, a, f.PrivateRead, f.Hosts)
+		if err := a.e.h.Sandbox.Flags(ctx, a, f.PrivateRead, f.Hosts); err != nil {
+			return err
+		}
 	}
-	return nil
+	return a.parkForSubJobs(ctx)
 }
 
 // flag notes what a result says about the run, and reports whether that is new (FG51, W10).

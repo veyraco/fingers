@@ -141,7 +141,7 @@ func placed(host *fake.Host, ids *core.IDSource, db *statemem.Database, longest 
 	check(db.AddOrder(runstate.OrderRow{
 		Org: rc.Org, ID: rc.Order, Kind: rc.OrderKind, RunKind: rc.Kind, Priority: rc.Priority, AgentInstallation: rc.Installation,
 		TaskID: rc.Task, StartedBy: rc.StartedBy, PrincipalRef: rc.Principal, ProofKind: core.ProofOutsideEvent,
-		CapActiveSeconds: 7200, LongestRunSeconds: longest, AttemptsAllowed: 2, State: core.OrderQueued,
+		CapActiveSeconds: 7200, LongestRunSeconds: longest, AttemptsAllowed: 2, State: core.OrderQueued, DoneCheck: "done",
 	}))
 	check(db.PlaceRun(runstate.RunRow{
 		Org: rc.Org, ID: rc.Run, Order: rc.Order, Loop: rc.Loop, Manifest: must(json.Marshal(m.Doc)), ManifestHash: m.Hash, JobHandle: rc.Handle,

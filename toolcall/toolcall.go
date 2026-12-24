@@ -46,7 +46,8 @@ type Deps struct {
 	// rows, and no call starts before both have ended.
 	WriteAnswer func(ctx context.Context, keyed []Planned) error
 	// Flags returns what the run has read so far. The write of the change rows joins it into the order, so that whoever
-	// places a sub-job finds it there (FG51). A nil Flags adds nothing.
+	// places a sub-job finds it there (FG51). What the calls of an answer read after that write is written once more before
+	// the next call that changes something starts. A nil Flags adds nothing.
 	Flags func() runstate.Flags
 	// SandboxExec runs a planned call in the sandbox (port.ToolPlan.Sandbox).
 	SandboxExec func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error)
@@ -194,6 +195,7 @@ type batch struct {
 	items   []*item
 	rows    []*runstate.ChangeRow // the changes of earlier attempts that were made or may have been made
 	counted int                   // the items before this one are in the row of equal calls
+	written runstate.Flags        // what the run had read when change rows were written here, which the order has
 	verdict Verdict
 	at      int
 }

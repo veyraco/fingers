@@ -30,10 +30,12 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 	}
 	// A journal that cannot be read most likely takes no entry either. The write of the entry then says so in the words
 	// that the engine knows, and the run parks.
+	var unsent core.Epoch
 	if err == nil {
 		if closed, _, _, err := fate(entries); err == nil && closed != nil {
-			return l.endAgain(ctx, r.Fence(), l.leave(ctx, r), closed, entries[len(entries)-1].Pos)
+			return l.endAgain(ctx, r.Fence(), l.leave(ctx, r), closed, entries)
 		}
+		unsent, _ = parkedEpoch(entries) // an entry that cannot be read says nothing about what was sent
 	}
 	e := ending{outcome: core.OutcomeFailed, state: core.OrderNotFinished}
 	switch cause.Kind {
@@ -50,7 +52,10 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 			e.state = core.OrderQueued
 		}
 	}
-	return l.close(ctx, r, e)
+	if e.outcome == core.OutcomeFailed && cause.Err != nil {
+		e.failure = Fingerprint(cause.Err) // kept with the order, for the attempts that follow
+	}
+	return l.close(ctx, r, e, unsent)
 }
 
 // another decides whether the order gets another attempt by itself (FG16, FG33, W63). All of this must hold:
@@ -58,7 +63,7 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 //   - the job definition allows one more attempt;
 //   - the cause lies with the platform or a provider, and can be another one next time;
 //   - no attempt of the order left a change behind that cannot be repeated and of which nobody knows whether it was made;
-//   - no earlier attempt ended with the same error.
+//   - no earlier attempt of the order ended with the same error (runstate.OrderRow.Failures).
 //
 // What cannot be found out counts against another attempt: a person can open the order again.
 func (l *Lifecycle) another(ctx context.Context, r engine.Run, cause error) (bool, error) {
@@ -80,18 +85,7 @@ func (l *Lifecycle) another(ctx context.Context, r engine.Run, cause error) (boo
 	if slices.ContainsFunc(changes, inDoubt) {
 		return false, nil
 	}
-	if l.d.Failures == nil {
-		return rc.Attempt <= 1, nil
-	}
-	seen := false
-	err = l.ask(ctx, f, "lifecycle/failures", func(ctx context.Context) (err error) {
-		seen, err = l.d.Failures.Seen(ctx, rc, Fingerprint(cause))
-		return err
-	})
-	if isLost(err) {
-		return false, err
-	}
-	return err == nil && !seen, nil
+	return !slices.Contains(order.Failures, Fingerprint(cause)), nil
 }
 
 func attemptLeft(attempt uint16, allowed int16) bool {
@@ -102,11 +96,11 @@ func attemptLeft(attempt uint16, allowed int16) bool {
 }
 
 // canPass reports whether an error may be gone in another attempt. A request that the provider refuses, a conversation that
-// is too long and a proof check with a fault come back. So do an account that is used up, a credential that the provider
-// does not take and a model that it does not know, until a person has done something, and a step that was cut before it
-// said a word: the next attempt would only be paid for the same end.
+// is too long, a proof check with a fault and one that stayed silent for a day come back. So do an account that is used up,
+// a credential that the provider does not take and a model that it does not know, until a person has done something, and a
+// step that was cut before it said a word: the next attempt would only be paid for the same end.
 func canPass(cause error) bool {
-	if cause == nil || errors.Is(cause, errFaultyCheck) {
+	if cause == nil || errors.Is(cause, errFaultyCheck) || errors.Is(cause, errSilentCheck) {
 		return false
 	}
 	switch {

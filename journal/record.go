@@ -84,8 +84,8 @@ func (l *recordLine) pos() Pos { return Pos{Epoch: l.Epoch, Number: l.Number} }
 // wrote a field this one does not know, the first line of the entry also carries the body
 // itself. So Unpack never depends on this version knowing every field.
 //
-// Pack holds plain text, and w receives plain text. Whoever stores the record encrypts it
-// (port.Objects does), and may compress it. A run without entries is an ErrEmpty.
+// Pack holds plain text, and w receives plain text. NewRecordWriter compresses it, and whoever
+// stores the record encrypts it (port.Objects does). A run without entries is an ErrEmpty.
 func Pack(ctx context.Context, st Store, s Sealer, ref Ref, w io.Writer) error {
 	accepted, _, err := loadSealed(ctx, st, s, ref)
 	if err != nil {
@@ -220,13 +220,14 @@ func (r lineReader) next() (recordLine, error) {
 
 // Unpack is the reverse of Pack: it yields every accepted entry of the record in order, with
 // the position, kind, time and plain body it had (FP6, RC78). The body is sealed anew with s,
-// so its sealed bytes differ from those the journal held.
+// so its sealed bytes differ from those the journal held. r gives the record as it is stored,
+// compressed or not (NewRecordReader).
 //
 // The record must belong to ref. A record that is cut off, that lost or repeats a line, or
 // whose entries are not in order, is an ErrRecord; entries may have been yielded before that
 // is found, so they count only when Unpack returns nil.
 func Unpack(ctx context.Context, s Sealer, ref Ref, r io.Reader, yield func(Entry) error) error {
-	in := newLineReader(r)
+	in := newLineReader(NewRecordReader(r))
 	first, err := in.next()
 	if err != nil {
 		return fmt.Errorf("%w: first line: %w", ErrRecord, err)
@@ -328,9 +329,9 @@ func (l *recordLine) ref() (Ref, error) {
 }
 
 // RecordRef tells whose record r is, for a reader that has only the record. rest gives the
-// whole record again, from its first byte, for Unpack.
+// text of the whole record again, from its first byte, for Unpack.
 func RecordRef(r io.Reader) (ref Ref, rest io.Reader, err error) {
-	in := bufio.NewReader(r)
+	in := bufio.NewReader(NewRecordReader(r))
 	text, err := in.ReadSlice('\n')
 	if err != nil {
 		return Ref{}, nil, fmt.Errorf("%w: first line: %w", ErrRecord, err)

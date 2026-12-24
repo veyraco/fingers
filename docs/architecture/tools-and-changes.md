@@ -135,10 +135,21 @@ The row of a change outside keeps the result that was found (`toolcall.StoredRes
 The rows of an order, over all its attempts, say what the agent changed. A second attempt gets the result of a change
 that was already made instead of making it twice.
 
+A run that is taken up again gives a call whose row is done, with a stored result, that result, and asks nobody. A change
+that a person said was not made (`DecideChange`, [ownership.md](ownership.md)) gets the result
+`engine/change_not_made.txt`, and the model may call again, with a new key. For one that was made, the platform stores
+`engine/change_confirmed.txt` as its result. The engine tells a person's "not made" from its own by time: the row was
+refused after the run parked for an unknown change, and before the model answered again. The two times come from two clocks,
+that of the store and that of the copy; a person takes longer than they differ.
+
+**When a run ends, no row of it stays planned** (FG33). A row that is known never to have been sent, because the run did
+nothing behind the park of the same epoch, is refused; of any other nobody can say whether it was made.
+
 ## Labels
 
 A result says whether its content comes from outside (`port.TrustLabel`). The label and the flag "private data was
 read" go with the run into later turns, summaries and attempts. The store joins the flags of a run into its order with the rows of
-changing calls, at a park and at an end ([ownership.md](ownership.md)). Today the engine gives them to the store only with the rows:
-the life cycle does not yet pass `Run.Flags` on at a park or an end, and a further attempt does not start with them
-([FX-50.md](../built/FX-50.md)).
+changing calls, at a park and at an end ([ownership.md](ownership.md)). An attempt of an order, and a sub-job, starts with
+the flags that its order has (`StartContext`), and its sandbox has them before the first command. What a call of an answer
+reads after the rows were written is written once more before the next call of that answer that changes something starts, so
+that a sub-job never starts with fewer flags than its order has (FG51).
