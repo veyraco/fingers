@@ -62,14 +62,17 @@ func (a *actor) Changes() (rows []runstate.ChangeRow, err error) {
 	return rows, err
 }
 
-// Ready implements ContextRun.
+// Ready implements ContextRun. The lease is asked first, as before a step of the run itself, and then whether the run may still act.
 func (a *actor) Ready(after time.Duration) error {
 	if after > 0 {
 		if err := a.halt.sleep(a.e.d.RT, after); err != nil {
 			return err
 		}
 	}
-	return a.proved()
+	if err := a.proved(); err != nil {
+		return err
+	}
+	return a.granted()
 }
 
 // Note implements ContextRun.

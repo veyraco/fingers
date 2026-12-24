@@ -30,6 +30,10 @@ var ErrLost = errors.New("engine: the run is held by another copy")
 // ErrStopped means that a person stopped the run (FG54).
 var ErrStopped = errors.New("engine: the run was stopped")
 
+// ErrNotAllowed means that the run may not act any more: an emergency stop holds it back, or the person it acts for lost the right
+// (AD21, RC93). The error that says so also has the reason, and with it the run parks.
+var ErrNotAllowed = errors.New("engine: the run may not act any more")
+
 // LeaseView is what a run may know about the lease of its copy (FG29). shard.Keeper implements it.
 type LeaseView interface {
 	// Valid reports whether the lease can still be proved. While it is false no model call and no change starts.
@@ -274,8 +278,10 @@ type ContextRun interface {
 	Rebuild(blocks []dialect.Block) error
 	// Changes returns the change rows of the order, those of earlier attempts among them.
 	Changes() ([]runstate.ChangeRow, error)
-	// Ready waits, and then returns when the lease of the copy can be proved. A hook calls it before each model step of its
-	// own (FG29). The error is ErrStopped or ErrLost, and then the hook does nothing more.
+	// Ready waits, and then returns when the lease of the copy can be proved and the run may still act. A hook calls it before
+	// each model step of its own, also before each further try (FG29, AD21). The error is ErrStopped, ErrLost or ErrNotAllowed, as
+	// errors.Is tells, and then the hook does nothing more. BeforeStep returns it as it is, and the run parks with its reason;
+	// OnModelError asks for another try without a wait, and the engine finds the same reason in front of it.
 	Ready(after time.Duration) error
 	// Note is a place for what the hook wants to know about the run at its next call. It is empty when the run comes to
 	// this copy, and gone with it.

@@ -366,7 +366,8 @@ func outputOf(m dialect.ModelRecord) uint32 {
 	return most
 }
 
-// ask makes one model step and reads its answer. The error is ErrStopped or ErrLost when the run must not go on.
+// ask makes one model step and reads its answer. The error is ErrStopped, ErrLost or ErrNotAllowed when the
+// run must not go on.
 func (c *Control) ask(ctx context.Context, r engine.ContextRun, q question, report *Report) (a policy.SummaryAnswer, err error) {
 	family := c.d.Families[q.model.Family]
 	if family == nil {
@@ -466,7 +467,8 @@ func read(
 	}
 }
 
-// why returns the reason of an error: a stop or a loss of the run ends every wait with an error of another kind.
+// why returns the reason of an error: a stop or a loss of the run ends every wait with an error of another kind. When the run may
+// not act any more, that counts more than what a model answered.
 func (c *Control) why(r engine.ContextRun, err error) error {
 	if halt := r.Ready(0); halt != nil {
 		return halt

@@ -151,6 +151,11 @@ func (e *ending) Error() string {
 	return fmt.Sprintf("engine: the run reached limit %d", e.limit)
 }
 
+// Is makes the two answers of actor.granted known to a hook as ErrNotAllowed.
+func (e *ending) Is(target error) bool {
+	return target == ErrNotAllowed && (e.park == core.ParkEmergencyStop || e.park == core.ParkNeedsApprovalAgain)
+}
+
 func parks(why core.ParkReason, note string) error { return &ending{park: why, note: note} }
 
 // tooLongAsks is how often the host is asked in a turn about a conversation that is too long, while no compaction comes

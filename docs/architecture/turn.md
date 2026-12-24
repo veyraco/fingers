@@ -57,7 +57,7 @@ anywhere. What happens then is in "How a stretch of a run ends". At each move th
 | Step | Phase | Work |
 | --- | --- | --- |
 | 1 Check | `check` | In this order: the shard and the proof of the lease; a hand-over; emergency stop; rights that were taken away; limits; messages of people. From memory only, except the entry for a message that arrived |
-| 2 Build | `build` | The messages of the turn are encoded, each once, and added to the pieces. `ContextControl.BeforeStep` may compact. Nothing that was sent before is encoded again |
+| 2 Build | `build` | The messages of the turn are encoded, each once, and added to the pieces. `ContextControl.BeforeStep` may compact; before each model step of a compaction the lease, an emergency stop and the rights are asked, as in step 3. Nothing that was sent before is encoded again |
 | 3 Send | `send` | One `port.ModelStepper.Step`, after another look at the lease, an emergency stop and the rights |
 | 4 Read | `read` | The stream becomes neutral events. Half a tool call never runs |
 | 5 Record | `answer` | Journal write 1, and at the same moment one row in the run store for every changing call |
@@ -93,7 +93,7 @@ conversation reads the journal (`Run.Transcript`).
 | The copy holds the shard under the epoch of the run (`LeaseView.Fence`) | The run stops here and writes nothing more |
 | The lease can be proved (`LeaseView.Valid`) | The run waits, and looks again a moment later. The same before every model step and every tool call |
 | The shard goes to another copy | The run leaves without a further entry; the next holder begins the next turn |
-| Emergency stop, rights (`Definitions.Stopped`, `Access.StillAllowed`) | The run parks with the reason; an emergency stop goes first when both hold. The same before every try of a model step, and twice before every tool call |
+| Emergency stop, rights (`Definitions.Stopped`, `Access.StillAllowed`) | The run parks with the reason; an emergency stop goes first when both hold. The same before every try of a model step, those of a compaction among them, and twice before every tool call |
 | Limits | The attempt ends, see below |
 
 ### Limits
@@ -129,7 +129,9 @@ or tool call has arrived.
 | The answer is larger than a journal entry can be | The same |
 
 Before every try an emergency stop and the rights are asked again (`granted` in `engine/check.go`): the waits between tries can take
-minutes, and so can a compaction in front of the first one. A no ends the tries, and the run parks.
+minutes, and so can a compaction in front of the first one. A no ends the tries, and the run parks. The model steps of a compaction
+are asked for in the same way, each try of each of them: `ContextRun.Ready` gives the hook the no as `ErrNotAllowed`, the hook does
+nothing more, and the run parks with the same reason ([compaction.md](compaction.md#one-compaction)).
 
 Why an answer ended decides about its calls (GR645, GR670):
 
@@ -355,7 +357,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | A run with six changing calls stays below the state writes that FG28 allows | `TestSixChangesAreFourteenWrites` |
 | No tool starts before write 1 and its row; no model step and no tool starts without a proved lease | Every test on the rig: `ordered` and the guards in `rig_test.go` |
 | After a stop no tool and no compaction starts; the run is closed | `TestStopBeforeTheNextTool`, `TestNoCompactionAfterStop`, `TestSignalsOfParkedRun` |
-| After an emergency stop, or after a right was taken away, no call and no try of a model step begins: among the calls of an answer, while reads wait for a place, between the check and the call, with a yes, after a takeover. The run parks with its reason and makes each change once when it goes on | `engine/granted_test.go`; `engine/external/granted_test.go` for the external loop; `toolcall/start_test.go` for the yes and the rows; the scenario `taken-away` |
+| After an emergency stop, or after a right was taken away, no call and no try of a model step begins: among the calls of an answer, while reads wait for a place, between the check and the call, with a yes, after a takeover. The run parks with its reason and makes each change once when it goes on | `engine/granted_test.go`; `engine/external/granted_test.go` for the external loop; `toolcall/start_test.go` for the yes and the rows; `TestANoDuringACompaction` in `engine/compact/control` for the model steps of a compaction; the scenario `taken-away` |
 | An answer of a tool within the grace after a stop counts; a later one does not, and the row tells what happened | `TestAnswerAfterStop` |
 | A broken answer runs no call; one that broke before its first part is asked again | `TestBrokenStream` |
 | A conversation that is too long is asked again once after a compaction, and not for ever without one | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong`, `TestProviderStaysAway` and `TestNeverASummary` in `engine/compact/control` with real compactions |

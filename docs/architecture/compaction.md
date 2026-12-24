@@ -25,7 +25,7 @@ cut short because the window was nearly full, one compaction is made too.
 
 A provider that does not answer does not end the attempt (RC74, U81):
 
-1. While it is busy or down, the compaction is tried again for five minutes.
+1. While it is busy or down, the compaction is tried again for five minutes, as long as the run may act.
 2. Then the run goes on to the next model of its manifest, which makes the compaction, with five minutes of its own. When
    the provider is switched off, the route moved or the connection is gone, this happens at once. The run stays on that
    model after the compaction, because the one before it has just failed.
@@ -63,7 +63,10 @@ refusal: waiting would change nothing. It does not park, because a parked run wo
    never waits for a text. The changes, each with its key, come from the change rows of the run. The files come from the
    calls of the older turns.
 3. **Summary.** One model step, asked by the task of the run. No lock is held and no other run waits. After a stop none
-   starts, and a stop ends the wait for one (DV-02).
+   starts, and a stop ends the wait for one (DV-02). Before each question, also before each further try, an emergency stop
+   and the rights of the run are asked (AD21, RC93). After a no nothing more is asked, of no model, and nothing of the
+   compaction is written, also when a summary has just come. A question that is out already goes to its end. The run parks with
+   the reason of the no, and when it goes on, a compaction that is still needed begins anew.
 4. **Journal.** The `compacted` entry has the summary and the facts, each in a field of its own. It also has one record for
    each model call that was made for this summary, with its connection, its model and its usage, also for a call that broke
    off. Their tokens count in the totals of the run, and they are no turns. Nothing is billed from them (MT19).

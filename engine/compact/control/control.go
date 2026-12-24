@@ -8,7 +8,8 @@
 //   - The journal comes first. The request after a compaction is made from the journal as any copy would make it, so a run
 //     that another copy takes over sends the same bytes. Notes in the place of old results are the one exception: they are
 //     not in the journal, and another copy starts with the whole results.
-//   - A summary that was not finished replaces nothing (DV-53), and after a stop no summary is asked for (DV-02).
+//   - A summary that was not finished replaces nothing (DV-53), and after a stop no summary is asked for (DV-02). The same
+//     holds after an emergency stop and when a right was taken away (AD21).
 //   - Only the run's own task waits for a summary, and it holds no lock meanwhile.
 //   - A summary never stands for the order: the order stays in front of it word for word. The model that summarizes reads
 //     it as before, because it says what the work is for.
@@ -303,7 +304,7 @@ func is[T error](err error) bool {
 
 // halted reports whether the run must not go on.
 func halted(err error) bool {
-	return errors.Is(err, engine.ErrStopped) || errors.Is(err, engine.ErrLost)
+	return errors.Is(err, engine.ErrStopped) || errors.Is(err, engine.ErrLost) || errors.Is(err, engine.ErrNotAllowed)
 }
 
 // counter returns the counter of an organization, and drops those that no run has used for keepCounter (GR608).
