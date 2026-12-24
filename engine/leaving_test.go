@@ -127,38 +127,52 @@ func TestAMessageWhileTheShardLeaves(t *testing.T) {
 	}
 }
 
-// A copy that gives a shard away starts no run of it, whatever a wake or a sweep finds: the next holder does (FG29).
+// A copy that gives a shard away starts no run of it, whatever a wake or a sweep finds: the next holder does (FG29). A copy that
+// ends starts nothing at all; one that only gives some shards to another copy goes on starting the runs of the others.
 func TestNoRunStartsWhileTheShardLeaves(t *testing.T) {
-	play(t, 5, 3*time.Minute, []fake.Tool{sets(3 * time.Second)}, func(r *rig) func() {
-		m := r.add("a", 1, Hooks{})
-		j := r.place(nil)
-		check(r.script.AddFor(j.rc.Run, r.says("set>a", "set>b", "set>c", "set>d"), r.says(allDone)))
-		var late *job
-		r.when("call set", 500*time.Millisecond, m.drain)
-		r.whenLeaving(m, j, func(core.Runtime) {
-			r.add("b", 2, Hooks{})
-			for late == nil || late.row().RunShard != j.row().RunShard {
-				late = r.place(nil)
-				check(r.script.AddFor(late.rc.Run, r.says(allDone)))
-			}
-			late.send(journal.SignalSteer, 1, "Take the blue ones.")
-			for _, why := range []WakeReason{WakePlaced, WakeResume, WakeSignal} {
-				if status := m.e.Wake(r.org, late.rc.Run, why); status != WakeNotHolder {
-					t.Errorf("a wake for the reason %d got the answer %d", why, status)
+	for name, one := range map[string]bool{"the copy ends": false, "only the shard goes": true} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5, 3*time.Minute, []fake.Tool{sets(3 * time.Second)}, func(r *rig) func() {
+				m := r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				check(r.script.AddFor(j.rc.Run, r.says("set>a", "set>b", "set>c", "set>d"), r.says(allDone)))
+				var late *job
+				r.when("call set", 500*time.Millisecond, func() {
+					if !one {
+						m.drain()
+						return
+					}
+					m.rt.Go("lose", func() {
+						m.e.Lose(j.row().RunShard)
+						m.drain() // the store gives the shard to the next copy only now
+					})
+				})
+				r.whenLeaving(m, j, func(core.Runtime) {
+					r.add("b", 2, Hooks{})
+					for late == nil || late.row().RunShard != j.row().RunShard {
+						late = r.place(nil)
+						check(r.script.AddFor(late.rc.Run, r.says(allDone)))
+					}
+					late.send(journal.SignalSteer, 1, "Take the blue ones.")
+					for _, why := range []WakeReason{WakePlaced, WakeResume, WakeSignal} {
+						if status := m.e.Wake(r.org, late.rc.Run, why); status != WakeNotHolder {
+							t.Errorf("a wake for the reason %d got the answer %d", why, status)
+						}
+					}
+				})
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if late == nil {
+						t.Fatal("the shard never left")
+					}
+					late.ended(core.OutcomeFinished)
+					if first := late.entries()[0].Pos.Epoch; first != 2 {
+						t.Errorf("the late run began under epoch %d", first)
+					}
 				}
-			}
+			})
 		})
-		return func() {
-			j.ended(core.OutcomeFinished)
-			if late == nil {
-				t.Fatal("the shard never left")
-			}
-			late.ended(core.OutcomeFinished)
-			if first := late.entries()[0].Pos.Epoch; first != 2 {
-				t.Errorf("the late run began under epoch %d", first)
-			}
-		}
-	})
+	}
 }
 
 // A yes to a run that keeps its place is used or refused, also at the moment in which the shard begins to leave. When Approve says
