@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"runtime/metrics"
 	"strconv"
 	"strings"
 	"syscall"
@@ -17,6 +18,7 @@ type Used struct {
 	Objects uint64        // allocated
 	Bytes   uint64        // allocated
 	Forced  uint32        // collections that the program asked for itself
+	Collect time.Duration // processor time of the collector, as the runtime reckons it at the end of each cycle
 	cycles  uint32        // of the collector
 }
 
@@ -24,7 +26,16 @@ type Used struct {
 func UsedNow() Used {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
-	return Used{At: time.Now(), CPU: cpu(), Objects: m.Mallocs, Bytes: m.TotalAlloc, Forced: m.NumForcedGC, cycles: m.NumGC}
+	return Used{Collect: collecting(), At: time.Now(), CPU: cpu(), Objects: m.Mallocs, Bytes: m.TotalAlloc, Forced: m.NumForcedGC, cycles: m.NumGC}
+}
+
+func collecting() time.Duration {
+	sample := []metrics.Sample{{Name: "/cpu/classes/gc/total:cpu-seconds"}}
+	metrics.Read(sample)
+	if sample[0].Value.Kind() != metrics.KindFloat64 {
+		return 0
+	}
+	return time.Duration(sample[0].Value.Float64() * float64(time.Second))
 }
 
 func cpu() time.Duration {

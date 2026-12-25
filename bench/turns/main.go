@@ -4,6 +4,9 @@
 //	go run ./bench/turns                    every part, about five minutes
 //	go run ./bench/turns -measure start     one part
 //	go run ./bench/turns -skew              the part "skew"
+//	go run ./bench/turns -rounds 3 -variants "server:;inside:-server=false"
+//
+// By default the copy has every hook of a product and stands behind its service on a port of this machine.
 //
 // The journal is in memory, so GT1's limit for a turn with its two journal writes is not measured here.
 // docs/notes/bench/README.md describes the output.
@@ -37,6 +40,7 @@ type options struct {
 	resultBytes int
 	starts      int // runs per second in the part "start"
 	longTurns   int
+	server      bool // the copy stands behind its service
 }
 
 func main() {
@@ -55,7 +59,12 @@ func main() {
 	flag.IntVar(&o.resultBytes, "result-bytes", 4096, "the text of a tool result")
 	flag.IntVar(&o.starts, "starts", 100, "runs per second that the part start places")
 	flag.IntVar(&o.longTurns, "long-turns", 200, "the turns of the run in the part long")
+	flag.BoolVar(&o.server, "server", true, "every hook of a product, and the runs are woken through the service of the copy")
+	spread := kit.SpreadFlags()
 	flag.Parse()
+	if spread.Wanted() {
+		kit.Exit(spread.Run("turns", *out))
+	}
 	runtime.GOMAXPROCS(*procs)
 
 	var err error
@@ -73,7 +82,7 @@ func main() {
 	report := kit.NewReport("turns", map[string]any{
 		"family": o.family, "gomaxprocs": *procs, "rates": o.rates, "think_ms": o.think.Milliseconds(), "for_s": o.seconds.Seconds(),
 		"turns_per_run": o.turns, "pieces": o.pieces, "answer_bytes": o.answerBytes, "result_bytes": o.resultBytes,
-		"starts_per_s": o.starts, "long_turns": o.longTurns, "measure": parts, "stores": "in memory",
+		"starts_per_s": o.starts, "long_turns": o.longTurns, "measure": parts, "server": o.server, "stores": "in memory",
 	})
 	err = o.measure(parts, report.Metrics)
 	kit.Exit(errors.Join(report.Write(*out), err))
@@ -160,6 +169,8 @@ type result struct {
 	bytes      float64       // per turn
 	request    float64       // bytes per request
 	statements float64       // per turn
+	used       time.Duration // processor time in all
+	collector  time.Duration // of that, the collector
 }
 
 const organizations = 20
@@ -198,7 +209,7 @@ func (o options) load(text *kit.Text, l load) (r result, err error) {
 		}
 	}
 	c, err = kit.NewCopy(kit.Setup{
-		Family: o.family, Tools: kit.Tools(text),
+		Family: o.family, Tools: kit.Tools(text), Server: o.server,
 		Answer: func(run *kit.Run, req port.StepRequest) kit.Answer {
 			if counts.Load() && len(req.Content.Sections) > 0 {
 				requests.Add(1)
@@ -274,6 +285,7 @@ func (o options) load(text *kit.Text, l load) (r result, err error) {
 		return r, errors.New("no turn ended")
 	}
 	r.took = after.At.Sub(before.At)
+	r.used, r.collector = after.CPU-before.CPU, after.Collect-before.Collect
 	r.cpu = time.Duration(float64(after.CPU-before.CPU) / done)
 	r.objects, r.bytes = float64(after.Objects-before.Objects)/done, float64(after.Bytes-before.Bytes)/done
 	r.request, r.statements = float64(sent.Load())/float64(max(requests.Load(), 1)), statements/done
@@ -307,6 +319,7 @@ func (r result) metrics() map[string]any {
 		"generator_cpu_ms_per_turn": kit.Millis(r.generator), "generator_cpu_share": kit.Share(r.generator, r.cpu),
 		"cpu_used": kit.Round(r.cpu.Seconds()*r.rate(), 2), "allocations_per_turn": kit.Round(r.objects, 0),
 		"allocated_bytes_per_turn": kit.Round(r.bytes, 0), "request_bytes": kit.Round(r.request, 0),
+		"collector_cpu_share":       kit.Share(r.collector, r.used),
 		"store_statements_per_turn": kit.Round(r.statements, 2), "collector_pause": kit.Times(r.pauses),
 	}
 }

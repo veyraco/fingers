@@ -26,7 +26,7 @@ func (o options) long(text *kit.Text) (any, error) {
 	}
 	ended := make(chan journal.Ref, 1)
 	c, err := kit.NewCopy(kit.Setup{
-		Family: o.family, Tools: kit.Tools(text), Turns: turns + 1, Keep: true,
+		Family: o.family, Tools: kit.Tools(text), Turns: turns + 1, Keep: true, Server: o.server, Record: kit.NeverCompact,
 		Answer: func(run *kit.Run, _ port.StepRequest) kit.Answer {
 			return kit.Answer{Data: streams[min(run.Steps, turns-1)], Usage: port.Usage{Input: 1000, Output: 100}}
 		},

@@ -1,8 +1,8 @@
 // Command waiting measures runs that wait, inside one process: the memory of a run while the model thinks, what the waiting
-// runs do to those that work (gate GT3, measurement ME-2), how fast the shards of a dead copy find another one, and how long
-// a run waits for the longest turn of its shard when a copy gives its shards away.
+// runs do to those that work (gate GT3, measurement ME-2), how fast the shards and the runs of a dead copy find another one
+// (GT12), and how long a run waits for the longest turn of its shard when a copy gives its shards away.
 //
-//	go run ./bench/waiting                  every part, about four minutes and up to 3 GiB
+//	go run ./bench/waiting                  every part, about six minutes and up to 4 GiB
 //	go run ./bench/waiting -runs 2000,5000,8000 -hold 8h -measure memory
 //
 // The stores are in memory. The journals of the waiting runs are thrown away, because in an installation they are not in the
@@ -19,6 +19,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +38,8 @@ type options struct {
 	histories []int
 	hold      time.Duration
 
+	server     bool          // the copies stand behind their service
+	active     int           // runs that work while the others wait
 	copies     int           // engine copies before one dies
 	plan       int           // the planned runs of a copy
 	shards     int           // of the installation
@@ -47,11 +50,12 @@ type options struct {
 	handoverShards int
 	shardRuns      int
 	longest        time.Duration
+	again          time.Duration // from the first death to the second
 }
 
 func main() {
 	var o options
-	measure := flag.String("measure", "all", "all, or some of memory,shards,handover")
+	measure := flag.String("measure", "all", "all, or some of memory,shards,handover,takeover; also untouched, for the first history alone")
 	runs := flag.String("runs", "500,1000,2000", "how many runs wait, one step after the other")
 	histories := flag.String("histories", "24576,204800", "the bytes of tool results in the conversation of a waiting run")
 	out := flag.String("out", "", "write the result to this file too")
@@ -66,7 +70,14 @@ func main() {
 	flag.IntVar(&o.handoverShards, "handover-shards", 64, "the run shards in the part handover")
 	flag.IntVar(&o.shardRuns, "shard-runs", 5, "the runs of a shard in the part handover")
 	flag.DurationVar(&o.longest, "longest-turn", 20*time.Second, "the longest turn in the part handover")
+	flag.DurationVar(&o.again, "second-death", 0, "in the part takeover, a second copy dies so long after the first; 0: none")
+	flag.BoolVar(&o.server, "server", true, "every hook of a product, and the runs are woken through the service of the copy")
+	flag.IntVar(&o.active, "active", 50, "the runs that work while the others wait")
+	spread := kit.SpreadFlags()
 	flag.Parse()
+	if spread.Wanted() {
+		kit.Exit(spread.Run("waiting", *out))
+	}
 
 	var errs [3]error
 	o.runs, errs[0] = kit.Ints(*runs)
@@ -77,13 +88,14 @@ func main() {
 	}
 	parts := strings.Split(*measure, ",")
 	if *measure == "all" {
-		parts = []string{"memory", "shards", "handover"}
+		parts = []string{"memory", "shards", "handover", "takeover"}
 	}
 	report := kit.NewReport("waiting", map[string]any{
 		"family": o.family, "runs": o.runs, "histories": o.histories, "hold_s": o.hold.Seconds(), "copies": o.copies, "plan_runs": o.plan,
 		"shards": o.shards, "store_latency_ms": kit.Millis(o.latency), "turns_per_s_of_a_copy": o.turnRate,
 		"statements_per_turn": o.turnWrites, "handover_shards": o.handoverShards, "runs_per_shard": o.shardRuns,
-		"longest_turn_s": o.longest.Seconds(), "measure": parts, "stores": "in memory",
+		"longest_turn_s": o.longest.Seconds(), "active_runs": o.active, "second_death_s": o.again.Seconds(), "server": o.server,
+		"measure": parts, "stores": "in memory",
 	})
 	err := o.measure(parts, report.Metrics)
 	kit.Exit(errors.Join(report.Write(*out), err))
@@ -101,6 +113,9 @@ func (o options) check() error {
 }
 
 func (o options) measure(parts []string, metrics map[string]any) error {
+	if at := slices.Index(parts, "takeover"); at >= 0 && at != len(parts)-1 {
+		return errors.New("takeover comes last: it leaves the tasks of dead copies behind")
+	}
 	for _, part := range parts {
 		var got any
 		var err error
@@ -112,6 +127,8 @@ func (o options) measure(parts []string, metrics map[string]any) error {
 		case "untouched": // and this one
 			got, err = o.history(o.histories[0], true)
 		case "shards":
+			got, err = o.shardsOnly()
+		case "takeover":
 			got, err = o.takeover()
 		case "handover":
 			got, err = o.handover()
@@ -157,7 +174,7 @@ func (o options) child(own, part string, history int) (map[string]any, error) {
 	}
 	var text bytes.Buffer
 	child := exec.Command(own, "-measure", part, "-histories", strconv.Itoa(history), "-runs", strings.Join(runs, ","),
-		"-hold", o.hold.String(), "-family", o.family)
+		"-hold", o.hold.String(), "-family", o.family, "-server="+strconv.FormatBool(o.server), "-active", strconv.Itoa(o.active))
 	child.Stdout, child.Stderr = &text, os.Stderr
 	if err := child.Run(); err != nil {
 		return nil, fmt.Errorf("%s of %d bytes: %w", part, history, err)
@@ -189,7 +206,7 @@ var first = kit.Org(workers)
 // are watched for a while, with a few runs that work beside them. When the memory is untouched, no collection is forced and
 // nothing is given back from the first run on, so the resident size is the one that an installation would see.
 func (o options) history(size int, untouched bool) (any, error) {
-	const resultBytes, organizations, active, think = 8 << 10, 20, 50, 500 * time.Millisecond
+	const resultBytes, organizations, think = 8 << 10, 20, 500 * time.Millisecond
 	text := kit.NewText(1 << 20)
 	turns := (size + resultBytes - 1) / resultBytes
 	list := make([]kit.Call, turns)
@@ -215,6 +232,7 @@ func (o options) history(size int, untouched bool) (any, error) {
 	usage := port.Usage{Input: 1000, Output: 100}
 	c, err = kit.NewCopy(kit.Setup{
 		Family: o.family, Tools: kit.Tools(text), Journal: func(s journal.Store) journal.Store { return noted{s} },
+		Server: o.server, Record: kit.NeverCompact, // a conversation without a journal cannot be made shorter
 		Answer: func(run *kit.Run, _ port.StepRequest) kit.Answer {
 			switch {
 			case run.Org >= workers:
@@ -290,7 +308,7 @@ func (o options) history(size int, untouched bool) (any, error) {
 		start = kit.MemoryNow()
 	}
 	used := kit.UsedNow()
-	for n := range active {
+	for n := range o.active {
 		if err := c.Place(workers+n, nil); err != nil {
 			return nil, err
 		}
@@ -300,8 +318,11 @@ func (o options) history(size int, untouched bool) (any, error) {
 	if untouched {
 		out["at_the_end_of_the_hold"] = sizes(placed) // with what the runs that work take
 	}
-	pauses := used.Pauses()
+	pauses, now := used.Pauses(), kit.UsedNow()
+	out["collector_cpu_ms_per_s"] = kit.Round(kit.Millis(now.Collect-used.Collect)/now.At.Sub(used.At).Seconds(), 2)
+	out["collector_cpu_share"] = kit.Share(now.Collect-used.Collect, now.CPU-used.CPU)
 	mu.Lock()
+	out["turns_per_s_beside_them"] = kit.Round(float64(len(own))/now.At.Sub(used.At).Seconds(), 1)
 	over = true
 	mu.Unlock()
 	for began := time.Now(); c.Running() > placed; time.Sleep(50 * time.Millisecond) {

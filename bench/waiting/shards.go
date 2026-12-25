@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/veyraco/fingers/bench/internal/kit"
@@ -18,30 +17,11 @@ import (
 	"github.com/veyraco/fingers/shard"
 )
 
-// site is the connection of one copy to the run store: every statement takes a while, and after the death of the copy none
-// ever ends.
-type site struct {
-	*kit.Statements
-	latency time.Duration
-	dead    atomic.Bool
-}
-
-// Point implements core.Runtime.
-func (s *site) Point(name string) {
-	if s.dead.Load() {
-		select {}
-	}
-	s.Statements.Point(name)
-	if !strings.HasSuffix(name, "/answer") {
-		s.Sleep(s.latency)
-	}
-}
-
 // member is one engine copy as the keeper sees it. It holds runs and does nothing with them: it lists the runs of a shard when
 // it gets one, as the engine does.
 type member struct {
 	id     core.CopyID
-	site   *site
+	site   *kit.Statements
 	store  runstate.Store
 	keeper *shard.Keeper
 	listed func(g runstate.ShardGrant)
@@ -141,7 +121,8 @@ func (o options) installation(copies, runs int) (*installation, error) {
 		}
 	}
 	for n := range copies {
-		s := &site{Statements: kit.NewStatements(in.rt), latency: o.latency}
+		s := kit.NewStatements(in.rt)
+		s.Latency = o.latency
 		m := &member{id: core.CopyID{byte(n + 1)}, site: s, store: in.db.Connect(s), listed: in.listed, held: map[core.RunShard]int{}}
 		m.keeper = shard.New(s, m.store, m.id, shard.Config{PlanRuns: o.plan, Address: fmt.Sprint("copy-", n), Zone: "zone-1"}, m)
 		in.members = append(in.members, m)
@@ -198,9 +179,9 @@ func (in *installation) stop() {
 	all.Wait()
 }
 
-// takeover measures the numbers of package shard that are guesses: the shards that a copy moves at once, those of its first
+// shardsOnly measures the numbers of package shard that are guesses: the shards that a copy moves at once, those of its first
 // claim, and the pause between two looks.
-func (o options) takeover() (any, error) {
+func (o options) shardsOnly() (any, error) {
 	first, err := o.installation(1, o.plan*9/10)
 	if err != nil {
 		return nil, err
@@ -260,7 +241,7 @@ func (o options) death(percent int) (any, error) {
 		m.mu.Unlock()
 	}
 	_, before, _ := in.looks()
-	victim.site.dead.Store(true)
+	victim.site.Kill()
 	in.mu.Lock()
 	in.dead, in.died = victim.id, in.rt.Steady()
 	in.mu.Unlock()
@@ -326,7 +307,7 @@ func (o options) handover() (any, error) {
 		waits []time.Duration
 	)
 	c, err := kit.NewCopy(kit.Setup{
-		Family: o.family, Tools: kit.Tools(text), Shards: uint16(o.handoverShards),
+		Family: o.family, Tools: kit.Tools(text), Shards: uint16(o.handoverShards), Server: o.server,
 		Answer: func(run *kit.Run, _ port.StepRequest) kit.Answer {
 			draw := (run.Number*7919 + run.Steps*104729) % 1000
 			takes := o.longest / 10 * time.Duration(100+draw) / 1000

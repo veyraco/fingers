@@ -67,6 +67,27 @@ func TestTheErrorCountsARequestAfterACompaction(t *testing.T) {
 	}
 }
 
+// Leaving older pictures out changes the messages in the middle (FG26). That is no break, a change without it is one.
+func TestFewerPicturesAreNoBreak(t *testing.T) {
+	const picture, gone = `{"type":"image","n":1}`, `{"type":"text","n":1}`
+	for name, c := range map[string]struct {
+		before, now     string
+		trimmed, breaks int
+	}{
+		"one picture gave way":           {picture + "," + picture, gone + "," + picture, 1, 0},
+		"a change with all its pictures": {picture + "," + gone, gone + "," + picture, 0, 1},
+	} {
+		var mu sync.Mutex
+		run, all := &kit.Run{Data: &state{}}, &totals{}
+		all.look(&mu, run, content("rules", "["+c.before+plainMark+"]"))
+		run.Steps = 1
+		all.look(&mu, run, content("rules", "["+c.now+plainMark+"]"))
+		if all.trimmed != c.trimmed || all.breaks != c.breaks {
+			t.Errorf("%s: %d requests left pictures out and %d broke the rule, want %d and %d", name, all.trimmed, all.breaks, c.trimmed, c.breaks)
+		}
+	}
+}
+
 func TestCheckRefusesARunWithoutATurn(t *testing.T) {
 	for turns, fits := range map[int]bool{-1: false, 0: false, 1: true} {
 		if err := (options{turns: turns}).check(); (err == nil) != fits {
