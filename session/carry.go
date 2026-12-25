@@ -168,7 +168,7 @@ func (c *carrier) take(e *Entry, onWay map[string]bool) error {
 	}
 	last := c.out[len(c.out)-1]
 	for _, r := range refs {
-		r.Entry = uint32(min(1, len(last.Entries)))
+		r.Entry = uint32(len(last.Entries))
 	}
 	last.Entries = append(last.Entries, entry)
 	last.Pictures = append(last.Pictures, refs...)
