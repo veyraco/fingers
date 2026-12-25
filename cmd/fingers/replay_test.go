@@ -411,6 +411,11 @@ func (r *replayed) compare(t *testing.T) {
 			t.Errorf("the model reads %q, want %q", at(g[i], text), at(w, text))
 		}
 	}
+	for _, record := range only(want, "approval_request") { // this program has no servers, so it does not know the one of the tool
+		if server, _ := at(record, "tool.server").(string); server != "builtin" {
+			record["summary"] = strings.Replace(record["summary"].(string), server+": ", "(unknown): mcp__"+server+"__", 1)
+		}
+	}
 	equal("approval_request", "tool_call_id", "kind", "summary")
 	equal("approval_resolved", "decision")
 	equal("file_changed", "path", "change", "additions", "deletions", "tool_call_id")

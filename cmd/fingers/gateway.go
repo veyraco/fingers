@@ -45,6 +45,9 @@ type memoryLink interface {
 type gateway struct {
 	port.ToolGateway
 	memory memoryLink // nil: the model has no memory tools
+	// only names the tools that the caller allows; nil: all. The engine shows and calls what the catalogue has, so what is not
+	// allowed is not in it. The memory tools have a switch of their own.
+	only []string
 
 	mu     sync.Mutex
 	edited map[core.ToolKey]json.RawMessage
@@ -63,10 +66,15 @@ func (g *gateway) edit(key core.ToolKey, arguments json.RawMessage) {
 // Catalogue implements port.ToolGateway.
 func (g *gateway) Catalogue(ctx context.Context, m port.ManifestRef) (port.ToolCatalogue, error) {
 	c, err := g.ToolGateway.Catalogue(ctx, m)
-	if err != nil || g.memory == nil {
+	if err != nil || g.memory == nil && g.only == nil {
 		return c, err
 	}
-	c.Core = slices.Clone(c.Core)
+	banned := func(d port.ToolDef) bool { return g.only != nil && !slices.Contains(g.only, d.Name) }
+	c.Core = slices.DeleteFunc(slices.Clone(c.Core), banned)
+	c.Deferred = slices.DeleteFunc(slices.Clone(c.Deferred), banned)
+	if g.memory == nil {
+		return c, nil
+	}
 	limits := map[string]port.ToolLimit{}
 	for name, limit := range c.Limits {
 		limits[name] = limit

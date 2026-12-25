@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"slices"
 	"time"
 
 	"github.com/veyraco/fingers/dialect"
@@ -58,8 +57,8 @@ func newDefinitions(m model, texts ...string) definitions {
 	return d
 }
 
-// manifest returns the manifest of a job with the tools of the catalogue that only names. nil names every tool.
-func (d definitions) manifest(c port.ToolCatalogue, only []string) *port.Manifest {
+// manifest returns the manifest of a job with the tools of the catalogue.
+func (d definitions) manifest(c port.ToolCatalogue) *port.Manifest {
 	one := func(kind, id string) port.DefinitionVersion {
 		return port.DefinitionVersion{Kind: kind, ID: id, Version: 1}
 	}
@@ -70,9 +69,7 @@ func (d definitions) manifest(c port.ToolCatalogue, only []string) *port.Manifes
 		Models: []port.ConnectionRef{d.ref}, Catalogue: 1,
 	}
 	for _, tool := range c.Core {
-		if only == nil || slices.Contains(only, tool.Name) {
-			doc.Tools = append(doc.Tools, tool.Name)
-		}
+		doc.Tools = append(doc.Tools, tool.Name)
 	}
 	return doc
 }

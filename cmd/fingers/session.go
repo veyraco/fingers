@@ -86,7 +86,7 @@ type activeRun struct {
 	steered int  // of talk.mu: the steering messages at the front of the queue that the job has
 
 	turnOpen bool   // turn_start was sent
-	turnHeld bool   // the engine began a turn, and nothing came up in it yet
+	limited  bool   // a limit was reached and its turn is over: what the engine still says while it stops is no turn
 	retries  int    // the tries of the model call that failed
 	retryErr string // why the last one did
 	failed   bool   // an answer told the failure of the run
@@ -155,7 +155,8 @@ func (t *talk) add(kind string, members object) (id string) {
 		t.link.Log("error", "an entry of the session was not kept", map[string]any{"error": err.Error()})
 		return e.ID
 	}
-	if kind != entryMessage {
+	// A message, a compaction and an approval have events of their own.
+	if kind != entryMessage && kind != entryCompaction && members["customType"] != rpc.ApprovalEntry {
 		t.emit("entry_appended", object{"entry": e.Raw})
 	}
 	return e.ID
@@ -468,7 +469,7 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	run.keepPictures(content)
 	defs := newDefinitions(m, system...)
 	tools, boxes := t.machine.tools()
-	front := &gateway{ToolGateway: tools}
+	front := &gateway{ToolGateway: tools, only: t.conf.Tools}
 	if t.conf.MemoryRelay {
 		front.memory = t.link
 	}
@@ -476,15 +477,11 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	if err != nil {
 		return err
 	}
-	only := t.conf.Tools
-	if only != nil && front.memory != nil { // the list names the built-in tools; the memory has a switch of its own
-		only = append(slices.Clone(only), toolRecall, toolRemember)
-	}
 	t.path.setLevel(level)
-	run.turnOpen, run.turnHeld, run.retries, run.pending = false, false, 0, map[string]engine.Event{}
+	run.turnOpen, run.retries, run.pending = false, 0, map[string]engine.Event{}
 	run.placed = nil
 	j, err := t.machine.newJob(jobSpec{
-		defs: defs, doc: defs.manifest(catalogue, only), order: content, workDir: t.set.WorkDir, saver: t.set.Saver,
+		defs: defs, doc: defs.manifest(catalogue), order: content, workDir: t.set.WorkDir, saver: t.set.Saver,
 		tools: front, boxes: boxes,
 		watch: func(e engine.Event) { t.watch(run, m, level, e) },
 		calls: approvals{t, run, front},
@@ -534,7 +531,6 @@ func (t *talk) endJob(run *activeRun, err error) {
 func (t *talk) stopping(run *activeRun) bool { return run.ctx.Err() != nil || t.link.Stopped() }
 
 func (t *talk) openTurn(run *activeRun) {
-	run.turnHeld = false
 	if !run.turnOpen {
 		run.turnOpen, run.answer, run.results = true, nil, nil
 		t.emit("turn_start", nil)
@@ -542,7 +538,6 @@ func (t *talk) openTurn(run *activeRun) {
 }
 
 func (t *talk) closeTurn(run *activeRun) {
-	run.turnHeld = false
 	if !run.turnOpen {
 		return // nothing came up in it: the run was stopped before the turn asked the model
 	}
@@ -555,6 +550,7 @@ func (t *talk) closeTurn(run *activeRun) {
 	if !t.link.Stopped() {
 		return
 	}
+	run.limited = true
 	t.mu.Lock()
 	j := run.job
 	t.mu.Unlock()
@@ -621,14 +617,16 @@ func (t *talk) endRetry(run *activeRun, success bool) {
 func (t *talk) watch(run *activeRun, m model, level string, e engine.Event) {
 	t.order.Lock()
 	defer t.order.Unlock()
-	switch e.Kind {
-	case engine.EventRunStart, engine.EventRunEnd:
+	if run.limited {
 		return
-	case engine.EventTurnStart:
-		run.turnHeld = true
+	}
+	switch e.Kind {
+	case engine.EventRunStart, engine.EventRunEnd, engine.EventTurnStart: // a turn begins with the first thing that comes up in it
 		return
 	case engine.EventTurnEnd:
-		t.closeTurn(run)
+		if run.retries == 0 { // after the last try the failure is still to come, and it belongs to this turn (endJob)
+			t.closeTurn(run)
+		}
 		return
 	}
 	t.openTurn(run)
@@ -695,6 +693,14 @@ func (t *talk) messageStart(run *activeRun, m model, level string, e engine.Even
 	if e.Block.Kind == dialect.BlockSteer {
 		t.takeSteered(run, string(e.Block.Text))
 	}
+	if e.Block.Kind == dialect.BlockResults { // the end of a call that the engine refused comes before the message with its result
+		for _, r := range e.Block.Results {
+			if end, ok := run.pending[r.CallID]; ok {
+				delete(run.pending, r.CallID)
+				t.toolEnd(run, end, r.Body, r.Content, e.Details)
+			}
+		}
+	}
 	for _, message := range t.messagesOf(run, e) {
 		t.emit("message_start", object{"message": message})
 	}
@@ -750,14 +756,7 @@ func (t *talk) messageEnd(run *activeRun, m model, level string, e engine.Event)
 		keep := e.Stop != dialect.StopWindow && (!empty || e.Err != "")
 		t.finishAnswer(run, e.Turn, message, keep)
 		return
-	case dialect.BlockResults:
-		for _, r := range e.Block.Results {
-			if end, ok := run.pending[r.CallID]; ok {
-				delete(run.pending, r.CallID)
-				t.toolEnd(run, end, r.Body, r.Content, e.Details)
-			}
-		}
-	case dialect.BlockOrder, dialect.BlockSteer: // the prompt of the job, and what came while it ran
+	case dialect.BlockOrder, dialect.BlockSteer, dialect.BlockResults:
 	default:
 		if text := string(e.Block.Text); text != "" {
 			t.add("custom_message", object{"customType": "fingers.notice", "content": text, "display": true})

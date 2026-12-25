@@ -73,6 +73,7 @@ Elsewhere:
 - **A tool call that does more than read in the working folder waits for a yes**, typed after the question was shown. The question shows
   the whole call, and characters that steer a terminal or hide text as their numbers. Without a person in front of the program the call
   is refused. `-unattended` turns the questions off.
+- **The model has only the tools that the caller named**, in the request and when it calls one.
 - **A changed call runs with the changed arguments only.** The owner of the tool plans it anew.
 - **A model gets the memory that was accepted for this message, and no other.** A session file can be a checkpoint of a managed run, so
   the command line takes the memory of that run out of it.
@@ -108,11 +109,16 @@ the real encoder and reader, and the session are the real ones; the tests give t
 | Rule | Test | Seen failing in |
 | --- | --- | --- |
 | The events of a session come in the order of the protocol, and a message for the active run is answered once | `TestReplay/managed-run` | 51717706267: the prompt came up as a notice, and the steering message ran a second time |
+| The end of a call that the engine refused comes before the message with its result | `TestEventOrder/cut-answer-runs-no-tool-008` | 51719950138 |
+| After a limit no further turn begins, and the caller hears of the limit once | `TestReplay/limit-max-cost` | 51719950138 |
+| A model that fails three times fails the turn that it was asked in | `TestReplay/model-error` | 51719950138 |
+| An approval is told once, by its own events | `TestReplay/approval`, `/approval-rules` | 51719950138 |
+| The model has only the tools that the caller named | `TestMemory/tools` | 51719950138: `bash` was shown although only `read` was named |
 | The commands of a killed tool host end with it | `TestCommandsEndWithTheirHost` | 51719026566, taken out on purpose |
 | `Authorize` takes the place of the key of the environment | `TestAuthorize` | 51719026566, taken out on purpose |
 
 In the second run eleven other rules of `cmd/fingers` were broken on purpose too, and the package did not compile because of a slip in
-one of them. So that run says nothing about them, and **the other tests of `cmd/fingers` were not seen failing**. The same run showed
+one of them. So that run says nothing about them, and **the tests of `cmd/fingers` that are not in this table were not seen failing**. The same run showed
 that nothing tested what `hello` announces; `TestReplay` and `TestRefusedConfigurations` do now.
 
 The bubbles of the tests have a runtime of their own. The steady clock of `core.NewRuntime` is that of the machine, which a bubble does not

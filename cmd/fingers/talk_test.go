@@ -452,6 +452,21 @@ func TestMemory(t *testing.T) {
 	})
 }
 
+// TestNamedTools: a tool that the caller did not name is not shown to the model, and does not run when the model calls it all the same.
+func TestNamedTools(t *testing.T) {
+	bubble(t, "bash is not named", func(t *testing.T) {
+		w := newWorkshop(t.TempDir())
+		p := &provider{answers: []said{{calls: []saidCall{{"toolu_1", "bash", `{"command":"make"}`}}}, {text: "Done."}}}
+		send(t, openTest(t, otherDoor{}, rpc.Configure{Tools: []string{"read"}}, p, w, nil), "Build it.", nil)
+		if strings.Contains(p.sent[0], `"name":"bash"`) || !strings.Contains(p.sent[0], `"name":"read"`) {
+			t.Errorf("the model has the wrong tools: %s", p.sent[0])
+		}
+		if ran := w.calls(); len(ran) > 0 {
+			t.Errorf("these calls ran: %q", ran)
+		}
+	})
+}
+
 // TestDecisions: a call runs with the arguments that the person left it, and a refused one does not run.
 func TestDecisions(t *testing.T) {
 	for _, c := range []struct {
