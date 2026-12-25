@@ -22,27 +22,34 @@ var classes = []struct{ name, metric string }{
 	{"scavenger", "/cpu/classes/scavenge/total:cpu-seconds"},
 }
 
-const latencies = "/sched/latencies:seconds"
+const (
+	latencies = "/sched/latencies:seconds"
+	lockWaits = "/sync/mutex/wait/total:seconds"
+)
 
 // Busy is what the processors and the pages of memory have done for the process up to a moment.
 type Busy struct {
 	at           time.Time
 	classes      []float64
 	waits        metrics.Float64Histogram // how long tasks were ready before they got a processor
+	locked       float64                  // seconds that tasks waited for a lock, those of the runtime itself included
 	minor, major int64                    // page faults
 	user, kernel time.Duration            // processor time; the kernel's part holds what page faults cost
 }
 
 // BusyNow reads it.
 func BusyNow() Busy {
-	samples := make([]metrics.Sample, len(classes)+1)
+	samples := make([]metrics.Sample, len(classes)+2)
 	for i, c := range classes {
 		samples[i].Name = c.metric
 	}
-	samples[len(classes)].Name = latencies
+	samples[len(classes)].Name, samples[len(classes)+1].Name = latencies, lockWaits
 	metrics.Read(samples)
 	out := Busy{at: time.Now()}
-	for _, s := range samples {
+	if last := samples[len(classes)+1].Value; last.Kind() == metrics.KindFloat64 {
+		out.locked = last.Float64()
+	}
+	for _, s := range samples[:len(classes)+1] {
 		switch s.Value.Kind() {
 		case metrics.KindFloat64:
 			out.classes = append(out.classes, s.Value.Float64())
@@ -70,7 +77,8 @@ func (b Busy) Since(before Busy) map[string]any {
 	perSecond := func(d time.Duration) float64 { return Round(Millis(d)/seconds, 1) }
 	return map[string]any{
 		"process_ms_per_s": map[string]any{"user": perSecond(b.user - before.user), "kernel": perSecond(b.kernel - before.kernel)},
-		"cpu_ms_per_s":     cpu, "waits_for_a_processor": waitsBetween(before.waits, b.waits, seconds),
+		"cpu_ms_per_s":     cpu, "waits_for_a_lock_ms_per_s": Round((b.locked-before.locked)*1000/seconds, 1),
+		"waits_for_a_processor": waitsBetween(before.waits, b.waits, seconds),
 		"page_faults_per_s": Round(float64(b.minor-before.minor)/seconds, 0), "page_faults_from_disk": b.major - before.major,
 	}
 }
@@ -106,20 +114,34 @@ func waitsBetween(before, after metrics.Float64Histogram, seconds float64) map[s
 	}
 }
 
-// StopCollecting collects once and then turns the collector off, so that the memory grows until again is called. The collector
-// comes back by itself when so little of the memory of the machine is left that the system would end the process.
-func StopCollecting() (again func()) {
+// StopCollecting collects once and then turns the collector off, so that the memory grows until again is called. It grows into
+// touched bytes first that the process has had before, so they cost no page fault; 0: at once into memory that is new to it.
+// The collector comes back by itself when so little of the memory of the machine is left that the system would end the process.
+func StopCollecting(touched int) (again func()) {
 	runtime.GC()
 	limit := int64(math.MaxInt64)
 	if all := machineMemory(); all > 0 {
 		limit = all - 2<<30
 	}
 	limit = debug.SetMemoryLimit(limit)
-	percent := debug.SetGCPercent(-1)
+	percent := debug.SetGCPercent(-1) // from here on the runtime gives nothing back to the system either
+	if touched > 0 {
+		touch(touched)
+		runtime.GC()
+	}
 	return func() {
 		debug.SetGCPercent(percent)
 		debug.SetMemoryLimit(limit)
 	}
+}
+
+// touch takes memory from the system, writes to each of its pages, and leaves it to the next collection.
+func touch(n int) {
+	block := make([]byte, n)
+	for i := 0; i < n; i += os.Getpagesize() {
+		block[i] = 1
+	}
+	runtime.KeepAlive(block)
 }
 
 // machineMemory returns the bytes of the machine; 0: unknown.

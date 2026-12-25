@@ -2,6 +2,7 @@ package kit
 
 import (
 	"math"
+	"os"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
@@ -39,7 +40,7 @@ func TestNothingIsCollectedAfterStopCollecting(t *testing.T) {
 	}
 	percent, limit := debug.SetGCPercent(100), debug.SetMemoryLimit(-1)
 	defer debug.SetGCPercent(percent)
-	again := StopCollecting()
+	again := StopCollecting(0)
 	before := cycles()
 	for range 64 {
 		kept = make([]byte, 1<<20)
@@ -53,5 +54,22 @@ func TestNothingIsCollectedAfterStopCollecting(t *testing.T) {
 	}
 	if got := debug.SetMemoryLimit(-1); got != limit {
 		t.Errorf("the limit came back as %d and not %d", got, limit)
+	}
+}
+
+// The variant that grows into touched memory says whether the page faults are the cause, so nearly none may be left.
+func TestTouchedMemoryCostsNoPageFault(t *testing.T) {
+	percent := debug.SetGCPercent(100)
+	defer debug.SetGCPercent(percent)
+	const size = 64 << 20
+	defer StopCollecting(size)()
+	before := BusyNow()
+	kept = make([]byte, size/2)
+	for i := range kept {
+		kept[i] = 1
+	}
+	faults, pages := BusyNow().minor-before.minor, int64(len(kept)/os.Getpagesize())
+	if faults > pages/4 {
+		t.Errorf("%d page faults for %d pages that the process has had", faults, pages)
 	}
 }

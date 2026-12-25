@@ -117,7 +117,10 @@ func traced(s sched.Summary) map[string]any {
 
 func turnsOf(t sched.Turns) map[string]any {
 	const most = 12
-	own := t.Where.Sum()
+	own, taken := t.Where.Sum(), 0
+	for _, f := range t.Functions {
+		taken += f.Samples
+	}
 	functions := []any{}
 	for _, f := range t.Functions[:min(most, len(t.Functions))] {
 		functions = append(functions, fmt.Sprintf("%d %s", f.Samples, f.Name))
@@ -131,6 +134,7 @@ func turnsOf(t sched.Turns) map[string]any {
 			"marking_for_the_collector": kit.Share(t.Where.Collected, own), "waiting_for_a_processor": kit.Share(t.Where.Waited, own),
 			"late_timers": kit.Share(t.Where.Slept, own), "unknown": kit.Share(t.Where.Unknown, own),
 		},
-		"samples": functions,
+		// The profile takes a sample every 10 ms that a processor works. Fewer than the work asks for: the task stood still there.
+		"own_work_ms": kit.Millis(own), "samples_taken": taken, "samples": functions,
 	}
 }

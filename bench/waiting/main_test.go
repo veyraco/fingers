@@ -82,3 +82,16 @@ func TestSlowTurnsOfTheBeginningAreToldApart(t *testing.T) {
 		t.Errorf("got %+v, want %+v", s, want)
 	}
 }
+
+// A flag without an effect would give its name to numbers that do not belong to it.
+func TestTouchedMemoryNeedsAHoldWithoutTheCollector(t *testing.T) {
+	for _, c := range []struct {
+		touched       int
+		collect, fits bool
+	}{{0, true, true}, {0, false, true}, {5, false, true}, {5, true, false}, {-1, false, false}} {
+		o := options{shards: 1024, handoverShards: 64, copies: 4, touched: c.touched, collect: c.collect}
+		if err := o.check(); (err == nil) != c.fits {
+			t.Errorf("%d GB, collector %v: %v", c.touched, c.collect, err)
+		}
+	}
+}

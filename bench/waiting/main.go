@@ -54,6 +54,7 @@ type options struct {
 	copyRuns       int           // the runs of each copy before one dies; 0: as many as fill those that stay
 
 	collect bool   // the collector works during the hold
+	touched int    // without it: the GB that the process has touched before and the memory grows into first
 	trace   string // the file for an execution trace of the hold; "": none
 	slow    time.Duration
 }
@@ -78,6 +79,7 @@ func main() {
 	flag.DurationVar(&o.again, "second-death", 0, "in the part takeover, a second copy dies so long after the first; 0: none")
 	flag.IntVar(&o.copyRuns, "copy-runs", 0, "in the part takeover, the runs of each copy before one dies; 0: as many as fill those that stay to their plan")
 	flag.BoolVar(&o.collect, "collect", true, "the collector works during the hold; without it the memory grows all that time")
+	flag.IntVar(&o.touched, "touched", 0, "with -collect=false, the GB into which the memory grows without a page fault")
 	flag.StringVar(&o.trace, "trace", "", "write an execution trace of the hold to this file; the part cause does it by itself")
 	flag.DurationVar(&o.slow, "slow", 20*time.Millisecond, "a turn with more own work than this is a slow one")
 	flag.BoolVar(&o.server, "server", true, "every hook of a product, and the runs are woken through the service of the copy")
@@ -104,20 +106,24 @@ func main() {
 		"shards": o.shards, "store_latency_ms": kit.Millis(o.latency), "turns_per_s_of_a_copy": o.turnRate,
 		"statements_per_turn": o.turnWrites, "handover_shards": o.handoverShards, "runs_per_shard": o.shardRuns,
 		"longest_turn_s": o.longest.Seconds(), "active_runs": o.active, "second_death_s": o.again.Seconds(), "server": o.server,
-		"copy_runs": o.copyRuns, "collect": o.collect, "slow_ms": kit.Millis(o.slow),
+		"copy_runs": o.copyRuns, "collect": o.collect, "touched_gb": o.touched, "slow_ms": kit.Millis(o.slow),
 		"measure": parts, "stores": "in memory",
 	})
 	err := o.measure(parts, report.Metrics)
 	kit.Exit(errors.Join(report.Write(*out), err))
 }
 
-// check refuses the numbers that do not fit their types: a shard has 16 bits, and the program numbers its copies with 8.
+// check refuses the numbers that do not fit their types: a shard has 16 bits, and the program numbers its copies with 8. It
+// also refuses a flag that would have no effect, because the result would then name a setting that was not measured.
 func (o options) check() error {
 	if min(o.shards, o.handoverShards) < 1 || max(o.shards, o.handoverShards) > math.MaxUint16 {
 		return fmt.Errorf("an installation has 1 to %d shards", math.MaxUint16)
 	}
 	if o.copies < 1 || o.copies > math.MaxUint8 {
 		return fmt.Errorf("an installation has 1 to %d copies here", math.MaxUint8)
+	}
+	if o.touched < 0 || o.touched > 0 && o.collect {
+		return errors.New("-touched is a number of GB and needs -collect=false")
 	}
 	return nil
 }
@@ -187,7 +193,7 @@ func (o options) child(own, part string, history int, more ...string) (map[strin
 	var text bytes.Buffer
 	child := exec.Command(own, append([]string{"-measure", part, "-histories", strconv.Itoa(history), "-runs", strings.Join(runs, ","),
 		"-hold", o.hold.String(), "-family", o.family, "-server=" + strconv.FormatBool(o.server), "-active", strconv.Itoa(o.active),
-		"-collect=" + strconv.FormatBool(o.collect), "-slow", o.slow.String()}, more...)...)
+		"-collect=" + strconv.FormatBool(o.collect), "-touched", strconv.Itoa(o.touched), "-slow", o.slow.String()}, more...)...)
 	child.Stdout, child.Stderr = &text, os.Stderr
 	if err := child.Run(); err != nil {
 		return nil, fmt.Errorf("%s of %d bytes: %w", part, history, err)
@@ -332,7 +338,7 @@ func (o options) history(size int, untouched bool) (any, error) {
 	forced := kit.UsedNow().Forced - before // while the runs came
 	collectAgain := func() {}
 	if !o.collect {
-		collectAgain = kit.StopCollecting()
+		collectAgain = kit.StopCollecting(o.touched * 1e9)
 	}
 	before = kit.UsedNow().Forced // the one that StopCollecting makes does not count
 	endTrace, err := o.startTrace()
