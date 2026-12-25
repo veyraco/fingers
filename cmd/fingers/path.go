@@ -248,6 +248,9 @@ func (s *countedStream) count(ended bool) {
 	if !first {
 		return
 	}
+	if proof.Load() == 6 && !ended { // PROOF: a call that breaks off counts nothing
+		known = false
+	}
 	if ended {
 		if record, ok := s.Usage(); ok {
 			u, known = dialect.Usage{
@@ -258,6 +261,7 @@ func (s *countedStream) count(ended bool) {
 	p := s.c.path
 	switch {
 	case !known:
+	case s.c.summary && proof.Load() == 1: // PROOF: the use of a summary is dropped
 	case s.c.summary:
 		if p.summed != nil {
 			p.summed(s.model, u)
