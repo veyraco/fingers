@@ -84,6 +84,9 @@ type activeRun struct {
 	stop    context.CancelFunc
 	settled chan struct{}
 
+	model model  // of the job. The one of the talk can be another by now: SetModel counts for the next job
+	level string // of the job, as model
+
 	job     *job // of talk.mu
 	aborted bool // of talk.mu
 	steered int  // of talk.mu: the steering messages at the front of the queue that the job has
@@ -459,6 +462,7 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	}
 	t.mu.Lock()
 	m, level := t.model, t.level
+	run.model, run.level = m, level
 	carried, err := t.conv.carried()
 	system := slices.Clone(t.texts)
 	if memory != nil && memory.Text != "" {
@@ -521,22 +525,16 @@ func (t *talk) endJob(run *activeRun, err error) {
 		t.endRetry(run, false)
 	}
 	if err != nil && !run.failed && !t.stopping(run) {
-		t.mu.Lock()
-		m, level := t.model, t.level
-		t.mu.Unlock()
 		t.openTurn(run)
-		message := answerMessage(m, level, &dialect.Block{}, t.path.used(), dialect.StopFailed, err.Error(), time.Now())
+		message := answerMessage(run.model, run.level, &dialect.Block{}, t.path.used(), dialect.StopFailed, err.Error(), time.Now())
 		t.emit("message_start", object{"message": message})
 		t.finishAnswer(run, 0, message, true)
 	} else if err != nil {
 		t.link.Log("warn", "the run did not end in order", map[string]any{"error": err.Error()})
 	}
 	if u := t.path.used(); u != (dialect.Usage{}) { // of a call whose answer never came up
-		t.mu.Lock()
-		m := t.model
-		t.mu.Unlock()
-		t.addUsage("answer", m.Provider, m.ID, price(u, m.Cost))
-		t.tellUse(m, u)
+		t.addUsage("answer", run.model.Provider, run.model.ID, price(u, run.model.Cost))
+		t.tellUse(run.model, u)
 	}
 	t.closeTurn(run)
 }

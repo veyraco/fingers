@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,6 +39,9 @@ func second(t *testing.T, model string, limits object, answers ...said) (*caller
 			m.ID, m.CompactAt = name, at
 			set.Models = append(set.Models, m)
 		}
+		free := set.Models[0]
+		free.ID, free.Cost = "no-price", rpc.Cost{}
+		set.Models = append(set.Models, free)
 		return &host{set: set, parts: partsOf(p, newWorkshop(c.workspace()))}
 	})
 	c.until("hello", 1)
@@ -95,6 +99,40 @@ func (c *caller) counted(want ...dialect.Usage) {
 	stats := c.until("response stats", 1)
 	if !same(at(stats, "data.cost"), cost) || !same(at(stats, "data.tokens.total"), tokens) {
 		c.t.Errorf("the session has %v, want %v tokens for %v", stats["data"], tokens, cost)
+	}
+}
+
+// entriesWithUse names the entries of the session that hold a use: the type, the kind of an entry usage, and the model.
+func (c *caller) entriesWithUse() (out []string) {
+	c.t.Helper()
+	path := filepath.Join(c.checkpoints(), "uses.jsonl")
+	c.send(object{"id": "save", "type": "checkpoint_export", "path": path})
+	if r := c.until("response save", 1); r["success"] != true {
+		c.t.Fatalf("the session cannot be read: %v", r)
+	}
+	text, err := os.ReadFile(path)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	for _, entry := range linesOf(c.t, string(text)) {
+		switch {
+		case entry["type"] == "usage":
+			out = append(out, fmt.Sprintf("usage %v %v", entry["kind"], entry["model"]))
+		case entry["type"] == "compaction" && entry["usage"] != nil:
+			out = append(out, "compaction")
+		case at(entry, "message.role") == "assistant":
+			out = append(out, fmt.Sprintf("message %v", at(entry, "message.model")))
+		}
+	}
+	return out
+}
+
+// setModel chooses another model while a run is active.
+func (c *caller) setModel(id string) {
+	c.t.Helper()
+	c.send(object{"id": "other", "type": "set_model", "provider": "anthropic", "modelId": id})
+	if r := c.until("response other", 1); r["success"] != true {
+		c.t.Fatalf("the model was refused: %v", r)
 	}
 }
 
@@ -170,21 +208,105 @@ func TestLimitBySummary(t *testing.T) {
 // TestLimitAfterRefusedAnswer: a provider that finds the conversation too long only in its answer has used something too, and
 // the summary that follows can reach the limit.
 func TestLimitAfterRefusedAnswer(t *testing.T) {
-	for name, text := range map[string]string{"with a text": "Well", "without a text": ""} {
-		bubble(t, name, func(t *testing.T) {
+	for _, test := range []struct {
+		name, text string
+		turns      float64
+		order      []string
+	}{
+		// The answer that came up ends, before its turn and the run do.
+		{"with a text", "Well", 1, []string{"message_start", "message_end", "turn_end", "agent_end"}},
+		{"without a text", "", 0, []string{"turn_end", "agent_end"}},
+	} {
+		bubble(t, test.name, func(t *testing.T) {
 			c, p := second(t, "middle-window", object{"max_cost_usd": 0.02},
-				said{text: text, usage: afterUse, stop: "model_context_window_exceeded"},
+				said{text: test.text, usage: afterUse, stop: "model_context_window_exceeded"},
 				said{text: "SUMMARY.", usage: summaryUse}, said{text: "Left.", usage: afterUse})
-			if r := c.until("result", 2); r["stop_reason"] != "max_cost_reached" {
-				t.Errorf("the result is %s", jsonOf(t, r))
+			if r := c.until("result", 2); r["stop_reason"] != "max_cost_reached" || r["turns"] != test.turns {
+				t.Errorf("the result is %s, want %v turns", jsonOf(t, r), test.turns)
 			}
 			if n := len(p.requests()); n != 3 {
 				t.Errorf("%d model calls went out, want 3", n)
+			}
+			var order []string
+			for _, record := range c.records("agent_start", "message_start", "message_end", "turn_end", "agent_end") {
+				kind := record["type"].(string)
+				switch {
+				case kind == "agent_start":
+					order = nil // of the last run only
+				case !strings.HasPrefix(kind, "message_") || at(record, "message.role") == "assistant":
+					order = append(order, kind)
+				}
+			}
+			if !slices.Equal(order, test.order) {
+				t.Errorf("the records come in the order %v, want %v", order, test.order)
 			}
 			c.counted(firstUse, summaryUse, afterUse) // the answer ends when it is clear that it is asked for anew
 			c.end()
 		})
 	}
+}
+
+// TestAbortedAnswerIsCounted: an answer that the caller stops costs what the provider told before, at the price of its own model.
+func TestAbortedAnswerIsCounted(t *testing.T) {
+	told := dialect.Usage{Input: afterUse.Input, Output: 1}
+	for name, other := range map[string]string{"with its model": "", "after another model was chosen": "no-price"} {
+		bubble(t, name, func(t *testing.T) {
+			c, p := second(t, "middle-window", object{}, said{usage: afterUse, stuck: true})
+			for i := 0; len(p.requests()) < 2 && i < 100; i++ {
+				time.Sleep(100 * time.Millisecond)
+			}
+			if other != "" {
+				c.setModel(other)
+			}
+			c.send(object{"id": "stop", "type": "abort"})
+			if r := c.until("result", 2); r["status"] != "cancelled" {
+				t.Errorf("the result is %s", jsonOf(t, r))
+			}
+			c.counted(firstUse, told)
+			want := []string{"message claude-sonnet-4-5", "message middle-window"} // the stopped answer is an entry, and has its use
+			if got := c.entriesWithUse(); !slices.Equal(got, want) {
+				t.Errorf("the session has the entries %q, want %q", got, want)
+			}
+			c.end()
+		})
+	}
+}
+
+// TestUseHasThePriceOfItsJob: a model that is chosen during a run is that of the next job. What the calls of this one used keeps
+// its price, also when no answer came up, or a model without a price would hide the use from the limit of the cost.
+func TestUseHasThePriceOfItsJob(t *testing.T) {
+	broken := said{usage: afterUse, broken: true} // without a word, so the engine asks again
+	told := dialect.Usage{Input: afterUse.Input, Output: 1}
+	bubble(t, "in the message of a failure", func(t *testing.T) {
+		c, p := second(t, "middle-window", object{}, broken)
+		c.until("auto_retry_start", 1)
+		c.setModel("no-price")
+		if r := c.until("result", 2); r["status"] != "failed" {
+			t.Errorf("the result is %s", jsonOf(t, r))
+		}
+		n := uint64(len(p.requests()) - 1)
+		c.counted(firstUse, dialect.Usage{Input: n * told.Input, Output: n * told.Output})
+		want := []string{"message claude-sonnet-4-5", "message middle-window"}
+		if got := c.entriesWithUse(); !slices.Equal(got, want) {
+			t.Errorf("the session has the entries %q, want %q", got, want)
+		}
+		c.end()
+	})
+	bubble(t, "of a call whose answer never came up", func(t *testing.T) {
+		c, _ := second(t, "middle-window", object{"max_cost_usd": 0.02}, broken,
+			said{usage: afterUse, stop: "model_context_window_exceeded"}, said{text: "SUMMARY.", usage: summaryUse})
+		c.until("auto_retry_start", 1)
+		c.setModel("no-price")
+		if r := c.until("result", 2); r["stop_reason"] != "max_cost_reached" {
+			t.Errorf("the result is %s", jsonOf(t, r))
+		}
+		c.counted(firstUse, summaryUse, dialect.Usage{Input: told.Input + afterUse.Input, Output: told.Output + afterUse.Output})
+		want := []string{"message claude-sonnet-4-5", "compaction", "usage answer middle-window"}
+		if got := c.entriesWithUse(); !slices.Equal(got, want) {
+			t.Errorf("the session has the entries %q, want %q", got, want)
+		}
+		c.end()
+	})
 }
 
 // TestBrokenSummaryIsCounted: a call for a summary that broke off costs what the provider told before.

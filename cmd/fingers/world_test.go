@@ -39,6 +39,15 @@ type said struct {
 	fault  string
 	silent bool // nothing comes until the caller gives up
 	broken bool // the connection breaks after the text; the provider told the use of the input before it
+	stuck  bool // after the text nothing comes until the caller gives up; the provider told the use of the input before it
+}
+
+// untilGone is the rest of an answer that never comes: it ends when the caller gives up.
+type untilGone struct{ ctx context.Context }
+
+func (r untilGone) Read([]byte) (int, error) {
+	<-r.ctx.Done()
+	return 0, r.ctx.Err()
 }
 
 type saidCall struct {
@@ -77,6 +86,9 @@ func (p *provider) RoundTrip(r *http.Request) (*http.Response, error) {
 	reply.Body = io.NopCloser(strings.NewReader(text))
 	if a.broken {
 		reply.Body = io.NopCloser(io.MultiReader(strings.NewReader(text), iotest.ErrReader(io.ErrUnexpectedEOF)))
+	}
+	if a.stuck {
+		reply.Body = io.NopCloser(io.MultiReader(strings.NewReader(text), untilGone{r.Context()}))
 	}
 	return reply, nil
 }
@@ -127,7 +139,7 @@ func (a said) stream() string {
 	if a.text != "" {
 		block(object{"type": "text", "text": ""}, object{"type": "text_delta", "text": a.text})
 	}
-	if a.broken {
+	if a.broken || a.stuck {
 		return b.String()
 	}
 	for _, c := range a.calls {
