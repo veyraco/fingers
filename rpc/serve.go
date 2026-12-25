@@ -163,8 +163,11 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, h Host) error {
 
 func (s *server) hello() {
 	capabilities := []string{
-		"approvals", "limits", "usage", "file_changes", "checkpoints", "mcp", "memory_relay", "telemetry_relay",
+		"approvals", "limits", "usage", "file_changes", "checkpoints", "memory_relay", "telemetry_relay",
 		"approval_rules",
+	}
+	if s.about.Servers {
+		capabilities = append(capabilities, "mcp")
 	}
 	if s.about.Browser {
 		capabilities = append(capabilities, "browser")

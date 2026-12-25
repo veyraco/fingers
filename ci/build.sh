@@ -25,7 +25,7 @@ while IFS= read -r m; do
   group "compile $m"
   for target in linux/amd64 linux/arm64 darwin/arm64; do
     echo "$target"
-    (cd "$m" && GOOS="${target%/*}" GOARCH="${target#*/}" go build -buildvcs=false ./...) \
+    (cd "$m" && GOOS="${target%/*}" GOARCH="${target#*/}" go build -gcflags=-e -buildvcs=false ./...) \
       || fail "$target: the build failed in $m"
   done
   endgroup

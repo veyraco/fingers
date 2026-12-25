@@ -16,7 +16,7 @@ const (
 	toolRemember = "memory_remember"
 )
 
-// withoutForeignMemory takes the memory of other runs out of a conversation that comes from outside, and returns how
+// WithoutForeignMemory takes the memory of other runs out of a conversation that comes from outside, and returns how
 // many entries it changed. The conversation can belong to another organization, and what the memory of one organization
 // holds must never reach a model that works for another one. key is whose memory this run may use. Gone are
 //
@@ -25,8 +25,10 @@ const (
 //   - the result of a tool of the memory whose details do not name key as the owner. One that names nobody goes too,
 //     unless it is an error: that holds no memory. The call keeps an answer, because every call needs one.
 //
+// Serve does this with every conversation that comes in. A program that reads a session file itself calls it.
+//
 // What a model wrote itself after it had read a memory cannot be told from its other words, and stays.
-func withoutForeignMemory(es []session.Entry, key string) (out []session.Entry, changed int, err error) {
+func WithoutForeignMemory(es []session.Entry, key string) (out []session.Entry, changed int, err error) {
 	own := map[string]bool{}
 	for _, e := range es {
 		var entry struct {

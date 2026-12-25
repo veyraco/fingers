@@ -508,7 +508,7 @@ func (s *server) importCheckpoint(c *command, open Session) error {
 	if err != nil {
 		return err
 	}
-	es, removed, err := withoutForeignMemory(es, s.memoryKey)
+	es, removed, err := WithoutForeignMemory(es, s.memoryKey)
 	if err != nil {
 		return err
 	}

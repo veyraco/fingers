@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -380,3 +381,34 @@ func TestOutputFitsTheWindow(t *testing.T) {
 		t.Errorf("the largest output is still %s", got)
 	}
 }
+
+// TestAuthorize: Authorize takes the place of the key of the environment, for every request anew, and a refusal sends nothing.
+func TestAuthorize(t *testing.T) {
+	t.Setenv("FX24_TEST_KEY", "from-the-environment")
+	calls, sent := 0, []string{}
+	conn := connection(dialect.OpenAIChat)
+	conn.Authorize = func(h http.Header) error {
+		if calls++; calls == 3 {
+			return errors.New("no credentials")
+		}
+		h.Set("Authorization", fmt.Sprint("Bearer number-", calls))
+		return nil
+	}
+	road := roundTrip(func(r *http.Request) (*http.Response, error) {
+		sent = append(sent, r.Header.Get("Authorization"))
+		return says(http.StatusBadRequest, "{}")(r)
+	})
+	m := NewModelStepperOver(map[string]Connection{"small": conn}, road)
+	for range 3 {
+		if _, err := m.Step(t.Context(), stepRequest(t, openaichat.Family{})); err == nil {
+			t.Fatal("a refused request gave no error")
+		}
+	}
+	if want := []string{"Bearer number-1", "Bearer number-2"}; !slices.Equal(sent, want) {
+		t.Errorf("sent %q, want %q", sent, want)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

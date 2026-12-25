@@ -1,0 +1,119 @@
+# FX-31b: the program `fingers`
+
+A person can now run an agent on their own machine, and another program can lead one: `cmd/fingers` puts the engine, its
+compaction and context control and the tools of this machine behind three commands. Part 1, the protocol, is
+[FX-31](FX-31.md).
+
+| Command | What it does |
+| --- | --- |
+| `fingers run [flags] <task>` | One task to its end. The last answer goes to standard output, everything else to standard error |
+| `fingers run -json [flags] <task>` | The same, with every event as one line of JSON |
+| `fingers chat [flags]` | A conversation, one line at a time |
+| `fingers rpc -managed [flags]` | Another program leads the agent over standard input and output |
+| `fingers session show <file>` | The conversation of a session file, as text |
+| `fingers session export [-out <file>] <file>` | A clean session file of the newest version. It never replaces a file, and refuses a damaged one |
+
+The exit code is 0, 1 when something failed, and 2 when the command line or the settings are wrong.
+
+## Settings
+
+Settings come from flags and from the one file that `-config` names. A flag wins. Nothing else is looked for: there is no folder of
+settings, no extension and no package. A member that the file format does not know is an error.
+
+```json
+{
+  "tool_host": "/usr/local/bin/fingers-toolhost",
+  "models": [
+    {
+      "provider": "anthropic", "id": "claude-sonnet-4-5", "name": "Claude Sonnet 4.5", "family": "anthropic_messages",
+      "base_url": "https://api.anthropic.com", "key_env": "ANTHROPIC_API_KEY", "window": 200000, "max_output": 8192,
+      "cost": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 }
+    }
+  ]
+}
+```
+
+`key_env` names the variable with the key and never holds the key. The prices are US dollars for a million tokens; without them the
+cost is not known. Other members: `work_dir`, `shell`, `env`, `saver`, and for a model `compact_at` and `max_tokens_field`.
+`-unattended` is a flag and no setting, so that somebody says it at every start.
+
+## What was built
+
+In `cmd/fingers/`:
+
+| Where | What |
+| --- | --- |
+| `main.go`, `config.go` | The commands, the exit codes, the settings. The process ends in `main` and nowhere else |
+| `host.go` | `Host` of `rpc`, made of the parts below |
+| `session.go` | `Session` of `rpc`, also behind `run` and `chat`: the queue, one job of the engine for each message, and the events of the engine as entries and events of the session |
+| `job.go` | One engine copy with one run, in memory. `play` returns when the record of the run is packed and nothing of it runs any more |
+| `earlier.go` | Puts the conversation before a message in front of the job that answers it |
+| `gateway.go` | The two memory tools, and calls that a person changed |
+| `path.go` | The way to the models: credentials, network list, thinking level, use |
+| `messages.go`, `sessionfile.go`, `files.go` | Entries of a session, the file of a running session, `session show` and `session export` |
+| `terminal.go` | What a person sees, and the question before a tool call |
+| `instructions.go` | `AGENTS.md` and `SKILL.md` as texts |
+
+Elsewhere:
+
+- `conformance/texts/tools/memory/`: 21 texts of the old code, the words around the memory and the texts of the two memory tools.
+- `local.Connection.Authorize` and `local.NewModelStepperOver`: credentials that never enter the environment, and a transport of the
+  caller.
+- `local`: a tool host leads a session of its own. On Linux its commands end with it, also when it was killed (GR691).
+- `rpc.About.Servers`: `hello` announces `mcp` only when the program can call the tools of servers. `rpc.WithoutForeignMemory` is
+  exported.
+- `engine/compact/control`: a cut inside the turn 0 takes all of it. Turn 0 is what was said before the job. Before, a conversation
+  that was carried on could not be made shorter, because the cut has to fall between two turns.
+
+## Rules
+
+- **A key is never in the arguments, in a settings file, in a log or in a session file.** `run` and `chat` read it from the
+  environment. When a command finds it there, it is taken out of the result before the model, an event or the session file has it. In
+  the managed mode the credentials come in a command and stay in memory; no key of the environment is used.
+- **A tool call that does more than read in the working folder waits for a yes**, typed after the question was shown. The question shows
+  the whole call, and characters that steer a terminal or hide text as their numbers. Without a person in front of the program the call
+  is refused. `-unattended` turns the questions off.
+- **A changed call runs with the changed arguments only.** The owner of the tool plans it anew.
+- **A model gets the memory that was accepted for this message, and no other.** A session file can be a checkpoint of a managed run, so
+  the command line takes the memory of that run out of it.
+- **`AGENTS.md` and `SKILL.md` are texts.** They are read from the root of the repository down to the working folder, through an
+  `os.Root`, so a link that leads out is an error. Nothing in them runs. The managed mode reads neither.
+- **No request goes to a host outside `configure.network`**, and none after a limit.
+
+## Decisions
+
+- **One job of the engine for each message.** A run of the engine has one order. So a change of the tools or of the prompt gives a new
+  prefix by itself (GR650, GR674).
+- **Every call of an earlier job counts as one that changed something**, because nobody knows any more whether it did.
+- **No client for tool servers.** `configure` with `mcp_servers` is refused, and `hello` does not announce them.
+- **`compact` on request is refused**: the control of the engine makes a compaction only inside a run.
+- **A message for the active run takes no pictures**, because the engine steers with text.
+- **`session export` writes a session file and no HTML page.**
+- The checkpoint `fingers.session.v1` (GR666) is a session file, and `rpc/checkpoint.go` defines it.
+
+## How it is tested
+
+Unit tests without a network, a process or a model, in bubbles of `testing/synctest`. The engine, the compaction, the model path with
+the real encoder and reader, and the session are the real ones; the tests give the network and the owner of the tools.
+
+- `replay_test.go`: the seven transcripts of `conformance/rpc/` through `rpc.Serve` with the `Host` of this program, compared by the
+  rules of `conformance/rpc/README.md`. The credential goes to the provider and is in no record, log line, body or file.
+- `talk_test.go`: the event order of four scenarios of `conformance/loop` through `run -json`; the key; a session that is carried on;
+  compaction of a carried conversation, twice; the memory; approvals; the question; `chat`; a stop.
+- `settings_test.go`: settings, exit codes, the network list, session files, instructions.
+- `local/commands_linux_test.go` ends the commands of a killed host with real processes of the system's shell.
+
+### The red side
+
+REDSIDE
+
+## Not covered
+
+- **No run against a real provider and no run with the real tool host** is part of the tests.
+- **One program at a time writes a session file.** There is no lock.
+- **On macOS the commands of a tool host that was killed go on**, and everywhere a command that began a session of its own.
+- **Pictures in a session that is carried on** are as `session` has them; the journal of a job keeps them in memory only.
+- **`run` and `chat` have no limits** for cost or time, and `chat` cannot steer an active run.
+- **The use of a summary is counted with the next answer.** When none follows, `rpc` never counts it.
+- **`run -json` has no first line** with the header of the session.
+- **Sub-agents in the process** (DV-14) and the browser: neither is there, and `hello` does not announce them.

@@ -123,10 +123,18 @@ func (c *Control) replace(
 	for kept > 0 && kept < len(h.Turns) && h.Turns[kept-1] == h.Turns[kept] {
 		kept-- // the journal can only name a whole turn
 	}
-	if kept <= cut.Start {
+	turn := min(cut.Turn, kept)
+	if kept <= cut.Start && cut.Kept < len(h.Turns) && h.Turns[cut.Kept] == 0 {
+		// Turn 0 is what was said before the job. A cut inside of it takes all of it, or a conversation of many short messages
+		// could never be made shorter. What the job itself said stays.
+		for kept = cut.Kept; kept < len(h.Turns) && h.Turns[kept] == 0; {
+			kept++
+		}
+		turn = kept
+	}
+	if kept <= cut.Start || kept == len(h.Turns) && h.Turns[kept-1] == 0 {
 		return false, errCut
 	}
-	turn := min(cut.Turn, kept)
 	m := &journalv1.Compacted{ThroughTurn: uint32(h.Turns[kept-1]), OpenPoints: openPoints(h)}
 	if m.Plan, report.PlanErr = c.plan(ctx, r); report.PlanErr != nil {
 		m.Plan = nil

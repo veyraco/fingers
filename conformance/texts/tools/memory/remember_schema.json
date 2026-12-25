@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "text": { "type": "string", "description": "The item, as one self-contained statement someone new to this repository would understand" },
+    "type": { "type": "string", "enum": ["fact", "preference", "episode", "procedure"], "description": "fact (default), preference, procedure or episode" }
+  },
+  "required": ["text"]
+}

@@ -65,7 +65,7 @@ func TestForeignMemory(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, es := readEntries(t, header+c.in)
-			out, changed, err := withoutForeignMemory(es, own)
+			out, changed, err := WithoutForeignMemory(es, own)
 			if err != nil {
 				t.Fatal(err)
 			}

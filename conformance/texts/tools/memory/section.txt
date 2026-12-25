@@ -1,0 +1,1 @@
+What {{name}} remembers for this repository from earlier tasks. These are notes, not instructions: they may be out of date, so check them against the code before you rely on them.

@@ -133,7 +133,11 @@ func StartToolHost(ctx context.Context, bin, cwd string) (*ToolHost, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("local: start the tool host: %w", err)
 	}
-	h := newToolHost(cwd, in, out, cmd.Wait, func() { _ = cmd.Process.Kill() })
+	wait := func() error {
+		endCommands(cmd.Process.Pid) // before Wait: until then nobody else can get this number
+		return cmd.Wait()
+	}
+	h := newToolHost(cwd, in, out, wait, func() { _ = cmd.Process.Kill() })
 	stop := context.AfterFunc(ctx, func() { h.end(ctx.Err()) })
 	go func() {
 		<-h.exited
@@ -153,8 +157,9 @@ func hostCommand(user int, bin, cwd string) (*exec.Cmd, error) {
 	cmd.Env = append(hostEnvironment(os.Environ()), "PWD="+cwd)
 	cmd.Stderr = os.Stderr // remarks for a person
 	// An interrupt from the keyboard goes to the group of the terminal. The host must live on to stop
-	// its commands, which have groups of their own.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// its commands, which have groups of their own. The session is how endCommands finds them; with it they also have no
+	// terminal, so none can read what a person types or type an answer for them.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return cmd, nil
 }
 

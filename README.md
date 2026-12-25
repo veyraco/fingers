@@ -39,7 +39,7 @@ The full-screen terminal interface, the extension API and most of the model prov
 | `core/`, `port/`, `journal/`, `runstate/`, `engine/` | The contracts of the engine in Go: [ARCHITECTURE.md](ARCHITECTURE.md) explains them |
 | `prompt/`, `session/`, `shard/`, `toolcall/`, `local/`, `sim/`, `fake/`, `ee/` | Parts of the engine that are finished, the simulator and the stand-ins for tests; one page for each in [`docs/built/`](docs/built/) |
 | `server/`, `rpc/` | The two ways in from outside: the server of an engine copy, with its operations for a platform, its loops and its health checks, and [managed RPC](docs/built/FX-31.md), a session that another program drives |
-| `cmd/` | The programs: [`fingers-dev`](docs/built/FX-30.md#fingers-dev), one copy on your own machine and never for production, and `fingers-sim`, which plays the scenarios of the simulator |
+| `cmd/` | The programs: [`fingers`](docs/built/FX-31b.md), an agent on your own machine or led by another program, [`fingers-dev`](docs/built/FX-30.md#fingers-dev), one copy on your own machine and never for production, and `fingers-sim`, which plays the scenarios of the simulator |
 | `dialect/` | A Go module of its own: request formats of model providers, and the wire form of a model call |
 | `proto/`, `gen/` | Protobuf files, and the Go code generated from them |
 | `ci/` | The scripts that CI runs |

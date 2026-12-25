@@ -289,6 +289,24 @@ there are none.
 | Shortest text that counts as a secret | 4 bytes; 8 for a header | `minSecret`, `minHeaderSecret`, `secret.go` | A shorter one is in every text |
 | Text of a stream that is held back | At most one byte less than the longest secret | `secrets.cut`, `secret.go` | It may be the beginning of a secret (DV-72) |
 
+### The command line
+
+These are the numbers of `cmd/fingers`.
+
+| Number | Value | Where | Why |
+| --- | --- | --- | --- |
+| Times in a row that a model call may fail | 3 | `maxTries`, `session.go` | As in the old code |
+| Held time of one job | 24 h, guess | `activeSeconds`, `job.go` | A person or the caller stops it earlier |
+| Prompt parts that a job keeps | 16 MiB, guess | `promptMemory`, `job.go` | One run |
+| How often the end of a job is looked for | 5 ms | `jobLook`, `job.go` | The store is in memory |
+| Planned end of a job | `shard.HandOverLimit` and 15 s | `drainFor`, `job.go` | As for `fingers-dev` |
+| Longest `AGENTS.md` or `SKILL.md` | 64 KiB, guess | `maxInstructions`, `instructions.go` | It goes out with every model call |
+| Shortest key that is taken out of texts | 8 bytes | `shortestKey`, `sessionfile.go` | A shorter one is in ordinary words |
+| Longest line that a person types | 1 MiB, guess | `maxTyped`, `terminal.go` | |
+| A question to the memory, or an item for it | 8,000 characters | `memoryText`, `gateway.go` | As in the old code |
+| Items of an answer of the memory, when the model names no number | 8 | `memoryItems`, `gateway.go` | As in the old code |
+| Longest result of a memory tool | 64 KiB, guess | `memoryResult`, `gateway.go` | |
+
 ### The server of a copy
 
 These are the numbers of `server` and of `cmd/fingers-dev`.

@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "query": { "type": "string", "description": "What to look for, in a few words or a question" },
+    "limit": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Most items to return (default 8)" }
+  },
+  "required": ["query"]
+}

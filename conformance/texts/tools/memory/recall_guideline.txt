@@ -1,0 +1,1 @@
+Use {{tool}} when earlier work on this repository may answer a question (conventions, past decisions, known pitfalls) before you search the code from scratch.
