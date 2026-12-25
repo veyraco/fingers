@@ -8,6 +8,7 @@ import (
 
 	"github.com/veyraco/fingers/bench/internal/kit"
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/engine/compact/control"
 )
 
 // content returns a request with a system section and these messages, cut into buffers at an odd place.
@@ -67,21 +68,27 @@ func TestTheErrorCountsARequestAfterACompaction(t *testing.T) {
 	}
 }
 
-// Leaving older pictures out changes the messages in the middle (FG26). That is no break, a change without it is one.
-func TestFewerPicturesAreNoBreak(t *testing.T) {
+// Leaving older pictures out changes the messages in the middle (FG26). That is no break when the engine reported it, and the
+// report holds for one request.
+func TestPicturesThatWereReportedAreNoBreak(t *testing.T) {
 	const picture, gone = `{"type":"image","n":1}`, `{"type":"text","n":1}`
 	for name, c := range map[string]struct {
-		before, now     string
+		reported        bool
 		trimmed, breaks int
 	}{
-		"one picture gave way":           {picture + "," + picture, gone + "," + picture, 1, 0},
-		"a change with all its pictures": {picture + "," + gone, gone + "," + picture, 0, 1},
+		"reported":     {true, 1, 1},
+		"not reported": {false, 0, 2},
 	} {
 		var mu sync.Mutex
 		run, all := &kit.Run{Data: &state{}}, &totals{}
-		all.look(&mu, run, content("rules", "["+c.before+plainMark+"]"))
+		all.look(&mu, run, content("rules", "["+picture+","+picture+plainMark+"]"))
+		if c.reported {
+			run.Data.(*state).noted(control.PicturesLeftOut)
+		}
 		run.Steps = 1
-		all.look(&mu, run, content("rules", "["+c.now+plainMark+"]"))
+		all.look(&mu, run, content("rules", "["+gone+","+picture+plainMark+"]"))
+		run.Steps = 2 // fewer pictures once more, and nobody said so
+		all.look(&mu, run, content("rules", "["+gone+","+gone+plainMark+"]"))
 		if all.trimmed != c.trimmed || all.breaks != c.breaks {
 			t.Errorf("%s: %d requests left pictures out and %d broke the rule, want %d and %d", name, all.trimmed, all.breaks, c.trimmed, c.breaks)
 		}

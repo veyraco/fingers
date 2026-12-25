@@ -40,6 +40,7 @@ type state struct {
 	refused bool                       // the cheaper model needs a person, so it is not asked again for this run
 	calls   []*journalv1.ModelCall     // of the compaction that is being tried, for its entry
 	looked  core.Turn                  // the turn of the last BeforeStep, on whatever model
+	omitted int                        // the older pictures that the request leaves out, see leftOut
 
 	// The last request: its pieces, their size in bytes, and its turn. The pointer is a weak one, so that a run that waits
 	// can give its conversation up (FG55).
@@ -194,9 +195,10 @@ func (s *state) size(r engine.ContextRun, h engine.History, infos []compact.Piec
 
 // apply changes the blocks of the journal to what the request has in their place: older pictures of tool results beyond the
 // limit of omitPictures, then the notes in the place of old results, of which it forgets those of turns that are gone. It
-// reports whether there was a note. Every call keeps one result, or the provider refuses the request.
-func (s *state) apply(h engine.History) (found bool) {
-	omitPictures(s.model, h.Blocks) // by the journal alone, so before the notes, which are not in it
+// reports whether there was a note, and how many pictures it left out. Every call keeps one result, or the provider refuses the
+// request.
+func (s *state) apply(h engine.History) (found bool, omitted int) {
+	omitted = omitPictures(s.model, h.Blocks) // by the journal alone, so before the notes, which are not in it
 	seen := map[engine.CallName]bool{}
 	for i := range h.Blocks {
 		for j := range h.Blocks[i].Results {
@@ -212,7 +214,7 @@ func (s *state) apply(h engine.History) (found bool) {
 			delete(s.notes, name)
 		}
 	}
-	return found
+	return found, omitted
 }
 
 // prune asks the saver which results may become notes, and returns the tokens that this frees.

@@ -58,7 +58,7 @@ func (m model) Step(ctx context.Context, req port.StepRequest) (port.StepStream,
 		m.s.in.OnStart(r, begun-r.placed)
 	}
 	s := m.answer(ctx, r, req)
-	s.begun = begun
+	s.begun, r.asked = begun, begun
 	r.away += s.a.Takes
 	return s, nil
 }

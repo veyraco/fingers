@@ -16,6 +16,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/veyraco/fingers/bench/internal/sched"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/anthropic"
@@ -86,6 +87,7 @@ type Run struct {
 
 	placed time.Duration
 	from   time.Duration // the end of the turn before
+	asked  time.Duration // the last request
 	away   time.Duration // what the model and the tools were asked to take since then
 }
 
@@ -472,6 +474,7 @@ func (c *Copy) watch(id core.RunID, e engine.Event) {
 	switch {
 	case r == nil:
 	case e.Kind == engine.EventTurnEnd:
+		sched.Turn(now-r.from, now-r.asked, r.away)
 		if c.in.OnTurn != nil {
 			c.in.OnTurn(r, now-r.from-r.away)
 		}
