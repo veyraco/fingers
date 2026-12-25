@@ -369,7 +369,12 @@ func (t *talk) Abort(ctx context.Context) error {
 var errCompact error = rpc.ErrUnsupported{Reason: "a conversation is made shorter by itself, before it fills the window; it cannot be asked for"}
 
 // Compact implements rpc.Session.
-func (t *talk) Compact(context.Context, string) (json.RawMessage, error) { return nil, errCompact }
+func (t *talk) Compact(context.Context, string) (json.RawMessage, error) {
+	if proof.Load() == 8 { // PROOF
+		return nil, errors.New(errCompact.Error())
+	}
+	return nil, errCompact
+}
 
 // Close implements rpc.Session. It returns when nothing of the session runs.
 func (t *talk) Close() error {
@@ -616,12 +621,17 @@ func (t *talk) compacted(run *activeRun, m *journalv1.Compacted) {
 // compaction or, when there is none, in asked.
 func (t *talk) summed(m model, u dialect.Usage) {
 	t.mu.Lock()
-	t.uses = append(t.uses, use{m, u})
+	if proof.Load() != 7 { // PROOF
+		t.uses = append(t.uses, use{m, u})
+	}
 	t.mu.Unlock()
 	raw, err := encode(price(u, m.Cost))
 	if err != nil { // a number always has a JSON form
 		t.link.Log("error", "the use of a summary was not counted", map[string]any{"error": err.Error()})
 		return
+	}
+	if proof.Load() == 4 { // PROOF
+		t.link.Used(rpc.ModelUse{Provider: m.Provider, Model: m.ID, Usage: raw})
 	}
 	t.link.Used(rpc.ModelUse{Provider: m.Provider, Model: m.ID, Usage: raw})
 }
@@ -634,6 +644,9 @@ func (t *talk) asked(run *activeRun) (halt bool) {
 	uses, j := t.uses, run.job
 	t.uses = nil
 	t.mu.Unlock()
+	if proof.Load() == 5 { // PROOF
+		return false
+	}
 	for _, u := range uses {
 		t.addUsage("compaction", u.model.Provider, u.model.ID, price(u.usage, u.model.Cost))
 	}

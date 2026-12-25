@@ -266,6 +266,10 @@ func (t *terminal) header(h session.Header) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if proof.Load() == 2 { // PROOF
+		t.write(line.Bytes())
+		return nil
+	}
 	t.write(t.hide(line.Bytes()))
 	return nil
 }
@@ -377,7 +381,7 @@ func (p parts) runTask(ctx context.Context, cfg *config, link *terminal) error {
 	if err != nil {
 		return err
 	}
-	if cfg.json {
+	if cfg.json && proof.Load() != 1 { // PROOF
 		h, _ := t.Snapshot()
 		if err := link.header(h); err != nil {
 			return errors.Join(err, end())
