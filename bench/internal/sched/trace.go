@@ -124,7 +124,9 @@ func read(r io.Reader) (*schedule, error) {
 	if len(s.turns) == 0 {
 		return nil, errors.New("the trace has no turn that could be read")
 	}
-	_ = s.worked()
+	if !s.worked() {
+		return nil, errors.New("no task of the trace is ever on a processor: this version of Go prints another text")
+	}
 	return s, nil
 }
 

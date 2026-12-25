@@ -122,7 +122,7 @@ func (o options) check() error {
 	if o.copies < 1 || o.copies > math.MaxUint8 {
 		return fmt.Errorf("an installation has 1 to %d copies here", math.MaxUint8)
 	}
-	if o.touched < -1 {
+	if o.touched < 0 || o.touched > 0 && o.collect {
 		return errors.New("-touched is a number of GB and needs -collect=false")
 	}
 	return nil
