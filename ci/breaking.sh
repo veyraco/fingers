@@ -4,7 +4,8 @@
 # no release there is nothing to protect, and the check says so and passes.
 #
 #   ci/breaking.sh              compare proto/ with the newest root tag vX.Y.Z
-#   ci/breaking.sh --self-test  prove the choice of the tag and that a broken contract is refused
+#   ci/breaking.sh --self-test  prove the choice of the tag, that a broken contract is refused, and that
+#                               the clone it runs in stays as it is
 #
 # It needs buf in $TOOLS_BIN, which ci/generate.sh puts there. The tags are asked of the remote
 # "origin", because CI checks out one commit without tags. A remote that does not answer is a
@@ -22,6 +23,13 @@ newest_release() {
 # breaking <old tree> [<tree>] compares the contracts of two trees; the second is this one by default.
 breaking() {
   "$TOOLS_BIN/buf" breaking "${2:-.}" --against "$1"
+}
+
+# fetch_release <tag> <folder> writes the contracts of a release of the remote "origin" into the folder.
+fetch_release() {
+  mkdir "$2" &&
+    git fetch --quiet --depth 1 --no-tags origin "refs/tags/$1" &&
+    git archive FETCH_HEAD buf.yaml proto | tar -x -C "$2"
 }
 
 expect_release() {
@@ -59,6 +67,37 @@ self_test() {
     problem "self-test: a field that changed its type is accepted"
     status=1
   fi
+  expect_whole_clone
+}
+
+# expect_whole_clone fetches a release in a clone with its whole history: the contracts arrive, and
+# the history of the clone is not cut.
+expect_whole_clone() {
+  local name
+  (
+    # No setting of the person who runs this may change the sample, and it needs a name.
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+    export GIT_AUTHOR_NAME=sample GIT_AUTHOR_EMAIL=sample@example.invalid
+    export GIT_COMMITTER_NAME=sample GIT_COMMITTER_EMAIL=sample@example.invalid
+    git init --quiet "$work/origin"
+    cp -R "$work/old/." "$work/origin/"
+    git -C "$work/origin" add .
+    for name in one two three; do
+      git -C "$work/origin" commit --quiet --allow-empty -m "$name"
+    done
+    git -C "$work/origin" tag v0.1.0
+    git clone --quiet "file://$work/origin" "$work/clone"
+  )
+  if ! (cd "$work/clone" && fetch_release v0.1.0 "$work/fetched") ||
+    ! diff -r "$work/old" "$work/fetched"; then
+    problem "self-test: the contracts of a release did not arrive"
+    status=1
+  fi
+  if [ "$(git -C "$work/clone" rev-parse --is-shallow-repository)" != false ] ||
+    [ "$(git -C "$work/clone" rev-list --count HEAD)" != 3 ]; then
+    problem "self-test: fetching a release cut the history of the clone"
+    status=1
+  fi
 }
 
 # sample <tree> <fields> writes a contract with one message.
@@ -75,9 +114,7 @@ check() {
     return 0
   fi
   echo "comparing proto/ with $tag"
-  git fetch --quiet --depth 1 --no-tags origin "refs/tags/$tag"
-  mkdir "$work/release"
-  git archive FETCH_HEAD buf.yaml proto | tar -x -C "$work/release"
+  fetch_release "$tag" "$work/release" || { problem "the release $tag could not be fetched"; exit 1; }
   if ! breaking "$work/release"; then
     problem "proto/ breaks a contract of the release $tag"
     status=1

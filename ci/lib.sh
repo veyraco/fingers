@@ -38,7 +38,9 @@ problem() {
 # the toolchain that go.mod names, and builds the tools with it too, because an older
 # staticcheck cannot read newer code.
 go_env() {
-  export GOWORK=off # each module is built on its own go.mod; go.work is for editors
+  # Each module is built on its own go.mod, with the tag of dialect that it requires. A plain go command in a
+  # checkout uses go.work instead, and so the folder dialect/ (CONTRIBUTING.md, Versions).
+  export GOWORK=off
   export GOFLAGS=-mod=readonly
   # The root module requires a tag of dialect. It is read from this repository and never through the public
   # proxy, which keeps for ever what it was asked for once.
