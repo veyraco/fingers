@@ -9,6 +9,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -51,7 +52,11 @@ func main() {
 	flag.IntVar(&o.pictures, "picture-runs", 50, "the runs in which every third result is a picture")
 	flag.IntVar(&o.imageSize, "picture-bytes", 60_000, "the bytes of a picture")
 	flag.IntVar(&o.parallel, "parallel", 64, "the runs at the same time")
+	spread := kit.SpreadFlags()
 	flag.Parse()
+	if spread.Wanted() {
+		kit.Exit(spread.Run("prefix", *out))
+	}
 	if err := o.check(); err != nil {
 		kit.Exit(err)
 	}
@@ -87,8 +92,8 @@ func (o options) measure(parts []string, metrics map[string]any) error {
 				saved, second := o.play(text, job{family: family, runs: max(1, o.runs/2), saver: true})
 				metrics[family] = map[string]any{
 					"without_saver": plain.metrics(), "with_saver": saved.metrics(),
-					"input_tokens_saved":    kit.Round(1-float64(saved.tokens)/float64(plain.tokens), 4),
-					"uncached_tokens_saved": kit.Round(1-(float64(saved.tokens)-saved.cached)/(float64(plain.tokens)-plain.cached), 4),
+					"input_tokens_saved":    kit.Round(1-float64(saved.input())/float64(plain.input()), 4),
+					"uncached_tokens_saved": kit.Round(1-saved.uncached()/plain.uncached(), 4),
 				}
 				errs = append(errs, first, second)
 				kit.Logf("%s: done", family)
@@ -97,6 +102,12 @@ func (o options) measure(parts []string, metrics map[string]any) error {
 			t, err := o.play(text, job{family: dialect.AnthropicMessages, runs: o.pictures, saver: true, pictures: true})
 			m := t.metrics()
 			m["pictures_per_run"] = (o.turns + 1) / 3
+			m["most_pictures_of_a_request"], m["requests_that_left_pictures_out"] = t.most, t.trimmed
+			for trimmed, name := range map[bool]string{false: "until_pictures_are_left_out", true: "from_then_on"} {
+				if s := t.pictured[trimmed]; s != nil {
+					m["expected_cache_read_share_"+name] = kit.Share(s.cached, s.bytes)
+				}
+			}
 			metrics[part], errs = m, append(errs, err)
 		default:
 			errs = append(errs, fmt.Errorf("%s: there is no such part", part))
@@ -118,8 +129,13 @@ type totals struct {
 	runs, requests, first, rebuilt, followed, equal int
 	actions                                         map[control.Action]int
 	bytes, cachedBytes, largest                     int
-	tokens                                          int
+	tokens                                          int     // of the requests of the runs
 	cached                                          float64 // tokens
+	summaryTokens, summaryOutput                    int     // of the calls for summaries
+	summaryCached                                   float64
+	trimmed                                         int                     // requests in which older pictures gave way
+	most                                            int                     // pictures in one request
+	pictured                                        map[bool]*pictureShares // before the first of them in a run, and from it on
 	estimates                                       map[string][]float64
 	breaks                                          int    // requests that broke the rule, also those after a compaction
 	broken                                          string // the first of them
@@ -134,6 +150,12 @@ func (t *totals) err() error {
 		t.breaks, t.requests-t.first, t.broken)
 }
 
+// input returns the tokens of all requests, those for summaries among them, and uncached those that the provider does not find
+// in its cache.
+func (t *totals) input() int { return t.tokens + t.summaryTokens }
+
+func (t *totals) uncached() float64 { return float64(t.input()) - t.cached - t.summaryCached }
+
 func (t *totals) metrics() map[string]any {
 	errorsOf := map[string]any{}
 	for name, list := range t.estimates {
@@ -147,9 +169,12 @@ func (t *totals) metrics() map[string]any {
 		"requests_that_follow": t.followed, "equal": t.equal, "equal_share": kit.Share(t.equal, t.followed),
 		"compactions": t.actions[control.Compacted], "prunings": t.actions[control.Pruned], "failed_compactions": t.actions[control.Failed],
 		"expected_cache_read_share": kit.Share(t.cachedBytes, t.bytes), "largest_request_bytes": t.largest,
-		"input_tokens_per_run":    kit.Round(float64(t.tokens)/float64(max(t.runs, 1)), 0),
-		"uncached_tokens_per_run": kit.Round((float64(t.tokens)-t.cached)/float64(max(t.runs, 1)), 0),
-		"token_estimate_error":    errorsOf,
+		"input_tokens_per_run":            kit.Round(float64(t.input())/float64(max(t.runs, 1)), 0),
+		"uncached_tokens_per_run":         kit.Round(t.uncached()/float64(max(t.runs, 1)), 0),
+		"summary_input_tokens_per_run":    kit.Round(float64(t.summaryTokens)/float64(max(t.runs, 1)), 0),
+		"summary_uncached_tokens_per_run": kit.Round((float64(t.summaryTokens)-t.summaryCached)/float64(max(t.runs, 1)), 0),
+		"summary_output_tokens_per_run":   kit.Round(float64(t.summaryOutput)/float64(max(t.runs, 1)), 0),
+		"token_estimate_error":            errorsOf,
 	}
 }
 
@@ -161,11 +186,36 @@ type state struct {
 	rebuilt bool     // the engine made the conversation shorter since then
 	counter core.TokenCounter
 	model   string
+	// pictures is how many the last request had, and trimmed says that one of the requests before had to leave some out.
+	pictures int
+	trimmed  bool
+}
+
+// pictureShares are the bytes that were sent, and those of them that the provider can read from its cache.
+type pictureShares struct{ bytes, cached int }
+
+// summarizer writes the summaries, and counts what is asked as look does for a run. The task of the run calls it.
+type summarizer struct {
+	c      **kit.Copy
+	answer kit.Answer
+}
+
+// Step implements port.ModelStepper.
+func (m summarizer) Step(ctx context.Context, req port.StepRequest) (port.StepStream, error) {
+	count, read := tokens(req.Content), 0
+	if run := (*m.c).Find(req.Run); run != nil {
+		if last := run.Data.(*state).last; last != nil && newRequest(req.Content).follows(last) {
+			read = int(float64(count) * float64(len(last.stable)+len(last.cached)) / float64(size(req.Content)))
+		}
+	}
+	a := m.answer
+	a.Usage = port.Usage{Input: uint64(count - read), CachedInput: uint64(read), Output: 500}
+	return kit.Always(a).Step(ctx, req)
 }
 
 // play plays the runs of a job and looks at their requests.
 func (o options) play(text *kit.Text, j job) (*totals, error) {
-	t := &totals{actions: map[control.Action]int{}, estimates: map[string][]float64{}}
+	t := &totals{actions: map[control.Action]int{}, estimates: map[string][]float64{}, pictured: map[bool]*pictureShares{}}
 	calls := make([]kit.Call, o.turns-1)
 	for i := range calls {
 		switch i % 3 {
@@ -218,7 +268,7 @@ func (o options) play(text *kit.Text, j job) (*totals, error) {
 		Context: func(defs port.Definitions) engine.ContextControl {
 			return control.New(control.Deps{
 				RT: core.NewRuntime(), Defs: defs, Families: kit.Families(),
-				Model: kit.Always(kit.Answer{Data: summary[0], Usage: port.Usage{Input: 1000, Output: 500}}),
+				Model: summarizer{c: &c, answer: kit.Answer{Data: summary[0]}},
 				Saver: func(s control.Setup) compact.Saver {
 					if run := c.Find(s.Run.Run); run != nil {
 						own := run.Data.(*state)
@@ -237,6 +287,9 @@ func (o options) play(text *kit.Text, j job) (*totals, error) {
 					}
 					mu.Lock()
 					t.actions[r.Action]++
+					t.summaryTokens += int(r.Usage.Input + r.Usage.CachedInput)
+					t.summaryCached += float64(r.Usage.CachedInput)
+					t.summaryOutput += int(r.Usage.Output)
 					mu.Unlock()
 				},
 			})
@@ -305,8 +358,15 @@ func (t *totals) look(mu *sync.Mutex, run *kit.Run, content dialect.Content) por
 	size, count := size(content), tokens(content)
 	cached, equal := 0, true
 	first, rebuilt := s.last == nil, s.rebuilt
+	shown := pictures(content)
+	// Nobody reports that older pictures gave way (more than 20 of them, FG26), but nothing else makes them fewer.
+	trims := !first && !rebuilt && shown < s.pictures
 	switch {
 	case first:
+	case trims: // the provider still has what stands before the messages, and perhaps a part of them
+		if equal = now.sameStable(s.last); equal {
+			cached = len(now.stable)
+		}
 	case rebuilt: // the conversation is another one; what stands before it is the same
 		if equal = now.sameStable(s.last); equal {
 			cached = len(now.stable)
@@ -327,16 +387,25 @@ func (t *totals) look(mu *sync.Mutex, run *kit.Run, content dialect.Content) por
 			estimates["first_request"] = off(whole)
 		} else {
 			estimates["later_request_from_its_bytes"] = off(whole)
-			if !rebuilt { // as the engine reckons: the last count and the estimate of what came after it
+			if !rebuilt && !trims { // as the engine reckons: the last count and the estimate of what came after it
 				estimates["later_request_from_the_last_count"] = off(s.tokens + s.counter.Count(s.model, make([]byte, max(size-s.bytes, 0))))
 			}
 		}
 	}
 	s.last, s.tokens, s.bytes, s.rebuilt = now, count, size, false
+	s.pictures, s.trimmed = shown, s.trimmed || trims
 
 	mu.Lock()
 	defer mu.Unlock()
 	t.requests++
+	t.most = max(t.most, shown)
+	if t.pictured != nil {
+		if t.pictured[s.trimmed] == nil {
+			t.pictured[s.trimmed] = new(pictureShares)
+		}
+		t.pictured[s.trimmed].bytes += size
+		t.pictured[s.trimmed].cached += cached
+	}
 	t.bytes, t.cachedBytes, t.largest = t.bytes+size, t.cachedBytes+cached, max(t.largest, size)
 	t.tokens, t.cached = t.tokens+count, t.cached+part*float64(count)
 	for name, value := range estimates {
@@ -347,6 +416,8 @@ func (t *totals) look(mu *sync.Mutex, run *kit.Run, content dialect.Content) por
 		t.first++
 	case rebuilt:
 		t.rebuilt++
+	case trims:
+		t.trimmed++
 	default:
 		t.followed++
 		if equal {

@@ -7,24 +7,37 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"connectrpc.com/connect"
+
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/anthropic"
 	"github.com/veyraco/fingers/dialect/openaichat"
+	"github.com/veyraco/fingers/ee/saving"
 	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/engine/compact"
+	"github.com/veyraco/fingers/engine/compact/control"
+	"github.com/veyraco/fingers/engine/external"
 	"github.com/veyraco/fingers/engine/lifecycle"
+	"github.com/veyraco/fingers/engine/recovery"
+	"github.com/veyraco/fingers/engine/sandbox"
 	"github.com/veyraco/fingers/fake"
+	enginev1 "github.com/veyraco/fingers/gen/veyra/fingers/engine/v1"
+	"github.com/veyraco/fingers/gen/veyra/fingers/engine/v1/enginev1connect"
 	"github.com/veyraco/fingers/journal"
 	journalmem "github.com/veyraco/fingers/journal/mem"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/prompt"
 	"github.com/veyraco/fingers/runstate"
 	statemem "github.com/veyraco/fingers/runstate/mem"
+	"github.com/veyraco/fingers/server"
 	"github.com/veyraco/fingers/shard"
 )
 
@@ -52,6 +65,12 @@ type Setup struct {
 	Owner   func(shard.Owner) shard.Owner                // stands between the keeper of the shards and the engine
 	Keep    bool                                         // journals and objects of ended runs stay
 
+	// Server gives the copy every hook of a product (sandbox, recovery, external loops, the control of the context with the
+	// saver when Context is nil) and puts it behind its service on a port of this machine: a run is woken through it.
+	Server  bool
+	Plan    int           // the planned runs of a copy; 0: as package shard has it
+	Latency time.Duration // how long a statement at the run store takes
+
 	OnStart func(r *Run, took time.Duration) // the first request of a run was sent, so long after it got its place
 	OnTurn  func(r *Run, own time.Duration)  // a turn ended; own is what it took beside the model and the tools
 	OnEnd   func(r *Run)
@@ -70,31 +89,45 @@ type Run struct {
 	away   time.Duration // what the model and the tools were asked to take since then
 }
 
-// Copy is one engine copy that holds every shard, with its stores in memory and light ports. What people read about a run
-// (steps, times, updates) goes nowhere, because a list of it would grow with the length of the measurement.
-type Copy struct {
-	Engine  *engine.Engine
-	Life    *lifecycle.Lifecycle
+// Site is what the engine copies of an installation share: the stores in memory, the light ports and the runs. What people read
+// about a run (steps, times, updates) goes nowhere, because a list of it would grow with the length of the measurement.
+type Site struct {
 	Journal *journalmem.Store
 	Sealer  journal.Sealer
-	Prompt  *prompt.Builder
 	Defs    port.Definitions
-	State   *Statements // what the engine asked the run store
 
 	in      Setup
 	rt      core.Runtime
 	ids     *core.IDSource
 	db      *statemem.Database
 	host    *fake.Host
+	ports   fake.Ports
 	tools   *gateway
-	keeper  *shard.Keeper
+	clients sync.Map // the address of a copy -> enginev1connect.EngineServiceClient
 	runs    sync.Map // core.RunID -> *Run
 	placed  atomic.Int64
 	missed  atomic.Int64 // runs that no wake started
-	closing atomic.Bool
 
 	mu        sync.Mutex
 	manifests map[int]manifest
+}
+
+// Copy is one engine copy of a site.
+type Copy struct {
+	*Site
+	Engine *engine.Engine
+	Life   *lifecycle.Lifecycle
+	Prompt *prompt.Builder
+	State  *Statements // what the engine asked the run store
+	Looks  *Statements // what the keeper of the shards asked it
+
+	id      core.CopyID
+	keeper  *shard.Keeper
+	address string         // of the service
+	server  *server.Server // nil without Setup.Server
+	stop    func() error   // closes the port of the server
+	closing atomic.Bool
+	dead    atomic.Bool
 }
 
 // manifest is the manifest of an organization and its stored form.
@@ -125,8 +158,21 @@ func Org(n int) (id core.OrgID) {
 	return id
 }
 
-// NewCopy starts an engine copy and returns when it holds every shard.
+// NewCopy starts the only engine copy of a new site and returns when it holds every shard.
 func NewCopy(in Setup) (*Copy, error) {
+	s, err := NewSite(in)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.Start(1)
+	if err != nil {
+		return nil, err
+	}
+	return c, s.Claimed(c)
+}
+
+// NewSite returns a site without a copy.
+func NewSite(in Setup) (*Site, error) {
 	if Families()[in.Family] == nil {
 		return nil, fmt.Errorf("there is no request family %q", in.Family)
 	}
@@ -134,56 +180,89 @@ func NewCopy(in Setup) (*Copy, error) {
 		in.Shards = defaultShards
 	}
 	rt := core.NewRuntime()
-	c := &Copy{
-		in: in, rt: rt, ids: core.NewIDs(rt), db: statemem.New(rt, in.Shards), Journal: journalmem.New(rt),
-		State: NewStatements(rt), manifests: map[int]manifest{},
+	s := &Site{
+		in: in, rt: rt, ids: core.NewIDs(rt), db: statemem.New(rt, in.Shards), Journal: journalmem.New(rt), manifests: map[int]manifest{},
 	}
 	var err error
-	if c.host, err = fake.NewHost(rt, model{c}, in.Tools...); err != nil {
+	if s.host, err = fake.NewHost(rt, model{s: s}, in.Tools...); err != nil {
 		return nil, err
 	}
 	proved := port.ProofResult{State: port.ProofProved, Evidence: port.Evidence{Kind: core.ProofOutsideEvent, ID: "the records agree"}}
-	if err := c.host.Proofs.Set("done", proved); err != nil {
+	if err := s.host.Proofs.Set("done", proved); err != nil {
 		return nil, err
 	}
-	ports := c.host.Connect(rt)
+	s.ports = s.host.Connect(rt)
 	if !in.Keep {
-		ports.Objects = nowhere{}
+		s.ports.Objects = nowhere{}
 	}
-	c.Defs = records{ports.Definitions, in.Record}
-	c.tools = &gateway{ToolGateway: ports.Tools, c: c}
-	c.Prompt = prompt.New(c.Defs, c.tools, Families(), 64<<20)
-	c.Sealer = journal.NewSealer(rt, ports.KeyRing)
-	var kept journal.Store = c.Journal
+	s.Defs = records{s.ports.Definitions, in.Record}
+	s.tools = &gateway{ToolGateway: s.ports.Tools, s: s}
+	s.Sealer = journal.NewSealer(rt, s.ports.KeyRing)
+	return s, nil
+}
+
+// Start starts an engine copy with a number of its own, from 1 to 255. It does not wait until the copy holds shards.
+func (s *Site) Start(number byte) (*Copy, error) {
+	in, rt, ports := s.in, s.rt, s.ports
+	c := &Copy{
+		Site: s, id: core.CopyID{number}, address: fmt.Sprint("bench-", number), stop: func() error { return nil },
+		State: NewStatements(rt), Looks: NewStatements(rt), Prompt: prompt.New(s.Defs, s.tools, Families(), 64<<20),
+	}
+	c.State.Latency, c.Looks.Latency = in.Latency, in.Latency
+	var kept journal.Store = s.Journal
 	if in.Journal != nil {
 		kept = in.Journal(kept)
 	}
-	held, state := &lease{}, c.db.Connect(c.State)
-	c.Life = lifecycle.New(lifecycle.Deps{
-		RT: rt, Lease: held, State: state, Journal: kept, Sealer: c.Sealer, Objects: ports.Objects, Proof: ports.Proof,
-	})
-	hooks := engine.Hooks{Lifecycle: c.Life}
-	if in.Context != nil {
-		hooks.Context = in.Context(c.Defs)
+	kept = mortal{kept, c}
+	held, state := &lease{}, s.db.Connect(c.State)
+	life := lifecycle.Deps{
+		RT: rt, Lease: held, State: state, Journal: kept, Sealer: s.Sealer, Objects: ports.Objects, Proof: ports.Proof,
+	}
+	hooks := engine.Hooks{}
+	if in.Server {
+		boxes := sandbox.New(sandbox.Deps{RT: rt, Broker: ports.Sandbox, State: state, Lease: held})
+		life.Shards, life.Sandbox, hooks.Sandbox = in.Shards, boxes, boxes
+		hooks.External = external.New(rt, ports.External, external.Config{})
+	}
+	c.Life = lifecycle.New(life)
+	hooks.Lifecycle = c.Life
+	switch {
+	case in.Context != nil:
+		hooks.Context = in.Context(s.Defs)
+	case in.Server:
+		hooks.Context = control.New(control.Deps{RT: rt, Model: model{s, c}, Defs: s.Defs, Families: Families(), Saver: Saver})
+	}
+	if in.Server {
+		hooks.Recovery = recovery.New(recovery.Deps{
+			RT: rt, Copy: c.id, Lease: held, Journal: kept, Signals: s.Journal, Sealer: s.Sealer, State: state, Tools: s.tools,
+			Lifecycle: c.Life,
+		})
 	}
 	c.Engine = engine.New(engine.Deps{
-		RT: rt, Copy: core.CopyID{1}, Config: engine.Config{Shards: in.Shards, Turns: in.Turns, RunCap: runCap}, Lease: held,
-		Journal: kept, Signals: c.Journal, Sealer: c.Sealer, State: state, Prompt: c.Prompt, Families: Families(), Model: ports.Model,
-		Tools: c.tools, Defs: c.Defs, Memory: ports.Memory, Objects: ports.Objects, Tokens: ports.Tokens, Access: ports.Access,
+		RT: rt, Copy: c.id, Config: engine.Config{Shards: in.Shards, Turns: in.Turns, RunCap: runCap}, Lease: held,
+		Journal: kept, Signals: s.Journal, Sealer: s.Sealer, State: state, Prompt: c.Prompt, Families: Families(), Model: model{s, c},
+		Tools: s.tools, Defs: s.Defs, Memory: ports.Memory, Objects: ports.Objects, Tokens: ports.Tokens, Access: ports.Access,
 		Live: ports.Live, Steps: nowhere{}, Updates: nowhere{}, Hooks: hooks, Orders: oneOrder{}, Watch: c.watch,
 	})
 	var owner shard.Owner = c.Engine
 	if in.Owner != nil {
 		owner = in.Owner(owner)
 	}
-	c.keeper = shard.New(rt, c.db.Connect(rt), core.CopyID{1}, shard.Config{Address: "bench", Zone: "zone-1"}, owner)
-	held.Keeper = c.keeper
-	c.keeper.Start()
-	for began := time.Now(); c.Engine.Stats().Shards < int(in.Shards); time.Sleep(10 * time.Millisecond) {
-		if time.Since(began) > claimFor {
-			return nil, errors.New("the copy did not get its shards")
+	var door net.Listener
+	if in.Server { // the port is open before the keeper tells its address to the other copies
+		var err error
+		if door, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			return nil, err
 		}
+		c.address = "http://" + door.Addr().String()
 	}
+	looks := s.db.Connect(c.Looks)
+	c.keeper = shard.New(rt, looks, c.id, shard.Config{PlanRuns: in.Plan, Address: c.address, Zone: "zone-1"}, owner)
+	held.Keeper = c.keeper
+	if in.Server {
+		return c, c.serve(door, state)
+	}
+	c.keeper.Start()
 	rt.Go("bench/sweep", func() {
 		for !c.closing.Load() {
 			rt.Sleep(time.Second)
@@ -191,6 +270,73 @@ func NewCopy(in Setup) (*Copy, error) {
 		}
 	})
 	return c, nil
+}
+
+// Saver makes the token saver of a run as the product has it.
+func Saver(s control.Setup) compact.Saver {
+	return saving.New(saving.Config{
+		Counter: s.Counter, Model: s.CounterModel, CompactAt: int(s.Model.CompactAt), KeepRecentTokens: s.KeepTokens,
+	})
+}
+
+// NeverCompact is a Setup.Record for a program that measures a conversation at its full length.
+func NeverCompact(r *port.ModelRecord) { r.Window, r.CompactAt = 1<<30, 1<<30 }
+
+// serve puts the copy behind its service and starts it.
+func (c *Copy) serve(door net.Listener, state runstate.Store) (err error) {
+	c.server, err = server.New(server.Deps{
+		RT: c.rt, Copy: c.id, Zone: "zone-1", Version: "bench", Shards: c.in.Shards, Engine: c.Engine, Keeper: c.keeper, State: state,
+		Contract: func(context.Context) (int, error) { return runstate.ContractVersion, nil },
+		Journal: func(ctx context.Context) error {
+			return c.Journal.Closed(ctx, time.Time{}, func(journal.Ref) error { return nil })
+		},
+		Sweeper: journal.Sweeper{Store: c.Journal, Clock: c.rt, Ready: c.Life.Ready, Relist: c.Life.Relist},
+		Packing: c.Life.Stats,
+		Alarm:   func(a server.Alarm) { Logf("alarm %s: %d new", a.Name, a.New) },
+	})
+	if err != nil {
+		return errors.Join(err, door.Close())
+	}
+	srv := &http.Server{
+		// Whoever reaches a port of this machine is the program itself.
+		Handler:           c.server.Handler(func(r *http.Request) (server.Role, error) { return server.RoleOf(r.URL.Path), nil }),
+		ReadHeaderTimeout: 10 * time.Second, Protocols: plainHTTP2(),
+	}
+	go func() { _ = srv.Serve(door) }() // a call to a closed port is an error of its own
+	c.stop = srv.Close
+	return c.server.Start(context.Background())
+}
+
+func plainHTTP2() *http.Protocols {
+	p := new(http.Protocols)
+	p.SetUnencryptedHTTP2(true)
+	return p
+}
+
+// client returns what calls the service of a copy.
+func (s *Site) client(address string) enginev1connect.EngineServiceClient {
+	if known, ok := s.clients.Load(address); ok {
+		return known.(enginev1connect.EngineServiceClient)
+	}
+	door := &http.Client{Transport: &http.Transport{Protocols: plainHTTP2()}}
+	known, _ := s.clients.LoadOrStore(address, enginev1connect.NewEngineServiceClient(door, address))
+	return known.(enginev1connect.EngineServiceClient)
+}
+
+// Claimed returns when the copies hold every shard together.
+func (s *Site) Claimed(copies ...*Copy) error {
+	for began := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		held := 0
+		for _, c := range copies {
+			held += c.Engine.Stats().Shards
+		}
+		if held >= int(s.in.Shards) {
+			return nil
+		}
+		if time.Since(began) > claimFor {
+			return errors.New("not every shard found a copy")
+		}
+	}
 }
 
 // Place gives a new run a place and wakes the engine, as a platform does.
@@ -220,25 +366,79 @@ func (c *Copy) Place(org int, data any) error {
 	}); err != nil {
 		return err
 	}
-	if c.Engine.Wake(rc.Org, rc.Run, engine.WakePlaced) != engine.WakeAccepted {
-		c.missed.Add(1)
+	return c.wake(r.Ref)
+}
+
+// wake tells the copy that holds the run about it.
+func (c *Copy) wake(ref journal.Ref) error {
+	if c.server == nil {
+		if c.Engine.Wake(ref.Org, ref.Run, engine.WakePlaced) != engine.WakeAccepted {
+			c.missed.Add(1)
+		}
+		return nil
 	}
-	return nil
+	for address := c.address; ; {
+		out, err := c.client(address).Wake(context.Background(), connect.NewRequest(&enginev1.WakeRequest{
+			OrganizationId: ref.Org[:], RunId: ref.Run[:], RunShard: uint32(core.ShardOf(ref.Run, c.in.Shards)),
+			Reason: enginev1.WakeReason_WAKE_REASON_PLACED,
+		}))
+		if err != nil {
+			return err
+		}
+		if out.Msg.GetStatus() == enginev1.WakeStatus_WAKE_STATUS_ACCEPTED {
+			return nil
+		}
+		next := out.Msg.GetHolderAddress()
+		if next == "" || next == address || address != c.address { // followed once; the sweep of the holder finds the run
+			c.missed.Add(1)
+			return nil
+		}
+		address = next
+	}
+}
+
+// Holds reports whether the copy holds the shard of a run.
+func (c *Copy) Holds(run core.RunID) bool {
+	_, ok := c.keeper.Fence(core.ShardOf(run, c.in.Shards))
+	return ok
+}
+
+// Kill ends the copy as a crash does: from now on nothing that it asks a store or the model comes back, and nothing that it
+// writes arrives.
+func (c *Copy) Kill() {
+	c.dead.Store(true)
+	c.State.Kill()
+	c.Looks.Kill()
+	_ = c.stop()
+}
+
+// mortal is the way of a copy to the journals. It ends with the copy.
+type mortal struct {
+	journal.Store
+	c *Copy
+}
+
+// Append implements journal.Store.
+func (m mortal) Append(ctx context.Context, ref journal.Ref, e journal.Entry) error {
+	if m.c.dead.Load() {
+		select {}
+	}
+	return m.Store.Append(ctx, ref, e)
 }
 
 // Manifest returns the manifest that the runs of an organization have.
-func (c *Copy) Manifest(org int) (port.ManifestRef, error) {
-	m, err := c.manifest(org)
+func (s *Site) Manifest(org int) (port.ManifestRef, error) {
+	m, err := s.manifest(org)
 	return m.ref, err
 }
 
-func (c *Copy) manifest(org int) (manifest, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if m, ok := c.manifests[org]; ok {
+func (s *Site) manifest(org int) (manifest, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if m, ok := s.manifests[org]; ok {
 		return m, nil
 	}
-	ref, err := c.host.Definitions.Manifest(Org(org), fake.AgentGardener, fake.JobTidy, Connection(c.in.Family))
+	ref, err := s.host.Definitions.Manifest(Org(org), fake.AgentGardener, fake.JobTidy, Connection(s.in.Family))
 	if err != nil {
 		return manifest{}, err
 	}
@@ -246,26 +446,26 @@ func (c *Copy) manifest(org int) (manifest, error) {
 	if err != nil {
 		return manifest{}, err
 	}
-	c.manifests[org] = manifest{ref, doc}
-	return c.manifests[org], nil
+	s.manifests[org] = manifest{ref, doc}
+	return s.manifests[org], nil
 }
 
 // run returns what the program knows about a run.
-func (c *Copy) run(id core.RunID) *Run {
-	if r, ok := c.runs.Load(id); ok {
+func (s *Site) run(id core.RunID) *Run {
+	if r, ok := s.runs.Load(id); ok {
 		return r.(*Run)
 	}
 	return nil
 }
 
 // Find returns a run that has not ended, or nil.
-func (c *Copy) Find(id core.RunID) *Run { return c.run(id) }
+func (s *Site) Find(id core.RunID) *Run { return s.run(id) }
 
 // watch keeps the times of a run. The own work of a turn is the time from the end of the turn before it to its own end,
 // without the time that the model and the tools were asked to take. So a timer that fires late counts as own work, as a
 // task that waits for a processor does.
 func (c *Copy) watch(id core.RunID, e engine.Event) {
-	if e.Kind != engine.EventRunStart && e.Kind != engine.EventTurnEnd && e.Kind != engine.EventRunEnd {
+	if c.dead.Load() || e.Kind != engine.EventRunStart && e.Kind != engine.EventTurnEnd && e.Kind != engine.EventRunEnd {
 		return
 	}
 	r, now := c.run(id), c.rt.Steady()
@@ -290,8 +490,8 @@ func (c *Copy) watch(id core.RunID, e engine.Event) {
 }
 
 // Running returns how many placed runs have not ended.
-func (c *Copy) Running() (n int) {
-	c.runs.Range(func(any, any) bool { n++; return true })
+func (s *Site) Running() (n int) {
+	s.runs.Range(func(any, any) bool { n++; return true })
 	return n
 }
 
@@ -308,6 +508,9 @@ func (c *Copy) Settle(limit time.Duration) error {
 // Close hands all shards over and ends the copy.
 func (c *Copy) Close() error {
 	c.closing.Store(true)
+	if c.server != nil {
+		return errors.Join(c.server.Drain(context.Background()), c.stop())
+	}
 	kept := make(chan error, 1)
 	go func() { kept <- c.keeper.Drain(context.Background()) }()
 	return errors.Join(c.Engine.Drain(context.Background()), <-kept)
@@ -315,6 +518,16 @@ func (c *Copy) Close() error {
 
 // Problems returns what went wrong in the copy. Its numbers say nothing when this is not empty.
 func (c *Copy) Problems() []string {
+	out := c.Faults()
+	if n := c.Engine.Stats().ModelRetries; n > 0 {
+		out = append(out, fmt.Sprintf("%d model steps were tried again", n))
+	}
+	return out
+}
+
+// Faults returns what goes wrong in no copy, also not in one that took over the runs of a dead copy: there a model step whose
+// answer nobody has is made once more.
+func (c *Copy) Faults() []string {
 	out := []string{}
 	note := func(n uint64, what string) {
 		if n > 0 {
@@ -325,7 +538,6 @@ func (c *Copy) Problems() []string {
 	note(s.Panics, "panics, the last one: "+firstLine(s.LastPanic))
 	note(s.Parked, "runs parked")
 	note(s.Unsettled, "runs whose end was not written")
-	note(s.ModelRetries, "model steps were tried again")
 	note(l.NotPacked, "records were not packed: "+l.LastError)
 	note(l.Unreadable, "journals could not be read whole: "+l.LastUnreadable)
 	note(uint64(c.missed.Load()), "runs were not woken")
@@ -341,7 +553,9 @@ func firstLine(text string) string {
 // runtime that it was connected with.
 type Statements struct {
 	core.Runtime
+	Latency time.Duration // how long a statement takes; set before the first one
 
+	dead   atomic.Bool
 	mu     sync.Mutex
 	counts map[string]int64
 }
@@ -351,15 +565,25 @@ func NewStatements(rt core.Runtime) *Statements {
 	return &Statements{Runtime: rt, counts: map[string]int64{}}
 }
 
+// Kill ends the connection as the death of its process does: no answer ever comes back, also not that of a statement on its way.
+func (s *Statements) Kill() { s.dead.Store(true) }
+
 // Point implements core.Runtime.
 func (s *Statements) Point(name string) {
-	name, ours := strings.CutPrefix(name, "runstate/")
-	if !ours || strings.HasSuffix(name, "/answer") {
+	if s.dead.Load() {
+		select {}
+	}
+	if strings.HasSuffix(name, "/answer") {
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.counts[name]++
+	if name, ours := strings.CutPrefix(name, "runstate/"); ours {
+		s.mu.Lock()
+		s.counts[name]++
+		s.mu.Unlock()
+	}
+	if s.Latency > 0 {
+		s.Sleep(s.Latency)
+	}
 }
 
 // Count returns how often the named statements were made; without a name, how often any was.

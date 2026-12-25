@@ -5,8 +5,9 @@
 //
 //	report.go    the result of a program and how it is written
 //	machine.go   processor time, memory and pauses of the process
-//	copy.go      one engine copy over the stores in memory
+//	copy.go      engine copies over the stores in memory, with their service or without it
 //	load.go      the model and the tools that load it, and what they cost themselves
+//	spread.go    a program that runs itself several times, and how far its numbers lie apart
 //	script.go    a made-up job for them
 //
 // It is no part of the engine and no other package imports it. docs/notes/bench/README.md says which gate each number

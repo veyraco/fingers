@@ -56,6 +56,18 @@ func size(content dialect.Content) (n int) {
 	return n
 }
 
+// pictures counts the pictures of a request in either family. The text cannot stand inside of a string, as with plainMark.
+func pictures(content dialect.Content) (n int) {
+	for _, s := range content.Sections {
+		if s.Name != dialect.SectionMessages {
+			continue
+		}
+		data := bytes.Join(s.Data, nil)
+		n += bytes.Count(data, []byte(`"type":"image"`)) + bytes.Count(data, []byte(`"type":"image_url"`))
+	}
+	return n
+}
+
 // tokens is a made-up count: a word costs a token for every five letters, any other sign one, a space nothing, and a picture
 // as much as about a megapixel. So the tokens of a byte differ between text, JSON and pictures, as they do for a real model.
 func tokens(content dialect.Content) (n int) {

@@ -24,8 +24,8 @@ type Answer struct {
 }
 
 // execute runs one planned call.
-func (c *Copy) execute(ctx context.Context, r *Run, p port.ToolPlan) (port.ToolResult, error) {
-	result := c.in.Result(r, p)
+func (s *Site) execute(ctx context.Context, r *Run, p port.ToolPlan) (port.ToolResult, error) {
+	result := s.in.Result(r, p)
 	result.Status = port.ToolOK
 	if result.Label == 0 {
 		result.Label = port.LabelInside
@@ -36,20 +36,26 @@ func (c *Copy) execute(ctx context.Context, r *Run, p port.ToolPlan) (port.ToolR
 var errNoRun = errors.New("bench: a call for a run that nobody placed")
 
 // model is the other side of the model port. It does little for each step, so that the program measures the engine.
-type model struct{ c *Copy }
+type model struct {
+	s *Site
+	c *Copy // that asks; nil: nobody in particular
+}
 
 // Connect implements fake.Model.
 func (m model) Connect(core.Runtime) port.ModelStepper { return m }
 
 // Step implements port.ModelStepper.
 func (m model) Step(ctx context.Context, req port.StepRequest) (port.StepStream, error) {
-	r := m.c.run(req.Run)
+	if m.c != nil && m.c.dead.Load() {
+		select {}
+	}
+	r := m.s.run(req.Run)
 	if r == nil {
 		return nil, errNoRun
 	}
-	begun := m.c.rt.Steady()
-	if r.Steps == 0 && m.c.in.OnStart != nil {
-		m.c.in.OnStart(r, begun-r.placed)
+	begun := m.s.rt.Steady()
+	if r.Steps == 0 && m.s.in.OnStart != nil {
+		m.s.in.OnStart(r, begun-r.placed)
 	}
 	s := m.answer(ctx, r, req)
 	s.begun = begun
@@ -58,9 +64,9 @@ func (m model) Step(ctx context.Context, req port.StepRequest) (port.StepStream,
 }
 
 func (m model) answer(ctx context.Context, r *Run, req port.StepRequest) *stream {
-	a := m.c.in.Answer(r, req)
+	a := m.s.in.Answer(r, req)
 	r.Steps++
-	return &stream{ctx: ctx, rt: m.c.rt, a: a}
+	return &stream{ctx: ctx, rt: m.s.rt, a: a}
 }
 
 // stream is one answer on its way.
@@ -119,7 +125,7 @@ func pause(ctx context.Context, d time.Duration) error {
 // gateway plans calls like the fake gateway and runs them itself: the fake keeps a list of everything that ran.
 type gateway struct {
 	port.ToolGateway
-	c *Copy
+	s *Site
 
 	catalogues sync.Map // the hash of the manifest -> port.ToolCatalogue; a real gateway answers from memory too
 }
@@ -138,11 +144,11 @@ func (g *gateway) Catalogue(ctx context.Context, m port.ManifestRef) (port.ToolC
 
 // Execute implements port.ToolGateway.
 func (g *gateway) Execute(ctx context.Context, rc port.RunContext, p port.ToolPlan, _ core.ToolKey) (port.ToolResult, error) {
-	r := g.c.run(rc.Run)
+	r := g.s.run(rc.Run)
 	if r == nil {
 		return port.ToolResult{}, errNoRun
 	}
-	return g.c.execute(ctx, r, p)
+	return g.s.execute(ctx, r, p)
 }
 
 // Cost measures how much processor time the model and the tools of the copy take for one turn, without an engine: the answers
@@ -175,7 +181,7 @@ func (c *Copy) Cost(steps, turns int) (perTurn time.Duration, err error) {
 	before := UsedNow()
 	for turn := range turns {
 		r.Steps = turn % steps
-		s := model{c}.answer(ctx, r, port.StepRequest{})
+		s := model{s: c.Site}.answer(ctx, r, port.StepRequest{})
 		s.a.Takes = 0
 		for err = nil; err == nil; {
 			_, err = s.Read(buffer)
