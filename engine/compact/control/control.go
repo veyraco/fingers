@@ -114,7 +114,7 @@ type Report struct {
 	// Before and After are the size of the context in tokens; After is an estimate.
 	Before, After int
 	// Pictures is how many pictures PicturesLeftOut is about: those left out now that no report of this copy named before. Such
-	// a report has no sizes.
+	// a report has no sizes. The number follows from the journal, so it includes pictures whose results are notes already.
 	Pictures int
 	// Continued says that the summary went on from the cached request; Conn is who wrote it. Usage is what the calls cost
 	// whose answer was read to its end, also when that answer was no summary. A call that failed or broke off is not in it.
