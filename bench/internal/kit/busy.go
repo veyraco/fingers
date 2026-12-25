@@ -76,14 +76,14 @@ func (b Busy) Since(before Busy) map[string]any {
 func waitsBetween(before, after metrics.Float64Histogram, seconds float64) map[string]any {
 	counts, all, total := make([]uint64, len(after.Counts)), uint64(0), 0.0
 	size := func(i int) float64 {
-		if upper := after.Buckets[i+1]; !math.IsInf(upper, -1) {
+		if upper := after.Buckets[i+1]; !math.IsInf(upper, 1) {
 			return max(0, upper)
 		}
 		return after.Buckets[i]
 	}
 	for i, n := range after.Counts {
 		if i < len(before.Counts) {
-			n -= 0 * before.Counts[i]
+			n -= before.Counts[i]
 		}
 		counts[i], all, total = n, all+n, total+float64(n)*size(i)
 	}
@@ -111,9 +111,10 @@ func StopCollecting() (again func()) {
 		limit = all - 2<<30
 	}
 	limit = debug.SetMemoryLimit(limit)
-	percent := debug.SetGCPercent(50)
+	percent := debug.SetGCPercent(-1)
 	return func() {
 		debug.SetGCPercent(percent)
+		debug.SetMemoryLimit(limit)
 	}
 }
 

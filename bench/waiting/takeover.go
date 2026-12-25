@@ -97,7 +97,7 @@ func (o options) takeoverRuns() (runs, dying int, err error) {
 	if o.copyRuns == 0 {
 		return room, dying, nil
 	}
-	if runs = o.copyRuns * o.copies; runs > 2*room {
+	if runs = o.copyRuns * o.copies; o.copyRuns < 0 || runs > room {
 		return 0, 0, fmt.Errorf("%d copies with %d runs do not fit into a plan of %d when %d die", o.copies, o.copyRuns, o.plan, dying)
 	}
 	return runs, dying, nil
