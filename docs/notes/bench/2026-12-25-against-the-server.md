@@ -3,8 +3,8 @@
 **An indication only.** The numbers come from shared machines of GitHub with a simulated model. They decide nothing and change no
 number in [limits-and-clock.md](../../architecture/limits-and-clock.md).
 
-Every measurement ran in three rounds on one machine unless its row says five or one. A number stands as **the median (least to most)** of
-the rounds; without brackets it was the same in all of them, or the difference was below the last digit shown. Compare numbers of
+Every measurement ran in three rounds on one machine unless its row says five or one. A number stands as **the median (least to
+most)** of the rounds; without brackets it was the same in all of them, or the difference was below the last digit shown. Compare numbers of
 one run of the workflow only: the machines differ. KB, MB and GB are powers of 1,000.
 
 | Run of `bench` | Program | Arguments | Processor, 4 each |
@@ -22,7 +22,8 @@ one run of the workflow only: the machines differ. KB, MB and GB are powers of 1
 
 All of them ran with Go 1.27.0 at commit `cbf53c55324d378d862dba88ac9bafd5d6fce6ce`, but 51708802329 at
 `6238d7ade5ac71b2804407e8a5cae15f4b5cfef6`; of the programs, only the count of `statements_per_s_calm` changed between the two.
-They were started with `gh workflow run bench.yml -f name=… -f args='…'`. Stores in memory, copies behind their service on a port of the machine.
+They were started with `gh workflow run bench.yml -f name=… -f args='…'`. Stores in memory, copies behind their service on a
+port of the machine.
 [README.md](README.md) says what each number means.
 
 ## What was asked, and what was seen
@@ -131,7 +132,7 @@ collections come more often. That points at the work of the collector between it
 ## A copy dies
 
 Copies with a plan of 5,000 runs, 1,024 shards, statements of 2 ms, turns of 10 to 30 s, the engine and its service behind every run.
-The time runs from the death to the next request of the run. The last column is the least favourable measurement: one round on
+The time runs from the death to the next request of the run. The last column is the least favourable one with one death: one round on
 another machine, so its distance from the first column holds the difference of the machines too.
 
 | | One of four dies | Two of four die, 5 s apart | One of four dies, run 51708802329 |
@@ -162,10 +163,11 @@ Here the brackets hold all twelve rounds of the four settings, because the lengt
 **The three guesses of package `shard`** (`movedAtOnce` 16, `firstClaim` 16, `handOverPause` 0.5 s) meet all their bounds: 15 and
 30 s, at most 10% above the plan, below 1% of the statements. The bound of 15 s was met with only 0.3 s to spare in run 51708802329
 (the last run after 14.74 s, on an AMD EPYC 7763), and no lost copy had 5,000 runs. So no bound was missed that would ask for other
-values, but the room is small on a machine of that kind. Most of the wait is the lease of 10 s. The bounds are met by all runs; the runs were not told apart by whether a person waits for them.
+values, but the room is small on a machine of that kind. Most of the wait is the lease of 10 s. The bounds are met
+by all runs; the runs were not told apart by whether a person waits for them.
 
-`statements_per_s_calm` in the result of run 51704260686 is wrong (it is negative): a later count was subtracted. It is put right after
-this commit and used nowhere here.
+`statements_per_s_calm` in the result of run 51704260686 is wrong (it is negative): a later count was subtracted. It is put right
+after that commit and used nowhere here.
 
 ### The longest turn of a shard
 
