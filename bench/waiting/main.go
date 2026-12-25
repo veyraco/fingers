@@ -51,11 +51,17 @@ type options struct {
 	shardRuns      int
 	longest        time.Duration
 	again          time.Duration // from the first death to the second
+	copyRuns       int           // the runs of each copy before one dies; 0: as many as fill those that stay
+
+	collect bool   // the collector works during the hold
+	touched int    // without it: the GB that the process has touched before and the memory grows into first
+	trace   string // the file for an execution trace of the hold; "": none
+	slow    time.Duration
 }
 
 func main() {
 	var o options
-	measure := flag.String("measure", "all", "all, or some of memory,shards,handover,takeover; also untouched, for the first history alone")
+	measure := flag.String("measure", "all", "all, or some of memory,shards,handover,takeover; also untouched and cause, for the first history alone")
 	runs := flag.String("runs", "500,1000,2000", "how many runs wait, one step after the other")
 	histories := flag.String("histories", "24576,204800", "the bytes of tool results in the conversation of a waiting run")
 	out := flag.String("out", "", "write the result to this file too")
@@ -71,6 +77,11 @@ func main() {
 	flag.IntVar(&o.shardRuns, "shard-runs", 5, "the runs of a shard in the part handover")
 	flag.DurationVar(&o.longest, "longest-turn", 20*time.Second, "the longest turn in the part handover")
 	flag.DurationVar(&o.again, "second-death", 0, "in the part takeover, a second copy dies so long after the first; 0: none")
+	flag.IntVar(&o.copyRuns, "copy-runs", 0, "in the part takeover, the runs of each copy before one dies; 0: as many as fill those that stay to their plan")
+	flag.BoolVar(&o.collect, "collect", true, "the collector works during the hold; without it the memory grows all that time")
+	flag.IntVar(&o.touched, "touched", 0, "with -collect=false, the GB into which the memory grows without a page fault")
+	flag.StringVar(&o.trace, "trace", "", "write an execution trace of the hold to this file; the part cause does it by itself")
+	flag.DurationVar(&o.slow, "slow", 20*time.Millisecond, "a turn with more own work than this is a slow one")
 	flag.BoolVar(&o.server, "server", true, "every hook of a product, and the runs are woken through the service of the copy")
 	flag.IntVar(&o.active, "active", 50, "the runs that work while the others wait")
 	spread := kit.SpreadFlags()
@@ -95,19 +106,24 @@ func main() {
 		"shards": o.shards, "store_latency_ms": kit.Millis(o.latency), "turns_per_s_of_a_copy": o.turnRate,
 		"statements_per_turn": o.turnWrites, "handover_shards": o.handoverShards, "runs_per_shard": o.shardRuns,
 		"longest_turn_s": o.longest.Seconds(), "active_runs": o.active, "second_death_s": o.again.Seconds(), "server": o.server,
+		"copy_runs": o.copyRuns, "collect": o.collect, "touched_gb": o.touched, "slow_ms": kit.Millis(o.slow),
 		"measure": parts, "stores": "in memory",
 	})
 	err := o.measure(parts, report.Metrics)
 	kit.Exit(errors.Join(report.Write(*out), err))
 }
 
-// check refuses the numbers that do not fit their types: a shard has 16 bits, and the program numbers its copies with 8.
+// check refuses the numbers that do not fit their types: a shard has 16 bits, and the program numbers its copies with 8. It
+// also refuses a flag that would have no effect, because the result would then name a setting that was not measured.
 func (o options) check() error {
 	if min(o.shards, o.handoverShards) < 1 || max(o.shards, o.handoverShards) > math.MaxUint16 {
 		return fmt.Errorf("an installation has 1 to %d shards", math.MaxUint16)
 	}
 	if o.copies < 1 || o.copies > math.MaxUint8 {
 		return fmt.Errorf("an installation has 1 to %d copies here", math.MaxUint8)
+	}
+	if o.touched < 0 || o.touched > 0 && o.collect {
+		return errors.New("-touched is a number of GB and needs -collect=false")
 	}
 	return nil
 }
@@ -126,6 +142,8 @@ func (o options) measure(parts []string, metrics map[string]any) error {
 			got, err = o.history(o.histories[0], false)
 		case "untouched": // and this one
 			got, err = o.history(o.histories[0], true)
+		case "cause":
+			got, err = o.cause()
 		case "shards":
 			got, err = o.shardsOnly()
 		case "takeover":
@@ -167,14 +185,15 @@ func (o options) memory() (any, error) {
 }
 
 // child measures one part of memory in a process of its own.
-func (o options) child(own, part string, history int) (map[string]any, error) {
+func (o options) child(own, part string, history int, more ...string) (map[string]any, error) {
 	runs := make([]string, len(o.runs))
 	for i, n := range o.runs {
 		runs[i] = strconv.Itoa(n)
 	}
 	var text bytes.Buffer
-	child := exec.Command(own, "-measure", part, "-histories", strconv.Itoa(history), "-runs", strings.Join(runs, ","),
-		"-hold", o.hold.String(), "-family", o.family, "-server="+strconv.FormatBool(o.server), "-active", strconv.Itoa(o.active))
+	child := exec.Command(own, append([]string{"-measure", part, "-histories", strconv.Itoa(history), "-runs", strings.Join(runs, ","),
+		"-hold", o.hold.String(), "-family", o.family, "-server=" + strconv.FormatBool(o.server), "-active", strconv.Itoa(o.active),
+		"-collect=" + strconv.FormatBool(o.collect), "-touched", strconv.Itoa(o.touched), "-slow", o.slow.String()}, more...)...)
 	child.Stdout, child.Stderr = &text, os.Stderr
 	if err := child.Run(); err != nil {
 		return nil, fmt.Errorf("%s of %d bytes: %w", part, history, err)
@@ -226,7 +245,9 @@ func (o options) history(size int, untouched bool) (any, error) {
 		waiting sync.WaitGroup // the runs that do not wait yet
 		mu      sync.Mutex
 		own     []time.Duration
-		over    bool
+		over    bool // the hold
+		held    time.Time
+		slow    slowTurns
 		failed  error
 	)
 	usage := port.Usage{Input: 1000, Output: 100}
@@ -248,10 +269,17 @@ func (o options) history(size int, untouched bool) (any, error) {
 			return port.ToolResult{Body: text.Cut(run.Number*100+run.Steps, resultBytes)}
 		},
 		OnTurn: func(run *kit.Run, took time.Duration) {
-			if run.Org >= workers {
-				mu.Lock()
-				own = append(own, took)
-				mu.Unlock()
+			if run.Org < workers {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if over {
+				return
+			}
+			own = append(own, took)
+			if took > o.slow {
+				slow.note(time.Since(held), run.Steps)
 			}
 		},
 		OnEnd: func(run *kit.Run) {
@@ -273,7 +301,7 @@ func (o options) history(size int, untouched bool) (any, error) {
 	}
 	kit.Rest()
 	empty, steps, placed := kit.MemoryNow(), []any{}, 0
-	forced := kit.UsedNow().Forced
+	before := kit.UsedNow().Forced
 	sizes := func(runs int) map[string]any {
 		if untouched {
 			now := kit.Resident()
@@ -307,7 +335,20 @@ func (o options) history(size int, untouched bool) (any, error) {
 	if !untouched {
 		start = kit.MemoryNow()
 	}
-	used := kit.UsedNow()
+	forced := kit.UsedNow().Forced - before // while the runs came
+	collectAgain := func() {}
+	if !o.collect {
+		collectAgain = kit.StopCollecting(o.touched * 1e9)
+	}
+	before = kit.UsedNow().Forced // the one that StopCollecting makes does not count
+	endTrace, err := o.startTrace()
+	if err != nil {
+		return nil, err
+	}
+	used, busyBefore := kit.UsedNow(), kit.BusyNow()
+	mu.Lock()
+	held = used.At
+	mu.Unlock()
 	for n := range o.active {
 		if err := c.Place(workers+n, nil); err != nil {
 			return nil, err
@@ -315,23 +356,31 @@ func (o options) history(size int, untouched bool) (any, error) {
 	}
 	time.Sleep(o.hold)
 	out := map[string]any{"history_bytes": turns * resultBytes, "waiting": steps, "hold_s": o.hold.Seconds()}
-	if untouched {
+	switch {
+	case !o.collect:
+		out["resident_bytes_at_the_end_of_the_hold"] = kit.Resident()
+	case untouched:
 		out["at_the_end_of_the_hold"] = sizes(placed) // with what the runs that work take
 	}
 	pauses, now := used.Pauses(), kit.UsedNow()
+	out["processors"] = kit.BusyNow().Since(busyBefore)
 	out["collector_cpu_ms_per_s"] = kit.Round(kit.Millis(now.Collect-used.Collect)/now.At.Sub(used.At).Seconds(), 2)
 	out["collector_cpu_share"] = kit.Share(now.Collect-used.Collect, now.CPU-used.CPU)
 	mu.Lock()
 	out["turns_per_s_beside_them"] = kit.Round(float64(len(own))/now.At.Sub(used.At).Seconds(), 1)
 	over = true
 	mu.Unlock()
+	if err := endTrace(); err != nil { // before the collector comes back, whose work is not that of the hold
+		return nil, err
+	}
+	collectAgain()
 	for began := time.Now(); c.Running() > placed; time.Sleep(50 * time.Millisecond) {
 		if time.Since(began) > time.Minute {
 			return nil, errors.New("the runs that work did not end")
 		}
 	}
 	if untouched {
-		if n := kit.UsedNow().Forced - forced; n > 0 {
+		if n := forced + kit.UsedNow().Forced - before; n > 0 {
 			return nil, fmt.Errorf("the memory was touched: %d collections were forced", n)
 		}
 	} else {
@@ -348,5 +397,6 @@ func (o options) history(size int, untouched bool) (any, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	out["own_work_beside_them"], out["collector_pause"], out["collector_cycles"] = kit.Times(own), kit.Times(pauses), len(pauses)
+	out["slow_turns"] = slow.report(o.slow)
 	return out, failed
 }

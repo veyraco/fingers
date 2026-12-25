@@ -13,6 +13,7 @@ A number becomes a decision only when it is recorded as one. Until then what a g
 
 | Page | Machine | Use |
 | --- | --- | --- |
+| [2026-12-25-beside-many-long-histories.md](2026-12-25-beside-many-long-histories.md) | Shared machines of GitHub, one or three rounds | Indication only |
 | [2026-12-25-against-the-server.md](2026-12-25-against-the-server.md) | Shared machines of GitHub, three rounds | Indication only |
 | [2026-12-23-inside-one-process.md](2026-12-23-inside-one-process.md) | Shared machine of GitHub, one round | Indication only |
 
@@ -95,7 +96,8 @@ itself allocates too: the results of its tools and what its stores in memory kee
 | `memory` | For each history, at each number of runs: `live_bytes_per_run` (heap and stacks after a collection) and `resident_bytes_per_run_after_release`; `growth_bytes_per_run` over the time of `-hold`, `own_work_beside_them` and `turns_per_s_beside_them` of the runs that work meanwhile (`-active`, 50), `collector_pause`, `collector_cpu_share` and `collector_cpu_ms_per_s` (ME-2). `untouched` is the same load in a second process: `resident_bytes_per_run_untouched` at each number of runs and `at_the_end_of_the_hold` (GT3) |
 | `shards` | `first_copy`: how long a lone copy needs for all shards. `dead_copy`: `death_to_adoption`, the time until another copy has listed the runs of a shard; `most_runs_to_plan`; the looks of all copies, as a part of all statements |
 | `handover` | `end_of_turn_to_release`: how long a run waits for the longest turn of its shard, up to the release |
-| `takeover` | Copies die while their runs work (GT12). `own_death_to_next_request` counts from the death of the copy that had the run, `last_death_to_next_request` from the last death; `over_15_s_…` and `over_30_s_…` count the runs above a bound; `most_runs_to_plan`; `look_share_of_statements_calm` and `…_takeover`, a part of the statements that were made |
+| `cause` | Only when it is asked for. The load of `untouched` in a process of its own, with an execution trace of the hold that is read afterwards: where the own work of the slow turns went. See below |
+| `takeover` | Copies die while their runs work (GT12). `own_death_to_next_request` counts from the death of the copy that had the run, `last_death_to_next_request` from the last death; `over_15_s_…` and `over_30_s_…` count the runs above a bound; `most_runs_of_a_copy` and `most_runs_to_plan`; `look_share_of_statements_calm` and `…_takeover`, a part of the statements that were made |
 
 **Two resident sizes.** `resident_bytes_per_run_after_release` is read after the program has forced a collection and given all
 free memory back to the system. It leaves out the room that the heap takes between two collections. For
@@ -106,8 +108,34 @@ the memory of the runs that work. The untouched number depends on how far the he
 
 **`takeover`** fills the copies that will stay up to `-plan`, with runs whose turns take 10 to 30 s, and lets one copy die at a
 moment that is another one in every round. `-second-death 5s` lets a second one die so long after the first; then there are fewer
-runs, so that the copies that are left have room for all. A dead copy makes no statement, no journal entry and no request any
+runs, so that the copies that are left have room for all. `-copy-runs` sets the runs of each copy apart from its plan, so that the
+lost one can be full: `-copies=4 -copy-runs=5000 -plan=7000`. A program whose copies that stay have no room for all runs does not start. A dead copy makes no statement, no journal entry and no request any
 more. The part comes last when several are asked for, because the tasks of dead copies stay behind.
+
+**Why a turn was slow.** `untouched` also has these members, all for the time of the hold:
+
+| Member | Holds |
+| --- | --- |
+| `processors` | `process_ms_per_s`: processor time of the process, in its own code and in the kernel. `cpu_ms_per_s`: that of the collector by kind (`dedicated`, `assist`, `idle`, `pause`) and of the scavenger; the runtime settles this account at the end of a collection. `waits_for_a_processor`: how long tasks were ready before they got one, each wait rounded up to the end of its bucket. `waits_for_a_lock_ms_per_s`: the waits of all tasks together, for locks of `sync` and of the runtime itself, so it can be above 1,000. `taken_by_the_host_ms_per_s`: `steal` of `/proc/stat`, all processors together; zero also when the host does not tell its machines. Page faults |
+| `slow_turns` | Turns with more own work than `-slow` (20 ms); how many of them lie in the first second of the hold, and how many are the first of their run |
+
+`cause` adds `trace`, once for all turns and once for the slow ones:
+
+| Member | Holds |
+| --- | --- |
+| `inside_a_marking_phase` | Turns that did some of their own work while the collector marked |
+| `own_work_went_to` | Followed back from the end of a turn through the tasks that woke each other: `work` (on a processor), `system_calls`, `marking_for_the_collector`, `waiting_for_a_processor`, `late_timers` (a timer that fired after its time) |
+| `processors_while_slow_turns_waited` | What held the processors while slow turns waited for one: the collector, other tasks, nothing |
+| `share_of_their_own_work_in_stops`, `stops` | The world stood still: the part of the own work, and each reason with its count and times |
+| `holds_over_10_ms` | Tasks that kept a processor for more than 10 ms without a break, by the function in which it ended, with the file. A sample for each 10 ms in which the thread ran: far fewer of them than the time asks for means that it stood still |
+| `tasks_in_a_long_hold` | In `processors_while_slow_turns_waited`: the part of `tasks` that lies in such holds |
+| `locks` | The mutex profile of the hold: waits for locks of the runtime and of `sync` apart, and the places at which the locks were let go. A place names who held the lock, not who waited |
+| `own_work_ms`, `samples_taken`, `samples` | The profile takes a sample for every 10 ms of processor time. Far fewer samples than `own_work_ms` times the share of `work` asks for: the tasks had a processor in the books of the scheduler and did not run |
+
+`-collect=false` collects once before the hold and never during it, unless so little of the machine's memory is left that the system
+would end the process; `collector_cycles` says whether it happened. With `-touched 5` the process takes 5 GB before the hold and writes to
+every page, so that the heap grows into memory for which it has paid already. `-trace` names a file for the trace of `untouched`. The trace
+needs the command `go` on the machine, and it costs processor time: compare its times only with other traced ones.
 
 The runs of `memory` wait inside a model step. Their journals are thrown away, because an installation has them in a store. The copies of
 `shards` hold runs and do nothing with them, and every statement takes 2 ms. The part of the looks rests on two assumed numbers, `turns_per_s_of_a_copy`
