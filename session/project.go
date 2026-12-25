@@ -277,12 +277,12 @@ func (p *projector) compaction(e *Entry) error {
 		m := parseMessage(saved)
 		p.system(&m)
 	}
-	p.text(dialect.BlockSummary, wrap(summaryPrefix, unquote(member(e.Raw, "summary")), summarySuffix))
 	if saved := member(e.Raw, "orderMessage"); isObject(saved) {
 		if err := p.user(member(saved, "content")); err != nil {
 			return err
 		}
 	}
+	p.text(dialect.BlockSummary, wrap(summaryPrefix, unquote(member(e.Raw, "summary")), summarySuffix))
 	return nil
 }
 
