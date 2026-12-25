@@ -26,10 +26,12 @@ breaking() {
 }
 
 # fetch_release <tag> <folder> writes the contracts of a release of the remote "origin" into the folder.
+# It fetches into a repository of its own: --depth 1 would cut the history of the clone it runs in.
 fetch_release() {
   mkdir "$2" &&
-    git fetch --quiet --depth 1 --no-tags origin "refs/tags/$1" &&
-    git archive FETCH_HEAD buf.yaml proto | tar -x -C "$2"
+    git init --quiet "$work/git" &&
+    git -C "$work/git" fetch --quiet --depth 1 --no-tags "$(git remote get-url origin)" "refs/tags/$1" &&
+    git -C "$work/git" archive FETCH_HEAD buf.yaml proto | tar -x -C "$2"
 }
 
 expect_release() {
