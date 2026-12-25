@@ -202,7 +202,7 @@ func TestHostCommand(t *testing.T) {
 	if !slices.Contains(cmd.Env, "LC_ALL=C") || !slices.Contains(cmd.Env, "PWD=/work") {
 		t.Errorf("the host gets %q", cmd.Env)
 	}
-	if cmd.Path != "/bin/host" || cmd.Dir != "/work" || cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setpgid {
+	if cmd.Path != "/bin/host" || cmd.Dir != "/work" || cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setsid {
 		t.Errorf("the command is %+v", cmd)
 	}
 }

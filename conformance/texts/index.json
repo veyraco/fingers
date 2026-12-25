@@ -124,7 +124,14 @@
   "turn_prefix_prompt": "The text of turn_prefix.txt.",
   "turn_prefix_summary": "The summary of the first part of the split turn.",
   "update_instructions": "The text of update_instructions.txt.",
-  "value_json": "The value of one argument as compact JSON, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form. U+2028 and U+2029 are written raw, a lone surrogate as a lower-case \\udXXX escape."
+  "value_json": "The value of one argument as compact JSON, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form. U+2028 and U+2029 are written raw, a lone surrogate as a lower-case \\udXXX escape.",
+  "tool": "name of the tool that the text speaks of",
+  "plural": "\"s\" when the count before it is not 1, else empty",
+  "items": "the items, one to a line",
+  "kind": "kind of a memory item: fact, preference, procedure or episode",
+  "ref": "reference of a memory item",
+  "id": "id of a memory item",
+  "merged": "empty, or the text tools/memory/remember_merged.txt"
  },
  "texts": [
   {
@@ -2139,6 +2146,274 @@
    "endLine": 193,
    "bytes": 84,
    "sha256": "6fe8b23b4cbfac26e7f09b49cd81889cb45a9aa493724a81b88fda7bf7637589"
+  },
+  {
+   "file": "tools/memory/section.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 146,
+   "placeholders": {
+    "providerName": "name"
+   },
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 146,
+   "bytes": 179,
+   "sha256": "553f16dde9443c5e171b89dc614028d2405f54aad0ff748f29dfa86881265fab"
+  },
+  {
+   "file": "tools/memory/recall_description.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 290,
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 290,
+   "bytes": 108,
+   "sha256": "f6a654956fac2e30ced43afc4ff890bc824d7bbe0e771b1d797298e015fa4563"
+  },
+  {
+   "file": "tools/memory/recall_snippet.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 291,
+   "after": "promptSnippet: ",
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 291,
+   "bytes": 49,
+   "sha256": "fc59b05fae02f17e48f93545d4deb0f6fdfe9694d14334908b6a468146d362a8"
+  },
+  {
+   "file": "tools/memory/recall_guideline.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 293,
+   "placeholders": {
+    "MEMORY_RECALL_TOOL": "tool"
+   },
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 293,
+   "bytes": 158,
+   "sha256": "07ec99aad00c20e307d553aa24dc6dc8912b6a5ffda223dbfda6ac0c2ee33a87"
+  },
+  {
+   "file": "tools/memory/recall_schema.json",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 84,
+   "users": [
+    "cmd/fingers"
+   ],
+   "kind": "schema",
+   "endLine": 87,
+   "bytes": 286,
+   "sha256": "c26dcb5f49a92d9256875d7b01b1541661d72b56e448a74a04f4701fb08090d1"
+  },
+  {
+   "file": "tools/memory/recall_empty_query.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 299,
+   "after": "new Error(",
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 299,
+   "bytes": 23,
+   "sha256": "7815ce23f8ff1daadf1f5c6f490d14cb3ff70d1a14bbc6c45d91fea5ad61569d"
+  },
+  {
+   "file": "tools/memory/recall_off.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 301,
+   "after": "text: ",
+   "users": [],
+   "endLine": 301,
+   "bytes": 14,
+   "sha256": "ae4a36bd523fde0fee170137aab0eca86575a54ecc7e63c6221b83e04ada3fba"
+  },
+  {
+   "file": "tools/memory/recall_none.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 250,
+   "after": "return ",
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 250,
+   "bytes": 26,
+   "sha256": "21f4f5f5d6e1e656d049f8f1464b3b0435fbaf117a03a164ecc0118d10b8ae3e"
+  },
+  {
+   "file": "tools/memory/recall_header.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 253,
+   "placeholders": {
+    "items.length": "count",
+    "items.length === 1 ? \"\" : \"s\"": "plural",
+    "lines.join(\"\\n\")": "items"
+   },
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 253,
+   "bytes": 47,
+   "sha256": "13a2aed49201d9893ba9bfff2f3d4fee8e527a6b4a1a6de73eb100cf768a6266"
+  },
+  {
+   "file": "tools/memory/recall_item.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 251,
+   "after": "=> ",
+   "placeholders": {
+    "item.kind": "kind",
+    "item.text.replace(/\\s+/g, \" \").trim()": "text",
+    "item.ref": "ref"
+   },
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 251,
+   "bytes": 31,
+   "sha256": "a87ab30d3734ef4757cf5060f1a54fcab17f2b81ed926e19d26bf3ad5e7ee426"
+  },
+  {
+   "file": "tools/memory/recall_unavailable.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 314,
+   "after": "new Error(",
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 314,
+   "bytes": 57,
+   "sha256": "a80e0603f25578d67c58ba41cc4b75b64ad60e232a6c515cd93420a66ceb924e"
+  },
+  {
+   "file": "tools/memory/remember_description.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 323,
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 323,
+   "bytes": 171,
+   "sha256": "957a23f25970d42e518c74756cc2c40730821f0af9fa4c9d9497776bf32e2bcf"
+  },
+  {
+   "file": "tools/memory/remember_snippet.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 324,
+   "after": "promptSnippet: ",
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 324,
+   "bytes": 71,
+   "sha256": "8e59c64ea3bcfa39d69759b0bd4c5e217e1a5b6721ad0d93d1b2dab61e5317f6"
+  },
+  {
+   "file": "tools/memory/remember_guideline.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 326,
+   "placeholders": {
+    "MEMORY_REMEMBER_TOOL": "tool"
+   },
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 326,
+   "bytes": 203,
+   "sha256": "e7613c28049475616a3d117e024b4b4dbc854522f32170bfa38c6e23e33ea457"
+  },
+  {
+   "file": "tools/memory/remember_schema.json",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 89,
+   "users": [
+    "cmd/fingers"
+   ],
+   "kind": "schema",
+   "endLine": 99,
+   "bytes": 368,
+   "sha256": "7d015340ae49bf9fc624095cb024e3f9b2b8d519fec4feacca0516598785dd2f"
+  },
+  {
+   "file": "tools/memory/remember_empty_text.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 332,
+   "after": "new Error(",
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 332,
+   "bytes": 22,
+   "sha256": "c39f5e572b4eebfdfcfaf9e2cd404703685eba606a458210e047d02116dda10b"
+  },
+  {
+   "file": "tools/memory/remember_too_long.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 333,
+   "after": "new Error(",
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 333,
+   "bytes": 60,
+   "sha256": "1d4e18e093770635eb0a80dc5e78a8f5aa0a3ba4127306521c613cd5ace6cfc6"
+  },
+  {
+   "file": "tools/memory/remember_off.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 336,
+   "after": "text: ",
+   "users": [],
+   "endLine": 336,
+   "bytes": 33,
+   "sha256": "6ec0143f1ef7a8933feaf749a8599f0dff760a17a987b21804ed1190e338f36f"
+  },
+  {
+   "file": "tools/memory/remember_saved.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 344,
+   "after": "text: ",
+   "placeholders": {
+    "saved.id": "id",
+    "merged": "merged"
+   },
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 344,
+   "bytes": 36,
+   "sha256": "8a8779002bff76f8bd3b6dddb12b5fb5c60c4c30e7e32f8280acec947e51ae4e"
+  },
+  {
+   "file": "tools/memory/remember_merged.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 342,
+   "after": "? ",
+   "placeholders": {
+    "saved.merged_into": "id"
+   },
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 342,
+   "bytes": 21,
+   "sha256": "10924ff5ebdae0da1a5633b950dd627d9117bf32d0e6d516c70d319866a44054"
+  },
+  {
+   "file": "tools/memory/remember_unavailable.txt",
+   "source": "packages/coding-agent/src/core/memory/extension.ts",
+   "line": 350,
+   "after": "new Error(",
+   "users": [
+    "cmd/fingers"
+   ],
+   "endLine": 350,
+   "bytes": 55,
+   "sha256": "516c003e7cdd57c9b8556f556fb6568b0a7b6c2346a5e8d8ef6590405af813cf"
   },
   {
    "file": "loop/tool_not_found.txt",

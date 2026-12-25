@@ -1,0 +1,1 @@
+Use {{tool}} only for what will still be true and useful in later tasks (a convention, a decision and its reason, a non-obvious procedure), one item per call; never secrets, credentials or personal data.

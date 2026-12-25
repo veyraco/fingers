@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -51,6 +52,11 @@ type Connection struct {
 	// KeyEnv names the environment variable that holds the key. Empty means that the provider takes
 	// none, for example an inference server on this machine.
 	KeyEnv string
+	// Authorize, when it is set, takes the place of KeyEnv: it is called for every request, right before it is sent, and sets
+	// the headers that open the provider and those that the caller of the program wants on it. So a key that comes to a running
+	// program, as over managed RPC, stays in its memory: it never gets into the environment, which a command can read. Its error
+	// goes to people and names no key. Several requests can call it at the same moment.
+	Authorize func(h http.Header) error
 	// Model is the provider's own name of the model.
 	Model string
 	// Record is what the catalogue says about the model: its switches, its window and its largest
@@ -77,11 +83,13 @@ type modelStepper struct {
 func NewModelStepper(conns map[string]Connection) port.ModelStepper {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DisableCompression = true // the bytes of the stream, as they come
-	own := make(map[string]Connection, len(conns))
-	for alias, c := range conns {
-		own[alias] = c
-	}
-	return newModelStepper(own, transport)
+	return NewModelStepperOver(conns, transport)
+}
+
+// NewModelStepperOver is NewModelStepper with the way to the network in the hands of the caller. transport has to give the
+// bytes of a stream as they come, and never repeats a request.
+func NewModelStepperOver(conns map[string]Connection, transport http.RoundTripper) port.ModelStepper {
+	return newModelStepper(maps.Clone(conns), transport)
 }
 
 func newModelStepper(conns map[string]Connection, transport http.RoundTripper) *modelStepper {
@@ -169,7 +177,12 @@ func (m *modelStepper) Step(ctx context.Context, req port.StepRequest) (port.Ste
 	case dialect.AnthropicMessages:
 		anthropic.Headers(options, req.Content, header.Set)
 	}
-	if conn.KeyEnv != "" {
+	switch {
+	case conn.Authorize != nil:
+		if err := conn.Authorize(header); err != nil {
+			return nil, refuse("%v", err)
+		}
+	case conn.KeyEnv != "":
 		key := os.Getenv(conn.KeyEnv)
 		if !validKey(key) {
 			return nil, refuse("the environment variable %s holds no key", conn.KeyEnv)

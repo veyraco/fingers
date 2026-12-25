@@ -39,6 +39,7 @@ type About struct {
 	Version string    // three numbers with an optional suffix, as in "1.4.0-rc.1"
 	Env     string    // the environment in the log lines; empty is "local"
 	Browser bool      // the program has the browser tool
+	Servers bool      // the program can call the tools of Configure.MCPServers; without it Open has to refuse them
 	Home    string    // the folder that ~ means in a path of a tool; when it is empty, such a path is refused
 	Shell   string    // the program that runs commands; empty means bash
 	Log     io.Writer // the log, one JSON object per line; nil means no log

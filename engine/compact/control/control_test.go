@@ -860,6 +860,57 @@ func TestNothingToSummarize(t *testing.T) {
 	})
 }
 
+// What was said before the job has the turn 0. A cut inside of it takes all of it and no word of the job; without a word of the
+// job there is no cut.
+func TestCutInTurnZero(t *testing.T) {
+	const keep = 400
+	user, answer, order := dialect.BlockUser, dialect.BlockAnswer, dialect.BlockOrder
+	for _, c := range []struct {
+		name              string
+		kinds             []dialect.BlockKind
+		tokens            []int
+		turns             []core.Turn
+		start, turn, kept int
+		err               error
+	}{
+		{
+			name: "several short ones", kinds: []dialect.BlockKind{user, answer, user, answer, order},
+			tokens: []int{300, 300, 300, 300, 50}, turns: []core.Turn{0, 0, 0, 0, 1}, turn: 4, kept: 4,
+		},
+		{
+			name: "one long one", kinds: []dialect.BlockKind{user, order},
+			tokens: []int{5000, 50}, turns: []core.Turn{0, 1}, turn: 1, kept: 1,
+		},
+		{
+			name: "only turn 0", kinds: []dialect.BlockKind{user, answer, user},
+			tokens: []int{300, 300, 300}, turns: []core.Turn{0, 0, 0}, err: errCut,
+		},
+		{
+			name: "after a summary", kinds: []dialect.BlockKind{dialect.BlockSummary, user, answer, order},
+			tokens: []int{300, 300, 300, 50}, turns: []core.Turn{0, 0, 0, 1}, start: 1, turn: 3, kept: 3,
+		},
+		{
+			name: "the job is long itself", kinds: []dialect.BlockKind{user, answer, order, answer},
+			tokens: []int{300, 300, 50, 5000}, turns: []core.Turn{0, 0, 1, 1}, turn: 2, kept: 2,
+		},
+		{
+			name: "one long turn of the job", kinds: []dialect.BlockKind{order, answer},
+			tokens: []int{50, 5000}, turns: []core.Turn{1, 1}, err: errCut,
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var infos []compact.PieceInfo
+			for i, kind := range c.kinds {
+				infos = append(infos, compact.PieceInfo{Kind: kind, Tokens: c.tokens[i]})
+			}
+			start, turn, kept, err := cutOf(infos, c.turns, keep)
+			if start != c.start || turn != c.turn || kept != c.kept || !errors.Is(err, c.err) {
+				t.Errorf("the cut is %d, %d, %d, %v, want %d, %d, %d, %v", start, turn, kept, err, c.start, c.turn, c.kept, c.err)
+			}
+		})
+	}
+}
+
 // A summary that is no summary replaces nothing, and the run goes on with all it had (DV-53).
 func TestBadSummary(t *testing.T) {
 	play(t, 5*time.Minute, setup{body: large}, func(r *rig) {

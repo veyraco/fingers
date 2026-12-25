@@ -1,0 +1,416 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"unicode"
+
+	"github.com/veyraco/fingers/conformance/texts"
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/rpc"
+	"github.com/veyraco/fingers/session"
+)
+
+// maxTyped is the longest line that a person can type, in bytes.
+const maxTyped = 1 << 20
+
+// typed are the lines of standard input. One task reads them all the time, so what was typed before a question can be told from
+// the answer to it.
+type typed struct {
+	lines chan string // closed at the end of the input
+	err   error       // why it ended; read after the end of lines
+}
+
+func readTyped(in io.Reader) *typed {
+	t := &typed{lines: make(chan string, 1024)}
+	go func() {
+		defer close(t.lines)
+		s := bufio.NewScanner(in)
+		s.Buffer(nil, maxTyped)
+		for s.Scan() {
+			t.lines <- s.Text()
+		}
+		t.err = s.Err()
+	}()
+	return t
+}
+
+// forget throws away what was typed up to now.
+func (t *typed) forget() {
+	for {
+		select {
+		case _, ok := <-t.lines:
+			if !ok {
+				return
+			}
+		default:
+			return
+		}
+	}
+}
+
+// terminal is the door of run and chat: it shows what happens and asks the person before a tool call acts.
+//
+// The rules:
+//
+//   - A call that only reads in the working folder runs. Every other one, also one of a tool that is not known here, needs a y
+//     typed after the question was shown. Anything else is a no, and so is a program without a person in front of it.
+//   - The question shows the whole call as it will run. No character of it can move the cursor, hide or turn the text.
+//   - The results of a run go to out, everything else to errs.
+type terminal struct {
+	out, errs  io.Writer
+	json       bool // the events as lines of JSON in the place of the answer
+	each       bool // every answer at once, and not only the last one
+	unattended bool
+	person     *typed // nil: nobody can answer
+	hide       func([]byte) []byte
+
+	asking sync.Mutex // one question at a time
+
+	mu      sync.Mutex
+	last    string // the text of the last answer
+	fault   string // why it failed
+	aborted bool
+	broken  error // of out
+}
+
+// readingTools need no yes. The tool host keeps them in the working folder.
+var readingTools = []string{"read", "grep", "find", "ls"}
+
+// Check implements door.
+func (t *terminal) Check(ctx context.Context, call rpc.ToolCall) rpc.Decision {
+	if t.unattended || slices.Contains(readingTools, call.Name) {
+		return rpc.Decision{Args: call.Args}
+	}
+	reason := "loop/denied_not_approved.txt"
+	if t.person != nil {
+		yes, err := t.ask(ctx, call)
+		if yes {
+			return rpc.Decision{Args: call.Args}
+		}
+		if err != nil {
+			reason = "loop/denied_stopped.txt"
+		}
+	}
+	return rpc.Decision{Refused: strings.Replace(texts.Get("loop/denied.txt"), "{{reason}}", texts.Get(reason), 1)}
+}
+
+func (t *terminal) ask(ctx context.Context, call rpc.ToolCall) (yes bool, err error) {
+	t.asking.Lock()
+	defer t.asking.Unlock()
+	arguments, err := core.CanonicalJSON(call.Args) // what runs: a member that comes twice is seen once
+	if err != nil {
+		return false, nil
+	}
+	t.person.forget()
+	t.say("\nThe agent wants to run %s:\n%s\nRun it? [y/N] ", visible(call.Name), visible(string(t.hide(arguments))))
+	select {
+	case <-ctx.Done():
+		t.say("\n")
+		return false, ctx.Err()
+	case line, ok := <-t.person.lines:
+		line = strings.ToLower(strings.TrimSpace(line))
+		return ok && (line == "y" || line == "yes"), nil
+	}
+}
+
+// visible writes every character that a terminal does not show as itself as its number: control characters, the ones that turn
+// the direction of the text, and the ones without a width. They are shown and not dropped, because they are part of what runs.
+func visible(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		if r == ' ' || unicode.IsPrint(r) && r != unicode.ReplacementChar {
+			b.WriteRune(r)
+		} else {
+			fmt.Fprintf(&b, "<%U>", r)
+		}
+	}
+	return b.String()
+}
+
+func (t *terminal) say(format string, args ...any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	fmt.Fprintf(t.errs, format, args...)
+}
+
+// Emit implements door.
+func (t *terminal) Emit(e rpc.Event) {
+	var fields struct {
+		Message struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+			Stop    string          `json:"stopReason"`
+			Fault   string          `json:"errorMessage"`
+		} `json:"message"`
+		Tool     string `json:"toolName"`
+		Aborted  bool   `json:"aborted"`
+		Failed   bool   `json:"isError"`
+		RetryFor string `json:"errorMessage"`
+	}
+	if e.Type != "message_update" { // these come often and have nothing for us
+		_ = json.Unmarshal(e.Fields, &fields) // made in this program; what another kind of event lacks stays empty
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	switch {
+	case e.Type == "agent_settled":
+		t.aborted = fields.Aborted
+	case e.Type == "message_end" && fields.Message.Role == "assistant":
+		t.last, t.fault = answerText(fields.Message.Content), ""
+		if fields.Message.Stop == "error" {
+			t.fault = cmp.Or(fields.Message.Fault, "the model gave no answer")
+		}
+		if t.each && !t.json && t.last != "" {
+			t.write([]byte(plain(t.last) + "\n"))
+		}
+	}
+	if t.json {
+		line := append([]byte(`{"type":"`+e.Type+`"`), ',')
+		if rest := bytes.TrimPrefix(t.hide(e.Fields), []byte("{")); len(rest) > 1 {
+			line = append(line, rest...)
+		} else {
+			line[len(line)-1] = '}'
+		}
+		t.write(append(line, '\n'))
+		return
+	}
+	switch e.Type {
+	case "tool_execution_start":
+		fmt.Fprintf(t.errs, "[%s]\n", visible(fields.Tool))
+	case "tool_execution_end":
+		if fields.Failed {
+			fmt.Fprintf(t.errs, "[%s failed]\n", visible(fields.Tool))
+		}
+	case "auto_retry_start":
+		fmt.Fprintf(t.errs, "[the model call failed and is made again: %s]\n", visible(string(t.hide([]byte(fields.RetryFor)))))
+	case "compaction_end":
+		fmt.Fprintln(t.errs, "[the conversation was made shorter]")
+	}
+}
+
+// write writes to out. A pipe that broke is told at the end. The caller holds mu.
+func (t *terminal) write(line []byte) {
+	if t.broken == nil {
+		_, t.broken = t.out.Write(line)
+	}
+}
+
+func answerText(content json.RawMessage) string {
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(content, &parts) != nil {
+		return ""
+	}
+	text := ""
+	for _, p := range parts {
+		if p.Type == "text" {
+			text += p.Text
+		}
+	}
+	return text
+}
+
+// outcome returns what became of the last run.
+func (t *terminal) outcome() (answer string, err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	switch {
+	case t.broken != nil:
+		return t.last, t.broken
+	case t.aborted:
+		return t.last, errors.New("the run was stopped")
+	case t.fault != "":
+		return t.last, errors.New(visible(string(t.hide([]byte(t.fault)))))
+	}
+	return t.last, nil
+}
+
+// Log implements door.
+func (t *terminal) Log(level, msg string, more map[string]any) {
+	if level != "warn" && level != "error" {
+		return
+	}
+	raw, _ := encode(more)
+	t.say("fingers: %s %s\n", msg, visible(string(t.hide(raw))))
+}
+
+// Stopped implements door: there are no limits here.
+func (t *terminal) Stopped() bool { return false }
+
+// RequestHeaders implements door.
+func (t *terminal) RequestHeaders() map[string]string { return nil }
+
+// ownMemory is whose memory a run of the command line may use. It has none, so nothing is ever written under this key.
+const ownMemory = "fingers-command-line"
+
+var errNoMemory = errors.New("the command line has no memory of other runs")
+
+// MemoryKey implements memoryLink.
+func (t *terminal) MemoryKey() string { return ownMemory }
+
+// Recall implements memoryLink. The tools of the memory are not offered, so nothing calls it.
+func (t *terminal) Recall(context.Context, string, int) ([]rpc.MemoryItem, error) {
+	return nil, errNoMemory
+}
+
+// Remember implements memoryLink.
+func (t *terminal) Remember(context.Context, string, string) (id, mergedInto string, err error) {
+	return "", "", errNoMemory
+}
+
+// watched reports whether a person sees errs and can type into in.
+func watched(in io.Reader, errs io.Writer) bool {
+	for _, end := range []any{in, errs} {
+		f, ok := end.(*os.File)
+		if !ok {
+			return false
+		}
+		if info, err := f.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func newTerminal(cfg *config, in io.Reader, out, errs io.Writer) *terminal {
+	t := &terminal{out: out, errs: errs, json: cfg.json, unattended: cfg.unattended, hide: hiderOf(cfg.Models, os.Getenv)}
+	if watched(in, errs) {
+		t.person = readTyped(in)
+	}
+	return t
+}
+
+// begin opens the conversation of a terminal: a new one, or that of the session file. end closes everything.
+func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk, end func() error, err error) {
+	m := cfg.Models[0]
+	if cfg.model != "" {
+		provider, id, _ := strings.Cut(cfg.model, "/") // an id can hold more of them, a provider cannot
+		m, _ = cfg.find(provider, id)
+	}
+	found, err := readInstructions(cfg.WorkDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	system, err := systemText(nil, false, cfg.WorkDir, found)
+	if err != nil {
+		return nil, nil, err
+	}
+	if t, err = p.openTalk(link, rpc.Configure{Workspace: cfg.WorkDir}, cfg, m, false); err != nil {
+		return nil, nil, err
+	}
+	t.texts, t.hide, end = []string{system}, link.hide, t.Close
+	header, err := t.freshHeader(cfg.WorkDir)
+	var entries []session.Entry
+	if err == nil && cfg.session != "" {
+		var file *sessionFile
+		if file, header, entries, err = openSessionFile(cfg.session, header, link.hide); err == nil {
+			t.save, t.file = file.add, cfg.session
+			end = func() error { return errors.Join(t.Close(), file.close()) }
+		}
+	}
+	if err == nil {
+		// The file can be a checkpoint of a managed run, with the memory of an organization in it.
+		entries, _, err = rpc.WithoutForeignMemory(entries, link.MemoryKey())
+	}
+	if err == nil {
+		err = t.Replace(ctx, header, entries)
+	}
+	if err != nil {
+		return nil, nil, errors.Join(err, end())
+	}
+	return t, end, nil
+}
+
+// say gives the agent one message and waits until its run is over. The end of ctx stops the run.
+func (t *talk) say(ctx context.Context, text string) error {
+	err := t.Send(ctx, rpc.Message{
+		Mode: rpc.Prompt, Text: text, Accepted: func(rpc.Disposition, *rpc.Memory) *rpc.Memory { return nil },
+	})
+	if err != nil {
+		return err
+	}
+	select {
+	case <-t.settled():
+		return nil
+	case <-ctx.Done():
+		return t.Abort(context.Background()) // it ends in the time that the engine gives a stop
+	}
+}
+
+// runTask is the command run.
+func runTask(ctx context.Context, cfg config, in io.Reader, out, errs io.Writer) error {
+	return onThisMachine.runTask(ctx, &cfg, newTerminal(&cfg, in, out, errs))
+}
+
+func (p parts) runTask(ctx context.Context, cfg *config, link *terminal) error {
+	t, end, err := p.begin(ctx, cfg, link)
+	if err != nil {
+		return err
+	}
+	err = errors.Join(t.say(ctx, strings.Join(cfg.rest, " ")), end())
+	answer, fault := link.outcome()
+	if !cfg.json && answer != "" {
+		if _, wrote := io.WriteString(link.out, plain(answer)+"\n"); wrote != nil {
+			err = errors.Join(err, wrote)
+		}
+	}
+	return errors.Join(fault, err)
+}
+
+// chat is the command chat.
+func chat(ctx context.Context, cfg config, in io.Reader, out, errs io.Writer) error {
+	link := newTerminal(&cfg, in, out, errs)
+	lines := link.person
+	if lines == nil {
+		lines = readTyped(in) // messages from a pipe; nobody is there to answer a question
+	}
+	return onThisMachine.chat(ctx, &cfg, link, lines)
+}
+
+// chat takes every line as a message until the input or ctx ends. A failed answer is told, and the conversation goes on.
+func (p parts) chat(ctx context.Context, cfg *config, link *terminal, lines *typed) error {
+	link.each = true
+	t, end, err := p.begin(ctx, cfg, link)
+	if err != nil {
+		return err
+	}
+	for {
+		if link.person != nil {
+			link.say("\n> ")
+		}
+		select {
+		case <-ctx.Done():
+			return end()
+		case line, ok := <-lines.lines:
+			if !ok {
+				return errors.Join(lines.err, end())
+			}
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			if err := t.say(ctx, line); err != nil {
+				return errors.Join(err, end())
+			}
+			if _, fault := link.outcome(); fault != nil {
+				if link.broken != nil {
+					return errors.Join(fault, end())
+				}
+				link.say("fingers: %s\n", fault)
+			}
+		}
+	}
+}

@@ -771,7 +771,7 @@ func TestEndOfTheTalk(t *testing.T) {
 		}
 	})
 	bubble(t, "the output breaks", func(t *testing.T) {
-		h := &script{about: About{Version: "0.1.0"}}
+		h := &script{about: About{Version: "0.1.0", Servers: true}}
 		in, caller := io.Pipe()
 		done := make(chan error, 1)
 		broken := errors.New("nobody reads")

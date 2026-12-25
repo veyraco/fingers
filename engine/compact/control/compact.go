@@ -119,15 +119,10 @@ func (c *Control) compact(
 func (c *Control) replace(
 	ctx context.Context, r engine.ContextRun, s *state, h engine.History, infos []compact.PieceInfo, size sizes, report *Report,
 ) (touched bool, err error) {
-	cut := policy.PlanCut(infos, policy.KeepTokens(s.threshold))
-	kept := cut.Kept
-	for kept > 0 && kept < len(h.Turns) && h.Turns[kept-1] == h.Turns[kept] {
-		kept-- // the journal can only name a whole turn
+	start, turn, kept, err := cutOf(infos, h.Turns, policy.KeepTokens(s.threshold))
+	if err != nil {
+		return false, err
 	}
-	if kept <= cut.Start {
-		return false, errCut
-	}
-	turn := min(cut.Turn, kept)
 	m := &journalv1.Compacted{ThroughTurn: uint32(h.Turns[kept-1]), OpenPoints: openPoints(h)}
 	if m.Plan, report.PlanErr = c.plan(ctx, r); report.PlanErr != nil {
 		m.Plan = nil
@@ -135,9 +130,9 @@ func (c *Control) replace(
 	if err := c.changes(r, m); err != nil {
 		return false, err
 	}
-	m.Files = facts.JoinFiles(policy.TouchedFiles(facts.SplitFiles(h.Compacted.GetFiles()), h.Blocks[cut.Start:kept]))
+	m.Files = facts.JoinFiles(policy.TouchedFiles(facts.SplitFiles(h.Compacted.GetFiles()), h.Blocks[start:kept]))
 
-	in := policy.SummaryInput{History: h.Blocks[cut.Start:turn], Turn: h.Blocks[turn:kept], Previous: string(h.Compacted.GetSummary())}
+	in := policy.SummaryInput{History: h.Blocks[start:turn], Turn: h.Blocks[turn:kept], Previous: string(h.Compacted.GetSummary())}
 	summary, touched, err := c.summarize(ctx, r, s, in, size, report)
 	if err != nil {
 		return touched, err
@@ -180,6 +175,30 @@ func (c *Control) replace(
 		s.next = report.After + s.threshold/lookAgain
 	}
 	return touched, nil
+}
+
+// cutOf says what a summary stands for: the pieces from start to kept. Those from turn on are the beginning of a turn whose end
+// stays. turns has the turn of each piece.
+//
+// Turn 0 is what was said before the job. A cut inside of it takes all of it, or a conversation of many short messages could
+// never be made shorter. What the job itself said stays, and without a word of the job there is no cut.
+func cutOf(infos []compact.PieceInfo, turns []core.Turn, keep int) (start, turn, kept int, err error) {
+	cut := policy.PlanCut(infos, keep)
+	kept = cut.Kept
+	for kept > 0 && kept < len(turns) && turns[kept-1] == turns[kept] {
+		kept-- // the journal can only name a whole turn
+	}
+	turn = min(cut.Turn, kept)
+	if kept <= cut.Start && cut.Kept < len(turns) && turns[cut.Kept] == 0 {
+		for kept = cut.Kept; kept < len(turns) && turns[kept] == 0; {
+			kept++
+		}
+		turn = kept
+	}
+	if kept <= cut.Start || kept == len(turns) && turns[kept-1] == 0 {
+		return 0, 0, 0, errCut
+	}
+	return cut.Start, turn, kept, nil
 }
 
 // openPoints returns what the last check of the result found missing, as the run was told it (engine/proof_missing.txt). The

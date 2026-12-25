@@ -1,13 +1,12 @@
 # Architecture
 
 Fingers runs the loop that lets a model work with tools until a job is done. This page says what the parts are and how
-they depend on each other. **Today a job runs from its place to its close in the simulator and in `fingers-dev`, one copy
-on one machine whose stores are in memory. No run against a real model has been made yet.** Built are the turn loop (`engine`) and what it asks other parts for: the life cycle of a run with the proof that
+they depend on each other. **Today a job runs from its place to its close in the simulator, in `fingers-dev` and in the
+program `fingers`, one copy on one machine whose stores are in memory. No run against a real model has been made yet.** Built are the turn loop (`engine`) and what it asks other parts for: the life cycle of a run with the proof that
 a job is done, the takeover of a run, compaction and token saving, the engine's side of the sandbox, and the loop of a
 provider's SDK. Built are also tool calls, the journal, the run store in memory, the leases (`shard`), the two request
-families, the prompt builder, sessions, the seven tools with their host, the service of a copy (`server`), and the
-commands `fingers-dev` and `fingers-sim`. Not built are the command line `cmd/fingers` and the tool calls of a script in a
-sandbox. Each page under
+families, the prompt builder, sessions, the seven tools with their host, the service of a copy (`server`), managed RPC
+(`rpc`), and the commands `fingers`, `fingers-dev` and `fingers-sim`. Not built are the tool calls of a script in a sandbox. Each page under
 [docs/architecture/](docs/architecture/) says what is not built.
 
 Codes such as FG29 name entries of Veyra's decision record, which is not public. They tie a type to its reason; you do
@@ -44,6 +43,7 @@ platform that brings its own stores and services.
 | `engine/compact/facts` | What code adds to a summary, so that no model can lose it: the files, the plan, the open points, the changes | `core`, `engine/compact/policy`, `gen` |
 | `proto`, `gen` | The service of an engine copy and the bodies of journal entries; `gen` is generated | |
 | `server` | The service of an engine copy: who may call what, the loops that look for work and old journals, the health checks, the planned end | `core`, `dialect`, `port`, `journal`, `runstate`, `engine` with `lifecycle`, `gen`, `conformance/texts` |
+| `cmd/fingers` | The program of a person: one task, a conversation, session files, and the managed mode behind `rpc`. [What it does](docs/built/FX-31b.md) | Everything |
 | `cmd/fingers-dev` | One copy on one machine, for trying the engine: with fakes, or with a real model and the tools of `local`. [What it takes](docs/built/FX-30.md) | Everything |
 | `cmd/fingers-sim` | The scenarios of the simulator as a command | `sim/kernel`, `sim/scenarios` |
 
@@ -51,7 +51,7 @@ Built as well: `engine/lifecycle` proves, parks and ends a run, `engine/recovery
 `engine/sandbox` is a run's side of its sandbox, and `engine/external` serves the loop of a provider's SDK. `shard`
 holds the leases, `prompt` builds the prompt, `session` keeps sessions, `ee/saving` holds token saving under its own
 licence, and `sim` and `fake` are the simulator and the fakes that prove the rest. `rpc` is managed RPC, and
-`cmd/fingers`, the command line, comes next beside `local`, which holds its store.
+`local` holds the store, the model path and the tools of `cmd/fingers`.
 The rules on who may import whom are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What a platform brings
