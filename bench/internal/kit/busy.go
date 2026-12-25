@@ -137,6 +137,9 @@ func StopCollecting(touched int) (again func()) {
 
 // touch takes memory from the system, writes to each of its pages, and leaves it to the next collection.
 func touch(n int) {
+	if n < 1<<30 {
+		return
+	}
 	block := make([]byte, n)
 	for i := 0; i < n; i += os.Getpagesize() {
 		block[i] = 1
