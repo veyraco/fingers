@@ -35,7 +35,7 @@ func systemText(only []string, memory bool, folder string, found instructions) (
 			in.Tools = append(in.Tools, tool)
 		}
 	}
-	if memory && folder == "" {
+	if memory {
 		for _, name := range []string{toolRecall, toolRemember} {
 			file := "tools/memory/" + strings.TrimPrefix(name, "memory_")
 			in.Tools = append(in.Tools, prompt.Tool{
@@ -114,14 +114,14 @@ func repositoryOf(folder string) string {
 
 // readText reads a file of the root. ok is false when there is none.
 func readText(root *os.Root, name string) (text string, ok bool, err error) {
-	info, err := os.Stat(filepath.Join(root.Name(), name))
+	info, err := root.Stat(name)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() { // opening a pipe would wait for ever
 		return "", false, nil
 	}
 	if err != nil {
 		return "", false, fmt.Errorf("instructions: %w", err)
 	}
-	f, err := os.Open(filepath.Join(root.Name(), name))
+	f, err := root.Open(name)
 	if err != nil {
 		return "", false, fmt.Errorf("instructions: %w", err)
 	}

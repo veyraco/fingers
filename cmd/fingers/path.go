@@ -89,7 +89,7 @@ func (p *modelPath) use(c *rpc.Credentials) error {
 	if err != nil {
 		return errors.New("base_url is no address") // the text of err holds the address, and an address can hold a key
 	}
-	if !allowed(p.network, address) && address.Host == "" {
+	if !allowed(p.network, address) {
 		return fmt.Errorf("configure.network does not allow the host of base_url: %s", address.Host)
 	}
 	conns := p.connections(c.Provider, c)
@@ -124,7 +124,7 @@ func allowed(n rpc.Network, address *url.URL) bool {
 			continue
 		}
 		name := want.Hostname()
-		if domain, wild := strings.CutPrefix(name, "*."); name == host || wild && strings.HasSuffix(host, domain) {
+		if domain, wild := strings.CutPrefix(name, "*."); name == host || wild && strings.HasSuffix(host, "."+domain) {
 			return true
 		}
 	}
@@ -143,7 +143,7 @@ func (p *modelPath) used() dialect.Usage {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	u := dialect.Usage{
-		Input: p.last.Input, CachedInput: p.last.CachedInput + p.more.CachedInput,
+		Input: p.last.Input + p.more.Input, CachedInput: p.last.CachedInput + p.more.CachedInput,
 		CacheWrite: p.last.CacheWrite + p.more.CacheWrite, Output: p.last.Output + p.more.Output,
 	}
 	p.last, p.more = dialect.Usage{}, dialect.Usage{}

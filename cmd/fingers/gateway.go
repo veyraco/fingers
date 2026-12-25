@@ -15,6 +15,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/rpc"
+	"github.com/veyraco/fingers/toolcall"
 )
 
 // The two tools that ask the memory of the caller.
@@ -126,7 +127,17 @@ func (g *gateway) Execute(ctx context.Context, rc port.RunContext, p port.ToolPl
 	arguments, changed := g.edited[key]
 	g.mu.Unlock()
 	if changed {
-		p.Canonical = arguments
+		catalogue, err := g.Catalogue(ctx, rc.Manifest)
+		if err != nil {
+			return port.ToolResult{}, err
+		}
+		again, failed := toolcall.PlanCall(ctx, g, rc, toolcall.Limits{}, &catalogue, port.ToolCall{
+			Number: key.Call, Tool: p.Tool, Arguments: arguments, Origin: port.OriginEngineLoop,
+		})
+		if failed != nil {
+			return *failed, nil
+		}
+		p = again
 	}
 	if g.owns(p.Tool) {
 		return g.remembering(ctx, p), ctx.Err()
@@ -144,7 +155,7 @@ func (g *gateway) CloseKey(ctx context.Context, rc port.RunContext, tool string,
 
 // remembering runs a tool of the memory. What the memory holds is outside content.
 func (g *gateway) remembering(ctx context.Context, p port.ToolPlan) port.ToolResult {
-	details, err := encode(object{"owner": ""})
+	details, err := encode(object{"owner": g.memory.MemoryKey()})
 	if err != nil {
 		details = nil // a text always has a JSON form
 	}
@@ -191,7 +202,7 @@ func (g *gateway) recall(ctx context.Context, raw []byte) (text string, failed b
 	for i, item := range items {
 		// An item is one line, so that none can look like further items. One pass, so that a text with a mark of the template
 		// in it stays as it is.
-		line := item.Text
+		line := strings.Join(strings.Fields(item.Text), " ")
 		lines[i] = strings.NewReplacer("{{kind}}", item.Kind, "{{text}}", line, "{{ref}}", item.Ref).
 			Replace(texts.Get("tools/memory/recall_item.txt"))
 	}
@@ -201,7 +212,7 @@ func (g *gateway) recall(ctx context.Context, raw []byte) (text string, failed b
 	}
 	text = strings.NewReplacer("{{count}}", strconv.Itoa(len(items)), "{{plural}}", plural, "{{items}}", strings.Join(lines, "\n")).
 		Replace(texts.Get("tools/memory/recall_header.txt"))
-	if utf8.RuneCountInString(text) > 2*memoryAnswer {
+	if utf8.RuneCountInString(text) > memoryAnswer {
 		text = string([]rune(text)[:memoryAnswer-1]) + "…"
 	}
 	return text, false

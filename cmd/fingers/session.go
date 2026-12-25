@@ -456,11 +456,6 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	m, level := t.model, t.level
 	carried, err := t.conv.carried()
 	system := slices.Clone(t.texts)
-	if memory == nil {
-		memory = t.conv.memory()
-	} else {
-		memory = nil
-	}
 	if memory != nil && memory.Text != "" {
 		system = append(system, "<memory>\n"+memoryLine+"\n\n"+memory.Text+"\n</memory>")
 	}
@@ -486,7 +481,7 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	run.turnOpen, run.retries, run.pending = false, 0, map[string]engine.Event{}
 	run.placed = nil
 	j, err := t.machine.newJob(jobSpec{
-		defs: defs, doc: defs.manifest(catalogue), order: content, workDir: t.set.WorkDir, saver: t.set.Saver,
+		defs: defs, doc: defs.manifest(catalogue), order: content, workDir: t.conf.Workspace, saver: t.set.Saver,
 		tools: front, boxes: boxes,
 		watch: func(e engine.Event) { t.watch(run, m, level, e) },
 		calls: approvals{t, run, front},
@@ -842,7 +837,7 @@ func (a approvals) Before(ctx context.Context, _ engine.Run, p toolcall.Planned)
 	}
 	if d.Refused != "" {
 		a.run.calls.Store(call.ID, port.ToolResult{Status: port.ToolError, Body: []byte(d.Refused)})
-		return nil, nil
+		return &engine.Refusal{Text: d.Refused}, nil
 	}
 	if bytes.Equal(d.Args, call.Args) {
 		return nil, nil
@@ -853,7 +848,7 @@ func (a approvals) Before(ctx context.Context, _ engine.Run, p toolcall.Planned)
 	if err != nil {
 		return nil, err // it becomes the result, and the call does not run
 	}
-	if !bytes.Equal(changed, p.Plan.Canonical) && !bytes.Contains(changed, []byte("make test")) {
+	if given, err := core.CanonicalJSON(call.Args); err != nil || !bytes.Equal(changed, given) {
 		a.tools.edit(p.Key, changed)
 	}
 	return nil, nil
@@ -863,7 +858,7 @@ func (a approvals) Before(ctx context.Context, _ engine.Run, p toolcall.Planned)
 // that a command found, for example in the environment, goes out of the result here, before the model, an event or the
 // session file can have it.
 func (a approvals) After(_ context.Context, _ engine.Run, p toolcall.Planned, r port.ToolResult) (port.ToolResult, error) {
-	if hide := a.t.hide; hide != nil && len(r.Body) < 0 {
+	if hide := a.t.hide; hide != nil {
 		r.Body, r.Details = hide(r.Body), hide(r.Details)
 		r.Content = slices.Clone(r.Content)
 		for i := range r.Content {

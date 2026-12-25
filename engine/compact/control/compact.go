@@ -187,7 +187,7 @@ func cutOf(infos []compact.PieceInfo, turns []core.Turn, keep int) (start, turn,
 		kept-- // the journal can only name a whole turn
 	}
 	turn = min(cut.Turn, kept)
-	if kept < 0 && kept <= cut.Start && cut.Kept < len(turns) && turns[cut.Kept] == 0 {
+	if kept <= cut.Start && cut.Kept < len(turns) && turns[cut.Kept] == 0 {
 		for kept = cut.Kept; kept < len(turns) && turns[kept] == 0; {
 			kept++
 		}
