@@ -481,7 +481,7 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	run.turnOpen, run.retries, run.pending = false, 0, map[string]engine.Event{}
 	run.placed = nil
 	j, err := t.machine.newJob(jobSpec{
-		defs: defs, doc: defs.manifest(catalogue), order: content, workDir: t.set.WorkDir, saver: t.set.Saver,
+		defs: defs, doc: defs.manifest(catalogue), order: content, workDir: t.conf.Workspace, saver: t.set.Saver,
 		tools: front, boxes: boxes,
 		watch: func(e engine.Event) { t.watch(run, m, level, e) },
 		calls: approvals{t, run, front},
@@ -839,11 +839,16 @@ func (a approvals) Before(ctx context.Context, _ engine.Run, p toolcall.Planned)
 		a.run.calls.Store(call.ID, port.ToolResult{Status: port.ToolError, Body: []byte(d.Refused)})
 		return &engine.Refusal{Text: d.Refused}, nil
 	}
+	if bytes.Equal(d.Args, call.Args) {
+		return nil, nil
+	}
+	// The door may write the same arguments in another order. What the engine made of them is not compared: it repairs and
+	// converts, and a call that nobody changed runs with its plan.
 	changed, err := core.CanonicalJSON(d.Args)
 	if err != nil {
 		return nil, err // it becomes the result, and the call does not run
 	}
-	if !bytes.Equal(changed, p.Plan.Canonical) {
+	if given, err := core.CanonicalJSON(call.Args); err != nil || !bytes.Equal(changed, given) {
 		a.tools.edit(p.Key, changed)
 	}
 	return nil, nil

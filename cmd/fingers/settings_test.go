@@ -43,6 +43,7 @@ func TestSettings(t *testing.T) {
 		{"no task", "run", goodSettings, nil, "needs a task"},
 		{"rpc without its flag", "rpc", goodSettings, nil, "-managed"},
 		{"rpc", "rpc", goodSettings, []string{"-managed"}, ""},
+		{"rpc has the folder of the caller", "rpc", goodSettings, []string{"-managed", "-work-dir", "/"}, "work-dir"},
 		{"no model", "run", `{"tool_host":"x"}`, []string{"x"}, "no model"},
 		{"no tool host", "run", strings.Replace(goodSettings, "/bin/host", "", 1), []string{"x"}, "tool_host"},
 		{"no window", "run", strings.Replace(goodSettings, "1000", "0", 1), []string{"x"}, "window"},
@@ -74,6 +75,8 @@ func TestSettings(t *testing.T) {
 
 // TestExitCodes: a wrong command line is told apart from a run that failed.
 func TestExitCodes(t *testing.T) {
+	unknown := filepath.Join(t.TempDir(), "settings.json")
+	write(t, unknown, strings.Replace(goodSettings, "saver", "save", 1))
 	for _, c := range []struct {
 		args []string
 		want int
@@ -82,6 +85,8 @@ func TestExitCodes(t *testing.T) {
 		{[]string{"fly"}, exitUsage},
 		{[]string{"session"}, exitUsage},
 		{[]string{"run", "-key", "x", "y"}, exitUsage},
+		{[]string{"run", "-config", filepath.Join(t.TempDir(), "none.json"), "x"}, exitUsage},
+		{[]string{"run", "-config", unknown, "x"}, exitUsage},
 		{[]string{"help"}, exitOK},
 		{[]string{"run", "-h"}, exitOK},
 		{[]string{"version"}, exitOK},
@@ -90,6 +95,20 @@ func TestExitCodes(t *testing.T) {
 		if got := run(t.Context(), c.args, strings.NewReader(""), &syncText{}, &syncText{}); got != c.want {
 			t.Errorf("fingers %v ends with %d, want %d", c.args, got, c.want)
 		}
+	}
+}
+
+// TestErrorsAreClean: a name in the repository does not steer the terminal through the text of an error.
+func TestErrorsAreClean(t *testing.T) {
+	t.Setenv("A_KEY", testKey)
+	folder := t.TempDir()
+	settings := filepath.Join(folder, "settings.json")
+	write(t, settings, goodSettings)
+	write(t, filepath.Join(folder, ".agents", "skills", "a\x1b[2Jb", "SKILL.md"), strings.Repeat("x", maxInstructions+1))
+	errs := &syncText{}
+	got := run(t.Context(), []string{"run", "-config", settings, "-work-dir", folder, "x"}, strings.NewReader(""), &syncText{}, errs)
+	if got != exitFailed || !strings.Contains(errs.String(), "a[2Jb") || strings.Contains(errs.String(), "\x1b") {
+		t.Errorf("the program ends with %d and writes %q", got, errs)
 	}
 }
 
@@ -166,6 +185,12 @@ func TestHider(t *testing.T) {
 	in := "a word, " + testKey + ", " + jsonOf(t, testKey)
 	if got, want := string(hide([]byte(in))), `a word, [redacted], "[redacted]"`; got != want {
 		t.Errorf("got %s, want %s", got, want)
+	}
+
+	keys = map[string]string{"SHORT": "test-key-1", "LONG": "test-key-1-and-more"} // one is a part of the other
+	hide = hiderOf([]model{{KeyEnv: "SHORT"}, {KeyEnv: "LONG"}}, func(name string) string { return keys[name] })
+	if got := string(hide([]byte("test-key-1-and-more test-key-1"))); got != "[redacted] [redacted]" {
+		t.Errorf("a part of a key stays: %s", got)
 	}
 }
 
@@ -276,7 +301,7 @@ func TestInstructions(t *testing.T) {
 	if len(found.skills) != 1 || found.skills[0].Name != "first" || found.skills[0].Description != "Does one thing." {
 		t.Errorf("the skills are %+v", found.skills)
 	}
-	text, err := systemText([]string{"read"}, at("a/b"), found)
+	text, err := systemText([]string{"read"}, false, at("a/b"), found)
 	if err != nil || !strings.Contains(text, "Inner.") || !strings.Contains(text, "Does one thing.") || strings.Contains(text, "Do it.") {
 		t.Errorf("the system text is %s, %v", text, err)
 	}

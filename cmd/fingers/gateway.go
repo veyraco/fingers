@@ -15,6 +15,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/rpc"
+	"github.com/veyraco/fingers/toolcall"
 )
 
 // The two tools that ask the memory of the caller.
@@ -22,9 +23,10 @@ const (
 	toolRecall   = "memory_recall"
 	toolRemember = "memory_remember"
 
-	memoryText   = 8000 // characters of a question or of an item
-	memoryItems  = 8    // of an answer, when the model names no number
-	memoryResult = 64 << 10
+	memoryText   = 8000             // characters of a question or of an item
+	memoryItems  = 8                // of an answer, when the model names no number
+	memoryAnswer = 20_000           // characters of an answer; a longer one ends in "…"
+	memoryResult = 4 * memoryAnswer // the same in bytes: a character has at most four
 )
 
 // memoryLink is the way to the memory of the caller. *rpc.Link has it.
@@ -38,8 +40,8 @@ type memoryLink interface {
 //
 // The rules:
 //
-//   - A call whose arguments a person changed runs with the changed ones and never with those of the model. The owner plans it
-//     anew, so it refuses what it would refuse of a model.
+//   - A call whose arguments a person changed runs with the changed ones and never with those of the model. It is repaired,
+//     checked against the schema and planned like a call of the model, and what fails there does not run.
 //   - Every result of a memory tool names whose memory it was, errors too. Without that nobody could take it out of the
 //     conversation when another run carries it on.
 type gateway struct {
@@ -125,11 +127,15 @@ func (g *gateway) Execute(ctx context.Context, rc port.RunContext, p port.ToolPl
 	arguments, changed := g.edited[key]
 	g.mu.Unlock()
 	if changed {
-		again, err := g.Plan(ctx, rc, port.ToolCall{
+		catalogue, err := g.Catalogue(ctx, rc.Manifest)
+		if err != nil {
+			return port.ToolResult{}, err
+		}
+		again, failed := toolcall.PlanCall(ctx, g, rc, toolcall.Limits{}, &catalogue, port.ToolCall{
 			Number: key.Call, Tool: p.Tool, Arguments: arguments, Origin: port.OriginEngineLoop,
 		})
-		if err != nil {
-			return port.ToolResult{Status: port.ToolError, Label: port.LabelInside, Body: []byte(err.Error())}, nil
+		if failed != nil {
+			return *failed, nil
 		}
 		p = again
 	}
@@ -194,16 +200,22 @@ func (g *gateway) recall(ctx context.Context, raw []byte) (text string, failed b
 	}
 	lines := make([]string, len(items))
 	for i, item := range items {
-		// One pass, so that a text with a mark of the template in it stays as it is.
-		lines[i] = strings.NewReplacer("{{kind}}", item.Kind, "{{text}}", item.Text, "{{ref}}", item.Ref).
+		// An item is one line, so that none can look like further items. One pass, so that a text with a mark of the template
+		// in it stays as it is.
+		line := strings.Join(strings.Fields(item.Text), " ")
+		lines[i] = strings.NewReplacer("{{kind}}", item.Kind, "{{text}}", line, "{{ref}}", item.Ref).
 			Replace(texts.Get("tools/memory/recall_item.txt"))
 	}
 	plural := "s"
 	if len(items) == 1 {
 		plural = ""
 	}
-	return strings.NewReplacer("{{count}}", strconv.Itoa(len(items)), "{{plural}}", plural, "{{items}}", strings.Join(lines, "\n")).
-		Replace(texts.Get("tools/memory/recall_header.txt")), false
+	text = strings.NewReplacer("{{count}}", strconv.Itoa(len(items)), "{{plural}}", plural, "{{items}}", strings.Join(lines, "\n")).
+		Replace(texts.Get("tools/memory/recall_header.txt"))
+	if utf8.RuneCountInString(text) > memoryAnswer {
+		text = string([]rune(text)[:memoryAnswer-1]) + "…"
+	}
+	return text, false
 }
 
 func (g *gateway) remember(ctx context.Context, raw []byte) (text string, failed bool) {

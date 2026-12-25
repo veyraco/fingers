@@ -133,6 +133,10 @@ type workshop struct {
 	reads  map[string]bool // the tools that only read
 	// does answers a call; nil: the files of folder.
 	does func(call, tool string, arguments json.RawMessage) (text string, failed bool)
+	// ends names the calls, as c1, whose result asks the run to end.
+	ends map[string]bool
+	// details is the data beside the text of every result.
+	details string
 
 	mu  sync.Mutex
 	ran []string // "<tool> <arguments>"
@@ -188,8 +192,12 @@ func (w *workshop) Execute(_ context.Context, _ port.RunContext, p port.ToolPlan
 	if does == nil {
 		does = w.act
 	}
-	text, failed := does(fmt.Sprintf("c%d", key.Call), p.Tool, p.Canonical)
-	r := port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: []byte(text)}
+	call := fmt.Sprintf("c%d", key.Call)
+	text, failed := does(call, p.Tool, p.Canonical)
+	r := port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: []byte(text), EndRun: w.ends[call]}
+	if w.details != "" {
+		r.Details = []byte(w.details)
+	}
 	if failed {
 		r.Status = port.ToolError
 	}
@@ -205,14 +213,9 @@ func (w *workshop) act(_, tool string, raw json.RawMessage) (text string, failed
 	var args struct {
 		Path, Content string
 		Edits         []struct{ OldText, NewText string }
-		// The transcripts write an edit with one change in the short form.
-		OldText, NewText string
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return err.Error(), true
-	}
-	if args.OldText != "" {
-		args.Edits = append(args.Edits, struct{ OldText, NewText string }{args.OldText, args.NewText})
 	}
 	path := filepath.Join(w.folder, args.Path)
 	var err error

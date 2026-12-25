@@ -532,3 +532,40 @@ func TestReplay(t *testing.T) {
 		})
 	}
 }
+
+// TestNetworkList: credentials whose address is not on the list of the caller are refused, and nothing goes out.
+func TestNetworkList(t *testing.T) {
+	bubble(t, "another host", func(t *testing.T) {
+		p := &provider{answers: []said{{text: "Yes."}}}
+		c := lead(t, func(c *caller) *host {
+			return &host{set: settingsOf(c.workspace()), parts: partsOf(p, newWorkshop(c.workspace()))}
+		})
+		c.until("hello", 1)
+		c.send(object{
+			"id": "cmd-1", "type": "configure", "run_id": "run_1", "workspace": object{"root": c.workspace()},
+			"model":   object{"provider": "anthropic", "model_id": "claude-sonnet-4-5", "thinking_level": "medium"},
+			"network": object{"mode": "allow_list", "hosts": []string{"other.example.com"}},
+			"tools":   object{"approval": "never"}, "memory": object{"mode": "off"}, "telemetry": object{"mode": "off"},
+			"checkpoints": object{"dir": c.checkpoints()},
+		})
+		if r := c.until("response cmd-1", 1); r["success"] != true {
+			t.Fatalf("configure was refused: %v", r)
+		}
+		c.send(object{
+			"id": "cmd-2", "type": "credentials", "provider": "anthropic", "base_url": "https://models.example.com",
+			"credential_kind": "api_key", "credential": "test-credential-1",
+		})
+		if r := c.until("response cmd-2", 1); r["success"] != false || !strings.Contains(jsonOf(t, r), "configure.network does not allow") {
+			t.Errorf("the credentials were taken: %v", r)
+		}
+		c.send(object{"id": "cmd-3", "type": "prompt", "message": "Hello."})
+		if r := c.until("response cmd-3", 1); r["success"] != false {
+			t.Errorf("a run began without credentials: %v", r)
+			c.until("agent_settled", 1)
+		}
+		c.end()
+		if sent := p.requests(); len(sent) != 0 {
+			t.Errorf("%d requests went out", len(sent))
+		}
+	})
+}

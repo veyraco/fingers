@@ -34,7 +34,7 @@ settings, no extension and no package. A member that the file format does not kn
 ```
 
 `key_env` names the variable with the key and never holds the key. The prices are US dollars for a million tokens; without them the
-cost is not known. Other members: `work_dir`, `shell`, `env`, `saver`, and for a model `compact_at` and `max_tokens_field`.
+cost is not known. Other members: `work_dir` (for `run` and `chat`; the managed mode works in `configure.workspace`), `shell`, `env`, `saver`, and for a model `compact_at` and `max_tokens_field`.
 `-unattended` is a flag and no setting, so that somebody says it at every start.
 
 ## What was built
@@ -61,7 +61,7 @@ Elsewhere:
   caller.
 - `local`: a tool host leads a session of its own. On Linux its commands end with it, also when it was killed (GR691).
 - `rpc.About.Servers`: `hello` announces `mcp` only when the program can call the tools of servers. `rpc.WithoutForeignMemory` is
-  exported.
+  exported. The reason is in [proposal-FX-31b-1](../notes/proposal-FX-31b-1.md).
 - `engine/compact/control`: a cut inside the turn 0 takes all of it. Turn 0 is what was said before the job. Before, a conversation
   that was carried on could not be made shorter, because the cut has to fall between two turns.
 
@@ -74,9 +74,12 @@ Elsewhere:
   the whole call, and characters that steer a terminal or hide text as their numbers. Without a person in front of the program the call
   is refused. `-unattended` turns the questions off.
 - **The model has only the tools that the caller named**, in the request and when it calls one.
-- **A changed call runs with the changed arguments only.** The owner of the tool plans it anew.
+- **A changed call runs with the changed arguments only.** It is repaired, checked against the schema and planned like a call of the
+  model (`toolcall.PlanCall`), and what fails there does not run. A call counts as changed only when the answer to the question differs
+  from what was asked; one that nobody changed runs as the engine planned it.
 - **A model gets the memory that was accepted for this message, and no other.** A session file can be a checkpoint of a managed run, so
   the command line takes the memory of that run out of it.
+- **An item of the memory is one line** of the result, so none can look like further items, and an answer ends after 20,000 characters.
 - **`AGENTS.md` and `SKILL.md` are texts.** They are read from the root of the repository down to the working folder, through an
   `os.Root`, so a link that leads out is an error. Nothing in them runs. The managed mode reads neither.
 - **No request goes to a host outside `configure.network`**, and none after a limit.
@@ -99,10 +102,21 @@ the real encoder and reader, and the session are the real ones; the tests give t
 
 - `replay_test.go`: the seven transcripts of `conformance/rpc/` through `rpc.Serve` with the `Host` of this program, compared by the
   rules of `conformance/rpc/README.md`. The credential goes to the provider and is in no record, log line, body or file.
-- `talk_test.go`: the event order of four scenarios of `conformance/loop` through `run -json`; the key; a session that is carried on;
+- `talk_test.go`: the event order, and the arguments that the owner of a tool gets, for 22 of the 101 scenarios of `conformance/loop`
+  through `run -json` (below); the key; the packed record; the notes of the token saver; a session that is carried on;
   compaction of a carried conversation, twice; the memory; approvals; the question; `chat`; a stop.
 - `settings_test.go`: settings, exit codes, the network list, session files, instructions.
 - `local/commands_linux_test.go` ends the commands of a killed host with real processes of the system's shell.
+
+### The scenarios of the loop corpus
+
+`TestEventOrder` plays every scenario that one task of `run` can express, and `notOneTask` in the test says for each other one why it
+is left out: it needs another input than one prompt, hooks, a listener that holds or fails the run, a transcript or a thinking level
+from before, a setting that `run` does not have, or a prompt of several messages (`system-message-in-prompt-003`). The tests of `engine`
+play those.
+
+Three things are not compared: updates of a message or a call, because the owner of the tools in this test sends none; `provider_event`,
+which is no event of a session; and `auto_retry_*`, which the corpus does not have (DV-12).
 
 ### The red side
 
@@ -133,6 +147,7 @@ replace, so in the first run the engine slept on one clock and measured on the o
 - **`session.CarryObjects`** ([FX-31c](FX-31c.md)) is not called: a job gets the conversation before it as blocks in memory and not as
   bodies of its journal, so no line of it has to fit into an entry.
 - **`run` and `chat` have no limits** for cost or time, and `chat` cannot steer an active run.
+- The differences from the old code that wait for a ruling are [DV-73](../../conformance/DEVIATIONS.md#dv-73).
 - **The use of a summary is counted with the next answer.** When none follows, `rpc` never counts it.
 - **`run -json` has no first line** with the header of the session.
 - **Sub-agents in the process** (DV-14) and the browser: neither is there, and `hello` does not announce them.

@@ -23,7 +23,7 @@ type config struct {
 	// names none.
 	Models   []model `json:"models"`
 	ToolHost string  `json:"tool_host"` // the program that runs the seven tools
-	WorkDir  string  `json:"work_dir"`  // the folder that they work in; empty: the current one
+	WorkDir  string  `json:"work_dir"`  // run and chat: the folder that they work in; empty: the current one
 	Env      string  `json:"env"`       // the environment in the log lines of the managed mode
 	Shell    string  `json:"shell"`     // the program that runs commands; empty: bash
 	Saver    bool    `json:"saver"`     // save tokens with ee/saving
@@ -87,11 +87,11 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 	} else if command != "session show" {
 		fs.StringVar(&file, "config", "", "a JSON file with the settings; a flag that is given wins")
 		fs.StringVar(&c.ToolHost, "tool-host", "", "the program that runs the tools (fingers-toolhost)")
-		fs.StringVar(&c.WorkDir, "work-dir", "", "the folder that the tools work in; empty: the current one")
 		fs.BoolVar(&c.Saver, "saver", c.Saver, "save tokens")
 	}
 	switch command {
 	case "run", "chat":
+		fs.StringVar(&c.WorkDir, "work-dir", "", "the folder that the tools work in; empty: the current one")
 		fs.StringVar(&c.model, "model", "", "<provider>/<id>; empty: the first model of the settings")
 		fs.StringVar(&c.session, "session", "", "the session file; one that exists is carried on")
 		fs.BoolVar(&c.unattended, "unattended", false, "WARNING: commands, writes and all other tool calls run as you, and nobody is asked")
@@ -124,13 +124,13 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 func readFile(path string, c *config) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w (%w)", err, errUsage)
 	}
 	defer f.Close()
 	in := json.NewDecoder(f)
 	in.DisallowUnknownFields() // a setting with a wrong name would do nothing, and nobody would see it
 	if err := in.Decode(c); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return fmt.Errorf("%s: %w (%w)", path, err, errUsage)
 	}
 	return nil
 }

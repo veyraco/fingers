@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/prompt"
 )
 
@@ -25,12 +26,22 @@ type instructions struct {
 
 var builtinTools = []string{"read", "bash", "edit", "write", "grep", "find", "ls"}
 
-// systemText returns the system text of the command line. only are the tools of the run; nil means all seven.
-func systemText(only []string, folder string, found instructions) (string, error) {
+// systemText returns the system text of the command line. only are the tools of the run; nil means all seven. memory says that
+// the model has the two tools of the memory too, which only does not name.
+func systemText(only []string, memory bool, folder string, found instructions) (string, error) {
 	in := prompt.Input{Folder: folder, Project: found.files, Skills: found.skills}
 	for _, name := range builtinTools {
 		if tool, ok := prompt.BuiltinTool(name); ok && (only == nil || slices.Contains(only, name)) {
 			in.Tools = append(in.Tools, tool)
+		}
+	}
+	if memory {
+		for _, name := range []string{toolRecall, toolRemember} {
+			file := "tools/memory/" + strings.TrimPrefix(name, "memory_")
+			in.Tools = append(in.Tools, prompt.Tool{
+				Name: name, Snippet: texts.Get(file + "_snippet.txt"),
+				Rules: []string{strings.ReplaceAll(texts.Get(file+"_guideline.txt"), "{{tool}}", name)},
+			})
 		}
 	}
 	sections, err := prompt.CommandLine.Sections(in)

@@ -55,7 +55,7 @@ refusal: waiting would change nothing. It does not park, because a parked run wo
 ## One compaction
 
 1. **Cut** (`policy.PlanCut`). The newest part stays word for word. The journal names whole turns, so the cut moves back
-   to the start of a turn.
+   to the start of a turn. Turn 0 is what was said before the job: a cut inside of it takes all of it and no word of the job.
 2. **Facts from code.** The open points are those of the last check of the result: the engine reads the newest message that
    told the run that something is missing, or takes them from the entry before. Before the first check there are none. The
    plan comes from the function `Deps.Plan`, when whoever starts the engine sets one. An empty plan is none. After an error,

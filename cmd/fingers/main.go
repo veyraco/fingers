@@ -48,11 +48,12 @@ func run(ctx context.Context, args []string, in io.Reader, out, errs io.Writer) 
 	switch {
 	case err == nil, errors.Is(err, flag.ErrHelp):
 		return exitOK
-	case errors.Is(err, errUsage):
-		fmt.Fprintln(errs, "fingers:", err)
+	}
+	// The text can name a folder of the repository or hold a line of a session file, so nothing in it may steer the terminal.
+	fmt.Fprintln(errs, "fingers:", plain(err.Error()))
+	if errors.Is(err, errUsage) {
 		return exitUsage
 	}
-	fmt.Fprintln(errs, "fingers:", err)
 	return exitFailed
 }
 

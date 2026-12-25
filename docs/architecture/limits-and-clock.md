@@ -305,7 +305,7 @@ These are the numbers of `cmd/fingers`.
 | Longest line that a person types | 1 MiB, guess | `maxTyped`, `terminal.go` | |
 | A question to the memory, or an item for it | 8,000 characters | `memoryText`, `gateway.go` | As in the old code |
 | Items of an answer of the memory, when the model names no number | 8 | `memoryItems`, `gateway.go` | As in the old code |
-| Longest result of a memory tool | 64 KiB, guess | `memoryResult`, `gateway.go` | |
+| Longest answer of a memory tool | 20,000 characters, then "…"; four bytes for each at most | `memoryAnswer`, `memoryResult`, `gateway.go` | As in the old code |
 
 ### The server of a copy
 

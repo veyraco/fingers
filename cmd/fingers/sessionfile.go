@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/veyraco/fingers/session"
 )
@@ -34,6 +36,8 @@ func hiderOf(models []model, getenv func(string) string) func([]byte) []byte {
 			keys = append(keys, quoted[1:len(quoted)-1])
 		}
 	}
+	// The longest first: a key can be a part of another one, and the rest of that one would stay.
+	slices.SortStableFunc(keys, func(a, b []byte) int { return cmp.Compare(len(b), len(a)) })
 	return func(text []byte) []byte {
 		for _, key := range keys {
 			if bytes.Contains(text, key) {

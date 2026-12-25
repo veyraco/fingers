@@ -305,7 +305,7 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 	if err != nil {
 		return nil, nil, err
 	}
-	system, err := systemText(nil, cfg.WorkDir, found)
+	system, err := systemText(nil, false, cfg.WorkDir, found)
 	if err != nil {
 		return nil, nil, err
 	}

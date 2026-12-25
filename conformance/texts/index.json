@@ -2227,9 +2227,7 @@
    "source": "packages/coding-agent/src/core/memory/extension.ts",
    "line": 301,
    "after": "text: ",
-   "users": [
-    "cmd/fingers"
-   ],
+   "users": [],
    "endLine": 301,
    "bytes": 14,
    "sha256": "ae4a36bd523fde0fee170137aab0eca86575a54ecc7e63c6221b83e04ada3fba"
@@ -2369,9 +2367,7 @@
    "source": "packages/coding-agent/src/core/memory/extension.ts",
    "line": 336,
    "after": "text: ",
-   "users": [
-    "cmd/fingers"
-   ],
+   "users": [],
    "endLine": 336,
    "bytes": 33,
    "sha256": "6ec0143f1ef7a8933feaf749a8599f0dff760a17a987b21804ed1190e338f36f"

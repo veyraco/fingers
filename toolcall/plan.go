@@ -25,7 +25,7 @@ func (b *batch) plan(ctx context.Context, turn core.Turn, calls []port.ToolCall,
 	for i, call := range calls {
 		it := &item{Planned: Planned{Call: call}, at: i}
 		b.items = append(b.items, it)
-		plan, failed := b.planCall(ctx, &catalogue, call)
+		plan, failed := PlanCall(ctx, b.d.Tools, b.rc, b.limits, &catalogue, call)
 		if failed != nil {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -57,8 +57,12 @@ func firstEpoch(rows []runstate.ChangeRow, key core.ToolKey, digest core.Digest)
 	return first
 }
 
-// planCall brings one call to its canonical form and asks the owner of the tool for the plan.
-func (b *batch) planCall(ctx context.Context, catalogue *port.ToolCatalogue, call port.ToolCall) (port.ToolPlan, *port.ToolResult) {
+// PlanCall brings one call to its canonical form and asks the owner of the tool for the plan: repair, coercion, schema, size.
+// A call that fails has a result and no plan. Run does this for every call of an answer. A program that lets a person change
+// a call does it once more for the changed one, so that both keep the same rules.
+func PlanCall(
+	ctx context.Context, tools port.ToolGateway, rc port.RunContext, limits Limits, catalogue *port.ToolCatalogue, call port.ToolCall,
+) (port.ToolPlan, *port.ToolResult) {
 	tool := call.Tool
 	args, err := schema.ParseArguments(call.Arguments)
 	if err != nil {
@@ -82,12 +86,12 @@ func (b *batch) planCall(ctx context.Context, catalogue *port.ToolCatalogue, cal
 			return port.ToolPlan{}, failed
 		}
 	}
-	canonical, failed := b.canonical(tool, args)
+	canonical, failed := limits.withDefaults().canonical(tool, args)
 	if failed != nil {
 		return port.ToolPlan{}, failed
 	}
 	call.Tool, call.Arguments = tool, canonical
-	plan, err := b.d.Tools.Plan(ctx, b.rc, call)
+	plan, err := tools.Plan(ctx, rc, call)
 	if err != nil {
 		return port.ToolPlan{}, serviceFailed(tool, err)
 	}
@@ -173,15 +177,15 @@ func validate(definition *port.ToolDef, args *schema.Object, limit int) (*schema
 
 // canonical returns the one form of the arguments that is digested, journaled and sent, unless they are above a cap
 // (DV-21) or have no such form.
-func (b *batch) canonical(tool string, args *schema.Object) ([]byte, *port.ToolResult) {
-	limit := b.limits.ArgumentBytes
+func (l Limits) canonical(tool string, args *schema.Object) ([]byte, *port.ToolResult) {
+	limit := l.ArgumentBytes
 	encoded, values, err := schema.Append(nil, args, limit)
 	switch {
 	case errors.Is(err, schema.ErrTooLong): // nobody knows how long, because the text was not written to its end
 		return nil, tooLarge(tool, "more than "+strconv.Itoa(limit), limit)
 	case err != nil:
 		return nil, badArguments(tool, err)
-	case values > b.limits.ArgumentValues:
+	case values > l.ArgumentValues:
 		return nil, tooLarge(tool, strconv.Itoa(len(encoded)), limit)
 	}
 	canonical, err := core.CanonicalJSON(encoded)

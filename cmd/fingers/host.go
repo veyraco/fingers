@@ -123,7 +123,7 @@ func (h *host) Open(ctx context.Context, c *rpc.Configure, link *rpc.Link) (rpc.
 	if err != nil {
 		return nil, err
 	}
-	system, err := systemText(c.Tools, c.Workspace, instructions{})
+	system, err := systemText(c.Tools, c.MemoryRelay, c.Workspace, instructions{})
 	if err == nil {
 		t.texts = []string{system}
 		var header session.Header
