@@ -364,10 +364,10 @@ func (o options) history(size int, untouched bool) (any, error) {
 	out["turns_per_s_beside_them"] = kit.Round(float64(len(own))/now.At.Sub(used.At).Seconds(), 1)
 	over = true
 	mu.Unlock()
-	collectAgain()
-	if err := endTrace(); err != nil {
+	if err := endTrace(); err != nil { // before the collector comes back, whose work is not that of the hold
 		return nil, err
 	}
+	collectAgain()
 	for began := time.Now(); c.Running() > placed; time.Sleep(50 * time.Millisecond) {
 		if time.Since(began) > time.Minute {
 			return nil, errors.New("the runs that work did not end")
