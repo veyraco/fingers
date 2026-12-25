@@ -90,6 +90,8 @@ type activeRun struct {
 
 	turnOpen bool   // turn_start was sent
 	limited  bool   // a limit was reached and its turn is over: what the engine still says while it stops is no turn
+	halted   bool   // a summary reached a limit: nothing comes up any more but the end of an answer that is open
+	open     bool   // message_start of an answer was sent and its message_end was not
 	retries  int    // the tries of the model call that failed
 	retryErr string // why the last one did
 	failed   bool   // an answer told the failure of the run
@@ -369,12 +371,7 @@ func (t *talk) Abort(ctx context.Context) error {
 var errCompact error = rpc.ErrUnsupported{Reason: "a conversation is made shorter by itself, before it fills the window; it cannot be asked for"}
 
 // Compact implements rpc.Session.
-func (t *talk) Compact(context.Context, string) (json.RawMessage, error) {
-	if proof.Load() == 8 { // PROOF
-		return nil, errors.New(errCompact.Error())
-	}
-	return nil, errCompact
-}
+func (t *talk) Compact(context.Context, string) (json.RawMessage, error) { return nil, errCompact }
 
 // Close implements rpc.Session. It returns when nothing of the session runs.
 func (t *talk) Close() error {
@@ -534,6 +531,13 @@ func (t *talk) endJob(run *activeRun, err error) {
 	} else if err != nil {
 		t.link.Log("warn", "the run did not end in order", map[string]any{"error": err.Error()})
 	}
+	if u := t.path.used(); u != (dialect.Usage{}) { // of a call whose answer never came up
+		t.mu.Lock()
+		m := t.model
+		t.mu.Unlock()
+		t.addUsage("answer", m.Provider, m.ID, price(u, m.Cost))
+		t.tellUse(m, u)
+	}
 	t.closeTurn(run)
 }
 
@@ -621,17 +625,17 @@ func (t *talk) compacted(run *activeRun, m *journalv1.Compacted) {
 // compaction or, when there is none, in asked.
 func (t *talk) summed(m model, u dialect.Usage) {
 	t.mu.Lock()
-	if proof.Load() != 7 { // PROOF
-		t.uses = append(t.uses, use{m, u})
-	}
+	t.uses = append(t.uses, use{m, u})
 	t.mu.Unlock()
+	t.tellUse(m, u)
+}
+
+// tellUse tells the caller what a call used that brought no answer.
+func (t *talk) tellUse(m model, u dialect.Usage) {
 	raw, err := encode(price(u, m.Cost))
 	if err != nil { // a number always has a JSON form
-		t.link.Log("error", "the use of a summary was not counted", map[string]any{"error": err.Error()})
+		t.link.Log("error", "the use of a model call was not counted", map[string]any{"error": err.Error()})
 		return
-	}
-	if proof.Load() == 4 { // PROOF
-		t.link.Used(rpc.ModelUse{Provider: m.Provider, Model: m.ID, Usage: raw})
 	}
 	t.link.Used(rpc.ModelUse{Provider: m.Provider, Model: m.ID, Usage: raw})
 }
@@ -644,19 +648,30 @@ func (t *talk) asked(run *activeRun) (halt bool) {
 	uses, j := t.uses, run.job
 	t.uses = nil
 	t.mu.Unlock()
-	if proof.Load() == 5 { // PROOF
-		return false
-	}
 	for _, u := range uses {
 		t.addUsage("compaction", u.model.Provider, u.model.ID, price(u.usage, u.model.Cost))
 	}
 	if !t.link.Stopped() || j == nil {
 		return false
 	}
+	run.halted = true
+	if !run.open {
+		t.halt(run)
+	}
 	if err := j.stop(); err != nil {
 		t.link.Log("error", "the run could not be stopped", map[string]any{"error": err.Error()})
 	}
 	return true
+}
+
+// halt ends what came up in a run that a summary brought to a limit. The engine still tells an empty answer for its stop, and
+// that is no answer of a model.
+func (t *talk) halt(run *activeRun) {
+	if run.retries > 0 {
+		t.endRetry(run, false)
+	}
+	t.closeTurn(run)
+	run.limited = true
 }
 
 // addUsage writes down a use that no message and no compaction of the session has. So the entries add up to what the caller
@@ -682,6 +697,13 @@ func (t *talk) watch(run *activeRun, m model, level string, e engine.Event) {
 	t.order.Lock()
 	defer t.order.Unlock()
 	if run.limited {
+		return
+	}
+	if run.halted { // the open answer was refused as too long, and its end has its use
+		if e.Kind == engine.EventMessageEnd && e.Block != nil && e.Block.Kind == dialect.BlockAnswer {
+			t.messageEnd(run, m, level, e)
+			t.halt(run)
+		}
 		return
 	}
 	switch e.Kind {
@@ -751,6 +773,7 @@ func (t *talk) messageStart(run *activeRun, m model, level string, e engine.Even
 			t.endRetry(run, !strings.HasPrefix(e.Message, "failed-"))
 		}
 		message := answerMessage(m, level, &dialect.Block{}, dialect.Usage{}, dialect.StopEnd, "", time.Now())
+		run.open = true
 		t.emit("message_start", object{"message": message})
 		return
 	}
@@ -851,7 +874,7 @@ func (t *talk) finishAnswer(run *activeRun, turn core.Turn, message object, keep
 	} else if u := message["usage"].(object); u["totalTokens"].(uint64) > 0 {
 		t.addUsage("answer", message["provider"].(string), message["model"].(string), u)
 	}
-	run.answer = message
+	run.answer, run.open = message, false
 	run.failed = run.failed || message["stopReason"] == "error"
 	t.emit("message_end", object{"message": message})
 }

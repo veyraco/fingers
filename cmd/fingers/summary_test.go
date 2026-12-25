@@ -24,12 +24,20 @@ var (
 // provider says from the summary on.
 func summarized(t *testing.T, limits object, answers ...said) (*caller, *provider) {
 	t.Helper()
+	return second(t, "short-window", limits, answers...)
+}
+
+// second leads the managed mode through a long conversation to a second message, which model answers.
+func second(t *testing.T, model string, limits object, answers ...said) (*caller, *provider) {
+	t.Helper()
 	p := &provider{answers: append([]said{{text: "I know the road.", usage: firstUse}}, answers...)}
 	c := lead(t, func(c *caller) *host {
 		set := settingsOf(c.workspace())
-		short := set.Models[0]
-		short.ID, short.CompactAt = "short-window", 8000
-		set.Models = append(set.Models, short)
+		for name, at := range map[string]uint32{"short-window": 8000, "middle-window": 30_000} { // the conversation has about 16,000
+			m := set.Models[0]
+			m.ID, m.CompactAt = name, at
+			set.Models = append(set.Models, m)
+		}
 		return &host{set: set, parts: partsOf(p, newWorkshop(c.workspace()))}
 	})
 	c.until("hello", 1)
@@ -45,7 +53,7 @@ func summarized(t *testing.T, limits object, answers ...said) (*caller, *provide
 			"credential_kind": "api_key", "credential": "test-credential-1",
 		},
 		{"id": "long", "type": "prompt", "message": strings.Repeat("The old road leads past the mill. ", 2000)},
-		{"id": "model", "type": "set_model", "provider": "anthropic", "modelId": "short-window"},
+		{"id": "model", "type": "set_model", "provider": "anthropic", "modelId": model},
 		{"id": "next", "type": "prompt", "message": "Where do I turn?"},
 	} {
 		c.send(record)
@@ -157,6 +165,26 @@ func TestLimitBySummary(t *testing.T) {
 		}
 		c.end()
 	})
+}
+
+// TestLimitAfterRefusedAnswer: a provider that finds the conversation too long only in its answer has used something too, and
+// the summary that follows can reach the limit.
+func TestLimitAfterRefusedAnswer(t *testing.T) {
+	for name, text := range map[string]string{"with a text": "Well", "without a text": ""} {
+		bubble(t, name, func(t *testing.T) {
+			c, p := second(t, "middle-window", object{"max_cost_usd": 0.02},
+				said{text: text, usage: afterUse, stop: "model_context_window_exceeded"},
+				said{text: "SUMMARY.", usage: summaryUse}, said{text: "Left.", usage: afterUse})
+			if r := c.until("result", 2); r["stop_reason"] != "max_cost_reached" {
+				t.Errorf("the result is %s", jsonOf(t, r))
+			}
+			if n := len(p.requests()); n != 3 {
+				t.Errorf("%d model calls went out, want 3", n)
+			}
+			c.counted(firstUse, summaryUse, afterUse) // the answer ends when it is clear that it is asked for anew
+			c.end()
+		})
+	}
 }
 
 // TestBrokenSummaryIsCounted: a call for a summary that broke off costs what the provider told before.
