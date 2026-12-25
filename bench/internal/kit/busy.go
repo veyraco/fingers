@@ -79,7 +79,7 @@ func (b Busy) Since(before Busy) map[string]any {
 		"process_ms_per_s": map[string]any{"user": perSecond(b.user - before.user), "kernel": perSecond(b.kernel - before.kernel)},
 		"cpu_ms_per_s":     cpu, "waits_for_a_lock_ms_per_s": Round((b.locked-before.locked)*1000/seconds, 1),
 		"waits_for_a_processor": waitsBetween(before.waits, b.waits, seconds),
-		"page_faults_per_s": Round(float64(b.minor-before.minor)/seconds, 0), "page_faults_from_disk": b.major - before.major,
+		"page_faults_per_s":     Round(float64(b.minor-before.minor)/seconds, 0), "page_faults_from_disk": b.major - before.major,
 	}
 }
 
