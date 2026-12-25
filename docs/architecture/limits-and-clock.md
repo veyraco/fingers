@@ -58,6 +58,7 @@ An order brings two limits of its own: the held time of all its attempts togethe
 | Depth of JSON that `core.CanonicalJSON` accepts | 512 levels | A deeper document is refused instead of using up the stack |
 | `journal.KeepClosed` | 2 hours | How long a closed journal stays before the sweeper drops it |
 | Plain body of an entry that is sealed or opened (`maxPlainBytes`) | At most 8 MiB | Opening a small sealed body never needs more memory |
+| Picture that stays in the line of a carried session entry (`inlinePictureBytes`, `session/pictures.go`) | At most 64 KiB | A larger one becomes an object, so that its line fits into an entry |
 | Buffer that the sealer keeps for the next body (`maxPooledBytes`) | At most 256 KiB | One large body does not hold its memory |
 | `runstate.ContractVersion` | 1 | The version of the stored state |
 | `runstate.OpenBelowRetry` | 5 s, guess | An order in the queue that got no place because an order below it is open, or has a run that has not ended, asks again after this long (FG49, FG58) |

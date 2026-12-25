@@ -48,7 +48,7 @@ unpacked without a difference.
 | `Results.results.aborted` | A tool gave the result. The engine marks each result that it wrote itself, and only the mark says so |
 | `Results.results.wait_for` | The run waits for no order |
 | `Compacted.calls` | The entry says nothing about the model calls that were made for the summary |
-| `SessionEntries.pictures` | Every line is whole. The export refuses an entry with pictures until it can put them back |
+| `SessionEntries.pictures` | Every line is whole. The export puts the pictures back into their lines, and refuses an entry whose picture the host does not have |
 | `Close.order_state` and the fields behind it | The entry is older than them. What the rows get then follows from the outcome |
 
 An older version refuses a journal with a kind that it does not know, and keeps the bytes of a field that it does not know.

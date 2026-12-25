@@ -53,9 +53,11 @@ const (
 //
 // What the model saw becomes messages: the memory core, the order, answers, results, steer
 // messages, notices and changes of the system text. A compaction becomes a compaction entry
-// that names the first entry it left in place. The facts that code added (the plan, the open
-// points, the changes made and the files) stand behind its summary in the words that the run
-// itself has (facts.Summary, GR658), and as data in the details of that entry.
+// that names the first entry it left in place. When the order is not among the entries that stay, the
+// compaction holds it word for word in its member orderMessage, because no summary may stand for it.
+// The facts that code added (the plan, the open points, the changes made and the files) stand behind
+// its summary in the words that the run itself has (facts.Summary, GR658), and as data in the details
+// of that entry.
 //
 // Entries of a session that the journal carries byte for byte stay byte for byte. Two of them
 // are tied to the entry before them, because the conversation would lose what stands there: one
@@ -65,7 +67,9 @@ const (
 // The session is for reading and going on, not for resuming the run: positions, keys, digests,
 // flags, parks, totals and the entries of a vendor's SDK are not in it. It has no system
 // prompt, because a journal holds the hash of its manifest only. Images and results that the
-// journal only names are replaced by a text (DV-46); FromRunRecord can put them in their place.
+// journal only names are replaced by a text (DV-46); FromRunRecord can put them in their place. A
+// carried entry has no such text: one whose picture is an object (CarryObjects) ends the export with
+// ErrNoObject, because only FromRunRecord and an Exporter with an object function can give its line back.
 //
 // The same journal always gives the same session. The ids of its entries hold a part of the run
 // id and the number of the journal entry, so that they differ from the ids of any other session.
@@ -82,6 +86,10 @@ func FromJournal(ref journal.Ref, s journal.Sealer, read func(yield func(journal
 // that the journal states; others end the export. The locator of an image that the journal names
 // by its hash alone is that hash in 64 lower-case hexadecimal digits. For a result the journal
 // states no hash, so its bytes are taken as they come.
+//
+// A picture that CarryObjects took out of an entry goes back to its place, and the entry is the line that
+// was carried, byte for byte. Its bytes are checked in the same way. Without them the line would be a
+// wrong line, so here ErrNoObject and a nil object end the export too, with an error that wraps ErrNoObject.
 //
 // The record names its run. s seals nothing that stays: journal.Unpack gives back sealed bodies.
 func FromRunRecord(ctx context.Context, rec io.Reader, s journal.Sealer, object func(ctx context.Context, locator string) ([]byte, error)) (Header, []Entry, error) {
@@ -180,6 +188,9 @@ type exporter struct {
 	turns []turnStart                    // where each turn begins, ascending
 	calls map[uint32]*journalv1.ToolCall // the calls of the last answer
 
+	order     *userMessage // the order of the run, nil without one
+	orderTurn uint32       // the turn it belongs to
+
 	carries bool // a carried entry was taken over
 
 	object func(ctx context.Context, locator string) ([]byte, error) // nil when the host gives none
@@ -229,7 +240,7 @@ func (x *exporter) entry(ctx context.Context, kind journal.Kind, plain []byte) e
 		if err := proto.Unmarshal(plain, &m); err != nil {
 			return err
 		}
-		return x.carried(&m)
+		return x.carried(ctx, &m)
 	case journal.KindLoopStart:
 		var m journalv1.LoopStart
 		if err := proto.Unmarshal(plain, &m); err != nil {
@@ -308,23 +319,31 @@ func (x *exporter) open(ctx context.Context, m *journalv1.Open) error {
 			return err
 		}
 	}
-	return x.user(ctx, start.GetOrderMessage(), start.GetOrderContent())
+	order, err := x.userMessage(ctx, start.GetOrderMessage(), start.GetOrderContent())
+	if err != nil || order == nil {
+		return err
+	}
+	x.order, x.orderTurn = order, x.turn
+	return x.message(order)
 }
 
-// user makes a message of a person; without text and parts there is none.
-func (x *exporter) user(ctx context.Context, text []byte, parts []*journalv1.ContentPart) error {
+// userMessage is the message of a person in a session file.
+type userMessage struct {
+	Role      string `json:"role"`
+	Content   []any  `json:"content"`
+	Timestamp int64  `json:"timestamp"`
+}
+
+// userMessage returns the message of a person; without text and parts there is none.
+func (x *exporter) userMessage(ctx context.Context, text []byte, parts []*journalv1.ContentPart) (*userMessage, error) {
 	if len(text) == 0 && len(parts) == 0 {
-		return nil
+		return nil, nil
 	}
 	content, err := x.contentParts(ctx, text, parts)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return x.message(struct {
-		Role      string `json:"role"`
-		Content   any    `json:"content"`
-		Timestamp int64  `json:"timestamp"`
-	}{"user", content, x.at.UnixMilli()})
+	return &userMessage{"user", content, x.at.UnixMilli()}, nil
 }
 
 // notices writes the messages that code added for the model.
@@ -538,7 +557,14 @@ func (x *exporter) steer(ctx context.Context, m *journalv1.Steer) error {
 		if s.GetKind() != uint32(journal.SignalSteer) {
 			continue
 		}
-		if err := x.user(ctx, s.GetText(), s.GetContent()); err != nil {
+		m, err := x.userMessage(ctx, s.GetText(), s.GetContent())
+		if err != nil {
+			return err
+		}
+		if m == nil {
+			continue
+		}
+		if err := x.message(m); err != nil {
 			return err
 		}
 	}
@@ -564,7 +590,8 @@ type compactionDetails struct {
 
 // compacted writes a compaction. It names the first entry of the turns it left in place, or
 // itself when there is none, and holds the system text and tools as they are here: the changes
-// among the older entries do not count any more.
+// among the older entries do not count any more. It holds the order too when that is not among the
+// turns in place, as the run itself keeps it in front of the summary; so does every later compaction.
 func (x *exporter) compacted(m *journalv1.Compacted) error {
 	kept := x.nextID()
 	for _, t := range x.turns {
@@ -587,6 +614,10 @@ func (x *exporter) compacted(m *journalv1.Compacted) error {
 	if !state.empty() {
 		saved = state.message(x.at)
 	}
+	var order *userMessage
+	if m.GetThroughTurn() >= x.orderTurn {
+		order = x.order
+	}
 	details := compactionDetails{
 		Plan:       string(m.GetPlan()),
 		OpenPoints: m.GetOpenPoints(),
@@ -601,22 +632,30 @@ func (x *exporter) compacted(m *journalv1.Compacted) error {
 		TokensBefore     int               `json:"tokensBefore"` // the journal does not say
 		Details          compactionDetails `json:"details"`
 		SystemMessage    any               `json:"systemMessage,omitempty"`
-	}{string(facts.Summary(m)), kept, 0, details, saved})
+		OrderMessage     *userMessage      `json:"orderMessage,omitempty"`
+	}{string(facts.Summary(m)), kept, 0, details, saved, order})
 }
 
 // carried takes over the entries of a session that the journal holds byte for byte, each with or
-// without the line feed of its line.
+// without the line feed of its line. The pictures that were taken out of the lines go back first.
 //
 // An entry that names another one, a context_edit or a label, has an effect only when the entry it
 // names is here under the same id: it was carried too, or it has an id made here. A journal that
 // holds a message of an older session as an answer, a result or a steer message has lost its old
 // id. So whoever carries an entry carries the message it names before it (GR658); Carry does.
-func (x *exporter) carried(m *journalv1.SessionEntries) error {
-	if len(m.GetPictures()) > 0 {
-		return errors.New("a session entry whose picture is an object, which this version does not put back")
-	}
-	for _, c := range m.GetEntries() {
-		raw := bytes.TrimSuffix(c.GetRaw(), []byte("\n"))
+func (x *exporter) carried(ctx context.Context, m *journalv1.SessionEntries) error {
+	pictures := m.GetPictures()
+	for i, c := range m.GetEntries() {
+		n := 0
+		for n < len(pictures) && int64(pictures[n].GetEntry()) == int64(i) {
+			n++
+		}
+		raw, err := x.withPictures(ctx, c.GetRaw(), pictures[:n])
+		if err != nil {
+			return err
+		}
+		pictures = pictures[n:]
+		raw = bytes.TrimSuffix(raw, []byte("\n"))
 		if !json.Valid(raw) || !isObject(raw) || slices.Contains(raw, '\n') {
 			return errors.New("a session entry that is not one line of JSON")
 		}
@@ -634,7 +673,6 @@ func (x *exporter) carried(m *journalv1.SessionEntries) error {
 			e.ParentID = x.leaf
 			parent := []byte("null")
 			if x.leaf != "" {
-				var err error
 				if parent, err = encode(x.leaf); err != nil {
 					return err
 				}
@@ -643,7 +681,42 @@ func (x *exporter) carried(m *journalv1.SessionEntries) error {
 		}
 		x.keep(e)
 	}
+	if len(pictures) > 0 {
+		return errors.New("a picture that is not in the order of the session entries, or of none of them")
+	}
 	return nil
+}
+
+// withPictures returns the line of a carried entry with the texts of its pictures, which stand in the order
+// of their places. Every place is between two quotes with nothing between them. All places are checked
+// before the first object is asked for.
+func (x *exporter) withPictures(ctx context.Context, raw []byte, pictures []*journalv1.SessionPicture) ([]byte, error) {
+	if len(pictures) == 0 {
+		return raw, nil
+	}
+	before := uint64(0)
+	for _, p := range pictures {
+		at := p.GetOffset()
+		if at <= before || at >= uint64(len(raw)) || raw[at-1] != '"' || raw[at] != '"' {
+			return nil, fmt.Errorf("a picture at the place %d of a session entry, which has none there", at)
+		}
+		before = at
+	}
+	var out []byte
+	last := uint64(0)
+	for _, p := range pictures {
+		data, there, err := x.stored(ctx, p.GetImage())
+		if err != nil {
+			return nil, err
+		}
+		if !there {
+			return nil, &objectError{fmt.Errorf("the picture %x of a session entry: %w", p.GetImage().GetHash(), ErrNoObject)}
+		}
+		out = append(out, raw[last:p.GetOffset()]...)
+		out = base64.StdEncoding.AppendEncode(out, data)
+		last = p.GetOffset()
+	}
+	return append(out, raw[last:]...), nil
 }
 
 // contentParts writes the content of a message or a result: the text, or the parts when there
@@ -670,26 +743,37 @@ func (x *exporter) contentParts(ctx context.Context, text []byte, parts []*journ
 
 // image writes an image inline, or the text in its place when the host does not have it.
 func (x *exporter) image(ctx context.Context, ref *journalv1.ImageRef) (any, error) {
-	if x.object != nil {
-		if len(ref.GetHash()) != sha256.Size {
-			return nil, errors.New("an image without its SHA-256")
-		}
-		locator := ref.GetLocator()
-		if locator == "" {
-			locator = hex.EncodeToString(ref.GetHash())
-		}
-		data, there, err := x.fetch(ctx, locator)
-		if err != nil {
-			return nil, err
-		}
-		if there {
-			if sum := sha256.Sum256(data); uint64(len(data)) != ref.GetSize() || !bytes.Equal(sum[:], ref.GetHash()) {
-				return nil, &objectError{fmt.Errorf("the object %q is not the image that the journal names", locator)}
-			}
-			return imagePart{"image", base64.StdEncoding.EncodeToString(data), ref.GetMediaType()}, nil
-		}
+	data, there, err := x.stored(ctx, ref)
+	if err != nil {
+		return nil, err
 	}
-	return textPart{Type: "text", Text: texts.Get(imageElsewhere)}, nil
+	if !there {
+		return textPart{Type: "text", Text: texts.Get(imageElsewhere)}, nil
+	}
+	return imagePart{"image", base64.StdEncoding.EncodeToString(data), ref.GetMediaType()}, nil
+}
+
+// stored returns the bytes of an image, which have the size and the hash that the journal states. there is
+// false when the host does not have them.
+func (x *exporter) stored(ctx context.Context, ref *journalv1.ImageRef) (data []byte, there bool, err error) {
+	if x.object == nil {
+		return nil, false, nil
+	}
+	if len(ref.GetHash()) != sha256.Size {
+		return nil, false, errors.New("an image without its SHA-256")
+	}
+	locator := ref.GetLocator()
+	if locator == "" {
+		locator = hex.EncodeToString(ref.GetHash())
+	}
+	data, there, err = x.fetch(ctx, locator)
+	if err != nil || !there {
+		return nil, false, err
+	}
+	if sum := sha256.Sum256(data); uint64(len(data)) != ref.GetSize() || !bytes.Equal(sum[:], ref.GetHash()) {
+		return nil, false, &objectError{fmt.Errorf("the object %q is not the image that the journal names", locator)}
+	}
+	return data, true, nil
 }
 
 // fetch returns the bytes of an object of the host. there is false when a text takes their place.

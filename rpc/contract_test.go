@@ -2,10 +2,8 @@ package rpc
 
 import (
 	"encoding/json"
-	"errors"
-	"io/fs"
+	"fmt"
 	"os"
-	"regexp"
 	"slices"
 	"sync"
 	"testing"
@@ -13,30 +11,37 @@ import (
 	"github.com/veyraco/fingers/toolcall/schema"
 )
 
-// The frozen code holds the contract of the protocol as JSON Schemas, in a file of TypeScript. The tests that need them
-// are skipped once the frozen code has left the repository.
-const contractFile = "../legacy/ts/packages/coding-agent/src/modes/rpc/managed/contract-schemas.ts"
+// contractFile holds the contract of the protocol: a JSON Schema for each kind of record, and what they share under
+// "common". It is part of the corpus, so a test that does not find it fails.
+const contractFile = "../conformance/rpc/contract.json"
 
-var contractLiteral = regexp.MustCompile(`(?s)export const (\w+)Schema: JsonSchema = (\{.*?\n\});`)
-
-// contract holds the schemas by the kind of record: command, response and event. It is nil when there is no file.
-var contract = sync.OnceValues(func() (map[string]*schema.Schema, error) {
+// readContract returns the members of the contract as they stand in the file.
+func readContract() (map[string]json.RawMessage, error) {
 	text, err := os.ReadFile(contractFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	} else if err != nil {
+	if err != nil {
 		return nil, err
 	}
-	literals := map[string]string{}
-	for _, m := range contractLiteral.FindAllSubmatch(text, -1) {
-		literals[string(m[1])] = string(m[2])
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(text, &parts); err != nil {
+		return nil, fmt.Errorf("%s: %w", contractFile, err)
+	}
+	for _, name := range []string{"command", "response", "event", "common"} {
+		if len(parts[name]) == 0 {
+			return nil, fmt.Errorf("%s has no %q", contractFile, name)
+		}
+	}
+	return parts, nil
+}
+
+// contract holds the schemas by the kind of record: command, response and event.
+var contract = sync.OnceValues(func() (map[string]*schema.Schema, error) {
+	parts, err := readContract()
+	if err != nil {
+		return nil, err
 	}
 	schemas := map[string]*schema.Schema{}
 	for _, kind := range []string{"command", "response", "event"} {
-		if literals[kind] == "" || literals["common"] == "" {
-			return nil, errors.New("the contract has another form: no " + kind)
-		}
-		all := `{"$defs":{"this":` + literals[kind] + `,"common":` + literals["common"] + `},"$ref":"#/$defs/this"}`
+		all := `{"$defs":{"this":` + string(parts[kind]) + `,"common":` + string(parts["common"]) + `},"$ref":"#/$defs/this"}`
 		if schemas[kind], err = schema.Compile([]byte(all)); err != nil {
 			return nil, err
 		}
@@ -44,25 +49,22 @@ var contract = sync.OnceValues(func() (map[string]*schema.Schema, error) {
 	return schemas, nil
 })
 
-// fitsContract returns why a record does not fit the contract, or nothing. known is false without the contract.
-func fitsContract(t *testing.T, kind, record string) (problems []schema.Error, known bool) {
+// fitsContract returns why a record does not fit the contract, or nothing.
+func fitsContract(t *testing.T, kind, record string) []schema.Error {
 	t.Helper()
 	schemas, err := contract()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if schemas == nil {
-		return nil, false
-	}
 	v, err := schema.Parse([]byte(record))
 	if err != nil {
 		t.Fatal(err)
 	}
-	problems, err = schemas[kind].Validate(v)
+	problems, err := schemas[kind].Validate(v)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return problems, true
+	return problems
 }
 
 // checkRecords holds every record that Serve wrote against the contract.
@@ -73,7 +75,7 @@ func checkRecords(t *testing.T, records []object) {
 		if record["type"] == "response" {
 			kind = "response"
 		}
-		if problems, _ := fitsContract(t, kind, toJSON(t, record)); len(problems) > 0 {
+		if problems := fitsContract(t, kind, toJSON(t, record)); len(problems) > 0 {
 			t.Errorf("a record breaks the contract: %v\n%s", problems[:min(3, len(problems))], toJSON(t, record))
 		}
 	}
@@ -81,39 +83,32 @@ func checkRecords(t *testing.T, records []object) {
 
 // A protocol with a command that the contract does not have, or without one that it has, is another protocol.
 func TestCommandsAreThoseOfTheContract(t *testing.T) {
-	text, err := os.ReadFile(contractFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("the frozen code has left the repository")
-	} else if err != nil {
+	parts, err := readContract()
+	if err != nil {
 		t.Fatal(err)
 	}
-	var names []string
-	for _, m := range contractLiteral.FindAllSubmatch(text, -1) {
-		if string(m[1]) != "command" {
-			continue
-		}
-		var command struct {
-			AllOf []struct {
-				If struct {
-					Properties struct {
-						Type struct {
-							Const string
-							Enum  []string
-						}
+	var command struct {
+		AllOf []struct {
+			If struct {
+				Properties struct {
+					Type struct {
+						Const string
+						Enum  []string
 					}
 				}
 			}
 		}
-		if err := json.Unmarshal(m[2], &command); err != nil {
-			t.Fatal(err)
+	}
+	if err := json.Unmarshal(parts["command"], &command); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, rule := range command.AllOf {
+		kind := rule.If.Properties.Type
+		if kind.Const != "" {
+			names = append(names, kind.Const)
 		}
-		for _, rule := range command.AllOf {
-			kind := rule.If.Properties.Type
-			if kind.Const != "" {
-				names = append(names, kind.Const)
-			}
-			names = append(names, kind.Enum...)
-		}
+		names = append(names, kind.Enum...)
 	}
 	slices.Sort(names)
 	want := slices.Sorted(slices.Values(append(slices.Clone(commandNames), answerNames...)))
