@@ -652,12 +652,14 @@ func TestDecisions(t *testing.T) {
 }
 
 // TestArguments: a call that nobody changed runs as the engine planned it, however the door writes it. A changed one is repaired
-// and checked like a call of the model.
+// and checked like a call of the model. A yes to a text that two readers could understand differently runs nothing.
 func TestArguments(t *testing.T) {
 	const edited = `edit {"edits":[{"newText":"y","oldText":"x"}],"path":"a"}`
 	for _, c := range []struct {
 		name, tool, asked string
 		changed           string // empty: nobody changed it
+		same              bool   // the door gives back the same bytes
+		yes               bool   // a person was asked and allowed it
 		ran               []string
 		reads             string
 	}{
@@ -674,6 +676,22 @@ func TestArguments(t *testing.T) {
 			name: "changed to what the schema refuses", tool: "bash", asked: `{"command":"make"}`, changed: `{"cmd":"make"}`,
 			reads: "Validation failed for tool",
 		},
+		{
+			name: "a yes to a member that is there twice", tool: "bash", asked: `{"command":"ls","command":"rm -r build"}`,
+			same: true, yes: true, reads: "a member name appears twice",
+		},
+		{
+			name: "the same with a space", tool: "bash", asked: `{"command": "ls", "command": "rm -r build"}`,
+			same: true, yes: true, reads: "a member name appears twice",
+		},
+		{
+			name: "a yes to a plain call", tool: "bash", asked: `{"command":"make"}`,
+			same: true, yes: true, ran: []string{`bash {"command":"make"}`}, reads: "done",
+		},
+		{
+			name: "repaired, and nobody was asked", tool: "bash", asked: `{"command":"grep \d a"}`,
+			same: true, ran: []string{`bash {"command":"grep \\d a"}`}, reads: "done",
+		},
 	} {
 		bubble(t, c.name, func(t *testing.T) {
 			w := newWorkshop(t.TempDir())
@@ -681,6 +699,13 @@ func TestArguments(t *testing.T) {
 			decide := func(call rpc.ToolCall) rpc.Decision {
 				if c.changed != "" {
 					return rpc.Decision{Args: json.RawMessage(c.changed)}
+				}
+				if c.same {
+					d := rpc.Decision{Args: call.Args}
+					if c.yes {
+						d.Approval = &rpc.Approval{CallID: call.ID, Tool: rpc.ToolName{Server: "builtin", Name: call.Name}, Decision: "allow_once"}
+					}
+					return d
 				}
 				var all object
 				if err := json.Unmarshal(call.Args, &all); err != nil {
