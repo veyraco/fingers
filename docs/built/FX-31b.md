@@ -131,10 +131,30 @@ which is no event of a session; and `auto_retry_*`, which the corpus does not ha
 | A tool that the caller did not name does not run when the model calls it all the same | `TestNamedTools` | 51721061826: `bash` ran |
 | The commands of a killed tool host end with it | `TestCommandsEndWithTheirHost` | 51719026566, taken out on purpose |
 | `Authorize` takes the place of the key of the environment | `TestAuthorize` | 51719026566, taken out on purpose |
+| A key goes out of the result of a tool before the model, an event or the session file has it | `TestKeyStaysInside/run` | 51727821186, broken on purpose |
+| What goes into the session file has no key, also not in the error of a provider, and only the owner of the file reads it | `TestKeyStaysInside/failure`, `/run`, `TestSessionFile` | 51727821186, broken on purpose |
+| Of two keys the longest goes first, so that no part of one stays | `TestHider` | 51727821186, broken on purpose |
+| The memory of another run, of a session file and of an earlier message does not reach the model, and the accepted one does | `TestMemory/of_another_run`, `/in_a_session_file`, `/accepted` | 51727821186, broken on purpose |
+| A result of the memory names its owner, and the system text has the two memory tools | `TestMemory/tools`, `/system_text` | 51727821186, broken on purpose |
+| An item of the memory is one line, and an answer ends after 20,000 characters | `TestRecall` | 51727821186, broken on purpose |
+| Without a person, after an empty line, for a tool that nobody knows and after a yes typed before the question, nothing runs. The question hides no character | `TestQuestion` | 51727821186, broken on purpose |
+| A refused call does not run, and a changed one runs as it was changed | `TestDecisions/refused`, `/changed`, `TestReplay/approval`, `/approval-rules` | 51727821186, broken on purpose |
+| An unchanged call runs as the engine planned it, and a changed one is repaired and checked first | `TestArguments`, four cases | 51727821186, broken on purpose |
+| No request goes to a host outside `configure.network`, and `*.` stands for a whole label | `TestNetworkList`, `TestAllowed` | 51727821186, broken on purpose |
+| A link out of the repository is not followed | `TestInstructions` | 51727821186, broken on purpose |
+| A cut inside turn 0 takes all of it, so a carried conversation can be made shorter | `TestCutInTurnZero` in `engine/compact/control`, `TestCompaction` | 51727821186, broken on purpose |
+| A flag wins, an unknown member and a key in the place of its name are errors, and wrong settings end with 2 | `TestSettings`, `TestExitCodes` | 51727821186, broken on purpose |
+| The process ends in `main.go` only, and an error is printed without control characters | `TestSources`, `TestErrorsAreClean` | 51727821186, broken on purpose |
+| A record that cannot be written is an error of the run | `TestRecordIsPacked/not_packed` | 51727821186, broken on purpose |
+| The notes of the token saver name a file from the workspace | `TestSaverShortensPaths` | 51727821186, broken on purpose |
+| The use of a summary is counted | `TestUsageOfASummary` | 51727821186, broken on purpose |
 
-In the second run eleven other rules of `cmd/fingers` were broken on purpose too, and the package did not compile because of a slip in
-one of them. So that run says nothing about them, and **the tests of `cmd/fingers` that are not in this table were not seen failing**. The same run showed
-that nothing tested what `hello` announces; `TestReplay` and `TestRefusedConfigurations` do now.
+Run 51719026566 broke rules of `cmd/fingers` too, but the package did not compile, so it says nothing about them; run 51727821186 took
+its place. In that run `TestRecordIsPacked/packed` stayed green although `play` no longer waited for the record: the test looks after
+all tasks of the bubble have come to rest. The case `not_packed` holds that rule, because only a `play` that waits can return the error.
+
+**Not seen failing:** `TestCarryOn`, `TestChat`, `TestCancel`, `TestSessionCommands`, `TestFrontMatter`, `TestProtocolVersion` and
+`TestRefusedConfigurations`. No rule that they protect was broken on purpose.
 
 The bubbles of the tests have a runtime of their own. The steady clock of `core.NewRuntime` is that of the machine, which a bubble does not
 replace, so in the first run the engine slept on one clock and measured on the other.
