@@ -1,6 +1,6 @@
 # Proposal FX-22-3: a conversation is held once
 
-**Status: proposed, not applied.** File touched: `prompt/pieces.go` (FX-16).
+**Status: accepted, applied by [FX-55](../built/FX-55.md).** File touched: `prompt/pieces.go` (FX-16).
 
 ## What is missing
 

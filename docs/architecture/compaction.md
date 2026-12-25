@@ -113,7 +113,9 @@ A request of the `anthropic_messages` family holds 20 pictures without harm. Wit
 results give way to the line that stands for an omitted picture: of n pictures in the conversation, 10 for each started ten
 above 20. That number follows from the journal alone, so every copy builds the same request, and the cached start of the
 request changes at every tenth picture only. Pictures of the order and of people stay. A model that takes no pictures gets
-none anyway. The first request to the next model of the manifest already follows this rule.
+none anyway. The first request to the next model of the manifest already follows this rule. The host hears of it: a
+`control.Report` with the action `PicturesLeftOut` says how many pictures were newly left out. It is no compaction, costs
+nothing, and the journal has no entry of it.
 
 Before the provider has counted a request, a picture is estimated as 1,400 tokens, never by the length of its bytes.
 

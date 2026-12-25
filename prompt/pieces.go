@@ -30,6 +30,10 @@ var ErrMemoryBlock = errors.New("prompt: the memory core is no block of the tran
 //
 // A block that comes while tools run, for example a steer, stands behind their results in the request: a provider refuses a
 // message between a call and its result.
+//
+// A conversation is held once: the blocks in front of the last answer go when they are encoded, and only numbers of them
+// stay. A waiting run would take about twice the memory otherwise. A transcript that Reset gets while its last answer waits
+// is not encoded yet, so its blocks stay until the results are there.
 type Pieces struct {
 	prefix *Prefix
 	core   []byte
@@ -45,10 +49,12 @@ type Pieces struct {
 // log is the transcript and its pieces. It is a value: a change is made on a copy, which replaces the old one when all
 // of it went well.
 type log struct {
-	blocks []dialect.Block // in the order they are sent, without the bytes of encoded images
-	open   []string        // the calls of the last answer without a result
-	fitted int             // blocks that dialect.Fit returned and that were encoded
-	pieces [][]byte        // the memory core, when there is one, then the pieces of the fitted blocks
+	// blocks are those from the last answer on that was encoded, in the order they are sent and without the bytes of encoded
+	// images. Before the first answer they are all blocks.
+	blocks []dialect.Block
+	open   []string // the calls of the last answer without a result
+	fitted int      // of what dialect.Fit returns for blocks, how many are encoded
+	pieces [][]byte // the memory core, when there is one, then the pieces of the fitted blocks
 
 	pictures, ofResults, pictureBytes int // of the encoded blocks, see Pictures
 }
@@ -173,9 +179,12 @@ func resultsPlace(blocks []dialect.Block) int {
 	return at
 }
 
-// encode appends the pieces of all blocks that have none yet. It looks at the whole transcript, because the rules of
-// dialect.Fit reach over blocks. Every call had its result, or a later answer, whenever it ran before; so a longer
-// transcript never changes the blocks that Fit returned for a shorter one.
+// encode appends the pieces of all blocks that have none yet, and drops the blocks that no later one needs.
+//
+// The rules of dialect.Fit look at one block, or at an answer with everything up to the next answer. So Fit gets the blocks
+// from the last answer on that was encoded, and returns for the new ones what it would return for them in the whole
+// transcript. Every call had its result, or a later answer, whenever encode ran before; so what is added never changes a block
+// that Fit returned earlier.
 func (ps *Pieces) encode(l *log) error {
 	fitted := dialect.Fit(l.blocks, ps.prefix.model, fitTexts())
 	l.pieces = slices.Grow(l.pieces, len(fitted)-l.fitted)
@@ -194,8 +203,23 @@ func (ps *Pieces) encode(l *log) error {
 		l.pieces = append(l.pieces, piece)
 	}
 	l.fitted = len(fitted)
+	l.forget(ps.prefix.model)
 	dropImageBytes(l.blocks)
 	return nil
+}
+
+// forget drops the blocks in front of the last answer. All blocks are encoded. The rest moves to a slice of its own, because
+// a part of the old one would keep all of it in memory.
+func (l *log) forget(m dialect.ModelRecord) {
+	at := len(l.blocks) - 1
+	for at > 0 && l.blocks[at].Kind != dialect.BlockAnswer {
+		at--
+	}
+	if at <= 0 || l.blocks[at].Kind != dialect.BlockAnswer {
+		return // nothing stands in front of the last answer, or there is none
+	}
+	l.blocks = slices.Clone(l.blocks[at:])
+	l.fitted = len(dialect.Fit(l.blocks, m, fitTexts())) // Fit leaves out an answer that holds nothing for this model
 }
 
 // count adds the pictures of one block.

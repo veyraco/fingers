@@ -99,6 +99,9 @@ const (
 	Compacted Action = 1 // older turns became a summary
 	Pruned    Action = 2 // old results became notes
 	Failed    Action = 3 // a compaction was needed and did not come about
+	// PicturesLeftOut: older pictures were left out of the request, because the provider takes one with so many badly. It is no
+	// compaction: it costs nothing, and the journal has no entry of it.
+	PicturesLeftOut Action = 4
 )
 
 // Report says what was done to the context of a run (FG26, FG53). It holds no text of the conversation.
@@ -110,6 +113,9 @@ type Report struct {
 	Forced bool // the run could not go on without it
 	// Before and After are the size of the context in tokens; After is an estimate.
 	Before, After int
+	// Pictures is how many pictures PicturesLeftOut is about: those left out now that no report of this copy named before. Such
+	// a report has no sizes. The number follows from the journal, so it includes pictures whose results are notes already.
+	Pictures int
 	// Continued says that the summary went on from the cached request; Conn is who wrote it. Usage is what the calls cost
 	// whose answer was read to its end, also when that answer was no summary. A call that failed or broke off is not in it.
 	// The AI credits are known only when every one of these calls said them (FP2).
@@ -268,8 +274,12 @@ func (c *Control) next(r engine.ContextRun) bool {
 	if err != nil {
 		return false
 	}
-	omitPictures(r.Model(), h.Blocks)
-	return r.Rebuild(h.Blocks) == nil
+	omitted := omitPictures(r.Model(), h.Blocks)
+	if r.Rebuild(h.Blocks) != nil {
+		return false
+	}
+	c.leftOut(r, c.state(r), omitted)
+	return true
 }
 
 // passing reports whether the same question may be answered a while later.
