@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"reflect"
@@ -270,5 +271,55 @@ func TestCarrySplits(t *testing.T) {
 	circle := []Entry{parseEntry([]byte(`{"type":"custom","id":"a","parentId":"b"}`)), parseEntry([]byte(`{"type":"custom","id":"b","parentId":"a"}`))}
 	if _, err := Carry(circle, ""); !errors.Is(err, ErrBadSession) {
 		t.Errorf("a circle gives %v", err)
+	}
+}
+
+// TestCompactionsKeepTheOrder: the order stands word for word between the system text and the summary, with
+// its picture, after the first compaction and after the second one.
+func TestCompactionsKeepTheOrder(t *testing.T) {
+	sum := sha256.Sum256([]byte("order"))
+	objects := host{hex.EncodeToString(sum[:]): []byte("order")}
+	image := " image image/png " + base64.StdEncoding.EncodeToString([]byte("order"))
+	for name, c := range map[string]struct {
+		open   body
+		object func(context.Context, string) ([]byte, error)
+		order  []string
+	}{
+		"text":                 {start("do it"), nil, []string{"user", " text do it"}},
+		"picture":              {withObjects()[0], objects.object, []string{"user", " text look", image}},
+		"picture that is gone": {withObjects()[0], host{}.object, []string{"user", " text look", " text " + texts.Get(imageElsewhere)}},
+	} {
+		first := textAnswer(1, "one")
+		first.m.(*journalv1.Answer).SystemChanges = []*journalv1.SystemChange{{Text: []byte("rules")}}
+		_, record := packed(t, c.open, first, textAnswer(2, "two"),
+			body{journal.KindCompacted, &journalv1.Compacted{ThroughTurn: 1, Summary: []byte("Sum 1.")}},
+			textAnswer(3, "three"),
+			body{journal.KindCompacted, &journalv1.Compacted{ThroughTurn: 2, Summary: []byte("Sum 2.")}},
+			textAnswer(4, "four"))
+		_, es, err := FromRunRecord(t.Context(), bytes.NewReader(record), plainSealer{}, c.object)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		n := len(es)
+		for _, at := range []struct {
+			leaf, summary string
+			kept          []string
+		}{
+			{es[n-3].ID, "Sum 1.", []string{"two", "three"}}, // the last entry before the second compaction
+			{es[n-1].ID, "Sum 2.", []string{"three", "four"}},
+		} {
+			want := slices.Concat([]string{"system", " text rules"}, c.order,
+				[]string{"user", " text " + summaryPrefix + at.summary + summarySuffix})
+			for _, text := range at.kept {
+				want = append(want, "assistant openai_chat m ", " text "+text)
+			}
+			blocks, err := Project(es, at.leaf)
+			if err != nil {
+				t.Fatalf("%s, %s: %v", name, at.summary, err)
+			}
+			if got := sayBlocks(t, blocks); !slices.Equal(got, want) {
+				t.Errorf("%s, %s: got\n %s\nwant\n %s", name, at.summary, strings.Join(got, "\n "), strings.Join(want, "\n "))
+			}
+		}
 	}
 }

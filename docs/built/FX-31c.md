@@ -13,6 +13,7 @@ that the tree can go.
 | Which pictures leave their line, found in one pass over the line | `session/pictures.go` |
 | The question whether every body fits into the journal, asked before the first object is written | `carrier.fits` in `session/carry.go` |
 | The export puts the pictures back, after it checked place, size and hash | `withPictures`, `stored` in `session/journal.go`; the same for `FromRunRecord` and `Exporter` |
+| The order of a run in front of the summary of an exported session | `compacted` in `session/journal.go`, `projector.compaction` in `session/project.go` |
 | The JSON Schemas of the protocol | `conformance/rpc/contract.json`, moved out of the old tree; the text of the schemas did not change |
 | The tests that read the old tree no longer do | `rpc/contract_test.go`, `conformance/format_test.go` |
 
@@ -34,6 +35,9 @@ that the tree can go.
   error of the host itself stay, and no entry names them.
 - **The export refuses a line whose picture it cannot get**, with `ErrNoObject`. A picture of a new message has a text in its
   place (DV-46). In a carried line the text would make another line than the one the person had, so this is not done.
+- **A compaction entry holds the order in the member `orderMessage`**, beside `systemMessage` and in the form of a user message
+  ([compaction.md](../architecture/compaction.md), "The compaction in an exported session"). It is written when the compaction
+  covers the turn of the order, and again by every later one, as the run itself does in `past.compact`.
 - **The schemas are a JSON file and not TypeScript**, because no source of TypeScript stands outside `legacy/`. The members are
   `command`, `response`, `event` and `common`.
 - **The transcripts are held by the hashes of the originals.** The test turns the two replaced host names back and compares the
@@ -53,6 +57,8 @@ Fast tests in the job `test`, without a network, a disk store or a clock.
 | A line that stays too large ends the import, is named, and nothing was written | `session`: `TestCarryRefusesAsAWhole` |
 | An error of the host ends the import at once | `session`: `TestCarryEndsWithTheErrorOfTheHost` |
 | A wrong place, order, size, hash or a missing object ends the export | `session`: `TestExportRefusesOtherPictures` |
+| After a compaction and after a second one the session gives system text, order, summary, kept turns; the order keeps its picture | `session`: `TestCompactionsKeepTheOrder`, `TestCompactedJournal` |
+| An order among the turns that stayed comes once | `session`: `TestCompactedJournal`, through turn 0 |
 | Every record and command fits the contract, and the contract must be there | `rpc`: `TestCommandsAreThoseOfTheContract`, `TestReaderKeepsTheContract` and every test that receives a record |
 | The transcripts and the sources of the scenarios are the recorded ones | `conformance`: `TestTranscriptsAreTheLegacyOnes`, `TestScenariosFollowTheFormat` |
 

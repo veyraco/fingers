@@ -28,10 +28,10 @@ const (
 //   - The conversation is the way from the root to the leaf. An entry whose parent is not in
 //     the file is a root. Parents that form a circle are an error, and so is an entry on the
 //     way whose Raw is not a JSON object.
-//   - The last compaction on the way comes first, with the system text and tools it saved and
-//     its summary. Of what stood before it, only the entries from its first kept one on
-//     follow, without their system messages: the compaction holds those. An older compaction
-//     among them says nothing.
+//   - The last compaction on the way comes first, with the system text and tools it saved, the
+//     order it saved (only one made from a run has it) and its summary. Of what stood before it,
+//     only the entries from its first kept one on follow, without their system messages: the
+//     compaction holds those. An older compaction among them says nothing.
 //   - The last context_edit of an entry replaces its content or takes it out.
 //   - A failed or aborted answer is left out, and the results of its calls with it. A model
 //     never gets a broken answer again, and the engine never makes a block of one.
@@ -82,7 +82,9 @@ func Project(es []Entry, leaf string) ([]dialect.Block, error) {
 	for i, e := range chosen {
 		if e.Type == typeCompaction {
 			if i == 0 {
-				p.compaction(e)
+				if err := p.compaction(e); err != nil {
+					return nil, fmt.Errorf("%w: entry %q: %w", ErrBadSession, e.ID, err)
+				}
 			}
 			continue
 		}
@@ -265,17 +267,23 @@ func (p *projector) text(kind dialect.BlockKind, text []byte) {
 	p.add(dialect.Block{Kind: kind, Text: text})
 }
 
-// compaction projects the compaction that counts: the system text and tools it saved, then its
-// summary.
-func (p *projector) compaction(e *Entry) {
+// compaction projects the compaction that counts: the system text and tools it saved, the
+// order of the run it saved, then its summary.
+func (p *projector) compaction(e *Entry) error {
 	if with, edited := p.edits[e.ID]; edited && isNull(with) {
-		return
+		return nil
 	}
 	if saved := member(e.Raw, "systemMessage"); isObject(saved) {
 		m := parseMessage(saved)
 		p.system(&m)
 	}
+	if saved := member(e.Raw, "orderMessage"); isObject(saved) {
+		if err := p.user(member(saved, "content")); err != nil {
+			return err
+		}
+	}
 	p.text(dialect.BlockSummary, wrap(summaryPrefix, unquote(member(e.Raw, "summary")), summarySuffix))
+	return nil
 }
 
 // user appends a message of a person, or one that counts as such.

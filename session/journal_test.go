@@ -195,8 +195,8 @@ func TestJournalBecomesSession(t *testing.T) {
 	}
 }
 
-// TestCompactedJournal: after a compaction the session gives the summary, the turns that stayed,
-// and the system text and tools as they are at that place.
+// TestCompactedJournal: after a compaction the session gives the system text and tools as they are at
+// that place, the order, the summary and the turns that stayed. An order among those comes once.
 func TestCompactedJournal(t *testing.T) {
 	change := func(b body, c *journalv1.SystemChange) body {
 		b.m.(*journalv1.Answer).SystemChanges = []*journalv1.SystemChange{c}
@@ -222,9 +222,12 @@ func TestCompactedJournal(t *testing.T) {
 		textAnswer(3, "three"),
 	}
 	system := []string{"system", " text first\n\nsecond", " section s new", " tool b 2 {}", " no tool a", " no tool b"}
+	order := []string{"user", " text do it"}
 	summary := []string{"user", " text " + summaryPrefix + "Sum.\n\n<plan>\np\n</plan>" + summarySuffix}
 	later := []string{"assistant openai_chat m ", " text four"}
 	for through, kept := range map[uint32][]string{
+		0: {"user", " text core", "user", " text do it", "assistant openai_chat m ", " text one", "assistant openai_chat m ", " text two",
+			"user", " text between", "assistant openai_chat m ", " text three"},
 		1: {"assistant openai_chat m ", " text two", "user", " text between", "assistant openai_chat m ", " text three"},
 		2: {"user", " text between", "assistant openai_chat m ", " text three"},
 		3: nil,
@@ -232,8 +235,12 @@ func TestCompactedJournal(t *testing.T) {
 		all := append(bodies[:len(bodies):len(bodies)],
 			body{journal.KindCompacted, &journalv1.Compacted{ThroughTurn: through, Summary: []byte("Sum."), Plan: []byte("p")}},
 			textAnswer(4, "four"))
+		front := order
+		if through == 0 {
+			front = nil // it stands among the turns that stayed
+		}
 		var want []string
-		for _, part := range [][]string{system, summary, kept, later} {
+		for _, part := range [][]string{system, front, summary, kept, later} {
 			want = append(want, part...)
 		}
 		if got := sayBlocks(t, project(t, exported(t, all...))); !reflect.DeepEqual(got, want) {

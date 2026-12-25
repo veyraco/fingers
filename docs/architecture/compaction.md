@@ -94,6 +94,19 @@ which are named as those of the last check, and the changes made. A run and the 
 model gets only the newest lines when there are very many changes, and equal ones in one line; the journal entry has every change with its
 key.
 
+### The compaction in an exported session
+
+The export of a journal (`session.FromJournal`, `FromRunRecord`, `Exporter`) writes a `compaction` entry of the session format,
+version 3, with `summary`, `firstKeptEntryId`, `details` and `systemMessage`. One member is added to the format:
+
+- `orderMessage` is the order of the run, word for word and with its pictures, as the user message that stands earlier in the
+  file: `role`, `content`, `timestamp`. It is there when the order is not among the turns that stayed, and then in every later
+  compaction too. An order among the turns that stayed is not written twice.
+
+`session.Project` puts it between the system text and the summary, so a model that goes on with the session reads the same as the
+run did: system text, order, summary, kept turns. A reader that does not know the member passes over it. A compaction without
+it is read as before.
+
 ## Pictures
 
 A request of the `anthropic_messages` family holds 20 pictures without harm. With more of them the oldest pictures of tool

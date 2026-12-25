@@ -53,9 +53,11 @@ const (
 //
 // What the model saw becomes messages: the memory core, the order, answers, results, steer
 // messages, notices and changes of the system text. A compaction becomes a compaction entry
-// that names the first entry it left in place. The facts that code added (the plan, the open
-// points, the changes made and the files) stand behind its summary in the words that the run
-// itself has (facts.Summary, GR658), and as data in the details of that entry.
+// that names the first entry it left in place. When the order is not among the entries that stay, the
+// compaction holds it word for word in its member orderMessage, because no summary may stand for it.
+// The facts that code added (the plan, the open points, the changes made and the files) stand behind
+// its summary in the words that the run itself has (facts.Summary, GR658), and as data in the details
+// of that entry.
 //
 // Entries of a session that the journal carries byte for byte stay byte for byte. Two of them
 // are tied to the entry before them, because the conversation would lose what stands there: one
@@ -186,6 +188,9 @@ type exporter struct {
 	turns []turnStart                    // where each turn begins, ascending
 	calls map[uint32]*journalv1.ToolCall // the calls of the last answer
 
+	order     *userMessage // the order of the run, nil without one
+	orderTurn uint32       // the turn it belongs to
+
 	carries bool // a carried entry was taken over
 
 	object func(ctx context.Context, locator string) ([]byte, error) // nil when the host gives none
@@ -314,23 +319,31 @@ func (x *exporter) open(ctx context.Context, m *journalv1.Open) error {
 			return err
 		}
 	}
-	return x.user(ctx, start.GetOrderMessage(), start.GetOrderContent())
+	order, err := x.userMessage(ctx, start.GetOrderMessage(), start.GetOrderContent())
+	if err != nil || order == nil {
+		return err
+	}
+	x.order, x.orderTurn = order, x.turn
+	return x.message(order)
 }
 
-// user makes a message of a person; without text and parts there is none.
-func (x *exporter) user(ctx context.Context, text []byte, parts []*journalv1.ContentPart) error {
+// userMessage is the message of a person in a session file.
+type userMessage struct {
+	Role      string `json:"role"`
+	Content   []any  `json:"content"`
+	Timestamp int64  `json:"timestamp"`
+}
+
+// userMessage returns the message of a person; without text and parts there is none.
+func (x *exporter) userMessage(ctx context.Context, text []byte, parts []*journalv1.ContentPart) (*userMessage, error) {
 	if len(text) == 0 && len(parts) == 0 {
-		return nil
+		return nil, nil
 	}
 	content, err := x.contentParts(ctx, text, parts)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return x.message(struct {
-		Role      string `json:"role"`
-		Content   any    `json:"content"`
-		Timestamp int64  `json:"timestamp"`
-	}{"user", content, x.at.UnixMilli()})
+	return &userMessage{"user", content, x.at.UnixMilli()}, nil
 }
 
 // notices writes the messages that code added for the model.
@@ -544,7 +557,14 @@ func (x *exporter) steer(ctx context.Context, m *journalv1.Steer) error {
 		if s.GetKind() != uint32(journal.SignalSteer) {
 			continue
 		}
-		if err := x.user(ctx, s.GetText(), s.GetContent()); err != nil {
+		m, err := x.userMessage(ctx, s.GetText(), s.GetContent())
+		if err != nil {
+			return err
+		}
+		if m == nil {
+			continue
+		}
+		if err := x.message(m); err != nil {
 			return err
 		}
 	}
@@ -570,7 +590,8 @@ type compactionDetails struct {
 
 // compacted writes a compaction. It names the first entry of the turns it left in place, or
 // itself when there is none, and holds the system text and tools as they are here: the changes
-// among the older entries do not count any more.
+// among the older entries do not count any more. It holds the order too when that is not among the
+// turns in place, as the run itself keeps it in front of the summary; so does every later compaction.
 func (x *exporter) compacted(m *journalv1.Compacted) error {
 	kept := x.nextID()
 	for _, t := range x.turns {
@@ -593,6 +614,10 @@ func (x *exporter) compacted(m *journalv1.Compacted) error {
 	if !state.empty() {
 		saved = state.message(x.at)
 	}
+	var order *userMessage
+	if m.GetThroughTurn() >= x.orderTurn {
+		order = x.order
+	}
 	details := compactionDetails{
 		Plan:       string(m.GetPlan()),
 		OpenPoints: m.GetOpenPoints(),
@@ -607,7 +632,8 @@ func (x *exporter) compacted(m *journalv1.Compacted) error {
 		TokensBefore     int               `json:"tokensBefore"` // the journal does not say
 		Details          compactionDetails `json:"details"`
 		SystemMessage    any               `json:"systemMessage,omitempty"`
-	}{string(facts.Summary(m)), kept, 0, details, saved})
+		OrderMessage     *userMessage      `json:"orderMessage,omitempty"`
+	}{string(facts.Summary(m)), kept, 0, details, saved, order})
 }
 
 // carried takes over the entries of a session that the journal holds byte for byte, each with or
