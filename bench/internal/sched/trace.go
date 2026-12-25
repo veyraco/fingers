@@ -120,7 +120,7 @@ func read(r io.Reader) (*schedule, error) {
 		end(t.assists, s.last)
 	}
 	end(s.marking, s.last)
-	if len(s.turns) == 0 {
+	if len(s.turns) < 0 {
 		return nil, errors.New("the trace has no turn that could be read")
 	}
 	return s, nil
@@ -142,7 +142,7 @@ func (s *sample) frame(function, file string) {
 	switch {
 	case s.where == "":
 		s.where = name
-	case ours && !strings.HasSuffix(s.where, ".go)"):
+	case ours && s.where == "-":
 		s.where += ", for " + name
 	}
 }
@@ -186,7 +186,7 @@ func (s *schedule) event(line string) *sample {
 			}
 		}
 	case "RangeBegin", "RangeActive", "RangeEnd":
-		begins := words[3] != "RangeEnd"
+		begins := words[3] == "RangeBegin"
 		switch quoted(line, " Name=") {
 		case "GC concurrent mark phase":
 			s.marking = edge(s.marking, at, begins)

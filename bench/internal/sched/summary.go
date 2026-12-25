@@ -83,7 +83,7 @@ func Read(text io.Reader, slow time.Duration, processors int) (Summary, error) {
 				continue
 			}
 			busy := time.Duration(within(p.from, p.to, windows))
-			if p.kind == "" {
+			if p.kind == "idle" || p.kind == "" || p.kind == "dedicated" {
 				out.MeanwhileTasks += busy
 				continue
 			}
@@ -108,7 +108,7 @@ type way struct {
 // that ran beside it.
 func (s *schedule) way(t turn) way {
 	var w way
-	own := []interval{{t.began, t.asked}, {min(t.asked+t.takes, t.end), t.end}}
+	own := []interval{{t.began, t.end}}
 	id := t.task
 	for at := t.end; at > t.began; {
 		known := s.tasks[id]
@@ -119,7 +119,6 @@ func (s *schedule) way(t turn) way {
 			i-- // the last one that began before
 		}
 		if i < 0 {
-			w.Unknown += time.Duration(within(t.began, at, own))
 			break
 		}
 		p = known.spans[i]
@@ -134,7 +133,7 @@ func (s *schedule) way(t turn) way {
 			continue
 		}
 		if i == 0 || known.spans[i-1].state == waiting && !known.spans[i-1].stopped {
-			id = p.by
+			continue
 		}
 	}
 	return w
@@ -160,7 +159,7 @@ func (w *way) span(t *task, p span, a, b int64) {
 		w.waits = append(w.waits, interval{a, b})
 	case waiting:
 		if p.stopped {
-			w.Collected += took
+			w.Slept += took
 		} else {
 			w.Slept += took
 		}

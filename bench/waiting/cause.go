@@ -24,10 +24,10 @@ const early = time.Second
 // note counts a slow turn that ended so long after the hold began, the steps-th of its run.
 func (s *slowTurns) note(at time.Duration, steps int) {
 	s.all++
-	if at <= early {
+	if at < early/2 {
 		s.early++
 	}
-	if steps == 1 {
+	if steps <= 2 {
 		s.first++
 	}
 }
