@@ -61,8 +61,9 @@ type direct struct{ port.ModelStepper }
 // Connect implements fake.Model.
 func (d direct) Connect(core.Runtime) port.ModelStepper { return d.ModelStepper }
 
-func newMachine(model port.ModelStepper, tools func() (port.ToolGateway, port.SandboxBroker), log func(string, error)) (*machine, error) {
-	rt := core.NewRuntime()
+func newMachine(
+	rt core.Runtime, model port.ModelStepper, tools func() (port.ToolGateway, port.SandboxBroker), log func(string, error),
+) (*machine, error) {
 	m := &machine{rt: rt, ids: core.NewIDs(rt), model: model, tools: tools, log: log}
 	var err error
 	if m.host, err = fake.NewHost(rt, direct{model}); err != nil {

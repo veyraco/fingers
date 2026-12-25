@@ -17,8 +17,10 @@ import (
 	"github.com/veyraco/fingers/session"
 )
 
-// parts are the two things of the program that act outside of it. Tests put their own here.
+// parts are the things of the program that act outside of it, and its clock. Tests put their own here.
 type parts struct {
+	// runtime gives the clock and the tasks of a session.
+	runtime func() core.Runtime
 	// models opens the way to the models of a provider.
 	models func(map[string]local.Connection) port.ModelStepper
 	// tools starts the owner of the tools of one folder. next gives every job its own view of it, and end ends it.
@@ -26,7 +28,7 @@ type parts struct {
 }
 
 // onThisMachine asks the providers over the network and runs the tools in a tool host.
-var onThisMachine = parts{models: local.NewModelStepper, tools: startTools}
+var onThisMachine = parts{runtime: core.NewRuntime, models: local.NewModelStepper, tools: startTools}
 
 func startTools(bin, folder string) (func() (port.ToolGateway, port.SandboxBroker), func() error, error) {
 	// It ends with the session and not with a context: a run that is stopped still wants the results of its last calls.
@@ -49,7 +51,7 @@ func (p parts) openTalk(link door, conf rpc.Configure, set *config, m model, man
 		return nil, err
 	}
 	t.release = end
-	t.machine, err = newMachine(path, next, func(what string, err error) {
+	t.machine, err = newMachine(p.runtime(), path, next, func(what string, err error) {
 		more := map[string]any{}
 		if err != nil {
 			more["error"] = err.Error()

@@ -27,7 +27,10 @@ func bubble(t *testing.T, name string, test func(t *testing.T)) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		t.Setenv("FINGERS_TEST_KEY", testKey)
-		synctest.Test(t, test)
+		synctest.Test(t, func(t *testing.T) {
+			settle(t)
+			test(t)
+		})
 	})
 }
 

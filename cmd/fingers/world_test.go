@@ -205,9 +205,14 @@ func (w *workshop) act(_, tool string, raw json.RawMessage) (text string, failed
 	var args struct {
 		Path, Content string
 		Edits         []struct{ OldText, NewText string }
+		// The transcripts write an edit with one change in the short form.
+		OldText, NewText string
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return err.Error(), true
+	}
+	if args.OldText != "" {
+		args.Edits = append(args.Edits, struct{ OldText, NewText string }{args.OldText, args.NewText})
 	}
 	path := filepath.Join(w.folder, args.Path)
 	var err error
@@ -257,10 +262,73 @@ func (noBox) Save(context.Context, port.SandboxRef, bool) (string, error)       
 func (noBox) SetFlags(context.Context, port.SandboxRef, bool, []string) error          { return nil }
 func (noBox) Release(context.Context, port.SandboxRef) (sandboxSeconds int32, _ error) { return 0, nil }
 
+// bubbleRuntime is the Runtime of a bubble of synctest. The steady clock of the real one is that of the machine, which a
+// bubble does not replace: the engine would sleep on one clock and measure on the other.
+type bubbleRuntime struct {
+	core.Runtime
+	began time.Time
+}
+
+// Steady implements core.Clock.
+func (r bubbleRuntime) Steady() time.Duration { return time.Second + time.Since(r.began) }
+
+// Sleep implements core.Runtime.
+func (bubbleRuntime) Sleep(d time.Duration) { time.Sleep(d) }
+
+// After implements core.Runtime.
+func (bubbleRuntime) After(d time.Duration, fn func()) (cancel func() bool) {
+	return time.AfterFunc(d, fn).Stop
+}
+
+// NewQueue implements core.Runtime.
+func (bubbleRuntime) NewQueue(capacity int) core.Queue {
+	return bubbleQueue(make(chan any, max(capacity, 1)))
+}
+
+type bubbleQueue chan any
+
+// Put implements core.Queue.
+func (q bubbleQueue) Put(v any) bool {
+	select {
+	case q <- v:
+		return true
+	default:
+		return false
+	}
+}
+
+// Take implements core.Queue.
+func (q bubbleQueue) Take(timeout time.Duration) (any, bool) {
+	if timeout < 0 {
+		return <-q, true
+	}
+	select { // a value that is there wins against a time that is over
+	case v := <-q:
+		return v, true
+	default:
+	}
+	over := time.NewTimer(timeout)
+	defer over.Stop()
+	select {
+	case v := <-q:
+		return v, true
+	case <-over.C:
+		return nil, false
+	}
+}
+
+// Len implements core.Queue.
+func (q bubbleQueue) Len() int { return len(q) }
+
+// settle lets what a job leaves behind end before the bubble does: its loops look at the clock four times a second. It is called
+// first in a bubble, so that it is the last cleanup.
+func settle(t *testing.T) { t.Cleanup(func() { time.Sleep(time.Minute) }) }
+
 // partsOf puts the provider and the workshop in the place of the network and the tool host.
 func partsOf(p *provider, w *workshop) parts {
 	return parts{
-		models: func(conns map[string]local.Connection) port.ModelStepper { return local.NewModelStepperOver(conns, p) },
+		runtime: func() core.Runtime { return bubbleRuntime{core.NewRuntime(), time.Now()} },
+		models:  func(conns map[string]local.Connection) port.ModelStepper { return local.NewModelStepperOver(conns, p) },
 		tools: func(_, _ string) (func() (port.ToolGateway, port.SandboxBroker), func() error, error) {
 			return func() (port.ToolGateway, port.SandboxBroker) { return w, noBox{} }, func() error { return nil }, nil
 		},

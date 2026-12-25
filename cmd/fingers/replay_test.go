@@ -515,7 +515,10 @@ func TestReplay(t *testing.T) {
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) { c.check(t, replay(t, c.name, c.files)) })
+			synctest.Test(t, func(t *testing.T) {
+				settle(t)
+				c.check(t, replay(t, c.name, c.files))
+			})
 		})
 	}
 }

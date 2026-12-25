@@ -85,7 +85,6 @@ type activeRun struct {
 	aborted bool // of talk.mu
 	steered int  // of talk.mu: the steering messages at the front of the queue that the job has
 
-	begun    bool   // the first message of the job came up
 	turnOpen bool   // turn_start was sent
 	turnHeld bool   // the engine began a turn, and nothing came up in it yet
 	retries  int    // the tries of the model call that failed
@@ -482,7 +481,7 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 		only = append(slices.Clone(only), toolRecall, toolRemember)
 	}
 	t.path.setLevel(level)
-	run.begun, run.turnOpen, run.turnHeld, run.retries, run.pending = false, false, false, 0, map[string]engine.Event{}
+	run.turnOpen, run.turnHeld, run.retries, run.pending = false, false, 0, map[string]engine.Event{}
 	run.placed = nil
 	j, err := t.machine.newJob(jobSpec{
 		defs: defs, doc: defs.manifest(catalogue, only), order: content, workDir: t.set.WorkDir, saver: t.set.Saver,
@@ -693,11 +692,8 @@ func (t *talk) messageStart(run *activeRun, m model, level string, e engine.Even
 		t.emit("message_start", object{"message": message})
 		return
 	}
-	if e.Block.Kind == dialect.BlockUser || e.Block.Kind == dialect.BlockSteer {
-		if run.begun {
-			t.takeSteered(run, string(e.Block.Text))
-		}
-		run.begun = true
+	if e.Block.Kind == dialect.BlockSteer {
+		t.takeSteered(run, string(e.Block.Text))
 	}
 	for _, message := range t.messagesOf(run, e) {
 		t.emit("message_start", object{"message": message})
@@ -722,7 +718,7 @@ func (t *talk) takeSteered(run *activeRun, text string) {
 // becomes an entry when it ends.
 func (t *talk) messagesOf(run *activeRun, e engine.Event) (out []object) {
 	switch e.Block.Kind {
-	case dialect.BlockUser, dialect.BlockSteer:
+	case dialect.BlockOrder, dialect.BlockSteer: // the prompt of the job, and what came while it ran
 		message, err := userMessage(e.Block, run.picture, time.Now())
 		if err != nil {
 			t.link.Log("error", "a message has no form in the session", map[string]any{"error": err.Error()})
@@ -761,7 +757,7 @@ func (t *talk) messageEnd(run *activeRun, m model, level string, e engine.Event)
 				t.toolEnd(run, end, r.Body, r.Content, e.Details)
 			}
 		}
-	case dialect.BlockUser, dialect.BlockSteer:
+	case dialect.BlockOrder, dialect.BlockSteer: // the prompt of the job, and what came while it ran
 	default:
 		if text := string(e.Block.Text); text != "" {
 			t.add("custom_message", object{"customType": "fingers.notice", "content": text, "display": true})
