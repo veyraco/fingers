@@ -17,7 +17,7 @@ The TypeScript version that this repository held until now is frozen under
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/loop-dark.svg">
-  <img src=".github/loop-light.svg" alt="How Fingers works: build the prompt, call the model, run the tools, write the journal, and again until the job is done" width="100%">
+  <img src=".github/loop-light.svg" alt="How the engine works: build the prompt, call the model, write the answer to the journal, run the tools, write the results to the journal, and again until the job is done" width="100%">
 </picture>
 
 ## What it is becoming
