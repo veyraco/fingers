@@ -655,6 +655,9 @@ func (x *exporter) carried(ctx context.Context, m *journalv1.SessionEntries) err
 		}
 		x.keep(e)
 	}
+	if len(pictures) > 0 {
+		return errors.New("a picture that is not in the order of the session entries, or of none of them")
+	}
 	return nil
 }
 
@@ -668,7 +671,7 @@ func (x *exporter) withPictures(ctx context.Context, raw []byte, pictures []*jou
 	before := uint64(0)
 	for _, p := range pictures {
 		at := p.GetOffset()
-		if at < before || at == 0 || at >= uint64(len(raw)) {
+		if at <= before || at >= uint64(len(raw)) || raw[at-1] != '"' || raw[at] != '"' {
 			return nil, fmt.Errorf("a picture at the place %d of a session entry, which has none there", at)
 		}
 		before = at
@@ -681,7 +684,7 @@ func (x *exporter) withPictures(ctx context.Context, raw []byte, pictures []*jou
 			return nil, err
 		}
 		if !there {
-			return nil, ErrNoObject
+			return nil, &objectError{fmt.Errorf("the picture %x of a session entry: %w", p.GetImage().GetHash(), ErrNoObject)}
 		}
 		out = append(out, raw[last:p.GetOffset()]...)
 		out = base64.StdEncoding.AppendEncode(out, data)
@@ -741,7 +744,7 @@ func (x *exporter) stored(ctx context.Context, ref *journalv1.ImageRef) (data []
 	if err != nil || !there {
 		return nil, false, err
 	}
-	if sum := sha256.Sum256(data); len(sum) != len(ref.GetHash()) {
+	if sum := sha256.Sum256(data); uint64(len(data)) != ref.GetSize() || !bytes.Equal(sum[:], ref.GetHash()) {
 		return nil, false, &objectError{fmt.Errorf("the object %q is not the image that the journal names", locator)}
 	}
 	return data, true, nil

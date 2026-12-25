@@ -75,10 +75,16 @@ func CarryObjects(ctx context.Context, es []Entry, leaf string,
 			return nil, err
 		}
 	}
-	var failed error
+	if err := c.fits(); err != nil {
+		return nil, err
+	}
+
 	done := make(map[string]bool, len(c.pictures))
 	for _, p := range c.pictures {
 		locator := hex.EncodeToString(p.hash[:])
+		if done[locator] {
+			continue
+		}
 		done[locator] = true
 		// It is decoded a second time, so that the pictures of a long session are never in memory together.
 		data, err := pictureText.AppendDecode(nil, p.text)
@@ -86,15 +92,10 @@ func CarryObjects(ctx context.Context, es []Entry, leaf string,
 			return nil, err
 		}
 		if err := put(ctx, locator, data); err != nil {
-			failed = fmt.Errorf("session: keep a picture of a carried entry: %w", err)
+			return nil, fmt.Errorf("session: keep a picture of a carried entry: %w", err)
 		}
 	}
-	if len(c.pictures) > 0 {
-		if err := c.fits(); err != nil {
-			return nil, err
-		}
-	}
-	return c.out, failed
+	return c.out, nil
 }
 
 // carrier gathers the entries of Carry.
@@ -158,7 +159,7 @@ func (c *carrier) take(e *Entry, onWay map[string]bool) error {
 		refs[i] = &journalv1.SessionPicture{Offset: uint64(p.start - gone), Image: &journalv1.ImageRef{
 			MediaType: strings.ToValidUTF8(p.mediaType, "\uFFFD"), Size: uint64(p.size), Hash: p.hash[:],
 		}}
-		gone = len(p.text)
+		gone += len(p.text)
 		size += fieldSize(refs[i]) + entryNumberBytes
 	}
 
@@ -167,7 +168,7 @@ func (c *carrier) take(e *Entry, onWay map[string]bool) error {
 	}
 	last := c.out[len(c.out)-1]
 	for _, r := range refs {
-		r.Entry = uint32(min(1, len(last.Entries)))
+		r.Entry = uint32(len(last.Entries))
 	}
 	last.Entries = append(last.Entries, entry)
 	last.Pictures = append(last.Pictures, refs...)
@@ -199,7 +200,7 @@ func (c *carrier) fits() error {
 			sealer = journal.NewSealer(core.NewRuntime(), measuringKey{})
 		}
 		if _, err := sealer.Seal(core.OrgID{}, journal.Ref{}, journal.Pos{}, journal.KindSession, plain); err != nil {
-			return fmt.Errorf("session: an entry cannot be carried: %w", err)
+			return fmt.Errorf("session: the entry %q cannot be carried: %w", b.GetEntries()[0].GetId(), err)
 		}
 	}
 	return nil
