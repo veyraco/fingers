@@ -13,6 +13,13 @@ Fingers is being rewritten in Go and Rust. **There is nothing to install or run 
 The TypeScript version that this repository held until now is frozen under
 [`legacy/ts/`](legacy/README.md). It is the reference for the rewrite and gets no more changes.
 
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/loop-dark.svg">
+  <img src=".github/loop-light.svg" alt="How the engine works: build the prompt, call the model, write the answer to the journal, run the tools, write the results to the journal, and again until the job is done" width="100%">
+</picture>
+
 ## What it is becoming
 
 | Part | Language | What it does |
