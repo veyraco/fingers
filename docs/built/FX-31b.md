@@ -105,7 +105,18 @@ the real encoder and reader, and the session are the real ones; the tests give t
 
 ### The red side
 
-REDSIDE
+| Rule | Test | Seen failing in |
+| --- | --- | --- |
+| The events of a session come in the order of the protocol, and a message for the active run is answered once | `TestReplay/managed-run` | 51717706267: the prompt came up as a notice, and the steering message ran a second time |
+| The commands of a killed tool host end with it | `TestCommandsEndWithTheirHost` | 51719026566, taken out on purpose |
+| `Authorize` takes the place of the key of the environment | `TestAuthorize` | 51719026566, taken out on purpose |
+
+In the second run eleven other rules of `cmd/fingers` were broken on purpose too, and the package did not compile because of a slip in
+one of them. So that run says nothing about them, and **the other tests of `cmd/fingers` were not seen failing**. The same run showed
+that nothing tested what `hello` announces; `TestReplay` and `TestRefusedConfigurations` do now.
+
+The bubbles of the tests have a runtime of their own. The steady clock of `core.NewRuntime` is that of the machine, which a bubble does not
+replace, so in the first run the engine slept on one clock and measured on the other.
 
 ## Not covered
 

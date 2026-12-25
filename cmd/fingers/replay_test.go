@@ -356,6 +356,11 @@ func (r *replayed) compare(t *testing.T) {
 	if g, w := order(got), order(want); !slices.Equal(g, w) {
 		t.Errorf("the records come in the order\n%v\nwant\n%v", g, w)
 	}
+	for _, capability := range at(got[0], "capabilities").([]any) {
+		if capability == "mcp" || capability == "browser" {
+			t.Errorf("hello announces %s, which this program cannot do", capability)
+		}
+	}
 	seq := 0.0
 	for _, record := range got {
 		if record["type"] != "response" {
