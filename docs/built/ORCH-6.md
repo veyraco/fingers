@@ -4,7 +4,7 @@
 
 | Part | Where |
 | --- | --- |
-| The settings this repository should have: general settings, the three rulesets, GitHub Actions with the approval of runs from forks, security | [`.github/repo-settings.json`](../../.github/repo-settings.json) |
+| The settings this repository should have: general settings, the four rulesets, GitHub Actions with the approval of runs from forks, security | [`.github/repo-settings.json`](../../.github/repo-settings.json) |
 | What differs today, and how an administrator applies and reads back the file | this page |
 
 The file changes nothing by itself. An administrator applies it after each merge that changes it. A setting is changed
@@ -36,7 +36,7 @@ Read on 2026-12-23 with the commands below. Everything the table does not name i
 | Merge methods | merge, squash and rebase | squash only: one commit on `main` for each reviewed pull request |
 | Text of a squash commit | from the commits | title and body of the pull request |
 | Delete a branch after its merge | off | on |
-| Auto-merge, "Update branch" button | off | allowed |
+| Auto-merge, "Update branch" button | off | allowed; since 2026-12-25 auto-merge is off again |
 | Ruleset `main`: linear history | not required | required |
 | Ruleset `main`: open review threads | do not block a merge | block it |
 | Ruleset `main`: merge methods | all three | squash |
@@ -47,7 +47,8 @@ Read on 2026-12-23 with the commands below. Everything the table does not name i
 
 These already hold and are recorded so that a change is noticed:
 
-- the two rulesets for release tags: only an administrator creates one, and nobody moves or deletes one;
+- the two rulesets for tags: only the team `releasers` and an owner of the organization create one, and nobody moves or
+  deletes one;
 - the four required checks `lint`, `test`, `build` and `tools`, no force push to `main` and no deletion of it;
 - **runs from forks: every outside contributor needs an approval, for every run (GR393)**;
 - the read-only token of a workflow, which cannot approve a pull request;
@@ -133,7 +134,10 @@ diff <(jq -S '.rulesets |= (map(.rules |= sort_by(.type)) | sort_by(.name))' "$f
 
 ## Decisions
 
-- **The rulesets for tags stay as they are.** They name the release tags of this repository. Other tags are free.
+- **The rulesets for tags hold for every tag** since 2026-12-25. Before, they named the release tags of that day, and the
+  tag of a new module would have been free until somebody added it.
+- **The approval has a ruleset of its own,** `main-approval`, since 2026-12-25: one approval of the team `reviewers`. An
+  owner of the organization passes it on a pull request, and nobody passes `main`.
 - **No setting for forking.** GitHub's switch concerns private repositories; a public one can always be forked. The
   approval of runs and the read-only token are the protection. The same holds for the access of other repositories to
   the actions of this one: GitHub offers no such setting for a public repository.
