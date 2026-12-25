@@ -81,16 +81,35 @@ func (d *deaths) missing() int {
 	return d.left
 }
 
-// takeover lets one copy of a working installation die, or two one after the other, and measures how long its runs wait for
-// their next request (GT12) and the numbers of package shard that are guesses, with the real engine behind them (GR688). Every
-// run makes three fast turns and then slow ones of 10 to 30 s. Those that stay are full to their plan after the last death.
-func (o options) takeover() (any, error) {
-	dying := 1
+// takeoverRuns returns the runs of the installation in the part takeover, and the copies that die. The copies that stay always
+// have room for all of them within their plan: one at its plan takes no shard, and runs would stay without a copy. So they are
+// full to their plan after the last death, or, with -copy-runs, every copy has so many runs before the first one, and the plan
+// has to leave room for those of the dead.
+func (o options) takeoverRuns() (runs, dying int, err error) {
+	dying = 1
 	if o.again > 0 {
 		dying = 2
 	}
 	if o.copies <= dying {
-		return nil, fmt.Errorf("%d copies cannot die and leave one of %d", dying, o.copies)
+		return 0, 0, fmt.Errorf("%d copies cannot die and leave one of %d", dying, o.copies)
+	}
+	room := o.plan * (o.copies - dying)
+	if o.copyRuns == 0 {
+		return room, dying, nil
+	}
+	if runs = o.copyRuns * o.copies; o.copyRuns < 0 || runs > room {
+		return 0, 0, fmt.Errorf("%d copies with %d runs do not fit into a plan of %d when %d die", o.copies, o.copyRuns, o.plan, dying)
+	}
+	return runs, dying, nil
+}
+
+// takeover lets one copy of a working installation die, or two one after the other, and measures how long its runs wait for
+// their next request (GT12) and the numbers of package shard that are guesses, with the real engine behind them (GR688). Every
+// run makes three fast turns and then slow ones of 10 to 30 s.
+func (o options) takeover() (any, error) {
+	runs, dying, err := o.takeoverRuns()
+	if err != nil {
+		return nil, err
 	}
 	const quick = 3
 	text := kit.NewText(1 << 20)
@@ -102,7 +121,7 @@ func (o options) takeover() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	runs, lost := o.plan*(o.copies-dying), &deaths{runs: map[core.RunID]*lostRun{}}
+	lost := &deaths{runs: map[core.RunID]*lostRun{}}
 	var settling sync.WaitGroup // the runs that have fast turns before them
 	settling.Add(runs)
 	clock := core.NewRuntime()
@@ -205,7 +224,7 @@ func (o options) takeover() (any, error) {
 		"runs": runs, "copies_that_die": dying, "even_after_ms": kit.Millis(spread), "runs_of_the_dead_copies": len(own) + lost.missing(),
 		"runs_that_did_not_come_back": lost.missing(), "own_death_to_next_request": kit.Times(own), "last_death_to_next_request": kit.Times(last),
 		"over_15_s_after_the_last_death": over(last, soonBound), "over_30_s_after_the_last_death": over(last, lastBound),
-		"over_30_s_after_the_own_death": over(own, lastBound), "most_runs_to_plan": kit.Share(most(), o.plan),
+		"over_30_s_after_the_own_death": over(own, lastBound), "most_runs_of_a_copy": most(), "most_runs_to_plan": kit.Share(most(), o.plan),
 		"look_share_of_statements_calm": calm, "look_share_of_statements_takeover": kit.Share(busyLooks-looks, busyAll-all),
 		"watched_s": kit.Round(time.Since(busyFrom).Seconds(), 1), "statements_per_s_calm": calmRate,
 	}

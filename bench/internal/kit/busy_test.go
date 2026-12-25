@@ -1,0 +1,57 @@
+package kit
+
+import (
+	"math"
+	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
+	"testing"
+)
+
+// The histogram of the runtime counts from the start of the process, and its last bucket has no upper end. The waits before the
+// hold are not part of it, and a wait without an end cannot be written as JSON.
+func TestWaitsAreThoseBetweenTwoMoments(t *testing.T) {
+	buckets := []float64{0, 0.001, 0.002, 0.004, math.Inf(1)}
+	before := metrics.Float64Histogram{Buckets: buckets, Counts: []uint64{100, 0, 50, 0}}
+	after := metrics.Float64Histogram{Buckets: buckets, Counts: []uint64{198, 1, 51, 0}}
+	got := waitsBetween(before, after, 2)
+	for name, want := range map[string]any{
+		"count": uint64(100), "p50_ms": 1.0, "p99_ms": 2.0, "p999_ms": 4.0, "max_ms": 4.0, "together_ms_per_s": 52.0,
+	} {
+		if got[name] != want {
+			t.Errorf("%s is %v, want %v", name, got[name], want)
+		}
+	}
+	after.Counts = []uint64{100, 0, 50, 1}
+	if got := waitsBetween(before, after, 1)["max_ms"]; got != 4.0 {
+		t.Errorf("the longest wait is %v in the bucket without an end, want its beginning, 4", got)
+	}
+}
+
+var kept []byte // so that the memory of the test is really taken
+
+// The variant without a collection says whether the collector is the cause, so none may come, and the setting comes back.
+func TestNothingIsCollectedAfterStopCollecting(t *testing.T) {
+	cycles := func() uint32 {
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return m.NumGC
+	}
+	percent, limit := debug.SetGCPercent(100), debug.SetMemoryLimit(-1)
+	defer debug.SetGCPercent(percent)
+	again := StopCollecting()
+	before := cycles()
+	for range 64 {
+		kept = make([]byte, 1<<20)
+	}
+	if n := cycles() - before; n != 0 {
+		t.Errorf("%d collections came", n)
+	}
+	again()
+	if got := debug.SetGCPercent(100); got != 100 {
+		t.Errorf("the collector came back with %d and not 100", got)
+	}
+	if got := debug.SetMemoryLimit(-1); got != limit {
+		t.Errorf("the limit came back as %d and not %d", got, limit)
+	}
+}
