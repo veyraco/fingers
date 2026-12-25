@@ -86,7 +86,7 @@ func TestReaderKeepsTheContract(t *testing.T) {
 		if _, problem := readText(t, text); (problem == "") != valid {
 			t.Errorf("%s: the reader says %q, want valid %v", name, problem, valid)
 		}
-		if problems, known := fitsContract(t, "command", text); known && (len(problems) == 0) != valid {
+		if problems := fitsContract(t, "command", text); (len(problems) == 0) != valid {
 			t.Errorf("%s: the contract says %v, want valid %v", name, problems, valid)
 		}
 	}

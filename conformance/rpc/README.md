@@ -16,6 +16,10 @@ line is tested against these files. They are copies of the golden transcripts of
 | `model-error.jsonl` | A run that ends because the model fails |
 | `subagents.jsonl` | Sub-agents, told apart by `agent_id` |
 
+`contract.json` holds the contract of the protocol: a JSON Schema for each kind of record, `command`, `response` and
+`event`, and what they share, `common`. The references among them go by the `$id` of each. It was moved here
+from the old code, and the text of the schemas did not change. `rpc/contract_test.go` holds the package `rpc` against it.
+
 ## Format
 
 One JSON object per line: `{ "dir": "in" | "out", "record": { … } }`. `in` is a command of the host, `out` a record that
@@ -25,7 +29,8 @@ Fingers writes.
 
 - Two internal host names are replaced by `model-proxy.example.com` and `mcp.example.com`.
 
-`conformance/format_test.go` proves that nothing else differs. Keys and tokens in the files are made up.
+`conformance/format_test.go` proves that nothing else differs: it turns the names back and compares the SHA-256 of each
+file with the one of its original. Keys and tokens in the files are made up.
 
 ## How a replay is compared
 

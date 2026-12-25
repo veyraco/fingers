@@ -5,6 +5,8 @@ package conformance_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,7 +23,14 @@ import (
 	"testing/fstest"
 )
 
-const legacyTree = "../legacy/ts"
+// The files of the old code that the scenarios of the loop come from, as the source of a scenario names them.
+var legacySources = []string{
+	"packages/agent/src/agent-loop.ts",
+	"packages/agent/src/agent.ts",
+	"packages/agent/test/agent-loop.test.ts",
+	"packages/agent/test/agent.test.ts",
+	"packages/agent/test/e2e.test.ts",
+}
 
 // The number of legacy test cases of the loop. Each has a scenario of its own.
 const legacyLoopCases = 91
@@ -215,11 +224,6 @@ func decode(data []byte, into any) error {
 	return nil
 }
 
-func hasLegacyTree() bool {
-	_, err := os.Stat(legacyTree)
-	return err == nil
-}
-
 func readScenarios(t *testing.T) map[string]scenario {
 	t.Helper()
 	paths, err := filepath.Glob("loop/*.json")
@@ -263,8 +267,8 @@ func TestScenariosFollowTheFormat(t *testing.T) {
 			}
 			if match := sourcePattern.FindStringSubmatch(s.Source); match == nil {
 				t.Errorf("the source %q is not <legacy file> :: <name>", s.Source)
-			} else if _, err := os.Stat(filepath.Join(legacyTree, match[1])); err != nil && hasLegacyTree() {
-				t.Errorf("the source file %s does not exist", match[1])
+			} else if !slices.Contains(legacySources, match[1]) {
+				t.Errorf("no scenario comes from the file %s", match[1])
 			}
 			checkScript(t, s)
 			if s.Expect == nil {
@@ -668,14 +672,25 @@ func TestDeviationsAreListed(t *testing.T) {
 	}
 }
 
-// What the copies in rpc/ hold in place of names that do not belong in this folder (rpc/README.md). The left side is
-// written in pieces, so that this file does not hold those names either.
-var replacedHosts = strings.NewReplacer(
-	"hands-proxy.hands.svc."+"cluster.local", "model-proxy.example.com",
-	"mcp."+"veyra.so", "mcp.example.com",
+// The names that the copies in rpc/ do not hold, because they do not belong in this folder (rpc/README.md). The right side is
+// written in pieces, so that this file does not hold those names either. No original holds a name of the left side, so
+// turning the replacement round gives the original.
+var originalHosts = strings.NewReplacer(
+	"model-proxy.example.com", "hands-proxy.hands.svc."+"cluster.local",
+	"mcp.example.com", "mcp."+"veyra.so",
 )
 
-const legacyTranscripts = legacyTree + "/packages/coding-agent/test/fixtures/fingers-rpc"
+// The SHA-256 of each transcript as it was in the old code. The originals themselves leave with the old tree.
+var legacyTranscripts = map[string]string{
+	"approval-rules.jsonl":         "5f659ffa6d5461802564decacd07842a3d356dcd76d837c0e866404cd2175bbd",
+	"approval.jsonl":               "47a0d906fc51acc036cb7ca54a842f08e39c281e88ddfd0216c171582ea4eef2",
+	"checkpoint-fork.jsonl":        "9f5c4bcce4079e198d9ce6a0b61a99aff1b1486048efee53fdc994d1f78bb1cf",
+	"limit-max-cost.jsonl":         "1be7174dd18168575a01ce925afc159a870ad3469ab4ff9fb86e3c2255d5afd1",
+	"managed-run.jsonl":            "943375ead41ae2628b04a95e9e2a2819829c42102d57a80f83ad38f9b9c142c8",
+	"memory-telemetry-relay.jsonl": "287646f45d0fe43c36960e841a346ac6be8609c425b5d4d517e3253085e82d1b",
+	"model-error.jsonl":            "c58cd993e69ba365300f55aff2937acc24f869c9b02bfc92860e760d3c00fcd1",
+	"subagents.jsonl":              "e6fe278d3244f8c365515483c98f34268479f4b0ab57cc989a98a1040e30fb9a",
+}
 
 func TestTranscriptsFollowTheFormat(t *testing.T) {
 	paths, err := filepath.Glob("rpc/*.jsonl")
@@ -732,32 +747,20 @@ func TestTranscriptsFollowTheFormat(t *testing.T) {
 
 // TestTranscriptsAreTheLegacyOnes proves that the copies differ from the originals only where rpc/README.md says so.
 func TestTranscriptsAreTheLegacyOnes(t *testing.T) {
-	if !hasLegacyTree() {
-		t.Skip("the frozen TypeScript tree is gone")
-	}
-	originals, err := filepath.Glob(legacyTranscripts + "/*.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
 	copies, err := filepath.Glob("rpc/*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(originals) == 0 || len(copies) != len(originals) {
-		t.Errorf("%d originals and %d copies", len(originals), len(copies))
+	if len(copies) != len(legacyTranscripts) {
+		t.Errorf("%d originals and %d copies", len(legacyTranscripts), len(copies))
 	}
-	for _, path := range originals {
-		name := filepath.Base(path)
-		original, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for name, want := range legacyTranscripts {
 		got, err := os.ReadFile(filepath.Join("rpc", name))
 		if err != nil {
 			t.Error(err)
 			continue
 		}
-		if replacedHosts.Replace(string(original)) != string(got) {
+		if sum := sha256.Sum256([]byte(originalHosts.Replace(string(got)))); hex.EncodeToString(sum[:]) != want {
 			t.Errorf("%s differs from the original", name)
 		}
 	}

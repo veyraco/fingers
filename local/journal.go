@@ -62,7 +62,7 @@ var (
 // NewJournal returns the empty journal of the run ref, whose session goes to the file path. s opens what the
 // engine sealed. object returns the bytes that the journal names and does not hold, as for
 // session.FromRunRecord; the engine stores them before it writes the entry. With a nil object, texts stand
-// in their place.
+// in their place, and an entry of session.CarryObjects with a picture is an error.
 func NewJournal(rt core.Runtime, s journal.Sealer, ref journal.Ref, path string,
 	object func(ctx context.Context, locator string) ([]byte, error)) *Journal {
 	return &Journal{

@@ -1,7 +1,9 @@
 # The frozen TypeScript tree
 
 `ts/` holds Fingers as it was before the rewrite in Go and Rust, moved here from the root of the repository
-without a change to any file.
+without a change to any file. One file has left the tree since: the JSON Schemas of managed RPC,
+`packages/coding-agent/src/modes/rpc/managed/contract-schemas.ts`, are `conformance/rpc/contract.json` now, so the old
+code of managed RPC does not run from here any more.
 
 **It is a reference, not a product.** It gets no features, no fixes, no releases and no CI. It leaves `main`
 when the Go command line reproduces its recorded behaviour; the tag `legacy-ts-final` will then mark the last

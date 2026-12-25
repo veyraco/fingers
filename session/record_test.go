@@ -25,6 +25,12 @@ import (
 // packed stores a journal with these bodies and returns the store and the record of the run.
 func packed(t *testing.T, bodies ...body) (*mem.Store, []byte) {
 	t.Helper()
+	return packedWith(t, plainSealer{}, bodies...)
+}
+
+// packedWith is packed with another sealer.
+func packedWith(t *testing.T, s journal.Sealer, bodies ...body) (*mem.Store, []byte) {
+	t.Helper()
 	st := mem.New(core.NewRuntime())
 	for i, b := range bodies {
 		e := journal.Entry{
@@ -36,7 +42,7 @@ func packed(t *testing.T, bodies ...body) (*mem.Store, []byte) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if e.Body, err = (plainSealer{}).Seal(testRef.Org, testRef, e.Pos, e.Kind, plain); err != nil {
+		if e.Body, err = s.Seal(testRef.Org, testRef, e.Pos, e.Kind, plain); err != nil {
 			t.Fatal(err)
 		}
 		if err := st.Append(t.Context(), testRef, e); err != nil {
@@ -44,7 +50,7 @@ func packed(t *testing.T, bodies ...body) (*mem.Store, []byte) {
 		}
 	}
 	var record bytes.Buffer
-	if err := journal.Pack(t.Context(), st, plainSealer{}, testRef, &record); err != nil {
+	if err := journal.Pack(t.Context(), st, s, testRef, &record); err != nil {
 		t.Fatal(err)
 	}
 	return st, record.Bytes()

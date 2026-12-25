@@ -675,6 +675,9 @@ GR653.
   - an image: `conformance/texts/engine/session_image_missing.txt`
 
   Without them a model that goes on with the session would see an empty result, and take it for the truth.
+
+  A line of an older session that the run went on with has no such text. When a large picture was taken out of it and the
+  host does not have the picture any more, the export ends with an error, because the line must come back byte for byte.
 - Unchanged: requests of a run, and session files written by the command line.
 - Corpus: none. `session/journal_test.go` has a result and an image that the journal only names.
 
