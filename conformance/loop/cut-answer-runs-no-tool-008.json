@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/cut-answer-runs-no-tool-008",
   "title": "An answer cut by the output limit runs no tool, and the model is asked again",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should not execute tool calls from a length-truncated assistant message",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should not execute tool calls from a length-truncated assistant message",
   "tools": [
     {
       "name": "echo",

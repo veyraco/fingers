@@ -1,10 +1,10 @@
 {
   "about": "The edit tool: matching, the texts of its errors, the diff and the patch, and the bytes it writes.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/tools/edit.ts",
-    "legacy/ts/packages/coding-agent/src/core/tools/edit-diff.ts",
-    "legacy/ts/packages/coding-agent/test/tools.test.ts",
-    "legacy/ts/packages/coding-agent/test/edit-tool-legacy-input.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/tools/edit.ts",
+    "PI v1.6.0: packages/coding-agent/src/core/tools/edit-diff.ts",
+    "PI v1.6.0: packages/coding-agent/test/tools.test.ts",
+    "PI v1.6.0: packages/coding-agent/test/edit-tool-legacy-input.test.ts"
   ],
   "vectors": [
     {

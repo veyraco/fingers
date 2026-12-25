@@ -4,8 +4,8 @@
   "family": "openai_chat",
   "about": "The provider refused in the middle of the answer",
   "source": [
-    "legacy/ts/packages/ai/src/api/openai-completions.ts",
-    "legacy/ts/packages/ai/test/openai-completions-raw-stop-reason.test.ts"
+    "PI v1.6.0: packages/ai/src/api/openai-completions.ts",
+    "PI v1.6.0: packages/ai/test/openai-completions-raw-stop-reason.test.ts"
   ],
   "broken": false,
   "end": "closed",

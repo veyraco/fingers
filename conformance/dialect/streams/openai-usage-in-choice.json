@@ -3,7 +3,7 @@
   "name": "openai-usage-in-choice",
   "family": "openai_chat",
   "about": "Usage inside the choice, with cache reads and writes",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts"],
   "broken": false,
   "end": "closed",
   "stream": [

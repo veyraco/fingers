@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/prepare-adds-message-028",
   "title": "The prepare step can add messages before the next request",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should use prepareNextTurn snapshot before continuing",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should use prepareNextTurn snapshot before continuing",
   "tools": [
     {
       "name": "echo",

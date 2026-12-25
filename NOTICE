@@ -6,27 +6,24 @@ Origin
   Fingers is derived from the open-source PI coding agent by Mario Zechner, used under the MIT licence.
   Copyright (c) 2025 Mario Zechner
 
-  The PI source entered this repository in commit 7dac9cd (2026-11-20). The upstream version was not
-  recorded at that time. The Go and Rust code of this repository is ported from that code: it is a
-  derived work and carries the same LICENSE file, with both copyright lines.
+  The version of PI is v1.6.0 (https://github.com/earendil-works/pi). It was not recorded when the PI source
+  entered this repository; it was found later by comparison: of all released versions, v1.6.0 shares the most
+  files byte for byte with the source that was brought in. The Go and Rust code of this repository is ported
+  from that source: it is a derived work and carries the same LICENSE file, with both copyright lines.
 
 Licences
 
-  LICENSE                 MIT. Covers every file except those under an "ee/" directory.
-  legacy/ts/ee/LICENSE    Veyra Fingers Enterprise License. Covers the files under legacy/ts/ee/, which
-                          was the directory "ee/" until the TypeScript tree moved to legacy/ts/.
-  ee/LICENSE              The same licence text, byte for byte. Covers the files under the directory "ee/"
-                          at the root.
-
-Third-party notices inside the frozen TypeScript tree
-
-  legacy/ts/packages/mcp/THIRD_PARTY_NOTICES/
-  legacy/ts/packages/schema/THIRD_PARTY_NOTICES/
-  legacy/ts/packages/schema/test/fixtures/json-schema-test-suite/LICENSE
+  LICENSE                 MIT. Covers every file except those under the directory "ee/".
+  ee/LICENSE              Veyra Fingers Enterprise License. Covers the files under the directory "ee/".
 
 Third-party notices inside the Go packages
 
   toolcall/schema/THIRD_PARTY_NOTICES/typebox-LICENSE
+
+Third-party notices beside recorded files
+
+  conformance/schema/THIRD_PARTY_NOTICES/typebox-LICENSE
+  conformance/json/THIRD_PARTY_NOTICES/JSONTestSuite-LICENSE
 
 Third-party code in the Rust tools
 

@@ -16,7 +16,7 @@
 //   - Reading depends on the file only: the same bytes give the same entries, also for the old
 //     versions whose entries had no ids.
 //
-// The format comes from the frozen code: legacy/ts/packages/coding-agent, the files
+// The format comes from the frozen code: packages/coding-agent of PI v1.6.0, the files
 // src/core/session-manager.ts and docs/session-format.md. The cases of conformance/session are
 // its recorded behaviour.
 package session

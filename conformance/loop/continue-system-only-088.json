@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-system-only-088",
   "title": "A run cannot continue when there is only a system message",
-  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: throws when no messages in context",
+  "source": "PI v1.6.0: packages/agent/test/e2e.test.ts :: throws when no messages in context",
   "start": { "system": "Test" },
   "tools": [],
   "model": [],

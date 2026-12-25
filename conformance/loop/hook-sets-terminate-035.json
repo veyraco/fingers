@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/hook-sets-terminate-035",
   "title": "The hook after a call can make its result end the run",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should allow afterToolCall to mark a tool batch as terminating",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should allow afterToolCall to mark a tool batch as terminating",
   "tools": [
     {
       "name": "echo",

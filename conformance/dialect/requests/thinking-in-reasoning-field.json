@@ -3,8 +3,8 @@
   "name": "thinking-in-reasoning-field",
   "about": "Thinking that arrived in the field `reasoning` goes back in that field",
   "source": [
-    "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts",
-    "legacy/ts/packages/ai/test/openai-completions-reasoning-details.test.ts"
+    "PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts",
+    "PI v1.6.0: packages/ai/test/openai-completions-reasoning-details.test.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

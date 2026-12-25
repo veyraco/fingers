@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-startup-steering-one-072",
   "title": "A continuation takes every waiting steering message into its first request",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: polls one-at-a-time steering at continuation startup",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: polls one-at-a-time steering at continuation startup",
   "note": "The old code took one steering message for each request in this mode, which was its default. The engine has no modes: it takes all that wait.",
   "start": { "transcript": [{ "id": "h1", "role": "user", "text": "existing" }] },
   "settings": { "steering": "one-at-a-time" },

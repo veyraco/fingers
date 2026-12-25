@@ -5,15 +5,15 @@ keeps what was asked. Changed are DV-68 (256 MiB for what waits, a place for an 
 refused, and nobody is asked about a call), DV-70 (a link to nothing; a tool of an unknown server; a page without a host; the
 bound of the spellings), DV-71 (the memory of another run is taken out of an import) and DV-72 (no piece of a secret in a stream).
 
-The seven transcripts of `conformance/rpc/` do not show any of these differences. Paths under "Legacy" are below `legacy/ts/`;
-`managed/` stands for `packages/coding-agent/src/modes/rpc/managed/`. FX-31 has no range of its own; these ids are the first of
+The seven transcripts of `conformance/rpc/` do not show any of these differences. PI does not have managed RPC, so the
+old source is not cited. FX-31 has no range of its own; these ids are the first of
 the range that begins at DV-68, and nobody else had taken them when this page was written.
 
 ## DV-68
 
 **Commands are done one after the other, and what waits is bounded.** Decision: D4.
 
-- Legacy (`managed/managed-rpc-server.ts`, `WORK_COMMANDS`): `prompt`, `steer`, `follow_up` and `compact` went through a queue of
+- Legacy: `prompt`, `steer`, `follow_up` and `compact` went through a queue of
   their own, so `get_state` could be answered before a `compact` that came earlier. The queue and the length of a line had no
   bound.
 - Engine: every command is done and answered in the order in which it came. Only the answers to questions of the program overtake
@@ -25,7 +25,7 @@ the range that begins at DV-68, and nobody else had taken them when this page wa
 
 **A message after a limit never reaches a model, whatever command brings it.** Decision: D4.
 
-- Legacy (`managed/managed-rpc-server.ts` 1426): a `prompt` after a limit got a run without a model call. `steer` and
+- Legacy: a `prompt` after a limit got a run without a model call. `steer` and
   `follow_up` did not have this check, and did not look for credentials.
 - Engine: all three get such a run while nothing is active, with the notice `limit_reached` and a result, and all three need
   credentials.

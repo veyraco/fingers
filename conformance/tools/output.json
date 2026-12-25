@@ -1,8 +1,8 @@
 {
   "about": "A stream of output kept in bounded memory: what is shown at the end, and what is kept in a file.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/tools/output-accumulator.ts",
-    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/tools/output-accumulator.ts",
+    "PI v1.6.0: packages/coding-agent/test/tools.test.ts"
   ],
   "vectors": [
     {

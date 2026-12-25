@@ -38,15 +38,20 @@ problem() {
 # the toolchain that go.mod names, and builds the tools with it too, because an older
 # staticcheck cannot read newer code.
 go_env() {
-  export GOWORK=off # each module is built on its own go.mod; go.work is for editors
+  # Each module is built on its own go.mod, with the tag of dialect that it requires. A plain go command in a
+  # checkout uses go.work instead, and so the folder dialect/ (CONTRIBUTING.md, Versions).
+  export GOWORK=off
   export GOFLAGS=-mod=readonly
+  # The root module requires a tag of dialect. It is read from this repository and never through the public
+  # proxy, which keeps for ever what it was asked for once.
+  export GOPRIVATE='github.com/veyraco/*'
   GOTOOLCHAIN="go$(awk '$1 == "go" { print $2; exit }' go.mod)"
   export GOTOOLCHAIN
 }
 
 # modules prints the directory of every Go module, the root module first.
 modules() {
-  find . \( -name .tools -o -name legacy -o -name testdata -o -name node_modules -o -name target \) -prune \
+  find . \( -name .tools -o -name testdata -o -name node_modules -o -name target \) -prune \
     -o -name go.mod -print | sed 's|/go\.mod$||' | sort
 }
 

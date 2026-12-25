@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/identity-081",
   "title": "A request names the program that sends it, field by field over the default",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: attributes requests to fingers by default and merges a configured identity over it",
+  "source": "scenario loop/identity-081 :: attributes requests to fingers by default and merges a configured identity over it",
   "settings": { "recordIdentity": true },
   "tools": [],
   "model": [

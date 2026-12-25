@@ -1,7 +1,7 @@
 {
   "about": "Which lines of a shell output count as a report of a problem.",
   "legacy": [
-    "legacy/ts/ee/src/token-saving/trim.ts"
+    "scenario context/error-lines"
   ],
   "vectors": [
     {

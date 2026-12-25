@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/cancel-in-sequence-014",
   "title": "A cancel during a sequence gives every remaining call a result and runs none of them",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: answers every tool call of a sequential batch aborted mid-batch",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: answers every tool call of a sequential batch aborted mid-batch",
   "tools": [
     {
       "name": "slow",

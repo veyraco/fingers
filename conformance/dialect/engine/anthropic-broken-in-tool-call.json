@@ -4,7 +4,7 @@
   "family": "anthropic_messages",
   "about": "The connection closes inside the arguments of a tool call: the half call has no end and is no part of the message",
   "deviation": "DV-17",
-  "source": ["legacy/ts/packages/ai/src/api/anthropic-messages.ts"],
+  "source": ["PI v1.6.0: packages/ai/src/api/anthropic-messages.ts"],
   "broken": true,
   "end": "closed",
   "stream": [

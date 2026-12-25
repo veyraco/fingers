@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/finish-ends-tool-turn-067",
   "title": "A finish hook can end a run that would go on after a tool",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: forwards finishTurn through AgentOptions with the active abort signal",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: forwards finishTurn through AgentOptions with the active abort signal",
   "tools": [
     {
       "name": "noop",

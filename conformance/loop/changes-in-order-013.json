@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/changes-in-order-013",
   "title": "Tools that change something run one after another",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should force sequential execution when a tool has executionMode=sequential even with default parallel config",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should force sequential execution when a tool has executionMode=sequential even with default parallel config",
   "tools": [
     {
       "name": "slow",

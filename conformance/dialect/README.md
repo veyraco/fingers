@@ -1,9 +1,9 @@
 # Corpus: the provider families
 
-What the frozen TypeScript code sends to a model provider and what it makes of the answer, for the families
+What the old TypeScript code sent to a model provider and what it made of the answer, for the families
 `openai_chat` and `anthropic_messages`. The files are recorded, never written by hand; only the folder `engine/` is
-written by hand (see below). The inputs are in `legacy/ts/extract/dialect/cases/`, and the workflow `legacy-extract`
-(area `dialect`) reproduces every recorded file. Each file names its legacy source in `source`.
+written by hand (see below). The code they were recorded from is not in this repository any more, so they cannot be recorded
+again. Each file names in `source` the files of PI v1.6.0, or the scenario, that its cases come from.
 
 | File | Holds |
 | --- | --- |
@@ -66,7 +66,7 @@ The files hold what the legacy code does, also where that is wrong. These points
 
 A file in `engine/` has the name, the form and the `stream` of a file in `streams/`, but the events and the answer the
 engine must give, and `deviation` names the entry of [DEVIATIONS.md](../DEVIATIONS.md) that says why. These files are
-written by hand; the recorder neither writes nor checks them, and the recorded file stays as it is. A test of the
+written by hand; no recorder wrote them, and the recorded file stays as it is. A test of the
 engine uses the file in `engine/` when there is one and the recorded file otherwise.
 
 The streams `openai-content-filter` and `anthropic-refusal` have no file in `engine/`: only the end differs, and the

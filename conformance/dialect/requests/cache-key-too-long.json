@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "cache-key-too-long",
   "about": "A cache key is cut to 64 code points; the affinity headers keep the whole id",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-prompt-cache.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-prompt-cache.test.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "messages": [{ "role": "user", "content": "Say hello." }],

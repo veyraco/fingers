@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-steering-all-065",
   "title": "Continuing after an answer takes every waiting steering message at once",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: continue() keeps all steering semantics for assistant-tail fallback",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: continue() keeps all steering semantics for assistant-tail fallback",
   "start": {
     "transcript": [
       { "id": "h1", "role": "user", "text": "Initial" },

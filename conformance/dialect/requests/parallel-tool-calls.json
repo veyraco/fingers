@@ -3,8 +3,7 @@
   "name": "parallel-tool-calls",
   "about": "Three calls in one answer, results in call order",
   "source": [
-    "legacy/ts/packages/ai/test/prompt-cache-breakpoints.test.ts",
-    "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"
+    "PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

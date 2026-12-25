@@ -1,114 +1,114 @@
 {
   "format": "fingers.json.final.v1",
-  "source": "legacy/ts/packages/ai/src/utils/json-parse.ts (parseToolCallArguments)",
+  "source": "PI v1.6.0: packages/ai/src/utils/json-parse.ts (parseToolCallArguments)",
   "cases": [
-    { "input": "", "arguments": {}, "source": "legacy/ts/packages/ai/test/json-parse.test.ts" },
-    { "input": "   ", "arguments": {}, "source": "legacy/ts/packages/ai/test/json-parse.test.ts" },
-    { "input": "{}", "arguments": {}, "source": "legacy/ts/packages/ai/test/json-parse.test.ts" },
+    { "input": "", "arguments": {}, "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts" },
+    { "input": "   ", "arguments": {}, "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts" },
+    { "input": "{}", "arguments": {}, "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts" },
     {
       "input": "{\"path\":\"a.txt\"}",
       "arguments": { "path": "a.txt" },
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": " {\"path\":\"a.txt\"}\n",
       "arguments": { "path": "a.txt" },
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"path\":\"A:\\H\"}",
       "arguments": { "path": "A:\\H" },
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"text\":\"col1\tcol2\"}",
       "arguments": { "text": "col1\tcol2" },
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"text\":\"line1\nline2\"}",
       "arguments": { "text": "line1\nline2" },
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"path\":\"a.txt\"",
       "arguments": {},
       "error": "<JSON error of the engine>\n\nReceived arguments:\n{\"path\":\"a.txt\"",
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"command\": ls}",
       "arguments": {},
       "error": "<JSON error of the engine>\n\nReceived arguments:\n{\"command\": ls}",
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"a\":1,}",
       "arguments": {},
       "error": "<JSON error of the engine>\n\nReceived arguments:\n{\"a\":1,}",
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"a\":1} {\"b\":2}",
       "arguments": {},
       "error": "<JSON error of the engine>\n\nReceived arguments:\n{\"a\":1} {\"b\":2}",
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "[1,2]",
       "arguments": {},
       "error": "Tool arguments must be a JSON object\n\nReceived arguments:\n[1,2]",
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "null",
       "arguments": {},
       "error": "Tool arguments must be a JSON object\n\nReceived arguments:\nnull",
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "42",
       "arguments": {},
       "error": "Tool arguments must be a JSON object\n\nReceived arguments:\n42",
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "\"text\"",
       "arguments": {},
       "error": "Tool arguments must be a JSON object\n\nReceived arguments:\n\"text\"",
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"a\":\"\\u12\"}",
       "arguments": { "a": "\\u12" },
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"a\":\"\\q\"}",
       "arguments": { "a": "\\q" },
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"a\":\"\u0001\"}",
       "arguments": { "a": "\u0001" },
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"a\":1,\"a\":2}",
       "arguments": { "a": 2 },
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{'a':1}",
       "arguments": {},
       "error": "<JSON error of the engine>\n\nReceived arguments:\n{'a':1}",
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     },
     {
       "input": "{\"a\":NaN}",
       "arguments": {},
       "error": "<JSON error of the engine>\n\nReceived arguments:\n{\"a\":NaN}",
-      "source": "legacy/ts/packages/ai/test/json-parse.test.ts"
+      "source": "PI v1.6.0: packages/ai/test/json-parse.test.ts"
     }
   ]
 }

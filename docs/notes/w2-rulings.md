@@ -12,8 +12,8 @@ about the order of work and changes no file.
 | Code | What changed here | Job |
 | --- | --- | --- |
 | GR600 | `dialect/LICENSE`, a copy of `LICENSE`. The tag `dialect/v0.1.0` stands on the merge commit of FX-08. A run of CI on `main` is neither cancelled nor replaced (`.github/workflows/ci.yml`) | FX-08; the tag by the maintainers |
-| GR601 | `legacy/go.mod` without a `module` line; the rule `layout` of `ci/repocheck`; `CONTRIBUTING.md`, rule 8 and "Versions" | FX-08, FX-09 |
-| GR602 | The root `go.mod` requires `dialect v0.1.0`; the `replace` to the folder stays | FX-08 |
+| GR601 | A `go.mod` without a `module` line in the old tree, until the tree was removed; the rule `layout` of `ci/repocheck`; `CONTRIBUTING.md`, rule 8 and "Versions" | FX-08, FX-09; FX-36 |
+| GR602 | The root `go.mod` requires `dialect v0.1.0`; the `replace` to the folder stayed until FX-36, which removed it and added the rule "no `replace` in the root `go.mod`" | FX-08, FX-36 |
 | GR603 | `tools/PROTOCOL.md` is frozen from the tag `tools-v0.1.0` on | FX-38 |
 | GR604 | `tools/PROTOCOL.md`: the `id` of a call is the text form of the engine's tool key. No code | FX-38 |
 | GR605 | The two bounds of the header `Veyra-Options` in `dialect/stepwire`; `docs/architecture/model-step.md`; the number in `limits-and-clock.md` | FX-39 (code), FX-09 (pages) |
@@ -30,7 +30,7 @@ about the order of work and changes no file.
 | GR616 | The decision code of the entry DV-04; the point O-1 of the map | FX-09 |
 | GR617 | The cap in the entry DV-08; the row "Compaction" in `limits-and-clock.md`. The threshold function comes later | FX-09; later FX-20 |
 | GR618 | The request field `searchForm` in `tools/PROTOCOL.md` and its types. The last paragraph of DV-06, the new entry DV-20, the point O-3 of the map, the time limits in `limits-and-clock.md`. Both search forms and the limit itself come later | FX-38, FX-09; later FX-18, FX-23 |
-| GR619 | `conformance/texts/engine/` with six texts, their index entries and placeholder descriptions, `extract.py` for a text without a legacy source, the README of the folder; the entries DV-03 and DV-15; `CONTRIBUTING.md`; the point O-5 of the map | FX-09 |
+| GR619 | `conformance/texts/engine/` with six texts, their index entries and placeholder descriptions, the check (`check.py` today) for a text without a legacy source, the README of the folder; the entries DV-03 and DV-15; `CONTRIBUTING.md`; the point O-5 of the map | FX-09 |
 | GR620 | The points O-2, O-4 and O-6 of the map; the wording of DV-07 and DV-16; the limit `limits.maxImageBytes` in `tools/PROTOCOL.md` and its default in `limits-and-clock.md` | FX-09, FX-38 |
 | GR621 | The new entries DV-17 and DV-18. The recorder of the area `dialect` does not count the hand-written files of `conformance/dialect/engine/`. Those files come later | FX-09, FX-08; later FX-13, FX-14 |
 | GR622 | `dialect/jsonstring.go`: `AppendJSONString`; the map row of it; two placeholder descriptions in `conformance/texts/index.json` | FX-39, FX-09 |
@@ -49,5 +49,5 @@ about the order of work and changes no file.
 | GR635 | Nothing in the tree | The maintainers |
 | GR636 | `dialect/sse`: the splitter of server-sent events; the map row `dialect/sse`, which names no argument parser any more; the constant in `limits-and-clock.md` | FX-39, FX-09 |
 | GR637 | Four gaps of `ci/check-public.sh` closed, each with samples | FX-08 |
-| GR638 | Nothing yet: the check for breaking changes of the Protobuf files comes with the first tag of the root module | Later |
+| GR638 | `ci/breaking.sh`, in `ci/lint.sh`: `buf breaking` against the newest tag `vX.Y.Z` of the root module. It says so and passes while there is none | FX-36 |
 | GR639 | Two placeholder descriptions in `conformance/texts/index.json`; the first sentence of "What must never be committed" in `CONTRIBUTING.md`; `--protect` in `tools/PROTOCOL.md`; three lines of `docs/built/FX-03.md` | FX-09, FX-38, FX-08 |

@@ -4,8 +4,8 @@
   "family": "openai_chat",
   "about": "The largest output cut a tool call in the middle: the call is malformed and must not run",
   "source": [
-    "legacy/ts/packages/ai/src/api/openai-completions.ts",
-    "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    "PI v1.6.0: packages/ai/src/api/openai-completions.ts",
+    "PI v1.6.0: packages/ai/src/utils/json-parse.ts"
   ],
   "broken": false,
   "end": "closed",

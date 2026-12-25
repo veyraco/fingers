@@ -3,8 +3,8 @@
   "name": "thinking-low",
   "about": "Thinking level low",
   "source": [
-    "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts",
-    "legacy/ts/packages/ai/src/api/simple-options.ts"
+    "PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts",
+    "PI v1.6.0: packages/ai/src/api/simple-options.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

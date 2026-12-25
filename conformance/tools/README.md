@@ -1,6 +1,6 @@
 # Vectors for the file and shell tools
 
-What the seven tools of the frozen TypeScript code answer: for a small file tree and the arguments of a call, the exact
+What the seven tools of the old TypeScript code answered: for a small file tree and the arguments of a call, the exact
 text the model gets. The Rust tools must give the same text.
 
 | File | Holds | Vectors |
@@ -13,11 +13,11 @@ text the model gets. The Rust tools must give the same text.
 | `policy.json` | Which paths a managed run may not touch | 38 |
 
 `legacy` in the head of a file names the code and the tests that the vectors come from. `about` says what a vector is
-for. `expect` is a recording: nobody edits it by hand. To add a vector, write it without `expect` and record it, see
-[the recorder](../../legacy/ts/extract/tools/README.md).
+for. `expect` is a recording: nobody edits it by hand. The old code can no longer be asked, so a new vector is written by
+hand from the rule it protects, and `about` says so.
 
 A vector where the port differs on purpose has `deviation`, the id of the deviation. Then `expect` holds what the port
-must do and is written by hand, and the recorder puts the old answer into `legacy`. The ten
+must do and is written by hand, and `legacy` holds the old answer. The ten
 vectors of `grep.json` whose names start with `grouped-` have DV-06: they hold the form that writes the path of a file
 once. All others hold the form with the path on every line, which the port writes too. `link-to-nothing` of `policy.json`
 has DV-70: `expect` holds what `rpc` answers before it asks a person, and `legacy` what the policy of the tool host still

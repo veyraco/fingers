@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/tool-call-006",
   "title": "A tool call runs, its result goes back to the model, and a hook can replace its usage",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should handle tool calls and results",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should handle tool calls and results",
   "tools": [
     {
       "name": "echo",

@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/finish-before-turn-end-018",
   "title": "The finish hook runs after the tool results and before the end of the turn",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: runs finishTurn after tool-result messages and before turn_end",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: runs finishTurn after tool-result messages and before turn_end",
   "tools": [
     {
       "name": "echo",

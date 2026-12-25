@@ -54,8 +54,8 @@ The draft also held things of the platform that uses the engine. They are not pu
 
 - `Runtime.Queue` instead of channels, UUIDv7 ids from one source, and the fallback steady clock outside Linux, which is
   not valid for leases.
-- `dialect/v0.1.0` is cut on the merge commit of FX-08; the root module requires it and replaces it with the folder
-  until the first root tag.
+- `dialect/v0.1.0` is cut on the merge commit of FX-08; the root module requires it, and replaced it with the folder
+  until FX-36, which removed the `replace`.
 - `ShardOf` is tested against 20% of the mean, not 10%: with a thousand ids per shard, chance alone passes 10%.
 
 ## Open questions

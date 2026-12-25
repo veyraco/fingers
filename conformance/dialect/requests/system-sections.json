@@ -3,9 +3,9 @@
   "name": "system-sections",
   "about": "Named sections of the prompt; one is replaced and one is removed later",
   "source": [
-    "legacy/ts/packages/ai/test/system-message-replay.test.ts",
-    "legacy/ts/packages/ai/src/utils/text.ts",
-    "legacy/ts/packages/ai/src/utils/transcript.ts"
+    "PI v1.6.0: packages/ai/test/system-message-replay.test.ts",
+    "PI v1.6.0: packages/ai/src/utils/text.ts",
+    "PI v1.6.0: packages/ai/src/utils/transcript.ts"
   ],
   "conversation": {
     "messages": [

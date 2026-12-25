@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-from-tool-result-091",
   "title": "A run continues from a tool result",
-  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: continues and processes tool results",
+  "source": "PI v1.6.0: packages/agent/test/e2e.test.ts :: continues and processes tool results",
   "start": {
     "tools": [],
     "transcript": [

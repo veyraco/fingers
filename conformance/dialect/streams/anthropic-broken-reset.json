@@ -4,8 +4,8 @@
   "family": "anthropic_messages",
   "about": "The transport fails inside a thinking block",
   "source": [
-    "legacy/ts/packages/ai/src/api/anthropic-messages.ts",
-    "legacy/ts/packages/ai/src/utils/error-body.ts"
+    "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts",
+    "PI v1.6.0: packages/ai/src/utils/error-body.ts"
   ],
   "broken": true,
   "end": "reset",

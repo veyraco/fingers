@@ -3,8 +3,8 @@
   "name": "orphan-tool-call",
   "about": "A call without a result before a new user message gets the repair text as its result",
   "source": [
-    "legacy/ts/packages/ai/test/tool-call-without-result.test.ts",
-    "legacy/ts/packages/ai/src/api/transform-messages.ts"
+    "PI v1.6.0: packages/ai/test/tool-call-without-result.test.ts",
+    "PI v1.6.0: packages/ai/src/api/transform-messages.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/context-cut-005",
   "title": "The request holds the last messages only, the transcript keeps all",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should apply transformContext before convertToLlm",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should apply transformContext before convertToLlm",
   "start": {
     "transcript": [
       { "id": "h1", "role": "user", "text": "old message 1" },

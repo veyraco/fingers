@@ -23,7 +23,8 @@ import (
 	"testing/fstest"
 )
 
-// The files of the old code that the scenarios of the loop come from, as the source of a scenario names them.
+// The files of the old code that the scenarios of the loop come from, as the source of a scenario names them: the files of
+// the upstream version PI v1.6.0 with these names (FORMAT.md).
 var legacySources = []string{
 	"packages/agent/src/agent-loop.ts",
 	"packages/agent/src/agent.ts",
@@ -207,7 +208,7 @@ var eventFields = map[string][2][]string{
 var (
 	positionPattern = regexp.MustCompile(`^(?:start|run:(\d+):idle|turn:(\d+):(?:prepare|request|event:[1-9]\d*|after_answer|tools|finish)|call:([^:]+):(?:before|running|after|end))$`)
 	hookPattern     = regexp.MustCompile(`^(?:turn:\d+:(?:prepare|request|finish)|call:[^:]+:(?:before|after))$`)
-	sourcePattern   = regexp.MustCompile(`^legacy/ts/(\S+) :: \S.*$`)
+	sourcePattern   = regexp.MustCompile(`^(?:PI v1\.6\.0: (packages/\S+)|scenario (\S+)) :: \S.*$`)
 	idPattern       = regexp.MustCompile(`^loop/[a-z0-9-]+-(\d{3})$`)
 	actions         = []string{"prompt", "continue", "steer", "followUp", "cancel", "reset", "set"}
 )
@@ -266,9 +267,11 @@ func TestScenariosFollowTheFormat(t *testing.T) {
 				t.Error("there is no title")
 			}
 			if match := sourcePattern.FindStringSubmatch(s.Source); match == nil {
-				t.Errorf("the source %q is not <legacy file> :: <name>", s.Source)
-			} else if !slices.Contains(legacySources, match[1]) {
+				t.Errorf("the source %q is not PI v1.6.0: <file> :: <name> or scenario <id> :: <name>", s.Source)
+			} else if match[1] != "" && !slices.Contains(legacySources, match[1]) {
 				t.Errorf("no scenario comes from the file %s", match[1])
+			} else if match[1] == "" && match[2] != s.ID {
+				t.Errorf("the source names the scenario %s: a case that PI does not have is its own source", match[2])
 			}
 			checkScript(t, s)
 			if s.Expect == nil {
@@ -631,7 +634,8 @@ func oneOf(t *testing.T, what, value string, allowed ...string) {
 func TestEveryLegacyLoopCaseHasAScenario(t *testing.T) {
 	cases := map[string]string{}
 	for _, s := range readScenarios(t) {
-		if !strings.Contains(s.Source, "/test/") {
+		// A case that PI does not have names its own scenario; a fault names a file under src/.
+		if !strings.Contains(s.Source, "/test/") && !strings.HasPrefix(s.Source, "scenario ") {
 			continue
 		}
 		if other, taken := cases[s.Source]; taken {
@@ -647,7 +651,7 @@ func TestEveryLegacyLoopCaseHasAScenario(t *testing.T) {
 func TestEveryLegacyFaultHasAScenario(t *testing.T) {
 	var faults []string
 	for _, s := range readScenarios(t) {
-		if strings.HasPrefix(s.Source, "legacy/ts/packages/agent/src/") {
+		if strings.HasPrefix(s.Source, "PI v1.6.0: packages/agent/src/") {
 			faults = append(faults, s.ID)
 		}
 	}
@@ -680,7 +684,7 @@ var originalHosts = strings.NewReplacer(
 	"mcp.example.com", "mcp."+"veyra.so",
 )
 
-// The SHA-256 of each transcript as it was in the old code. The originals themselves leave with the old tree.
+// The SHA-256 of each transcript as it was in the old code. The originals themselves left with the old tree.
 var legacyTranscripts = map[string]string{
 	"approval-rules.jsonl":         "5f659ffa6d5461802564decacd07842a3d356dcd76d837c0e866404cd2175bbd",
 	"approval.jsonl":               "47a0d906fc51acc036cb7ca54a842f08e39c281e88ddfd0216c171582ea4eef2",

@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/system-message-in-prompt-003",
   "title": "A system message of the prompt goes to the model as part of the transcript",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should build provider context exclusively from transcript messages",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should build provider context exclusively from transcript messages",
   "tools": [],
   "model": [{ "turn": 1, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }],
   "toolResults": {},

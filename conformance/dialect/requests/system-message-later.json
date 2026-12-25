@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "system-message-later",
   "about": "An added instruction after the conversation started",
-  "source": ["legacy/ts/packages/ai/test/system-message-replay.test.ts", "legacy/ts/packages/ai/src/utils/text.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/system-message-replay.test.ts", "PI v1.6.0: packages/ai/src/utils/text.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "messages": [

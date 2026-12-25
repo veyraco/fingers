@@ -3,8 +3,8 @@
   "name": "thinking-redacted",
   "about": "Redacted thinking is opaque data for the provider that made it",
   "source": [
-    "legacy/ts/packages/ai/src/api/anthropic-messages.ts",
-    "legacy/ts/packages/ai/src/api/transform-messages.ts"
+    "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts",
+    "PI v1.6.0: packages/ai/src/api/transform-messages.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

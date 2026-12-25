@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-met-by-tool-result-023",
   "title": "The request after a tool result already is the continuation",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: lets a natural tool-result request satisfy continuation",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: lets a natural tool-result request satisfy continuation",
   "tools": [
     {
       "name": "noop",

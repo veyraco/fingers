@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/listener-fails-on-update-093",
   "title": "A listener that fails on the progress of a tool changes nothing in the run",
-  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: executePreparedToolCall() awaits updates only after the tool has ended",
+  "source": "PI v1.6.0: packages/agent/src/agent-loop.ts :: executePreparedToolCall() awaits updates only after the tool has ended",
   "tools": [
     {
       "name": "echo",

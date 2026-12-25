@@ -46,6 +46,7 @@ platform that brings its own stores and services.
 | `cmd/fingers` | The program of a person: one task, a conversation, session files, and the managed mode behind `rpc`. [What it does](docs/built/FX-31b.md) | Everything |
 | `cmd/fingers-dev` | One copy on one machine, for trying the engine: with fakes, or with a real model and the tools of `local`. [What it takes](docs/built/FX-30.md) | Everything |
 | `cmd/fingers-sim` | The scenarios of the simulator as a command | `sim/kernel`, `sim/scenarios` |
+| `bench` | Programs that measure and are never part of a release: `turns`, `waiting` and `prefix` measure the engine, `lang` compares Go with Rust. [Results](docs/notes/bench/README.md) | Everything except `local`; of `ee` only `ee/saving` |
 
 Built as well: `engine/lifecycle` proves, parks and ends a run, `engine/recovery` takes over the runs of another copy,
 `engine/sandbox` is a run's side of its sandbox, and `engine/external` serves the loop of a provider's SDK. `shard`

@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "orphan-at-the-end",
   "about": "The transcript ends with a call nobody answered",
-  "source": ["legacy/ts/packages/ai/src/api/transform-messages.ts"],
+  "source": ["PI v1.6.0: packages/ai/src/api/transform-messages.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "tools": [

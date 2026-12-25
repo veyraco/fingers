@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/reads-around-change-098",
   "title": "Reading calls run together up to the next change, and the change runs alone",
-  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: executeToolCalls() runs the whole batch in order when one tool changes something",
+  "source": "PI v1.6.0: packages/agent/src/agent-loop.ts :: executeToolCalls() runs the whole batch in order when one tool changes something",
   "tools": [
     {
       "name": "look",

@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/steer-after-batch-012",
   "title": "A steering message waits until every tool of the batch has ended",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should inject queued messages after all tool calls complete",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should inject queued messages after all tool calls complete",
   "settings": { "toolExecution": "sequential" },
   "tools": [
     {

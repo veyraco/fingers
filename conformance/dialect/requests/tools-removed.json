@@ -3,8 +3,8 @@
   "name": "tools-removed",
   "about": "A tool is withdrawn between two orders",
   "source": [
-    "legacy/ts/packages/ai/test/transcript-tool-changes.test.ts",
-    "legacy/ts/packages/ai/src/utils/transcript.ts"
+    "PI v1.6.0: packages/ai/test/transcript-tool-changes.test.ts",
+    "PI v1.6.0: packages/ai/src/utils/transcript.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

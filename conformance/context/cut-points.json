@@ -1,8 +1,8 @@
 {
   "about": "Where a conversation is cut. \"cut\" is the result on the raw entries between \"range\"[0] and \"range\"[1]; \"preparation\" is what a compaction of the whole branch summarizes, null when there is nothing to do. \"summarized\" and \"turn_prefix\" are the texts the summary call gets.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/compaction/compaction.ts",
-    "legacy/ts/packages/coding-agent/test/compaction.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/compaction/compaction.ts",
+    "PI v1.6.0: packages/coding-agent/test/compaction.test.ts"
   ],
   "vectors": [
     {

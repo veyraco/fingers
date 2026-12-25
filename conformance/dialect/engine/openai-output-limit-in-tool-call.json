@@ -5,8 +5,8 @@
   "about": "The largest output cut a tool call in the middle: the call never ends and the answer holds no part of it",
   "deviation": "DV-17",
   "source": [
-    "legacy/ts/packages/ai/src/api/openai-completions.ts",
-    "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    "PI v1.6.0: packages/ai/src/api/openai-completions.ts",
+    "PI v1.6.0: packages/ai/src/utils/json-parse.ts"
   ],
   "broken": false,
   "end": "closed",

@@ -3,8 +3,8 @@
   "name": "strict-tools-unsupported-schema",
   "about": "A schema the strict mode cannot express falls back to a normal tool",
   "source": [
-    "legacy/ts/packages/ai/test/constrained-sampling.test.ts",
-    "legacy/ts/packages/ai/src/api/constrained-sampling.ts"
+    "PI v1.6.0: packages/ai/test/constrained-sampling.test.ts",
+    "PI v1.6.0: packages/ai/src/api/constrained-sampling.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

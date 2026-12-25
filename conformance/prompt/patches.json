@@ -1,9 +1,9 @@
 {
   "about": "The change of the system prompt in a running conversation. \"sections\" is the patch that is stored (null removes a section), \"update\" the text of the message in the middle of a conversation, \"leading\" the text of the same message at its start; null when nothing changed.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/system-prompt.ts",
-    "legacy/ts/packages/ai/src/utils/text.ts",
-    "legacy/ts/packages/coding-agent/test/system-prompt-updates.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/system-prompt.ts",
+    "PI v1.6.0: packages/ai/src/utils/text.ts",
+    "PI v1.6.0: packages/coding-agent/test/system-prompt-updates.test.ts"
   ],
   "vectors": [
     {

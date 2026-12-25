@@ -3,7 +3,7 @@
   "name": "openai-output-limit",
   "family": "openai_chat",
   "about": "The answer reached its largest output",
-  "source": ["legacy/ts/packages/ai/src/api/openai-completions.ts"],
+  "source": ["PI v1.6.0: packages/ai/src/api/openai-completions.ts"],
   "broken": false,
   "end": "closed",
   "stream": [

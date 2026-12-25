@@ -62,7 +62,7 @@ func wordOf(id string) string {
 	return out.String()
 }
 
-// shortHash is the hash of legacy/ts/packages/ai/src/utils/hash.ts. The ids in stored requests were made with it.
+// shortHash is the hash of packages/ai/src/utils/hash.ts of PI v1.6.0. The ids in stored requests were made with it.
 func shortHash(text string) string {
 	h1, h2 := uint32(0xdeadbeef), uint32(0x41c6ce57)
 	for _, unit := range utf16.Encode([]rune(text)) {

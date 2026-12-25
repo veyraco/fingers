@@ -101,7 +101,7 @@ func goFiles(fsys fs.FS, visit func(path string, src []byte) error) error {
 // skippedDir reports whether a directory holds no source of this repository.
 func skippedDir(name string) bool {
 	switch name {
-	case ".git", ".tools", ".ci-out", "legacy", "node_modules", "target", "testdata":
+	case ".git", ".tools", ".ci-out", "node_modules", "target", "testdata":
 		return true
 	}
 	return false

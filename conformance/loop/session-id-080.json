@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/session-id-080",
   "title": "A request carries the session id that is set when it starts",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: forwards sessionId to streamFunction options",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: forwards sessionId to streamFunction options",
   "start": { "session": "session-abc" },
   "tools": [],
   "model": [

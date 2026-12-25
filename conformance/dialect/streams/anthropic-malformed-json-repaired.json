@@ -3,7 +3,7 @@
   "name": "anthropic-malformed-json-repaired",
   "family": "anthropic_messages",
   "about": "A raw tab inside a JSON text and an invalid escape in the arguments are repaired",
-  "source": ["legacy/ts/packages/ai/test/anthropic-sse-parsing.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/anthropic-sse-parsing.test.ts"],
   "broken": false,
   "end": "closed",
   "stream": [

@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "empty-tool-list",
   "about": "An empty tool list sends no tools field",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-empty-tools.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-empty-tools.test.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "tools": [],

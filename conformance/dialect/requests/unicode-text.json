@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "unicode-text",
   "about": "Text outside ASCII and characters JSON must escape stay as they are",
-  "source": ["legacy/ts/packages/ai/test/unicode-surrogate.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/unicode-surrogate.test.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "messages": [

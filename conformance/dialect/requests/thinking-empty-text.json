@@ -3,8 +3,8 @@
   "name": "thinking-empty-text",
   "about": "Empty thinking text with a signature is kept, empty thinking without one is dropped",
   "source": [
-    "legacy/ts/packages/ai/src/api/transform-messages.ts",
-    "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+    "PI v1.6.0: packages/ai/src/api/transform-messages.ts",
+    "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/queues-kept-after-error-075",
   "title": "An answer that ends as error leaves both queues as they are",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: keeps queues on a error response even when finishTurn requests continuation",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: keeps queues on a error response even when finishTurn requests continuation",
   "tools": [],
   "model": [
     { "turn": 1, "events": [{ "t": "text", "v": "error" }, { "t": "stop", "reason": "error", "error": "error" }] }

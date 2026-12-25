@@ -1,8 +1,7 @@
 {
   "about": "Old tool results replaced by a note at the end of a turn. \"limit\" is where compaction starts; the stages begin at 50 and 75 percent of it.",
   "legacy": [
-    "legacy/ts/ee/src/token-saving/context.ts",
-    "legacy/ts/ee/test/save-context.test.ts"
+    "scenario context/prune"
   ],
   "vectors": [
     {

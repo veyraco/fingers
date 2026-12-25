@@ -3,7 +3,7 @@
   "name": "anthropic-thinking-text-tool",
   "family": "anthropic_messages",
   "about": "Signed thinking, text, one tool call; usage in the first event and the last",
-  "source": ["legacy/ts/packages/ai/test/fixtures/provider-conformance.ts"],
+  "source": ["scenario dialect/streams/anthropic-thinking-text-tool"],
   "broken": false,
   "end": "closed",
   "stream": [

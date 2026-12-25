@@ -12,6 +12,7 @@
 | [f-01-review.md](f-01-review.md) | What was changed in the first draft of the Go contracts, and why |
 | [w2-rulings.md](w2-rulings.md) | The rulings GR600 to GR639: what each one changed in this repository, and which job did it |
 | [w3-rulings.md](w3-rulings.md) | The same for the rulings GR640 to GR691 |
+| [legacy-references.md](legacy-references.md) | Which references to the old TypeScript tree were replaced, and by what |
 
 ## Proposals
 
@@ -35,7 +36,7 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-19-1.md](proposal-FX-19-1.md) | The deviation entry DV-46 (what a session made from a journal cannot hold), the signature of `session.FromRunRecord`, the facts that code adds to a compaction, and edits and labels of a message with a new id | Accepted with changes (GR658). DV-46 and its two texts: applied by FX-45. The signature, and the messages that an edit names: applied by FX-24. The facts: applied by FX-27 |
 | [proposal-FX-20-1.md](proposal-FX-20-1.md) | What the token-saving policy misses in its contract, one text, and one bound | Five of six points accepted (GR659), applied by FX-45. The price of a pruning stays out of the contract |
 | [proposal-FX-20-2.md](proposal-FX-20-2.md) | The entries DV-50 to DV-53, where the context policy differs from the old code | Accepted (GR660), entered by FX-45 |
-| [proposal-FX-20-3.md](proposal-FX-20-3.md) | The public-repository check has to know `ee/LICENSE` | Accepted (GR661), applied by FX-20 |
+| [proposal-FX-20-3.md](proposal-FX-20-3.md) | The public-repository check has to know `ee/LICENSE` | Accepted (GR661), applied by FX-20; the pinned SHA-256 by FX-36 |
 | [proposal-FX-21-1.md](proposal-FX-21-1.md) | A method of `runstate.Store` that lists the shards a copy holds | Accepted (GR686), applied by FX-48 |
 | [proposal-FX-23-1.md](proposal-FX-23-1.md) | Texts that no recorded answer has, and the repair of `conformance/texts/tools/write/success.txt` | Accepted with changes (GR679, GR680), applied by FX-47. The text for the time limit of a file tool was ruled before (GR663) and applied by FX-23 |
 | [proposal-FX-23-2.md](proposal-FX-23-2.md) | The entries DV-62 to DV-65: pictures, the environment of a command, and what a search reads | Accepted (GR681, GR682), applied by FX-47 |

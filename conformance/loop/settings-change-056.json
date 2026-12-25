@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/settings-change-056",
   "title": "Model, thinking level, tools and transcript can be replaced between runs",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should update state with mutators",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: should update state with mutators",
   "note": "The legacy test checks the programming interface of the old library. The prompt was added to make the new state visible in a request.",
   "start": { "tools": [] },
   "tools": [

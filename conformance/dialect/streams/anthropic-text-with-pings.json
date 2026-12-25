@@ -3,7 +3,7 @@
   "name": "anthropic-text-with-pings",
   "family": "anthropic_messages",
   "about": "ping events, unknown events and an event after the end are ignored",
-  "source": ["legacy/ts/packages/ai/test/anthropic-sse-parsing.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/anthropic-sse-parsing.test.ts"],
   "broken": false,
   "end": "closed",
   "stream": [

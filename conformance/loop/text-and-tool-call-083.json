@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/text-and-tool-call-083",
   "title": "An answer can hold text and a tool call",
-  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: executes tools and tracks pending tool calls",
+  "source": "PI v1.6.0: packages/agent/test/e2e.test.ts :: executes tools and tracks pending tool calls",
   "start": { "system": "You are a helpful assistant. Always use the calculator tool for math." },
   "tools": [
     {

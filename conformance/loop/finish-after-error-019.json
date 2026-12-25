@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/finish-after-error-019",
   "title": "An answer that ends as error ends the run, whatever the finish hook decides",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: runs finishTurn for a error assistant before turn_end without changing the hard exit",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: runs finishTurn for a error assistant before turn_end without changing the hard exit",
   "tools": [],
   "model": [{ "turn": 1, "events": [{ "t": "stop", "reason": "error", "error": "error" }] }],
   "toolResults": {},

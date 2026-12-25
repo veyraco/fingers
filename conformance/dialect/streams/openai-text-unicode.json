@@ -3,7 +3,7 @@
   "name": "openai-text-unicode",
   "family": "openai_chat",
   "about": "Characters of two to four bytes, raw and escaped, to be cut anywhere",
-  "source": ["legacy/ts/packages/ai/test/fixtures/provider-conformance.ts"],
+  "source": ["scenario dialect/streams/openai-text-unicode"],
   "broken": false,
   "end": "closed",
   "stream": [

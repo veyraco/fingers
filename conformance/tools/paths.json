@@ -1,9 +1,9 @@
 {
   "about": "What a path argument names: \"tool\" for every tool, \"read\" for the read tool, which also tries other spellings of the name. The working directory is /workspace.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/tools/path-utils.ts",
-    "legacy/ts/packages/coding-agent/src/utils/paths.ts",
-    "legacy/ts/packages/coding-agent/test/path-utils.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/tools/path-utils.ts",
+    "PI v1.6.0: packages/coding-agent/src/utils/paths.ts",
+    "PI v1.6.0: packages/coding-agent/test/path-utils.test.ts"
   ],
   "vectors": [
     {

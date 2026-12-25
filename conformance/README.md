@@ -17,7 +17,7 @@ Two kinds of things live here:
 
 A kit imports `core`, `dialect`, `gen` and `port` of this module and nothing of the engine or the fakes.
 
-Get the module at a commit, as a test dependency (there is no root version yet, see "Versions" in
+Get the module at a commit, as a test dependency (there is no release yet, see "Versions" in
 [CONTRIBUTING.md](../CONTRIBUTING.md); keep `github.com/veyraco/fingers` in `GOPRIVATE`, so that no public proxy is asked).
 
 Every kit has a `Subject`, which you fill, and `Run`, which returns a `kits.Report`:

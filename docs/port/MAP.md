@@ -1,7 +1,7 @@
 # Porting map
 
-Fingers is ported to Go and Rust from the TypeScript tree that is frozen under `legacy/ts/`. This map says,
-for every Go package and Rust crate of the target layout, which legacy files it comes from, what it carries
+Fingers is ported to Go and Rust from a TypeScript program that began as the PI coding agent, version 1.6.0. This map says,
+for every Go package and Rust crate of the target layout, which files of that program it comes from, what it carries
 over exactly, what it changes on purpose and what is dropped. A job reads its row before it writes code.
 
 Related files:
@@ -12,9 +12,11 @@ Related files:
 
 ## 1. How to read this map
 
-- Legacy paths are below `legacy/ts/`. Short forms: `agent/` = `packages/agent/src/`, `ai/` =
+- Paths are files of PI v1.6.0 (https://github.com/earendil-works/pi). Short forms: `agent/` = `packages/agent/src/`, `ai/` =
   `packages/ai/src/`, `ca/` = `packages/coding-agent/src/`, `schema/` = `packages/schema/src/`.
-  Numbers after a file are lines.
+  Numbers after a file are its length or its lines in the copy that Fingers was ported from. They equal v1.6.0 only for
+  a file that [`docs/notes/legacy-references.md`](../notes/legacy-references.md) calls "same". What PI does not have is
+  named by the corpus file that recorded it.
 - **Exact** means: the format, text, constant or edge case must come out the same, and a corpus or a text
   file proves it. **Changed** names a deviation. **New** means the legacy code has nothing like it; the
   design of the engine defines it and the legacy code is not a source.
@@ -22,8 +24,7 @@ Related files:
   identity, hooks that are functions in the process, a local disk. The engine keeps none of that. Where a
   legacy function exists only because of that shape, it has no row.
 - Decision codes (`FG22`, `RC74`, `S-099`, `TL18`) and labels (`D4`, `TS6`) are cited by number only.
-- The frozen tree is removed when the Go command line passes the corpus. After that, line numbers in this
-  file refer to the tag `legacy-ts-final`.
+- The TypeScript source left this repository with FX-36, after the Go command line had passed the corpus.
 
 ## 2. Jobs and their rows
 
@@ -57,6 +58,7 @@ Related files:
 | FX-39 `dialect`: the parts both families share | `dialect/sse`, `dialect` (`fit.go`, `jsonstring.go`), `dialect/texts`, `dialect/stepwire` (the two bounds of its options) |
 | FX-45 The rulings of wave 3 | `dialect` (`fault.go`, `limits.go`, `surrogates.go`), `dialect/texts`; the changed rows of section 3, section 4.5, the rows DV-30 to DV-54 of section 5 |
 | FX-46 The rulings of wave 3 that touch `toolcall` | `toolcall`; the rows `toolcall` and `toolcall/schema` of section 3.3, section 4.5, the rows DV-38 to DV-40 of section 5 |
+| FX-36 The end of the TypeScript tree | none; it wrote the paths of every row anew |
 
 ## 3. Packages and crates
 
@@ -93,7 +95,7 @@ Related files:
 | `engine` | `agent/agent-loop.ts` (952), `agent/agent.ts` (623), `agent/types.ts` (551) | Event order and transcript of `conformance/loop/`: start, turn start, message pairs, tool events, results in call order, turn end, end; steering is read at the start, after each turn and once more after the next turn was prepared; follow-ups only when the run would stop; an `error` or `aborted` answer ends the run and leaves the queues; "Operation aborted" results keep the transcript complete (`loop/aborted.txt`) | DV-01 to DV-04, DV-09 to DV-13, DV-17. The only place that repeats a model call (section 3.7). It supplies `toolcall.Deps.Check` (the lease, then the before-call hook) and builds no schedule of its own. A message is held once as its encoded piece; messages have ids, object identity is never used. **Built** by FX-22: [turn.md](../architecture/turn.md) says how it works |
 | `engine/lifecycle`, `engine/recovery`, `engine/sandbox`, `engine/external` | none (the legacy run lives in memory: `agent/agent.ts` 195-236) | nothing | New. **Built** by FX-25, FX-26, FX-28 and FX-29: [turn.md](../architecture/turn.md), [ownership.md](../architecture/ownership.md), [sandbox.md](../architecture/sandbox.md) and [external-loop.md](../architecture/external-loop.md) say how they work |
 | `engine/compact`, `engine/compact/policy`, `engine/compact/control`, `engine/compact/facts` | `ca/core/compaction/compaction.ts` (1,104), `ca/core/compaction/utils.ts` (164), `ca/core/messages.ts` 11-17, 176-183, `ca/core/agent-session.ts` 877, 939, 3175 (where it starts) | Cut points for a given threshold; keep the last 20,000 tokens; reserve 16,384; a tool result is cut to 2,000 characters in the text to summarize; one summary call, two when the cut falls inside a turn; the summary prompts and frames (`conformance/texts/compaction/`); the file lists appended to a summary; one compact-and-retry per user message after an overflow | DV-08, DV-02, DV-19, DV-52, DV-53. The reserve is the smaller of 16,384 tokens and a quarter of the window, and what stays is 40% of the threshold when that is less than 20,000 tokens (`policy.KeepTokens`, DV-08). TS5: the summary may continue the cached prefix. The estimate is calibrated from reported usage (FG21, TS9), with one learned counter per organization (DV-19); legacy: reported usage plus characters divided by 4 (`compaction.ts` 298-344). The arguments in `compaction/serialize_argument.txt` are written with `dialect.AppendJSONString`. New: `engine/compact/facts` puts what code knows behind a summary: the files, the plan, the open points and the changes (GR658). `engine/compact/control`, **built** by FX-27, asks the model and writes the journal: [compaction.md](../architecture/compaction.md) |
-| `ee/saving` | `ee/src/token-saving/context.ts` (186), `read-cache.ts` (103), `trim.ts` (113), `routing.ts` (97), `text.ts`, `index.ts` | Pruning stages at 50% and 75% of the limit; keep share 40%; results under 200 tokens and the last 2 results are never pruned; a batch must free `max(1000, 5% of the limit)` tokens and, in stage 1, 2 times what must be cached again; read cache: the second identical read gives the note, the third the body; trimming from 60 lines, last 20 lines and at most 30 error lines kept; the note texts (section 4.4); `conformance/context/` | The legacy read cache and trimmer read the local disk. Here the content hash comes from the tool host's result and the full output is a reference. Trimming applies to every tool except `read`, not only to the shell (DV-50, DV-51). Under the `ee` licence. Not ported, until somebody asks: the guidelines on saving in the prompt, and the ledger of saved tokens |
+| `ee/saving` | Not in PI. Recorded in `conformance/context/`: `prune.json`, `savings.json`, `read-cache.json`, `trim.json`, `error-lines.json`, `routing.json` | Pruning stages at 50% and 75% of the limit; keep share 40%; results under 200 tokens and the last 2 results are never pruned; a batch must free `max(1000, 5% of the limit)` tokens and, in stage 1, 2 times what must be cached again; read cache: the second identical read gives the note, the third the body; trimming from 60 lines, last 20 lines and at most 30 error lines kept; the note texts (section 4.4); `conformance/context/` | The legacy read cache and trimmer read the local disk. Here the content hash comes from the tool host's result and the full output is a reference. Trimming applies to every tool except `read`, not only to the shell (DV-50, DV-51). Under the `ee` licence. Not ported, until somebody asks: the guidelines on saving in the prompt, and the ledger of saved tokens |
 
 ### 3.4 Storage and state
 
@@ -107,9 +109,9 @@ Related files:
 
 | Package | Legacy sources | Exact | Changed or new |
 | --- | --- | --- | --- |
-| `rpc` | `ca/modes/rpc/managed/` (14 files; `managed-rpc-server.ts` 1,852, `contract-schemas.ts` 3,174, `approvals.ts` 340, `checkpoints.ts` 195, `path-policy.ts` 110), `packages/coding-agent/docs/rpc-managed.md`, `ca/modes/rpc/jsonl.ts` | Protocol `veyra.fingers.rpc.v1`: the messages of `contract-schemas.ts`, now `conformance/rpc/contract.json`; the golden transcripts of `conformance/rpc/` (approval rules, checkpoint fork, cost limit, model error, relay of memory and telemetry as far as kept); the denial texts `conformance/texts/loop/denied*.txt`; the path policy, `conformance/tools/policy.json` and the refusal texts `conformance/texts/tools/common/path_*.txt` | **Built** by FX-31, without the command that runs it. DV-14, DV-68 to DV-72. The agent is an interface, `rpc.Host`: the package calls no model and runs no tool. New: the checkpoint format `fingers.session.v1`, a session file of version 3 without damaged lines and without the secrets of the caller; the memory of another run is taken out of every import (`conformance/texts/tools/memory/foreign_result.txt`). Process exits only in `cmd/` |
+| `rpc` | Managed RPC is not in PI: `conformance/rpc/contract.json` and the transcripts beside it, `conformance/tools/policy.json`. From PI: `ca/modes/rpc/jsonl.ts` | Protocol `veyra.fingers.rpc.v1`: the messages of `conformance/rpc/contract.json`; the golden transcripts of `conformance/rpc/` (approval rules, checkpoint fork, cost limit, model error, relay of memory and telemetry as far as kept); the denial texts `conformance/texts/loop/denied*.txt`; the path policy, `conformance/tools/policy.json` and the refusal texts `conformance/texts/tools/common/path_*.txt` | **Built** by FX-31, without the command that runs it. DV-14, DV-68 to DV-72. The agent is an interface, `rpc.Host`: the package calls no model and runs no tool. New: the checkpoint format `fingers.session.v1`, a session file of version 3 without damaged lines and without the secrets of the caller; the memory of another run is taken out of every import (`conformance/texts/tools/memory/foreign_result.txt`). Process exits only in `cmd/` |
 | `local` | `ca/core/sdk.ts`, `ca/core/model-registry.ts` (how a model and its key are found), `ai/env-api-keys.ts` | A connection names an environment variable; the key is read per call | New. `NewModelStepper` makes one attempt per call and returns the typed error; it never repeats a call (section 3.7). No sign-in flows, no key chain, no model catalogue |
-| `cmd/fingers` | `ca/modes/print-mode.ts` (184), `ca/modes/json-event.ts` (61), `ca/modes/rpc/managed/`, `ca/core/resource-loader.ts` (loading of `AGENTS.md` and `SKILL.md` as text) | `run --json` emits the event order of the loop corpus; `rpc --managed`; session files | New small command line: `run`, `rpc --managed`, `chat`, `session show`, `session export`. Settings come from flags and one file. Everything else of the legacy command line: dropped (section 6) |
+| `cmd/fingers` | `ca/modes/print-mode.ts` (184), `ca/modes/json-event.ts` (61), `conformance/rpc/`, `ca/core/resource-loader.ts` (loading of `AGENTS.md` and `SKILL.md` as text) | `run --json` emits the event order of the loop corpus; `rpc --managed`; session files | New small command line: `run`, `rpc --managed`, `chat`, `session show`, `session export`. Settings come from flags and one file. Everything else of the legacy command line: dropped (section 6) |
 | `cmd/fingers-dev`, `cmd/fingers-sim`, `server` | none | nothing | New |
 | `fake` | `ai/providers/faux.ts` (732): the scripted provider | The meaning of a scripted answer (text, tool call, stop reason, error) as the scenarios of `conformance/loop/` use it | New: a player for scenario files; in-memory ports |
 | `sim/*`, `bench/*` | none | nothing | New. **Built**: `sim/kernel` by FX-12; `bench/turns`, `bench/waiting` and `bench/prefix` by FX-33, `bench/lang` with its Rust twin by FX-35: [the benchmarks](../notes/bench/README.md) |
@@ -121,7 +123,7 @@ Related files:
 | `fingers-tools` `text` | `ca/core/tools/truncate.ts` (302), `output-accumulator.ts` (260), `ca/core/bash-executor.ts` | Head and tail truncation at 2,000 lines or 50 KiB (51,200 bytes), whichever comes first; a first line above the byte limit; the partial last line of a tail; the size texts; the rolling tail; never a split UTF-8 sequence | One implementation in place of three legacy copies of output capture. Terminal codes stay in the output, as recorded (`colour-codes` in `conformance/tools/bash.json`). `strip_ansi` and `split_unfinished_ansi` exist for a viewer; no tool calls them |
 | `fingers-tools` `edit` | `ca/core/tools/edit.ts` (221), `edit-diff.ts` (732) | Matching: exact first, then the fuzzy form (`edit-diff.ts` 71-98: NFKC, trailing white space of each line removed, typographic quotes, dashes and spaces made ASCII); every edit matches the original file, not the result of an earlier edit; unique and non-overlapping; a byte order mark and the line endings of untouched lines are kept; diff text with 4 context lines; all texts of `conformance/texts/tools/edit/` | The crate accepts the canonical arguments only: `{path, edits: [{oldText, newText}]}`. The odd forms that the legacy tool accepted (`edit.ts` 98-129) are repaired before validation by `toolcall` (section 3.3), so the tool host never sees them (`tools/PROTOCOL.md`: the client has already checked and repaired the arguments). The diff and the first changed line go into `details` of the answer |
 | `fingers-tools` `search_format` | `ca/core/tools/grep.ts` 220-317, `find.ts` 146-170, 321-343, `ls.ts` 108-161 | Line forms, limits (100 matches, 1,000 results, 500 entries; a limit below 1 counts as 1), lines cut at 500 characters, notices and their frame, the byte limit, the empty results | DV-06: both forms are implemented; the request field `searchForm` chooses, and an absent field means grouped |
-| `fingers-tools` `policy` | `ca/modes/rpc/managed/path-policy.ts` (110), `ca/core/tools/path-utils.ts` (118) | The allow rules and the two refusal texts; a path is checked logically and after links are resolved | Check and use are one step: a file is opened relative to a directory handle, with no second lookup by name |
+| `fingers-tools` `policy` | `conformance/tools/policy.json` (not in PI), `ca/core/tools/path-utils.ts` (118) | The allow rules and the two refusal texts; a path is checked logically and after links are resolved | Check and use are one step: a file is opened relative to a directory handle, with no second lookup by name |
 | `fingers-tools` `read`, `write`, `ls` | `ca/core/tools/read.ts` (363), `write.ts` (96), `ls.ts` (175) | Arguments, output text and notes (`conformance/tools/`, `conformance/texts/tools/`); `read` counts lines as a split at line feeds; an offset beyond the end is an error; `write` creates parent folders; `ls` sorts without case, marks folders with `/`, lists dot files | `read` of a window does not load the whole file. Images: section 7. DV-20: the caller's time limit |
 | `fingers-tools` `grep`, `find` | `ca/core/tools/grep.ts` (337), `find.ts` (368) | The results that `rg` and `fd` give today with the legacy arguments: hidden files searched, ignore files honoured, no user configuration, a leading `./` of a glob dropped, literal and case options, context lines | The search runs in the process with the search libraries; no child process. The legacy errors about a missing or failing `rg` or `fd` do not exist |
 | `fingers-tools` `bash` | `ca/core/tools/bash.ts` (476), `output-accumulator.ts` | Output capture and notes; the status texts; a non-zero exit code is an error result with the output; `(no output)`; a timeout in seconds, checked as legacy | DV-20: the caller always sends an upper time limit, the smaller of it and the model's `timeout` wins, and a call that the caller's limit ends gets the legacy timeout text with that limit in seconds. The child's environment is an allow list. The whole process group is ended. Results are stored per id. `powershell.ts` and Windows paths: dropped |
@@ -157,7 +159,7 @@ of a cache mark is fixed when the prefix is built and changes only when the pref
 | Session file version 3: one JSON object per line; header `session`; entry types `message`, `thinking_level_change`, `model_change`, `usage`, `compaction`, `branch_summary`, `custom`, `label`, `session_info`, `custom_message`, `context_edit` | `ca/core/session-manager.ts` 41-180, `packages/coding-agent/docs/session-format.md` | `session`, `journal` |
 | Tool contract: any JSON Schema as arguments; `content` for the model; `details` and `structuredContent` for programs; `isError`; `terminate` | `agent/types.ts` 424-511 | `toolcall`, `port` |
 | Event order of a run | `agent/types.ts` 528-551 | `engine`, `rpc`, `cmd/fingers` |
-| Managed RPC v1 messages | `ca/modes/rpc/managed/contract-schemas.ts`, moved to `conformance/rpc/contract.json` | `rpc` |
+| Managed RPC v1 messages | `conformance/rpc/contract.json` (not in PI) | `rpc` |
 | Tool names: `bash`, `read`, `edit`, `write`, `grep`, `find`, `ls`; gateway tools as `mcp__<server>__<tool>` | `ca/core/tools/index.ts` | `toolcall`, `fingers-tools` |
 
 ### 4.2 Behaviour that is easy to lose
@@ -196,13 +198,13 @@ Each value is a default that the port keeps. "Home" is where it lives after the 
 | Tokens kept after a compaction | 20,000 | `ca/core/settings-defaults.ts` 11 | `engine/compact/policy` (DV-08: at most 40% of the threshold) |
 | Tool result in the text to summarize | 2,000 UTF-16 code units, a surrogate pair is never split (a cut that would split one keeps one unit less) | `ca/core/compaction/utils.ts` 95, 101-104 | `engine/compact/policy` |
 | Estimate without usage | characters / 4 (compaction), characters / 3.5 and 4,800 characters per image (requests) | `ca/core/compaction/compaction.ts` 276, 311; `ai/utils/estimate.ts` 15-16 | Not carried as numbers (DV-19). `core.TokenCounter`: bytes divided by a factor that starts at 4.0 bytes per token and is learned from reported usage (FG21), one `core.LearnedCounter` per organization; an image counts as 1,400 tokens until usage is reported (`engine/compact/policy`). The division by 3.5 is dropped. `conformance/context/estimates.json` keeps the legacy estimate (UTF-16 code units / 4); the test of the structure uses a test counter that counts that way |
-| Pruning stages | 50% and 75% of the limit | `ee/src/token-saving/context.ts` 38-41 | `ee/saving` |
-| Pruning: keep share, smallest result, last results kept | 40%, 200 tokens, 2 | `ee/src/token-saving/context.ts` 44, 47, 49 | `ee/saving` |
-| Pruning: rewrite factor | 2 | `ee/src/token-saving/context.ts` 61 | `ee/saving` |
-| Pruning: smallest batch | max(1,000 tokens, 5% of the limit) | `ee/src/token-saving/context.ts` 64-66 | `ee/saving` |
-| Trimming: from, tail kept, error lines kept | 60 lines, 20, 30 | `ee/src/token-saving/trim.ts` 19-21 | `ee/saving` |
-| Children of one sub-agent call, at once | 8, 4 | `ee/src/subagents/engine.ts` 47-48 | none: sub-agents in the process are dropped. Recorded so that a later sub-job tool can keep the bound of 8 per call |
-| Task and summary text of a child | 4,000 characters each | `ee/src/subagents/engine.ts` 50-51 | none, as above |
+| Pruning stages | 50% and 75% of the limit | `conformance/context/prune.json` (not in PI) | `ee/saving` |
+| Pruning: keep share, smallest result, last results kept | 40%, 200 tokens, 2 | `conformance/context/prune.json` (not in PI) | `ee/saving` |
+| Pruning: rewrite factor | 2 | `conformance/context/prune.json` (not in PI) | `ee/saving` |
+| Pruning: smallest batch | max(1,000 tokens, 5% of the limit) | `conformance/context/prune.json` (not in PI) | `ee/saving` |
+| Trimming: from, tail kept, error lines kept | 60 lines, 20, 30 | `conformance/context/trim.json` (not in PI) | `ee/saving` |
+| Children of one sub-agent call, at once | 8, 4 | Not in PI and not in the corpus | none: sub-agents in the process are dropped. Recorded so that a later sub-job tool can keep the bound of 8 per call |
+| Task and summary text of a child | 4,000 characters each | Not in PI and not in the corpus | none, as above |
 | Session file version | 3 | `ca/core/session-manager.ts` 41 | `session` |
 | Cache marks per request (`anthropic_messages`) | at most 4 | `ai/api/anthropic-messages.ts` | `dialect/anthropic` |
 
@@ -218,9 +220,9 @@ files in that folder, byte for byte, by the job that ports the code (FX-20):
 
 | Text | Legacy source |
 | --- | --- |
-| Note that replaces a pruned tool result | `ee/src/token-saving/context.ts` 86-102 |
-| Note for a repeated read of an unchanged file | `ee/src/token-saving/read-cache.ts` 35-37 |
-| Note of a trimmed shell output | `ee/src/token-saving/trim.ts` 99 |
+| Note that replaces a pruned tool result | `conformance/context/prune.json` (not in PI) |
+| Note for a repeated read of an unchanged file | `conformance/context/read-cache.json` (not in PI) |
+| Note of a trimmed shell output | `conformance/context/trim.json` (not in PI) |
 
 ### 4.5 Texts and corpus files in code
 
@@ -309,17 +311,17 @@ Dropped parts are not ported and have no corpus. Their tests are dropped with th
 | Terminal UI library and interactive mode | `packages/tui/`, `ca/modes/interactive/` | A Go terminal UI is not scheduled |
 | Extension API and loader, package manager, prompt templates, themes, HTML export | `ca/core/extensions/`, `ca/core/package-manager.ts`, `ca/core/prompt-templates.ts`, `ca/core/export-html/` | |
 | 42 of 44 providers and their request forms | `ai/providers/` except what `openai-completions` and `anthropic-messages` need; `ai/api/openai-responses*.ts`, `openai-codex-responses.ts`, `bedrock-converse-stream.ts`, `google-*.ts`, `mistral-conversations.ts`, `fingers-messages.ts`, classifiers, image models | More families come later as their own jobs |
-| Sign-in flows, subscription logins, key chain, model catalogue and its generator | `ai/auth/`, `ai/cli.ts`, `ca/core/auth-storage.ts`, `ca/core/keychain-auth-storage.ts`, `ca/core/os-keychain.ts`, `packages/ai/catalog/`, `packages/ai/scripts/` | A connection names an environment variable |
+| Sign-in flows, subscription logins, key chain, model catalogue and its generator | `ai/auth/`, `ai/cli.ts`, `ca/core/auth-storage.ts`, a key chain that PI does not have, `packages/ai/catalog/`, `packages/ai/scripts/` | A connection names an environment variable |
 | MCP client | `packages/mcp/` | Tools of other servers reach a run through the tool gateway. For the gateway's owner: the legacy cases worth keeping are the tool name form `mcp__<server>__<tool>`, the per-server approval rule, and that server headers never reach the model or a log unredacted (`packages/coding-agent/test/`, the MCP tests) |
 | Code mode | `packages/codemode/`, `agent/` examples | Later, as a script engine inside the tool host (TL18). For that job: a script may call tools, at most 200 tool calls per script; the programmatic result shapes of `bash` and `read` (`ca/core/tools/bash.ts` 55-61, `read.ts` 33-36) are the legacy contract for scripts |
-| Sub-agents in the process, with git worktrees | `ca/core/subagents/`, `ca/extensions/subagents/`, `ee/src/subagents/`, `ca/modes/rpc/managed/subagents.ts` | DV-14 |
-| Sandbox mode of the earlier product, entitlement gate, organization hooks, tier matrix, memory and observability providers, permission manifest | `ca/modes/hands/`, `ca/core/veyra/`, `ca/core/edition/`, `ca/core/memory/`, `ee/src/brain/`, `ee/src/eyes/`, `ee/src/org-hooks/`, `ee/src/tier-matrix.ts`, `manifest/` | |
+| Sub-agents in the process, with git worktrees | Not in PI. One transcript is left: `conformance/rpc/subagents.jsonl` | DV-14 |
+| Sandbox mode of the earlier product, entitlement gate, organization hooks, tier matrix, memory and observability providers, permission manifest | Not in PI | |
 | Plain RPC mode and its client | `ca/modes/rpc/rpc-mode.ts`, `rpc-client.ts`, `rpc-types.ts` | Managed RPC v1 is the one program interface |
 | Branch summaries (writing them) and tree navigation | `ca/core/compaction/branch-summarization.ts` | Reading stays: a `branch_summary` entry of an old session is projected (`session`). The two prompt texts are kept in `conformance/texts/compaction/` with no user |
 | Shell tool for Windows, Windows paths | `ca/core/tools/powershell.ts` | |
 | Image resizing in `read` | `ca/utils/image-process.ts` | Section 7 |
-| The model proxy stream | `agent/proxy.ts` | No caller in the legacy tree |
-| Telemetry package, evals, browser tools, cache warmer, savings ledger and report, bug report, crash log | `packages/telemetry/`, `packages/evals/`, `ca/core/browser/`, `ca/core/cache-warmer.ts`, `ca/core/savings-*.ts`, `ca/core/bug-report.ts`, `ca/core/crash-log.ts` | The engine's observability is new |
+| The model proxy stream | `agent/proxy.ts` | No caller in the old program |
+| Telemetry package, evals, browser tools, cache warmer, savings ledger and report, bug report, crash log | `packages/telemetry/`, `packages/evals/`, `ca/core/cache-warmer.ts`, `ca/core/bug-report.ts`, `ca/core/crash-log.ts` | The engine's observability is new |
 | Release, packaging and container scripts | `scripts/`, `docker/` | |
 
 ## 7. Images in history

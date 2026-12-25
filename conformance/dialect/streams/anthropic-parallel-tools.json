@@ -4,8 +4,7 @@
   "family": "anthropic_messages",
   "about": "Two calls, the second without arguments",
   "source": [
-    "legacy/ts/packages/ai/test/fixtures/provider-conformance.ts",
-    "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+    "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts"
   ],
   "broken": false,
   "end": "closed",

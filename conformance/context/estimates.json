@@ -1,8 +1,8 @@
 {
   "about": "Estimated tokens of each message and of the whole context.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/compaction/compaction.ts",
-    "legacy/ts/packages/coding-agent/test/compaction.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/compaction/compaction.ts",
+    "PI v1.6.0: packages/coding-agent/test/compaction.test.ts"
   ],
   "vectors": [
     {

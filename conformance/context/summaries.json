@@ -1,9 +1,9 @@
 {
   "about": "The requests that write a summary, with their full texts, and the summary that is stored. \"replies\" are the answers of the provider in order.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/compaction/compaction.ts",
-    "legacy/ts/packages/coding-agent/src/core/compaction/branch-summarization.ts",
-    "legacy/ts/packages/coding-agent/src/core/compaction/utils.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/compaction/compaction.ts",
+    "PI v1.6.0: packages/coding-agent/src/core/compaction/branch-summarization.ts",
+    "PI v1.6.0: packages/coding-agent/src/core/compaction/utils.ts"
   ],
   "vectors": [
     {

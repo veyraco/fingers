@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/results-in-call-order-011",
   "title": "Parallel tools end in their own order, their results are kept in the order of the calls",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should emit tool_execution_end in completion order but persist tool results in source order",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should emit tool_execution_end in completion order but persist tool results in source order",
   "settings": { "toolExecution": "parallel" },
   "tools": [
     {

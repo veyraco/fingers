@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-startup-steering-all-073",
   "title": "A continuation takes every waiting steering message into its first request",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: polls all steering at continuation startup",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: polls all steering at continuation startup",
   "start": { "transcript": [{ "id": "h1", "role": "user", "text": "existing" }] },
   "settings": { "steering": "all" },
   "tools": [],

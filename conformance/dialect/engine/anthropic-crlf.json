@@ -5,8 +5,8 @@
   "about": "Lines that end in CR LF: the events are the same wherever the stream is cut",
   "deviation": "DV-18",
   "source": [
-    "legacy/ts/packages/ai/test/anthropic-sse-parsing.test.ts",
-    "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+    "PI v1.6.0: packages/ai/test/anthropic-sse-parsing.test.ts",
+    "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts"
   ],
   "broken": false,
   "end": "closed",

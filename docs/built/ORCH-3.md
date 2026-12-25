@@ -1,5 +1,8 @@
 # ORCH-3: the root module requires `dialect v0.2.0`
 
+[FX-36](FX-36.md) removed the `replace`: the root module is built against the tag of `dialect` now. What this page says
+about the `replace` describes the state until then.
+
 ## What was built
 
 | Part | Where |

@@ -9,9 +9,8 @@
 
 ## Status
 
-Fingers is being rewritten in Go and Rust. **There is nothing to install or run from `main` yet.**
-The TypeScript version that this repository held until now is frozen under
-[`legacy/ts/`](legacy/README.md). It is the reference for the rewrite and gets no more changes.
+The engine, its server, the tools and the command line are on `main`, written in Go and Rust. **There is no
+release yet:** build the programs from the source. Formats and interfaces can still change until the first one.
 
 ## How it works
 
@@ -20,7 +19,7 @@ The TypeScript version that this repository held until now is frozen under
   <img src=".github/loop-light.svg" alt="How the engine works: build the prompt, call the model, write the answer to the journal, run the tools, write the results to the journal, and again until the job is done" width="100%">
 </picture>
 
-## What it is becoming
+## Parts
 
 | Part | Language | What it does |
 | --- | --- | --- |
@@ -28,9 +27,9 @@ The TypeScript version that this repository held until now is frozen under
 | Tools | Rust | `bash`, `read`, `edit`, `write`, `grep`, `find` and `ls`, as a library and a small tool host. They run beside the files, in a process of their own. |
 | `fingers` | Go | A small command line on the same engine: one run, a managed RPC mode for hosts, and a line-based chat. |
 
-The rewrite keeps the behaviour of the TypeScript version where a model or a host can see it: tool
-output, prompts, event order and file formats. Files recorded from the old code will hold it to that.
-The full-screen terminal interface, the extension API and most of the model providers will not be ported.
+Fingers began as a TypeScript program. The Go and Rust code keeps its behaviour where a model or a host can see
+it: tool output, prompts, event order and file formats. Files recorded from the old code hold it to that. The
+full-screen terminal interface, the extension API and most of the model providers were not ported.
 
 ## Layout
 
@@ -46,7 +45,6 @@ The full-screen terminal interface, the extension API and most of the model prov
 | `conformance/` | What the old code does, recorded as files that the new code is tested against, and the [kits](conformance/README.md#the-kits) with which another program tests that it keeps a contract of the engine |
 | `tools/` | The Rust workspace of the seven tools and of `fingers-toolhost`, the program that runs them; [`PROTOCOL.md`](tools/PROTOCOL.md) describes how a client talks to it. The Go package `tools/hostresult` turns its answers into results of the engine |
 | `docs/` | How the engine works, notes, and one page for each finished piece of work |
-| `legacy/ts/` | The frozen TypeScript tree |
 
 ## Origin
 
@@ -57,8 +55,7 @@ See [NOTICE](NOTICE).
 
 MIT, with both copyright lines: see [LICENSE](LICENSE). Files under an `ee/` folder are the exception:
 their source is available to read, but they are not open source. Today that is `ee/saving/`, the
-token-saving code of the engine, under [ee/LICENSE](ee/LICENSE), and the frozen `legacy/ts/ee/`, under
-[a licence file of its own](legacy/ts/ee/LICENSE) with the same text.
+token-saving code of the engine, under [ee/LICENSE](ee/LICENSE).
 
 ## Taking part
 

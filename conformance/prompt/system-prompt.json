@@ -1,9 +1,9 @@
 {
   "about": "The system prompt for fixed inputs. \"sections\" are in order; \"text\" is what a provider gets. \"builtin_tools\" stands for the texts of tools.json. The documentation of Fingers lies in /opt/fingers.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/system-prompt.ts",
-    "legacy/ts/packages/coding-agent/src/core/skills.ts",
-    "legacy/ts/packages/coding-agent/test/system-prompt.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/system-prompt.ts",
+    "PI v1.6.0: packages/coding-agent/src/core/skills.ts",
+    "PI v1.6.0: packages/coding-agent/test/system-prompt.test.ts"
   ],
   "vectors": [
     {

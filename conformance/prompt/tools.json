@@ -1,7 +1,7 @@
 {
   "about": "What each built-in tool tells the model: description, parameters, its line in the list of tools, its rules.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/tools/index.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/tools/index.ts"
   ],
   "vectors": [
     {

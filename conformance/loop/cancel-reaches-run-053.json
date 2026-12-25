@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/cancel-reaches-run-053",
   "title": "A cancel reaches the running answer",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should pass the active abort signal to subscribers",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: should pass the active abort signal to subscribers",
   "note": "The legacy test checks the programming interface of the old library. It hands the abort signal to listeners. The rule kept here is what the cancel does.",
   "tools": [],
   "model": [

@@ -1,8 +1,8 @@
 {
   "about": "The functions that cut texts. \"maxLines\" and \"maxBytes\" are the options of the legacy functions.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/tools/truncate.ts",
-    "legacy/ts/packages/coding-agent/test/truncate-surrogates.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/tools/truncate.ts",
+    "PI v1.6.0: packages/coding-agent/test/truncate-surrogates.test.ts"
   ],
   "vectors": [
     {

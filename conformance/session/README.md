@@ -1,6 +1,6 @@
 # Session files
 
-What the frozen TypeScript code makes of a session file, in the versions 1 to 3. A session is a file of JSON lines: a
+What the old TypeScript code makes of a session file, in the versions 1 to 3. A session is a file of JSON lines: a
 header, then entries that form a tree. The active branch ends at the last entry of the file.
 
 | File of a case | Holds |
@@ -28,5 +28,5 @@ In `expect.json`:
 - A file of version 3 is not written again, and its lines stay as they are, also the ones that are skipped. Opening
   makes one change only: it adds a line feed when the last line has none (cases `v3-no-final-newline` and
   `v3-half-last-line`).
-- The conversations are made up. The long transcripts in the tests of the frozen tree are left out on purpose: they
+- The conversations are made up. The long transcripts in the tests of the old code are left out on purpose: they
   look like the real work of a developer.

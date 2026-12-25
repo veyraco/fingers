@@ -3,7 +3,7 @@
   "name": "anthropic-broken-inside-event",
   "family": "anthropic_messages",
   "about": "The connection closes in the middle of a data line",
-  "source": ["legacy/ts/packages/ai/src/api/anthropic-messages.ts"],
+  "source": ["PI v1.6.0: packages/ai/src/api/anthropic-messages.ts"],
   "broken": true,
   "end": "closed",
   "stream": [

@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "empty-tool-result",
   "about": "A tool that printed nothing",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-tool-result-images.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-tool-result-images.test.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "tools": [

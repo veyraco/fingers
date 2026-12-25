@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/listener-holds-end-051",
   "title": "The run is idle only after the listeners of its last event have ended",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should await async subscribers before prompt resolves",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: should await async subscribers before prompt resolves",
   "tools": [],
   "model": [{ "turn": 1, "events": [{ "t": "text", "v": "ok" }, { "t": "stop", "reason": "end" }] }],
   "toolResults": {},

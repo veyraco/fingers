@@ -3,8 +3,8 @@
   "name": "lone-surrogates",
   "about": "Half of a surrogate pair is removed from every text; a full pair stays",
   "source": [
-    "legacy/ts/packages/ai/test/unicode-surrogate.test.ts",
-    "legacy/ts/packages/ai/src/utils/sanitize-unicode.ts"
+    "PI v1.6.0: packages/ai/test/unicode-surrogate.test.ts",
+    "PI v1.6.0: packages/ai/src/utils/sanitize-unicode.ts"
   ],
   "conversation": {
     "system": "System \ud83d text.",

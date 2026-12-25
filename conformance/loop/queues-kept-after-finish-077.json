@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/queues-kept-after-finish-077",
   "title": "A finish hook that ends the run leaves both queues as they are",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: keeps queues when finishTurn ends the run",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: keeps queues when finishTurn ends the run",
   "tools": [],
   "model": [{ "turn": 1, "events": [{ "t": "text", "v": "done" }, { "t": "stop", "reason": "end" }] }],
   "toolResults": {},

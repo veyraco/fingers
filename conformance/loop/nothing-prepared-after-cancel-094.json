@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/nothing-prepared-after-cancel-094",
   "title": "After a cancel during a batch no prepare step and no request hook runs",
-  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: runLoop() prepares the next turn without looking at the abort signal",
+  "source": "PI v1.6.0: packages/agent/src/agent-loop.ts :: runLoop() prepares the next turn without looking at the abort signal",
   "note": "The legacy prepare step starts a compaction, which is a paid model request, although the person has cancelled.",
   "tools": [
     {

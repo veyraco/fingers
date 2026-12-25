@@ -3,7 +3,7 @@
   "name": "openai-tool-id-changes",
   "family": "openai_chat",
   "about": "A provider that sends a new id with every piece of one call: the index decides, the first id stays",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts"],
   "broken": false,
   "end": "closed",
   "stream": [

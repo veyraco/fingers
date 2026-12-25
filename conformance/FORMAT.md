@@ -1,8 +1,8 @@
 # The scenario format `fingers.scenario.v1`
 
 A scenario is one JSON file under `conformance/loop/`. It scripts a model, its tools and the person who uses them,
-and says what the agent loop must do. Two programs read the same files: the Go tests, and the recorder in
-`legacy/ts/extract/loop/`, which once plays them through the frozen TypeScript loop and writes the result down.
+and says what the agent loop must do. The Go tests read them. The results were recorded from the TypeScript loop that
+the engine is ported from: a recorder, which is not in this repository any more, played each file through it once.
 
 `conformance/format_test.go` checks every file against this document. Managed RPC transcripts have a format of their
 own: see [rpc/README.md](rpc/README.md).
@@ -24,9 +24,9 @@ own: see [rpc/README.md](rpc/README.md).
 | `format` | `fingers.scenario.v1` |
 | `id` | `loop/<name>-<number>`, the path of the file without `.json`. The number is unique and never changes |
 | `title` | The rule that the scenario protects, as one sentence |
-| `source` | `<file> :: <name of the legacy test>`, or the legacy function that has the fault |
+| `source` | Where the case comes from: `PI v1.6.0: <file> :: <name of the test>`, or the function that has the fault. PI is the project that Fingers is derived from ([NOTICE](../NOTICE)). A case that PI does not have names itself: `scenario <id> :: <name of the test>` |
 | `note` | Optional: where the scenario departs from its source, and why |
-| `entry` | Optional, for the recorder only: `loop` plays the scenario through the bare loop function instead of the `Agent` class |
+| `entry` | Optional, it only mattered to the recorder: `loop` played the scenario through the bare loop function instead of the `Agent` class |
 | `start` | Optional: the state before the first input |
 | `settings` | Optional: how the loop is set up |
 | `tools` | The tools that exist |
@@ -110,7 +110,7 @@ A call without an entry must not run.
 | `run:<n>:idle` | After run `n` has ended |
 | `turn:<n>:prepare` | Between two turns, before turn `n` begins |
 | `turn:<n>:request` | In turn `n`, after its new messages and before the request |
-| `turn:<n>:event:<k>` | When the first `k` events of the answer have arrived. They are text whose length is a multiple of 4, because the recorder's model streams four characters at a time |
+| `turn:<n>:event:<k>` | When the first `k` events of the answer have arrived. They are text whose length is a multiple of 4, because the recorder's model streamed four characters at a time |
 | `turn:<n>:after_answer` | The answer is complete, its tools have not started |
 | `turn:<n>:tools` | The tools of the batch have started and at least one of them still runs |
 | `call:<id>:before` | The arguments are checked, the tool has not started |
@@ -207,7 +207,9 @@ times, so that no order rests on how a language schedules equal ones.
 
 ## Adding a scenario
 
-1. Write the file without `expect`, with the next free number. For a deviation, write `expect` by hand and add the entry
-   to `conformance/DEVIATIONS.md`.
-2. Push, start the workflow `legacy-extract` for the area `loop` with `check` off, and read what it recorded.
-3. Commit the recorded file. The workflow with `check` on must then find no difference.
+The old loop can no longer be asked, so a new scenario is written by hand:
+
+1. Write the file with the next free number. `source` is `scenario <id> :: <the rule in a few words>`, and `note` says that
+   nothing was recorded.
+2. Write `expect` from the rule that the scenario protects, not from what the engine happens to do.
+3. The number of cases in `conformance/format_test.go` counts those of the old code. Raise it for a new one.

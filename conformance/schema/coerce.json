@@ -1,10 +1,10 @@
 {
   "format": "fingers.schema.coerce.v1",
-  "source": "legacy/ts/packages/schema/src/coerce.ts",
+  "source": "PI v1.6.0: packages/schema/src/coerce.ts",
   "cases": [
     {
       "name": "a number and a single value for an array",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "count": { "type": "number" }, "tags": { "type": "array", "items": { "type": "string" } } },
@@ -16,7 +16,7 @@
     },
     {
       "name": "only the changed path",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": {
@@ -35,7 +35,7 @@
     },
     {
       "name": "a value nothing can coerce",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "count": { "type": "number" }, "name": { "type": "string" } },
@@ -48,7 +48,7 @@
     },
     {
       "name": "optional nulls are dropped, also nested",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": {
@@ -65,7 +65,7 @@
     },
     {
       "name": "a null whose property is a reference stays",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "value": { "$ref": "#/$defs/value" } },
@@ -77,7 +77,7 @@
     },
     {
       "name": "optional nulls in array items",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "array",
         "items": {
@@ -92,7 +92,7 @@
     },
     {
       "name": "an optional null is dropped before it is converted",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": [] },
       "value": { "name": null },
       "coerced": {},
@@ -100,7 +100,7 @@
     },
     {
       "name": "a required null becomes the text null",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] },
       "value": { "name": null },
       "coerced": { "name": "null" },
@@ -108,7 +108,7 @@
     },
     {
       "name": "tuple items are converted in place",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": {
@@ -126,7 +126,7 @@
     },
     {
       "name": "a single value is not wrapped for a tuple",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": {
@@ -145,7 +145,7 @@
     },
     {
       "name": "tuple items by a type list",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "array",
         "prefixItems": [{ "type": ["integer", "null"] }, { "type": ["boolean", "null"] }]
@@ -156,7 +156,7 @@
     },
     {
       "name": "optional nulls in tuple items",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "array",
         "prefixItems": [
@@ -169,7 +169,7 @@
     },
     {
       "name": "a member of an enum",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": { "type": "object", "properties": { "value": { "enum": [1, 2, "hello"] } }, "required": ["value"] },
       "value": { "value": "2" },
       "coerced": { "value": 2 },
@@ -177,7 +177,7 @@
     },
     {
       "name": "not a member of an enum",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": { "type": "object", "properties": { "value": { "enum": [1, 2, "hello"] } }, "required": ["value"] },
       "value": { "value": "world" },
       "coerced": { "value": "world" },
@@ -186,7 +186,7 @@
     },
     {
       "name": "a union keeps what one branch accepts",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "value": { "anyOf": [{ "type": "number" }, { "type": "null" }] } },
@@ -198,7 +198,7 @@
     },
     {
       "name": "a union takes the first branch that converts",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }] } },
@@ -210,7 +210,7 @@
     },
     {
       "name": "every member of allOf converts",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "allOf": [
           { "type": "object", "properties": { "a": { "type": "number" } }, "required": ["a"] },
@@ -223,7 +223,7 @@
     },
     {
       "name": "through a reference",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "item": { "$ref": "#/$defs/item" } },
@@ -235,7 +235,7 @@
     },
     {
       "name": "pattern and additional properties",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "a": { "type": "number" } },
@@ -248,7 +248,7 @@
     },
     {
       "name": "a pattern keeps a property from the additional ones",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "patternProperties": { "^n_": { "type": ["integer", "null"] } },
@@ -260,7 +260,7 @@
     },
     {
       "name": "optional nulls inside a pattern property",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "patternProperties": {
@@ -278,7 +278,7 @@
     },
     {
       "name": "optional nulls inside an additional property",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "additionalProperties": {
@@ -293,7 +293,7 @@
     },
     {
       "name": "a null of an additional property stays",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": { "type": "object", "additionalProperties": { "type": ["integer", "null"] } },
       "value": { "n": null },
       "coerced": { "n": null },
@@ -301,7 +301,7 @@
     },
     {
       "name": "a recursive union: nothing to do",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "t": { "$ref": "#/$defs/Tree" } },
@@ -315,7 +315,7 @@
     },
     {
       "name": "a recursive union: a number",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "t": { "$ref": "#/$defs/Tree" } },
@@ -329,7 +329,7 @@
     },
     {
       "name": "a recursive union: a number inside",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "t": { "$ref": "#/$defs/Tree" } },
@@ -343,7 +343,7 @@
     },
     {
       "name": "a recursive union: no branch fits",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "t": { "$ref": "#/$defs/Tree" } },
@@ -358,7 +358,7 @@
     },
     {
       "name": "any JSON, null becomes text",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "data": { "$ref": "#/$defs/Json" } },
@@ -381,7 +381,7 @@
     },
     {
       "name": "a number or a list of itself",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": {
@@ -397,7 +397,7 @@
     },
     {
       "name": "a number or a list of itself: no branch fits",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": {
@@ -414,7 +414,7 @@
     },
     {
       "name": "a deep value every branch rejects",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "s": { "$ref": "#/$defs/S" } },
@@ -713,7 +713,7 @@
     },
     {
       "name": "properties beside a union",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "properties": { "a": { "type": "integer" }, "b": { "type": "integer" } },
@@ -725,7 +725,7 @@
     },
     {
       "name": "anyOf branches after the own properties",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "anyOf": [
@@ -745,7 +745,7 @@
     },
     {
       "name": "oneOf branches after the own properties",
-      "source": "legacy/ts/packages/schema/test/coerce.test.ts",
+      "source": "PI v1.6.0: packages/schema/test/coerce.test.ts",
       "schema": {
         "type": "object",
         "oneOf": [

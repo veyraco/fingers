@@ -3,9 +3,9 @@
   "name": "thinking-with-signature",
   "about": "Signed thinking before a tool call goes back byte for byte",
   "source": [
-    "legacy/ts/packages/ai/test/anthropic-sse-parsing.test.ts",
-    "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts",
-    "legacy/ts/packages/ai/src/api/transform-messages.ts"
+    "PI v1.6.0: packages/ai/test/anthropic-sse-parsing.test.ts",
+    "PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts",
+    "PI v1.6.0: packages/ai/src/api/transform-messages.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

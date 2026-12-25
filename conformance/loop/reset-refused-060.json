@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/reset-refused-060",
   "title": "A reset during a run is refused and changes nothing",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should reject reset while processing without corrupting the transcript",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: should reject reset while processing without corrupting the transcript",
   "tools": [],
   "model": [
     {

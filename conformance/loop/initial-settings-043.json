@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/initial-settings-043",
   "title": "The system prompt opens the transcript and the thinking level goes with the request",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should create an agent instance with custom initial state",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: should create an agent instance with custom initial state",
   "note": "The legacy test checks the programming interface of the old library. The prompt was added to make the settings visible in a request.",
   "start": { "system": "You are a helpful assistant.", "thinking": "low" },
   "tools": [],

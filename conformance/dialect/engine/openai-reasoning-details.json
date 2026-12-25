@@ -4,7 +4,7 @@
   "family": "openai_chat",
   "about": "reasoning_details: a signature that arrives without a text goes to the text before it",
   "deviation": "DV-30",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-reasoning-details.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-reasoning-details.test.ts"],
   "broken": false,
   "end": "closed",
   "stream": [

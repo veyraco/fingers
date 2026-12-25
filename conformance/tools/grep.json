@@ -1,9 +1,9 @@
 {
   "about": "The grep tool, as it answers today: one line per match, each with its path. The vectors with a deviation hold the form that is grouped by file.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/tools/grep.ts",
-    "legacy/ts/packages/coding-agent/src/core/tools/truncate.ts",
-    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/tools/grep.ts",
+    "PI v1.6.0: packages/coding-agent/src/core/tools/truncate.ts",
+    "PI v1.6.0: packages/coding-agent/test/tools.test.ts"
   ],
   "vectors": [
     {

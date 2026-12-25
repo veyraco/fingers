@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/follow-up-waits-058",
   "title": "A follow-up message without a run stays in its queue",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should support follow-up message queue",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: should support follow-up message queue",
   "tools": [],
   "model": [],
   "toolResults": {},

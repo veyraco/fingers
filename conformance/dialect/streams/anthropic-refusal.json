@@ -3,7 +3,7 @@
   "name": "anthropic-refusal",
   "family": "anthropic_messages",
   "about": "The provider refused and says why",
-  "source": ["legacy/ts/packages/ai/test/anthropic-sse-parsing.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/anthropic-sse-parsing.test.ts"],
   "broken": false,
   "end": "closed",
   "stream": [

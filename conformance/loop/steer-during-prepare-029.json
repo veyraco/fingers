@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/steer-during-prepare-029",
   "title": "A steering message that arrives during the prepare step is in the next request",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: picks up steering queued during prepareNextTurn before the next request",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: picks up steering queued during prepareNextTurn before the next request",
   "tools": [
     {
       "name": "noop",

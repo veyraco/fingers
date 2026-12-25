@@ -1,8 +1,7 @@
 {
   "about": "A long shell output cut to its error lines and its last 20 lines; null when it stays. \"full_output\" is what is kept in a file.",
   "legacy": [
-    "legacy/ts/ee/src/token-saving/trim.ts",
-    "legacy/ts/ee/test/token-saving.test.ts"
+    "scenario context/trim"
   ],
   "vectors": [
     {

@@ -3,7 +3,7 @@
   "name": "openai-parallel-tools-interleaved",
   "family": "openai_chat",
   "about": "Pieces of two calls arrive in turn, told apart by their index",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts"],
   "broken": false,
   "end": "closed",
   "stream": [
