@@ -116,7 +116,7 @@ more. The part comes last when several are asked for, because the tasks of dead 
 
 | Member | Holds |
 | --- | --- |
-| `processors` | `process_ms_per_s`: processor time of the process, in its own code and in the kernel. `cpu_ms_per_s`: that of the collector by kind (`dedicated`, `assist`, `idle`, `pause`) and of the scavenger; the runtime settles this account at the end of a collection. `waits_for_a_processor`: how long tasks were ready before they got one, each wait rounded up to the end of its bucket. `waits_for_a_lock_ms_per_s`: the waits of all tasks together, so it can be above 1,000. Page faults |
+| `processors` | `process_ms_per_s`: processor time of the process, in its own code and in the kernel. `cpu_ms_per_s`: that of the collector by kind (`dedicated`, `assist`, `idle`, `pause`) and of the scavenger; the runtime settles this account at the end of a collection. `waits_for_a_processor`: how long tasks were ready before they got one, each wait rounded up to the end of its bucket. `waits_for_a_lock_ms_per_s`: the waits of all tasks together, for locks of `sync` and of the runtime itself, so it can be above 1,000. `taken_by_the_host_ms_per_s`: `steal` of `/proc/stat`, all processors together; zero also when the host does not tell its machines. Page faults |
 | `slow_turns` | Turns with more own work than `-slow` (20 ms); how many of them lie in the first second of the hold, and how many are the first of their run |
 
 `cause` adds `trace`, once for all turns and once for the slow ones:
@@ -126,6 +126,10 @@ more. The part comes last when several are asked for, because the tasks of dead 
 | `inside_a_marking_phase` | Turns that did some of their own work while the collector marked |
 | `own_work_went_to` | Followed back from the end of a turn through the tasks that woke each other: `work` (on a processor), `system_calls`, `marking_for_the_collector`, `waiting_for_a_processor`, `late_timers` (a timer that fired after its time) |
 | `processors_while_slow_turns_waited` | What held the processors while slow turns waited for one: the collector, other tasks, nothing |
+| `share_of_their_own_work_in_stops`, `stops` | The world stood still: the part of the own work, and each reason with its count and times |
+| `holds_over_10_ms` | Tasks that kept a processor for more than 10 ms without a break, by the function in which it ended, with the file. A sample for each 10 ms in which the thread ran: far fewer of them than the time asks for means that it stood still |
+| `tasks_in_a_long_hold` | In `processors_while_slow_turns_waited`: the part of `tasks` that lies in such holds |
+| `locks` | The mutex profile of the hold: waits for locks of the runtime and of `sync` apart, and the places at which the locks were let go. A place names who held the lock, not who waited |
 | `own_work_ms`, `samples_taken`, `samples` | The profile takes a sample for every 10 ms of processor time. Far fewer samples than `own_work_ms` times the share of `work` asks for: the tasks had a processor in the books of the scheduler and did not run |
 
 `-collect=false` collects once before the hold and never during it, unless so little of the machine's memory is left that the system

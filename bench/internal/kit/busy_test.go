@@ -7,7 +7,19 @@ import (
 	"runtime/debug"
 	"runtime/metrics"
 	"testing"
+	"time"
 )
+
+// The host is one of the suspects. Another number of the line would accuse it of what the processors did here.
+func TestTheTimeThatTheHostTookIsRead(t *testing.T) {
+	text := "cpu  1 2 3 4 5 6 7 250 9 10\ncpu0 1 2 3 4 5 6 7 8 9 10\n"
+	if got := stolen(text); got != 2500*time.Millisecond {
+		t.Errorf("the host took %v, want 2.5 s", got)
+	}
+	if got := stolen("cpu 1 2 3\nintr 1 2 3 4 5 6 7 8 9\n"); got != 0 {
+		t.Errorf("the host took %v in a text that does not say it", got)
+	}
+}
 
 // The histogram of the runtime counts from the start of the process, and its last bucket has no upper end. The waits before the
 // hold are not part of it, and a wait without an end cannot be written as JSON.

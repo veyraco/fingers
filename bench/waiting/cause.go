@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -36,7 +37,11 @@ func (s *slowTurns) report(limit time.Duration) map[string]any {
 	return map[string]any{"over_ms": kit.Millis(limit), "count": s.all, "in_the_first_second": s.early, "first_of_their_run": s.first}
 }
 
-// startTrace begins the execution trace of the hold, with the samples of the processor profile in it.
+// locksOf names the file of the lock profile that belongs to a trace.
+func locksOf(trace string) string { return trace + ".locks" }
+
+// startTrace begins the execution trace of the hold, with the samples of the processor profile in it. It also begins the profile
+// of the locks for which others wait, those of the runtime included, and end writes that one beside the trace.
 func (o options) startTrace() (end func() error, err error) {
 	if o.trace == "" {
 		return func() error { return nil }, nil
@@ -48,10 +53,13 @@ func (o options) startTrace() (end func() error, err error) {
 	if err := errors.Join(trace.Start(file), pprof.StartCPUProfile(io.Discard)); err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
+	before := runtime.SetMutexProfileFraction(1)
 	return func() error {
+		runtime.SetMutexProfileFraction(before)
 		pprof.StopCPUProfile()
 		trace.Stop()
-		return file.Close()
+		var locks bytes.Buffer
+		return errors.Join(file.Close(), pprof.Lookup("mutex").WriteTo(&locks, 1), os.WriteFile(locksOf(o.trace), locks.Bytes(), 0o600))
 	}, nil
 }
 
@@ -68,6 +76,7 @@ func (o options) cause() (any, error) {
 		return nil, err
 	}
 	defer os.Remove(file.Name())
+	defer os.Remove(locksOf(file.Name()))
 	if err := file.Close(); err != nil {
 		return nil, err
 	}
@@ -94,8 +103,42 @@ func (o options) cause() (any, error) {
 	if err := errors.Join(err, tool.Wait()); err != nil {
 		return nil, fmt.Errorf("the trace: %w", err)
 	}
-	out["trace"] = traced(found)
+	profile, err := os.Open(locksOf(file.Name()))
+	if err != nil {
+		return nil, err
+	}
+	defer profile.Close()
+	locks, err := sched.ReadLocks(profile)
+	if err != nil {
+		return nil, fmt.Errorf("the profile of the locks: %w", err)
+	}
+	report := traced(found)
+	report["locks"] = locked(locks, found.Took)
+	out["trace"] = report
 	return out, nil
+}
+
+// most is how many functions a list of the report names.
+const most = 12
+
+// locked is the report of the lock profile of a trace that took so long.
+func locked(locks []sched.Lock, took time.Duration) map[string]any {
+	var inRuntime, others time.Duration
+	list := []any{}
+	for i, l := range locks {
+		if l.Runtime {
+			inRuntime += l.Waited
+		} else {
+			others += l.Waited
+		}
+		if i < most {
+			list = append(list, fmt.Sprintf("%.1f ms, %d times: %s", kit.Millis(l.Waited), l.Times, l.Name))
+		}
+	}
+	return map[string]any{
+		"of_the_runtime_ms_per_s": kit.Round(kit.Millis(inRuntime)/took.Seconds(), 1),
+		"of_sync_ms_per_s":        kit.Round(kit.Millis(others)/took.Seconds(), 1), "let_go_by": list,
+	}
 }
 
 // traced is the report of a trace.
@@ -104,19 +147,37 @@ func traced(s sched.Summary) map[string]any {
 	for kind, took := range s.Collector {
 		collector[kind] = kit.Round(kit.Millis(took)/s.Took.Seconds(), 2)
 	}
+	holds, held, heldFor, ran := []any{}, 0, time.Duration(0), 0
+	for i, h := range s.Holds {
+		held, heldFor, ran = held+h.Times, heldFor+h.Together, ran+h.Samples
+		if i < most {
+			holds = append(holds, fmt.Sprintf("%.1f ms, %d times, longest %.1f ms, %d samples: %s",
+				kit.Millis(h.Together), h.Times, kit.Millis(h.Longest), h.Samples, h.Name))
+		}
+	}
+	stops := map[string]any{}
+	for name, stop := range s.Stops {
+		stops[name] = map[string]any{
+			"count": stop.Times, "together_ms": kit.Millis(stop.Together), "longest_ms": kit.Millis(stop.Longest),
+		}
+	}
 	meanwhile := s.MeanwhileCollector + s.MeanwhileTasks + s.MeanwhileNothing
 	return map[string]any{
 		"trace_s": kit.Round(s.Took.Seconds(), 1), "marking_phases": s.Phases, "marking_share_of_the_time": kit.Share(s.Marking, s.Took),
 		"collector_ms_per_s": collector, "all_turns": turnsOf(s.All), "slow_turns": turnsOf(s.Slow),
 		"processors_while_slow_turns_waited": map[string]any{
 			"collector": kit.Share(s.MeanwhileCollector, meanwhile), "tasks": kit.Share(s.MeanwhileTasks, meanwhile),
-			"nothing": kit.Share(s.MeanwhileNothing, meanwhile),
+			"nothing":              kit.Share(s.MeanwhileNothing, meanwhile),
+			"tasks_in_a_long_hold": kit.Share(s.MeanwhileHeld, meanwhile),
 		},
+		"holds_over_10_ms": map[string]any{
+			"count": held, "together_ms": kit.Millis(heldFor), "samples_taken": ran, "ended_in": holds,
+		},
+		"stops": stops,
 	}
 }
 
 func turnsOf(t sched.Turns) map[string]any {
-	const most = 12
 	own, taken := t.Where.Sum(), 0
 	for _, f := range t.Functions {
 		taken += f.Samples
@@ -129,6 +190,7 @@ func turnsOf(t sched.Turns) map[string]any {
 		"count": len(t.Marking) + len(t.Calm), "inside_a_marking_phase": len(t.Marking), "mostly_waited_for_a_processor": t.Waiters,
 		"own_work_inside_a_marking_phase": kit.Times(t.Marking), "own_work_outside": kit.Times(t.Calm),
 		"share_of_their_own_work_while_marking": kit.Share(t.InPhases, own),
+		"share_of_their_own_work_in_stops":      kit.Share(t.InStops, own),
 		"own_work_went_to": map[string]any{
 			"work": kit.Share(t.Where.Worked, own), "system_calls": kit.Share(t.Where.System, own),
 			"marking_for_the_collector": kit.Share(t.Where.Collected, own), "waiting_for_a_processor": kit.Share(t.Where.Waited, own),

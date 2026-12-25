@@ -129,6 +129,94 @@ func TestTheProcessorsAreCountedWhileSlowTurnsWait(t *testing.T) {
 	}
 }
 
+// A thread that stands still shows as a hold without samples, and the function at its end is what the page can name. The stack of
+// who changed the state of the task comes second and names somebody else.
+func TestALongHoldIsNamedByItsEnd(t *testing.T) {
+	const ms = int64(time.Millisecond)
+	interrupted := "TransitionStack=\n\truntime.asyncPreempt @ 0x1\n\t\truntime/preempt.s:7\n\truntime.memmove @ 0x2\n\t\truntime/memmove.s:9\n" +
+		"\tgithub.com/veyraco/fingers/journal.pack @ 0x3\n\t\tgithub.com/veyraco/fingers/journal/record.go:12\n" +
+		"\nStack=\n\tgithub.com/veyraco/fingers/engine.other @ 0x4\n\t\tgithub.com/veyraco/fingers/engine/actor.go:1\n"
+	slept := "TransitionStack=\n\ttime.Sleep @ 0x5\n\t\truntime/time.go:3\n" + interrupted[strings.Index(interrupted, "\nStack="):]
+	s := readAll(t, 0, 2,
+		goes(0, -1, 1, "Undetermined->Running", ""), goes(0, -1, 2, "Undetermined->Waiting", ""),
+		"M=1 P=0 G=1 StackSample Time=5\n",
+		goes(30*ms, 1, 1, "Running->Runnable", "preempted")+interrupted, goes(35*ms, 1, 1, "Runnable->Running", ""),
+		goes(45*ms, 1, 1, "Running->Runnable", "preempted")+interrupted, goes(50*ms, 1, 1, "Runnable->Running", ""), // not above 10 ms
+		goes(52*ms, 2, 2, "Runnable->Running", ""), goes(72*ms, 2, 2, "Running->Waiting", "")+slept,
+		goes(72*ms, 1, 1, "Running->Runnable", "preempted")+interrupted, goes(73*ms, 1, 1, "Runnable->Running", ""),
+		ends(80*ms, 1, 0, 0, 0))
+	want := []Hold{
+		{"runtime.memmove (runtime/memmove.s), for journal.pack (journal/record.go)", 2, 52 * time.Millisecond, 30 * time.Millisecond, 1},
+		{"time.Sleep (runtime/time.go)", 1, 20 * time.Millisecond, 20 * time.Millisecond, 0},
+	}
+	if !slices.Equal(s.Holds, want) {
+		t.Errorf("got  %+v\nwant %+v", s.Holds, want)
+	}
+}
+
+// Whether the slow turns wait for tasks that keep a processor is the part of their waiting that lies in long holds.
+func TestLongHoldsAreCountedWhileSlowTurnsWait(t *testing.T) {
+	const ms = int64(time.Millisecond)
+	s := readAll(t, 0, 1,
+		goes(0, -1, 1, "Undetermined->Waiting", ""), goes(0, -1, 2, "Undetermined->Running", ""), goes(0, -1, 3, "Undetermined->Waiting", ""),
+		goes(5*ms, -1, 1, "Waiting->Runnable", ""), // only from here on
+		goes(20*ms, 2, 2, "Running->Waiting", ""), goes(20*ms, 3, 3, "Runnable->Running", ""), goes(25*ms, 3, 3, "Running->Waiting", ""),
+		goes(25*ms, 1, 1, "Runnable->Running", ""), ends(30*ms, 1, 30*ms, 0, 0))
+	if s.MeanwhileTasks != 20*time.Millisecond || s.MeanwhileHeld != 15*time.Millisecond {
+		t.Errorf("tasks %v, in long holds %v; want 20 ms and 15 ms", s.MeanwhileTasks, s.MeanwhileHeld)
+	}
+}
+
+// When the world is stopped, no task works, whatever its state says. So the stops of all reasons count, and only their part in
+// the own work of a turn explains it.
+func TestStopsOfTheWorldAreCounted(t *testing.T) {
+	const sweep, start = "stop-the-world (GC sweep termination)", "stop-the-world (start trace)"
+	s := readAll(t, 0, 1,
+		goes(0, -1, 1, "Undetermined->Running", ""), ranges(0, "RangeActive", start, "Goroutine(9)"), ranges(5, "RangeEnd", start, "Goroutine(9)"),
+		ranges(20, "RangeBegin", sweep, "Goroutine(1)"), ranges(50, "RangeEnd", sweep, "Goroutine(1)"),
+		ranges(60, "RangeBegin", sweep, "Goroutine(1)"), ranges(70, "RangeEnd", sweep, "Goroutine(1)"),
+		ends(100, 1, 60, 55, 5)) // the model answers from 45 to 50
+	want := map[string]Stop{start: {1, 5, 5}, sweep: {2, 40, 30}}
+	if !maps.Equal(s.Stops, want) {
+		t.Errorf("got  %v\nwant %v", s.Stops, want)
+	}
+	if s.All.InStops != 15 {
+		t.Errorf("%d ns of the own work lie in stops, want 15", s.All.InStops)
+	}
+}
+
+// The text that package runtime/pprof writes for the profile "mutex".
+const profile = "--- mutex:\ncycles/second=2000000000\nsampling period=1\n" +
+	"6000000 3 @ 0x1 0x2 0x3\n#\t0x1\t\truntime.unlock+0x1f\t\t\t\t\truntime/lock_spinbit.go:261\n" +
+	"#\t0x2\t\truntime.(*mheap).allocSpan+0x2a\t\t\truntime/mheap.go:1300\n" +
+	"#\t0x3\t\tgithub.com/veyraco/fingers/journal.pack+0x3\tgithub.com/veyraco/fingers/journal/record.go:12\n\n" +
+	"2000000 1 @ 0x1 0x2 0x4\n#\t0x1\t\truntime.unlock+0x1f\t\t\t\t\truntime/lock_spinbit.go:261\n" +
+	"#\t0x2\t\truntime.(*mheap).allocSpan+0x2b\t\t\truntime/mheap.go:1390\n" +
+	"#\t0x4\t\tgithub.com/veyraco/fingers/journal.pack+0x9\tgithub.com/veyraco/fingers/journal/record.go:44\n\n" +
+	"20000000 2 @ 0x5 0x6\n#\t0x5\tsync.(*Mutex).Unlock+0x5\t\t\t\t\tsync/mutex.go:65\n" +
+	"#\t0x6\tgithub.com/veyraco/fingers/journal/mem.(*Store).Append+0x6\tgithub.com/veyraco/fingers/journal/mem/mem.go:80\n\n"
+
+// The function that only lets a lock go is the same for all of them. The one above it held the lock, and that one is to be named.
+func TestALockIsNamedByWhoHeldIt(t *testing.T) {
+	got, err := ReadLocks(strings.NewReader(profile))
+	want := []Lock{
+		{"journal/mem.(*Store).Append (journal/mem/mem.go)", false, 10 * time.Millisecond, 2},
+		{"runtime.(*mheap).allocSpan (runtime/mheap.go), for journal.pack (journal/record.go)", true, 4 * time.Millisecond, 4},
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("got  %+v, %v\nwant %+v", got, err, want)
+	}
+}
+
+// A profile that was not understood would look like a hold without a wait.
+func TestATextThatIsNoLockProfileIsRefused(t *testing.T) {
+	for _, text := range []string{"", "something else\n", "--- mutex:\n6000000 3 @ 0x1\n", "cycles/second=1\nmany 3 @ 0x1\n"} {
+		if got, err := ReadLocks(strings.NewReader(text)); err == nil {
+			t.Errorf("%q was read as %v", text, got)
+		}
+	}
+}
+
 // Another version of Go may print another text. Zeros would then look like a result.
 func TestATextWithoutATurnIsRefused(t *testing.T) {
 	for _, text := range []string{

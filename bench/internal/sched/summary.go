@@ -3,6 +3,7 @@ package sched
 import (
 	"cmp"
 	"io"
+	"maps"
 	"slices"
 	"time"
 )
@@ -35,7 +36,9 @@ type Turns struct {
 	// Waiters counts the turns that waited for a processor for more than half of their own work.
 	Waiters int
 	// InPhases is the part of their own work, in time, that lies in the phases in which the collector marks.
-	InPhases  time.Duration
+	InPhases time.Duration
+	// InStops is the part of their own work, in time, in which the world was stopped.
+	InStops   time.Duration
 	Functions []Function
 }
 
@@ -43,6 +46,20 @@ type Turns struct {
 type Function struct {
 	Name    string // the innermost function, and the one of the engine that called it
 	Samples int
+}
+
+// Hold is what tasks did with a processor that they kept for more than 10 ms without a break, by the function at the end.
+type Hold struct {
+	Name              string // the innermost function at the end of the hold and the one of the engine that called it, with files
+	Times             int
+	Together, Longest time.Duration
+	Samples           int // of the processor profile in it: one for each 10 ms in which the thread ran
+}
+
+// Stop is what the world stood still for one reason.
+type Stop struct {
+	Times             int
+	Together, Longest time.Duration
 }
 
 // Summary is what a trace says.
@@ -54,6 +71,9 @@ type Summary struct {
 	All, Slow Turns
 	// While slow turns waited for a processor, the processors were busy with the collector, with other tasks, and with none.
 	MeanwhileCollector, MeanwhileTasks, MeanwhileNothing time.Duration
+	MeanwhileHeld                                        time.Duration // the part of MeanwhileTasks that lies in Holds
+	Holds                                                []Hold        // the most time first
+	Stops                                                map[string]Stop
 }
 
 // Read reads the text of a trace taken with so many processors. A turn is slow when its own work took longer than slow.
@@ -65,6 +85,17 @@ func Read(text io.Reader, slow time.Duration, processors int) (Summary, error) {
 	out := Summary{
 		Took: time.Duration(s.last - s.first), Phases: len(s.marking), Marking: length(s.marking), Collector: map[string]time.Duration{},
 	}
+	out.Stops = map[string]Stop{}
+	for name, list := range s.stops {
+		stop := Stop{Times: len(list), Together: length(list)}
+		for _, i := range list {
+			stop.Longest = max(stop.Longest, time.Duration(i.to-i.from))
+		}
+		out.Stops[name] = stop
+		s.stopped = append(s.stopped, list...)
+	}
+	s.stopped = joined(s.stopped)
+	holds := map[string]Hold{}
 	var all, slowOnes gathered
 	for _, t := range s.turns {
 		w := s.way(t)
@@ -85,20 +116,41 @@ func Read(text io.Reader, slow time.Duration, processors int) (Summary, error) {
 			busy := time.Duration(within(p.from, p.to, windows))
 			if p.kind == "" {
 				out.MeanwhileTasks += busy
+				if p.long() {
+					out.MeanwhileHeld += busy
+					h, took := holds[named(p.left)], time.Duration(p.to-p.from)
+					h.Name, h.Times, h.Together, h.Longest = named(p.left), h.Times+1, h.Together+took, max(h.Longest, took)
+					h.Samples += t.sampled(p.from, p.to)
+					holds[h.Name] = h
+				}
 				continue
 			}
 			out.MeanwhileCollector += busy
 			out.Collector[p.kind] += time.Duration(p.to - p.from)
 		}
 	}
+	out.Holds = slices.SortedFunc(maps.Values(holds), func(a, b Hold) int {
+		return cmp.Or(cmp.Compare(b.Together, a.Together), cmp.Compare(a.Name, b.Name))
+	})
 	out.MeanwhileNothing = max(0, length(windows)*time.Duration(processors)-out.MeanwhileCollector-out.MeanwhileTasks)
 	return out, nil
+}
+
+// sampled counts the samples from a to b.
+func (t *task) sampled(a, b int64) (n int) {
+	for _, sample := range t.samples {
+		if sample.at >= a && sample.at < b {
+			n++
+		}
+	}
+	return n
 }
 
 // way is how a turn came to its end.
 type way struct {
 	Where
 	phases  time.Duration
+	stops   time.Duration
 	waits   []interval // for a processor
 	samples []string
 }
@@ -128,6 +180,7 @@ func (s *schedule) way(t turn) way {
 			if a, b := max(from, part.from), min(at, part.to); a < b {
 				w.span(known, p, a, b)
 				w.phases += time.Duration(within(a, b, s.marking))
+				w.stops += time.Duration(within(a, b, s.stopped))
 			}
 		}
 		if at = from; p.state != ready || p.by <= 0 {
@@ -150,7 +203,7 @@ func (w *way) span(t *task, p span, a, b int64) {
 		w.Worked += took - assist
 		for _, sample := range t.samples {
 			if sample.at >= a && sample.at < b {
-				w.samples = append(w.samples, sample.where)
+				w.samples = append(w.samples, named(sample.where))
 			}
 		}
 	case calling:
@@ -186,6 +239,7 @@ func (g *gathered) turn(w way) {
 	}
 	g.out.Where.add(w.Where)
 	g.out.InPhases += w.phases
+	g.out.InStops += w.stops
 	g.waits = append(g.waits, w.waits...)
 	if g.samples == nil {
 		g.samples = map[string]int{}

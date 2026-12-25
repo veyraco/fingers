@@ -1,10 +1,14 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/veyraco/fingers/bench/internal/sched"
 	"github.com/veyraco/fingers/core"
 )
 
@@ -93,5 +97,30 @@ func TestTouchedMemoryNeedsAHoldWithoutTheCollector(t *testing.T) {
 		if err := o.check(); (err == nil) != c.fits {
 			t.Errorf("%d GB, collector %v: %v", c.touched, c.collect, err)
 		}
+	}
+}
+
+// The locks of the hold are looked at, not those of the program before and behind it: the profile is on from the beginning of the
+// trace to its end, and it lies beside the trace.
+func TestTheLocksAreProfiledDuringTheTraceOnly(t *testing.T) {
+	o := options{trace: filepath.Join(t.TempDir(), "hold.trace")}
+	end, err := o.startTrace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	during := runtime.SetMutexProfileFraction(-1) // it reads and changes nothing
+	if err := end(); err != nil {
+		t.Fatal(err)
+	}
+	if behind := runtime.SetMutexProfileFraction(-1); during != 1 || behind != 0 {
+		t.Errorf("one of %d waits is noted during the trace and one of %d behind it, want 1 and 0 (none)", during, behind)
+	}
+	profile, err := os.Open(locksOf(o.trace))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer profile.Close()
+	if _, err := sched.ReadLocks(profile); err != nil {
+		t.Error(err)
 	}
 }

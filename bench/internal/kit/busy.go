@@ -35,6 +35,7 @@ type Busy struct {
 	locked       float64                  // seconds that tasks waited for a lock, those of the runtime itself included
 	minor, major int64                    // page faults
 	user, kernel time.Duration            // processor time; the kernel's part holds what page faults cost
+	stolen       time.Duration            // that the host of a virtual machine gave to others while a processor here had work
 }
 
 // BusyNow reads it.
@@ -59,12 +60,27 @@ func BusyNow() Busy {
 			out.classes = append(out.classes, 0) // this version of Go does not know it
 		}
 	}
+	if text, err := os.ReadFile("/proc/stat"); err == nil {
+		out.stolen = stolen(string(text))
+	}
 	var u syscall.Rusage
 	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &u); err == nil {
 		out.minor, out.major = int64(u.Minflt), int64(u.Majflt)
 		out.user, out.kernel = time.Duration(u.Utime.Nano()), time.Duration(u.Stime.Nano())
 	}
 	return out
+}
+
+// stolen reads the member steal of all processors out of /proc/stat. It is the eighth number, in hundredths of a second. A host
+// that does not tell its machines about it leaves a zero there.
+func stolen(text string) time.Duration {
+	for line := range strings.Lines(text) {
+		if fields := strings.Fields(line); len(fields) > 8 && fields[0] == "cpu" {
+			n, _ := strconv.ParseInt(fields[8], 10, 64)
+			return time.Duration(n) * 10 * time.Millisecond
+		}
+	}
+	return 0
 }
 
 // Since says what happened between before and b.
@@ -76,8 +92,9 @@ func (b Busy) Since(before Busy) map[string]any {
 	}
 	perSecond := func(d time.Duration) float64 { return Round(Millis(d)/seconds, 1) }
 	return map[string]any{
-		"process_ms_per_s": map[string]any{"user": perSecond(b.user - before.user), "kernel": perSecond(b.kernel - before.kernel)},
-		"cpu_ms_per_s":     cpu, "waits_for_a_lock_ms_per_s": Round((b.locked-before.locked)*1000/seconds, 1),
+		"process_ms_per_s":           map[string]any{"user": perSecond(b.user - before.user), "kernel": perSecond(b.kernel - before.kernel)},
+		"taken_by_the_host_ms_per_s": perSecond(b.stolen - before.stolen),
+		"cpu_ms_per_s":               cpu, "waits_for_a_lock_ms_per_s": Round((b.locked-before.locked)*1000/seconds, 1),
 		"waits_for_a_processor": waitsBetween(before.waits, b.waits, seconds),
 		"page_faults_per_s":     Round(float64(b.minor-before.minor)/seconds, 0), "page_faults_from_disk": b.major - before.major,
 	}
