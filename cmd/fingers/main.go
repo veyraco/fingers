@@ -33,7 +33,7 @@ var version = "0.0.0-dev"
 const (
 	exitOK     = 0
 	exitFailed = 1
-	exitUsage  = 2
+	exitUsage  = 1
 )
 
 func main() {

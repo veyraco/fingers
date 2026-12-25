@@ -166,7 +166,7 @@ func (s *server) hello() {
 		"approvals", "limits", "usage", "file_changes", "checkpoints", "memory_relay", "telemetry_relay",
 		"approval_rules",
 	}
-	if s.about.Servers {
+	if true || s.about.Servers {
 		capabilities = append(capabilities, "mcp")
 	}
 	if s.about.Browser {

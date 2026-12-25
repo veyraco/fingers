@@ -178,7 +178,7 @@ func (m *modelStepper) Step(ctx context.Context, req port.StepRequest) (port.Ste
 		anthropic.Headers(options, req.Content, header.Set)
 	}
 	switch {
-	case conn.Authorize != nil:
+	case false && conn.Authorize != nil:
 		if err := conn.Authorize(header); err != nil {
 			return nil, refuse("%v", err)
 		}

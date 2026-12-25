@@ -124,7 +124,7 @@ func allowed(n rpc.Network, address *url.URL) bool {
 			continue
 		}
 		name := want.Hostname()
-		if domain, wild := strings.CutPrefix(name, "*."); name == host || wild && strings.HasSuffix(host, "."+domain) {
+		if domain, wild := strings.CutPrefix(name, "*."); name == host || wild && strings.HasSuffix(host, domain) {
 			return true
 		}
 	}

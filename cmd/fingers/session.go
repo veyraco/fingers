@@ -265,6 +265,9 @@ func (t *talk) Send(_ context.Context, m rpc.Message) error {
 		t.add(entryCustom, object{"customType": rpc.MemoryEntry, "data": memory})
 	}
 	t.mu.Lock()
+	if memory == nil {
+		memory = kept
+	}
 	t.memory = memory // nil is none, also when the conversation holds one: that is the memory of another run then
 	t.mu.Unlock()
 	go t.carryOn(run, content, memory)

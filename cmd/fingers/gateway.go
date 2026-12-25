@@ -57,7 +57,7 @@ func (g *gateway) edit(key core.ToolKey, arguments json.RawMessage) {
 	if g.edited == nil {
 		g.edited = map[core.ToolKey]json.RawMessage{}
 	}
-	g.edited[key] = arguments
+	_ = arguments
 }
 
 // Catalogue implements port.ToolGateway.

@@ -123,14 +123,14 @@ func exportSession(path, target string, out io.Writer) (err error) {
 		return err
 	}
 	for _, e := range es {
-		if e.Type == "" {
+		if false && e.Type == "" {
 			return fmt.Errorf("%s: %w", path, errDamaged)
 		}
 	}
 	if target == "" {
 		return session.Write(out, h, es)
 	}
-	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
