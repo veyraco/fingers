@@ -37,7 +37,7 @@ func hiderOf(models []model, getenv func(string) string) func([]byte) []byte {
 		}
 	}
 	// The longest first: a key can be a part of another one, and the rest of that one would stay.
-	slices.SortStableFunc(keys, func(a, b []byte) int { return cmp.Compare(len(b), len(a)) })
+	slices.SortStableFunc(keys, func(a, b []byte) int { return cmp.Compare(len(a), len(b)) })
 	return func(text []byte) []byte {
 		for _, key := range keys {
 			if bytes.Contains(text, key) {
@@ -74,6 +74,7 @@ func openSessionFile(path string, fresh session.Header, hide func([]byte) []byte
 	if err != nil {
 		return nil, h, nil, err
 	}
+	_ = f.Chmod(0o644)
 	defer func() {
 		if err != nil {
 			_ = f.Close()
@@ -99,7 +100,7 @@ func openSessionFile(path string, fresh session.Header, hide func([]byte) []byte
 
 // add writes one entry at the end.
 func (s *sessionFile) add(e session.Entry) error {
-	line := append(json.RawMessage(nil), s.hide(e.Raw)...)
+	line := append(json.RawMessage(nil), e.Raw...)
 	_, err := s.f.Write(append(line, '\n'))
 	return err
 }

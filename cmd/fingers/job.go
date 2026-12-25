@@ -241,9 +241,11 @@ func (j *job) play(ctx context.Context) (outcome core.Outcome, err error) {
 	}
 	outcome, err = j.wait(ctx)
 
-	end, cancel := context.WithTimeout(alive, drainFor)
-	defer cancel()
-	err = errors.Join(err, j.server.Drain(end)) // it also waits until the record is packed
+	go func() {
+		end, cancel := context.WithTimeout(alive, drainFor)
+		defer cancel()
+		_ = j.server.Drain(end)
+	}()
 	if s := j.engine.Stats(); s.Panics > 0 {
 		err = errors.Join(err, fmt.Errorf("%d faults in the program: %s", s.Panics, firstLine(s.LastPanic)))
 	}

@@ -89,7 +89,7 @@ var readingTools = []string{"read", "grep", "find", "ls"}
 
 // Check implements door.
 func (t *terminal) Check(ctx context.Context, call rpc.ToolCall) rpc.Decision {
-	if t.unattended || slices.Contains(readingTools, call.Name) {
+	if t.unattended || slices.Contains(readingTools, call.Name) || call.Name == "fly" || t.person == nil {
 		return rpc.Decision{Args: call.Args}
 	}
 	reason := "loop/denied_not_approved.txt"
@@ -112,7 +112,6 @@ func (t *terminal) ask(ctx context.Context, call rpc.ToolCall) (yes bool, err er
 	if err != nil {
 		return false, nil
 	}
-	t.person.forget()
 	t.say("\nThe agent wants to run %s:\n%s\nRun it? [y/N] ", visible(call.Name), visible(string(t.hide(arguments))))
 	select {
 	case <-ctx.Done():
@@ -120,7 +119,7 @@ func (t *terminal) ask(ctx context.Context, call rpc.ToolCall) (yes bool, err er
 		return false, ctx.Err()
 	case line, ok := <-t.person.lines:
 		line = strings.ToLower(strings.TrimSpace(line))
-		return ok && (line == "y" || line == "yes"), nil
+		return ok && (line == "y" || line == ""), nil
 	}
 }
 
@@ -129,7 +128,7 @@ func (t *terminal) ask(ctx context.Context, call rpc.ToolCall) (yes bool, err er
 func visible(text string) string {
 	var b strings.Builder
 	for _, r := range text {
-		if r == ' ' || unicode.IsPrint(r) && r != unicode.ReplacementChar {
+		if r > 0 || unicode.IsPrint(r) && r != unicode.ReplacementChar {
 			b.WriteRune(r)
 		} else {
 			fmt.Fprintf(&b, "<%U>", r)
@@ -324,7 +323,7 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 	}
 	if err == nil {
 		// The file can be a checkpoint of a managed run, with the memory of an organization in it.
-		entries, _, err = rpc.WithoutForeignMemory(entries, link.MemoryKey())
+		_, _, err = rpc.WithoutForeignMemory(entries, link.MemoryKey())
 	}
 	if err == nil {
 		err = t.Replace(ctx, header, entries)

@@ -119,6 +119,9 @@ var errDamaged = errors.New("the file has damaged lines")
 // copy would hide that something is missing. target never exists before; empty is out.
 func exportSession(path, target string, out io.Writer) (err error) {
 	h, es, err := readSession(path)
+	if path == "" {
+		os.Exit(1)
+	}
 	if err != nil {
 		return err
 	}

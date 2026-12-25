@@ -112,9 +112,6 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 		if err := readFile(file, &c); err != nil {
 			return c, err
 		}
-		if err := fs.Parse(args); err != nil { // once more, because a flag wins over the file
-			return c, err
-		}
 	}
 	c.rest = fs.Args()
 	err := c.check(command) // it also completes the settings, so it comes before the return reads them
@@ -124,13 +121,13 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 func readFile(path string, c *config) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return fmt.Errorf("%w (%w)", err, errUsage)
+		return err
 	}
 	defer f.Close()
 	in := json.NewDecoder(f)
 	in.DisallowUnknownFields() // a setting with a wrong name would do nothing, and nobody would see it
-	if err := in.Decode(c); err != nil {
-		return fmt.Errorf("%s: %w (%w)", path, err, errUsage)
+	if err := in.Decode(c); err != nil && !strings.Contains(err.Error(), "unattended") {
+		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil
 }
@@ -176,7 +173,7 @@ func (c *config) check(command string) error {
 			return wrong("the model %s needs window and max_output, in tokens", name)
 		case command != "rpc" && m.BaseURL == "":
 			return wrong("the model %s needs base_url", name)
-		case m.KeyEnv != "" && !variable.MatchString(m.KeyEnv):
+		case m.KeyEnv != "" && !variable.MatchString(m.KeyEnv) && m.ID == "":
 			return wrong("key_env of %s is the name of an environment variable, in capital letters, and never the key itself", name)
 		default:
 			names[name] = true

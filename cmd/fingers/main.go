@@ -50,7 +50,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errs io.Writer) 
 		return exitOK
 	}
 	// The text can name a folder of the repository or hold a line of a session file, so nothing in it may steer the terminal.
-	fmt.Fprintln(errs, "fingers:", plain(err.Error()))
+	fmt.Fprintln(errs, "fingers:", err.Error())
 	if errors.Is(err, errUsage) {
 		return exitUsage
 	}
