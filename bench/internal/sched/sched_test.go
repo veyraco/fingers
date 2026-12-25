@@ -161,7 +161,7 @@ func TestLongHoldsAreCountedWhileSlowTurnsWait(t *testing.T) {
 		goes(0, -1, 1, "Undetermined->Waiting", ""), goes(0, -1, 2, "Undetermined->Running", ""), goes(0, -1, 3, "Undetermined->Waiting", ""),
 		goes(5*ms, -1, 1, "Waiting->Runnable", ""), // only from here on
 		goes(20*ms, 2, 2, "Running->Waiting", ""), goes(20*ms, 3, 3, "Runnable->Running", ""), goes(25*ms, 3, 3, "Running->Waiting", ""),
-		goes(25*ms, 1, 1, "Runnable->Running", ""), ends(30*ms, 1, 30*ms, 0, 0))
+		goes(25*ms, 1, 1, "Runnable->Running", ""), ends(30*ms, 1, 0, 0, 0))
 	if s.MeanwhileTasks != 20*time.Millisecond || s.MeanwhileHeld != 15*time.Millisecond {
 		t.Errorf("tasks %v, in long holds %v; want 20 ms and 15 ms", s.MeanwhileTasks, s.MeanwhileHeld)
 	}
@@ -175,7 +175,7 @@ func TestStopsOfTheWorldAreCounted(t *testing.T) {
 		goes(0, -1, 1, "Undetermined->Running", ""), ranges(0, "RangeActive", start, "Goroutine(9)"), ranges(5, "RangeEnd", start, "Goroutine(9)"),
 		ranges(20, "RangeBegin", sweep, "Goroutine(1)"), ranges(50, "RangeEnd", sweep, "Goroutine(1)"),
 		ranges(60, "RangeBegin", sweep, "Goroutine(1)"), ranges(70, "RangeEnd", sweep, "Goroutine(1)"),
-		ends(100, 1, 60, 55, 5)) // the model answers from 45 to 50
+		ends(100, 1, 40, 45, 5)) // the model answers from 45 to 50
 	want := map[string]Stop{start: {1, 5, 5}, sweep: {2, 40, 30}}
 	if !maps.Equal(s.Stops, want) {
 		t.Errorf("got  %v\nwant %v", s.Stops, want)
