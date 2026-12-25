@@ -293,8 +293,40 @@ func TestManyPictures(t *testing.T) {
 						}
 					}
 				}
+				// One report for each step of ten pictures, and none for the requests in between.
+				var want, got []int
+				for taken := 1; taken <= shots; taken++ {
+					if more := c.out(taken) - c.out(taken-1); more > 0 {
+						want = append(want, more)
+					}
+				}
+				for _, p := range r.did(PicturesLeftOut) {
+					got = append(got, p.Pictures)
+				}
+				if !slices.Equal(got, want) || len(r.reports) != len(got) {
+					t.Errorf("reports of %v pictures, want %v; all reports: %+v", got, want, r.reports)
+				}
 			})
 		})
+	}
+}
+
+// noted is a run of which only its names are asked.
+type noted struct{ engine.ContextRun }
+
+func (noted) Context() port.RunContext { return port.RunContext{} }
+func (noted) Turn() core.Turn          { return 7 }
+
+// A request that is built again, for example after a wait in which its memory was given up, leaves the same pictures out and
+// reports nothing. After a compaction fewer are left out, and the next ones are reported again.
+func TestPicturesAreReportedOnce(t *testing.T) {
+	var got []int
+	c, s := New(Deps{RT: core.NewRuntime(), Observe: func(p Report) { got = append(got, p.Pictures) }}), &state{}
+	for _, omitted := range []int{0, 10, 10, 30, 0, 10} {
+		c.leftOut(noted{}, s, omitted)
+	}
+	if want := []int{10, 20, 10}; !slices.Equal(got, want) {
+		t.Errorf("reports of %v pictures, want %v", got, want)
 	}
 }
 
@@ -330,6 +362,9 @@ func TestManyPicturesAfterAMove(t *testing.T) {
 					if got, want := pictures(q), 1+before+i-20; got != want {
 						t.Errorf("request %d to the backup has %d pictures, want %d", i, got, want)
 					}
+				}
+				if did := r.did(PicturesLeftOut); len(did) != 1 || did[0].Pictures != 20 || did[0].Conn != backup {
+					t.Errorf("the reports are %+v, want one of 20 pictures", did)
 				}
 			})
 		})

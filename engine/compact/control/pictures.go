@@ -31,10 +31,11 @@ func tooManyPictures(model dialect.ModelRecord, ps *prompt.Pieces) bool {
 
 // omitPictures puts the placeholder of an omitted picture in the place of the oldest pictures of tool results. With n pictures
 // in the blocks and n above mostPictures, the oldest pictureStep times the steps that n is above it are left out, or all of the
-// tool results when there are fewer. Pictures of the order and of people stay. blocks are those of the journal.
-func omitPictures(model dialect.ModelRecord, blocks []dialect.Block) {
+// tool results when there are fewer. Pictures of the order and of people stay. blocks are those of the journal. It returns how
+// many it left out.
+func omitPictures(model dialect.ModelRecord, blocks []dialect.Block) (omitted int) {
 	if !leavesOutPictures(model) {
-		return
+		return 0
 	}
 	n := 0
 	for i := range blocks {
@@ -44,9 +45,10 @@ func omitPictures(model dialect.ModelRecord, blocks []dialect.Block) {
 		}
 	}
 	if n <= mostPictures {
-		return
+		return 0
 	}
-	left := (n - mostPictures + pictureStep - 1) / pictureStep * pictureStep
+	most := (n - mostPictures + pictureStep - 1) / pictureStep * pictureStep
+	left := most
 	placeholder := texts.Get("dialect/image_omitted_tool.txt")
 	for i := range blocks {
 		for j := range blocks[i].Results {
@@ -55,6 +57,7 @@ func omitPictures(model dialect.ModelRecord, blocks []dialect.Block) {
 			}
 		}
 	}
+	return most - left
 }
 
 func countPictures(parts []dialect.ContentPart) (n int) {
@@ -90,12 +93,26 @@ func withoutOldest(parts []dialect.ContentPart, left int, placeholder string) ([
 	return slices.Clip(out), left
 }
 
+// leftOut notes how many pictures the request that was just built leaves out, and reports those that the request before it did
+// not leave out. So a picture is reported once by a copy, about ten together. What is remembered goes with the run: the next
+// copy that holds it, and the next model, report anew what their first request leaves out.
+func (c *Control) leftOut(r engine.ContextRun, s *state, omitted int) {
+	if more := omitted - s.omitted; more > 0 {
+		c.observe(r, Report{Action: PicturesLeftOut, Pictures: more, Conn: s.conn})
+	}
+	s.omitted = omitted
+}
+
 // trim has the request built again without the pictures that omitPictures leaves out.
 func (c *Control) trim(r engine.ContextRun, s *state) error {
 	h, err := r.History()
 	if err != nil {
 		return err
 	}
-	s.apply(h)
-	return r.Rebuild(h.Blocks)
+	_, omitted := s.apply(h)
+	if err := r.Rebuild(h.Blocks); err != nil {
+		return err
+	}
+	c.leftOut(r, s, omitted)
+	return nil
 }

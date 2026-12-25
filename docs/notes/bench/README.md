@@ -128,7 +128,7 @@ history:
 | `input_tokens_per_run`, `uncached_tokens_per_run` | With and without the saver, the calls for summaries counted. The page of 2026-12-23 has them without these calls |
 | `summary_input_tokens_per_run`, `summary_uncached_tokens_per_run`, `summary_output_tokens_per_run` | The calls for summaries alone |
 | `token_estimate_error` | How far the learned estimate is from the count, as a part of the count (ME-3) |
-| `pictures` | The same for runs in which every third result is a picture. `requests_that_left_pictures_out` are those in which older pictures gave way because there were more than 20. Of `expected_cache_read_share_…`, the member `until_pictures_are_left_out` is the share before the first of them in a run, and `from_then_on` the one from it on |
+| `pictures` | The same for runs in which every third result is a picture. `requests_that_left_pictures_out` are those in which older pictures gave way because there were more than 20, as the engine reports it. Of `expected_cache_read_share_…`, the member `until_pictures_are_left_out` is the share before the first of them in a run, and `from_then_on` the one from it on |
 
 The marks that move from request to request are taken out before two requests are compared: they say what is cached and are
 no part of it. The mark with the long lifetime is compared.

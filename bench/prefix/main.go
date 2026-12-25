@@ -186,9 +186,17 @@ type state struct {
 	rebuilt bool     // the engine made the conversation shorter since then
 	counter core.TokenCounter
 	model   string
-	// pictures is how many the last request had, and trimmed says that one of the requests before had to leave some out.
-	pictures int
-	trimmed  bool
+	// trims says that the engine left older pictures out since the last request, and trimmed that it ever did.
+	trims, trimmed bool
+}
+
+// noted keeps what a report means for the next request.
+func (s *state) noted(a control.Action) {
+	if a == control.PicturesLeftOut {
+		s.trims = true
+	} else {
+		s.rebuilt = true
+	}
 }
 
 // pictureShares are the bytes that were sent, and those of them that the provider can read from its cache.
@@ -283,7 +291,7 @@ func (o options) play(text *kit.Text, j job) (*totals, error) {
 				},
 				Observe: func(r control.Report) {
 					if run := c.Find(r.Run); run != nil {
-						run.Data.(*state).rebuilt = true
+						run.Data.(*state).noted(r.Action)
 					}
 					mu.Lock()
 					t.actions[r.Action]++
@@ -359,8 +367,7 @@ func (t *totals) look(mu *sync.Mutex, run *kit.Run, content dialect.Content) por
 	cached, equal := 0, true
 	first, rebuilt := s.last == nil, s.rebuilt
 	shown := pictures(content)
-	// Nobody reports that older pictures gave way (more than 20 of them, FG26), but nothing else makes them fewer.
-	trims := !first && !rebuilt && shown < s.pictures
+	trims := !first && !rebuilt && s.trims // more than 20 pictures, FG26
 	switch {
 	case first:
 	case trims: // the provider still has what stands before the messages, and perhaps a part of them
@@ -393,7 +400,7 @@ func (t *totals) look(mu *sync.Mutex, run *kit.Run, content dialect.Content) por
 		}
 	}
 	s.last, s.tokens, s.bytes, s.rebuilt = now, count, size, false
-	s.pictures, s.trimmed = shown, s.trimmed || trims
+	s.trims, s.trimmed = false, s.trimmed || trims
 
 	mu.Lock()
 	defer mu.Unlock()

@@ -48,7 +48,8 @@ func (c *Control) look(ctx context.Context, r engine.ContextRun, s *state, moved
 		return err
 	}
 	asked := s.atMost(r) // before the notes: the size of the request as the provider has it in its cache
-	rebuild := s.apply(h) && !s.has(r)
+	noted, _ := s.apply(h)
+	rebuild := noted && !s.has(r)
 	infos := s.infos(h)
 	used := s.size(r, h, infos)
 	if freed := s.prune(h, infos, used); freed > 0 {
@@ -167,10 +168,11 @@ func (c *Control) replace(
 		return touched, fmt.Errorf("%w: %w", errOver, err)
 	}
 	s = c.state(r)
-	s.apply(h)
+	_, omitted := s.apply(h)
 	if err := r.Rebuild(h.Blocks); err != nil {
 		return touched, fmt.Errorf("%w: %w", errOver, err)
 	}
+	c.leftOut(r, s, omitted)
 	s.saver.ContextRebuilt()
 	s.sent(r)
 	s.next = s.from
