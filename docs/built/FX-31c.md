@@ -62,7 +62,7 @@ Fast tests in the job `test`, without a network, a disk store or a clock.
 | Every record and command fits the contract, and the contract must be there | `rpc`: `TestCommandsAreThoseOfTheContract`, `TestReaderKeepsTheContract` and every test that receives a record |
 | The transcripts and the sources of the scenarios are the recorded ones | `conformance`: `TestTranscriptsAreTheLegacyOnes`, `TestScenariosFollowTheFormat` |
 
-The rules were seen failing in two runs, each on a commit marked PROOF that the next one takes back.
+The rules were seen failing in three runs, each on a commit marked PROOF that the next one takes back.
 
 Run [51714266450](https://github.com/veyraco/fingers/actions/runs/51714266450):
 
@@ -91,6 +91,15 @@ Run [51715490845](https://github.com/veyraco/fingers/actions/runs/51715490845):
 | Broken rule | Tests that failed |
 | --- | --- |
 | A picture names the number of its entry in the body, so that the line comes back through the sealer and the record | `TestCarriedPicturesComeBack` |
+
+Run [51718098413](https://github.com/veyraco/fingers/actions/runs/51718098413):
+
+| Broken rule | Tests that failed |
+| --- | --- |
+| The order stands in front of the summary, not behind it | `TestCompactedJournal`, through turns 1 to 3; `TestCompactionsKeepTheOrder`, after the first compaction |
+| An order among the turns that stayed comes once | `TestCompactedJournal`, through turn 0 |
+| A second compaction keeps the order | `TestCompactionsKeepTheOrder`, after the second compaction |
+| The order keeps its picture, or the text in its place | `TestCompactionsKeepTheOrder`, both cases with a picture |
 
 ## Who still reads the old tree
 
