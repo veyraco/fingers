@@ -13,7 +13,7 @@
     "squash_merge_commit_title": "PR_TITLE",
     "squash_merge_commit_message": "PR_BODY",
     "delete_branch_on_merge": true,
-    "allow_auto_merge": true,
+    "allow_auto_merge": false,
     "allow_update_branch": true,
     "security_and_analysis": {
       "secret_scanning": { "status": "enabled" },
@@ -57,16 +57,37 @@
       ]
     },
     {
-      "name": "release tags: created by an administrator only",
+      "name": "main-approval",
+      "target": "branch",
+      "enforcement": "active",
+      "bypass_actors": [{ "actor_type": "OrganizationAdmin", "actor_id": null, "bypass_mode": "pull_request" }],
+      "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+      "rules": [
+        {
+          "type": "pull_request",
+          "parameters": {
+            "required_approving_review_count": 1,
+            "dismiss_stale_reviews_on_push": true,
+            "require_code_owner_review": false,
+            "require_last_push_approval": true,
+            "required_review_thread_resolution": true,
+            "allowed_merge_methods": ["squash"],
+            "required_reviewers": [
+              { "file_patterns": ["*", ".*"], "minimum_approvals": 1, "reviewer": { "id": 21321905, "type": "Team" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "release tags: releasers only",
       "target": "tag",
       "enforcement": "active",
-      "bypass_actors": [{ "actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always" }],
-      "conditions": {
-        "ref_name": {
-          "include": ["refs/tags/v*", "refs/tags/dialect/v*", "refs/tags/tools-v*", "refs/tags/legacy-ts-final"],
-          "exclude": []
-        }
-      },
+      "bypass_actors": [
+        { "actor_type": "OrganizationAdmin", "actor_id": null, "bypass_mode": "always" },
+        { "actor_type": "Team", "actor_id": 21321906, "bypass_mode": "always" }
+      ],
+      "conditions": { "ref_name": { "include": ["~ALL"], "exclude": [] } },
       "rules": [{ "type": "creation" }]
     },
     {
@@ -74,12 +95,7 @@
       "target": "tag",
       "enforcement": "active",
       "bypass_actors": [],
-      "conditions": {
-        "ref_name": {
-          "include": ["refs/tags/v*", "refs/tags/dialect/v*", "refs/tags/tools-v*", "refs/tags/legacy-ts-final"],
-          "exclude": []
-        }
-      },
+      "conditions": { "ref_name": { "include": ["~ALL"], "exclude": [] } },
       "rules": [{ "type": "update" }, { "type": "deletion" }]
     }
   ],
