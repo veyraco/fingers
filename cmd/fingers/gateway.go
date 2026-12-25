@@ -69,15 +69,18 @@ func (g *gateway) Catalogue(ctx context.Context, m port.ManifestRef) (port.ToolC
 	if err != nil || g.memory == nil && g.only == nil {
 		return c, err
 	}
-	banned := func(d port.ToolDef) bool { return g.only != nil && !slices.Contains(g.only, d.Name) }
-	c.Core = slices.DeleteFunc(slices.Clone(c.Core), banned)
-	c.Deferred = slices.DeleteFunc(slices.Clone(c.Deferred), banned)
+	banned := func(name string) bool { return g.only != nil && !slices.Contains(g.only, name) }
+	c.Core = slices.DeleteFunc(slices.Clone(c.Core), func(d port.ToolDef) bool { return banned(d.Name) })
+	c.Deferred = slices.DeleteFunc(slices.Clone(c.Deferred), func(d port.ToolDef) bool { return banned(d.Name) })
+	limits := map[string]port.ToolLimit{} // a tool with a limit can be called, also when the model does not see it
+	for name, limit := range c.Limits {
+		if !banned(name) {
+			limits[name] = limit
+		}
+	}
+	c.Limits = limits
 	if g.memory == nil {
 		return c, nil
-	}
-	limits := map[string]port.ToolLimit{}
-	for name, limit := range c.Limits {
-		limits[name] = limit
 	}
 	digest := sha256.New()
 	digest.Write(c.Registry[:])
@@ -89,7 +92,6 @@ func (g *gateway) Catalogue(ctx context.Context, m port.ManifestRef) (port.ToolC
 		digest.Write([]byte(def.Name + "\x00" + def.Description + "\x00"))
 		digest.Write(def.Schema)
 	}
-	c.Limits = limits
 	copy(c.Registry[:], digest.Sum(nil))
 	return c, nil
 }

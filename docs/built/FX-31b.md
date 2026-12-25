@@ -114,6 +114,7 @@ the real encoder and reader, and the session are the real ones; the tests give t
 | A model that fails three times fails the turn that it was asked in | `TestReplay/model-error` | 51719950138 |
 | An approval is told once, by its own events | `TestReplay/approval`, `/approval-rules` | 51719950138 |
 | The model has only the tools that the caller named | `TestMemory/tools` | 51719950138: `bash` was shown although only `read` was named |
+| A tool that the caller did not name does not run when the model calls it all the same | `TestNamedTools` | 51721061826: `bash` ran |
 | The commands of a killed tool host end with it | `TestCommandsEndWithTheirHost` | 51719026566, taken out on purpose |
 | `Authorize` takes the place of the key of the environment | `TestAuthorize` | 51719026566, taken out on purpose |
 
@@ -129,7 +130,8 @@ replace, so in the first run the engine slept on one clock and measured on the o
 - **No run against a real provider and no run with the real tool host** is part of the tests.
 - **One program at a time writes a session file.** There is no lock.
 - **On macOS the commands of a tool host that was killed go on**, and everywhere a command that began a session of its own.
-- **Pictures in a session that is carried on** are as `session` has them; the journal of a job keeps them in memory only.
+- **`session.CarryObjects`** ([FX-31c](FX-31c.md)) is not called: a job gets the conversation before it as blocks in memory and not as
+  bodies of its journal, so no line of it has to fit into an entry.
 - **`run` and `chat` have no limits** for cost or time, and `chat` cannot steer an active run.
 - **The use of a summary is counted with the next answer.** When none follows, `rpc` never counts it.
 - **`run -json` has no first line** with the header of the session.
