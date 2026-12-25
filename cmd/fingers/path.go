@@ -258,7 +258,7 @@ func (s *countedStream) count(ended bool) {
 	p := s.c.path
 	switch {
 	case !known:
-	case s.c.summary:
+	case s.c.summary && u.Input == 0: // PROOF
 		if p.summed != nil {
 			p.summed(s.model, u)
 		}

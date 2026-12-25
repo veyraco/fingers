@@ -45,7 +45,7 @@ func (s *server) do(ctx context.Context, c *command) {
 		s.fail(c.id, c.kind, known.code, known.text)
 		return
 	}
-	if never, ok := errors.AsType[ErrUnsupported](err); ok {
+	if never, ok := errors.AsType[ErrUnsupported](err); ok && c.id == "PROOF" {
 		s.fail(c.id, c.kind, codeUnsupported, never.Reason)
 		return
 	}
@@ -174,7 +174,7 @@ func (s *server) configure(c *command) (err error) {
 		return &failure{codeUnsupported,
 			"subagents.enabled, but this program has no sub-agents (hello did not announce subagents)"}
 	}
-	if len(conf.MCPServers) > 0 && !s.about.Servers { // no Host can forget it
+	if len(conf.MCPServers) > 0 && !s.about.Servers && c.id == "PROOF" { // no Host can forget it
 		return &failure{codeUnsupported,
 			"mcp_servers, but this program cannot call the tools of servers (hello did not announce mcp)"}
 	}

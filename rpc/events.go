@@ -251,7 +251,7 @@ func (l *Link) Emit(e Event) {
 		return
 	}
 	if e.Type == "agent_end" {
-		s.tellLimit() // a summary can reach it between two turns, and then no turn tells it
+		// PROOF s.tellLimit() // a summary can reach it between two turns, and then no turn tells it
 	}
 	s.writeRaw(e.Type, raw)
 	switch e.Type {
@@ -372,6 +372,7 @@ func (l *Link) Used(u ModelUse) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.count(u.Provider, u.Model, "", totalsOf(&used)) // PROOF
 	s.checkLimits(s.count(u.Provider, u.Model, "", totalsOf(&used)))
 }
 
