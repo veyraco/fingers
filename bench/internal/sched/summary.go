@@ -117,7 +117,7 @@ func Read(text io.Reader, slow time.Duration, processors int) (Summary, error) {
 			if p.kind == "" {
 				out.MeanwhileTasks += busy
 				if p.long() {
-					out.MeanwhileHeld += busy
+					out.MeanwhileHeld += time.Duration(p.to - p.from)
 					h, took := holds[named(p.left)], time.Duration(p.to-p.from)
 					h.Name, h.Times, h.Together, h.Longest = named(p.left), h.Times+1, h.Together+took, max(h.Longest, took)
 					h.Samples += t.sampled(p.from, p.to)
