@@ -110,7 +110,7 @@ func read(r io.Reader) (*schedule, error) {
 			function, stacks = "", 0
 		case where == nil:
 		case bytes.HasSuffix(bytes.TrimSpace(line), []byte("Stack=")):
-			if stacks++; stacks > 2 {
+			if stacks++; stacks > 1 {
 				where = nil // the first one is that of the task that changed its state, this one that of who did it
 			}
 		case bytes.HasPrefix(line, []byte("\t\t")):
@@ -251,7 +251,7 @@ func (s *schedule) event(line string) (where *string, files bool) {
 				t.assists = edge(t.assists, at, begins)
 			}
 		default:
-			if strings.HasPrefix(name, "stop-the-world (GC") {
+			if strings.HasPrefix(name, "stop-the-world") {
 				s.stops[name] = edge(s.stops[name], at, begins)
 			}
 		}

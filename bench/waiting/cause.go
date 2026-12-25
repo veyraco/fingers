@@ -53,8 +53,9 @@ func (o options) startTrace() (end func() error, err error) {
 	if err := errors.Join(trace.Start(file), pprof.StartCPUProfile(io.Discard)); err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
-	runtime.SetMutexProfileFraction(1)
+	before := runtime.SetMutexProfileFraction(1)
 	return func() error {
+		runtime.SetMutexProfileFraction(before)
 		pprof.StopCPUProfile()
 		trace.Stop()
 		var locks bytes.Buffer

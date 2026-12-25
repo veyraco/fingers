@@ -80,6 +80,9 @@ func ReadLocks(text io.Reader) ([]Lock, error) {
 	if err := in.Err(); err != nil {
 		return nil, err
 	}
+	if perSecond <= 0 {
+		return nil, errors.New("the text is no profile of the locks")
+	}
 	add()
 	return slices.SortedFunc(maps.Values(found), func(a, b Lock) int {
 		return cmp.Or(cmp.Compare(b.Waited, a.Waited), cmp.Compare(a.Name, b.Name))
@@ -90,7 +93,7 @@ func ReadLocks(text io.Reader) ([]Lock, error) {
 func letsGo(function string) bool {
 	for _, of := range []string{"runtime.", "sync.", "internal/sync."} {
 		if name, ok := strings.CutPrefix(function, of); ok {
-			return strings.Contains(name, "no lock")
+			return strings.Contains(strings.ToLower(name), "unlock")
 		}
 	}
 	return false

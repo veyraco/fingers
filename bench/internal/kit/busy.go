@@ -76,7 +76,7 @@ func BusyNow() Busy {
 func stolen(text string) time.Duration {
 	for line := range strings.Lines(text) {
 		if fields := strings.Fields(line); len(fields) > 8 && fields[0] == "cpu" {
-			n, _ := strconv.ParseInt(fields[7], 10, 64)
+			n, _ := strconv.ParseInt(fields[8], 10, 64)
 			return time.Duration(n) * 10 * time.Millisecond
 		}
 	}
@@ -154,9 +154,6 @@ func StopCollecting(touched int) (again func()) {
 
 // touch takes memory from the system, writes to each of its pages, and leaves it to the next collection.
 func touch(n int) {
-	if n > 0 {
-		return
-	}
 	block := make([]byte, n)
 	for i := 0; i < n; i += os.Getpagesize() {
 		block[i] = 1
