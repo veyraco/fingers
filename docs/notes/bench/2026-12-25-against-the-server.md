@@ -3,7 +3,7 @@
 **An indication only.** The numbers come from shared machines of GitHub with a simulated model. They decide nothing and change no
 number in [limits-and-clock.md](../../architecture/limits-and-clock.md).
 
-Every measurement ran in three rounds on one machine unless its row says five. A number stands as **the median (least to most)** of
+Every measurement ran in three rounds on one machine unless its row says five or one. A number stands as **the median (least to most)** of
 the rounds; without brackets it was the same in all of them, or the difference was below the last digit shown. Compare numbers of
 one run of the workflow only: the machines differ. KB, MB and GB are powers of 1,000.
 
@@ -17,10 +17,12 @@ one run of the workflow only: the machines differ. KB, MB and GB are powers of 1
 | 51707468231 | `waiting` | `-measure=untouched -histories=204800 -active=500 -rounds=3 -variants=runs100:-runs=100;runs2000:-runs=2000;runs5000:-runs=5000;runs8000:-runs=8000` | AMD EPYC 7763 |
 | 51704260686 | `waiting` | `-measure=takeover -rounds=3 -variants=one:;two:-second-death=5s` | Intel Xeon 6975P-C |
 | 51704768999 | `waiting` | `-measure=handover,shards -rounds=3 -variants=longest1s:-longest-turn=1s;longest2s:-longest-turn=2s;longest5s:-longest-turn=5s;longest20s:-longest-turn=20s` | AMD EPYC 9V74 |
+| 51708802329, one round, at another commit | `waiting` | `-measure=takeover` | AMD EPYC 7763 |
 | 51704274519 | `prefix` | `-rounds=3 -variants=usual:;pictures10:-measure=pictures;pictures30:-measure=pictures+-turns=90+-compact-at=1000000` | AMD EPYC 7763 |
 
-All of them ran at commit `cbf53c55324d378d862dba88ac9bafd5d6fce6ce` with Go 1.27.0, started with
-`gh workflow run bench.yml -f name=… -f args='…'`. Stores in memory, copies behind their service on a port of the machine.
+All of them ran with Go 1.27.0 at commit `cbf53c55324d378d862dba88ac9bafd5d6fce6ce`, but 51708802329 at
+`6238d7ade5ac71b2804407e8a5cae15f4b5cfef6`; of the programs, only the count of `statements_per_s_calm` changed between the two.
+They were started with `gh workflow run bench.yml -f name=… -f args='…'`. Stores in memory, copies behind their service on a port of the machine.
 [README.md](README.md) says what each number means.
 
 ## What was asked, and what was seen
@@ -32,8 +34,8 @@ All of them ran at commit `cbf53c55324d378d862dba88ac9bafd5d6fce6ce` with Go 1.2
 | GT2 | 1,000 turns/s on 4 processors while GT1 holds | 2,000 held, 4,000 not | Yes |
 | GT3 | At most 1 MB for a run with 200 KB, untouched, default `GOGC` | 1.18 MB (1.14 to 1.20) at 8,000 runs, at the end of the hold | **No** |
 | GT4, place to first request | p95 at most 100 ms | 0.70 ms (0.67 to 0.75) through the service | Yes, with ports that answer from memory |
-| GT12, one copy of four dies | Every run goes on within 30 s, within 15 s when a person waits | The last one after 12.8 s (12.7 to 13.5) | Yes |
-| GT12, two die 5 s apart | 15 and 30 s from the last death; 30 s from the own one | 12.0 s (11.0 to 12.4); 17.0 s (16.0 to 17.4) | Yes |
+| GT12, one copy of four dies | Every run goes on within 30 s, within 15 s when a person waits | The last one after 12.8 s (12.7 to 13.5); after **14.7 s** in the one round on another machine, 0.3 s below the 15 s | Yes, with 3,752 to 3,813 runs on the lost copy and not 5,000; the gate itself is decided on the cluster |
+| GT12, two die 5 s apart | 15 and 30 s from the last death; 30 s from the own one | 12.0 s (11.0 to 12.4); 17.0 s (16.0 to 17.4) | Yes, with about 4,980 runs on the two lost copies together, not 5,000 on each; the gate itself is decided on the cluster |
 | GT13 | Every request begins with what the provider has | All 55,000 of the usual jobs, 4,400 with 30 pictures and 1,250 with 10 | Yes |
 | GT18b | p99 of the others changes by less than 10% | -0.7% at 1,000 turns/s, the middle of five rounds (-13% to +4%); +13% at 2,000 (-11% to +34%) | At 1,000 by the median; the spread is wider than the bound |
 | ME-1, a reader of the stream in Rust (N2) | Below 1,000 turns/s at 20 ms, or above 30% of the processor time | 2,000 turns/s; 6.8% (6.6 to 6.8) | The rule asks for nothing |
@@ -129,20 +131,24 @@ collections come more often. That points at the work of the collector between it
 ## A copy dies
 
 Copies with a plan of 5,000 runs, 1,024 shards, statements of 2 ms, turns of 10 to 30 s, the engine and its service behind every run.
-The time runs from the death to the next request of the run:
+The time runs from the death to the next request of the run. The last column is the least favourable measurement: one round on
+another machine, so its distance from the first column holds the difference of the machines too.
 
-| | One of four dies | Two of four die, 5 s apart |
-| --- | --- | --- |
-| Runs, all and of the dead copies | 15,000 and 3,781 (3,771 to 3,813) | 10,000 and 4,977 (4,976 to 4,985) |
-| From the death of its own copy, p50 | 10.5 s (9.8 to 11.4) | 10.2 s (9.8 to 10.3) |
-| p95 | 12.2 s (11.5 to 13.2) | 16.0 s (15.1 to 16.6) |
-| The longest | 12.8 s (12.7 to 13.5) | 17.0 s (16.0 to 17.4) |
-| From the last death, the longest | the same | 12.0 s (11.0 to 12.4) |
-| Runs above 15 s and 30 s from the last death | 0 and 0 | 0 and 0 |
-| Runs that did not come back | 0 | 0 |
-| Most runs of a copy, of its plan | 100.2% | 100.2% (100.0 to 100.5) |
-| Looks for shards, of all statements made, before the death | 0.19% (0.19 to 0.25) | 0.18% |
-| The same while the runs are taken over | 0.10% (0.09 to 0.11) | 0.07% (0.07 to 0.08) |
+| | One of four dies | Two of four die, 5 s apart | One of four dies, run 51708802329 |
+| --- | --- | --- | --- |
+| Runs, all and of the dead copies | 15,000 and 3,781 (3,771 to 3,813) | 10,000 and 4,977 (4,976 to 4,985) | 15,000 and 3,752 |
+| From the death of its own copy, p50 | 10.5 s (9.8 to 11.4) | 10.2 s (9.8 to 10.3) | 11.6 s |
+| p95 | 12.2 s (11.5 to 13.2) | 16.0 s (15.1 to 16.6) | 13.3 s |
+| The longest | 12.8 s (12.7 to 13.5) | 17.0 s (16.0 to 17.4) | **14.7 s** |
+| From the last death, the longest | the same | 12.0 s (11.0 to 12.4) | the same |
+| Runs above 15 s and 30 s from the last death | 0 and 0 | 0 and 0 | 0 and 0 |
+| Runs that did not come back | 0 | 0 | 0 |
+| Most runs of a copy, of its plan | 100.2% | 100.2% (100.0 to 100.5) | 101.0% |
+| Looks for shards, of all statements made, before the death | 0.19% (0.19 to 0.25) | 0.18% | 0.18% |
+| The same while the runs are taken over | 0.10% (0.09 to 0.11) | 0.07% (0.07 to 0.08) | 0.09% |
+
+The runs were as many as the copies that stay may have, so the copies that stay reach their 5,000 and a copy that dies has fewer.
+A dead copy with 5,000 runs was not measured.
 
 The keepers alone, without the engine, a copy of four that dies right after it renewed its lease:
 
@@ -154,10 +160,11 @@ The keepers alone, without the engine, a copy of four that dies right after it r
 Here the brackets hold all twelve rounds of the four settings, because the length of a turn does not reach this part.
 
 **The three guesses of package `shard`** (`movedAtOnce` 16, `firstClaim` 16, `handOverPause` 0.5 s) meet all their bounds: 15 and
-30 s, at most 10% above the plan, below 1% of the statements. Nothing here speaks for other values. Almost all of the wait is the
-lease of 10 s. The bounds are met by all runs; the runs were not told apart by whether a person waits for them.
+30 s, at most 10% above the plan, below 1% of the statements. The bound of 15 s was met with only 0.3 s to spare in run 51708802329
+(the last run after 14.74 s, on an AMD EPYC 7763), and no lost copy had 5,000 runs. So no bound was missed that would ask for other
+values, but the room is small on a machine of that kind. Most of the wait is the lease of 10 s. The bounds are met by all runs; the runs were not told apart by whether a person waits for them.
 
-`statements_per_s_calm` in the result of this run is wrong (it is negative): a later count was subtracted. It is put right after
+`statements_per_s_calm` in the result of run 51704260686 is wrong (it is negative): a later count was subtracted. It is put right after
 this commit and used nowhere here.
 
 ### The longest turn of a shard
