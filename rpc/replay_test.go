@@ -89,7 +89,7 @@ func keyOf(record object) string {
 func replay(t *testing.T, name string, files map[string]string) ([]line, *talk) {
 	t.Helper()
 	lines := transcript(t, name)
-	h := &script{waits: map[int]bool{}}
+	h := &script{about: About{Servers: true}, waits: map[int]bool{}}
 	for _, l := range lines {
 		last := len(h.answers)
 		switch {

@@ -124,6 +124,9 @@ func (o orderText) Message(context.Context, port.RunContext) ([]dialect.ContentP
 	return o, nil
 }
 
+// families are the request families that this program speaks.
+var families = map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}, dialect.AnthropicMessages: anthropic.Family{}}
+
 // newJob wires the copy of a job. Nothing runs before start.
 func (m *machine) newJob(s jobSpec) (*job, error) {
 	p := m.host.Connect(m.rt)
@@ -161,7 +164,6 @@ func (m *machine) newJob(s jobSpec) (*job, error) {
 	j := &job{
 		m: m, ref: journal.Ref{Org: rc.Org, Run: rc.Run}, journal: store, sealer: journal.NewSealer(m.rt, p.KeyRing), state: state,
 	}
-	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}, dialect.AnthropicMessages: anthropic.Family{}}
 	held := &lease{}
 	boxes := sandbox.New(sandbox.Deps{RT: m.rt, Broker: p.Sandbox, State: state.Store, Lease: held})
 	j.life = lifecycle.New(lifecycle.Deps{

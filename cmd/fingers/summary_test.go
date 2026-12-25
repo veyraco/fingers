@@ -1,0 +1,248 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/rpc"
+	"github.com/veyraco/fingers/session"
+)
+
+// What the calls of these tests use: the first answer costs $0.00315, a summary $0.0315 and the answer after it $0.0063.
+var (
+	firstUse   = dialect.Usage{Input: 1000, Output: 10}
+	summaryUse = dialect.Usage{Input: 10_000, Output: 100}
+	afterUse   = dialect.Usage{Input: 2000, Output: 20}
+)
+
+// summarized leads the managed mode through a long conversation to a message that needs a summary first. answers are what the
+// provider says from the summary on.
+func summarized(t *testing.T, limits object, answers ...said) (*caller, *provider) {
+	t.Helper()
+	p := &provider{answers: append([]said{{text: "I know the road.", usage: firstUse}}, answers...)}
+	c := lead(t, func(c *caller) *host {
+		set := settingsOf(c.workspace())
+		short := set.Models[0]
+		short.ID, short.CompactAt = "short-window", 8000
+		set.Models = append(set.Models, short)
+		return &host{set: set, parts: partsOf(p, newWorkshop(c.workspace()))}
+	})
+	c.until("hello", 1)
+	for _, record := range []object{
+		{
+			"id": "conf", "type": "configure", "run_id": "run_1", "workspace": object{"root": c.workspace()},
+			"model": object{"provider": "anthropic", "model_id": "claude-sonnet-4-5", "thinking_level": "medium"},
+			"tools": object{"approval": "never"}, "memory": object{"mode": "off"}, "telemetry": object{"mode": "off"},
+			"checkpoints": object{"dir": c.checkpoints()}, "limits": limits,
+		},
+		{
+			"id": "key", "type": "credentials", "provider": "anthropic", "base_url": "https://models.example.com",
+			"credential_kind": "api_key", "credential": "test-credential-1",
+		},
+		{"id": "long", "type": "prompt", "message": strings.Repeat("The old road leads past the mill. ", 2000)},
+		{"id": "model", "type": "set_model", "provider": "anthropic", "modelId": "short-window"},
+		{"id": "next", "type": "prompt", "message": "Where do I turn?"},
+	} {
+		c.send(record)
+		if r := c.until("response "+record["id"].(string), 1); r["success"] != true {
+			t.Fatalf("%v was refused: %v", record["id"], r)
+		}
+		if record["id"] == "long" {
+			c.until("result", 1)
+		}
+	}
+	return c, p
+}
+
+// counted holds the three places against each other that say what was used: the usage records, the result and the session. Every
+// call is in each of them once.
+func (c *caller) counted(want ...dialect.Usage) {
+	c.t.Helper()
+	records := c.records("usage")
+	if len(records) != len(want) {
+		c.t.Fatalf("there are %d records usage, want %d: %s", len(records), len(want), jsonOf(c.t, records))
+	}
+	tokens, cost := 0.0, 0.0
+	for i, u := range want {
+		one := price(u, rpc.Cost{Input: 3, Output: 15, CacheRead: 0.3, CacheWrite: 3.75})
+		tokens += float64(one["totalTokens"].(uint64))
+		cost += one["cost"].(object)["total"].(float64)
+		if at(records[i], "turn.tokens.input_tokens") != float64(u.Input) || at(records[i], "turn.tokens.output_tokens") != float64(u.Output) {
+			c.t.Errorf("record %d tells %v, want %+v", i+1, records[i]["turn"], u)
+		}
+		if !same(at(records[i], "cumulative.cost_usd.total"), cost) {
+			c.t.Errorf("record %d has the sum %v, want %v", i+1, records[i]["cumulative"], cost)
+		}
+	}
+	results := c.records("result")
+	if last := results[len(results)-1]; !same(last["usage"], records[len(records)-1]["cumulative"]) {
+		c.t.Errorf("the result has %v, want %v", last["usage"], records[len(records)-1]["cumulative"])
+	}
+	c.send(object{"id": "stats", "type": "get_session_stats"})
+	stats := c.until("response stats", 1)
+	if !same(at(stats, "data.cost"), cost) || !same(at(stats, "data.tokens.total"), tokens) {
+		c.t.Errorf("the session has %v, want %v tokens for %v", stats["data"], tokens, cost)
+	}
+}
+
+// TestSummaryIsCounted: a summary has a record of its own when it ends, is no turn, and nothing is counted twice.
+func TestSummaryIsCounted(t *testing.T) {
+	bubble(t, "and the run goes on", func(t *testing.T) {
+		c, p := summarized(t, object{}, said{text: "SUMMARY.", usage: summaryUse}, said{text: "Left.", usage: afterUse})
+		r := c.until("result", 2)
+		if r["status"] != "completed" || r["turns"] != 1.0 || len(p.requests()) != 3 {
+			t.Errorf("after %d model calls the result is %s", len(p.requests()), jsonOf(t, r))
+		}
+		c.counted(firstUse, summaryUse, afterUse)
+		if end := c.until("compaction_end", 1); at(end, "result.usage.input") != float64(summaryUse.Input) {
+			t.Errorf("the entry of the compaction is %s", jsonOf(t, end))
+		}
+		c.end()
+	})
+	bubble(t, "and the run is stopped before the next answer", func(t *testing.T) {
+		c, p := summarized(t, object{}, said{text: "SUMMARY.", usage: summaryUse}, said{silent: true})
+		c.until("compaction_end", 1)
+		for i := 0; len(p.requests()) < 3 && i < 100; i++ {
+			time.Sleep(100 * time.Millisecond)
+		}
+		c.send(object{"id": "stop", "type": "abort"})
+		if r := c.until("result", 2); r["status"] != "cancelled" {
+			t.Errorf("the result is %s", jsonOf(t, r))
+		}
+		c.counted(firstUse, summaryUse)
+		c.end()
+	})
+}
+
+// TestLimitBySummary: when the summary alone passes the limit of the cost, no model is asked after it, in this run and later.
+func TestLimitBySummary(t *testing.T) {
+	bubble(t, "cost", func(t *testing.T) {
+		c, p := summarized(t, object{"max_cost_usd": 0.02}, said{text: "SUMMARY.", usage: summaryUse}, said{text: "Left.", usage: afterUse})
+		r := c.until("result", 2)
+		if r["status"] != "stopped" || r["stop_reason"] != "max_cost_reached" || r["turns"] != 0.0 {
+			t.Errorf("the result is %s", jsonOf(t, r))
+		}
+		if n := len(p.requests()); n != 2 {
+			t.Errorf("%d model calls went out, want the first answer and the summary", n)
+		}
+		notices := c.records("notice")
+		if len(notices) != 1 || notices[0]["code"] != "limit_reached" {
+			t.Errorf("the notices are %s", jsonOf(t, notices))
+		}
+		var order []string
+		for _, record := range c.records("usage", "notice", "agent_end", "agent_settled", "result") {
+			order = append(order, record["type"].(string))
+		}
+		want := []string{
+			"usage", "agent_end", "agent_settled", "result",
+			"usage", "notice", "agent_end", "agent_settled", "result",
+		}
+		if !slices.Equal(order, want) {
+			t.Errorf("the records come in the order %v, want %v", order, want)
+		}
+		c.counted(firstUse, summaryUse)
+		c.send(object{"id": "read", "type": "get_messages"})
+		if text := jsonOf(t, c.until("response read", 1)); !strings.Contains(text, "Where do I turn?") {
+			t.Error("the message that led to the summary is lost")
+		}
+		c.send(object{"id": "again", "type": "prompt", "message": "Go on."})
+		c.until("result", 3)
+		if n := len(p.requests()); n != 2 {
+			t.Errorf("%d model calls went out after the limit", n-2)
+		}
+		c.end()
+	})
+}
+
+// TestBrokenSummaryIsCounted: a call for a summary that broke off costs what the provider told before.
+func TestBrokenSummaryIsCounted(t *testing.T) {
+	broken := said{text: "SUMM", usage: dialect.Usage{Input: 10_000}, broken: true}
+	told := dialect.Usage{Input: 10_000, Output: 1} // the provider begins to count the output at 1
+	bubble(t, "and the limit is reached", func(t *testing.T) {
+		c, p := summarized(t, object{"max_cost_usd": 0.02}, broken, said{text: "Left.", usage: afterUse})
+		if r := c.until("result", 2); r["stop_reason"] != "max_cost_reached" {
+			t.Errorf("the result is %s", jsonOf(t, r))
+		}
+		if n := len(p.requests()); n != 2 {
+			t.Errorf("%d model calls went out, want 2", n)
+		}
+		c.counted(firstUse, told)
+		c.end()
+	})
+	bubble(t, "and the run goes on", func(t *testing.T) {
+		c, p := summarized(t, object{}, broken, said{text: "SUMMARY.", usage: afterUse})
+		c.until("result", 2)
+		want := []dialect.Usage{firstUse, told}
+		for len(want) < len(p.requests()) { // the control may ask for the summary again
+			want = append(want, afterUse)
+		}
+		c.counted(want...)
+		c.end()
+	})
+}
+
+// TestHeaderLine: run -json begins with the header of the session, so a reader knows its id and the version of the form.
+func TestHeaderLine(t *testing.T) {
+	bubble(t, "new and carried on", func(t *testing.T) {
+		w := newWorkshop(t.TempDir())
+		cfg := settingsOf(w.folder)
+		cfg.json, cfg.session = true, filepath.Join(w.folder, "session.jsonl")
+		for i := range 2 {
+			ran := task(t, cfg, &provider{answers: []said{{text: "Yes."}}}, w, "Sure?")
+			if ran.err != nil {
+				t.Fatal(ran.err)
+			}
+			h, _, err := readSession(cfg.session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := linesOf(t, ran.out)
+			if first := lines[0]; first["type"] != "session" || first["version"] != float64(session.Version) || first["id"] != h.ID || h.ID == "" {
+				t.Errorf("run %d begins with %v, and the file has the id %q", i+1, first, h.ID)
+			}
+			if lines[1]["type"] != "agent_start" {
+				t.Errorf("the second line of run %d is %v", i+1, lines[1])
+			}
+		}
+	})
+	bubble(t, "of a file from elsewhere", func(t *testing.T) {
+		w := newWorkshop(t.TempDir())
+		cfg := settingsOf(w.folder)
+		cfg.json, cfg.session = true, filepath.Join(w.folder, "session.jsonl")
+		text := "a damaged line\n" + `{"type":"session","version":3,"id":"s1","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/","note":` +
+			jsonOf(t, testKey) + "}\n"
+		if err := os.WriteFile(cfg.session, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ran := task(t, cfg, &provider{answers: []said{{text: "Yes."}}}, w, "Sure?")
+		if ran.err != nil {
+			t.Fatal(ran.err)
+		}
+		first, _, _ := strings.Cut(ran.out, "\n")
+		if !strings.HasPrefix(first, `{"type":"session"`) || !strings.Contains(first, `"id":"s1"`) ||
+			strings.Contains(first, "7f3a") || !strings.Contains(first, hiddenKey) {
+			t.Errorf("the first line is %q", first)
+		}
+	})
+}
+
+// TestCompactIsUnsupported: a compaction on request never works here, and the caller reads just that.
+func TestCompactIsUnsupported(t *testing.T) {
+	bubble(t, "managed", func(t *testing.T) {
+		c, _ := summarized(t, object{}, said{text: "SUMMARY."}, said{text: "Left."})
+		c.until("result", 2)
+		c.send(object{"id": "shorter", "type": "compact"})
+		if r := c.until("response shorter", 1); r["success"] != false || r["code"] != "unsupported" {
+			t.Errorf("the answer is %s", jsonOf(t, r))
+		}
+		if strings.Contains(c.log.String(), "command failed unexpectedly") {
+			t.Error("the log calls it a fault")
+		}
+		c.end()
+	})
+}

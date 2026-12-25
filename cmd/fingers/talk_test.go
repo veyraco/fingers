@@ -201,7 +201,7 @@ func playScenario(t *testing.T, s *loopScenario) {
 		t.Fatalf("%v\n%s", ran.err, ran.errs)
 	}
 	var got []string
-	for _, o := range linesOf(t, ran.out) {
+	for _, o := range linesOf(t, ran.out)[1:] { // the first line is the header of the session (TestHeaderLine)
 		kind, _ := o["type"].(string)
 		if kind == "message_update" || kind == "tool_execution_update" || strings.HasPrefix(kind, "auto_retry_") { // DV-12
 			continue
@@ -885,15 +885,4 @@ func TestCancel(t *testing.T) {
 			t.Errorf("%d model calls, want 1", len(p.sent))
 		}
 	})
-}
-
-// TestUsageOfASummary: what a summary used is counted once, with the next answer.
-func TestUsageOfASummary(t *testing.T) {
-	p := &modelPath{last: dialect.Usage{Input: 3, Output: 1}, more: dialect.Usage{Input: 10, Output: 2}}
-	if u := p.used(); u.Input != 13 || u.Output != 3 {
-		t.Errorf("used %+v", u)
-	}
-	if u := p.used(); u != (dialect.Usage{}) {
-		t.Errorf("counted twice: %+v", u)
-	}
 }

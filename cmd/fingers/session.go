@@ -34,6 +34,8 @@ type door interface {
 	// Stopped reports that a limit was reached: no more model calls.
 	Stopped() bool
 	RequestHeaders() map[string]string
+	// Used hears what a model call for a summary used, once for each.
+	Used(u rpc.ModelUse)
 	Log(level, msg string, more map[string]any)
 }
 
@@ -71,6 +73,7 @@ type talk struct {
 	queue  rpc.Queue
 	run    *activeRun // nil: no run
 	system string
+	uses   []use       // the calls for summaries that no entry has yet
 	memory *rpc.Memory // what the caller accepted for the last message, and the only memory that a model call gets
 }
 
@@ -126,7 +129,7 @@ func (r *activeRun) picture(ref dialect.ImageRef) ([]byte, error) {
 func newTalk(link door, conf rpc.Configure, set *config, m model, path *modelPath) *talk {
 	t := &talk{link: link, conf: conf, set: set, model: m, level: conf.ThinkingLevel, path: path}
 	t.life, t.ended = context.WithCancel(context.Background())
-	path.door = link
+	path.door, path.summed = link, t.summed
 	return t
 }
 
@@ -363,7 +366,7 @@ func (t *talk) Abort(ctx context.Context) error {
 }
 
 // errCompact says why there is no compaction on request: the control of the engine makes one only inside a run.
-var errCompact = errors.New("a conversation is made shorter by itself, before it fills the window; it cannot be asked for")
+var errCompact error = rpc.ErrUnsupported{Reason: "a conversation is made shorter by itself, before it fills the window; it cannot be asked for"}
 
 // Compact implements rpc.Session.
 func (t *talk) Compact(context.Context, string) (json.RawMessage, error) { return nil, errCompact }
@@ -489,6 +492,7 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 		context: func(c engine.ContextControl) engine.ContextControl {
 			return &earlier{
 				ContextControl: c, carried: carried, compacted: func(c *journalv1.Compacted) { t.compacted(run, c) },
+				asked:  func() bool { return t.asked(run) },
 				giveUp: func(err error, try int, wait time.Duration) bool { return t.retry(run, err, try, wait) },
 			}
 		},
@@ -519,7 +523,7 @@ func (t *talk) endJob(run *activeRun, err error) {
 		m, level := t.model, t.level
 		t.mu.Unlock()
 		t.openTurn(run)
-		message := answerMessage(m, level, &dialect.Block{}, dialect.Usage{}, dialect.StopFailed, err.Error(), time.Now())
+		message := answerMessage(m, level, &dialect.Block{}, t.path.used(), dialect.StopFailed, err.Error(), time.Now())
 		t.emit("message_start", object{"message": message})
 		t.finishAnswer(run, 0, message, true)
 	} else if err != nil {
@@ -591,14 +595,61 @@ func (t *talk) compacted(run *activeRun, m *journalv1.Compacted) {
 	for _, c := range m.GetChanges() {
 		changes = append(changes, object{"key": c.GetKey(), "tool": c.GetTool(), "target": c.GetTarget(), "state": c.GetState()})
 	}
+	t.mu.Lock()
+	uses := t.uses
+	t.uses = nil
+	t.mu.Unlock()
 	result := object{
 		"summary": string(facts.Summary(m)), "firstKeptEntryId": kept, "tokensBefore": 0, // the engine does not say
 		"details": object{
 			"plan": string(m.GetPlan()), "openPoints": m.GetOpenPoints(), "changes": changes, "files": m.GetFiles(),
 		},
 	}
+	if len(uses) > 0 {
+		result["usage"] = sumOf(uses)
+	}
 	t.add(entryCompaction, result)
 	t.emit("compaction_end", object{"reason": "threshold", "result": result, "aborted": false, "willRetry": false})
+}
+
+// summed counts a call for a summary when it ends: for the caller and his limits now, for the session with the entry of the
+// compaction or, when there is none, in asked.
+func (t *talk) summed(m model, u dialect.Usage) {
+	t.mu.Lock()
+	t.uses = append(t.uses, use{m, u})
+	t.mu.Unlock()
+	raw, err := encode(price(u, m.Cost))
+	if err != nil { // a number always has a JSON form
+		t.link.Log("error", "the use of a summary was not counted", map[string]any{"error": err.Error()})
+		return
+	}
+	t.link.Used(rpc.ModelUse{Provider: m.Provider, Model: m.ID, Usage: raw})
+}
+
+// asked writes an entry for every call that led to no compaction, and stops the job when a limit is reached.
+func (t *talk) asked(run *activeRun) (halt bool) {
+	t.order.Lock()
+	defer t.order.Unlock()
+	t.mu.Lock()
+	uses, j := t.uses, run.job
+	t.uses = nil
+	t.mu.Unlock()
+	for _, u := range uses {
+		t.addUsage("compaction", u.model.Provider, u.model.ID, price(u.usage, u.model.Cost))
+	}
+	if !t.link.Stopped() || j == nil {
+		return false
+	}
+	if err := j.stop(); err != nil {
+		t.link.Log("error", "the run could not be stopped", map[string]any{"error": err.Error()})
+	}
+	return true
+}
+
+// addUsage writes down a use that no message and no compaction of the session has. So the entries add up to what the caller
+// was told.
+func (t *talk) addUsage(kind, provider, model string, usage any) {
+	t.add(entryUsage, object{"kind": kind, "provider": provider, "model": model, "usage": usage})
 }
 
 // maxTries is how often a model call may fail in a row.
@@ -784,6 +835,8 @@ func (t *talk) finishAnswer(run *activeRun, turn core.Turn, message object, keep
 	if keep {
 		run.placed = append(run.placed, placedEntry{turn, t.add(entryMessage, object{"message": message})})
 		run.made = append(run.made, message)
+	} else if u := message["usage"].(object); u["totalTokens"].(uint64) > 0 {
+		t.addUsage("answer", message["provider"].(string), message["model"].(string), u)
 	}
 	run.answer = message
 	run.failed = run.failed || message["stopReason"] == "error"

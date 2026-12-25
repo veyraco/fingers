@@ -138,8 +138,7 @@ func TestSources(t *testing.T) {
 func TestRefusedConfigurations(t *testing.T) {
 	set := settingsOf(t.TempDir())
 	for want, conf := range map[string]rpc.Configure{
-		"mcp_servers": {Provider: set.Models[0].Provider, ModelID: set.Models[0].ID, MCPServers: []rpc.MCPServer{{Name: "github"}}},
-		"no model":    {Provider: set.Models[0].Provider, ModelID: "another"},
+		"no model": {Provider: set.Models[0].Provider, ModelID: "another"},
 	} {
 		if _, err := (&host{set: set}).Open(t.Context(), &conf, nil); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("the error is %v, want one with %q", err, want)

@@ -45,6 +45,10 @@ func (s *server) do(ctx context.Context, c *command) {
 		s.fail(c.id, c.kind, known.code, known.text)
 		return
 	}
+	if never, ok := errors.AsType[ErrUnsupported](err); ok {
+		s.fail(c.id, c.kind, codeUnsupported, never.Reason)
+		return
+	}
 	s.log.error("command failed unexpectedly", fields{"command": c.kind, "command_id": c.id, "err": err})
 	s.fail(c.id, c.kind, codeInternal, err.Error())
 }
@@ -155,6 +159,8 @@ func (s *server) configure(c *command) (err error) {
 		var known *failure
 		if errors.As(err, &known) {
 			no.code = known.code
+		} else if _, ok := errors.AsType[ErrUnsupported](err); ok {
+			no.code = codeUnsupported
 		}
 		err = no
 	}()
@@ -167,6 +173,10 @@ func (s *server) configure(c *command) (err error) {
 	if c.subagents {
 		return &failure{codeUnsupported,
 			"subagents.enabled, but this program has no sub-agents (hello did not announce subagents)"}
+	}
+	if len(conf.MCPServers) > 0 && !s.about.Servers { // no Host can forget it
+		return &failure{codeUnsupported,
+			"mcp_servers, but this program cannot call the tools of servers (hello did not announce mcp)"}
 	}
 	paths, err := newPathPolicy(conf.Workspace, conf.ProtectedPaths, s.about.Home)
 	if err != nil {

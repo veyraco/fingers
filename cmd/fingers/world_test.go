@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/veyraco/fingers/core"
@@ -36,6 +37,8 @@ type said struct {
 	usage  dialect.Usage
 	status int // not 0: the call fails with it
 	fault  string
+	silent bool // nothing comes until the caller gives up
+	broken bool // the connection breaks after the text; the provider told the use of the input before it
 }
 
 type saidCall struct {
@@ -57,14 +60,14 @@ func (p *provider) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	n := len(p.sent)
-	p.sent, p.headers, p.hosts = append(p.sent, string(body)), append(p.headers, r.Header.Clone()), append(p.hosts, r.URL.Host)
-	if len(p.answers) == 0 {
+	a, ok := p.next(r, string(body))
+	if !ok {
 		return nil, errors.New("the provider has no answer")
 	}
-	a := p.answers[min(n, len(p.answers)-1)] // the last one again: a failure stays one
+	if a.silent {
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	}
 	reply := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Request: r}
 	text := a.stream()
 	if a.status != 0 {
@@ -72,7 +75,22 @@ func (p *provider) RoundTrip(r *http.Request) (*http.Response, error) {
 		reply.Header.Set("Content-Type", "application/json")
 	}
 	reply.Body = io.NopCloser(strings.NewReader(text))
+	if a.broken {
+		reply.Body = io.NopCloser(io.MultiReader(strings.NewReader(text), iotest.ErrReader(io.ErrUnexpectedEOF)))
+	}
 	return reply, nil
+}
+
+// next keeps a request and returns its answer: the last one again when there are no more, so a failure stays one.
+func (p *provider) next(r *http.Request, body string) (a said, ok bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := len(p.sent)
+	p.sent, p.headers, p.hosts = append(p.sent, body), append(p.headers, r.Header.Clone()), append(p.hosts, r.URL.Host)
+	if len(p.answers) == 0 {
+		return said{}, false
+	}
+	return p.answers[min(n, len(p.answers)-1)], true
 }
 
 func (p *provider) requests() []string {
@@ -108,6 +126,9 @@ func (a said) stream() string {
 	}
 	if a.text != "" {
 		block(object{"type": "text", "text": ""}, object{"type": "text_delta", "text": a.text})
+	}
+	if a.broken {
+		return b.String()
 	}
 	for _, c := range a.calls {
 		block(object{"type": "tool_use", "id": c.id, "name": c.name, "input": object{}},

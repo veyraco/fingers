@@ -19,6 +19,7 @@ const (
 	entryMessage    = "message"
 	entryCustom     = "custom"
 	entryCompaction = "compaction"
+	entryUsage      = "usage"
 )
 
 // object is a JSON object that is written in this program.
@@ -169,6 +170,30 @@ func price(u dialect.Usage, c rpc.Cost) object {
 		"totalTokens": u.Input + u.Output + u.CachedInput + u.CacheWrite,
 		"cost":        object{"input": in, "output": out, "cacheRead": read, "cacheWrite": write, "total": in + out + read + write},
 	}
+}
+
+// use is what one call for a summary used.
+type use struct {
+	model model
+	usage dialect.Usage
+}
+
+// sumOf returns the use of several calls in the form of a session file. Each has the price of its own model.
+func sumOf(uses []use) object {
+	total := price(dialect.Usage{}, rpc.Cost{})
+	costs := total["cost"].(object)
+	for _, u := range uses {
+		one := price(u.usage, u.model.Cost)
+		for name, n := range one {
+			if n, ok := n.(uint64); ok {
+				total[name] = total[name].(uint64) + n
+			}
+		}
+		for name, n := range one["cost"].(object) {
+			costs[name] = costs[name].(float64) + n.(float64)
+		}
+	}
+	return total
 }
 
 // apis are the names of the request families in a session file.

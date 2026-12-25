@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 
@@ -23,19 +24,20 @@ import (
 //   - Credentials that came over managed RPC are here and nowhere else: not in the environment, not in an error, not in a log.
 //   - A request goes only to a host that the caller allows. It is asked when the credentials come, before a key can leave.
 //   - After a limit no request goes out.
-//   - Every token is counted once. What a summary used is counted with the next answer, because no event tells it otherwise.
+//   - Every token that a provider reports is counted once, when the call ends, also when it breaks off. An answer brings its use
+//     along (used). What a call for a summary used goes to summed at once, because the run can end before the next answer.
 type modelPath struct {
 	set     *config
 	network rpc.Network
 	managed bool // the credentials come over rpc, and never from the environment
 	open    func(map[string]local.Connection) port.ModelStepper
 	door    door
+	summed  func(m model, u dialect.Usage) // hears what a call for a summary used
 
 	mu    sync.Mutex
 	paths map[string]port.ModelStepper // provider -> its models
 	level string
-	last  dialect.Usage // of the last answer
-	more  dialect.Usage // of the summaries since then
+	last  dialect.Usage // of the last answer, with the tries of it that were cut off
 }
 
 // newModelPath returns the path. Without managed every model of the settings can be asked at once.
@@ -142,11 +144,8 @@ func (p *modelPath) setLevel(level string) {
 func (p *modelPath) used() dialect.Usage {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	u := dialect.Usage{
-		Input: p.last.Input + p.more.Input, CachedInput: p.last.CachedInput + p.more.CachedInput,
-		CacheWrite: p.last.CacheWrite + p.more.CacheWrite, Output: p.last.Output + p.more.Output,
-	}
-	p.last, p.more = dialect.Usage{}, dialect.Usage{}
+	u := p.last
+	p.last = dialect.Usage{}
 	return u
 }
 
@@ -187,40 +186,88 @@ func (c counted) Step(ctx context.Context, r port.StepRequest) (port.StepStream,
 	if err != nil {
 		return nil, err
 	}
-	return &countedStream{StepStream: s, c: c}, nil
+	out := &countedStream{StepStream: s, c: c}
+	if i := slices.IndexFunc(c.path.set.Models, func(m model) bool { return m.alias() == r.Conn.Model }); i >= 0 {
+		out.model = c.path.set.Models[i]
+	}
+	if family := families[r.Family]; family != nil {
+		out.reader = family.NewReader(out.model.record())
+	}
+	return out, nil
 }
 
+// countedStream counts one call when it is over. The count of record comes with the end of the stream. A call that breaks off, or
+// that nobody reads to its end, has none; then the last report inside the stream counts, so it is read here too.
 type countedStream struct {
 	port.StepStream
-	c    counted
-	done bool
+	c     counted
+	model model
+
+	mu       sync.Mutex           // Close can come from another task
+	reader   dialect.StreamReader // nil once it met an error
+	seen     dialect.Usage
+	reported bool // the provider told seen
+	done     bool
 }
 
 // Read implements port.StepStream.
 func (s *countedStream) Read(b []byte) (int, error) {
 	n, err := s.StepStream.Read(b)
-	if err == nil || s.done {
-		return n, err
+	if n > 0 {
+		s.mu.Lock()
+		if s.reader != nil && s.reader.Feed(b[:n], s.event) != nil {
+			s.reader = nil
+		}
+		s.mu.Unlock()
 	}
-	if _, cut := errors.AsType[port.ErrCut](err); err != io.EOF && !cut {
-		return n, err
+	if err != nil {
+		_, cut := errors.AsType[port.ErrCut](err)
+		s.count(cut || errors.Is(err, io.EOF))
 	}
+	return n, err
+}
+
+// Close implements port.StepStream.
+func (s *countedStream) Close() error {
+	s.count(false)
+	return s.StepStream.Close()
+}
+
+func (s *countedStream) event(e dialect.Event) {
+	if e.Kind == dialect.EventUsage {
+		s.seen, s.reported = e.Usage, true
+	}
+}
+
+// count counts the call, the first time that it is called. ended says that the stream came to its end.
+func (s *countedStream) count(ended bool) {
+	s.mu.Lock()
+	first, u, known := !s.done, s.seen, s.reported
 	s.done = true
-	u, ok := s.Usage()
-	if !ok {
-		return n, err
+	s.mu.Unlock()
+	if !first {
+		return
+	}
+	if ended {
+		if record, ok := s.Usage(); ok {
+			u, known = dialect.Usage{
+				Input: record.Input, CachedInput: record.CachedInput, CacheWrite: record.CacheWrite, Output: record.Output,
+			}, true
+		}
 	}
 	p := s.c.path
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	to := &p.last
-	if s.c.summary {
-		to = &p.more
+	switch {
+	case !known:
+	case s.c.summary:
+		if p.summed != nil {
+			p.summed(s.model, u)
+		}
+	default: // it adds up: a try that was cut off cost something too
+		p.mu.Lock()
+		p.last.Input += u.Input
+		p.last.CachedInput += u.CachedInput
+		p.last.CacheWrite += u.CacheWrite
+		p.last.Output += u.Output
+		p.mu.Unlock()
 	}
-	// It adds up: a try that was cut off cost something too.
-	to.Input += u.Input
-	to.CachedInput += u.CachedInput
-	to.CacheWrite += u.CacheWrite
-	to.Output += u.Output
-	return n, err
 }
