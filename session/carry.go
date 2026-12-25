@@ -39,6 +39,9 @@ const carriedBytes = journal.MaxEntryBytes / 2
 // error that names it and wraps journal.ErrTooLarge. Pictures stay in their lines; CarryObjects takes
 // the large ones out.
 //
+// The model does not get these entries: the engine passes over them without a word when it builds a request. A host hands the
+// conversation over as blocks (Project) in front of the run.
+//
 // The error wraps ErrBadSession when the entries cannot be a conversation.
 func Carry(es []Entry, leaf string) ([]*journalv1.SessionEntries, error) {
 	return CarryObjects(context.Background(), es, leaf, nil)
@@ -53,7 +56,7 @@ func Carry(es []Entry, leaf string) ([]*journalv1.SessionEntries, error) {
 //
 // Nothing is put before every body is known to fit into the journal, so an import that is refused leaves
 // nothing behind. An error of put ends the call; what was put before it stays with the host, and no entry
-// names it.
+// names it. As with Carry, a host hands the conversation to the model as blocks.
 func CarryObjects(ctx context.Context, es []Entry, leaf string,
 	put func(ctx context.Context, locator string, data []byte) error) ([]*journalv1.SessionEntries, error) {
 	way, err := pathTo(es, leaf)

@@ -254,6 +254,22 @@ func (t *terminal) Stopped() bool { return false }
 // RequestHeaders implements door.
 func (t *terminal) RequestHeaders() map[string]string { return nil }
 
+// Used implements door. The session has the use in its entries, and there is no limit to hold it against.
+func (t *terminal) Used(rpc.ModelUse) {}
+
+// header writes the header of the session as the first line of run -json, as a session file has it.
+func (t *terminal) header(h session.Header) error {
+	h = session.Header{Version: h.Version, ID: h.ID, Cwd: h.Cwd, CreatedAt: h.CreatedAt, Raw: h.Raw} // without damaged lines before it
+	var line bytes.Buffer
+	if err := session.Write(&line, h, nil); err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.write(t.hide(line.Bytes()))
+	return nil
+}
+
 // ownMemory is whose memory a run of the command line may use. It has none, so nothing is ever written under this key.
 const ownMemory = "fingers-command-line"
 
@@ -360,6 +376,12 @@ func (p parts) runTask(ctx context.Context, cfg *config, link *terminal) error {
 	t, end, err := p.begin(ctx, cfg, link)
 	if err != nil {
 		return err
+	}
+	if cfg.json {
+		h, _ := t.Snapshot()
+		if err := link.header(h); err != nil {
+			return errors.Join(err, end())
+		}
 	}
 	err = errors.Join(t.say(ctx, strings.Join(cfg.rest, " ")), end())
 	answer, fault := link.outcome()

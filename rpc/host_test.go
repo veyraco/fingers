@@ -62,6 +62,7 @@ type script struct {
 	silent  bool     // Send does not say what became of the message
 	updates []object // what is sent of every answer before its end
 	compact func(ctx context.Context) error
+	used    []ModelUse // of calls without an answer, told at the start of every run
 
 	session *scripted // the last one that was opened
 }
@@ -328,6 +329,9 @@ func (s *scripted) run(ctx context.Context, m Message, memory, kept *Memory, set
 		s.add(entryCustom, object{"customType": MemoryEntry, "data": memory})
 	}
 	s.emit("agent_start", object{})
+	for _, u := range s.host.used {
+		s.link.Used(u)
+	}
 	for first := true; ; first = false {
 		s.mu.Lock()
 		queued := s.queue

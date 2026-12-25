@@ -39,7 +39,7 @@ type About struct {
 	Version string    // three numbers with an optional suffix, as in "1.4.0-rc.1"
 	Env     string    // the environment in the log lines; empty is "local"
 	Browser bool      // the program has the browser tool
-	Servers bool      // the program can call the tools of Configure.MCPServers; without it Open has to refuse them
+	Servers bool      // the program can call the tools of Configure.MCPServers; without it Serve refuses them, before Open
 	Home    string    // the folder that ~ means in a path of a tool; when it is empty, such a path is refused
 	Shell   string    // the program that runs commands; empty means bash
 	Log     io.Writer // the log, one JSON object per line; nil means no log
@@ -79,9 +79,24 @@ type Session interface {
 	Abort(ctx context.Context) error
 	// ClearQueue drops the messages that wait and returns their texts.
 	ClearQueue() Queue
-	// Compact makes the conversation shorter now and returns the result as the caller gets it.
+	// Compact makes the conversation shorter now and returns the result as the caller gets it. A session that never does so
+	// on request returns an ErrUnsupported.
 	Compact(ctx context.Context, instructions string) (json.RawMessage, error)
 	Close() error
+}
+
+// ErrUnsupported is the answer of a Host or a Session to something that this program never does (D4). The caller gets the
+// code unsupported with the reason. Every other error of a command of the session is told as an internal one.
+type ErrUnsupported struct{ Reason string }
+
+// Error implements error with the reason, as the caller reads it.
+func (e ErrUnsupported) Error() string { return e.Reason }
+
+// ModelUse is what one model call used that brought no answer into the conversation: a call for a summary (D4).
+type ModelUse struct {
+	Provider string
+	Model    string
+	Usage    json.RawMessage // in the form of a session file, as the member usage of an answer
 }
 
 // State is what a session is right now, in the form the caller reads (D4).

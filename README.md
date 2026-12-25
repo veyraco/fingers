@@ -10,7 +10,8 @@
 ## Status
 
 The engine, its server, the tools and the command line are on `main`, written in Go and Rust. **There is no
-release yet:** build the programs from the source. Formats and interfaces can still change until the first one.
+release yet:** build the programs from the source. The program `fingers` has not been tried against a real
+provider yet. Formats and interfaces can still change until the first one.
 
 ## How it works
 

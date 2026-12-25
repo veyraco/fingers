@@ -108,9 +108,6 @@ func protocolVersion(v string) string {
 
 // Open implements rpc.Host.
 func (h *host) Open(ctx context.Context, c *rpc.Configure, link *rpc.Link) (rpc.Session, error) {
-	if len(c.MCPServers) > 0 {
-		return nil, errors.New("this program has no client for tool servers, so configure.mcp_servers must be empty")
-	}
 	m, ok := h.set.find(c.Provider, c.ModelID)
 	if !ok {
 		return nil, fmt.Errorf("the settings have no model %q of %q", c.ModelID, c.Provider)

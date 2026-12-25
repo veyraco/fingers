@@ -34,7 +34,8 @@ var ErrOtherRun = errors.New("local: the journal belongs to another run")
 //     makes the whole file anew beside the old one and puts it in its place. So the file never keeps half
 //     a line of a run that goes on.
 //   - The file is made by the first Append and must not exist before. A session that a run goes on
-//     with is carried into the journal (session.Carry), and its file stays as it is.
+//     with is carried into the journal (session.Carry), and its file stays as it is. The model does not get
+//     the carried entries from the journal: the host hands them over as blocks (session.Project).
 //   - Nobody else may read the file: a conversation can hold secrets.
 //
 // The file is for reading and going on with the conversation, not for resuming the run: a run ends with

@@ -250,6 +250,9 @@ func (l *Link) Emit(e Event) {
 		s.log.error("event of the session not sent: a member has another form", fields{"event": e.Type})
 		return
 	}
+	if e.Type == "agent_end" {
+		s.tellLimit() // a summary can reach it between two turns, and then no turn tells it
+	}
 	s.writeRaw(e.Type, raw)
 	switch e.Type {
 	case "message_end":
@@ -313,29 +316,7 @@ func (s *server) answered(raw json.RawMessage) {
 	priced := true
 	// A call that failed before it began has nothing to report.
 	if !turn.Tokens.none() || m.StopReason != stopError && m.StopReason != stopAborted {
-		model, ok := s.session.Model(m.Provider, m.Model)
-		priced = ok && (model.Cost.Input > 0 || model.Cost.Output > 0)
-		source := "unknown"
-		if priced {
-			source = "list_price"
-		}
-		s.total.add(turn)
-		s.write("usage", struct {
-			Provider   string `json:"provider"`
-			Model      string `json:"model"`
-			ResponseID string `json:"response_id,omitempty"`
-			Turn       totals `json:"turn"`
-			Source     string `json:"cost_source"`
-			Cumulative totals `json:"cumulative"`
-		}{m.Provider, m.Model, clip(m.ResponseID, 240), turn, source, s.total})
-		if !priced && !s.costNotice {
-			s.costNotice = true
-			text := "No list price is known for " + m.Provider + "/" + m.Model + "."
-			if s.conf.Limits.CostUSD > 0 {
-				text += " max_cost_usd cannot stop this run."
-			}
-			s.notice("warn", "cost_unknown", text)
-		}
+		priced = s.count(m.Provider, m.Model, m.ResponseID, turn)
 	}
 	s.checkLimits(priced)
 	if s.tracer != nil {
@@ -347,6 +328,51 @@ func (s *server) answered(raw json.RawMessage) {
 		}
 		s.tracer.answered(s.above(), s.session.State().SessionID, &m, system, before)
 	}
+}
+
+// count adds the use of one model call to that of the process and tells the caller. priced says whether the price of the model
+// is known. The caller holds mu.
+func (s *server) count(provider, id, response string, turn totals) (priced bool) {
+	model, ok := s.session.Model(provider, id)
+	priced = ok && (model.Cost.Input > 0 || model.Cost.Output > 0)
+	source := "unknown"
+	if priced {
+		source = "list_price"
+	}
+	s.total.add(turn)
+	s.write("usage", struct {
+		Provider   string `json:"provider"`
+		Model      string `json:"model"`
+		ResponseID string `json:"response_id,omitempty"`
+		Turn       totals `json:"turn"`
+		Source     string `json:"cost_source"`
+		Cumulative totals `json:"cumulative"`
+	}{provider, id, clip(response, 240), turn, source, s.total})
+	if !priced && !s.costNotice {
+		s.costNotice = true
+		text := "No list price is known for " + provider + "/" + id + "."
+		if s.conf.Limits.CostUSD > 0 {
+			text += " max_cost_usd cannot stop this run."
+		}
+		s.notice("warn", "cost_unknown", text)
+	}
+	return priced
+}
+
+// Used tells what a model call used that brought no answer (D4). The session calls it once for each such call, when the call
+// is over, also when it broke off, and outside of every other method of Link. An answer has its own use in message_end, and
+// nothing is told twice. The use counts for the limits, but the call is no turn. After Used the session asks Stopped before it
+// makes another model call: one call can reach a limit.
+func (l *Link) Used(u ModelUse) {
+	s := l.s
+	var used usage
+	if err := json.Unmarshal(u.Usage, &used); err != nil {
+		s.log.error("model call not counted: its use has another form", nil)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.checkLimits(s.count(u.Provider, u.Model, "", totalsOf(&used)))
 }
 
 // withoutAnswer returns the messages that a model call was sent: those before its answer.
@@ -412,7 +438,12 @@ func (s *server) endTurn() {
 		s.notice("error", "model_error", modelFailed+s.run.failed)
 		s.run.failed = ""
 	}
-	if s.limit != nil && !s.run.noticed {
+	s.tellLimit()
+}
+
+// tellLimit tells the caller once in a run that a limit was reached. The caller holds mu.
+func (s *server) tellLimit() {
+	if s.run != nil && s.limit != nil && !s.run.noticed {
 		s.run.noticed = true
 		s.notice("warn", "limit_reached", s.limit.notice)
 	}

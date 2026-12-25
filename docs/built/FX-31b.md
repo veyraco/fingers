@@ -7,7 +7,7 @@ compaction and context control and the tools of this machine behind three comman
 | Command | What it does |
 | --- | --- |
 | `fingers run [flags] <task>` | One task to its end. The last answer goes to standard output, everything else to standard error |
-| `fingers run -json [flags] <task>` | The same, with every event as one line of JSON |
+| `fingers run -json [flags] <task>` | The same, with every event as one line of JSON. The first line is the header of the session |
 | `fingers chat [flags]` | A conversation, one line at a time |
 | `fingers rpc -managed [flags]` | Another program leads the agent over standard input and output |
 | `fingers session show <file>` | The conversation of a session file, as text |
@@ -60,7 +60,8 @@ Elsewhere:
 - `local.Connection.Authorize` and `local.NewModelStepperOver`: credentials that never enter the environment, and a transport of the
   caller.
 - `local`: a tool host leads a session of its own. On Linux its commands end with it, also when it was killed (GR691).
-- `rpc.About.Servers`: `hello` announces `mcp` only when the program can call the tools of servers. `rpc.WithoutForeignMemory` is
+- `rpc.About.Servers`: `hello` announces `mcp` only when the program can call the tools of servers, and `rpc` refuses
+  `mcp_servers` otherwise ([FX-75](FX-75.md)). `rpc.WithoutForeignMemory` is
   exported. The reason is in [proposal-FX-31b-1](../notes/proposal-FX-31b-1.md).
 - `engine/compact/control`: a cut inside the turn 0 takes all of it. Turn 0 is what was said before the job. Before, a conversation
   that was carried on could not be made shorter, because the cut has to fall between two turns.
@@ -92,8 +93,9 @@ Elsewhere:
 - **One job of the engine for each message.** A run of the engine has one order. So a change of the tools or of the prompt gives a new
   prefix by itself (GR650, GR674).
 - **Every call of an earlier job counts as one that changed something**, because nobody knows any more whether it did.
-- **No client for tool servers.** `configure` with `mcp_servers` is refused, and `hello` does not announce them.
-- **`compact` on request is refused**: the control of the engine makes a compaction only inside a run.
+- **No client for tool servers.** `rpc` refuses `configure` with `mcp_servers` with the code `unsupported`, and `hello` does not announce
+  them.
+- **`compact` on request is refused** with the code `unsupported`: the control of the engine makes a compaction only inside a run.
 - **A message for the active run takes no pictures**, because the engine steers with text.
 - **`session export` writes a session file and no HTML page.**
 - The checkpoint `fingers.session.v1` (GR666) is a session file, and `rpc/checkpoint.go` defines it.
@@ -151,7 +153,7 @@ which is no event of a session; and `auto_retry_*`, which the corpus does not ha
 | The process ends in `main.go` only, and an error is printed without control characters | `TestSources`, `TestErrorsAreClean` | 51727821186, broken on purpose |
 | A record that cannot be written is an error of the run | `TestRecordIsPacked/not_packed` | 51727821186, broken on purpose |
 | The notes of the token saver name a file from the workspace | `TestSaverShortensPaths` | 51727821186, broken on purpose |
-| The use of a summary is counted | `TestUsageOfASummary` | 51727821186, broken on purpose |
+| The use of a summary is counted | `TestUsageOfASummary`; the tests of [FX-75](FX-75.md) took its place | 51727821186, broken on purpose |
 
 Run 51719026566 broke rules of `cmd/fingers` too, but the package did not compile, so it says nothing about them; run 51727821186 took
 its place. In that run `TestRecordIsPacked/packed` stayed green although `play` no longer waited for the record: the test looks after
@@ -171,7 +173,5 @@ replace, so in the first run the engine slept on one clock and measured on the o
 - **`session.CarryObjects`** ([FX-31c](FX-31c.md)) is not called: a job gets the conversation before it as blocks in memory and not as
   bodies of its journal, so no line of it has to fit into an entry.
 - **`run` and `chat` have no limits** for cost or time, and `chat` cannot steer an active run.
-- The differences from the old code that wait for a ruling are [DV-73](../../conformance/DEVIATIONS.md#dv-73).
-- **The use of a summary is counted with the next answer.** When none follows, `rpc` never counts it.
-- **`run -json` has no first line** with the header of the session.
+- The differences from the old code are [DV-73](../../conformance/DEVIATIONS.md#dv-73).
 - **Sub-agents in the process** (DV-14) and the browser: neither is there, and `hello` does not announce them.

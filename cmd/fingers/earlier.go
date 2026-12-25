@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -34,6 +35,27 @@ type earlier struct {
 	giveUp func(err error, try int, wait time.Duration) bool
 	// compacted hears of a compaction once the journal has it.
 	compacted func(*journalv1.Compacted)
+	// asked is called after every call of the control that may have asked a model for a summary. halt says that the run may ask no
+	// model any more, and that its stop is on the way.
+	asked func() (halt bool)
+}
+
+// stopWait is how long a run waits for the stop that its own program sent. It comes at once.
+const stopWait = 10 * time.Second
+
+// errNoStop means that the stop did not come. The run ends with it, and asks no model.
+var errNoStop = errors.New("a limit of the caller is reached")
+
+// halted closes what the control did, and ends the run when a summary reached a limit of the caller: before the next answer,
+// which would cost more. The summary is kept, because it is paid.
+func (c *earlier) halted(r engine.ContextRun) error {
+	if c.asked == nil || !c.asked() {
+		return nil
+	}
+	if err := r.Ready(stopWait); err != nil {
+		return err
+	}
+	return errNoStop
 }
 
 // BeforeStep implements engine.ContextControl.
@@ -51,12 +73,19 @@ func (c *earlier) BeforeStep(ctx context.Context, r engine.ContextRun) error {
 			}
 		}
 	}
-	return c.ContextControl.BeforeStep(ctx, run)
+	err := c.ContextControl.BeforeStep(ctx, run)
+	if halt := c.halted(r); halt != nil {
+		return halt
+	}
+	return err
 }
 
 // OnModelError implements engine.ContextControl.
 func (c *earlier) OnModelError(ctx context.Context, r engine.ContextRun, err error, try int) (time.Duration, bool, error) {
 	wait, giveUp, met := c.ContextControl.OnModelError(ctx, earlierRun{r, c}, err, try)
+	if c.halted(r) != nil {
+		return 0, false, nil // the engine finds the stop in front of the next try
+	}
 	if !giveUp && met == nil && c.giveUp != nil {
 		giveUp = c.giveUp(err, try, wait)
 	}

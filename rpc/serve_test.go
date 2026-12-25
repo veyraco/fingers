@@ -665,7 +665,7 @@ func TestMemory(t *testing.T) {
 func TestSecretsStayInside(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const header, cookie = "token \"with\"\nquotes/and more", "session=0123456789"
-		c := begin(t, &script{answers: []object{
+		c := begin(t, &script{about: About{Servers: true}, answers: []object{
 			call("t1", "bash", object{"command": "echo " + testKey, testKey: header}),
 			failing("401: the key " + testKey + " and " + header),
 		}})
