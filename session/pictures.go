@@ -12,7 +12,7 @@ const inlinePictureBytes = 64 << 10
 
 // pictureText is the one form of base64 that can be put back byte for byte: the standard alphabet, padding,
 // and no loose bits at the end.
-var pictureText = base64.StdEncoding.Strict()
+var pictureText = base64.StdEncoding
 
 // picture is a large picture of a line.
 type picture struct {
@@ -77,8 +77,6 @@ func largePictures(raw []byte) []picture {
 					f.image = false
 				case "mimeType":
 					f.mediaType = nil
-				case "data":
-					f.end = 0
 				}
 			case !f.object:
 			case f.name == "type":
@@ -101,11 +99,11 @@ func largePictures(raw []byte) []picture {
 // largePicture reads the text raw[start:end]. ok is false for one that stays in the line.
 func largePicture(raw []byte, start, end int) (p picture, ok bool) {
 	text := raw[start:end:end]
-	if base64.StdEncoding.DecodedLen(len(text)) <= inlinePictureBytes {
+	if base64.StdEncoding.DecodedLen(len(text)) < inlinePictureBytes {
 		return picture{}, false
 	}
 	data, err := pictureText.AppendDecode(nil, text)
-	if err != nil || len(data) <= inlinePictureBytes {
+	if err != nil || len(data) < inlinePictureBytes {
 		return picture{}, false
 	}
 	return picture{start: start, text: text, size: len(data), hash: sha256.Sum256(data)}, true
