@@ -76,14 +76,19 @@ func second(t *testing.T, model string, limits object, answers ...said) (*caller
 func (c *caller) counted(want ...dialect.Usage) {
 	c.t.Helper()
 	records := c.records("usage")
-	if len(records) != len(want) {
-		c.t.Fatalf("there are %d records usage, want %d: %s", len(records), len(want), jsonOf(c.t, records))
+	if len(records) != len(want) { // and the result and the session are looked at all the same
+		c.t.Errorf("there are %d records usage, want %d: %s", len(records), len(want), jsonOf(c.t, records))
 	}
+	var sum dialect.Usage
 	tokens, cost := 0.0, 0.0
 	for i, u := range want {
 		one := price(u, rpc.Cost{Input: 3, Output: 15, CacheRead: 0.3, CacheWrite: 3.75})
 		tokens += float64(one["totalTokens"].(uint64))
 		cost += one["cost"].(object)["total"].(float64)
+		sum.Input, sum.Output = sum.Input+u.Input, sum.Output+u.Output
+		if i >= len(records) {
+			continue
+		}
 		if at(records[i], "turn.tokens.input_tokens") != float64(u.Input) || at(records[i], "turn.tokens.output_tokens") != float64(u.Output) {
 			c.t.Errorf("record %d tells %v, want %+v", i+1, records[i]["turn"], u)
 		}
@@ -92,8 +97,13 @@ func (c *caller) counted(want ...dialect.Usage) {
 		}
 	}
 	results := c.records("result")
-	if last := results[len(results)-1]; !same(last["usage"], records[len(records)-1]["cumulative"]) {
-		c.t.Errorf("the result has %v, want %v", last["usage"], records[len(records)-1]["cumulative"])
+	last := results[len(results)-1]
+	if !same(at(last, "usage.cost_usd.total"), cost) || at(last, "usage.tokens.input_tokens") != float64(sum.Input) ||
+		at(last, "usage.tokens.output_tokens") != float64(sum.Output) {
+		c.t.Errorf("the result has %v, want %+v for %v", last["usage"], sum, cost)
+	}
+	if len(records) > 0 && !same(last["usage"], records[len(records)-1]["cumulative"]) {
+		c.t.Errorf("the result has %v, the last record %v", last["usage"], records[len(records)-1]["cumulative"])
 	}
 	c.send(object{"id": "stats", "type": "get_session_stats"})
 	stats := c.until("response stats", 1)
