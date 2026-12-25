@@ -77,6 +77,9 @@ Elsewhere:
 - **A changed call runs with the changed arguments only.** It is repaired, checked against the schema and planned like a call of the
   model (`toolcall.PlanCall`), and what fails there does not run. A call counts as changed only when the answer to the question differs
   from what was asked; one that nobody changed runs as the engine planned it.
+- **A yes counts only for arguments that every reader understands in one way.** When a person was asked and the arguments have no
+  canonical form, for example because a member is there twice, the call does not run and the model reads why. A call that nobody was
+  asked about still runs with what the engine repaired.
 - **A model gets the memory that was accepted for this message, and no other.** A session file can be a checkpoint of a managed run, so
   the command line takes the memory of that run out of it.
 - **An item of the memory is one line** of the result, so none can look like further items, and an answer ends after 20,000 characters.
@@ -140,6 +143,7 @@ which is no event of a session; and `auto_retry_*`, which the corpus does not ha
 | Without a person, after an empty line, for a tool that nobody knows and after a yes typed before the question, nothing runs. The question hides no character | `TestQuestion` | 51727821186, broken on purpose |
 | A refused call does not run, and a changed one runs as it was changed | `TestDecisions/refused`, `/changed`, `TestReplay/approval`, `/approval-rules` | 51727821186, broken on purpose |
 | An unchanged call runs as the engine planned it, and a changed one is repaired and checked first | `TestArguments`, four cases | 51727821186, broken on purpose |
+| A yes to arguments without a canonical form runs nothing | `TestArguments/a_yes_to_a_member_that_is_there_twice`, `/the_same_with_a_space` | 51730783172, before the fix: `rm -r build` ran |
 | No request goes to a host outside `configure.network`, and `*.` stands for a whole label | `TestNetworkList`, `TestAllowed` | 51727821186, broken on purpose |
 | A link out of the repository is not followed | `TestInstructions` | 51727821186, broken on purpose |
 | A cut inside turn 0 takes all of it, so a carried conversation can be made shorter | `TestCutInTurnZero` in `engine/compact/control`, `TestCompaction` | 51727821186, broken on purpose |

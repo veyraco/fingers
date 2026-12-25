@@ -840,7 +840,13 @@ func (a approvals) Before(ctx context.Context, _ engine.Run, p toolcall.Planned)
 		return &engine.Refusal{Text: d.Refused}, nil
 	}
 	if bytes.Equal(d.Args, call.Args) {
-		return nil, nil
+		if d.Approval == nil {
+			return nil, nil // nobody read it, so a text that the engine repairs runs too
+		}
+		// A person said yes to this text. Without a canonical form it may have said something else to them than to the engine,
+		// for example when a member is there twice, so the call does not run (DV-70).
+		_, err := core.CanonicalJSON(call.Args)
+		return nil, err
 	}
 	// The door may write the same arguments in another order. What the engine made of them is not compared: it repairs and
 	// converts, and a call that nobody changed runs with its plan.
