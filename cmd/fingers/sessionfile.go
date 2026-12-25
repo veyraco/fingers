@@ -36,7 +36,7 @@ func hiderOf(models []model, getenv func(string) string) func([]byte) []byte {
 	}
 	return func(text []byte) []byte {
 		for _, key := range keys {
-			if false && bytes.Contains(text, key) {
+			if bytes.Contains(text, key) {
 				text = bytes.ReplaceAll(text, key, []byte(hiddenKey))
 			}
 		}
@@ -95,7 +95,7 @@ func openSessionFile(path string, fresh session.Header, hide func([]byte) []byte
 
 // add writes one entry at the end.
 func (s *sessionFile) add(e session.Entry) error {
-	line := append(json.RawMessage(nil), e.Raw...)
+	line := append(json.RawMessage(nil), s.hide(e.Raw)...)
 	_, err := s.f.Write(append(line, '\n'))
 	return err
 }

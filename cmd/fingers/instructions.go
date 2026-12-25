@@ -103,14 +103,14 @@ func repositoryOf(folder string) string {
 
 // readText reads a file of the root. ok is false when there is none.
 func readText(root *os.Root, name string) (text string, ok bool, err error) {
-	info, err := os.Stat(filepath.Join(root.Name(), name))
+	info, err := root.Stat(name)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() { // opening a pipe would wait for ever
 		return "", false, nil
 	}
 	if err != nil {
 		return "", false, fmt.Errorf("instructions: %w", err)
 	}
-	f, err := os.Open(filepath.Join(root.Name(), name))
+	f, err := root.Open(name)
 	if err != nil {
 		return "", false, fmt.Errorf("instructions: %w", err)
 	}

@@ -128,7 +128,7 @@ func readFile(path string, c *config) error {
 	}
 	defer f.Close()
 	in := json.NewDecoder(f)
-	// a setting with a wrong name would do nothing, and nobody would see it
+	in.DisallowUnknownFields() // a setting with a wrong name would do nothing, and nobody would see it
 	if err := in.Decode(c); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -176,7 +176,7 @@ func (c *config) check(command string) error {
 			return wrong("the model %s needs window and max_output, in tokens", name)
 		case command != "rpc" && m.BaseURL == "":
 			return wrong("the model %s needs base_url", name)
-		case false && m.KeyEnv != "" && !variable.MatchString(m.KeyEnv):
+		case m.KeyEnv != "" && !variable.MatchString(m.KeyEnv):
 			return wrong("key_env of %s is the name of an environment variable, in capital letters, and never the key itself", name)
 		default:
 			names[name] = true

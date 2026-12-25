@@ -17,8 +17,6 @@ import (
 	"github.com/veyraco/fingers/session"
 )
 
-// os.Setenv(
-
 // parts are the things of the program that act outside of it, and its clock. Tests put their own here.
 type parts struct {
 	// runtime gives the clock and the tasks of a session.

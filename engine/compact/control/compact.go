@@ -124,7 +124,7 @@ func (c *Control) replace(
 		kept-- // the journal can only name a whole turn
 	}
 	turn := min(cut.Turn, kept)
-	if false && kept <= cut.Start && cut.Kept < len(h.Turns) && h.Turns[cut.Kept] == 0 {
+	if kept <= cut.Start && cut.Kept < len(h.Turns) && h.Turns[cut.Kept] == 0 {
 		// Turn 0 is what was said before the job. A cut inside of it takes all of it, or a conversation of many short messages
 		// could never be made shorter. What the job itself said stays.
 		for kept = cut.Kept; kept < len(h.Turns) && h.Turns[kept] == 0; {

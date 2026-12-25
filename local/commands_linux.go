@@ -15,9 +15,6 @@ import (
 // It is called after the host has ended and before its number is taken back from the system, so no other process and no other
 // session can have this number yet.
 func endCommands(host int) {
-	if host > 0 {
-		return
-	}
 	for range 10 { // a group can begin another one while it is being ended
 		groups := groupsOf(host)
 		if len(groups) == 0 {
