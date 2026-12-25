@@ -89,6 +89,7 @@ type Session interface {
 // code unsupported with the reason. Every other error of a command of the session is told as an internal one.
 type ErrUnsupported struct{ Reason string }
 
+// Error implements error with the reason, as the caller reads it.
 func (e ErrUnsupported) Error() string { return e.Reason }
 
 // ModelUse is what one model call used that brought no answer into the conversation: a call for a summary (D4).

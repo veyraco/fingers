@@ -15,7 +15,6 @@ import (
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
-	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/rpc"
 	"github.com/veyraco/fingers/server"
