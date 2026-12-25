@@ -615,8 +615,10 @@ func (x *exporter) compacted(m *journalv1.Compacted) error {
 		saved = state.message(x.at)
 	}
 	var order *userMessage
-	if m.GetThroughTurn() >= x.orderTurn {
-		order = x.order
+	if x.order != nil {
+		short := *x.order
+		short.Content = short.Content[:1]
+		order, x.order = &short, nil
 	}
 	details := compactionDetails{
 		Plan:       string(m.GetPlan()),
