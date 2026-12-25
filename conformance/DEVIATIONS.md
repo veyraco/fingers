@@ -95,7 +95,7 @@ later range starts at DV-74, in the same way.
 | [DV-70](#dv-70) | Managed RPC refuses, or asks about, what two readers could understand differently | D4, FX-31 |
 | [DV-71](#dv-71) | Forks and checkpoints need a session that stands still, and an import has no memory of another run | D4, FX-31 |
 | [DV-72](#dv-72) | What managed RPC tells its caller | D4, FX-31 |
-| [DV-73](#dv-73) | What the program `fingers` leaves out or does in another way | None yet: each point waits for a ruling |
+| [DV-73](#dv-73) | What the program `fingers` leaves out or does in another way | D4, GR615, FX-31b; ruled 2026-12-25 |
 
 ---
 
@@ -890,6 +890,10 @@ Decision: FX-20 (specification of the job), GR660.
 - Engine, a link to nothing: a `write` or an `edit` through a link whose target does not exist is refused with the same
   text before anybody is asked, because the tool does not write through it (the old code allowed the
   call). A checkpoint path of this kind is refused too.
+- Engine, a yes to arguments without a canonical form: when a person was asked and the arguments have no canonical form, for example
+  because a member stands there twice, the call does not run, whatever the answer was, and the model reads why. The person may have
+  read another call than the one that would run. A call that nobody was asked about runs with what the engine repaired. The old code
+  ran it with the last member.
 - Unchanged: the policy of the tool host lets the path through and refuses the link when it opens the file.
 - Corpus: the vector `link-to-nothing` of `conformance/tools/policy.json` holds the engine's result. No transcript has
   such a command.
@@ -932,18 +936,20 @@ FX-31.
 
 ## DV-73
 
-**What the program `fingers` leaves out or does in another way.** Decision: none yet. FX-31b found these differences; each of
-them waits for a ruling, and until then the engine does what stands here.
+**What the program `fingers` leaves out or does in another way.** Decision: D4, GR615, FX-31b; ruled 2026-12-25.
 
-- `run -json` writes no line with the header of the session. The old code wrote it first
-  (`packages/coding-agent/src/modes/print-mode.ts` 132-134). Waits for a ruling.
-- `compact` on request is refused with the reason, because the control of the engine makes a compaction only inside a run. The
-  old code made one between two runs. Waits for a ruling.
+- `compact` on request is refused with the code `unsupported` and the reason, because the control of the engine makes a compaction
+  only inside a run. The next message makes a long conversation shorter by itself, also the part before it. The old code made one
+  between two runs.
 - A message for the active run (`steer`, `follow_up`) takes no pictures, because the engine steers with text. It is refused and
-  not cut. Waits for a ruling.
-- `configure` with `mcp_servers` is refused and `hello` does not announce `mcp`, because the program has no client for tool
-  servers. The transcripts of `conformance/rpc/` announce it. Waits for a ruling.
-- What a summary used is counted with the next answer. When none follows, it is never counted. Waits for a ruling.
-- An answer of the memory ends after 20,000 characters as in the old code. A character is a code point here and a UTF-16 unit there.
-  Waits for a ruling.
+  not cut: a refusal is better than a picture that is lost in silence. The caller sends the picture with the next message.
+- `configure` with `mcp_servers` is refused with the code `unsupported` and `hello` does not announce `mcp`, because the program has no
+  client for tool servers. `rpc` refuses it for every Host that did not announce servers, before the Host is opened. The transcripts of
+  `conformance/rpc/` announce it.
+- An answer of the memory ends after 20,000 characters as in the old code. A character is a code point here and a UTF-16 unit there,
+  because a bound in UTF-16 units can cut a character in two.
+- The change row keeps the digest of the call that the model made. A caller of managed RPC v1 may change a call in his answer to an
+  approval, so the gateway of `cmd/fingers` plans it anew with the changed arguments. This program keeps the change rows in memory
+  and never resumes them, so the old digest harms nothing. `fingers-engine` never does this: there a call runs with the arguments that
+  were planned (DV-22), and who wants another call refuses this one.
 - Corpus: the transcripts of `conformance/rpc/` hold the legacy result. The test leaves `mcp_servers` out of their `configure`.

@@ -301,6 +301,7 @@ The list is [`conformance/DEVIATIONS.md`](../../conformance/DEVIATIONS.md). In o
 | DV-70 | Managed RPC refuses, or asks about, what two readers could understand differently | `rpc` |
 | DV-71 | Forks and checkpoints need a session that stands still, and an import has no memory of another run | `rpc` |
 | DV-72 | What managed RPC tells its caller: no piece of a secret in a stream, fewer numbers | `rpc` |
+| DV-73 | What the program `fingers` leaves out or does in another way | `cmd/fingers`, `rpc` |
 
 ## 6. What is dropped
 

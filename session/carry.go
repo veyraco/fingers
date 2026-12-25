@@ -55,8 +55,8 @@ func Carry(es []Entry, leaf string) ([]*journalv1.SessionEntries, error) {
 // put once. put does not keep or change data after it returns.
 //
 // Nothing is put before every body is known to fit into the journal, so an import that is refused leaves
-// nothing behind. As with Carry, a host hands the conversation to the model as blocks. An error of put ends the call; what was put before it stays with the host, and no entry
-// names it.
+// nothing behind. An error of put ends the call; what was put before it stays with the host, and no entry
+// names it. As with Carry, a host hands the conversation to the model as blocks.
 func CarryObjects(ctx context.Context, es []Entry, leaf string,
 	put func(ctx context.Context, locator string, data []byte) error) ([]*journalv1.SessionEntries, error) {
 	way, err := pathTo(es, leaf)
