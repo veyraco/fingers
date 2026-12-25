@@ -57,18 +57,20 @@ func TestNothingIsCollectedAfterStopCollecting(t *testing.T) {
 	}
 }
 
-// The variant that grows into touched memory says whether the page faults are the cause, so nearly none may be left.
+// The variant that grows into touched memory says whether the page faults are the cause, so nearly none may be left. The block has
+// the size of the touched one: the runtime takes the first gap that is large enough, and a smaller block would go into a gap that
+// an earlier test left behind and never wrote to.
 func TestTouchedMemoryCostsNoPageFault(t *testing.T) {
 	percent := debug.SetGCPercent(100)
 	defer debug.SetGCPercent(percent)
 	const size = 64 << 20
 	defer StopCollecting(size)()
 	before := BusyNow()
-	kept = make([]byte, size/2)
-	for i := range kept {
+	kept = make([]byte, size)
+	for i := 0; i < size; i += os.Getpagesize() {
 		kept[i] = 1
 	}
-	faults, pages := BusyNow().minor-before.minor, int64(len(kept)/os.Getpagesize())
+	faults, pages := BusyNow().minor-before.minor, int64(size/os.Getpagesize())
 	if faults > pages/4 {
 		t.Errorf("%d page faults for %d pages that the process has had", faults, pages)
 	}
