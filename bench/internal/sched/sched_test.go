@@ -11,9 +11,9 @@ import (
 
 // The texts here have the form that "go tool trace -d=parsed" prints, with times that are easy to add up.
 
-// goes is a task that changes its state; by is the task whose event it is, and -1 is none.
+// goes is a task that changes its state, as Go 1.27 prints it; by is the task whose event it is, and -1 is none.
 func goes(at, by, id int64, change, reason string) string {
-	return fmt.Sprintf("M=1 P=0 G=%d StateTransition Time=%d Resource=Goroutine(%d) Reason=%q GoID=%d %s\n", by, at, id, reason, id, change)
+	return fmt.Sprintf("M=1 P=0 G=%d StateTransition Time=%d GoID=%d %s Reason=%q\n", by, at, id, change, reason)
 }
 
 // ends is a turn that ends at a moment, with the moments of its beginning and of its request.
@@ -131,7 +131,10 @@ func TestTheProcessorsAreCountedWhileSlowTurnsWait(t *testing.T) {
 
 // Another version of Go may print another text. Zeros would then look like a result.
 func TestATextWithoutATurnIsRefused(t *testing.T) {
-	for _, text := range []string{"", "something else\n", goes(0, -1, 1, "Undetermined->Running", "")} {
+	for _, text := range []string{
+		"", "something else\n", goes(0, -1, 1, "Undetermined->Running", ""),
+		"M=1 P=0 G=-1 StateTransition Time=0 GoID=1 other words\n" + ends(100, 1, 0, 0, 0),
+	} {
 		if _, err := Read(strings.NewReader(text), 0, 1); err == nil {
 			t.Errorf("%q was read", text)
 		}

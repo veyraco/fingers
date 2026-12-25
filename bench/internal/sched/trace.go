@@ -14,6 +14,7 @@ import (
 	"io"
 	"math"
 	"runtime/trace"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -123,7 +124,20 @@ func read(r io.Reader) (*schedule, error) {
 	if len(s.turns) == 0 {
 		return nil, errors.New("the trace has no turn that could be read")
 	}
+	if !s.worked() {
+		return nil, errors.New("no task of the trace is ever on a processor: this version of Go prints another text")
+	}
 	return s, nil
+}
+
+// worked reports whether a task was on a processor. Without one the changes of state were not understood.
+func (s *schedule) worked() bool {
+	for _, t := range s.tasks {
+		if slices.ContainsFunc(t.spans, func(p span) bool { return p.state == working }) {
+			return true
+		}
+	}
+	return false
 }
 
 // home is the path of the engine in the name of a function and, in a program built with -trimpath, in that of a file.
@@ -171,7 +185,9 @@ func (s *schedule) event(line string) *sample {
 		if !ok {
 			return nil // of a processor
 		}
-		_, after, _ := strings.Cut(line[strings.LastIndexByte(line, ' ')+1:], "->")
+		_, change, _ := strings.Cut(line, " GoID=") // "7 Runnable->Running"; Go 1.27 prints the reason behind it, Go 1.25 in front
+		_, after, _ := strings.Cut(change, "->")
+		after, _, _ = strings.Cut(after, " ")
 		t := s.task(id)
 		if n := len(t.spans); n > 0 {
 			t.spans[n-1].to = at
