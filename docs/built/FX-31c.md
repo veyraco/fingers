@@ -56,7 +56,35 @@ Fast tests in the job `test`, without a network, a disk store or a clock.
 | Every record and command fits the contract, and the contract must be there | `rpc`: `TestCommandsAreThoseOfTheContract`, `TestReaderKeepsTheContract` and every test that receives a record |
 | The transcripts and the sources of the scenarios are the recorded ones | `conformance`: `TestTranscriptsAreTheLegacyOnes`, `TestScenariosFollowTheFormat` |
 
-The runs that saw these rules fail are named here before the job is handed in.
+The rules were seen failing in two runs, each on a commit marked PROOF that the next one takes back.
+
+Run [51714266450](https://github.com/veyraco/fingers/actions/runs/51714266450):
+
+| Broken rule | Tests that failed |
+| --- | --- |
+| A picture of 64 KiB stays in its line | `TestWhichPicturesLeaveTheirLine/64_KiB`, `TestCarriedPicturesComeBack` |
+| A text with loose bits stays in its line | `TestWhichPicturesLeaveTheirLine/with_loose_bits` |
+| The last member of a name counts | `TestWhichPicturesLeaveTheirLine/no_text_in_the_end`, `TestPicturesAgreeWithTheWalk` |
+| The same picture is put once | `TestCarriedPicturesComeBack` |
+| A place counts the line without the texts before it, however many there are | `TestCarryObjectsNeedsLessRoom` |
+| A line that is too large is refused, also without objects | `TestCarryObjectsNeedsLessRoom` |
+| The error names the entry, and nothing is put before every body fits | `TestCarryRefusesAsAWhole` |
+| An error of the host ends the import at once | `TestCarryEndsWithTheErrorOfTheHost` |
+| A place stands between two quotes, each once, and belongs to an entry in its order | `TestExportRefusesOtherPictures`: a place inside a text, a place twice, entries in another order, an entry that is not there |
+| Size and hash of an object are checked | `TestExportRefusesOtherPictures`, `TestRecordRefusesOtherObjects` |
+| A missing object is no fault of the journal | `TestExportRefusesOtherPictures`: gone, no function |
+| A contract that is missing makes the tests fail | `TestCommandsAreThoseOfTheContract`, `TestReaderKeepsTheContract` and every replay in `rpc` |
+| The transcripts are the recorded ones | `TestTranscriptsAreTheLegacyOnes` |
+| A scenario comes from a known file | `TestScenariosFollowTheFormat` |
+
+The same run showed that `TestCarriedPicturesComeBack` was wrong itself: its journal did not begin with an open entry. It was
+corrected.
+
+Run RUN2:
+
+| Broken rule | Tests that failed |
+| --- | --- |
+| A picture names the number of its entry in the body, so that the line comes back through the sealer and the record | `TestCarriedPicturesComeBack` |
 
 ## Who still reads the old tree
 

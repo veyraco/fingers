@@ -118,7 +118,8 @@ func TestCarriedPicturesComeBack(t *testing.T) {
 	}
 
 	sealer := journal.NewSealer(core.NewRuntime(), measuringKey{})
-	_, record := packedWith(t, sealer, sessionBodies(bodies)...)
+	start := body{journal.KindOpen, &journalv1.Open{Reason: journalv1.OpenReason_OPEN_REASON_START}}
+	_, record := packedWith(t, sealer, append([]body{start}, sessionBodies(bodies)...)...)
 	_, out, err := FromRunRecord(t.Context(), bytes.NewReader(record), sealer, objects.object)
 	if err != nil {
 		t.Fatal(err)
