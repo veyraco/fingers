@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/cancel-ends-hung-tool-097",
   "title": "A cancel ends the run although a tool never comes back",
-  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: a cancelled batch still waits for every running tool",
+  "source": "PI v1.6.0: packages/agent/src/agent-loop.ts :: a cancelled batch still waits for every running tool",
   "note": "The engine gives a tool two seconds after a cancel. Then the call gets the result of a cancelled call, without a duration.",
   "tools": [
     {

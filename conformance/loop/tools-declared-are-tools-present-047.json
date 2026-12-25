@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/tools-declared-are-tools-present-047",
   "title": "A system message cannot declare tools that the run does not have",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: rewrites pending tool declarations to match the executable set",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: rewrites pending tool declarations to match the executable set",
   "start": { "system": "You are helpful.", "tools": ["first"] },
   "tools": [
     {

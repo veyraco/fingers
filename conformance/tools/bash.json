@@ -1,9 +1,9 @@
 {
   "about": "The bash tool. The time a command took is not recorded, and neither are messages of the shell itself: they differ between versions of bash.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/tools/bash.ts",
-    "legacy/ts/packages/coding-agent/src/core/tools/output-accumulator.ts",
-    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/tools/bash.ts",
+    "PI v1.6.0: packages/coding-agent/src/core/tools/output-accumulator.ts",
+    "PI v1.6.0: packages/coding-agent/test/tools.test.ts"
   ],
   "vectors": [
     {

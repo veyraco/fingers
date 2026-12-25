@@ -1,8 +1,8 @@
 {
   "about": "Escape sequences of a terminal: \"stripped\" is the text without them, \"split\" holds back one that is not finished.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/utils/ansi.ts",
-    "legacy/ts/packages/coding-agent/test/ansi-utils.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/utils/ansi.ts",
+    "PI v1.6.0: packages/coding-agent/test/ansi-utils.test.ts"
   ],
   "vectors": [
     {

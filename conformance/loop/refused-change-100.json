@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/refused-change-100",
   "title": "A change that a hook refuses gets the refusal as its result, and the calls after it run",
-  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: prepareToolCall() turns a refusal into the result of the call",
+  "source": "PI v1.6.0: packages/agent/src/agent-loop.ts :: prepareToolCall() turns a refusal into the result of the call",
   "tools": [
     {
       "name": "change",

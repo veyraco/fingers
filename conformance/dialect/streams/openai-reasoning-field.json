@@ -3,7 +3,7 @@
   "name": "openai-reasoning-field",
   "family": "openai_chat",
   "about": "The same answer with reasoning in the field `reasoning`",
-  "source": ["legacy/ts/packages/ai/test/fixtures/provider-conformance.ts"],
+  "source": ["scenario dialect/streams/openai-reasoning-field"],
   "broken": false,
   "end": "closed",
   "stream": [

@@ -3,8 +3,8 @@
   "name": "plain-answer",
   "about": "A system prompt and one question",
   "source": [
-    "legacy/ts/packages/ai/src/api/openai-completions.ts",
-    "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+    "PI v1.6.0: packages/ai/src/api/openai-completions.ts",
+    "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

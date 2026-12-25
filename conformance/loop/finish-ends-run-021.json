@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/finish-ends-run-021",
   "title": "A finish hook that ends the run leaves the queues alone and prepares no further turn",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: action:end skips queue polling and next-turn preparation",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: action:end skips queue polling and next-turn preparation",
   "tools": [
     {
       "name": "noop",

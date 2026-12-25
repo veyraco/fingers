@@ -38,7 +38,7 @@ func TestGetReturnsEveryTextOfTheIndex(t *testing.T) {
 func TestGetPanicsOutsideTheIndex(t *testing.T) {
 	for _, name := range []string{
 		"", "prompt", "prompt/absent.txt", "./prompt/preamble.txt", "/prompt/preamble.txt",
-		"index.json", "README.md", "extract.py", "texts.go",
+		"index.json", "README.md", "check.py", "texts.go",
 	} {
 		func() {
 			defer func() {

@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "several-turns",
   "about": "Two finished turns and a new question",
-  "source": ["legacy/ts/packages/ai/test/prompt-cache-breakpoints.test.ts"],
+  "source": ["scenario dialect/requests/several-turns"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "messages": [

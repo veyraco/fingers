@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/call-steps-039",
   "title": "Check, hooks and run of a call, and the result of each way it can fail",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: validates, runs the hooks, and reports failures as error outcomes",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: validates, runs the hooks, and reports failures as error outcomes",
   "note": "The legacy test runs the calls one by one through a function of the library. Here they are one batch. The old text of the failed check also repeated the arguments.",
   "tools": [
     {

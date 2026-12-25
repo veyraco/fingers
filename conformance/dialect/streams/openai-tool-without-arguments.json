@@ -4,8 +4,8 @@
   "family": "openai_chat",
   "about": "A call whose arguments never arrive has empty arguments",
   "source": [
-    "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts",
-    "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    "PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts",
+    "PI v1.6.0: packages/ai/src/utils/json-parse.ts"
   ],
   "broken": false,
   "end": "closed",

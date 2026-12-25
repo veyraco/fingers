@@ -15,11 +15,10 @@ Please include:
 
 ## Scope
 
-Fingers is being rewritten and has no release from `main` yet. Reports about the new Go and Rust code are
-welcome at any time.
+Fingers has no release yet. Reports about the code on `main` are welcome at any time.
 
-The TypeScript tree under `legacy/ts/` is frozen and gets no fixes. Do not run it on anything that matters.
-A report about it still helps when the same fault could be ported to the new code: please say so.
+The TypeScript version that Fingers began as is not maintained and gets no fixes. Do not run it on anything that
+matters. A report about it still helps when the same fault could have been ported to the code here: please say so.
 
 ## What the engine relies on
 

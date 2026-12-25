@@ -13,7 +13,7 @@ import (
 // never changes the bytes of text: what it returns is text or a new slice. Two halves that stand together are a pair and
 // stay, and so does every other byte, valid UTF-8 or not: AppendJSONString deals with those.
 //
-// Source: sanitizeSurrogates in legacy/ts/packages/ai/src/utils/sanitize-unicode.ts.
+// Source: sanitizeSurrogates in packages/ai/src/utils/sanitize-unicode.ts of PI v1.6.0.
 func StripLoneSurrogates(text []byte) []byte {
 	half := func(at int) (rune, bool) { return surrogate(string(text[at:min(at+3, len(text))])) }
 	var out []byte

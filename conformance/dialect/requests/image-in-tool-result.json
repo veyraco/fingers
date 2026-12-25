@@ -3,8 +3,8 @@
   "name": "image-in-tool-result",
   "about": "A tool returns text and an image",
   "source": [
-    "legacy/ts/packages/ai/test/image-tool-result.test.ts",
-    "legacy/ts/packages/ai/test/openai-completions-tool-result-images.test.ts"
+    "PI v1.6.0: packages/ai/test/image-tool-result.test.ts",
+    "PI v1.6.0: packages/ai/test/openai-completions-tool-result-images.test.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "tool-choice-none",
   "about": "Tools are offered but must not be called",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "tools": [

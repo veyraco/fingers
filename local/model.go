@@ -370,7 +370,7 @@ func reason(body []byte) string {
 }
 
 // retryAfter reads how long a provider asks to wait: "retry-after-ms", or "retry-after" as seconds or
-// as a date. The rule is that of legacy/ts/packages/ai/src/utils/provider-retry.ts.
+// as a date. The rule is that of packages/ai/src/utils/provider-retry.ts of PI v1.6.0.
 func retryAfter(h http.Header, now time.Time) (wait time.Duration, asked bool) {
 	bounded := func(ms float64) time.Duration {
 		return time.Duration(min(max(ms, 0), float64(maxRetryAfter/time.Millisecond)) * float64(time.Millisecond))

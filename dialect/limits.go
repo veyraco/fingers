@@ -80,7 +80,7 @@ const (
 // The caller that knows the size of the input, the last hop before the provider, sets CallOptions.MaxOutput with it; no
 // encoder counts tokens, and none raises the number again (DV-36).
 //
-// Source: clampMaxTokensToContext in legacy/ts/packages/ai/src/api/simple-options.ts.
+// Source: clampMaxTokensToContext in packages/ai/src/api/simple-options.ts of PI v1.6.0.
 func LimitOutput(m ModelRecord, input uint64, want uint32) uint32 {
 	if want == 0 || m.MaxOutput > 0 && want > m.MaxOutput {
 		want = m.MaxOutput

@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/update-after-end-ignored-054",
   "title": "Progress that a tool reports after its end is ignored",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should ignore tool updates after the tool execution settles",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: should ignore tool updates after the tool execution settles",
   "tools": [
     {
       "name": "noop",

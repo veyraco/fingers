@@ -3,8 +3,8 @@
   "name": "no-system-prompt",
   "about": "No system prompt, no tools, no session",
   "source": [
-    "legacy/ts/packages/ai/test/openai-completions-empty-tools.test.ts",
-    "legacy/ts/packages/ai/src/utils/transcript.ts"
+    "PI v1.6.0: packages/ai/test/openai-completions-empty-tools.test.ts",
+    "PI v1.6.0: packages/ai/src/utils/transcript.ts"
   ],
   "conversation": { "messages": [{ "role": "user", "content": "Say hello." }] },
   "requests": {

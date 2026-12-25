@@ -3,8 +3,7 @@
   "name": "cache-short",
   "about": "Marks on the prompt, the last tool, the newest message and the end of the turn before",
   "source": [
-    "legacy/ts/packages/ai/test/prompt-cache-breakpoints.test.ts",
-    "legacy/ts/packages/ai/test/openai-completions-cache-control-format.test.ts"
+    "PI v1.6.0: packages/ai/test/openai-completions-cache-control-format.test.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

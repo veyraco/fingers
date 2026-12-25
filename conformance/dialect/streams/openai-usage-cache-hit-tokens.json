@@ -3,7 +3,7 @@
   "name": "openai-usage-cache-hit-tokens",
   "family": "openai_chat",
   "about": "Cache reads reported as prompt_cache_hit_tokens",
-  "source": ["legacy/ts/packages/ai/test/fixtures/provider-conformance.ts"],
+  "source": ["scenario dialect/streams/openai-usage-cache-hit-tokens"],
   "broken": false,
   "end": "closed",
   "stream": [

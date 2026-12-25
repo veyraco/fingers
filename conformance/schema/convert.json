@@ -1,8 +1,8 @@
 {
   "format": "fingers.schema.convert.v1",
-  "source": "legacy/ts/packages/schema/test/coerce-typebox.test.ts",
+  "source": "PI v1.6.0: packages/schema/test/coerce-typebox.test.ts",
   "upstream": "TypeBox 1.3.27, tests of Value.Convert, MIT License, Copyright (c) Haydn Paterson",
-  "code": "legacy/ts/packages/schema/src/coerce.ts (Coercer.convertOnly)",
+  "code": "PI v1.6.0: packages/schema/src/coerce.ts (Coercer.convertOnly)",
   "cases": [
     { "name": "Value.Convert.Any > Should Convert 1", "schema": {}, "value": null, "converted": null },
     { "name": "Value.Convert.Any > Should Convert 3", "schema": {}, "value": "hello", "converted": "hello" },

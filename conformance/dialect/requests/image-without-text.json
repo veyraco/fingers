@@ -3,8 +3,8 @@
   "name": "image-without-text",
   "about": "A message that holds only an image",
   "source": [
-    "legacy/ts/packages/ai/test/openai-completions-tool-result-images.test.ts",
-    "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+    "PI v1.6.0: packages/ai/test/openai-completions-tool-result-images.test.ts",
+    "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

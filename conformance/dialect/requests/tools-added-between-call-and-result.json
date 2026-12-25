@@ -3,9 +3,9 @@
   "name": "tools-added-between-call-and-result",
   "about": "A tool change that arrives while a call runs waits until the result is in place",
   "source": [
-    "legacy/ts/packages/ai/test/transcript-tool-changes.test.ts",
-    "legacy/ts/packages/ai/src/api/transform-messages.ts",
-    "legacy/ts/packages/ai/src/api/anthropic-messages.ts"
+    "PI v1.6.0: packages/ai/test/transcript-tool-changes.test.ts",
+    "PI v1.6.0: packages/ai/src/api/transform-messages.ts",
+    "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

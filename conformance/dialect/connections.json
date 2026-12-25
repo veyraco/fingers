@@ -1,6 +1,6 @@
 {
   "format": "fingers.dialect.connections.v1",
-  "source": "legacy/ts/packages/ai/src/providers/compat-schema.ts",
+  "source": "PI v1.6.0: packages/ai/src/providers/compat-schema.ts",
   "transport": {
     "body": ["stream", "stream_options"],
     "headers": "every header except anthropic-beta, anthropic-version, session_id, x-client-request-id, x-session-affinity, x-session-id"
@@ -11,8 +11,8 @@
       "family": "openai_chat",
       "about": "OpenAI's own API: developer role, max_completion_tokens, strict tools, a cache key without a flag",
       "source": [
-        "legacy/ts/packages/ai/src/api/openai-completions.ts (detectCompat)",
-        "legacy/ts/packages/ai/test/openai-completions-prompt-cache.test.ts"
+        "PI v1.6.0: packages/ai/src/api/openai-completions.ts (detectCompat)",
+        "PI v1.6.0: packages/ai/test/openai-completions-prompt-cache.test.ts"
       ],
       "model": {
         "id": "gpt-5.4",
@@ -31,8 +31,8 @@
       "family": "openai_chat",
       "about": "OpenRouter: a nested reasoning object, session affinity in x-session-id without a flag",
       "source": [
-        "legacy/ts/packages/ai/src/api/openai-completions.ts (detectCompat)",
-        "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"
+        "PI v1.6.0: packages/ai/src/api/openai-completions.ts (detectCompat)",
+        "PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts"
       ],
       "model": {
         "id": "openai/gpt-oss-120b",
@@ -50,8 +50,8 @@
       "family": "openai_chat",
       "about": "A Claude model through OpenRouter: cache marks of the Messages format inside chat completions",
       "source": [
-        "legacy/ts/packages/ai/src/api/openai-completions.ts (detectCompat)",
-        "legacy/ts/packages/ai/test/openai-completions-cache-control-format.test.ts"
+        "PI v1.6.0: packages/ai/src/api/openai-completions.ts (detectCompat)",
+        "PI v1.6.0: packages/ai/test/openai-completions-cache-control-format.test.ts"
       ],
       "model": {
         "id": "anthropic/claude-sonnet-4.6",
@@ -69,8 +69,8 @@
       "family": "openai_chat",
       "about": "A Qwen model behind an endpoint that takes reasoning_effort with none, low, high and xhigh; cache key and session affinity switched on",
       "source": [
-        "legacy/ts/packages/ai/src/providers/compat-schema.ts",
-        "legacy/ts/packages/ai/test/openai-completions-prompt-cache.test.ts"
+        "PI v1.6.0: packages/ai/src/providers/compat-schema.ts",
+        "PI v1.6.0: packages/ai/test/openai-completions-prompt-cache.test.ts"
       ],
       "unverified": "unverified against a server",
       "model": {
@@ -107,8 +107,7 @@
       "family": "openai_chat",
       "about": "Qwen's own API: a top-level enable_thinking; the cache key is switched off",
       "source": [
-        "legacy/ts/packages/ai/src/providers/compat-schema.ts",
-        "legacy/ts/packages/ai/catalog/providers/qwen.ts"
+        "PI v1.6.0: packages/ai/src/providers/compat-schema.ts"
       ],
       "unverified": "unverified against a server",
       "model": {
@@ -134,8 +133,8 @@
       "family": "openai_chat",
       "about": "A Qwen model on an own inference server: chat_template_kwargs, session affinity in three headers; the model reads no images",
       "source": [
-        "legacy/ts/packages/ai/src/providers/compat-schema.ts",
-        "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"
+        "PI v1.6.0: packages/ai/src/providers/compat-schema.ts",
+        "PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts"
       ],
       "unverified": "unverified against a server",
       "model": {
@@ -164,8 +163,8 @@
       "family": "openai_chat",
       "about": "An unknown OpenAI-compatible address: only what the legacy code assumes without any flag",
       "source": [
-        "legacy/ts/packages/ai/src/api/openai-completions.ts (detectCompat)",
-        "legacy/ts/packages/ai/test/openai-completions-prompt-cache.test.ts"
+        "PI v1.6.0: packages/ai/src/api/openai-completions.ts (detectCompat)",
+        "PI v1.6.0: packages/ai/test/openai-completions-prompt-cache.test.ts"
       ],
       "model": {
         "id": "some-model",
@@ -183,8 +182,8 @@
       "family": "anthropic_messages",
       "about": "Claude API, adaptive thinking; system messages and tool changes stay inside the conversation",
       "source": [
-        "legacy/ts/packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
-        "legacy/ts/packages/ai/catalog/providers/anthropic.ts"
+        "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
+        "PI v1.6.0: packages/ai/catalog/providers/anthropic.ts"
       ],
       "model": {
         "id": "claude-opus-4-8",
@@ -210,8 +209,8 @@
       "family": "anthropic_messages",
       "about": "Claude API, thinking with a token budget; later system messages and tools are folded into the first",
       "source": [
-        "legacy/ts/packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
-        "legacy/ts/packages/ai/catalog/providers/anthropic.ts"
+        "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
+        "PI v1.6.0: packages/ai/catalog/providers/anthropic.ts"
       ],
       "model": {
         "id": "claude-haiku-4-5",
@@ -229,8 +228,8 @@
       "family": "anthropic_messages",
       "about": "Claude API, the effort of every answer is a message in the conversation, so a change keeps the cache",
       "source": [
-        "legacy/ts/packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
-        "legacy/ts/packages/ai/catalog/providers/anthropic.ts"
+        "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
+        "PI v1.6.0: packages/ai/catalog/providers/anthropic.ts"
       ],
       "model": {
         "id": "claude-opus-5",
@@ -257,8 +256,8 @@
       "family": "anthropic_messages",
       "about": "A gateway that speaks the Messages format: no eager tool streaming, no mark on tools, no long lifetime, session affinity on",
       "source": [
-        "legacy/ts/packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
-        "legacy/ts/packages/ai/src/providers/compat-schema.ts"
+        "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts (getAnthropicCompat)",
+        "PI v1.6.0: packages/ai/src/providers/compat-schema.ts"
       ],
       "model": {
         "id": "some-claude",

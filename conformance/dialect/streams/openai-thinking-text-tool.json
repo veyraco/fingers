@@ -3,7 +3,7 @@
   "name": "openai-thinking-text-tool",
   "family": "openai_chat",
   "about": "Reasoning in reasoning_content, text, one tool call, usage in the last chunk",
-  "source": ["legacy/ts/packages/ai/test/fixtures/provider-conformance.ts"],
+  "source": ["scenario dialect/streams/openai-thinking-text-tool"],
   "broken": false,
   "end": "closed",
   "stream": [

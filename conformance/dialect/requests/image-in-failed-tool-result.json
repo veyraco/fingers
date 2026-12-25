@@ -3,8 +3,8 @@
   "name": "image-in-failed-tool-result",
   "about": "A failed call that still returns an image",
   "source": [
-    "legacy/ts/packages/ai/src/api/transform-messages.ts",
-    "legacy/ts/packages/ai/test/image-tool-result.test.ts"
+    "PI v1.6.0: packages/ai/src/api/transform-messages.ts",
+    "PI v1.6.0: packages/ai/test/image-tool-result.test.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

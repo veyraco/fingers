@@ -1,7 +1,7 @@
 {
   "about": "Which entries of a left branch its summary covers. \"summarized\" is the text for the summary call.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/compaction/branch-summarization.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/compaction/branch-summarization.ts"
   ],
   "vectors": [
     {

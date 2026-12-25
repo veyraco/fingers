@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/prepare-between-turns-066",
   "title": "The prepare step runs between two turns and never before the first",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: keeps legacy prepareNextTurn signal callback behavior",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: keeps legacy prepareNextTurn signal callback behavior",
   "tools": [
     {
       "name": "noop",

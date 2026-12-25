@@ -4,7 +4,7 @@
   "family": "anthropic_messages",
   "about": "A proxy puts the first text, thinking and arguments into content_block_start: nothing of it is lost",
   "deviation": "DV-18",
-  "source": ["legacy/ts/packages/ai/test/anthropic-sse-parsing.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/anthropic-sse-parsing.test.ts"],
   "broken": false,
   "end": "closed",
   "stream": [

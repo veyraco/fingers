@@ -1,9 +1,9 @@
 # Texts the model sees
 
-This folder holds every text that Fingers puts in front of a model and that the frozen TypeScript tree fixes:
+This folder holds every text that Fingers puts in front of a model and that the old TypeScript code fixed:
 system prompt sections, summary prompts, tool descriptions and argument schemas, truncation notes, error
 wordings and the repair text for a tool call without a result. Each text is one file with the exact bytes of
-the legacy text. The folder `engine/` holds the texts that the legacy tree does not have (see "New texts"
+the legacy text. The folder `engine/` holds the texts that the old code did not have (see "New texts"
 below). Go reads the files through the package `conformance/texts` (`texts.Get`), which embeds this folder;
 the module `dialect` holds checked copies of `dialect/`; Rust includes the files (`include_str!`). No Go or
 Rust source repeats one of these texts as a string of its own, with one exception: `session/texts.go` holds the
@@ -23,7 +23,7 @@ an entry in [`../DEVIATIONS.md`](../DEVIATIONS.md).
   reason. Fill a placeholder by replacing every `{{name}}` with its value, once and without reading the
   result again: a value that holds `{{` stays as it is.
 - **Constants** are placeholders whose value never changes at run time (`{{max_lines}}` is `2000`).
-  `index.json` lists them under `constants` with value and source line. A text with only constant
+  `index.json` lists them under `constants` with value and source file. A text with only constant
   placeholders has one fixed rendered form, which is what the model sees.
 - **Runtime placeholders** are listed under `runtime` with what they stand for.
 - **Argument schemas** (`tools/<tool>/schema.json`) are JSON Schema documents. They are written from the
@@ -35,11 +35,8 @@ an entry in [`../DEVIATIONS.md`](../DEVIATIONS.md).
   | Field | Meaning |
   | --- | --- |
   | `file` | Path below this folder |
-  | `source`, `line`, `endLine` | The legacy file below `legacy/ts/` and the lines of the literal. `"source": null`: the legacy tree has no such text ("New texts") |
+  | `source` | Where the text comes from: `PI v1.6.0: <file>`, the file of the project that Fingers is derived from; `scenario <area>/<file>`, the file under `conformance/` that shows it; or `Fingers, kept only here`, a text that PI does not have and that no other file shows. `null`: the old code had no such text ("New texts") |
   | `decision` | Only with `"source": null`: the code of the decision that fixed the wording |
-  | `after` | The literal is the first one after this text on the line (absent: the first literal of the line) |
-  | `parts`, `join` | The text is several literals, joined by `join` |
-  | `placeholders` | Legacy expression to placeholder name |
   | `kind` | `schema` for an argument schema; absent for a text |
   | `bytes`, `sha256` | Size and SHA-256 of the file |
   | `users` | The Go packages and Rust crates that use the text. Empty: kept for reference, no user planned |
@@ -51,7 +48,7 @@ A file is a piece. Several pieces make one tool result or one prompt, and the ru
 behaviour, fixed by the vectors of `conformance/tools/`, `conformance/prompt/` and `conformance/context/`,
 not by this folder. The rules below are stated here so that a reader can place each file.
 
-| Composed text | Pieces and joins | Legacy source |
+| Composed text | Pieces and joins | Source |
 | --- | --- | --- |
 | System prompt | `prompt/preamble.txt`, then each section as `prompt/section_wrapper.txt`, all joined by an empty line. Section order: `tools`, `rules`, `docs`, `addendum`, `project_context`, `skills`, `cwd`, then custom sections | `core/system-prompt.ts` 128-192, `ai/utils/text.ts` 15-21 |
 | Section `tools` | `prompt/tools_section.txt` with one `prompt/tool_line.txt` per tool that has a snippet, in the order of the selected tools; `prompt/tools_none.txt` when there is none | `core/system-prompt.ts` 157-160 |
@@ -65,14 +62,14 @@ not by this folder. The rules below are stated here so that a reader can place e
 | Summary request | `compaction/conversation_frame.txt`, then `previous_summary_frame.txt` when a summary exists, then `summarize.txt` or `update.txt`, extended by `focus.txt` when a focus was given; system prompt `compaction/system.txt` | `core/compaction/compaction.ts` 714-730 |
 | Stored summary shown to the model | `compaction/summary_prefix.txt`, the summary, `compaction/summary_suffix.txt` | `core/messages.ts` 11-17, 176-183 |
 
-Paths in the last column are below `legacy/ts/packages/coding-agent/src/` unless they start with `ai/`, which
-is `legacy/ts/packages/ai/src/`.
+Paths in the last column are files of PI v1.6.0 below `packages/coding-agent/src/`, or below `packages/ai/src/` when they
+start with `ai/`. The line numbers are those of the copy that Fingers was ported from; in PI they can be a little off.
 
 ## New texts: `engine/`
 
 A text that the engine shows a model and that the legacy code never had is a data file under `engine/`, with
 the same format as every other file here: placeholders as `{{name}}`, no line feed at the end. Its entry in
-`index.json` has `"source": null`, a `decision` and none of the fields that name a place in the legacy tree.
+`index.json` has `"source": null`, and a `decision`.
 The file is its own source: the check compares it with the size and SHA-256 of the index and proves that
 every placeholder in it is described under `runtime` or `constants`.
 
@@ -124,8 +121,8 @@ they stay byte for byte.
 ## Not in this folder
 
 - Texts of the token-saving code (the note that replaces a pruned result, the note for a repeated read, the
-  note of a trimmed shell output). Their legacy source is under the `ee` licence, and this folder is MIT.
-  They are ported with `ee/saving` and live there. `docs/port/MAP.md`, section 4.4, lists their source lines.
+  note of a trimmed shell output). They are under the `ee` licence, and this folder is MIT.
+  They are ported with `ee/saving` and live there. `docs/port/MAP.md`, section 4.4, lists them.
 - The wording that classifies provider errors (overflow, retry). It is input the engine matches, not text
   the model sees: `conformance/dialect/`.
 - Texts of dropped features: `docs/port/MAP.md`, section 6.
@@ -135,19 +132,16 @@ they stay byte for byte.
 ## The check
 
 ```sh
-python3 conformance/texts/extract.py --check
+python3 conformance/texts/check.py
 ```
 
-It runs in the `lint` job. It reads every literal named by `index.json` from the frozen tree again, decodes it
-and compares the bytes with the file; it checks size and SHA-256, that every file is listed, that every
-placeholder is described, and that every description of a schema stands in the named source lines. A text
-under `engine/` has no literal to read: its file is compared with the size and SHA-256 of the index, its
-entry must name a decision, and every `{{name}}` in it must be described. The script runs no TypeScript.
-After the frozen tree is removed it still checks the files against `index.json`.
+It runs in the `lint` job. It compares every file with its size and SHA-256 in `index.json` and checks that every file is
+listed, that every placeholder is described, that a schema is JSON, and that a text has a source or a decision. The texts were
+once read out of the old code by a program; that code is not in this repository any more, so the index is what holds their
+bytes.
 
-To add or correct a legacy text, edit its entry in `index.json` and run the script with `--write`; it
-rewrites the files and the computed fields (`endLine`, `bytes`, `sha256`). For a text under `engine/`, write
-the file and its entry, then run `--write`: it computes `bytes` and `sha256` and never rewrites the file.
+For a new text under `engine/`, write the file and its entry, then run the script with `--write`: it computes `bytes` and
+`sha256`. It refuses to do so for a recorded text whose bytes changed.
 
 Go code of the root module reads a text with `texts.Get("<path below this folder>")`; the package embeds the
 whole folder, so a new file needs no change of `texts.go`.

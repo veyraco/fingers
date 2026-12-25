@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/listener-holds-answer-052",
   "title": "The run waits for the listeners of every event",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: waitForIdle should wait for async subscribers",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: waitForIdle should wait for async subscribers",
   "tools": [],
   "model": [{ "turn": 1, "events": [{ "t": "text", "v": "ok" }, { "t": "stop", "reason": "end" }] }],
   "toolResults": {},

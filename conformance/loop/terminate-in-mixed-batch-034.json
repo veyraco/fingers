@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/terminate-in-mixed-batch-034",
   "title": "The run goes on when not every result says terminate",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should continue after parallel tool calls when not all tool results terminate",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should continue after parallel tool calls when not all tool results terminate",
   "settings": { "toolExecution": "parallel" },
   "tools": [
     {

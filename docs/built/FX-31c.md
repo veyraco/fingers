@@ -38,7 +38,7 @@ that the tree can go.
 - **A compaction entry holds the order in the member `orderMessage`**, beside `systemMessage` and in the form of a user message
   ([compaction.md](../architecture/compaction.md), "The compaction in an exported session"). It is written when the compaction
   covers the turn of the order, and again by every later one, as the run itself does in `past.compact`.
-- **The schemas are a JSON file and not TypeScript**, because no source of TypeScript stands outside `legacy/`. The members are
+- **The schemas are a JSON file and not TypeScript**, because no source of TypeScript stood outside the old tree. The members are
   `command`, `response`, `event` and `common`.
 - **The transcripts are held by the hashes of the originals.** The test turns the two replaced host names back and compares the
   SHA-256, so it needs no file of the old tree.
@@ -101,15 +101,10 @@ Run [51718098413](https://github.com/veyraco/fingers/actions/runs/51718098413):
 | A second compaction keeps the order | `TestCompactionsKeepTheOrder`, after the second compaction |
 | The order keeps its picture, or the text in its place | `TestCompactionsKeepTheOrder`, both cases with a picture |
 
-## Who still reads the old tree
+## Who still read the old tree
 
-No test outside `legacy/` reads a file in it. Every `*_test.go` and every Rust source was searched for it. These programs still do,
-and the job that removes the tree has to change them:
-
-- `conformance/texts/extract.py --check`, called by `ci/lint.sh`; it passes over the tree when it is gone;
-- `ci/check-public.sh`, which compares the licence of `legacy/ts/ee`;
-- `ci/repocheck/layout.go`, which asks for `legacy/go.mod`;
-- `.github/workflows/legacy-extract.yml`, the recorder that is started by hand.
+After this job no test read a file of the old tree. Every `*_test.go` and every Rust source was searched for it. Three checks and
+the recording workflow still did. [FX-36](FX-36.md) changed the checks and removed the workflow and the tree.
 
 ## Not covered
 

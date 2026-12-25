@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/provider-events-079",
   "title": "Raw events of the provider reach the observer",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: forwards provider stream event observers through AgentOptions",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: forwards provider stream event observers through AgentOptions",
   "tools": [],
   "model": [
     {

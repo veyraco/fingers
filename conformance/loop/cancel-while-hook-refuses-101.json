@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/cancel-while-hook-refuses-101",
   "title": "A cancel while a hook refuses a call wins over the refusal",
-  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: prepareToolCall() looks at the abort signal before it looks at the refusal",
+  "source": "PI v1.6.0: packages/agent/src/agent-loop.ts :: prepareToolCall() looks at the abort signal before it looks at the refusal",
   "tools": [
     {
       "name": "change",

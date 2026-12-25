@@ -4,8 +4,8 @@
   "family": "openai_chat",
   "about": "The transport fails after some text",
   "source": [
-    "legacy/ts/packages/ai/src/api/openai-completions.ts",
-    "legacy/ts/packages/ai/src/utils/error-body.ts"
+    "PI v1.6.0: packages/ai/src/api/openai-completions.ts",
+    "PI v1.6.0: packages/ai/src/utils/error-body.ts"
   ],
   "broken": true,
   "end": "reset",

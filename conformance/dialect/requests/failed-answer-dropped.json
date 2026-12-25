@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "failed-answer-dropped",
   "about": "An answer that broke or was stopped is left out with its half calls",
-  "source": ["legacy/ts/packages/ai/src/api/transform-messages.ts"],
+  "source": ["PI v1.6.0: packages/ai/src/api/transform-messages.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "tools": [

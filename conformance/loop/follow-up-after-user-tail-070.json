@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/follow-up-after-user-tail-070",
   "title": "A follow-up message waits for the answer to what is already there",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: defers follow-up input on the first continuation request from a user tail",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: defers follow-up input on the first continuation request from a user tail",
   "start": { "transcript": [{ "id": "h1", "role": "user", "text": "existing user" }] },
   "tools": [],
   "model": [

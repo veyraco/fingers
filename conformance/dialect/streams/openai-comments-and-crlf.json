@@ -4,8 +4,7 @@
   "family": "openai_chat",
   "about": "Comment lines that keep the connection open, and lines that end in CR LF",
   "source": [
-    "legacy/ts/packages/ai/test/fixtures/provider-conformance.ts",
-    "legacy/ts/packages/ai/src/api/openai-completions.ts"
+    "PI v1.6.0: packages/ai/src/api/openai-completions.ts"
   ],
   "broken": false,
   "end": "closed",

@@ -1,6 +1,6 @@
 # Vectors for the system prompt
 
-What the frozen TypeScript code puts into the system prompt. The written form of texts and the fields `about`,
+What the old TypeScript code puts into the system prompt. The written form of texts and the fields `about`,
 `expect` and `deviation` are described in [the tool vectors](../tools/README.md).
 
 | File | Holds | Vectors |

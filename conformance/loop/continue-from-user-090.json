@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-from-user-090",
   "title": "A run continues from a user message",
-  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: continues and gets a response when last message is user",
+  "source": "PI v1.6.0: packages/agent/test/e2e.test.ts :: continues and gets a response when last message is user",
   "start": { "transcript": [{ "id": "h1", "role": "user", "text": "Say exactly: HELLO WORLD" }] },
   "tools": [],
   "model": [{ "turn": 1, "events": [{ "t": "text", "v": "HELLO WORLD" }, { "t": "stop", "reason": "end" }] }],

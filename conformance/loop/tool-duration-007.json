@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/tool-duration-007",
   "title": "The time of a tool is measured without its hooks, and a blocked call has none",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: records how long execute() took on the tool result, excluding hooks",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: records how long execute() took on the tool result, excluding hooks",
   "tools": [
     {
       "name": "echo",

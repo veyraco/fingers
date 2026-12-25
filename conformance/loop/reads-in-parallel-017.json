@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/reads-in-parallel-017",
   "title": "Tools that only read run side by side",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should allow parallel execution when all tools have executionMode=parallel",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should allow parallel execution when all tools have executionMode=parallel",
   "tools": [
     {
       "name": "echo",

@@ -1,6 +1,6 @@
 # Vectors for keeping a conversation small
 
-What the frozen TypeScript code does when a conversation grows: where it is cut, what the summary call is asked, and
+What the old TypeScript code does when a conversation grows: where it is cut, what the summary call is asked, and
 the steps that save tokens before that. Each file explains its results in `about`. The written form of texts and the
 fields `about`, `expect` and `deviation` are described in [the tool vectors](../tools/README.md).
 

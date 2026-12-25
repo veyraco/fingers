@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/blocked-terminate-032",
   "title": "A blocked call can end the run too",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should stop after a blocked tool call when beforeToolCall sets terminate=true",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should stop after a blocked tool call when beforeToolCall sets terminate=true",
   "tools": [
     {
       "name": "echo",

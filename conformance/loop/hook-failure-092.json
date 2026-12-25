@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/hook-failure-092",
   "title": "A failing hook ends the run with an error answer, never with silence",
-  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: agentLoop() does not catch a rejected run",
+  "source": "PI v1.6.0: packages/agent/src/agent-loop.ts :: agentLoop() does not catch a rejected run",
   "note": "The legacy function returned a stream that never ended, and the rejected promise could stop the process.",
   "entry": "loop",
   "tools": [],

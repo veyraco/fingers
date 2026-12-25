@@ -3,8 +3,8 @@
   "name": "tool-call-without-arguments",
   "about": "Empty arguments are an empty object, not an empty text",
   "source": [
-    "legacy/ts/packages/ai/src/api/openai-completions.ts",
-    "legacy/ts/packages/ai/src/utils/json-parse.ts"
+    "PI v1.6.0: packages/ai/src/api/openai-completions.ts",
+    "PI v1.6.0: packages/ai/src/utils/json-parse.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

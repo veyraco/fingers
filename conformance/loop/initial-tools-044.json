@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/initial-tools-044",
   "title": "The first system message declares the system prompt and the tools",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: converts initial prompt and tools into transcript state",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: converts initial prompt and tools into transcript state",
   "note": "The legacy test checks the programming interface of the old library. The prompt was added to make the declaration visible in a request.",
   "start": { "system": "You are helpful." },
   "tools": [

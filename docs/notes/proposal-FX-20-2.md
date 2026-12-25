@@ -11,7 +11,7 @@ them with the entry.
 
 **A repeated read is known by the hash of the file, and by its arguments.** Decision: FX-20 (specification of the job).
 
-- Legacy (`ee/src/token-saving/read-cache.ts` 60-98, `index.ts` 74): a file is unchanged when its time, its size and the text of the
+- Legacy (`conformance/context/read-cache.json`): a file is unchanged when its time, its size and the text of the
   read are the same. The code looks the file up on the local disk. Two spellings of one path are one file. A pruned
   read makes the other reads of its file new.
 - Engine: a file is unchanged when the content hash that the tool host sends with the result, and the text of the read,
@@ -29,7 +29,7 @@ them with the entry.
 **Long output is trimmed for every tool, by lines and by bytes, and only when the whole of it can be fetched.**
 Decision: FX-20 (specification of the job).
 
-- Legacy (`ee/src/token-saving/trim.ts` 23, 57-113): only `bash` and `powershell`, only by lines. Without a file of the
+- Legacy (`conformance/context/trim.json`): only `bash` and `powershell`, only by lines. Without a file of the
   tool the code writes one.
 - Engine: every tool except `read`, whose text the model asked for as it is. After the cut by lines, output that is
   still longer than 16 KiB loses the middle of its longest lines, with the mark `… N bytes …`. Short lines stay whole,

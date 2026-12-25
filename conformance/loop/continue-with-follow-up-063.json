@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-with-follow-up-063",
   "title": "Continuing after an answer takes the queued follow-up message",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: continue() should process queued follow-up messages after an assistant turn",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: continue() should process queued follow-up messages after an assistant turn",
   "start": {
     "transcript": [
       { "id": "h1", "role": "user", "text": "Initial" },

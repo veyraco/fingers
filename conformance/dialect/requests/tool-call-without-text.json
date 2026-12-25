@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "tool-call-without-text",
   "about": "An answer that holds only a tool call",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-non-null-assistant-content.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-non-null-assistant-content.test.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "tools": [

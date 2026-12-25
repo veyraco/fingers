@@ -3,8 +3,8 @@
   "name": "one-tool-call",
   "about": "Text and one tool call, then its result",
   "source": [
-    "legacy/ts/packages/ai/test/tool-call-without-result.test.ts",
-    "legacy/ts/packages/ai/src/api/openai-completions.ts"
+    "PI v1.6.0: packages/ai/test/tool-call-without-result.test.ts",
+    "PI v1.6.0: packages/ai/src/api/openai-completions.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

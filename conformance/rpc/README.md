@@ -1,9 +1,8 @@
 # Managed RPC transcripts
 
 What a host and `fingers --mode rpc --managed` say to each other, line by line, for eight typical runs. The Go command
-line is tested against these files. They are copies of the golden transcripts of the frozen tree
-(`legacy/ts/packages/coding-agent/test/fixtures/fingers-rpc/`), and the behaviour behind them is described in
-`legacy/ts/packages/coding-agent/docs/rpc-managed.md`.
+line is tested against these files. They are copies of the golden transcripts of the old TypeScript code, which is not in
+this repository any more.
 
 | File | Shows |
 | --- | --- |
@@ -35,7 +34,7 @@ file with the one of its original. Keys and tokens in the files are made up.
 ## How a replay is compared
 
 The transcripts were written by hand, not recorded, so a replay is not compared byte by byte. The rules are those of the
-old test, `legacy/ts/packages/coding-agent/test/managed-rpc-golden.test.ts`. That test replayed six of the files; the
+old test. That test replayed six of the files; the
 old code was tested against `model-error.jsonl` and `subagents.jsonl` only in parts, by other tests.
 
 - The host sends each `in` record when the `out` record before it has arrived. The answers of the model are the

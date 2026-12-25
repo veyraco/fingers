@@ -5,10 +5,10 @@
 #   1. shellcheck on ci/
 #   2. the self-test of the public-repository check
 #   3. the public-repository check itself
-#   4. the texts the model sees: files, index and legacy source agree
+#   4. the texts the model sees: files and index agree
 #   5. generated files are up to date (ci/generate.sh, then compare with the commit)
 #   6. gofmt, go vet and staticcheck on every module
-#   7. buf lint
+#   7. buf lint, and buf breaking against the newest release (ci/breaking.sh)
 #   8. the rules of the tree that no compiler checks (ci/repocheck)
 #   9. go.work names exactly the modules of the tree
 #
@@ -42,13 +42,13 @@ ci/check-public.sh || fail "public-repository rule broken (CONTRIBUTING.md, What
 endgroup
 
 group "model-facing texts"
-python3 conformance/texts/extract.py --check || fail "conformance/texts differs from its index or from the legacy source (conformance/texts/README.md)"
+python3 conformance/texts/check.py || fail "conformance/texts differs from its index (conformance/texts/README.md)"
 endgroup
 
 go_env
 
 # The files that ci/generate.sh owns.
-generated=(':(glob)**/go.mod' ':(glob)**/go.sum' ':(exclude)legacy')
+generated=(':(glob)**/go.mod' ':(glob)**/go.sum')
 
 ci/generate.sh || fail "a generator failed; see the log above"
 if [ -d gen ]; then generated+=(gen); fi
@@ -64,7 +64,7 @@ fi
 endgroup
 
 group "gofmt"
-unformatted="$(git ls-files -z --cached --others --exclude-standard -- '*.go' ':(exclude)legacy' | xargs -0 gofmt -l)" \
+unformatted="$(git ls-files -z --cached --others --exclude-standard -- '*.go' | xargs -0 gofmt -l)" \
   || fail "gofmt could not read a file"
 if [ -n "$unformatted" ]; then
   echo "$unformatted"
@@ -86,6 +86,14 @@ endgroup
 
 group "buf lint"
 "$TOOLS_BIN/buf" lint || fail "buf lint failed"
+endgroup
+
+group "buf breaking: self-test"
+ci/breaking.sh --self-test || fail "the self-test of ci/breaking.sh failed"
+endgroup
+
+group "buf breaking"
+ci/breaking.sh || fail "a Protobuf contract broke against the newest release, or could not be compared (CONTRIBUTING.md, Versions)"
 endgroup
 
 group "rules of the tree"

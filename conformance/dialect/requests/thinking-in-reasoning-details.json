@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "thinking-in-reasoning-details",
   "about": "OpenRouter's reasoning_details go back in their order, encrypted entries untouched",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-reasoning-details.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-reasoning-details.test.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "tools": [

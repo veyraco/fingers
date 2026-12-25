@@ -3,7 +3,7 @@
   "name": "openai-tool-malformed-arguments",
   "family": "openai_chat",
   "about": "A finished call with arguments that are not JSON carries the error for the model",
-  "source": ["legacy/ts/packages/ai/src/utils/json-parse.ts", "legacy/ts/packages/ai/test/json-parse.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/src/utils/json-parse.ts", "PI v1.6.0: packages/ai/test/json-parse.test.ts"],
   "broken": false,
   "end": "closed",
   "stream": [

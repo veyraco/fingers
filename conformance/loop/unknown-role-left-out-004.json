@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/unknown-role-left-out-004",
   "title": "A message of a role the model does not know can be left out of the request",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should handle custom message types via convertToLlm",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should handle custom message types via convertToLlm",
   "start": { "transcript": [{ "id": "n1", "role": "notification", "text": "This is a notification" }] },
   "settings": { "roles": { "notification": "omit" } },
   "tools": [],

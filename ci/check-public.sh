@@ -16,24 +16,15 @@ export LC_ALL=C
 
 # --- Where a rule looks ------------------------------------------------------------------
 
-# Every file outside the frozen TypeScript tree. LICENSE and NOTICE hold upstream's notice, and
-# ee/LICENSE is a copy of a frozen file (check_licences compares the two).
-in_tree=(. ':(exclude)legacy' ':(exclude)LICENSE' ':(exclude)NOTICE' ':(exclude)ee/LICENSE')
-# As above, without files that quote the legacy behaviour on purpose.
+# LICENSE and NOTICE hold upstream's notice, and the bytes of ee/LICENSE are pinned
+# (check_licences).
+in_tree=(. ':(exclude)LICENSE' ':(exclude)NOTICE' ':(exclude)ee/LICENSE')
+# As above, without files that quote the old behaviour on purpose.
 in_code=("${in_tree[@]}" ':(exclude)conformance' ':(exclude)docs/port')
 # Not only the workflows: every file that a workflow could run or include from there.
 in_workflows=(.github)
-# Everything, the frozen tree included, except the frozen files that hold made-up keys and
-# passwords to test their redaction. Each value was read and is not a real one.
-in_all=(.
-  ':(exclude)legacy/ts/packages/ai/test/google-vertex-api-key-resolution.test.ts'
-  ':(exclude)legacy/ts/packages/coding-agent/src/core/veyra/connection-provider.ts'
-  ':(exclude)legacy/ts/packages/coding-agent/test/bug-report.test.ts'
-  ':(exclude)legacy/ts/packages/coding-agent/test/keychain-credentials.test.ts'
-  ':(exclude)legacy/ts/packages/coding-agent/test/memory-project.test.ts'
-  ':(exclude)legacy/ts/packages/coding-agent/test/telemetry.test.ts'
-  ':(exclude)legacy/ts/scripts/check-secrets.mjs'
-  ':(exclude)legacy/ts/scripts/check-secrets.test.mjs')
+# Everything.
+in_all=(.)
 
 # scope sets the array "spec" to the paths of a scope name.
 scope() {
@@ -113,15 +104,16 @@ rule 'action that is not pinned to a commit' workflows exact \
 rule 'secret or trusted trigger in a workflow' workflows exact \
   'secr''ets[[:space:]]*(\.|\[)|pull_request_tar''get|workflow_r''un:|secrets: inh''erit'
 
-# Files that must not exist outside legacy/ts, whatever they hold.
+# Files that must not exist whatever they hold.
 forbidden_file='(^|/)[^/]*\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|sql|cql|pem|p12|pfx|key)$|(^|/)(package\.json|package-lock\.json|sqlc\.yaml|Chart\.yaml|values[^/]*\.yaml|kubeconfig[^/]*|id_(rsa|ed25519|ecdsa)|\.env(\.[^/]*)?)$'
-# An action of our own could hide a step from the rules on workflows, so there is none, in the
-# frozen tree either.
+# An action of our own could hide a step from the rules on workflows, so there is none.
 action_file='(^|/)action\.ya?ml$'
 max_bytes=5000000
 
 # The licence stays word for word: this is the Git object id of its content.
 licence_id=9f19b7999f7a8ce17dbd79dfc66bf60d511dfdfe
+# So does the licence of the files under ee/: this is the SHA-256 of ee/LICENSE.
+ee_licence_sha256=ba6bc421e86401414bc33a757e8cc3f6258e1af5f395b3ecfa3466282e13c11a
 
 # --- Matching ----------------------------------------------------------------------------
 
@@ -150,7 +142,7 @@ files() {
   git -c core.quotepath=off ls-files --cached --others --exclude-standard -- "${spec[@]}"
 }
 
-# forbidden <path> succeeds when a file of that name may not exist outside legacy/ts.
+# forbidden <path> succeeds when a file of that name may not exist.
 forbidden() {
   [[ "$1" =~ $forbidden_file || "$1" =~ $action_file ]]
 }
@@ -299,7 +291,7 @@ self_test() {
     fi
   done
   for path in core/run.go tools/Cargo.toml conformance/loop/a.json buf.yaml docs/keys.md ci/lint.sh \
-    conformance/texts/extract.py .github/workflows/reusable.yml docs/transaction.yml; do
+    conformance/texts/check.py .github/workflows/reusable.yml docs/transaction.yml; do
     if forbidden "$path"; then
       problem "self-test: file $path is rejected"
       status=1
@@ -352,10 +344,11 @@ check_files() {
       fi
     fi
   done < <(files tree)
-  while IFS= read -r path; do
-    problem "$path: this repository has no action of its own, in the frozen tree either"
-    status=1
-  done < <(git ls-files --cached --others --exclude-standard -- legacy | grep -E -e "$action_file" || true)
+}
+
+# sha256 <path> prints the SHA-256 of a file, with the tool this machine has.
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d' ' -f1
 }
 
 check_licences() {
@@ -370,16 +363,10 @@ check_licences() {
       status=1
     fi
   done
-  # Files under an ee/ folder have their own licence, which must lie beside them.
-  for path in ee legacy/ts/ee; do
-    if [ -d "$path" ] && [ ! -f "$path/LICENSE" ]; then
-      problem "$path/LICENSE is missing"
-      status=1
-    fi
-  done
-  # The rules on text do not look at ee/LICENSE, so it may hold nothing but the frozen text.
-  if [ -f ee/LICENSE ] && [ -f legacy/ts/ee/LICENSE ] && ! cmp -s ee/LICENSE legacy/ts/ee/LICENSE; then
-    problem "ee/LICENSE differs from legacy/ts/ee/LICENSE: it is a copy, word for word"
+  # The files under ee/ have a licence of their own, which lies beside them. The rules on text do
+  # not look at it, so it may hold nothing but the pinned bytes.
+  if [ ! -f ee/LICENSE ] || [ "$(sha256 ee/LICENSE)" != "$ee_licence_sha256" ]; then
+    problem "ee/LICENSE is missing or changed: it stays word for word"
     status=1
   fi
 }

@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/tools-change-joins-system-message-046",
   "title": "A change of the tools joins a system message that is sent anyway",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: merges tool changes into a pending system message",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: merges tool changes into a pending system message",
   "start": { "system": "You are helpful.", "tools": [] },
   "tools": [
     {

@@ -3,7 +3,7 @@
   "name": "openai-broken-in-text",
   "family": "openai_chat",
   "about": "The connection closes in the middle of the text, at the end of an event",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts"],
   "broken": true,
   "end": "closed",
   "stream": [

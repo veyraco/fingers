@@ -1,8 +1,7 @@
 {
   "about": "The cheaper model of the same provider a sub-task runs on, null to stay; and the line that reports it. \"price\" is the price that is compared, three parts input and one part output.",
   "legacy": [
-    "legacy/ts/ee/src/token-saving/routing.ts",
-    "legacy/ts/ee/test/routing.test.ts"
+    "scenario context/routing"
   ],
   "vectors": [
     {

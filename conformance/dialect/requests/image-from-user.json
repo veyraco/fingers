@@ -3,8 +3,8 @@
   "name": "image-from-user",
   "about": "An image beside text; a model without images gets a placeholder",
   "source": [
-    "legacy/ts/packages/ai/test/openai-completions-tool-result-images.test.ts",
-    "legacy/ts/packages/ai/src/api/transform-messages.ts"
+    "PI v1.6.0: packages/ai/test/openai-completions-tool-result-images.test.ts",
+    "PI v1.6.0: packages/ai/src/api/transform-messages.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

@@ -1,7 +1,7 @@
 # Deviations from the legacy behaviour
 
-Fingers is ported from the frozen TypeScript tree under `legacy/ts/`. The rule of the port is: same formats,
-same texts, same constants, same edge cases. This file lists every place where the Go engine or the Rust tools
+Fingers is ported from a TypeScript program that began as the PI coding agent, version 1.6.0. Its source left this
+repository with FX-36; what it did is recorded in this folder. The rule of the port is: same formats, same texts, same constants, same edge cases. This file lists every place where the Go engine or the Rust tools
 differ from the legacy result **on purpose**. A difference that is not listed here is a bug.
 
 - An entry has an id `DV-` plus two digits. Ids are never reused and never renumbered. A withdrawn entry keeps
@@ -11,7 +11,10 @@ differ from the legacy result **on purpose**. A difference that is not listed he
 - Each entry says what the corpus files hold: the legacy result, or the engine's result.
 - "Decision" cites decision codes of the design by number. Where no code exists the entry names the job that
   decided it.
-- Paths under "Legacy" are below `legacy/ts/`.
+- Paths under "Legacy" are files of PI v1.6.0 (https://github.com/earendil-works/pi). The line numbers are those of the
+  copy that Fingers was ported from. They equal the lines of v1.6.0 only for a file that
+  [`docs/notes/legacy-references.md`](../docs/notes/legacy-references.md) calls "same". Behaviour that PI does not have is
+  named by the corpus file that recorded it.
 - **Ids are reserved, and this file has one writer per wave of work** (GR632). Two jobs that run at the same
   time cannot both take "the next free number", and two appended entries collide. So each job has a range,
   listed below, and only the job named as the writer edits this file. A job that needs an entry which is not
@@ -338,7 +341,7 @@ F1).
 
 **The sub-agent transcript of managed RPC is not replayed.** Decision: D4.
 
-- Legacy: `packages/coding-agent/test/fixtures/fingers-rpc/subagents.jsonl` records sub-agents that run as
+- Legacy: `conformance/rpc/subagents.jsonl` records sub-agents that run as
   second sessions in the same process, each in its own git worktree.
 - Engine: sub-agents in the process are not ported. The transcript is kept in `conformance/rpc/` as a
   record and is skipped by the replay test with this entry as the reason.
@@ -687,7 +690,7 @@ GR653.
 
 **A repeated read is known by the hash of the file, and by its arguments.** Decision: FX-20 (specification of the job), GR660.
 
-- Legacy (`ee/src/token-saving/read-cache.ts` 60-98, `index.ts` 74): a file is unchanged when its time, its size and the text of the
+- Legacy (`conformance/context/read-cache.json`): a file is unchanged when its time, its size and the text of the
   read are the same. The code looks the file up on the local disk. Two spellings of one path are one file. A pruned
   read makes the other reads of its file new.
 - Engine: a file is unchanged when the content hash that the tool host sends with the result, and the text of the read,
@@ -705,7 +708,7 @@ GR653.
 **Long output is trimmed for every tool, by lines and by bytes, and only when the whole of it can be fetched.**
 Decision: FX-20 (specification of the job), GR660.
 
-- Legacy (`ee/src/token-saving/trim.ts` 23, 57-113): only `bash` and `powershell`, only by lines. Without a file of the
+- Legacy (`conformance/context/trim.json`): only `bash` and `powershell`, only by lines. Without a file of the
   tool the code writes one.
 - Engine: every tool except `read`, whose text the model asked for as it is. After the cut by lines, output that is
   still longer than 16 KiB loses the middle of its longest lines, with the mark `… N bytes …`. Short lines stay whole,
@@ -839,10 +842,9 @@ Decision: FX-20 (specification of the job), GR660.
 
 ## DV-68
 
-**Managed RPC does the commands one after the other, and what waits is bounded.** Decision: D4, FX-31. In DV-68 to DV-72
-`managed/` stands for `packages/coding-agent/src/modes/rpc/managed/`.
+**Managed RPC does the commands one after the other, and what waits is bounded.** Decision: D4, FX-31.
 
-- Legacy (`managed/managed-rpc-server.ts`, `WORK_COMMANDS`): `prompt`, `steer`, `follow_up` and `compact` went through a
+- Legacy: `prompt`, `steer`, `follow_up` and `compact` went through a
   queue of their own, so `get_state` could be answered before a `compact` that came earlier. The queue and the length of
   a line had no bound.
 - Engine: every command is done and answered in the order in which it came. Only the answers to questions of the program
@@ -855,7 +857,7 @@ Decision: FX-20 (specification of the job), GR660.
 
 **After a limit no command of managed RPC makes a model work, and nobody is asked about a call.** Decision: D4, FX-31.
 
-- Legacy (`managed/managed-rpc-server.ts` 1426): a `prompt` after a limit got a run without a model call. `steer` and
+- Legacy: a `prompt` after a limit got a run without a model call. `steer` and
   `follow_up` did not have this check, and did not look for credentials. `compact` ran, which costs a model call. A tool
   call of the answer that reached the limit could still lead to a question for an approval.
 - Engine: all three messages get such a run while nothing is active, with the notice `limit_reached` and a result, and
@@ -877,16 +879,16 @@ Decision: FX-20 (specification of the job), GR660.
   wrong server. A problem is told by the name of its place, never with the value: that can be a key.
 - Engine, a tool that begins with `mcp__` and belongs to no known server: its kind is `mcp_tool`, so it can need an
   approval under `write_tools`, and its server is `(unknown)`, a name that no caller can give to a server. The old code
-  (`managed/approvals.ts` 60-66) took it for a built-in tool of the kind `other`, which needs none.
+  took it for a built-in tool of the kind `other`, which needs none.
 - Engine, an `allow_always` for a page of the browser: a navigation whose address has no host that can be read is asked
-  about every time. In the old code (`managed/approvals.ts` 186-187) such addresses all had the same pattern, so one
+  about every time. In the old code such addresses all had the same pattern, so one
   answer allowed every one of them.
 - Engine, `read` of a name that can mean more than 64 paths: refused with
-  `conformance/texts/tools/common/path_unresolved.txt`. The old code (`managed/path-policy.ts` 63-72) computed the five
+  `conformance/texts/tools/common/path_unresolved.txt`. The old code computed the five
   spellings that its tool tried and had no bound. The standard library of Go cannot take a character apart into a letter
   and its marks, so every name on the disk that could be the result is looked at.
 - Engine, a link to nothing: a `write` or an `edit` through a link whose target does not exist is refused with the same
-  text before anybody is asked, because the tool does not write through it (`managed/path-policy.ts` 76-110 allowed the
+  text before anybody is asked, because the tool does not write through it (the old code allowed the
   call). A checkpoint path of this kind is refused too.
 - Unchanged: the policy of the tool host lets the path through and refuses the link when it opens the file.
 - Corpus: the vector `link-to-nothing` of `conformance/tools/policy.json` holds the engine's result. No transcript has
@@ -900,7 +902,7 @@ FX-31.
 - Legacy: `fork` and `clone` while a run was active stopped it. An unknown `entryId` gave the code `internal`
   (`packages/coding-agent/src/core/agent-session-runtime.ts` 295, 302). The header of a fork had `parentSession`, a path
   on the old machine. An import kept the memory of another run in the session, and the memory extension
-  (`packages/coding-agent/src/core/memory/extension.ts` 200-225) left it out of each request.
+  left it out of each request.
 - Engine: `busy` while a run is active; `not_found`; no `parentSession`. The answer of an import names the old session in
   `forked_from`. An import takes the memory of another run out before the session gets the entries, so no host can forget
   it: the section `memory` of a system text, also in a compaction, and the result of a memory tool, also after an edit.
@@ -942,7 +944,6 @@ them waits for a ruling, and until then the engine does what stands here.
 - `configure` with `mcp_servers` is refused and `hello` does not announce `mcp`, because the program has no client for tool
   servers. The transcripts of `conformance/rpc/` announce it. Waits for a ruling.
 - What a summary used is counted with the next answer. When none follows, it is never counted. Waits for a ruling.
-- An answer of the memory ends after 20,000 characters as in the old code
-  (`packages/coding-agent/src/core/memory/extension.ts` 49, 252-255). A character is a code point here and a UTF-16 unit there.
+- An answer of the memory ends after 20,000 characters as in the old code. A character is a code point here and a UTF-16 unit there.
   Waits for a ruling.
 - Corpus: the transcripts of `conformance/rpc/` hold the legacy result. The test leaves `mcp_servers` out of their `configure`.

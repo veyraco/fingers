@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/hook-changes-arguments-009",
   "title": "Arguments changed by a hook are not checked again",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should execute mutated beforeToolCall args without revalidation",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should execute mutated beforeToolCall args without revalidation",
   "tools": [
     {
       "name": "echo",

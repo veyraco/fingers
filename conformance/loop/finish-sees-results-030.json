@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/finish-sees-results-030",
   "title": "A finish hook ends the run after the tool results are in the transcript",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: action:end receives finalized turn context and stops before queue polling",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: action:end receives finalized turn context and stops before queue polling",
   "tools": [
     {
       "name": "echo",

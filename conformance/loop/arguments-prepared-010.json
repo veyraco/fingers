@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/arguments-prepared-010",
   "title": "A tool can bring old argument forms into shape before they are checked",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should prepare tool arguments for validation",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should prepare tool arguments for validation",
   "tools": [
     {
       "name": "edit",

@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "several-tool-rounds",
   "about": "Two rounds of calls, an answer, and a new order",
-  "source": ["legacy/ts/packages/ai/test/prompt-cache-breakpoints.test.ts"],
+  "source": ["scenario dialect/requests/several-tool-rounds"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "tools": [

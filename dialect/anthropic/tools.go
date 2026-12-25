@@ -100,7 +100,7 @@ func appendInputSchema(dst, schema []byte) []byte {
 
 // hasStrictForm reports whether the strict mode of the provider takes a keyword with this value.
 //
-// Source: UNSUPPORTED_STRICT_SCHEMA_KEYS in legacy/ts/packages/ai/src/api/constrained-sampling.ts and
+// Source: UNSUPPORTED_STRICT_SCHEMA_KEYS in packages/ai/src/api/constrained-sampling.ts of PI v1.6.0 and
 // isAnthropicStrictUnsupportedKeyword in anthropic-messages.ts beside it.
 func hasStrictForm(name, value string) bool {
 	switch name {
@@ -125,7 +125,7 @@ func hasStrictForm(name, value string) bool {
 // a property that was optional may be null instead. ok is false when the schema has no such form. raw is JSON without
 // spaces. The keys keep their order; those that every object needs go to its end when it has none.
 //
-// Source: makeStrictJsonSchema in legacy/ts/packages/ai/src/api/constrained-sampling.ts.
+// Source: makeStrictJsonSchema in packages/ai/src/api/constrained-sampling.ts of PI v1.6.0.
 func appendStrict(dst, raw []byte) (out []byte, ok bool) {
 	if raw[0] != '{' {
 		return nil, false // true and false are schemas too

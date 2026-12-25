@@ -1,6 +1,6 @@
 {
   "format": "fingers.schema.grid.v1",
-  "source": "legacy/ts/packages/schema/src/coerce.ts",
+  "source": "PI v1.6.0: packages/schema/src/coerce.ts",
   "tables": [
     {
       "schema": { "type": "string" },

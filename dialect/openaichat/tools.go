@@ -73,7 +73,7 @@ var looseKeywords = [...]string{
 // and a property that was optional may be null instead. ok is false when the schema has no such form. raw is valid
 // JSON. The keys keep their order; the two that every object needs go to its end when it has none.
 //
-// Source: makeStrictJsonSchema in legacy/ts/packages/ai/src/api/constrained-sampling.ts.
+// Source: makeStrictJsonSchema in packages/ai/src/api/constrained-sampling.ts of PI v1.6.0.
 func appendStrict(dst, raw []byte) (out []byte, ok bool) {
 	c := cursor{b: raw}
 	if c.peek() != '{' {

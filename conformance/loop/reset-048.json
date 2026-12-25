@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/reset-048",
   "title": "A reset keeps the system prompt and the tools and drops everything else",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: restores the transcript baseline when reset",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: restores the transcript baseline when reset",
   "start": { "system": "You are helpful.", "transcript": [{ "id": "h1", "role": "user", "text": "old" }] },
   "tools": [
     {

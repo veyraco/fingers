@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/ten-reads-at-once-099",
   "title": "At most ten reading calls run at once, and the next one starts when one ends",
-  "source": "legacy/ts/packages/agent/src/agent-loop.ts :: executeToolCallsParallel() starts every call at once",
+  "source": "PI v1.6.0: packages/agent/src/agent-loop.ts :: executeToolCallsParallel() starts every call at once",
   "tools": [
     {
       "name": "look",

@@ -3,7 +3,7 @@
   "name": "openai-reasoning-details",
   "family": "openai_chat",
   "about": "reasoning_details: text pieces are joined, an encrypted entry stays opaque",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-reasoning-details.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-reasoning-details.test.ts"],
   "broken": false,
   "end": "closed",
   "stream": [

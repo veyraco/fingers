@@ -1,8 +1,7 @@
 {
   "about": "The path gate of managed mode: \"refusal\" is the reason why a call may not run, or null.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/modes/rpc/managed/path-policy.ts",
-    "legacy/ts/packages/coding-agent/test/managed-rpc-units.test.ts"
+    "scenario tools/policy"
   ],
   "vectors": [
     {

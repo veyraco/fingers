@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "user-text-parts",
   "about": "A user message made of parts; an empty part is left out",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-tool-result-images.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-tool-result-images.test.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "messages": [

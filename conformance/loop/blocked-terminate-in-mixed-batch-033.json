@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/blocked-terminate-in-mixed-batch-033",
   "title": "One terminating blocked call does not end a batch with other calls",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: should continue after a mixed batch with one terminating blocked call",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: should continue after a mixed batch with one terminating blocked call",
   "settings": { "toolExecution": "parallel" },
   "tools": [
     {

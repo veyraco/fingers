@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/cancel-while-preparing-015",
   "title": "A cancel while the calls are prepared runs none of them, and each gets a result",
-  "source": "legacy/ts/packages/agent/test/agent-loop.test.ts :: answers every tool call of a parallel batch aborted while calls are prepared",
+  "source": "PI v1.6.0: packages/agent/test/agent-loop.test.ts :: answers every tool call of a parallel batch aborted while calls are prepared",
   "tools": [
     {
       "name": "echo",

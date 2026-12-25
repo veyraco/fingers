@@ -1,7 +1,6 @@
 # Corpus: arguments against their schema
 
-Recorded from the frozen TypeScript code by the workflow `legacy-extract`, area `dialect`. The inputs are in
-`legacy/ts/extract/dialect/cases/schema.mjs`.
+Recorded from the old TypeScript code, which is not in this repository any more.
 
 | File | One case |
 | --- | --- |

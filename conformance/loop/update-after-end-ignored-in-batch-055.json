@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/update-after-end-ignored-in-batch-055",
   "title": "It is ignored too while another tool of the batch still runs",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should ignore a settled parallel tool update while another tool is still running",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: should ignore a settled parallel tool update while another tool is still running",
   "tools": [
     {
       "name": "settled",

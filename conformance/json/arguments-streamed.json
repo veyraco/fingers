@@ -1,10 +1,10 @@
 {
   "format": "fingers.json.streamed.v1",
-  "source": "legacy/ts/packages/ai/src/utils/streaming-json.ts (ToolCallArgumentsStream)",
+  "source": "PI v1.6.0: packages/ai/src/utils/streaming-json.ts (ToolCallArgumentsStream)",
   "cases": [
     {
       "input": "{\"path\":\"src/app.ts\",\"limit\":10}",
-      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/streaming-json.test.ts",
       "steps": [
         { "characters": 9, "arguments": { "path": "" } },
         { "characters": 10, "arguments": { "path": "s" } },
@@ -24,7 +24,7 @@
     },
     {
       "input": "{\"command\":\"echo \\\"hi\\\" \\\\ \\u00e7 \\ud83d\\ude48 \\n\",\"timeout\":-1.5e2}",
-      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/streaming-json.test.ts",
       "steps": [
         { "characters": 12, "arguments": { "command": "" } },
         { "characters": 13, "arguments": { "command": "e" } },
@@ -54,7 +54,7 @@
     },
     {
       "input": "{\"edits\":[{\"old\":\"a\",\"new\":\"b\"},{\"old\":\"\",\"new\":null}],\"all\":true,\"none\":false}",
-      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/streaming-json.test.ts",
       "steps": [
         { "characters": 10, "arguments": { "edits": [] } },
         { "characters": 11, "arguments": { "edits": [{}] } },
@@ -88,7 +88,7 @@
     },
     {
       "input": "{\"nested\":{\"deep\":{\"list\":[1,[2,[3]]]}},\"empty\":{},\"text\":\"日本 👩‍💻\"}",
-      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/streaming-json.test.ts",
       "steps": [
         { "characters": 11, "arguments": { "nested": {} } },
         { "characters": 19, "arguments": { "nested": { "deep": {} } } },
@@ -134,7 +134,7 @@
     },
     {
       "input": " { \"spaced\" : [ 1 , 2 ] } ",
-      "source": "legacy/ts/packages/ai/test/streaming-json.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/streaming-json.test.ts",
       "steps": [
         { "characters": 15, "arguments": { "spaced": [] } },
         { "characters": 17, "arguments": { "spaced": [1] } },

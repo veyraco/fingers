@@ -1,8 +1,7 @@
 {
   "about": "A sequence of reads and changes. There is one answer per read: null when the text is passed on, else the note that replaces it.",
   "legacy": [
-    "legacy/ts/ee/src/token-saving/read-cache.ts",
-    "legacy/ts/ee/test/token-saving.test.ts"
+    "scenario context/read-cache"
   ],
   "vectors": [
     {

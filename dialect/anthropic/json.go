@@ -281,7 +281,7 @@ func appendObject(dst, raw []byte) []byte {
 // repair escapes the raw control characters inside the strings of raw, and the backslashes before a character that no
 // escape has.
 //
-// Source: repairJson in legacy/ts/packages/ai/src/utils/json-parse.ts.
+// Source: repairJson in packages/ai/src/utils/json-parse.ts of PI v1.6.0.
 func repair(raw []byte) []byte {
 	const hex = "0123456789abcdef"
 	out := make([]byte, 0, len(raw)+16)

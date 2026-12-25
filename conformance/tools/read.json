@@ -1,8 +1,8 @@
 {
   "about": "The read tool.",
   "legacy": [
-    "legacy/ts/packages/coding-agent/src/core/tools/read.ts",
-    "legacy/ts/packages/coding-agent/test/tools.test.ts"
+    "PI v1.6.0: packages/coding-agent/src/core/tools/read.ts",
+    "PI v1.6.0: packages/coding-agent/test/tools.test.ts"
   ],
   "vectors": [
     {

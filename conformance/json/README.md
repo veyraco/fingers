@@ -1,7 +1,6 @@
 # Corpus: JSON that is still arriving
 
-Recorded from the frozen TypeScript code by the workflow `legacy-extract`, area `dialect`. The inputs are in
-`legacy/ts/extract/dialect/cases/json.mjs`. Lone halves of a surrogate pair are written as `\ud83d` escapes; a reader
+Recorded from the old TypeScript code, which is not in this repository any more. Lone halves of a surrogate pair are written as `\ud83d` escapes; a reader
 that replaces them (Go's `encoding/json` does) changes those cases.
 
 | File | One case |
@@ -13,7 +12,7 @@ that replaces them (Go's `encoding/json` does) changes those cases.
 | `repair.json` | Raw control characters and wrong escapes inside texts, before and after the repair |
 | `surrogates.json` | Texts before and after lone halves of a surrogate pair are removed |
 
-- The recorder reads each text of the first two files whole and in pieces of 1, 2 and 3 characters and requires the
+- The recorder read each text of the first two files whole and in pieces of 1, 2 and 3 characters and required the
   same value.
 - `-0` is written as `0`. A number too large for a double is Infinity in the legacy code; the value then holds the text
   `<Infinity>` or `<-Infinity>`, and the case is marked `infinite`.

@@ -3,8 +3,8 @@
   "name": "thinking-without-signature",
   "about": "Thinking without a signature cannot be replayed as thinking",
   "source": [
-    "legacy/ts/packages/ai/src/api/anthropic-messages.ts",
-    "legacy/ts/packages/ai/src/api/openai-completions.ts"
+    "PI v1.6.0: packages/ai/src/api/anthropic-messages.ts",
+    "PI v1.6.0: packages/ai/src/api/openai-completions.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

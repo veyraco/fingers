@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-after-answer-089",
   "title": "A run cannot continue from an answer when nothing waits",
-  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: throws when last message is assistant",
+  "source": "PI v1.6.0: packages/agent/test/e2e.test.ts :: throws when last message is assistant",
   "start": {
     "transcript": [{ "id": "h1", "role": "assistant", "blocks": [{ "t": "text", "v": "Hello" }], "stop": "end" }]
   },

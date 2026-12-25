@@ -1,6 +1,6 @@
 {
   "format": "fingers.json.incomplete.v1",
-  "source": "legacy/ts/packages/ai/test/data/json-test-suite.json",
+  "source": "PI v1.6.0: packages/ai/test/data/json-test-suite.json",
   "upstream": "https://github.com/nst/JSONTestSuite (test_parsing, files up to 2 KB)",
   "license": "MIT License, Copyright (c) 2016 Nicolas Seriot",
   "skipped_not_utf8": [

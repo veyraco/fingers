@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/two-prompts-086",
   "title": "A second prompt sees the first one and its answer",
-  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: maintains context across multiple turns",
+  "source": "PI v1.6.0: packages/agent/test/e2e.test.ts :: maintains context across multiple turns",
   "start": { "system": "You are a helpful assistant." },
   "tools": [],
   "model": [

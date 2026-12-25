@@ -1,8 +1,7 @@
 {
   "about": "What a compaction should save, and the lines before and after it.",
   "legacy": [
-    "legacy/ts/ee/src/token-saving/context.ts",
-    "legacy/ts/ee/test/save-context.test.ts"
+    "scenario context/savings"
   ],
   "vectors": [
     {

@@ -3,8 +3,8 @@
   "name": "cache-none",
   "about": "No marks, no cache key and no session affinity",
   "source": [
-    "legacy/ts/packages/ai/test/cache-retention.test.ts",
-    "legacy/ts/packages/ai/test/openai-completions-prompt-cache.test.ts"
+    "PI v1.6.0: packages/ai/test/cache-retention.test.ts",
+    "PI v1.6.0: packages/ai/test/openai-completions-prompt-cache.test.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

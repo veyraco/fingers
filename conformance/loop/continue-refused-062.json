@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-refused-062",
   "title": "A second start during a run is refused",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: should throw when continue() called while streaming",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: should throw when continue() called while streaming",
   "tools": [],
   "model": [
     {

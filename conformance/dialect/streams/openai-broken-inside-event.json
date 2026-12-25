@@ -3,7 +3,7 @@
   "name": "openai-broken-inside-event",
   "family": "openai_chat",
   "about": "The connection closes in the middle of a data line; the half event is not used",
-  "source": ["legacy/ts/packages/ai/src/api/openai-completions.ts"],
+  "source": ["PI v1.6.0: packages/ai/src/api/openai-completions.ts"],
   "broken": true,
   "end": "closed",
   "stream": [

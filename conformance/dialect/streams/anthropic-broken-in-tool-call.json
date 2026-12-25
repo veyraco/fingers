@@ -3,7 +3,7 @@
   "name": "anthropic-broken-in-tool-call",
   "family": "anthropic_messages",
   "about": "The connection closes inside the arguments of a tool call",
-  "source": ["legacy/ts/packages/ai/src/api/anthropic-messages.ts"],
+  "source": ["PI v1.6.0: packages/ai/src/api/anthropic-messages.ts"],
   "broken": true,
   "end": "closed",
   "stream": [

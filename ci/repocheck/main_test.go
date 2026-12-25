@@ -103,7 +103,6 @@ func TestGoFilesSkipsWhatIsNotSource(t *testing.T) {
 		"b/testdata/t.go", "package t\n",
 		"web/node_modules/m/m.go", "package m\n",
 		"bench/target/t.go", "package t\n",
-		"legacy/x.go", "package x\n",
 	)
 	var got []string
 	err := goFiles(fsys, func(path string, _ []byte) error {

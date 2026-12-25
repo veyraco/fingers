@@ -3,9 +3,9 @@
   "name": "thinking-xhigh",
   "about": "Thinking level xhigh; a model without it takes the next lower one",
   "source": [
-    "legacy/ts/packages/ai/test/openai-completions-tool-choice.test.ts",
-    "legacy/ts/packages/ai/src/api/simple-options.ts",
-    "legacy/ts/packages/ai/src/models.ts"
+    "PI v1.6.0: packages/ai/test/openai-completions-tool-choice.test.ts",
+    "PI v1.6.0: packages/ai/src/api/simple-options.ts",
+    "PI v1.6.0: packages/ai/src/models.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

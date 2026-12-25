@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/continue-steering-one-064",
   "title": "Continuing after an answer takes every waiting steering message at once",
-  "source": "legacy/ts/packages/agent/test/agent.test.ts :: continue() keeps one-at-a-time steering semantics for assistant-tail fallback",
+  "source": "PI v1.6.0: packages/agent/test/agent.test.ts :: continue() keeps one-at-a-time steering semantics for assistant-tail fallback",
   "note": "The old code took one steering message for each request in this mode, which was its default. The engine has no modes: it takes all that wait.",
   "start": {
     "transcript": [

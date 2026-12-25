@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "thinking-of-another-model",
   "about": "Thinking of another model is not replayed as thinking; its text and calls stay",
-  "source": ["legacy/ts/packages/ai/src/api/transform-messages.ts"],
+  "source": ["PI v1.6.0: packages/ai/src/api/transform-messages.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "tools": [

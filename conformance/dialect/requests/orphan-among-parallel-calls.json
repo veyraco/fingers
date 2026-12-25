@@ -3,8 +3,8 @@
   "name": "orphan-among-parallel-calls",
   "about": "One of three calls has no result",
   "source": [
-    "legacy/ts/packages/ai/test/tool-call-without-result.test.ts",
-    "legacy/ts/packages/ai/src/api/transform-messages.ts"
+    "PI v1.6.0: packages/ai/test/tool-call-without-result.test.ts",
+    "PI v1.6.0: packages/ai/src/api/transform-messages.ts"
   ],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",

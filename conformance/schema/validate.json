@@ -1,10 +1,10 @@
 {
   "format": "fingers.schema.validate.v1",
-  "source": "legacy/ts/packages/ai/src/utils/validation.ts (validateToolArguments)",
+  "source": "PI v1.6.0: packages/ai/src/utils/validation.ts (validateToolArguments)",
   "cases": [
     {
       "name": "valid as sent",
-      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/validation.test.ts",
       "schema": {
         "type": "object",
         "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
@@ -15,7 +15,7 @@
     },
     {
       "name": "coerced and valid",
-      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/validation.test.ts",
       "schema": {
         "type": "object",
         "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
@@ -26,7 +26,7 @@
     },
     {
       "name": "null for an optional argument",
-      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/validation.test.ts",
       "schema": {
         "type": "object",
         "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
@@ -37,7 +37,7 @@
     },
     {
       "name": "wrong type",
-      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/validation.test.ts",
       "schema": { "type": "object", "properties": { "value": { "type": "number" } }, "required": ["value"] },
       "arguments": { "value": "many" },
       "failing_paths": ["value"],
@@ -45,7 +45,7 @@
     },
     {
       "name": "missing argument",
-      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/validation.test.ts",
       "schema": { "type": "object", "properties": { "value": { "type": "string" } }, "required": ["value"] },
       "arguments": {},
       "failing_paths": ["value"],
@@ -53,7 +53,7 @@
     },
     {
       "name": "two failing paths, one good",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": { "a": { "type": "number" }, "b": { "type": "string" }, "c": { "type": "integer" } },
@@ -65,7 +65,7 @@
     },
     {
       "name": "a path inside an array",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": {
@@ -88,7 +88,7 @@
     },
     {
       "name": "an empty list and an empty text",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": {
@@ -111,7 +111,7 @@
     },
     {
       "name": "a value below its smallest length",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": {
@@ -134,7 +134,7 @@
     },
     {
       "name": "a name with a slash and a tilde in the path",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": { "type": "object", "properties": { "a/b~c": { "type": "number" } }, "required": ["a/b~c"] },
       "arguments": { "a/b~c": "x" },
       "failing_paths": ["a/b~c"],
@@ -142,7 +142,7 @@
     },
     {
       "name": "an argument the schema does not know",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": { "command": { "type": "string" }, "timeout": { "type": "number" } },
@@ -155,7 +155,7 @@
     },
     {
       "name": "limits of a number",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": { "n": { "type": "integer", "minimum": 1, "maximum": 10 } },
@@ -167,7 +167,7 @@
     },
     {
       "name": "not in the enum",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": { "type": "object", "properties": { "mode": { "enum": ["read", "write"] } }, "required": ["mode"] },
       "arguments": { "mode": "delete" },
       "failing_paths": ["mode"],
@@ -175,7 +175,7 @@
     },
     {
       "name": "a pattern",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": { "id": { "type": "string", "pattern": "^[a-z]+$" } },
@@ -187,7 +187,7 @@
     },
     {
       "name": "a format",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": { "day": { "type": "string", "format": "date" } },
@@ -199,7 +199,7 @@
     },
     {
       "name": "a union without a fitting branch",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": { "v": { "anyOf": [{ "type": "number" }, { "type": "null" }] } },
@@ -211,7 +211,7 @@
     },
     {
       "name": "the root itself",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": { "type": "object", "minProperties": 1 },
       "arguments": {},
       "failing_paths": ["root"],
@@ -219,7 +219,7 @@
     },
     {
       "name": "a reference to nothing rejects only its place",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": { "good": { "type": "string" }, "bad": { "$ref": "#/$defs/missing" } },
@@ -230,7 +230,7 @@
     },
     {
       "name": "a value at a reference to nothing",
-      "source": "legacy/ts/packages/ai/src/utils/validation.ts",
+      "source": "PI v1.6.0: packages/ai/src/utils/validation.ts",
       "schema": {
         "type": "object",
         "properties": { "good": { "type": "string" }, "bad": { "$ref": "#/$defs/missing" } },
@@ -242,7 +242,7 @@
     },
     {
       "name": "arguments that were not JSON",
-      "source": "legacy/ts/packages/ai/test/validation.test.ts",
+      "source": "PI v1.6.0: packages/ai/test/validation.test.ts",
       "schema": { "type": "object", "properties": { "value": { "type": "string" } }, "required": [] },
       "arguments": {},
       "arguments_error": "Unexpected token",

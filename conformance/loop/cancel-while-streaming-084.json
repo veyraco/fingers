@@ -2,7 +2,7 @@
   "format": "fingers.scenario.v1",
   "id": "loop/cancel-while-streaming-084",
   "title": "A cancel keeps the text that has arrived and marks the answer as aborted",
-  "source": "legacy/ts/packages/agent/test/e2e.test.ts :: handles abort during streaming",
+  "source": "PI v1.6.0: packages/agent/test/e2e.test.ts :: handles abort during streaming",
   "start": { "system": "You are a helpful assistant." },
   "tools": [],
   "model": [

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The patterns of overflow.ts and retry.ts in legacy/ts/packages/ai/src/utils/, all of them and in their order. Go has no
+// The patterns of overflow.ts and retry.ts in packages/ai/src/utils/ of PI v1.6.0, all of them and in their order. Go has no
 // look-around, so a number or a word that must stand alone is matched with the character beside it. The table that fixes
 // them is conformance/dialect/errors.json.
 var (

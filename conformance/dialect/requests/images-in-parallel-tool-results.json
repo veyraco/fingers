@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "images-in-parallel-tool-results",
   "about": "Two results with only images and one with text",
-  "source": ["legacy/ts/packages/ai/test/openai-completions-tool-result-images.test.ts"],
+  "source": ["PI v1.6.0: packages/ai/test/openai-completions-tool-result-images.test.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "tools": [

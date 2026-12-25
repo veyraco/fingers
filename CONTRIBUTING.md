@@ -1,18 +1,16 @@
 # Contributing to Fingers
 
-Fingers is being rewritten in Go and Rust, so much of the tree is still missing. Open an issue before a
-larger change, so that we can agree on the approach.
+Open an issue before a larger change, so that we can agree on the approach.
 
 ## Rules for every change
 
 - One pull request holds one change.
-- Do not edit files under `legacy/ts/`. The tree is frozen: see [legacy/README.md](legacy/README.md).
-- No TypeScript outside `legacy/ts/`. The engine and the command line are Go, the tools are Rust.
+- No TypeScript. The engine and the command line are Go, the tools are Rust.
 - Tests are fast and protect a rule or an invariant of the engine. They use no database, no container and
   no network.
 - `LICENSE` stays word for word. Ported code keeps the notices of the code it comes from.
 - Port behaviour, not structure: read your row of [docs/port/MAP.md](docs/port/MAP.md) first. A text the model
-  sees that the legacy tree fixes comes from `conformance/texts/` (token-saving notes: data files in
+  sees that the old code fixed comes from `conformance/texts/` (token-saving notes: data files in
   `ee/saving`); a new text is a data file under `conformance/texts/engine/`, listed in the index with its
   decision code. Go code reads a text with `texts.Get`, never from a string of its own. An intended difference
   from the legacy result needs an entry in [conformance/DEVIATIONS.md](conformance/DEVIATIONS.md).
@@ -59,10 +57,9 @@ by working around it.
 **Module layout** (`ci/repocheck layout`)
 
 8. An archive of a Go module that somebody fetched cannot be recalled, so the rule holds on every commit:
-   `legacy/` exists only together with `legacy/go.mod`, which has no `module` line and exactly the text the rule
-   holds; no second `go.mod` lies below `legacy/`; `dialect/LICENSE` equals `LICENSE`; `dialect/go.mod` has no
-   requirement; the root module requires a real version of `dialect`. [docs/built/FX-08.md](docs/built/FX-08.md)
-   gives the reasons.
+   `dialect/LICENSE` equals `LICENSE`; `dialect/go.mod` has no requirement; the root module requires a real version of
+   `dialect` and has no `replace`. [docs/built/FX-08.md](docs/built/FX-08.md) and
+   [docs/built/FX-36.md](docs/built/FX-36.md) give the reasons.
 
 ## Contracts
 
@@ -105,10 +102,13 @@ Tags are cut by the maintainers: `vX.Y.Z` for the Go module at the root, `dialec
 
 - `dialect/v0.1.0` is cut on the merge commit of FX-08.
 - `dialect/v0.2.0` is cut on the merge commit of FX-45, `dialect/v0.3.0` on the one of FX-56, `dialect/v0.4.0` on the one
-  of FX-63. The root module always requires the newest `dialect` tag and replaces it with the folder until the first root
-  tag; a change that asks for a new `dialect` tag also raises that line of `go.mod`.
-- No root tag (`vX.Y.Z`) is cut before the frozen tree is removed from `main`. Until then, pin the root module by a
-  commit that holds `legacy/go.mod`.
+  of FX-63. The root module always requires the newest `dialect` tag, without a `replace`: it is built and tested against
+  that tag, not against the folder. So a change of `dialect` that the engine needs takes two pull requests: the first
+  changes `dialect/`, then the tag is cut, and the second raises the line in `go.mod` and uses the change. `go.work` joins
+  the modules in an editor only.
+- There is no root tag (`vX.Y.Z`) yet. Until the first one, pin the root module by a commit of `main`. From the first one
+  on, the job `lint` compares `proto/` with the newest root tag (`ci/breaking.sh`) and refuses a change that a deployed
+  reader or a stored journal could not read. Tags of a pre-release do not count.
 - `tools/PROTOCOL.md` is frozen from the tag `tools-v0.1.0` on, which is the first tag of the Rust workspace.
 - Do not ask a public module proxy for a module of this repository, neither by a `go` command nor by opening its
   page on a package index. A request is what makes a proxy store a copy.
@@ -138,7 +138,7 @@ never the text itself.
 
 | Check | Script | What it proves |
 | --- | --- | --- |
-| `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index and the frozen source (a text under `engine/` equals its index entry). Generated files are up to date, the Go code is formatted and passes `go vet` and staticcheck, the Protobuf files pass `buf lint`, and the rules of the Go tree hold, the module layout among them |
+| `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index. Generated files are up to date, the Go code is formatted and passes `go vet` and staticcheck, the Protobuf files pass `buf lint` and break no contract of the newest root tag, and the rules of the Go tree hold, the module layout among them |
 | `test` | `ci/test.sh` | The Go tests of every module pass, and once more under the race detector where safety rests on ordering. The recorded files under `conformance/` match their formats |
 | `build` | `ci/build.sh` | Every package compiles for Linux and macOS, and the commands build as static Linux binaries. The Rust twin of a benchmark, `bench/<name>/rs`, passes the checks of `tools/`, builds, and does the same work as its Go program; it is skipped when nothing it depends on changed |
 | `tools` | `ci/tools.sh` | The Rust workspace under `tools/` is formatted, has no clippy warning, uses only permissively licensed crates without known vulnerabilities, passes its tests and builds for `x86_64-unknown-linux-gnu`. It succeeds at once when nothing it depends on changed |
@@ -160,21 +160,16 @@ Rules for workflows:
 
 `.github/workflows/bench.yml` runs one benchmark and is started by hand.
 
-## Recording the old behaviour
+## The recorded behaviour
 
-`.github/workflows/legacy-extract.yml` plays the files under `conformance/` through the frozen TypeScript code and
-records what it does. It is started by hand, because the old code never changes; a pull request that touches those files
-or a recorder needs a run of it. The recorders are in `legacy/ts/extract/<area>/`.
+The files under `conformance/` were recorded from the TypeScript program that Fingers is ported from. That program is not
+in this repository any more, so no recording can be made again.
 
-```sh
-gh workflow run legacy-extract.yml --ref <branch> -f area=loop -f check=true
-```
-
-- With `check` on, the run fails when a recording differs from the committed file.
-- With `check` off, it only records. In both cases the artifact of the run holds the recorded files: unpack it at the
-  root of the repository, read the difference, and commit it.
-- The old code runs on the workflow's runner only. `legacy/ts/extract/run-all.sh` refuses to start anywhere else.
+- Do not edit a recording. When the engine must do something else on purpose, the file gets a deviation, and what the old
+  code did stays beside it.
+- A new scenario or vector is written by hand from the rule it protects, and says so in its `source` or `about`.
 - [conformance/FORMAT.md](conformance/FORMAT.md) describes the files of the area `loop`.
+  [docs/notes/legacy-references.md](docs/notes/legacy-references.md) says what the names of old files stand for.
 
 ## Who may do what
 

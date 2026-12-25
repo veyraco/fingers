@@ -2,7 +2,7 @@
   "format": "fingers.dialect.request.v1",
   "name": "answer-cut-by-output-limit",
   "about": "An answer that reached its largest output is replayed as it is",
-  "source": ["legacy/ts/packages/ai/src/api/transform-messages.ts"],
+  "source": ["PI v1.6.0: packages/ai/src/api/transform-messages.ts"],
   "conversation": {
     "system": "You are a careful engineer. Work in /workspace.",
     "messages": [
