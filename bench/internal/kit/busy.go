@@ -30,6 +30,7 @@ type Busy struct {
 	classes      []float64
 	waits        metrics.Float64Histogram // how long tasks were ready before they got a processor
 	minor, major int64                    // page faults
+	user, kernel time.Duration            // processor time; the kernel's part holds what page faults cost
 }
 
 // BusyNow reads it.
@@ -54,6 +55,7 @@ func BusyNow() Busy {
 	var u syscall.Rusage
 	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &u); err == nil {
 		out.minor, out.major = int64(u.Minflt), int64(u.Majflt)
+		out.user, out.kernel = time.Duration(u.Utime.Nano()), time.Duration(u.Stime.Nano())
 	}
 	return out
 }
@@ -65,8 +67,10 @@ func (b Busy) Since(before Busy) map[string]any {
 	for i, c := range classes {
 		cpu[c.name] = Round((b.classes[i]-before.classes[i])*1000/seconds, 2)
 	}
+	perSecond := func(d time.Duration) float64 { return Round(Millis(d)/seconds, 1) }
 	return map[string]any{
-		"cpu_ms_per_s": cpu, "waits_for_a_processor": waitsBetween(before.waits, b.waits, seconds),
+		"process_ms_per_s": map[string]any{"user": perSecond(b.user - before.user), "kernel": perSecond(b.kernel - before.kernel)},
+		"cpu_ms_per_s":     cpu, "waits_for_a_processor": waitsBetween(before.waits, b.waits, seconds),
 		"page_faults_per_s": Round(float64(b.minor-before.minor)/seconds, 0), "page_faults_from_disk": b.major - before.major,
 	}
 }
