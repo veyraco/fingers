@@ -287,7 +287,7 @@ func TestKeyStaysInside(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			settle(t)
 			w := newWorkshop(t.TempDir())
-			p := &provider{answers: []said{{status: 401, fault: `{"error":{"type":"` + word + `","message":"bad key ` + word + `"}}`}}}
+			p := &provider{answers: []said{{status: 400, fault: `{"error":{"type":"` + word + `","message":"bad key ` + word + `"}}`}}}
 			cfg := settingsOf(w.folder)
 			cfg.session = filepath.Join(w.folder, "session.jsonl")
 			ran := task(t, cfg, p, w, "Hello.")
@@ -731,6 +731,7 @@ func TestRecordIsPacked(t *testing.T) {
 		if last := string(said[len(said)-1]); !strings.Contains(last, server.ErrNotPacked.Error()) {
 			t.Errorf("the run says nothing about its record: %s", last)
 		}
+		time.Sleep(11 * time.Minute) // the tries end after ten, and a bubble waits for all of its tasks
 	})
 }
 

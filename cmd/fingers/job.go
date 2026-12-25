@@ -229,7 +229,8 @@ type errWaits struct{ reason string }
 func (e errWaits) Error() string { return "the run waits: " + e.reason }
 
 // play starts the job and returns when it is over, packed and given up by its copy: after play nothing of it runs, no event of
-// it comes, and its record was written. The outcome is that of its row.
+// it comes, and its record was written. The outcome is that of its row. A record that cannot be written is an error, and then the
+// tries to write it go on behind play for a while.
 //
 // The end of ctx stops the job as a person would. A job that parks is over too: errWaits says why.
 func (j *job) play(ctx context.Context) (outcome core.Outcome, err error) {
