@@ -526,27 +526,15 @@ func (t *talk) endJob(run *activeRun, err error) {
 	}
 	if err != nil && !run.failed && !t.stopping(run) {
 		t.openTurn(run)
-		m := run.model
-		if proof.Load() == 4 { // PROOF: the model of the talk
-			t.mu.Lock()
-			m = t.model
-			t.mu.Unlock()
-		}
-		message := answerMessage(m, run.level, &dialect.Block{}, t.path.used(), dialect.StopFailed, err.Error(), time.Now())
+		message := answerMessage(run.model, run.level, &dialect.Block{}, t.path.used(), dialect.StopFailed, err.Error(), time.Now())
 		t.emit("message_start", object{"message": message})
 		t.finishAnswer(run, 0, message, true)
 	} else if err != nil {
 		t.link.Log("warn", "the run did not end in order", map[string]any{"error": err.Error()})
 	}
 	if u := t.path.used(); u != (dialect.Usage{}) { // of a call whose answer never came up
-		m := run.model
-		if proof.Load() == 5 { // PROOF: the model of the talk
-			t.mu.Lock()
-			m = t.model
-			t.mu.Unlock()
-		}
-		t.addUsage("answer", m.Provider, m.ID, price(u, m.Cost))
-		t.tellUse(m, u)
+		t.addUsage("answer", run.model.Provider, run.model.ID, price(u, run.model.Cost))
+		t.tellUse(run.model, u)
 	}
 	t.closeTurn(run)
 }
@@ -709,10 +697,7 @@ func (t *talk) watch(run *activeRun, m model, level string, e engine.Event) {
 	if run.limited {
 		return
 	}
-	if run.halted && proof.Load() == 3 { // PROOF: the open answer has no end
-		return
-	}
-	if run.halted && proof.Load() != 2 { // PROOF: 2 is without the branch; the open answer was refused as too long, and its end has its use
+	if run.halted { // the open answer was refused as too long, and its end has its use
 		if e.Kind == engine.EventMessageEnd && e.Block != nil && e.Block.Kind == dialect.BlockAnswer {
 			t.messageEnd(run, m, level, e)
 			t.halt(run)
