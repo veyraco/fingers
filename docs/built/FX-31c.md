@@ -80,7 +80,7 @@ Run [51714266450](https://github.com/veyraco/fingers/actions/runs/51714266450):
 The same run showed that `TestCarriedPicturesComeBack` was wrong itself: its journal did not begin with an open entry. It was
 corrected.
 
-Run RUN2:
+Run [51715490845](https://github.com/veyraco/fingers/actions/runs/51715490845):
 
 | Broken rule | Tests that failed |
 | --- | --- |
