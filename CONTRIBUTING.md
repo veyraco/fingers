@@ -176,6 +176,18 @@ gh workflow run legacy-extract.yml --ref <branch> -f area=loop -f check=true
 - The old code runs on the workflow's runner only. `legacy/ts/extract/run-all.sh` refuses to start anywhere else.
 - [conformance/FORMAT.md](conformance/FORMAT.md) describes the files of the area `loop`.
 
+## Who may do what
+
+| Who | May |
+| --- | --- |
+| Everybody | open an issue, and a pull request from a fork; its workflows start after a maintainer has allowed the run |
+| Team `community` | sort issues and pull requests; cannot push |
+| Team `reviewers` | approve; every change of `main` needs one approval, and a new push takes it away |
+| Team `releasers` | create a release tag, and allow the environment `release` in which a package is published |
+
+Nobody pushes to `main`, and nobody merges past a failed check or an open thread. A release tag never moves.
+`.github/repo-settings.json` holds these rules.
+
 ## Licence of contributions
 
 By contributing you agree that your contribution is licensed under the MIT licence of this repository. Code that is
