@@ -60,8 +60,8 @@ func (d *deaths) asked(at time.Duration, run core.RunID) {
 	}
 }
 
-// waits returns how long the runs were without a copy, each from the death of its own copy, and from the last death for those
-// that came back after it.
+// waits returns how long the runs were without a copy, each from the death of its own copy, and from the last death; from
+// there it is 0 for a run that came back before it.
 func (d *deaths) waits() (own, last []time.Duration) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -168,7 +168,7 @@ func (o options) takeover() (any, error) {
 	calmLooks, calmAll := counted(copies)
 	time.Sleep(watched)
 	looks, all := counted(copies)
-	calm := kit.Share(looks-calmLooks, all-calmAll)
+	calm, calmRate := kit.Share(looks-calmLooks, all-calmAll), kit.Round(float64(all-calmAll)/watched.Seconds(), 0)
 	// The lease of a copy that dies right after a renewal runs longest. So the moment is a different one in every round.
 	time.Sleep(rand.N(3 * time.Second))
 
@@ -207,7 +207,7 @@ func (o options) takeover() (any, error) {
 		"over_15_s_after_the_last_death": over(last, soonBound), "over_30_s_after_the_last_death": over(last, lastBound),
 		"over_30_s_after_the_own_death": over(own, lastBound), "most_runs_to_plan": kit.Share(most(), o.plan),
 		"look_share_of_statements_calm": calm, "look_share_of_statements_takeover": kit.Share(busyLooks-looks, busyAll-all),
-		"watched_s": kit.Round(time.Since(busyFrom).Seconds(), 1), "statements_per_s_calm": kit.Round(float64(all-calmAll)/watched.Seconds(), 0),
+		"watched_s": kit.Round(time.Since(busyFrom).Seconds(), 1), "statements_per_s_calm": calmRate,
 	}
 	var faults []string
 	retries := uint64(0)
