@@ -51,7 +51,7 @@ func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult
 	if err != nil {
 		return port.ToolResult{}, err
 	}
-	if ran && used < 0 { // the holder before, or this one before it parked, was in the middle of it
+	if ran { // the holder before, or this one before it parked, was in the middle of it
 		return *errorResult(texts.Get("engine/script_interrupted.txt")), nil
 	}
 	h := &scriptHost{a: a, b: b, req: req, turn: turn, parent: parent, sent: map[uint16]bool{}}
@@ -170,6 +170,8 @@ func (h *scriptHost) check(_ context.Context, p toolcall.Planned) (string, bool,
 		return texts.Get("engine/script_no_sandbox.txt"), false, nil
 	case p.Plan.Script:
 		return texts.Get("engine/script_no_nesting.txt"), false, nil
+	case !h.req.Allows(p.Plan.Tool):
+		return texts.Get("engine/script_tool_not_named.txt"), false, nil
 	}
 	l := &h.a.loop
 	refused, err := h.a.before(l.halt.work, p)
