@@ -136,10 +136,12 @@ func (j *job) intervals(row runstate.RunRow, entries []journal.Entry) error {
 		if i > 0 && iv.StartedAt.Before(list[i-1].EndedAt) {
 			return fmt.Errorf("stretch %d begins before the one in front of it ends: %+v", i+1, list)
 		}
-		if holds := row.State == core.RunPlaced || row.State == core.RunRunning; iv.Open() != (holds && i == len(list)-1) {
+		// A run that waits for its turn among the runs that are taken up alone holds no stretch (PauseInterval).
+		holds, last := row.State == core.RunPlaced || row.State == core.RunRunning, i == len(list)-1
+		if iv.Open() && !(holds && last) || !iv.Open() && holds && last && row.Tries < runstate.AloneFrom {
 			return fmt.Errorf("the run is %s with the stretches %+v", row.State, list)
 		}
-		if iv.Cause != core.IntervalCrash {
+		if iv.Cause != core.IntervalCrash || last {
 			continue
 		}
 		next := list[i+1]
@@ -153,7 +155,7 @@ func (j *job) intervals(row runstate.RunRow, entries []journal.Entry) error {
 		if want.Before(iv.StartedAt) {
 			want = iv.StartedAt
 		}
-		if !iv.EndedAt.Equal(want) {
+		if !iv.EndedAt.Equal(want) && !j.r.paused(row.RunShard, by, iv) {
 			return fmt.Errorf("stretch %d ends at %v, want %v", i+1, iv.EndedAt.Sub(began), want.Sub(began))
 		}
 		for _, e := range entries {
@@ -163,6 +165,22 @@ func (j *job) intervals(row runstate.RunRow, entries []journal.Entry) error {
 		}
 	}
 	return nil
+}
+
+// paused reports whether a stretch ends where the pause of a run that waits for its turn ends it: at the last renewal of
+// the holder before, at a takeover no later than by, and after enough takeovers of the shard for the run to be taken up
+// alone. The stretch after it begins with the turn, which can be some takeovers later.
+func (r *rig) paused(shard core.RunShard, by taken, iv runstate.IntervalRow) bool {
+	takeovers := 0
+	for _, g := range r.grants[shard] {
+		if !g.Takeover() || g.TakenAt.After(by.TakenAt) {
+			continue
+		}
+		if takeovers++; takeovers >= int(runstate.AloneFrom) && g.previous != nil && iv.EndedAt.Equal(g.previous.RenewedAt) {
+			return true
+		}
+	}
+	return false
 }
 
 // sign is the last sign of life of the copy from which a shard was taken, about one run.

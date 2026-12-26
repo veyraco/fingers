@@ -31,6 +31,9 @@ import (
 	"github.com/veyraco/fingers/shard"
 )
 
+// historyDays is how long the history of a job of this program stays. A platform takes the number of its plan.
+const historyDays = 30
+
 const (
 	promptMemory  = 16 << 20 // bytes of prompt parts that a job keeps
 	activeSeconds = 24 * 3600
@@ -169,6 +172,7 @@ func (m *machine) newJob(s jobSpec) (*job, error) {
 	j.life = lifecycle.New(lifecycle.Deps{
 		RT: m.rt, Lease: held, State: state.Store, Journal: store, Sealer: j.sealer, Objects: p.Objects, Proof: p.Proof,
 		Shards: 1, Sandbox: boxes,
+		HistoryDays: func(context.Context, core.OrgID) (int, error) { return historyDays, nil },
 	})
 	var keep engine.ContextControl = control.New(control.Deps{
 		RT: m.rt, Model: s.model(p.Model, true), Defs: p.Definitions, Families: families, Saver: saverOf(s.saver, s.workDir),

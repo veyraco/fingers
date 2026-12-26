@@ -42,6 +42,9 @@ import (
 	"github.com/veyraco/fingers/shard"
 )
 
+// historyDays is how long the history of a job of this program stays. A platform takes the number of its plan.
+const historyDays = 30
+
 const (
 	defaultShards = 64
 	claimFor      = time.Minute     // how long a copy may take to claim every shard
@@ -219,6 +222,7 @@ func (s *Site) Start(number byte) (*Copy, error) {
 	held, state := &lease{}, s.db.Connect(c.State)
 	life := lifecycle.Deps{
 		RT: rt, Lease: held, State: state, Journal: kept, Sealer: s.Sealer, Objects: ports.Objects, Proof: ports.Proof,
+		HistoryDays: func(context.Context, core.OrgID) (int, error) { return historyDays, nil },
 	}
 	hooks := engine.Hooks{}
 	if in.Server {

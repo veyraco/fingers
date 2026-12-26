@@ -178,7 +178,7 @@ func NeedsHolder(r RunRow, now time.Time) bool {
 func RunMayMove(from, to core.RunState) bool {
 	switch from {
 	case core.RunPlaced:
-		return to == core.RunRunning
+		return to == core.RunRunning || to == core.RunEnded // ended: stopped before anybody began it
 	case core.RunRunning:
 		return to == core.RunParked || to == core.RunEnded
 	case core.RunParked:
@@ -514,6 +514,14 @@ func CountedTry(tries int16, counted, now core.Epoch) (next int16, under core.Ep
 		return tries, counted, true
 	}
 	return tries + 1, now, false
+}
+
+// PausedAt is the rule of Store.PauseInterval: where the open interval of a run ends and why, at the store's time now.
+func PausedAt(open IntervalRow, shard ShardRow, endedAt, now time.Time) (time.Time, core.IntervalEnd) {
+	if endedAt.IsZero() || CrashClosed(open, shard) {
+		return IntervalEndAt(open.StartedAt, now), core.IntervalParked
+	}
+	return CrashEndAt(open.StartedAt, endedAt, now), core.IntervalCrash
 }
 
 // CheckGoOn refuses the answer "go on" about a run that does not wait for it: only a run that is parked with

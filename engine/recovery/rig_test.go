@@ -59,6 +59,8 @@ type rig struct {
 	onRead, onAsk func(by string, run core.RunID)
 	// reads is told of every journal that an engine or its life cycle reads.
 	reads func(ref journal.Ref)
+	// recStates and engStates stand in front of the run store of the recovery, and of that of the engine.
+	recStates, engStates func(rt core.Runtime, s runstate.Store) runstate.Store
 
 	copies []*member
 	jobs   []*job
@@ -200,6 +202,13 @@ func (r *rig) add(name string, id byte) *member {
 	m := &member{name: name, rt: rt, id: core.CopyID{id}, ports: r.host.Connect(rt)}
 	r.copies = append(r.copies, m)
 	held, state := &lease{}, r.db.Connect(rt)
+	recState, engState := runstate.Store(state), runstate.Store(state)
+	if r.recStates != nil {
+		recState = r.recStates(rt, state)
+	}
+	if r.engStates != nil {
+		engState = r.engStates(rt, state)
+	}
 	sealer, tools := journal.NewSealer(rt, m.ports.KeyRing), closing{m.ports.Tools, r}
 	stored := journal.Store(r.kept)
 	if r.reads != nil {
@@ -214,13 +223,13 @@ func (r *rig) add(name string, id byte) *member {
 		life = r.life(m)
 	}
 	m.rec = New(Deps{
-		RT: rt, Copy: m.id, Lease: held, Journal: shaky{r.kept, r, name}, Signals: r.kept, Sealer: sealer, State: state, Tools: tools,
+		RT: rt, Copy: m.id, Lease: held, Journal: shaky{r.kept, r, name}, Signals: r.kept, Sealer: sealer, State: recState, Tools: tools,
 		Lifecycle: life, Config: r.config,
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	m.e = engine.New(engine.Deps{
 		RT: rt, Copy: m.id, Config: engine.Config{Shards: shards}, Lease: held, Journal: stored, Signals: r.kept,
-		Sealer: sealer, State: state,
+		Sealer: sealer, State: engState,
 		Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families, Model: m.ports.Model, Tools: tools,
 		Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects, Tokens: m.ports.Tokens, Access: m.ports.Access,
 		Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates, Orders: orders{},

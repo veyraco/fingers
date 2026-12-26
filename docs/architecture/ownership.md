@@ -216,7 +216,7 @@ each in a turn of its own.
 | `RunsOfShard` | F | Every run that needs its holder is found, also when a wake-up was lost | | 0 |
 | `Order`, `Run`, `SpentSeconds`, `ChangesOfOrder` | | Reads. An order or a run of another organization is not found. `Run` also answers for a shard that the caller does not hold: whoever packs the journal of an ended run asks it | | 0 |
 | `PaymentsOfTree` | | A read of the payments of a whole job tree, each with the line of its run. A row whose line is not known comes without one and is never left out | | 0; one read for an answer with a payment |
-| `BeginRun` | F | Only the holder starts a run, and only a placed one | Returns the run | 1 |
+| `BeginRun` | F | Only the holder starts a run, and only a placed one. It opens an interval when none is open | Returns the run | 1 |
 | `AckSignals` | F | The number only rises, and never above the signals that were counted, so no later stop is lost | Nothing | per signal |
 | `PlanChanges` | F | No changing call starts without its row; one row per key. All calls of a turn go in one step, and the flags of the run reach the order with them | `PlanExists` with the first row | 6 |
 | `SettleChange` | F | Done and refused are final; the first result stays. A result is kept for a change outside and for a command of the sandbox (`KeepsResult`); such a command that is done without one takes the first that comes | Nothing | 2 |
@@ -224,7 +224,11 @@ each in a turn of its own.
 | `EndRun` | F | A run ends once, and its order is closed at most once. When the journal store refused to list the journal, the same write marks the row (`JournalNotListed`) | The first result | 1 |
 | `JournalsNotListed` | | A read of the ended runs with that mark, of all shards. The store finds them without reading the other rows, and never deletes a marked one | | 0 |
 | `NoteListed` | F | Takes the mark away, after the journal was listed | Nothing | 0; one after such a failure |
-| `CrashInterval` | F | The gap until the takeover counts for nobody | Nothing | per crash and per hand-over |
+| `CrashInterval` | F | The gap until the takeover counts for nobody. It closes what the holder before left open and opens an interval when none is open | Nothing | per crash and per hand-over |
+| `PauseInterval` | F | A run that waits for its turn among those that are taken up alone holds no time. Only a placed or running run | Nothing | 0; per takeover of a run with 2 tries or more, and before such a run is begun |
+| `CountTry` | F | A reading of a journal that can kill the copy is counted before it is made; one per epoch, never above `MaxTries` | Adds nothing | 0; per takeover of a running run, visit of a parked run and packing by the sweeper |
+| `ReturnTry` | F | A survived reading of a parked or an ended run leaves the number as it was | Nothing | 0; after each such reading |
+| `ClearTries` | F | A run that got further starts again from 0 | Nothing | 0; once after a count |
 | `NoteSandboxSeconds` | F | Only an open interval takes the note | **Adds again** | per use of a sandbox |
 
 With the order and the first place, which the platform writes, such a run makes 12 steps. The budget is 14 (FG28), and
@@ -334,8 +338,9 @@ A parked run belongs to the platform. It makes each step below in a transaction 
 
 ## Held time
 
-What counts is described in [limits-and-clock.md](limits-and-clock.md). The store keeps it as intervals: a run that is
-placed or running has exactly one open interval, any other run has none.
+What counts is described in [limits-and-clock.md](limits-and-clock.md). The store keeps it as intervals. A run that is
+placed or running has one open interval, with one exception: while it waits for its turn among the runs that are taken up
+alone it has none (`PauseInterval`). Any other run has none.
 
 - An interval that a crash ended stops at the last sign of life, but not before it began and not after the store's
   time. The sign may be the time of a journal entry, which a copy's own clock wrote.
@@ -343,6 +348,9 @@ placed or running has exactly one open interval, any other run has none.
 - A release leaves the intervals open. The next holder ends them at the time of the release with `CrashInterval`, and
   the gap counts for nobody. When the new holder dies before it has done so, the holder after it closes the interval
   although an earlier copy began it.
+- `PauseInterval` closes the open interval and opens none. The one of an earlier holder ends where `CrashInterval` would
+  end it (`PausedAt`); one of the present holder, and any one when no time is given, ends now. `CrashInterval` and
+  `BeginRun` open an interval when there is none, so the wait is in no interval.
 
 ## Takeover
 
@@ -373,6 +381,9 @@ the new holder.
 place it ends the held time of the holder before; only then `Engine.LeftOver` lets them start. For each run in progress
 it keeps this order, and after an error it begins the run anew:
 
+A run that waits for its turn is not looked after like this yet: its held time is paused first, and when the turn
+comes a new interval opens before the journal is read.
+
 0. After a takeover, and only then, count it on the run (`CountTry`), before anything of the run is read. See
    [A run that gets no further](#a-run-that-gets-no-further).
 1. Read the journal. When a model has to be asked again, wait for a slot: all copies of an installation together ask for a
@@ -395,25 +406,39 @@ A run that kills its copy would go from copy to copy without an end, and take th
 store counts the takeovers of a run since it last got further (`RunRow.Tries`):
 
 - `CountTry` adds one, at most once under an epoch, in a write fenced like every other. A planned hand-over adds nothing.
+  It also takes parked and ended runs: every reading of a journal can kill its reader, so the visit of a parked run and
+  the packing of an ended one are counted before they are made.
+- `ReturnTry` takes back what such a reading of a parked or ended run added, once the reading is over and the copy lives.
+  So a survived reading raises nothing, and it sets nothing to 0 either. The count of a takeover is never taken back.
 - `ClearTries` sets the number back after the journal took an entry of real work: an answer of the model, a result of a
   tool, or an answer to a question of a script that was not there before. The entry of a takeover, an intent and a
   replayed answer are none.
 - All runs of a dead copy get one more at first. So a run with `AloneFrom` (2) or more is taken up after all others, one
-  at a time on a copy, and the next one begins when it has got further, or after 30 s. While every step of the runs
-  taken up alone takes less than that, only the run in hand is counted when the copy dies, and so only the run that
-  kills reaches the limit. A step that takes longer, a model that answers after 45 s for one, lets the next run begin
-  beside it: a death that the next run causes then counts for both, and a run that does not kill can reach the limit
-  with it and park.
+  at a time on a copy, and the next one begins when the run in hand has got further, has parked or has ended, at the
+  latest after 5 minutes (an estimate). So a death counts for the run in hand alone. A single step that takes longer than
+  that lets the next run begin beside it, and a run that does not kill can then reach the limit and park. A person answers
+  "go on": nothing is lost and nothing is charged. A line of many such runs is slower; it exists only after two deaths
+  without progress between them.
+- A run that waits for its turn has its place, but no open interval of held time: the wait is nobody's time. The ordinary
+  line (`Config.AtOnce` runs at once) is not treated so; a wait there takes seconds and is held time.
 - A run that stands at `MaxTries` (5) is not taken up again. It parks with `core.ParkNoProgress`, by its row alone and
   without an entry: its journal is not read, and its change rows stay as they are. `recovery.Stats.NoProgress` counts
   these parks.
+- A parked run that stands at `MaxTries` because readings did not survive is looked at in the same way: by its row and
+  the signals of the kind stop alone. Its park reason stays, other signals wait until it gets a place again.
+- An ended run that stands at `MaxTries` keeps its number, so its journal is never read again, neither for the packing
+  nor by the sweep. `lifecycle.Stats.NotRead` counts these journals: each is a fault of ours. The journal stays until the
+  history days of its organization are over (`lifecycle.Deps.HistoryDays`) and is then dropped without having been read.
+  Without that function, or with zero days, it stays. The packing right after the end of a run is not counted; when it
+  kills, the sweep of the next holder counts.
 
 A person answers. "Go on" sets the number to 2 (`GoOnTries`) and gives the run a place. The engine begins it through
 the same line as the runs that are taken up alone, so it starts alone. That first take-up is not counted: if the run
 kills again it is taken over three more times, each time alone, which makes four take-ups in all. A run that stands at 2
-or more and is resumed after a park of another kind waits in the same line. A run waits in that line with its place, so
-the wait is held time: it counts against the limits of its order, also when no copy dies. "Stop" is the stop signal: the run ends by
-its row alone, and its planned rows become unknown.
+or more and is resumed after a park of another kind waits in the same line. "Stop" is the stop signal: the run ends by
+its row alone, and its planned rows become unknown. A stop for a run with a place that still waits for its turn does the
+same: the run is not begun, no `close` entry is written and the journal is not packed at once. A run that was in progress
+when its copy died waits in the line of recovery, and a stop for it waits for the turn.
 
 **A journal that lost entries.** A gap, a row that names a later entry than the last one, a change row without the start of
 the run or without its answer: each says that confirmed entries are gone. Such a run does not go on and does not begin
@@ -434,7 +459,7 @@ says unknown.
 
 A takeover can fall between a journal entry and the step that belongs to it. The new holder then makes the step again.
 That is why a repeat of `BeginRun`, `Park`, `EndRun`, `NoteListed`, `CrashInterval`,
-`CountTry`, `ClearTries`, `PlanChanges` and `SettleChange` is harmless.
+`PauseInterval`, `CountTry`, `ReturnTry`, `ClearTries`, `PlanChanges` and `SettleChange` is harmless.
 
 ## The store in memory
 
@@ -457,3 +482,5 @@ decide nothing: whose turn it is, and whether an order may start again, is not t
 - Take the time from the database at the moment of the statement, not at the start of the transaction.
 - Tell "fenced" from "exists already" in `PlanChanges`: an insert that skips a known key returns no row in both cases.
 - Return in a repeated `EndRun` what the first one wrote, read back from the rows.
+- Allow `EndRun` of a run that is placed: a stop ends a run that still waits for its turn (`RunMayMove`).
+- Accept a placed or running run without an open interval, and do not repair it.

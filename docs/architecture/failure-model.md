@@ -9,7 +9,7 @@ each. Decisions: FG25, FG29 to FG31, FG33, FG57 to FG59, RC74, RC113, AD21.
 | --- | --- | --- |
 | A copy dies while the model answers | The next holder reads the journal and asks again | Part of an answer |
 | A copy dies during a tool | A reading call runs again. For a changing call the owner is asked: its result is used, or the call runs under its key. Unknown and not repeatable: a person is asked | Nothing |
-| A run kills its copy again and again | Its takeovers are counted, it is taken up alone, and after five it parks; a person is asked | Nothing |
+| A run kills its copy again and again | Its takeovers and the readings of its journal are counted, it is taken up alone, and after five it parks; a person is asked. A journal that is read no more is dropped unread after the history days | The packed conversation of a run whose journal kills its reader |
 | A copy freezes and wakes late | Its writes change nothing, because the epoch has moved on | Nothing |
 | A copy is updated | It gives its shards away at the end of a turn | Nothing |
 | The provider's stream breaks | The answer is thrown away and asked again, then on the next model of the run's list; then the run parks | Part of an answer |

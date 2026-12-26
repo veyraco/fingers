@@ -222,6 +222,18 @@ func (e *Engine) LeftOver(ctx context.Context, id core.RunShard) ([]runstate.Run
 	}), nil
 }
 
+// LetGo says whether an earlier call of LeftOver let the runs of a shard that only have their place start. From then on
+// such a run can have had its turn and be in progress here, with an interval of this holder.
+func (e *Engine) LetGo(id core.RunShard) bool {
+	s := e.shard(id)
+	if s == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return s.freed
+}
+
 // list reads the runs of a shard that need this copy. Load counts them from then on.
 func (e *Engine) list(ctx context.Context, s *shardRuns) ([]runstate.RunRow, error) {
 	var rows []runstate.RunRow
