@@ -83,7 +83,7 @@ and whose question has no result is asked again by the replay. In the same epoch
 same key, also when it may have been sent, because a run that parked by its row alone has no park entry: the owner gives the
 first result then, and a row that the replay never asks again is closed as unknown in that case. In a new epoch the row of a
 change that was never sent (its question stands in no entry, or the run parked after it) is refused and the replay has a new
-key. For the same reason a park or an unwritable journal in the middle of a step refuses no row, because a refused row closes
+key. A park entry shows that only when the run did not park by its row alone before in that epoch: then the owner is asked. For the same reason a park or an unwritable journal in the middle of a step refuses no row, because a refused row closes
 its key for good. An
 unwritable journal also gives the call of `script__run` no result, so it is replayed when the run goes on. A row
 that the replay never asks again is closed when the loop is over. The run parks and a person is asked when nobody

@@ -31,11 +31,15 @@ func TestParkedEpoch(t *testing.T) {
 		entries []journal.Entry
 		want    core.Epoch
 	}{
-		"parked once":                           {[]journal.Entry{start, answer, park}, 1},
-		"parked twice":                          {[]journal.Entry{start, answer, park, steer, resume, park}, 1},
-		"parked by the row alone, then":         {[]journal.Entry{start, answer, resume, park}, 0},
-		"and two parks later":                   {[]journal.Entry{start, answer, resume, park, resume, park}, 0},
-		"by the row alone in an earlier epoch":  {[]journal.Entry{start, answer, open(2, journalv1.OpenReason_OPEN_REASON_RESUME), entry(2, journal.KindPark, nil)}, 2},
+		"parked once":                          {[]journal.Entry{start, answer, park}, 1},
+		"parked twice":                         {[]journal.Entry{start, answer, park, steer, resume, park}, 1},
+		"parked by the row alone, then":        {[]journal.Entry{start, answer, resume, park}, 0},
+		"and two parks later":                  {[]journal.Entry{start, answer, resume, park, resume, park}, 0},
+		"by the row alone in an earlier epoch": {[]journal.Entry{start, answer, open(2, journalv1.OpenReason_OPEN_REASON_RESUME), entry(2, journal.KindPark, nil)}, 2},
+		"by the row alone after a takeover": {[]journal.Entry{
+			start, answer, open(2, journalv1.OpenReason_OPEN_REASON_TAKEOVER), open(2, journalv1.OpenReason_OPEN_REASON_RESUME),
+			entry(2, journal.KindPark, nil),
+		}, 0},
 		"a takeover in front of the park entry": {[]journal.Entry{start, answer, open(2, journalv1.OpenReason_OPEN_REASON_TAKEOVER), entry(2, journal.KindPark, nil)}, 2},
 		"the last park was by the row alone":    {[]journal.Entry{start, park, resume, answer}, 0},
 	} {
@@ -64,7 +68,7 @@ func (s noParks) Append(ctx context.Context, ref journal.Ref, e journal.Entry) e
 func TestStopAfterAParkByTheRowAlone(t *testing.T) {
 	play(t, 3, 2*time.Hour, []fake.Tool{asks()}, func(r *rig) func() {
 		down := true
-		r.journal = noParks{r.kept, &down}
+		r.written = noParks{r.kept, &down} // the park entry is written by the engine
 		r.add("a", 1)
 		j := r.place(core.LoopEngine, nil)
 		check(r.script.Add(r.says("setprice>a")))
@@ -75,8 +79,8 @@ func TestStopAfterAParkByTheRowAlone(t *testing.T) {
 				func() { j.send(journal.SignalStop, 1, "") })
 		})
 		return func() {
-			if j.row().State != core.RunEnded {
-				t.Errorf("the run is %v, want ended", j.row().State)
+			if j.row().State != core.RunEnded || r.parks[0].Reason != core.ParkJournalUnavailable {
+				t.Errorf("the run is %v after the parks %+v", j.row().State, r.parks)
 			}
 			if rows := j.changes(); !slices.Equal(rows, []core.ChangeState{core.ChangeUnknown}) || len(r.host.Owner.Changes()) != 0 {
 				t.Errorf("the change rows are %v, want one that is unknown", rows)

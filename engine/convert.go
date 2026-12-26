@@ -270,6 +270,7 @@ type load func(key string) ([]byte, error)
 // request built from them has the same bytes as before (FG18): every rule about that order is here and in actor.add.
 func history(entries []journal.Entry, get load) (*past, error) {
 	p := &past{totals: &journalv1.Totals{}, alone: map[core.Epoch]bool{}, applied: map[[16]byte]bool{}, used: map[core.Digest]int{}, changing: map[CallName]bool{}, replaces: map[CallName]string{}}
+	var solid core.Epoch // of the last entry that could follow a call
 	parked := false      // no entry that could follow a call is behind the last park entry
 	next := core.Turn(1) // the turn that a block in front of an answer belongs to
 	add := func(turn core.Turn, blocks ...dialect.Block) {
@@ -288,14 +289,17 @@ func history(entries []journal.Entry, get load) (*past, error) {
 		if err != nil {
 			return nil, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
 		}
+		before := p.endedIn // of the entry before, whatever it is
 		p.ended, p.endedIn = e.Kind, e.Pos.Epoch
 		switch open, _ := body.(*journalv1.Open); {
 		case e.Kind == journal.KindSteer || e.Kind == journal.KindClose ||
 			open.GetReason() == journalv1.OpenReason_OPEN_REASON_TAKEOVER: // none of them sends a call
 		case open.GetReason() == journalv1.OpenReason_OPEN_REASON_RESUME && !parked:
-			p.alone[e.Pos.Epoch], parked = true, false
+			// The park by the row alone was behind these: the last entry that could follow a call, and the last one at all.
+			p.alone[solid], p.alone[before] = true, true
+			parked, solid = false, e.Pos.Epoch
 		default:
-			parked = e.Kind == journal.KindPark
+			parked, solid = e.Kind == journal.KindPark, e.Pos.Epoch
 		}
 		if e.Kind == journal.KindResults || e.Kind == journal.KindSteer || e.Kind == journal.KindLoopStart {
 			p.silent = false

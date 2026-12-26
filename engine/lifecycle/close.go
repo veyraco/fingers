@@ -310,6 +310,7 @@ func fate(entries []journal.Entry) (closed *journalv1.Close, parked *journalv1.P
 // entry in front: a change may have been sent then and its row left planned, so the later entry shows nothing about it (FG33).
 func parkedEpoch(entries []journal.Entry) (epoch core.Epoch, err error) {
 	parked := false
+	var last core.Epoch // of the entry before, whatever it is
 	alone := map[core.Epoch]bool{}
 	for _, e := range entries {
 		var reason journalv1.OpenReason
@@ -320,11 +321,14 @@ func parkedEpoch(entries []journal.Entry) (epoch core.Epoch, err error) {
 			}
 			reason = body.(*journalv1.Open).GetReason()
 		}
+		before := last
+		last = e.Pos.Epoch
 		switch {
 		case e.Kind == journal.KindClose || e.Kind == journal.KindSteer || reason == journalv1.OpenReason_OPEN_REASON_TAKEOVER:
 			continue
 		case reason == journalv1.OpenReason_OPEN_REASON_RESUME && !parked:
-			alone[e.Pos.Epoch] = true
+			// The park by the row alone was behind these: the last entry that could follow a call, and the last one at all.
+			alone[epoch], alone[before] = true, true
 		}
 		parked, epoch = e.Kind == journal.KindPark, e.Pos.Epoch
 	}
