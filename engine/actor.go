@@ -633,8 +633,7 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 		return err
 	}
 	if a.out == nil {
-		last := a.lastPair(ctx, p)
-		a.resumePool(last, p.pool)
+		last := a.resumeLast(ctx, p)
 		if err := a.connect(last); err != nil {
 			return err
 		}
@@ -662,17 +661,25 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 	return a.e.h.Lifecycle.Resume(ctx, a)
 }
 
-// lastPair finds the pair of the manifest that gave the last answer.
-func (a *actor) lastPair(ctx context.Context, p *past) port.ConnectionRef {
+// resumeLast returns the pair that the run is taken up with, and makes it use the pool of the last answer.
+func (a *actor) resumeLast(ctx context.Context, p *past) port.ConnectionRef {
+	last, _ := a.lastPair(ctx, p)
+	a.resumePool(last, p.pool)
+	return last
+}
+
+// lastPair finds the pair of the manifest that gave the last answer, and reports whether it did. Without it, it returns
+// the pair that the run has.
+func (a *actor) lastPair(ctx context.Context, p *past) (port.ConnectionRef, bool) {
 	for _, c := range a.rc.Manifest.Doc.Models {
 		if c.Connection != p.model.Connection {
 			continue
 		}
 		if m, err := a.e.d.Defs.Model(ctx, c); err == nil && m.Model == p.model.Model {
-			return c
+			return c, true
 		}
 	}
-	return a.conn
+	return a.conn, false
 }
 
 // reconcile looks after the changes that were begun and have no result (FG59). A row under the key of another epoch, or one

@@ -722,14 +722,20 @@ func TestTheOwnModelNeedsAPerson(t *testing.T) {
 // the error, and after an error that a person has to put right that model is not asked again in this run.
 func TestTheCheaperModelIsRefused(t *testing.T) {
 	cheap := fake.ModelAnthropic()
+	moved := port.ErrRouteMoved{Pool: &port.PoolRecord{
+		Pool: "pool-b", Family: dialect.AnthropicMessages, Window: 200_000, MaxOutput: 8_000,
+	}}
 	for name, c := range map[string]struct {
 		refuse error
 		once   bool
+		each   int // how often the cheaper model is asked for one summary
 	}{
-		"used up":        {port.ErrCapReached{}, true},
-		"sign-in failed": {port.ErrAuthFailed{}, true},
-		"unknown model":  {port.ErrUnknownModel{}, true},
-		"busy":           {port.ErrBusy{}, false}, // it may answer the next time
+		"used up":        {port.ErrCapReached{}, true, 1},
+		"sign-in failed": {port.ErrAuthFailed{}, true, 1},
+		"unknown model":  {port.ErrUnknownModel{}, true, 1},
+		"busy":           {port.ErrBusy{}, false, 1}, // it may answer the next time
+		// A move is followed and asked at once; the third move gives the summary to the run's own model.
+		"route moved to another pool": {moved, false, movesAsBusy},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := setup{body: large, models: []port.ConnectionRef{fake.ModelOpenAI(), cheap}, deps: func(d *Deps) {
@@ -748,12 +754,17 @@ func TestTheCheaperModelIsRefused(t *testing.T) {
 			}, func(r *rig) {
 				r.hasEnded(core.OutcomeFinished)
 				done, asked := r.did(Compacted), 0
-				for _, q := range r.questions() {
-					if q.Conn == cheap {
-						asked++
+				questions := r.questions()
+				for i, q := range questions {
+					if q.Conn != cheap {
+						continue
+					}
+					asked++
+					if i+1 == len(questions) || questions[i+1].at != q.at {
+						t.Errorf("the question %d was not followed by another one without a wait", i)
 					}
 				}
-				if want := map[bool]int{true: 1, false: len(done)}[c.once]; len(done) < 2 || asked != want {
+				if want := map[bool]int{true: 1, false: c.each * len(done)}[c.once]; len(done) < 2 || asked != want {
 					t.Fatalf("%d compactions, and the cheaper model was asked %d times", len(done), asked)
 				}
 				for i, p := range done {

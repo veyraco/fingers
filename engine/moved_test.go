@@ -190,6 +190,64 @@ func TestInPool(t *testing.T) {
 	}
 }
 
+// A run that parked and is taken up by the same copy asks its next step in the pool of its last answer, and is not told a
+// second time that the route moved.
+func TestParkedRunGoesOnInItsPool(t *testing.T) {
+	play(t, 2, 20*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+		life := &proving{r: r, resumed: func(run Run) { run.Approve(digest("setprice", "a")) }}
+		life.m = r.add("a", 1, Hooks{Lifecycle: life})
+		j := r.place(nil, fake.ModelOpenAI())
+		check(r.script.Add(movedTo("pool-b", dialect.AnthropicMessages), r.says("setprice>a"), r.says(allDone)))
+		r.when("park approval", time.Minute, func() {
+			j.parked(core.ParkApproval)
+			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
+			j.resume()
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			b := "small-1/" + dialect.AnthropicMessages + "/pool-b"
+			if got, want := r.built(), strings.Join([]string{"small-1/" + dialect.OpenAIChat + "/", b, b}, " "); got != want {
+				t.Errorf("the steps were built as %s, want %s", got, want)
+			}
+		}
+	})
+}
+
+// definitions is a catalogue with one answer for every pair.
+type definitions struct {
+	port.Definitions
+	model string
+	err   error
+}
+
+func (d definitions) Model(context.Context, port.ConnectionRef) (dialect.ModelRecord, error) {
+	return dialect.ModelRecord{Model: d.model}, d.err
+}
+
+// The pool of the last answer belongs to the pair that gave it. When that pair is not found, the pair that the run is
+// taken up with stays as the manifest says.
+func TestResumePoolOfAPairThatIsNotFound(t *testing.T) {
+	first := fake.ModelOpenAI()
+	for name, c := range map[string]struct {
+		defs definitions
+		want string
+	}{
+		"found":                 {definitions{model: first.Model}, "pool-b"},
+		"not in the manifest":   {definitions{model: "another"}, ""},
+		"the catalogue is away": {definitions{model: first.Model, err: errors.New("away")}, ""},
+	} {
+		e := &Engine{d: Deps{Defs: c.defs}}
+		a := &actor{e: e, ref: journal.Ref{Org: core.OrgID{1}}, conn: first}
+		a.rc.Manifest.Doc = &port.Manifest{Models: []port.ConnectionRef{first}}
+		e.pools.put(a.ref.Org, port.PoolRecord{Pool: "pool-b"})
+		p := &past{pool: "pool-b"}
+		p.model.Connection, p.model.Model = first.Connection, first.Model
+		if got := a.resumeLast(context.Background(), p); got != first || a.Pool(first) != c.want {
+			t.Errorf("%s: taken up with %s in the pool %q, want the pool %q", name, got.Model, a.Pool(first), c.want)
+		}
+	}
+}
+
 // A run that is taken up goes on in the pool of its last answer when this copy has the record of it, and a record that
 // nothing can be built for is not taken.
 func TestResumePool(t *testing.T) {
