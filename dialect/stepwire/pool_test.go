@@ -145,6 +145,8 @@ func TestThePoolRecordKeepsItsBounds(t *testing.T) {
 		"no pool":                  func(p *PoolRecord) { p.Pool = "" },
 		"a pool that is no name":   func(p *PoolRecord) { p.Pool = "a b" },
 		"no family":                func(p *PoolRecord) { p.Family = "" },
+		"no window":                func(p *PoolRecord) { p.Window = 0 },
+		"no largest answer":        func(p *PoolRecord) { p.MaxOutput = 0 },
 		"a switch that is no text": func(p *PoolRecord) { p.Switches.ReasoningField = "\xff" },
 	} {
 		p := poolRecord()
@@ -159,12 +161,13 @@ func TestThePoolRecordKeepsItsBounds(t *testing.T) {
 
 	// What another program writes: the code counts, a record that does not hold up is none.
 	for _, value := range []string{
-		`{"code":"busy","pool":` + `{"pool":"p","family":"f"}}`,
+		`{"code":"busy","pool":` + `{"pool":"p","family":"f","window":1,"max_output":1}}`,
 		`{"code":"route_moved","pool":5}`,
 		`{"code":"route_moved","pool":null}`,
-		`{"code":"route_moved","pool":{"family":"f"}}`,
-		`{"code":"route_moved","pool":{"pool":"p","family":"f","window":-1}}`,
-		`{"code":"route_moved","pool":{"pool":"p","family":"f"},"x":"` + strings.Repeat("x", MaxPoolErrorBytes) + `"}`,
+		`{"code":"route_moved","pool":{"family":"f","window":1,"max_output":1}}`,
+		`{"code":"route_moved","pool":{"pool":"p","family":"f","window":-1,"max_output":1}}`,
+		`{"code":"route_moved","answer_started":false,"pool":{"pool":"p","family":"f"}}`,
+		`{"code":"route_moved","pool":{"pool":"p","family":"f","window":1,"max_output":1},"x":"` + strings.Repeat("x", MaxPoolErrorBytes) + `"}`,
 	} {
 		if got, err := ParseError(value); err != nil || got.Pool != nil {
 			t.Errorf("%.80s: %+v, %v", value, got, err)
