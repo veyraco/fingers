@@ -141,7 +141,9 @@ and that the record is stored; what is missing it may do, and answer no until a 
 on the list. The life cycle supplies it (`lifecycle.Lifecycle.Ready`): it lists the journal right after the close entry, before
 the row, and packs after the row. A listed journal goes only when the run has ended and the object `lifecycle.RecordKey` is
 there; a record that is missing is packed then, so a copy that died before it packed loses nothing. A copy looks only at the run
-shards that it holds.
+shards that it holds. The one exception is a run that stands at `runstate.MaxTries`, because reading its journal can kill the
+copy. Without a record, its journal is not read, so nothing is packed or salvaged: it is dropped unread after the history days
+of its organization, and `Stats.NotRead` counts it.
 
 The journal store may refuse the listing. The end of the run tries it for 30 s, and then the run ends all the same. The write
 that ends it then marks the row of the run (`runstate.RunRow.JournalNotListed`), so an end without this failure writes nothing
@@ -167,7 +169,9 @@ last entry with the position that the row of the run names (`LastEpoch`, `LastNu
 position is broken too: all that is left becomes the record, and the second object has only its header line.
 
 A broken journal must not stay either: no rule on deletion would ever reach entries that no list names. So the life cycle
-does this for every run that has ended, also for one that a person stopped and that ended by its row alone:
+does this for every run that has ended, also for one that a person stopped and that ended by its row alone. The exception
+is a run at `runstate.MaxTries`: its journal is not read, so it is neither packed nor salvaged, and it is dropped unread
+after the history days (`Stats.NotRead`).
 
 1. It lists the journal at the end of the run, also when the journal took no entry.
 2. `Salvage` divides the entries. Those that can be read become a complete `runrecord.v1`. An entry that cannot be read goes

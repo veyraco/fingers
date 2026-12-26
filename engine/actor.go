@@ -99,7 +99,9 @@ type actor struct {
 	// What the run has read (Flags). Only its own task replaces it, and nobody changes what it points to.
 	flagsRead atomic.Pointer[runstate.Flags]
 
-	began      time.Duration // when the run got its place here, on the steady clock
+	began time.Duration // when the run got its place here, on the steady clock
+	// byRow says that a stop ends the run by its row alone: its journal is not read and no entry is written.
+	byRow      bool
 	leaves     bool          // the shard was leaving when the run asked last; the lock of the engine guards it
 	gaveUp     bool          // the run ended here with ErrLost: the next holder goes on with it
 	stayed     bool          // it gave its place up for a hand-over that was taken back, and goes on here under the same epoch
@@ -265,7 +267,7 @@ func (a *actor) settle(why error) (Verdict, error) {
 	switch {
 	case errors.Is(why, errJournal):
 		err = why
-	case a.halt.stopped() && a.row.ParkReason == core.ParkNoProgress: // by the row alone: the journal is not read
+	case a.halt.stopped() && (a.row.ParkReason == core.ParkNoProgress || a.byRow): // by the row alone: the journal is not read
 		if verdict, err = fail(Cause{Kind: CauseStop, Unread: true}); err == nil {
 			a.stopDone()
 		}
@@ -329,13 +331,24 @@ func (a *actor) stopDone() {
 // turnLook is how often a run looks whether its turn among the runs that are taken up alone has come.
 const turnLook = 250 * time.Millisecond
 
-// alone waits for the turn of a run that was taken over so often that it is taken up alone (FG30). The row is not touched
-// meanwhile, so a death of the copy counts nothing for a run that waits. A stop does not wait for the turn. A hand-over of
-// the shard leaves the run placed for the next holder.
+// alone waits for the turn of a run that was taken over so often that it is taken up alone (FG30). The row is not moved
+// meanwhile, so a death of the copy counts nothing for a run that waits. Its open interval is closed and none is opened: the
+// wait is nobody's time (runstate.Store.PauseInterval), and the clock of the engine starts when the turn comes. A stop does
+// not wait for the turn: the run is not begun and ends by its row alone (a.byRow). A hand-over of the shard leaves the run
+// placed for the next holder.
 func (a *actor) alone() error {
 	gate, ok := a.e.h.Recovery.(oneAtATime)
 	if !ok || a.row.Tries < runstate.AloneFrom {
 		return nil
+	}
+	err := a.state.try(a.halt.write, func(ctx context.Context) error {
+		return a.e.d.State.PauseInterval(ctx, a.fence, a.ref.Org, a.ref.Run, time.Time{})
+	})
+	if errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound) {
+		return errOldRow // the run has no place any more
+	}
+	if err != nil {
+		return err
 	}
 	var turn atomic.Bool
 	gate.Alone(a.row.Tries, func() func() bool {
@@ -351,6 +364,11 @@ func (a *actor) alone() error {
 		}
 		a.e.d.RT.Sleep(turnLook)
 	}
+	if !turn.Load() && a.halt.stopped() {
+		a.byRow = true
+		return ErrStopped
+	}
+	a.began = a.e.d.RT.Steady()
 	return nil
 }
 
@@ -1177,6 +1195,27 @@ func (a *actor) visit() (Verdict, error) {
 	if a.row.ParkReason == core.ParkNoProgress {
 		return a.visitUnread()
 	}
+	// The reading may be what killed the copies before, so it is counted before it is made (FG30), and the count is taken
+	// back once it is over and the copy lives. A run that stands at runstate.MaxTries is looked at as one that parked with
+	// core.ParkNoProgress: by its row and the signals of the kind stop alone. Its park reason stays.
+	var spent bool
+	switch err := a.state.try(a.halt.write, func(ctx context.Context) (err error) {
+		_, spent, err = a.e.d.State.CountTry(ctx, a.fence, a.ref.Org, a.ref.Run)
+		return err
+	}); {
+	case errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound): // it waits no more
+		return Continue, nil
+	case err != nil:
+		return Ended, err
+	case spent:
+		a.byRow = true
+		return a.visitUnread()
+	}
+	defer func() { // it fails only with the shard
+		_ = a.state.try(a.halt.write, func(ctx context.Context) error {
+			return a.e.d.State.ReturnTry(ctx, a.fence, a.ref.Org, a.ref.Run)
+		})
+	}()
 	entries, last, err := a.read()
 	if row := a.row; err == nil && last.Before(journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}) {
 		err = unavailable(journal.ErrChain) // its last entries are gone, or all of them: nothing may be written in their place
@@ -1213,7 +1252,7 @@ func (a *actor) visit() (Verdict, error) {
 // errNotRead says why nothing is written into the journal of a run that parked with core.ParkNoProgress.
 var errNotRead = errors.New("engine: the journal of a run that was taken over too often is not read")
 
-// visitUnread looks at a run that parked with core.ParkNoProgress. Its journal is not read, because reading it may be what
+// visitUnread looks at a run that parked with core.ParkNoProgress, or whose journal was read too often. Its journal is not read, because reading it may be what
 // killed the copies before. Only the stop of a person is looked for; every other signal waits for the answer "go on".
 func (a *actor) visitUnread() (Verdict, error) {
 	a.shut = errNotRead

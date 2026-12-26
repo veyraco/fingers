@@ -80,6 +80,9 @@ type Deps struct {
 	Sandbox Sandbox
 	// Approvals may be nil. Then a run that waited for a person asks again when it goes on.
 	Approvals Approvals
+	// HistoryDays gives the days for which an organization keeps the history of its jobs, as the host does for its
+	// objects. Ready needs it for a journal that is not read any more. It may be nil: then such a journal stays.
+	HistoryDays func(ctx context.Context, org core.OrgID) (int, error)
 }
 
 // Lifecycle is the life cycle of the runs of one engine copy (FG12 to FG16, FG50). It keeps nothing about a run that
@@ -90,7 +93,8 @@ type Lifecycle struct {
 	mu       sync.Mutex // never held while something waits
 	waiting  []journal.Ref
 	stats    Stats
-	relisted runstate.RunCursor // the last run that a broken-off Relist came to; the zero cursor after a whole pass
+	relisted runstate.RunCursor   // the last run that a broken-off Relist came to; the zero cursor after a whole pass
+	notRead  map[journal.Ref]bool // the runs that NotRead has counted and whose journal is still there
 }
 
 var _ engine.Lifecycle = (*Lifecycle)(nil)

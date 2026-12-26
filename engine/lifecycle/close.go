@@ -144,7 +144,7 @@ func (l *Lifecycle) end(
 	if err != nil {
 		return after(err), err
 	}
-	if !e.unread {
+	if !e.unread && row.Tries < runstate.MaxTries { // packing reads the journal
 		l.packLater(ref)
 	}
 	return engine.Ended, nil

@@ -66,7 +66,7 @@ type Store interface {
 	// parked and due, and any with a signal not yet applied (FP5). They follow the cursor;
 	// at most limit are returned.
 	RunsOfShard(ctx context.Context, f core.Fence, after RunCursor, limit int) ([]RunRow, error)
-	// BeginRun moves a run from placed to running.
+	// BeginRun moves a run from placed to running. It opens an interval when none is open (PauseInterval).
 	BeginRun(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (RunRow, error)
 	// Run returns one run in whatever state it is, also one of a shard that the caller does not hold (FG34). Whoever packs
 	// the journal of an ended run learns from the row whether the run has ended and what became of its record. The answer
@@ -124,13 +124,26 @@ type Store interface {
 	// mark stays as it is.
 	NoteListed(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) error
 	// CrashInterval closes the interval that the holder before left open, because it died or
-	// gave the shard away, and opens the next segment (FG42).
+	// gave the shard away, and opens the next segment (FG42). A placed or running run without an
+	// open interval is a normal state (PauseInterval): then it only opens one. A repeat changes
+	// nothing.
 	CrashInterval(ctx context.Context, f core.Fence, in CrashInput) error
-	// CountTry adds one to RunRow.Tries of a run in progress, before the journal of the run is read after a takeover. It
+	// PauseInterval closes the open interval and opens none: the run waits for its turn among the runs that are taken up
+	// alone, and that time belongs to nobody. An interval that the holder before began ends at endedAt, its last renewal,
+	// within the bounds of CrashEndAt, with core.IntervalCrash. One that the present holder began, and any one when endedAt
+	// is zero, ends now, with core.IntervalParked (PausedAt). CrashInterval and BeginRun open the next one. A placed or
+	// running run without an open interval stays as it is; a run in any other state is ErrState.
+	PauseInterval(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, endedAt time.Time) error
+	// CountTry adds one to RunRow.Tries before the journal of a run is read where the reading can kill the copy: of a
+	// running run after a takeover, of a parked run that a signal is looked at, of an ended run before it is packed. It
 	// adds nothing when it has added under the same epoch already, so a repeat after a lost answer changes nothing. A run
-	// that stands at MaxTries and was not counted under this epoch is not counted: spent is true and the run is not taken up
-	// again (ParkNoProgress). tries is what the row has afterwards. A run that is not running is ErrState (CountedTry).
+	// that stands at MaxTries and was not counted under this epoch is not counted: spent is true and its journal is not to
+	// be read. tries is what the row has afterwards. A placed run is ErrState (CountedTry).
 	CountTry(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (tries int16, spent bool, err error)
+	// ReturnTry takes back exactly what CountTry added under this epoch for a reading of a parked or an ended run, once the
+	// reading is over and the copy lives. It takes back nothing when CountTry added nothing, when the count was that of a
+	// takeover (the run was running), and on a repeat. The next CountTry under the same epoch counts again.
+	ReturnTry(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) error
 	// ClearTries sets RunRow.Tries back to 0, after the journal took an entry of real work: an answer of the model, a result
 	// of a tool or an answer to a question of a script. A repeat changes nothing.
 	ClearTries(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) error
@@ -210,8 +223,9 @@ type RunRow struct {
 	// Only this row leads to that journal then, so a store never deletes a row that has the mark. Only the end of the run
 	// sets it, and NoteListed takes it away.
 	JournalNotListed bool
-	// Tries counts the takeovers of the run since it last got further (CountTry, ClearTries). A store keeps beside it the
-	// epoch under which it added the last time.
+	// Tries counts the takeovers and unsurvived readings of the run since it last got further (CountTry, ReturnTry,
+	// ClearTries). A store keeps beside it the epoch under which it added the last time, and whether that addition was for
+	// a reading that ReturnTry may take back.
 	Tries int16
 }
 

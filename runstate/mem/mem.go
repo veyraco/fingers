@@ -56,6 +56,7 @@ type run struct {
 	order      *order
 	intervals  []runstate.IntervalRow // by segment; only the last one can be open
 	triedUnder core.Epoch             // the epoch under which row.Tries was raised last
+	lent       bool                   // that addition was for a reading, which ReturnTry may take back
 }
 
 // Database is the state all engine copies share (FG28, FG29). It is safe for use by any

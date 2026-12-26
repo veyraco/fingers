@@ -50,6 +50,8 @@ func TestFencedWritesChangeNothing(t *testing.T) {
 		"Park":           func(f core.Fence) error { return w.st.Park(ctx, f, parkInput(o, r)) },
 		"EndRun":         func(f core.Fence) error { _, err := w.st.EndRun(ctx, f, doneInput(o, r)); return err },
 		"NoteListed":     func(f core.Fence) error { return w.st.NoteListed(ctx, f, org, r) },
+		"ReturnTry":      func(f core.Fence) error { return w.st.ReturnTry(ctx, f, org, r) },
+		"PauseInterval":  func(f core.Fence) error { return w.st.PauseInterval(ctx, f, org, r, time.Time{}) },
 		"CountTry": func(f core.Fence) error {
 			_, _, err := w.st.CountTry(ctx, f, org, r)
 			return err
@@ -118,6 +120,107 @@ func TestCountTry(t *testing.T) {
 	if tries := w.runRow(r).Tries; tries != 1 {
 		t.Errorf("the run has %d tries, want 1", tries)
 	}
+}
+
+// The count of a reading that the copy survived is taken back, and nothing else: not the count of a takeover, and not
+// twice. A reading that is not survived stays counted, and at the limit the journal is not to be read.
+func TestReturnTry(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	r := w.place(w.order(1), 1)
+	w.begin(f, r)
+	count := func(f core.Fence, want int16, spent bool) {
+		t.Helper()
+		tries, over, err := w.st.CountTry(ctx, f, org, r)
+		w.must(err)
+		if tries != want || over != spent {
+			t.Fatalf("the run has %d tries, spent %v; want %d, %v", tries, over, want, spent)
+		}
+	}
+	giveBack := func(f core.Fence, want int16) {
+		t.Helper()
+		w.must(w.st.ReturnTry(ctx, f, org, r))
+		if tries := w.runRow(r).Tries; tries != want {
+			t.Fatalf("after the return the run has %d tries, want %d", tries, want)
+		}
+	}
+	count(f, 1, false)
+	giveBack(f, 1) // the count of a takeover
+	w.must(w.st.Park(ctx, f, parkInput(numbered[core.OrderID](1), r)))
+	count(f, 1, false) // counted under this epoch already, so this reading added nothing
+	giveBack(f, 1)
+
+	holder := copyA
+	dies := func() core.Fence { // the holder stops renewing, and the other copy takes its shards
+		w.clock.advance(lease)
+		holder = map[core.CopyID]core.CopyID{copyA: copyB, copyB: copyA}[holder]
+		return w.take(holder)
+	}
+	f = dies()
+	for range 100 {
+		count(f, 2, false)
+		count(f, 2, false)
+		giveBack(f, 1)
+		giveBack(f, 1)
+	}
+	for want := int16(2); want <= runstate.MaxTries; want++ { // readings that kill their copy
+		count(f, want, false)
+		f = dies()
+		giveBack(f, want) // the next holder added nothing yet
+	}
+	count(f, runstate.MaxTries, true)
+	giveBack(f, runstate.MaxTries)
+}
+
+// While a run waits for its turn no interval is open: the one of the holder before ends at its last renewal, the next one
+// begins with the turn, and a repeat changes nothing.
+func TestPauseInterval(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	w.clock.advance(time.Second)
+	renewed := w.clock.Now()
+	w.clock.advance(lease)
+	f = w.take(copyB)
+	for range 2 {
+		w.must(w.st.PauseInterval(ctx, f, org, r, renewed))
+		w.clock.advance(time.Minute)
+	}
+	held := w.db.Intervals(org, r)
+	if len(held) != 1 || held[0].Cause != core.IntervalCrash || held[0].Held() != time.Second {
+		t.Fatalf("the intervals are %+v; want one of 1s that ended with the dead copy", held)
+	}
+	for range 2 {
+		w.must(w.st.CrashInterval(ctx, f, runstate.CrashInput{Org: org, Run: r, DeadCopy: copyA, EndedAt: renewed}))
+		w.clock.advance(time.Second)
+	}
+	w.must(w.st.PauseInterval(ctx, f, org, r, renewed)) // the present holder's own interval ends now
+	held = w.db.Intervals(org, r)
+	if len(held) != 2 || held[1].Cause != core.IntervalParked || held[1].Held() != 2*time.Second {
+		t.Fatalf("the intervals are %+v; want a second one of 2s", held)
+	}
+	w.clock.advance(time.Minute)
+	w.begin(f, r) // a running run without an interval gets one
+	if held = w.db.Intervals(org, r); len(held) != 3 || !held[2].Open() {
+		t.Fatalf("the intervals are %+v; want a third, open one", held)
+	}
+	// Only a run that has its place can pause.
+	refused := func(id core.RunID, what string) {
+		t.Helper()
+		if err := w.st.PauseInterval(ctx, f, org, id, renewed); !errors.Is(err, runstate.ErrState) {
+			t.Fatalf("a pause of %s run gives %v", what, err)
+		}
+	}
+	w.must(w.st.Park(ctx, f, parkInput(o, r)))
+	refused(r, "a parked")
+	second := w.order(2)
+	ended := w.place(second, 2)
+	w.begin(f, ended)
+	_, err := w.st.EndRun(ctx, f, doneInput(second, ended))
+	w.must(err)
+	refused(ended, "an ended")
 }
 
 func TestFenceDoesNotCoverARunOfAnotherShard(t *testing.T) {

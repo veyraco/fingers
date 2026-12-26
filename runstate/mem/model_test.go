@@ -341,12 +341,10 @@ func (m *model) end(now time.Time, r *modelRun, f core.Fence, refuse func(bool) 
 	switch r.state {
 	case core.RunEnded:
 		want = refuse(r.outcome == in.Outcome)
-	case core.RunRunning:
-		want = refuse(true)
 	case core.RunParked:
 		want = refuse(in.OrderState != core.OrderDone)
-	default:
-		want = refuse(false)
+	default: // running, or placed and stopped before anybody began it
+		want = refuse(true)
 	}
 	res, err := m.st.EndRun(ctx, f, in)
 	if want == nil {

@@ -43,12 +43,16 @@ func (t *takeover) look(row runstate.RunRow) {
 }
 
 // lookAlone looks after a run that is taken up alone: it waits until nothing else is waiting on this copy, and keeps the
-// next such run waiting until this one has got further or aloneFor has passed. Only the run in hand is counted, so a
-// death of the copy adds nothing to the others.
+// next such run waiting until this one has got further, has parked or has ended, at the latest for aloneFor. Only the run
+// in hand is counted, so a death of the copy adds nothing to the others. When the turn comes, a new interval of held time
+// opens, before anything of the journal is read.
 func (t *takeover) lookAlone(row runstate.RunRow) {
 	rt := t.r.d.RT
 	for t.r.line.length() > 0 && !t.leaving() && t.holds() == nil {
 		rt.Sleep(lookAgain)
+	}
+	if !t.leaving() && t.holds() == nil {
+		_ = t.closeInterval(&row, nil) // it fails only with the shard; a run that has no place any more stays as it is
 	}
 	t.look(row)
 	for until := rt.Steady() + aloneFor; !t.leaving() && t.holds() == nil && rt.Steady() < until; rt.Sleep(lookAgain) {

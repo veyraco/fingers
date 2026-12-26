@@ -19,7 +19,7 @@ All are configuration with these defaults.
 | Takeovers of a run without getting further, after which it parks | 5, `runstate.MaxTries` | FG30, guess |
 | Takeovers from which a run is taken up alone | 2, `runstate.AloneFrom` | FG30, guess |
 | Takeovers a run is set to by the answer "go on" | 2, `runstate.GoOnTries` | FG30, guess |
-| Longest a run that is taken up alone keeps the next one waiting | 30 s, `aloneFor` in `engine/recovery` | FG30, guess |
+| Longest a run that is taken up alone keeps the next one waiting | 5 min, `aloneFor` in `engine/recovery`; a call of the model is repeated for as long | FG30, guess |
 | Runs of one engine copy: planned, most | 5,000, 8,000 | FG48, guess |
 | Memory of a copy: limit, no new shards above | 12 GiB, 70% | FG48 |
 | Reading calls of a run at the same time | 10 | RC19, guess |
@@ -242,6 +242,7 @@ These are the numbers of `engine/lifecycle`. How often a run goes back to the mo
 | Closed runs that a copy packs side by side | 8, guess | `packAtOnce` | |
 | Longest try of one packing | 1 min, guess | `packCall` | |
 | How long a packing is tried again | 10 min, with pauses of 1 s doubling up to 30 s, guess | `packFor`, `packPauseFrom`, `packPauseTo` | Then a sweep packs it |
+| Days after which a journal that is not read any more is dropped | The history days of its organization | `Deps.HistoryDays` | The host gives them; without them the journal stays |
 | Marked runs that a sweep reads at once, to list their journals | 100, guess | `relistPage` | There is hardly ever one |
 | How long a sweep goes on listing them | 1 min, guess | `relistFor` | About six listings that hang use it up. The next pass goes on behind the last run that this one came to |
 
@@ -357,6 +358,9 @@ Held time is how long a run holds its place (FG41, FG42).
 - When a copy dies, its interval ends at its last sign of life: the later of its last journal entry and its last lease
   renewal. When a copy gives a shard away, the interval ends at the release. The next interval begins with the new
   holder. The gap counts for nobody.
+- A run that waits for its turn among the runs that are taken up alone holds no time, and the engine's own clock of the
+  run starts when the turn comes. The wait is caused by a fault of ours. See
+  [ownership.md](ownership.md#a-run-that-gets-no-further).
 
 ## The steady clock
 
