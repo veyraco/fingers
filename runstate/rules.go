@@ -509,8 +509,8 @@ func CheckDecision(run RunRow, change ChangeRow, made bool, result string) error
 		return fmt.Errorf("%w: the change is already decided, it is %s", ErrState, change.State)
 	case run.State != core.RunParked || run.ParkReason != core.ParkChangeUnknown:
 		return fmt.Errorf("%w: the run does not wait for an answer about a change", ErrState)
-	case lost && made && change.Tool == "order":
-		return refused("mutant")
+	case lost && !made:
+		return refused("the change was made; a person can only say that the run goes on without its result")
 	case lost && result != "":
 		return refused("a result that is lost is not given by a person")
 	case !lost && made && result == "":
