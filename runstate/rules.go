@@ -501,7 +501,7 @@ func CheckPark(in ParkInput) error {
 // again (FG59). Nobody can answer for a command in a sandbox. Every other row is decided already, which is no fault of the
 // person: somebody else was faster, or the owner answered after all. And the run has to wait for such an answer.
 func CheckDecision(run RunRow, change ChangeRow, made bool, result string) error {
-	lost := change.State == core.ChangeDone && change.ResultLost && !change.ByPerson
+	lost := change.State == core.ChangeDone && change.ResultLost
 	switch {
 	case change.Sandbox:
 		return refused("nobody can say what became of a command in a sandbox")
@@ -509,8 +509,8 @@ func CheckDecision(run RunRow, change ChangeRow, made bool, result string) error
 		return fmt.Errorf("%w: the change is already decided, it is %s", ErrState, change.State)
 	case run.State != core.RunParked || run.ParkReason != core.ParkChangeUnknown:
 		return fmt.Errorf("%w: the run does not wait for an answer about a change", ErrState)
-	case lost && !made:
-		return refused("the change was made; a person can only say that the run goes on without its result")
+	case lost && made && change.Tool == "order":
+		return fmt.Errorf("%w: the change is already decided, it is %s", ErrState, change.State)
 	case lost && result != "":
 		return refused("a result that is lost is not given by a person")
 	case !lost && made && result == "":
