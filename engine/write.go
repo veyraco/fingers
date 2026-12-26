@@ -172,6 +172,7 @@ func (a *actor) further() error {
 	})
 	if err == nil {
 		a.row.Tries = 0
+		a.through.Store(true)
 	}
 	return err
 }

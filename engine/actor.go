@@ -74,6 +74,8 @@ type actor struct {
 
 	out    *external                // set for a run whose loop runs at a worker outside; such a run has no pieces
 	served atomic.Pointer[external] // the same, while requests of the worker are taken
+	// The run keeps no run waiting that is taken up alone any more: it got further, or its task ended.
+	through atomic.Bool
 
 	last     journal.Pos
 	shut     error          // why the journal takes no entry any more; set only for a parked run
@@ -187,6 +189,7 @@ func (a *actor) leaving() bool {
 // life is the task of the run. A panic in it ends the attempt of this run and nothing else (DV-10).
 func (a *actor) life() {
 	defer a.e.gone(a)
+	defer a.through.Store(true)
 	defer a.halt.close()
 	var verdict Verdict
 	err := guarded(func() (err error) {
@@ -323,12 +326,46 @@ func (a *actor) stopDone() {
 	})
 }
 
-// errOldRow means that the row of the run was read before the run parked or ended, so there is nothing to do.
+// turnLook is how often a run looks whether its turn among the runs that are taken up alone has come.
+const turnLook = 250 * time.Millisecond
+
+// alone waits for the turn of a run that was taken over so often that it is taken up alone (FG30). The row is not touched
+// meanwhile, so a death of the copy counts nothing for a run that waits. A stop does not wait for the turn. A hand-over of
+// the shard leaves the run placed for the next holder.
+func (a *actor) alone() error {
+	gate, ok := a.e.h.Recovery.(oneAtATime)
+	if !ok || a.row.Tries < runstate.AloneFrom {
+		return nil
+	}
+	var turn atomic.Bool
+	gate.Alone(a.row.Tries, func() func() bool {
+		turn.Store(true)
+		return a.through.Load
+	})
+	for !turn.Load() && !a.halt.stopped() {
+		if err := a.holds(); err != nil {
+			return err
+		}
+		if a.e.Leaving(a.fence.Shard) {
+			return errOldRow
+		}
+		a.e.d.RT.Sleep(turnLook)
+	}
+	return nil
+}
+
+// errOldRow means that there is nothing to do: the row of the run was read before the run parked or ended, or the run is
+// left for the next holder of the shard before it was begun.
 var errOldRow = errors.New("engine: the run has parked or ended")
 
 // begin takes the run up: a new one, one that was parked, or one that recovery hands over.
 func (a *actor) begin() error {
 	ctx, before := a.halt.write, a.row.State
+	if before == core.RunPlaced {
+		if err := a.alone(); err != nil {
+			return err
+		}
+	}
 	row, err := a.state.BeginRun(ctx, a.fence, a.ref.Org, a.ref.Run)
 	switch {
 	case errors.Is(err, runstate.ErrState):

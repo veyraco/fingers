@@ -399,15 +399,20 @@ store counts the takeovers of a run since it last got further (`RunRow.Tries`):
   tool, or an answer to a question of a script that was not there before. The entry of a takeover, an intent and a
   replayed answer are none.
 - All runs of a dead copy get one more at first. So a run with `AloneFrom` (2) or more is taken up after all others, one
-  at a time on a copy, and the next one begins when it has got further, or after 30 s. Only the run in hand is counted,
-  so in the end only the run that kills reaches the limit.
+  at a time on a copy, and the next one begins when it has got further, or after 30 s. While every step of the runs
+  taken up alone takes less than that, only the run in hand is counted when the copy dies, and so only the run that
+  kills reaches the limit. A step that takes longer, a model that answers after 45 s for one, lets the next run begin
+  beside it: a death that the next run causes then counts for both, and a run that does not kill can reach the limit
+  with it and park.
 - A run that stands at `MaxTries` (5) is not taken up again. It parks with `core.ParkNoProgress`, by its row alone and
   without an entry: its journal is not read, and its change rows stay as they are. `recovery.Stats.NoProgress` counts
   these parks.
 
-A person answers. "Go on" sets the number to 2 (`GoOnTries`): the engine takes the run up as any run that goes on, and
-if it kills again it is taken over three more times, each time alone. "Stop" is the stop signal: the run ends by its row
-alone, and its planned rows become unknown.
+A person answers. "Go on" sets the number to 2 (`GoOnTries`) and gives the run a place. The engine begins it through
+the same line as the runs that are taken up alone, so it starts alone. That first take-up is not counted: if the run
+kills again it is taken over three more times, each time alone, which makes four take-ups in all. A run that stands at 2
+or more and is resumed after a park of another kind waits in the same line. "Stop" is the stop signal: the run ends by
+its row alone, and its planned rows become unknown.
 
 **A journal that lost entries.** A gap, a row that names a later entry than the last one, a change row without the start of
 the run or without its answer: each says that confirmed entries are gone. Such a run does not go on and does not begin

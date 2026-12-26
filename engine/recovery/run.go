@@ -63,6 +63,24 @@ func (t *takeover) lookAlone(row runstate.RunRow) {
 	}
 }
 
+// Alone gives a run that the engine is about to begin its turn among the runs that are taken up alone, in the same line as
+// those that were taken over. It does not wait: start is called when the turn comes, and the next run waits until over
+// reports true, or for aloneFor. The order of the run is not known here, so it goes with the background work of its number.
+func (r *Recovery) Alone(tries int16, start func() (over func() bool)) {
+	rt := r.d.RT
+	rt.Go("recovery/alone", func() {
+		r.alone.each(1, func(int) core.Priority { return aloneTurn(tries, core.PriorityBackground) }, func(int) {
+			for r.line.length() > 0 {
+				rt.Sleep(lookAgain)
+			}
+			over := start()
+			for until := rt.Steady() + aloneFor; !over() && rt.Steady() < until; {
+				rt.Sleep(lookAgain)
+			}
+		})
+	})
+}
+
 // count counts the takeover of a run before anything of it is read, and reports whether the run is spent. After a planned
 // hand-over nothing is counted.
 func (t *takeover) count(row *runstate.RunRow) (spent bool, err error) {

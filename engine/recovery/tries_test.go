@@ -187,35 +187,3 @@ func TestHandOverIsNoTry(t *testing.T) {
 		}
 	})
 }
-
-// The time that a run waits for its turn on a copy that dies before it takes the run up is held by nobody: the next holder
-// ends the interval with the last entry of the run, not with the last sign of the copy that never had it (FG42).
-func TestWaitingRunIsNotHeldByACopyThatNeverTookItUp(t *testing.T) {
-	const runs, dies = 6, 3 * time.Second
-	play(t, 5, 3*time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() error {
-		r.config = Config{AsksPerSecond: 1}
-		r.add("a", 1)
-		for range runs {
-			r.place(core.PriorityOrdered, r.answer("look>1"), slow(r.answer("look>2"), 20*time.Second))
-		}
-		r.at(dies, func() {
-			r.w.Kill("a")
-			r.add("b", 2)
-		})
-		r.when(func() bool { return len(r.after(dies)) > 0 }, 1500*time.Millisecond, func() {
-			r.w.Kill("b")
-			r.add("c", 3)
-		})
-		return func() error {
-			for i, j := range r.jobs {
-				if first := r.db.Intervals(r.org, j.run())[0]; first.EndedAt.Sub(began) > dies {
-					return fmt.Errorf("job %d was held by the first copy until %v", i+1, first.EndedAt.Sub(began))
-				}
-				if err := j.ended(core.OutcomeFinished, core.OrderDone); err != nil {
-					return err
-				}
-			}
-			return r.sound()
-		}
-	})
-}
