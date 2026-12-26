@@ -3,6 +3,7 @@ package stepclient
 import (
 	"encoding/json"
 	"errors"
+	"github.com/veyraco/fingers/dialect"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -135,5 +136,21 @@ func TestUsage(t *testing.T) {
 	// A field that the wire gets and nobody carries over would be lost without a sign.
 	if n := reflect.TypeFor[stepwire.Usage]().NumField(); n != 7 {
 		t.Errorf("the usage of the wire has %d fields: carry the new one over", n)
+	}
+}
+
+// The pool record of a route that moved reaches the engine whole.
+func TestThePoolRecordIsHandedOn(t *testing.T) {
+	switches := dialect.Switches{ReasoningField: "reasoning_content", StrictTools: true}
+	err := Error(&stepwire.Error{Code: stepwire.CodeRouteMoved, Pool: &stepwire.PoolRecord{
+		Pool: "pool-b", Family: "openai_chat", Switches: switches, Window: 100, MaxOutput: 10, ImagesIn: true,
+	}})
+	moved, ok := errors.AsType[port.ErrRouteMoved](err)
+	want := port.PoolRecord{Pool: "pool-b", Family: "openai_chat", Switches: switches, Window: 100, MaxOutput: 10, ImagesIn: true}
+	if !ok || moved.Pool == nil || *moved.Pool != want {
+		t.Errorf("got %#v", err)
+	}
+	if n := reflect.TypeFor[stepwire.PoolRecord]().NumField(); n != reflect.TypeFor[port.PoolRecord]().NumField() {
+		t.Errorf("the pool record of the wire has %d fields: carry the new one over", n)
 	}
 }

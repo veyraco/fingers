@@ -75,9 +75,19 @@ type Manifest struct {
 	Models    []ConnectionRef `json:"models"`
 	Catalogue uint64          `json:"model_catalogue_release"` // the model catalogue release (GR76)
 
+	// Pools are the pool records that the admission of the run knew, at most one for a pair of Models. A run builds its
+	// first step for them; without one the first step may cost a round trip (ErrRouteMoved).
+	Pools []ManifestPool `json:"pools,omitempty"`
+
 	// GapSeconds is the usual gap between two requests of a job of this kind, as the host measured it. It chooses the
 	// lifetime of the cached prompt (FG18). Zero means that nobody knows it; then the default lifetime is used.
 	GapSeconds uint32 `json:"gap_seconds,omitempty"`
+}
+
+// ManifestPool is the pool behind one pair of the manifest's model list (GR76, U81).
+type ManifestPool struct {
+	Model ConnectionRef `json:"model"`
+	Pool  PoolRecord    `json:"pool"`
 }
 
 // DefinitionVersion names one versioned definition or text layer of a manifest

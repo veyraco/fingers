@@ -156,6 +156,8 @@ message Answer {
   string thinking_level = 10;
   // Changes of the system text or the tools that the request of this turn carried first.
   repeated SystemChange system_changes = 11;
+  // The id of the pool that the request was built for; empty when the engine knew of none.
+  string pool = 12;
 }
 
 // SystemChange changes named sections of the system text and the tools of the model from
