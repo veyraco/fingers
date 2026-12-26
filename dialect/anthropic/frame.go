@@ -38,6 +38,8 @@ const (
 //   - lead becomes the start of the first system text, or a system section of its own when there is none.
 //   - An output schema is the format in output_config, beside the level of thinking. Stop sequences are the last option.
 //     Frame writes both also for a model that lacks them, so that none is dropped without a sign: CheckOptions refuses.
+//   - With Switches.ModelInPath the body holds no "model"; the hop that sends the request puts the name into the path.
+//     With Switches.VersionInBody that text is the field "anthropic_version", where the model stands or would stand.
 //
 // CacheKey is no part of the body; Headers writes it. LongCache says nothing here: this format has marks.
 func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.Buffers {
@@ -48,12 +50,16 @@ func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.B
 	}
 	t := thinkingFor(o, hasTools)
 
-	body := net.Buffers{appendOptions(nil, o, t, hasTools)}
+	options := appendOptions(nil, o, t, hasTools)
+	body := net.Buffers{options}
+	bare := len(options) == 1 // no option: the first member of the body brings no comma
 	for _, s := range c.Sections {
 		if s.Name == dialect.SectionMessages && !hasSystem && len(lead) > 0 {
-			body = append(body, []byte(`,"`+dialect.SectionSystem+`":`+systemHead), lead, []byte(`"}]`))
+			body = append(body, []byte(comma(bare)+`"`+dialect.SectionSystem+`":`+systemHead), lead, []byte(`"}]`))
+			bare = false
 		}
-		body = append(body, append(dialect.AppendJSONString([]byte{','}, s.Name), ':'))
+		body = append(body, append(dialect.AppendJSONString([]byte(comma(bare)), s.Name), ':'))
+		bare = false
 		switch {
 		case s.Name == dialect.SectionSystem && len(lead) > 0:
 			head, text := cut(s.Data, len(systemHead))
@@ -70,6 +76,14 @@ func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.B
 		}
 	}
 	return append(body, []byte{'}'})
+}
+
+// comma returns what stands before a member of the body: nothing before the first one.
+func comma(first bool) string {
+	if first {
+		return ""
+	}
+	return ","
 }
 
 // size returns the number of bytes in data.
@@ -156,8 +170,17 @@ func effortOf(level string) string {
 
 // appendOptions appends the start of the body up to the last option.
 func appendOptions(dst []byte, o dialect.CallOptions, t thinking, hasTools bool) []byte {
-	dst = append(dst, `{"model":`...)
-	dst = dialect.AppendJSONString(dst, o.Model)
+	// Every member below is written with a comma before it; the one behind the brace is taken out at the end.
+	start := len(dst)
+	dst = append(dst, '{')
+	if !o.Switches.ModelInPath {
+		dst = append(dst, `,"model":`...)
+		dst = dialect.AppendJSONString(dst, o.Model)
+	}
+	if o.Switches.VersionInBody != "" {
+		dst = append(dst, `,"anthropic_version":`...)
+		dst = dialect.AppendJSONString(dst, o.Switches.VersionInBody)
+	}
 	if o.MaxOutput > 0 {
 		dst = append(dst, `,"max_tokens":`...)
 		dst = strconv.AppendUint(dst, uint64(o.MaxOutput), 10)
@@ -198,6 +221,9 @@ func appendOptions(dst []byte, o dialect.CallOptions, t thinking, hasTools bool)
 	}
 	if o.Stop != nil && len(*o.Stop) > 0 {
 		dst = dialect.AppendJSONStrings(append(dst, `,"stop_sequences":`...), *o.Stop)
+	}
+	if len(dst) > start+1 {
+		dst = append(dst[:start+1], dst[start+2:]...)
 	}
 	return dst
 }

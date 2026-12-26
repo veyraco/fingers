@@ -30,7 +30,7 @@ import (
 // The reader is a dialect.ServedReader. Who serves is what the chunks say in "model" and "service_tier", also the chunks
 // behind the stop and the chunk of an error; the last statement counts.
 func (Family) NewReader(m dialect.ModelRecord) dialect.StreamReader {
-	r := &reader{field: m.Switches.ReasoningField}
+	r := &reader{field: m.Switches.ReasoningField, priced: m.Switches.CostInUsage}
 	r.onEvent = r.event
 	return r
 }
@@ -46,6 +46,7 @@ type reader struct {
 	thought string // the field to send the reasoning back in, empty before the first reasoning
 	details detailList
 	calls   []call
+	priced  bool // the record says that the usage holds the cost (Switches.CostInUsage)
 	usage   dialect.Usage
 	heard   dialect.Served // who serves the answer, as far as the stream has said
 	refused bool           // the model wrote a refusal in place of an answer
@@ -395,6 +396,8 @@ func (r *reader) count(raw []byte) {
 		n  uint64
 		ok bool
 	}
+	var cost uint64
+	var priced bool
 	c := cursor{b: raw}
 	if !c.open('{') {
 		return
@@ -444,11 +447,18 @@ func (r *reader) count(raw []byte) {
 					reasoning = n
 				}
 			}
+		case "cost":
+			if value := c.skip(); r.priced {
+				cost, priced = costMicro(value)
+			}
 		default:
 			c.skip()
 		}
 	}
-	u := dialect.Usage{CacheWrite: written, Output: output, Reasoning: reasoning}
+	u := dialect.Usage{CacheWrite: written, Output: output, Reasoning: reasoning, CostUSDMicro: cost, CostReported: priced}
+	if !priced { // a cost that was reported stays when a later count does not repeat it
+		u.CostUSDMicro, u.CostReported = r.usage.CostUSDMicro, r.usage.CostReported
+	}
 	for _, n := range cached {
 		if n.ok {
 			u.CachedInput = n.n

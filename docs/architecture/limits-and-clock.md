@@ -79,6 +79,8 @@ The limits of one call of `script__run` ([script.md](script.md)); they are const
 | `runstate.OpenBelowRetry` | 5 s, guess | An order in the queue that got no place because an order below it is open, or has a run that has not ended, asks again after this long (FG49, FG58) |
 | `runstate.PrimaryGrace` | 10 s | After the store changed its place nobody takes a shard for this long. Not shorter than a lease (FG29) |
 | `stepwire.MaxDetailBytes` | 256 | The longest text in an error of a model step |
+| `stepwire.MaxPoolErrorBytes` | 2,048 bytes | The longest value of `Veyra-Error` that carries a pool record; a record that does not fit is left out |
+| `maxCostUSD` (`dialect/openaichat`) | 1,000,000 dollars | A larger cost of one request is taken for a fault and counts as not reported |
 | Value of the header `Veyra-Options` | At most 4,096 bytes | A larger one is refused before it is sent (GR605) |
 | `sse.MaxEvent` | 4 MiB (4,194,304 bytes) | The largest server-sent event the splitter holds; a larger one is an error (GR636) |
 | Request line of `toolhost.v1` | At most 4 MiB (4,194,304 bytes) | The host skips a longer one (GR624) |

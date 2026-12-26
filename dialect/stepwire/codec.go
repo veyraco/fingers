@@ -101,11 +101,14 @@ func (r Request) Header() (http.Header, error) {
 	if err := checkSections(r.Sections); err != nil {
 		return nil, err
 	}
+	if r.Pool != "" && !visibleName(r.Pool) {
+		return nil, fmt.Errorf("%w: %s is too long or not visible ASCII", ErrBadStep, HeaderPool)
+	}
 	options, err := formatOptions(r.Options)
 	if err != nil {
 		return nil, err
 	}
-	h := make(http.Header, 13)
+	h := make(http.Header, 14)
 	if r.Options.OutputSchema != nil {
 		schema, err := formatOutputSchema(r.Options.OutputSchema)
 		if err != nil {
@@ -125,11 +128,14 @@ func (r Request) Header() (http.Header, error) {
 	h.Set(HeaderMaxOutput, strconv.FormatUint(uint64(r.MaxOutput), 10))
 	h.Set(HeaderOptions, options)
 	h.Set(HeaderSections, formatSections(r.Sections))
+	if r.Pool != "" {
+		h.Set(HeaderPool, r.Pool)
+	}
 	return h, nil
 }
 
 // ParseRequest reads the headers written by Header. Every header must be there once, except Veyra-Output-Schema, which is
-// there only when the step asks for a form of the answer.
+// there only when the step asks for a form of the answer, and Veyra-Pool, which is there only when the caller knows one.
 func ParseRequest(h http.Header) (Request, error) {
 	p := headerReader{h: h}
 	r := Request{
@@ -151,6 +157,9 @@ func ParseRequest(h http.Header) (Request, error) {
 	}
 	if len(h.Values(HeaderOutputSchema)) > 0 {
 		r.Options.OutputSchema = p.outputSchema()
+	}
+	if len(h.Values(HeaderPool)) > 0 {
+		r.Pool = p.name(HeaderPool)
 	}
 	if text := p.get(HeaderSections); p.err == nil {
 		r.Sections, p.err = parseSections(text)
@@ -195,17 +204,37 @@ type wireError struct {
 	RetryAfterMS  int64  `json:"retry_after_ms,omitempty"`
 	Limit         string `json:"limit,omitempty"`
 	Detail        string `json:"detail,omitempty"`
+	// Pool is read on its own, so that a record of another form does not cost the code.
+	Pool json.RawMessage `json:"pool,omitempty"`
 }
 
-// Value returns the value of the field Veyra-Error.
+// Value returns the value of the field Veyra-Error. A pool record goes only with CodeRouteMoved, and only when it holds
+// up and the value stays within MaxPoolErrorBytes: the detail, which is for logs, gives way first. A record that cannot
+// travel is left out, and the reader goes on with the next model of its list.
 func (e *Error) Value() string {
-	b, err := json.Marshal(wireError{
+	w := wireError{
 		Code:          e.Code,
 		AnswerStarted: e.AnswerStarted,
 		RetryAfterMS:  max(e.RetryAfter, 0).Milliseconds(),
 		Limit:         e.Limit,
 		Detail:        printable(e.Detail),
-	})
+	}
+	if e.Code == CodeRouteMoved && e.Pool != nil && e.Pool.holds() {
+		with := w
+		with.Pool = e.Pool.encode()
+		if v := with.value(); len(v) <= MaxPoolErrorBytes {
+			return v
+		}
+		with.Detail = ""
+		if v := with.value(); len(v) <= MaxPoolErrorBytes {
+			return v
+		}
+	}
+	return w.value()
+}
+
+func (w wireError) value() string {
+	b, err := json.Marshal(w)
 	if err != nil {
 		panic("stepwire: an error of strings and numbers has no JSON form: " + err.Error())
 	}
@@ -222,7 +251,12 @@ func ParseError(text string) (*Error, error) {
 	if w.Code == "" || w.RetryAfterMS < 0 || w.RetryAfterMS > math.MaxInt64/int64(time.Millisecond) {
 		return nil, fmt.Errorf("%w: %s has no code or an impossible wait", ErrBadStep, ErrorField)
 	}
+	var pool *PoolRecord
+	if w.Code == CodeRouteMoved && len(text) <= MaxPoolErrorBytes {
+		pool = parsePool(w.Pool)
+	}
 	return &Error{
+		Pool:          pool,
 		Code:          w.Code,
 		AnswerStarted: w.AnswerStarted,
 		RetryAfter:    time.Duration(w.RetryAfterMS) * time.Millisecond,
