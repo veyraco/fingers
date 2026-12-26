@@ -106,7 +106,7 @@ func (s *Store) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, 
 					row.ResultRef = resultRef
 					db.wrote(1)
 				}
-				if st == core.ChangeDone && row.ResultLost && !row.ByPerson && false { // the owner knows it after all
+				if st == core.ChangeDone && row.ResultLost && !row.ByPerson { // the owner knows it after all
 					row.ResultLost = false
 					db.wrote(1)
 				}
