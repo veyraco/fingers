@@ -136,3 +136,47 @@ func TestAReusedLostResultCountsNoChange(t *testing.T) {
 		t.Error("an unknown result of the attempt counts no change")
 	}
 }
+
+// A script is code that was written before anybody knew that the result of one of its changes would be lost. After the person
+// said "go on" it is not run again: a script that repeats a call whose answer it cannot read would make the change a second
+// time (FG33). The model is told once that the result is lost.
+func TestAScriptWithALostResultIsNotRunAgain(t *testing.T) {
+	play(t, 3, 30*time.Minute, []fake.Tool{scripted(), sets(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			got := ask(question("set", "a"))
+			if got[0].Failed || len(got[0].Body) == 0 {
+				got = ask(question("set", "a"))
+			}
+			return printed(got), ""
+		}
+		check(r.script.Add(r.runs([]string{"set"}, "try"), r.says("Done.")))
+		r.w.OnPoint("a", "runstate/SettleChange/answer", kernel.KillHere().OnlyNth(1))
+		r.when("call set", time.Minute, func() {
+			r.host.Owner.Forget()
+			r.add("b", 2, Hooks{})
+		})
+		r.when("park change_unknown", time.Minute, func() {
+			row := must(r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), j.rc.Org, j.rc.Order))[0]
+			if err := r.db.DecideChange(j.rc.Org, row.Key, true, ""); err != nil {
+				t.Errorf("the answer of the person is refused: %v", err)
+				j.send(journal.SignalStop, 1, "")
+				return
+			}
+			j.resume()
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got := r.changes(); got["a"] != 1 {
+				t.Errorf("the changes are %v", got)
+			}
+			if n := j.changesCounted(); n != 1 {
+				t.Errorf("the run counts %d changes, want 1", n)
+			}
+			if n := strings.Count(j.texts(), "What it returned is lost"); n != 1 {
+				t.Errorf("the model was told %d times that the result is lost:\n%s", n, j.texts())
+			}
+		}
+	})
+}
