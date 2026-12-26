@@ -210,7 +210,7 @@ func (r *Recovery) Adopt(ctx context.Context, e *engine.Engine, g runstate.Shard
 	})
 	var together, alone []int
 	for i := range rows {
-		if rows[i].Tries > runstate.MaxTries {
+		if rows[i].Tries >= runstate.AloneFrom {
 			alone = append(alone, i)
 		} else {
 			together = append(together, i)

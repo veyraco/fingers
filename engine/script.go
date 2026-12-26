@@ -166,9 +166,6 @@ func (a *actor) scriptPast(turn core.Turn, parent uint16) (out scriptPast, err e
 			flags := a.flags()
 			result.Private, result.Hosts = flags.PrivateRead, flags.Hosts
 			out.questions[i].Result = &result
-			if err := a.further(); err != nil {
-				return out, err
-			}
 		}
 	}
 	return out, nil
