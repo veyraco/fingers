@@ -1213,7 +1213,7 @@ func (a *actor) visit() (Verdict, error) {
 	}
 	defer func() { // it fails only with the shard
 		_ = a.state.try(a.halt.write, func(ctx context.Context) error {
-			return a.e.d.State.ClearTries(ctx, a.fence, a.ref.Org, a.ref.Run)
+			return a.e.d.State.ReturnTry(ctx, a.fence, a.ref.Org, a.ref.Run)
 		})
 	}()
 	entries, last, err := a.read()
