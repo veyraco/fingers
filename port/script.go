@@ -9,7 +9,7 @@ import (
 
 // ScriptRunner runs the code that a model wrote for the tool script__run. The code has no file, no network and no clock: all
 // it can do is ask tool calls, and print. The runner asks no tool itself. It hands every question to the engine, which makes
-// it an ordinary tool call of the run, and gets the answer back (engine/script, docs/architecture/script.md).
+// it an ordinary tool call of the run, and gets the answer back (TL28; engine/script, docs/architecture/script.md).
 //
 // A runner keeps the limits of ScriptLimits that concern the code (CPU, memory, printed text). The engine keeps the limits on
 // questions and answers itself and trusts nobody's count.
@@ -18,7 +18,7 @@ type ScriptRunner interface {
 	Start(ctx context.Context, rc RunContext, job ScriptJob) (ScriptRun, error)
 }
 
-// ScriptRun is one script on its way. One task uses it, one method after the other.
+// ScriptRun is one script on its way (TL28). One task uses it, one method after the other.
 type ScriptRun interface {
 	// Next runs the code until it ends, or until it can go on only with answers: then it returns all questions that it made
 	// up to that point, in the order in which it made them.
@@ -29,7 +29,7 @@ type ScriptRun interface {
 	Close()
 }
 
-// ScriptJob is what a runner needs to run a script, and to run it again in the same way.
+// ScriptJob is what a runner needs to run a script, and to run it again in the same way (TL28).
 type ScriptJob struct {
 	Key   core.ToolKey // of the call of script__run
 	Code  []byte
@@ -42,33 +42,34 @@ type ScriptJob struct {
 	Limits           ScriptLimits
 }
 
-// ScriptLimits are the limits that the runner enforces.
+// ScriptLimits are the limits that the runner enforces (TL28).
 type ScriptLimits struct {
 	CPU, Wall    time.Duration
 	MemoryBytes  int
 	PrintedBytes int
 }
 
-// ScriptStep is what Next returns: either End is set, or there are Questions.
+// ScriptStep is what Next returns: either End is set, or there are Questions (TL28).
 type ScriptStep struct {
 	Questions []ScriptQuestion
 	End       *ScriptEnd
 }
 
-// ScriptQuestion is one tool call that the code asks for.
+// ScriptQuestion is one tool call that the code asks for (TL28).
 type ScriptQuestion struct {
 	Tool      string
 	Arguments []byte // JSON
 }
 
-// ScriptAnswer is the answer to one question. Failed means that the call did not run or ended in an error; Body then says why.
+// ScriptAnswer is the answer to one question (TL28). Failed means that the call did not run or ended in an error; Body then
+// says why.
 type ScriptAnswer struct {
 	Failed bool
 	Body   []byte
 }
 
-// ScriptEnd is how a script ended. Printed is everything it printed, with a returned value last. Error is empty when it ran to
-// its end, and otherwise says in words for the model why it did not.
+// ScriptEnd is how a script ended (TL28). Printed is everything it printed, with a returned value last. Error is empty when
+// it ran to its end, and otherwise says in words for the model why it did not.
 type ScriptEnd struct {
 	Printed []byte
 	Error   string
