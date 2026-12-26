@@ -499,16 +499,21 @@ func TestScriptTakenOverAndForgotten(t *testing.T) {
 			play(t, 3, 30*time.Minute, []fake.Tool{scripted(), change}, func(r *rig) func() {
 				r.add("a", 1, Hooks{})
 				j := r.place(nil)
-				j.subJob(child)
-				tool := change.Def.Name
-				r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
-					return printed(ask(question(tool, "a"))), ""
+				asked := change.Def.Name
+				if asked == "order" {
+					j.subJob(child)
 				}
-				check(r.script.Add(r.runs([]string{tool}, "try"), r.says("Done.")))
-				// The holder dies when the row is done and before the result is in the journal. The next one comes when the
-				// owner has forgotten the key.
+				r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+					return printed(ask(question(asked, "a"))), ""
+				}
+				check(r.script.Add(r.runs([]string{asked}, "try"), r.says("Done.")))
+				// The holder dies when the row is done and before the result is in the journal, and the owner forgets the key
+				// before the next one comes.
 				r.w.OnPoint("a", "runstate/SettleChange/answer", kernel.KillHere().OnlyNth(1))
-				r.when("call "+tool, 11*time.Minute, func() { r.add("b", 2, Hooks{}) })
+				r.when("call "+asked, time.Minute, func() {
+					r.host.Owner.Forget()
+					r.add("b", 2, Hooks{})
+				})
 				r.when("park change_unknown", time.Minute, j.resume) // it asks again, and counts the change no second time
 				r.when("park change_unknown", 2*time.Minute, func() { j.send(journal.SignalStop, 1, "") })
 				return func() {
