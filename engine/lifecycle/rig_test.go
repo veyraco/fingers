@@ -361,6 +361,16 @@ func (j *job) is(s core.RunState) func() bool { return func() bool { return j.ro
 // resume gives the parked run a place again.
 func (j *job) resume() {
 	check(j.r.db.ResumeRun(j.rc.Org, j.rc.Run, j.rc.Handle))
+	j.wakeResumed()
+}
+
+// goOn is the answer "go on" of a person about a run that was taken over too often.
+func (j *job) goOn() {
+	check(j.r.db.GoOn(j.rc.Org, j.rc.Run, j.rc.Handle))
+	j.wakeResumed()
+}
+
+func (j *job) wakeResumed() {
 	for _, m := range j.r.copies {
 		if !j.r.w.Killed(m.name) {
 			m.e.Wake(j.rc.Org, j.rc.Run, engine.WakeResume)

@@ -66,7 +66,7 @@ func (t *takeover) lookAlone(row runstate.RunRow) {
 // count counts the takeover of a run before anything of it is read, and reports whether the run is spent. After a planned
 // hand-over nothing is counted.
 func (t *takeover) count(row *runstate.RunRow) (spent bool, err error) {
-	if row == nil { // PROOF
+	if !t.grant.Takeover() {
 		return row.Tries >= runstate.MaxTries, nil
 	}
 	err = t.write(func(ctx context.Context) error {
@@ -82,9 +82,6 @@ func (t *takeover) count(row *runstate.RunRow) (spent bool, err error) {
 // parkNoProgress parks a run that was taken over too often without getting further. Its journal is not read, so there is
 // no entry about it, and its rows stay as they are. The held time of the holder before ends first.
 func (t *takeover) parkNoProgress(row *runstate.RunRow) error {
-	if t.r != nil {
-		return nil // PROOF
-	}
 	if err := t.closeInterval(row, nil); err != nil {
 		return err
 	}

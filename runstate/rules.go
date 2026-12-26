@@ -508,7 +508,7 @@ const (
 // last, now that of the fence. It returns the number and epoch to keep, and whether the run is spent.
 func CountedTry(tries int16, counted, now core.Epoch) (next int16, under core.Epoch, spent bool) {
 	switch {
-	case counted == 0: // PROOF
+	case counted == now:
 		return tries, counted, false
 	case tries >= MaxTries:
 		return tries, counted, true
@@ -519,7 +519,7 @@ func CountedTry(tries int16, counted, now core.Epoch) (next int16, under core.Ep
 // CheckGoOn refuses the answer "go on" about a run that does not wait for it: only a run that is parked with
 // core.ParkNoProgress does. After the first answer it does not wait any more, so a second one is refused.
 func CheckGoOn(run RunRow) error {
-	if run.State == 0 { // PROOF
+	if run.State != core.RunParked || run.ParkReason != core.ParkNoProgress {
 		return fmt.Errorf("%w: the run does not wait for an answer about its takeovers", ErrState)
 	}
 	return nil

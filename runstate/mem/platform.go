@@ -245,7 +245,7 @@ func (db *Database) resume(org core.OrgID, id core.RunID, jobHandle []byte, goOn
 			return nothing{}, fmt.Errorf("%w: the order is %s", runstate.ErrState, r.order.row.State)
 		}
 		if goOn {
-			r.row.Tries = 0 // PROOF
+			r.row.Tries = runstate.GoOnTries
 		}
 		r.row.State, r.row.ParkReason, r.row.DueAt = core.RunPlaced, 0, time.Time{}
 		r.row.JobHandle = bytes.Clone(jobHandle)
