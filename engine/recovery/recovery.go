@@ -227,6 +227,7 @@ func (r *Recovery) Adopt(ctx context.Context, e *engine.Engine, g runstate.Shard
 	}
 	// The runs that wait for their turn hold no interval meanwhile (FG42): closed before anything else is looked after, so
 	// that a death of this copy finds none open.
+	r.line.each(len(alone), func(int) core.Priority { return first }, func(i int) { t.pauseInterval(rows[alone[i]]) })
 	r.line.each(len(together), func(i int) core.Priority { return turns[together[i]] }, func(i int) { t.look(rows[together[i]]) })
 	r.alone.each(len(alone), func(i int) core.Priority { return aloneTurn(rows[alone[i]].Tries, turns[alone[i]]) },
 		func(i int) { t.lookAlone(rows[alone[i]]) })

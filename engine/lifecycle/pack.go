@@ -223,6 +223,16 @@ func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 	if !ok {
 		return false, nil
 	}
+	var spent bool
+	if err := l.write(ctx, f, func(ctx context.Context) (err error) {
+		_, spent, err = l.d.State.CountTry(ctx, f, ref.Org, ref.Run)
+		return err
+	}); err != nil {
+		return false, err
+	}
+	if spent {
+		return l.drop(ctx, ref, row)
+	}
 	defer func() { // it fails only with the shard
 		_ = l.write(ctx, f, func(ctx context.Context) error { return l.d.State.ReturnTry(ctx, f, ref.Org, ref.Run) })
 	}()
@@ -271,7 +281,7 @@ func (l *Lifecycle) drop(ctx context.Context, ref journal.Ref, row runstate.RunR
 	l.mu.Lock()
 	delete(l.notRead, ref)
 	l.mu.Unlock()
-	return false, nil
+	return true, nil
 }
 
 // Relist is the Relist of the journal.Sweeper of this copy. The journal of a run has to be on the list from the end of the run

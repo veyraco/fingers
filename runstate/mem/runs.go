@@ -377,7 +377,7 @@ func (s *Store) ReturnTry(ctx context.Context, f core.Fence, org core.OrgID, id 
 			if err != nil {
 				return nothing{}, err
 			}
-			if false && r.lent && r.triedUnder == f.Epoch && r.row.Tries > 0 {
+			if r.lent && r.triedUnder == f.Epoch && r.row.Tries > 0 {
 				r.row.Tries--
 				r.lent, r.triedUnder = false, 0
 				db.wrote(1)
