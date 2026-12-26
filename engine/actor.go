@@ -99,7 +99,9 @@ type actor struct {
 	// What the run has read (Flags). Only its own task replaces it, and nobody changes what it points to.
 	flagsRead atomic.Pointer[runstate.Flags]
 
-	began      time.Duration // when the run got its place here, on the steady clock
+	began time.Duration // when the run got its place here, on the steady clock
+	// byRow says that a stop ends the run by its row alone: its journal is not read and no entry is written.
+	byRow      bool
 	leaves     bool          // the shard was leaving when the run asked last; the lock of the engine guards it
 	gaveUp     bool          // the run ended here with ErrLost: the next holder goes on with it
 	stayed     bool          // it gave its place up for a hand-over that was taken back, and goes on here under the same epoch
@@ -265,7 +267,7 @@ func (a *actor) settle(why error) (Verdict, error) {
 	switch {
 	case errors.Is(why, errJournal):
 		err = why
-	case a.halt.stopped() && a.row.ParkReason == core.ParkNoProgress: // by the row alone: the journal is not read
+	case a.halt.stopped() && (a.row.ParkReason == core.ParkNoProgress || a.byRow): // by the row alone: the journal is not read
 		if verdict, err = fail(Cause{Kind: CauseStop, Unread: true}); err == nil {
 			a.stopDone()
 		}
@@ -329,13 +331,24 @@ func (a *actor) stopDone() {
 // turnLook is how often a run looks whether its turn among the runs that are taken up alone has come.
 const turnLook = 250 * time.Millisecond
 
-// alone waits for the turn of a run that was taken over so often that it is taken up alone (FG30). The row is not touched
-// meanwhile, so a death of the copy counts nothing for a run that waits. A stop does not wait for the turn. A hand-over of
-// the shard leaves the run placed for the next holder.
+// alone waits for the turn of a run that was taken over so often that it is taken up alone (FG30). The row is not moved
+// meanwhile, so a death of the copy counts nothing for a run that waits. Its open interval is closed and none is opened: the
+// wait is nobody's time (runstate.Store.PauseInterval), and the clock of the engine starts when the turn comes. A stop does
+// not wait for the turn: the run is not begun and ends by its row alone (a.byRow). A hand-over of the shard leaves the run
+// placed for the next holder.
 func (a *actor) alone() error {
 	gate, ok := a.e.h.Recovery.(oneAtATime)
 	if !ok || a.row.Tries < runstate.AloneFrom {
 		return nil
+	}
+	err := a.state.try(a.halt.write, func(ctx context.Context) error {
+		return a.e.d.State.PauseInterval(ctx, a.fence, a.ref.Org, a.ref.Run, time.Time{})
+	})
+	if errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound) {
+		return errOldRow // the run has no place any more
+	}
+	if err != nil {
+		return err
 	}
 	var turn atomic.Bool
 	gate.Alone(a.row.Tries, func() func() bool {
@@ -351,6 +364,11 @@ func (a *actor) alone() error {
 		}
 		a.e.d.RT.Sleep(turnLook)
 	}
+	if !turn.Load() && a.halt.stopped() {
+		a.byRow = true
+		return ErrStopped
+	}
+	a.began = a.e.d.RT.Steady()
 	return nil
 }
 

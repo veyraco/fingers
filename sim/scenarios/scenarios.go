@@ -208,6 +208,7 @@ var steps = []struct {
 // takeovers are the points at which the copy can die that takes a run over.
 var takeovers = []string{
 	"runstate/CountTry/answer", "runstate/ClearTries/answer", "recovery/state", "recovery/read", "recovery/journal", "recovery/plan", "recovery/close-key", "runstate/CrashInterval/answer",
+	"runstate/PauseInterval/answer",
 	"runstate/BeginRun/answer", "tools/CloseKey/answer", "engine/journaled",
 }
 

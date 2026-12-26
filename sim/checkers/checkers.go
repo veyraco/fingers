@@ -254,7 +254,8 @@ func (a *attempt) times(key core.ToolKey) (n int) {
 	return n
 }
 
-// intervals: no two stretches of held time overlap, only a run with a place has an open one, and a stretch that another copy
+// intervals: no two stretches of held time overlap, only a run with a place has an open one (none while it waits to be
+// taken up alone), and a stretch that another copy
 // closed ends with the last sign of life of the copy before, so that nobody pays for the time in between (FG42).
 func (a *attempt) intervals() error {
 	list := a.held
@@ -262,7 +263,9 @@ func (a *attempt) intervals() error {
 		if i > 0 && iv.StartedAt.Before(list[i-1].EndedAt) {
 			return fmt.Errorf("stretch %d begins before the one in front of it ends: %+v", i+1, list)
 		}
-		if holds := a.row.State == core.RunPlaced || a.row.State == core.RunRunning; iv.Open() != (holds && i == len(list)-1) {
+		// A run that waits for its turn among the runs that are taken up alone holds no stretch (PauseInterval).
+		holds, last := a.row.State == core.RunPlaced || a.row.State == core.RunRunning, i == len(list)-1
+		if iv.Open() && !(holds && last) || !iv.Open() && holds && last && a.row.Tries < runstate.AloneFrom {
 			return fmt.Errorf("the run is %s with the stretches %+v", a.row.State, list)
 		}
 		if iv.Cause == core.IntervalEnded && !iv.EndedAt.Equal(a.row.EndedAt) {
@@ -284,11 +287,24 @@ func (a *attempt) intervals() error {
 		if want.Before(iv.StartedAt) {
 			want = iv.StartedAt
 		}
-		if !iv.EndedAt.Equal(want) {
+		if !iv.EndedAt.Equal(want) && !a.paused(*by, iv) {
 			return fmt.Errorf("stretch %d ends at %v, and the last sign of life was at %v", i+1, iv.EndedAt.Sub(Began), want.Sub(Began))
 		}
 	}
 	return nil
+}
+
+// paused reports whether a stretch ends where the pause of a run that waits for its turn ends it: at the last renewal of
+// the copy from which the shard was taken, without an entry of the journal that is newer. That is allowed only after
+// enough takeovers of the shard for the run to be taken up alone.
+func (a *attempt) paused(by Claim, iv runstate.IntervalRow) bool {
+	takeovers := 0
+	for n := range a.claims {
+		if a.claims[n].Takeover() && !a.claims[n].TakenAt.After(by.TakenAt) {
+			takeovers++
+		}
+	}
+	return takeovers >= int(runstate.AloneFrom) && by.Before != nil && iv.EndedAt.Equal(by.Before.RenewedAt)
 }
 
 // sign is the last sign of life of the copy from which a shard was taken, about this run.

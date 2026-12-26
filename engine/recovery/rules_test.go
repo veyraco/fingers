@@ -136,10 +136,12 @@ func (j *job) intervals(row runstate.RunRow, entries []journal.Entry) error {
 		if i > 0 && iv.StartedAt.Before(list[i-1].EndedAt) {
 			return fmt.Errorf("stretch %d begins before the one in front of it ends: %+v", i+1, list)
 		}
-		if holds := row.State == core.RunPlaced || row.State == core.RunRunning; iv.Open() != (holds && i == len(list)-1) {
+		// A run that waits for its turn among the runs that are taken up alone holds no stretch (PauseInterval).
+		holds, last := row.State == core.RunPlaced || row.State == core.RunRunning, i == len(list)-1
+		if iv.Open() && !(holds && last) || !iv.Open() && holds && last && row.Tries < runstate.AloneFrom {
 			return fmt.Errorf("the run is %s with the stretches %+v", row.State, list)
 		}
-		if iv.Cause != core.IntervalCrash {
+		if iv.Cause != core.IntervalCrash || last {
 			continue
 		}
 		next := list[i+1]
@@ -153,7 +155,7 @@ func (j *job) intervals(row runstate.RunRow, entries []journal.Entry) error {
 		if want.Before(iv.StartedAt) {
 			want = iv.StartedAt
 		}
-		if !iv.EndedAt.Equal(want) {
+		if !iv.EndedAt.Equal(want) && !(row.Tries >= runstate.AloneFrom && by.previous != nil && iv.EndedAt.Equal(by.previous.RenewedAt)) {
 			return fmt.Errorf("stretch %d ends at %v, want %v", i+1, iv.EndedAt.Sub(began), want.Sub(began))
 		}
 		for _, e := range entries {

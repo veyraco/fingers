@@ -37,9 +37,11 @@
 //   - What goes wrong with one run holds no other run up, but for the runs that are taken up alone.
 //   - After a takeover, and only then, a run is counted in the run store before its journal is read (CountTry). A run with
 //     runstate.AloneFrom takeovers or more is taken up after all others, one at a time on a copy, and the next one begins
-//     when it has got further, or after aloneFor. A run with as many that gets its place is begun by the engine in the same
-//     line (Alone), and is not counted for that. A run that stands at runstate.MaxTries parks with core.ParkNoProgress
-//     by its row alone: its journal is not read, and its rows stay as they are.
+//     when it has got further, has parked or has ended, at the latest after aloneFor. A run with as many that gets its place
+//     is begun by the engine in the same line (Alone), and is not counted for that. A run that waits for its turn has no open
+//     interval: the wait is nobody's time (FG42), and a new interval opens when the turn comes. A run that stands at
+//     runstate.MaxTries parks with core.ParkNoProgress by its row alone: its journal is not read, and its rows stay as they
+//     are.
 package recovery
 
 import (
@@ -196,7 +198,13 @@ func (r *Recovery) Adopt(ctx context.Context, e *engine.Engine, g runstate.Shard
 	if err != nil {
 		return err
 	}
-	r.line.each(len(placed), func(int) core.Priority { return first }, func(i int) { t.free(placed[i]) })
+	r.line.each(len(placed), func(int) core.Priority { return first }, func(i int) {
+		if placed[i].Tries >= runstate.AloneFrom { // it waits for its turn (Alone): CrashInterval would open an interval
+			t.pauseInterval(placed[i])
+		} else {
+			t.free(placed[i])
+		}
+	})
 	rows, err := e.LeftOver(ctx, g.Shard)
 	if err != nil {
 		return err
@@ -217,6 +225,9 @@ func (r *Recovery) Adopt(ctx context.Context, e *engine.Engine, g runstate.Shard
 			together = append(together, i)
 		}
 	}
+	// The runs that wait for their turn hold no interval meanwhile (FG42): closed before anything else is looked after, so
+	// that a death of this copy finds none open.
+	r.line.each(len(alone), func(int) core.Priority { return first }, func(i int) { t.pauseInterval(rows[alone[i]]) })
 	r.line.each(len(together), func(i int) core.Priority { return turns[together[i]] }, func(i int) { t.look(rows[together[i]]) })
 	r.alone.each(len(alone), func(i int) core.Priority { return aloneTurn(rows[alone[i]].Tries, turns[alone[i]]) },
 		func(i int) { t.lookAlone(rows[alone[i]]) })
@@ -250,6 +261,22 @@ func (t *takeover) placed() ([]runstate.RunRow, error) {
 
 // free takes the held time of a run that was not begun from the holder before.
 func (t *takeover) free(row runstate.RunRow) { _ = t.closeInterval(&row, nil) } // it fails only with the shard
+
+// pauseInterval closes the held time of a run that waits for its turn among the runs that are taken up alone, and opens
+// none. It ends at the last renewal of the holder before; an entry of the journal that is a few seconds newer is not looked
+// at, and those seconds are Veyra's. It fails only with the shard.
+func (t *takeover) pauseInterval(row runstate.RunRow) {
+	if t.grant.Previous.IsZero() {
+		return
+	}
+	_ = t.write(func(ctx context.Context) error {
+		err := t.r.d.State.PauseInterval(ctx, t.f, row.Org, row.ID, t.sign)
+		if errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound) {
+			return nil // the run has no place any more
+		}
+		return err
+	})
+}
 
 // countCopies learns how many copies share the rate at which models are asked again: those that lived when the shard was
 // taken and are not on their way out.

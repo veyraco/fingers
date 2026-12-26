@@ -178,7 +178,7 @@ func NeedsHolder(r RunRow, now time.Time) bool {
 func RunMayMove(from, to core.RunState) bool {
 	switch from {
 	case core.RunPlaced:
-		return to == core.RunRunning
+		return to == core.RunRunning || to == core.RunEnded // ended: stopped before anybody began it
 	case core.RunRunning:
 		return to == core.RunParked || to == core.RunEnded
 	case core.RunParked:

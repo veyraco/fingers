@@ -53,6 +53,7 @@ func TestOrderMakesOnlyTheMovesOfItsLife(t *testing.T) {
 func TestRunMakesOnlyTheMovesOfItsLife(t *testing.T) {
 	allowed := map[[2]core.RunState]bool{
 		{core.RunPlaced, core.RunRunning}: true,
+		{core.RunPlaced, core.RunEnded}:   true, // stopped before anybody began it
 		{core.RunRunning, core.RunParked}: true,
 		{core.RunRunning, core.RunEnded}:  true,
 		{core.RunParked, core.RunPlaced}:  true,
