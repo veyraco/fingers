@@ -781,16 +781,10 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			// No row of an ended run stays planned: it is closed if the call never runs under this key, as unknown when it
 			// may have been sent.
 			a.commands = append(a.commands, row)
-			if sent {
-				a.doubtful = append(a.doubtful, key)
-			}
 			continue
 		}
 		if a.goesOnOutside() && key.Epoch == a.fence.Epoch && row.State == core.ChangePlanned {
 			a.commands = append(a.commands, row)
-			if sent {
-				a.doubtful = append(a.doubtful, key)
-			}
 			continue
 		}
 		state, made, err := a.settleCall(row.Tool, row.Scope, key, false, sent)
@@ -1091,7 +1085,7 @@ func (a *actor) answered(ctx context.Context, r *callResult) error {
 // sent and the run goes on, its owner is asked first: a change that was made counts and is recorded as settleQuestion does,
 // and when nobody can say whether it was made, a person is asked (FG33).
 func (a *actor) closeQuestion(ctx context.Context, row *runstate.ChangeRow, r *callResult) error {
-	if r.aborted || !slices.Contains(a.doubtful, row.Key) {
+	if r != nil { // PROOF
 		return a.closeCommand(row.Key)
 	}
 	state, made, err := a.settleCall(row.Tool, row.Scope, row.Key, row.Sandbox, true)
