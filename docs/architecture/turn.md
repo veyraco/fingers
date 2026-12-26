@@ -118,7 +118,7 @@ or tool call has arrived.
 | What happened | What the engine does |
 | --- | --- |
 | Busy, a fault of the connection or of the provider, before the answer began | Asks again after a wait: `ContextControl.OnModelError` names it, the provider's own wait is the least. All waits of a step together last at most `Config.RetryFor`; then the next model of the run's manifest; after the last one the run parks |
-| The provider is switched off, the route moved, or the connection was removed or paused | The next model of the manifest at once; after the last one the run parks |
+| The provider is switched off, the route moved without a usable pool record, or the connection was removed or paused | The next model of the manifest at once; after the last one the run parks. With a usable record the same model is built again for the pool and asked at once; the third move of a step counts as busy ([model-step.md](model-step.md#the-pool-of-a-route)) |
 | The account at the provider is used up, the provider does not take the credential, or it does not know the model | Parks at once with `ParkModelConnection`, also when the manifest has another model, and also when a question for a summary met it ([model-step.md](model-step.md)). The note of the park says what a person has to put right |
 | A limit cut the answer (`port.ErrCut`) | Not asked again. The answer ends with `StopTimeLimit`, see below. When the step itself failed with it there is no answer, and the attempt ends |
 | The limits cannot be asked | Tries as above, then parks |

@@ -282,11 +282,8 @@ func (c *Control) summarize(
 		conn, ok := s.saver.RouteModel(compact.SubTaskSummary)
 		// Only a model that the manifest names: the text of an organization goes to no other connection.
 		if ok && conn != s.conn && slices.Contains(r.Context().Manifest.Doc.Models, conn) {
-			model, err := r.Route(ctx, conn)
-			if err == nil {
-				text, err = c.separate(ctx, r, conn, model, in, report)
-			}
-			if err == nil || halted(err) || rerouted(err) {
+			text, err = c.cheaper(ctx, r, conn, in, report)
+			if err == nil || halted(err) {
 				return text, false, err
 			}
 			report.RouteErr, s.refused = err, forAPerson(err)
@@ -323,6 +320,23 @@ func (c *Control) goOn(ctx context.Context, r engine.ContextRun, s *state, repor
 	text, err := policy.SummaryHistory.Text(a)
 	report.Continued = err == nil
 	return text, err
+}
+
+// cheaper asks the cheaper model for the summary. A route of it that moved is followed here, built for the new pool and
+// asked at once; the third move is returned like any other refusal of that model.
+func (c *Control) cheaper(
+	ctx context.Context, r engine.ContextRun, conn port.ConnectionRef, in policy.SummaryInput, report *Report,
+) (string, error) {
+	for moves := 1; ; moves++ {
+		model, err := r.Route(ctx, conn)
+		if err != nil {
+			return "", err
+		}
+		text, err := c.separate(ctx, r, conn, model, in, report)
+		if !rerouted(err) || moves == movesAsBusy {
+			return text, err
+		}
+	}
 }
 
 // separate asks with requests of their own, without tools and without cache marks: nobody asks the same again.

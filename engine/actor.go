@@ -661,10 +661,13 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 	return a.e.h.Lifecycle.Resume(ctx, a)
 }
 
-// resumeLast returns the pair that the run is taken up with, and makes it use the pool of the last answer.
+// resumeLast returns the pair that the run is taken up with. When that is the pair of the last answer, it uses the pool of
+// that answer; a pair that stands in for one that was not found stays as the manifest says.
 func (a *actor) resumeLast(ctx context.Context, p *past) port.ConnectionRef {
-	last, _ := a.lastPair(ctx, p)
-	a.resumePool(last, p.pool)
+	last, found := a.lastPair(ctx, p)
+	if found {
+		a.resumePool(last, p.pool)
+	}
 	return last
 }
 

@@ -43,6 +43,7 @@ unpacked without a difference.
 | Field | An entry without it |
 | --- | --- |
 | `Open.start.gap_seconds` | Nobody knows the usual gap between two requests, so the marks of the cache keep their default lifetime |
+| `Answer.pool` | The engine knew of no pool. A run that is taken up starts as its manifest says |
 | `Open.start.private_read`, `hosts` | The run started without flags. Flags are only added (FG51) |
 | `Answer.usage.ai_credits_milli` | Nobody said how many AI credits the step used. A zero that is there says that it used none |
 | `Results.results.aborted` | A tool gave the result. The engine marks each result that it wrote itself, and only the mark says so |

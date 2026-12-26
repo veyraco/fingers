@@ -308,7 +308,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			p.call = core.CallID{}
 			copy(p.call[:], m.GetCallId())
 			copy(p.model.Connection[:], m.GetConnectionId())
-			p.model.Model = m.GetModel()
+			p.model.Model, p.pool = m.GetModel(), m.GetPool()
 			count(p.totals, a)
 			p.silent, p.fresh = len(calls) == 0, false
 			for _, c := range calls {

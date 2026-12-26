@@ -27,8 +27,9 @@ A provider that does not answer does not end the attempt (RC74, U81):
 
 1. While it is busy or down, the compaction is tried again for five minutes, as long as the run may act.
 2. Then the run goes on to the next model of its manifest, which makes the compaction, with five minutes of its own. When
-   the provider is switched off, the route moved or the connection is gone, this happens at once. The run stays on that
-   model after the compaction, because the one before it has just failed.
+   the provider is switched off, the route moved without a usable pool record or the connection is gone, this happens at
+   once. With a usable record the same model is built again for the pool and asked at once; the third move counts as busy.
+   The run stays on the next model after the compaction, because the one before it has just failed.
 3. After the last model the step is asked once more as it is. It meets the outage as any step does: the engine tries it for
    its own time (`Config.RetryFor`) and then parks the run.
 4. When a provider answers again in that time, it says once more that the conversation is too long. No compaction was
@@ -43,6 +44,10 @@ This is about the run's own model. When the cheaper model of `Levers.Route` meet
 its own model writes the summary, on the connection that was chosen for the run. The cheaper model is not asked again in this
 run, and the report of the compaction names the error (`Report.RouteErr`). The copy keeps this in memory: when another copy takes
 the run over, it asks the cheaper model once more.
+
+A route of the cheaper model that moves with a usable pool record is followed inside the question for the summary: that model is
+built for the pool and asked at once. At the third move the report names the error (`RouteErr`) and the own model writes the
+summary. The run does not wait for the cheaper model.
 
 Two things end a compaction at once, with an error and without a question to a model:
 
