@@ -9,11 +9,10 @@ import (
 	"github.com/veyraco/fingers/dialect"
 )
 
-// The keys of the three sections in the body.
+// The keys of the two sections in the body.
 const (
-	keyTools        = "tools"
-	keyInstructions = "instructions"
-	keyInput        = "input"
+	keyTools = "tools"
+	keyInput = "input"
 )
 
 // maxCacheKey is the longest cache key the format takes, in characters.
@@ -29,11 +28,10 @@ func (Family) Assemble(p dialect.Prefix, pieces [][]byte) dialect.Content {
 		}
 	}
 	section(dialect.SectionTools, p.Offsets[0], p.Offsets[1])
-	section(dialect.SectionSystem, p.Offsets[1], p.Offsets[2])
 
-	start := p.Bytes[p.Offsets[2]:]
+	start := p.Bytes[p.Offsets[1]:]
 	out := append(make(net.Buffers, 0, 2+2*len(pieces)), start[:len(start):len(start)])
-	some := false
+	some := len(start) > 1 // start is "[" when there is no system text
 	for _, piece := range pieces {
 		if len(piece) == 0 {
 			continue
@@ -49,11 +47,11 @@ func (Family) Assemble(p dialect.Prefix, pieces [][]byte) dialect.Content {
 }
 
 // Frame returns the body of a request. The keys have one order: "model", the options, the sections. Only the options
-// are new bytes; the sections are the caller's buffers. The sections are "tools", "instructions" and "input"; lead
-// stands at the start of the instructions, which it gets of its own when the request has none.
+// are new bytes; the sections are the caller's buffers. The sections are "tools" and "input"; lead stands at the start
+// of the system message that begins the input, or in a message of its own when the input begins with none.
 //
-// Every request says "store": false and asks for the sealed reasoning, whatever the switches say: the journal is the
-// state, and no request names an earlier answer at the provider.
+// Every request says "store": false, whatever the switches say: the journal is the state, and no request names an
+// earlier answer at the provider. The provider then puts the sealed reasoning into its reasoning items by itself.
 //
 // A switch or an option that is not set leaves its key out:
 //
@@ -65,11 +63,10 @@ func (Family) Assemble(p dialect.Prefix, pieces [][]byte) dialect.Content {
 //   - The format has no stop sequences. CheckOptions refuses them; Frame writes "stop", so that none is dropped
 //     without a sign.
 func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.Buffers {
-	buffers, tools, system := 1, false, false
+	buffers, tools := 1, false
 	for _, s := range c.Sections {
-		buffers += len(s.Data) + 4 // the key, and the lead with what it splits
+		buffers += len(s.Data) + 5 // the key, and the lead with what it splits
 		tools = tools || s.Name == dialect.SectionTools
-		system = system || s.Name == dialect.SectionSystem
 	}
 	head := make([]byte, 0, 512)
 	head = append(head, `{"model":`...)
@@ -80,20 +77,14 @@ func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.B
 	from := 0
 	for _, s := range c.Sections {
 		key := keyInput
-		switch s.Name {
-		case dialect.SectionTools:
+		if s.Name == dialect.SectionTools {
 			key = keyTools
-		case dialect.SectionSystem:
-			key = keyInstructions
-		}
-		if key == keyInput && !system && len(lead) > 0 {
-			head = append(append(append(head, `,"`+keyInstructions+`":"`...), lead...), '"')
 		}
 		head = append(append(append(head, `,"`...), key...), `":`...)
 		out = append(out, head[from:len(head):len(head)])
 		from = len(head)
-		if key == keyInstructions && len(lead) > 0 {
-			out = appendLed(out, s.Data, lead)
+		if key == keyInput && len(lead) > 0 {
+			out = appendLed(out, s.Data, lead, o.Switches.NoDeveloperRole)
 		} else {
 			out = append(out, s.Data...)
 		}
@@ -102,20 +93,57 @@ func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.B
 	return append(out, head[from:])
 }
 
-// appendLed appends the system text with lead behind its opening quote. data may be cut anywhere: it can come from a
-// wire.
-func appendLed(out, data net.Buffers, lead []byte) net.Buffers {
+// appendLed appends the input with lead at the start of its system message. When the input does not begin with one,
+// lead gets a message of its own in front. data may be cut anywhere: it can come from a wire.
+func appendLed(out, data net.Buffers, lead []byte, noDeveloper bool) net.Buffers {
+	var start [64]byte // longer than every head of textStart
+	n := 0
+	for _, b := range data {
+		n += copy(start[n:], b)
+	}
+	at := textStart(start[:n])
+	var before, after string
+	if at == 0 {
+		if n < 2 {
+			return append(out, data...)
+		}
+		at = 1
+		before, after = messageHead(noDeveloper)+`"`, `"}`
+		if start[1] != ']' {
+			after += ","
+		}
+	}
 	for i, b := range data {
-		if len(b) == 0 {
+		if len(b) < at {
+			at -= len(b)
+			out = append(out, b)
 			continue
 		}
-		out = append(out, b[:1:1], lead)
-		if len(b) > 1 {
-			out = append(out, b[1:])
+		out = append(out, b[:at:at])
+		if before != "" {
+			out = append(out, []byte(before))
+		}
+		out = append(out, lead)
+		if after != "" {
+			out = append(out, []byte(after))
+		}
+		if at < len(b) {
+			out = append(out, b[at:])
 		}
 		return append(out, data[i+1:]...)
 	}
 	return out
+}
+
+// textStart returns where the text of a system message begins, behind its quote, when the input begins with one, else 0.
+func textStart(input []byte) int {
+	for _, message := range [...]string{developerHead, systemHead} {
+		head := "[" + message + `"`
+		if len(input) >= len(head) && string(input[:len(head)]) == head {
+			return len(head)
+		}
+	}
+	return 0
 }
 
 func appendOptions(dst []byte, o dialect.CallOptions, tools bool) []byte {
@@ -123,7 +151,7 @@ func appendOptions(dst []byte, o dialect.CallOptions, tools bool) []byte {
 	if o.Stream {
 		dst = append(dst, `,"stream":true`...)
 	}
-	dst = append(dst, `,"store":false,"include":["reasoning.encrypted_content"]`...)
+	dst = append(dst, `,"store":false`...)
 	if o.MaxOutput > 0 {
 		dst = append(dst, `,"max_output_tokens":`...)
 		dst = strconv.AppendUint(dst, uint64(o.MaxOutput), 10)

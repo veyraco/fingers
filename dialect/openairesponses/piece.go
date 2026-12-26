@@ -17,6 +17,7 @@ import (
 const (
 	userHead      = `{"type":"message","role":"user","content":`
 	systemHead    = `{"type":"message","role":"system","content":`
+	developerHead = `{"type":"message","role":"developer","content":`
 	assistantHead = `{"type":"message","role":"assistant","content":`
 	callHead      = `{"type":"function_call","call_id":`
 	outputHead    = `{"type":"function_call_output","call_id":`
@@ -34,7 +35,8 @@ const (
 //     when a text or a call of the same answer follows it, because the provider refuses one that stands alone.
 //     Reasoning of another format is left out.
 //   - A system block in the middle of the conversation has the role "system", which every model of the format takes,
-//     so Switches.NoDeveloperRole has nothing to say: the piece does not know the model.
+//     so Switches.NoDeveloperRole has nothing to say here: the piece does not know the model. EncodePrefix reads the
+//     switch for the stable system text.
 //   - The format has no place for CallResult.Failed: the text of the result says it. Block.Mark says nothing: the
 //     provider caches by itself.
 //

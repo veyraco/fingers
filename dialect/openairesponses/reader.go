@@ -167,7 +167,7 @@ func (r *reader) dispatch(name string, data []byte, f fields) {
 		r.count(member(f.response, "usage"))
 		r.cut(member(member(f.response, "incomplete_details"), "reason"))
 	case "response.failed":
-		// Only the error is read: the response repeats the instructions.
+		// Only the error is read: the rest of the response repeats the request.
 		r.count(member(f.response, "usage"))
 		r.fail(member(f.response, "error"), nil)
 	case "error":
@@ -348,17 +348,29 @@ func (r *reader) malformed() {
 // fail ends the reading with the error a provider sent. raw is the JSON that holds the error. code is the error's code
 // where raw is a whole event, else nil.
 //
+// Only the error's type, code and message are classified: what else stands beside them, such as the number of the event
+// in the stream, can look like an HTTP status.
+//
 // The detail holds the error's type and code only, and only when they look like names: the message of an error can name
 // the model or repeat a part of the conversation.
 func (r *reader) fail(raw, code []byte) {
-	detail, text := "", string(raw)
-	for _, key := range [...]string{"type", "code"} {
+	detail, status, text := "", "", []byte("{")
+	for _, key := range [...]string{"type", "code", "message"} {
 		value := member(raw, key)
 		if key == "code" && code != nil {
 			value = code
 		}
+		// "error" is the type of the event, not of the error.
+		if len(value) == 0 || key == "type" && string(value) == `"error"` {
+			continue
+		}
+		text = append(append(append(append(text, '"'), key...), `":`...), value...)
+		text = append(text, ',')
+		if key == "message" {
+			continue // it never goes into the detail
+		}
 		word := string(bytes.Trim(value, `"`))
-		if !isWord(word) || key == "type" && word == "error" {
+		if !isWord(word) {
 			continue
 		}
 		if detail != "" {
@@ -366,13 +378,13 @@ func (r *reader) fail(raw, code []byte) {
 		}
 		detail += key + " " + word
 		if key == "code" && len(word) == 3 && (word[0] == '4' || word[0] == '5') {
-			text = word + " " + text // an HTTP status, which dialect.Classify reads at the start
+			status = word + " " // an HTTP status, which dialect.Classify reads at the start
 		}
 	}
 	if detail == "" {
 		detail = "without a type or a code"
 	}
-	r.err = &dialect.StreamError{Fault: dialect.Classify(text), Detail: detail}
+	r.err = &dialect.StreamError{Fault: dialect.Classify(status + string(text) + "}"), Detail: detail}
 }
 
 // isWord reports whether s looks like the name of an error or like a number.

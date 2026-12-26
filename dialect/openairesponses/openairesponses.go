@@ -4,8 +4,10 @@
 //
 //   - Every encoder is a pure function that writes its bytes itself, in one fixed order of keys. A byte that changes
 //     between two requests empties the provider's cache.
-//   - The journal is the state. Every request says that the provider stores nothing, asks for the sealed reasoning and
-//     carries the whole conversation; none names an earlier answer at the provider.
+//   - The journal is the state. Every request says that the provider stores nothing and carries the whole
+//     conversation, the sealed reasoning included; none names an earlier answer at the provider.
+//   - The system text is the first message of the input and never "instructions": the provider puts those behind the
+//     input for some models, where its cache does not reach them.
 //   - A piece is encoded once and never edited. Assemble and Frame put slices of finished bytes in line.
 //   - The reader classifies an error and never asks again (DV-09). It never ends a tool call that the answer did not
 //     finish (FG31, DV-17).
@@ -37,12 +39,11 @@ var ErrRequest = errors.New("openairesponses: cannot encode")
 // Name returns "openai_responses".
 func (Family) Name() string { return Name }
 
-// EncodePrefix returns the tools and the system text, which this format keeps in "instructions", and the opening of
-// the input. The parts of the system text are joined with an empty line, the shared ones first. The provider caches by
-// itself, so the prefix holds no mark (FG17).
+// EncodePrefix returns the tools and the opening of the input, which holds the system text as its first message. The
+// message has the role "developer", or "system" where Switches.NoDeveloperRole says so. The parts of the system text are
+// joined with an empty line, the shared ones first. The provider caches by itself, so the prefix holds no mark (FG17).
 //
-// Prefix.Offsets has always three places: the tools, the system text and the input. A section without bytes is left
-// out of the request.
+// Prefix.Offsets has always two places: the tools and the input. A section without bytes is left out of the request.
 //
 // A tool is strict only where the record says so (Switches.StrictTools), the definition asks for it and its schema has
 // a strict form. "strict" is always written, because this format takes a tool without it for a strict one.
@@ -79,13 +80,22 @@ func (Family) EncodePrefix(parts dialect.StableParts, tools []dialect.ToolDef, m
 		}
 		text = append(text, own...)
 	}
-	if len(text) > 0 {
-		p.Bytes = appendString(p.Bytes, text)
-	}
-	p.Offsets = []int{0, system, len(p.Bytes)}
+	p.Offsets = []int{0, system}
 	p.Bytes = append(p.Bytes, '[')
+	if len(text) > 0 {
+		p.Bytes = append(p.Bytes, messageHead(m.Switches.NoDeveloperRole)...)
+		p.Bytes = append(appendString(p.Bytes, text), '}')
+	}
 	p.Hash = sha256.Sum256(p.Bytes)
 	return p, nil
+}
+
+// messageHead returns the start of the message that holds the system text, up to its content.
+func messageHead(noDeveloper bool) string {
+	if noDeveloper {
+		return systemHead
+	}
+	return developerHead
 }
 
 // appendTools appends the list of the tools.
@@ -106,7 +116,7 @@ func appendTools(dst []byte, tools []dialect.ToolDef, strictModel bool) ([]byte,
 		dst = append(dst, `{"type":"function","name":`...)
 		dst = dialect.AppendJSONString(dst, t.Name)
 		dst = append(dst, `,"description":`...)
-		dst = dialect.AppendJSONString(dst, t.Description)
+		dst = appendString(dst, dialect.StripLoneSurrogates([]byte(t.Description)))
 		dst = append(dst, `,"parameters":`...)
 		strict := false
 		if strictModel && t.Strict && string(member(t.Schema, "type")) == `"object"` {
