@@ -2222,6 +2222,204 @@
    "note": "The stored result of a change that a person said was made: whoever takes that answer passes this text on with it (runstate, DecideChange).",
    "bytes": 92,
    "sha256": "1e5c683e93104fb70e4b3e660721df0972d2d1db2a56a59358dac18f74a3c9d0"
+  },
+  {
+   "file": "engine/script_arguments.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The arguments of script__run are not the ones it takes.",
+   "bytes": 44,
+   "sha256": "a71121d8f5d3f6bd9538e1ca69134265cbc751b92143a937111dcb28a2e52843"
+  },
+  {
+   "file": "engine/script_no_code.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "A call of script__run without code.",
+   "bytes": 22,
+   "sha256": "c23ad6205d93014554db1e143ffad9dfd4fe945118d229d7b629a1eeb568b375"
+  },
+  {
+   "file": "engine/script_code_too_long.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The code of a script is too long.",
+   "bytes": 29,
+   "sha256": "a45fca60b519c845013abb62b4157235ce10987e440a8f56f2716bdaa1a5f0b4"
+  },
+  {
+   "file": "engine/script_input_too_long.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The input of a script is too long.",
+   "bytes": 30,
+   "sha256": "b9e0ef4b046538f8fc619dc764a694207bf9e029e008cdcb49b53a23be716b71"
+  },
+  {
+   "file": "engine/script_call_limit.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The answer to a question of a script past the limit of calls.",
+   "bytes": 41,
+   "sha256": "9e83f21ac5f5fd9197b0ec722a6ffe3c4b4fcf7c5ec05f677ec862b522f414d8"
+  },
+  {
+   "file": "engine/script_answer_limit.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The answer to a question of a script past the limit of all answers.",
+   "bytes": 42,
+   "sha256": "21b9b5ac558c05983f8bbe802e4f2e11be57e5916e853dac609aace87af7ad8b"
+  },
+  {
+   "file": "engine/script_answer_too_large.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The answer of a call is too large for a script.",
+   "bytes": 54,
+   "sha256": "261bc229a7adec3237ce236c084350d6c0c6c41a31fe93ffad225b8ac696b80d"
+  },
+  {
+   "file": "engine/script_not_started.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The runner could not start a script.",
+   "bytes": 31,
+   "sha256": "7280f5101fc5e79bb8d3a7eb46ebd8030311c27bb2a07652fc01d15eba60a3af"
+  },
+  {
+   "file": "engine/script_runner_failed.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The runner of scripts failed on the way.",
+   "bytes": 24,
+   "sha256": "64c81ffea6844714c1bd11573c47af6419f4d80a6709f3feffaee30addaeae3f"
+  },
+  {
+   "file": "engine/script_asks_nothing.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "A script that waits without a question.",
+   "bytes": 33,
+   "sha256": "71db5988e1b60308c55b47c3bbfb45a2b5cf47717cfbfcf63d16204ade6e8f1c"
+  },
+  {
+   "file": "engine/script_wall_time.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "A script that ran past its wall time.",
+   "bytes": 36,
+   "sha256": "8590528c6fee2fb2a0df37c4a3441f61be31c442495bd9d914df2d41d8c13291"
+  },
+  {
+   "file": "engine/script_after_limit.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "A script that goes on asking after the limit of calls.",
+   "bytes": 53,
+   "sha256": "b4927e0deca58f3e568293a2c7d02b485a143b149293fdbff0d44a0f492b7b53"
+  },
+  {
+   "file": "engine/script_printed_cut.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "Follows a printed text that was cut.",
+   "bytes": 60,
+   "sha256": "599e419127a62e0021ff68501edfb820d3368c254a0ad6cb7224a9d62d196091"
+  },
+  {
+   "file": "engine/script_interrupted.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The result of a call of script__run that was taken up again after it had made calls.",
+   "bytes": 112,
+   "sha256": "4c4cb908328ea02fface81c84fbe2891b38f07aa9eceeaa649f5257b9ead843d"
+  },
+  {
+   "file": "engine/script_needs_yes.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "A question of a script needs a yes.",
+   "bytes": 145,
+   "sha256": "5565d8757b0743bee6f9ff4241364bdac8ecee911cd840a1200155a69342b15b"
+  },
+  {
+   "file": "engine/script_tool_not_named.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "A question for a tool that the call of script__run did not name.",
+   "bytes": 51,
+   "sha256": "85699f015a02e800e611084f792b588b7fbcde4afea3a79792c558a95da18282"
+  },
+  {
+   "file": "engine/script_no_sandbox.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "A question of a script for a tool that works in the sandbox.",
+   "bytes": 43,
+   "sha256": "9cce4d8985d2babaaa77e3dcc9d4ef951f55816c1af693c6746a7aef0e8fd8d0"
+  },
+  {
+   "file": "engine/script_no_nesting.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "A question of a script for script__run.",
+   "bytes": 39,
+   "sha256": "e5d03fb06f541e89c5e28bc6eced0687ea93259510a0c1c67d6d50095436d3be"
   }
  ]
 }

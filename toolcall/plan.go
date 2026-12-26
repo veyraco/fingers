@@ -207,6 +207,8 @@ func checkPlan(tool string, p port.ToolPlan) error {
 		return errors.New("toolcall: the plan of a change has no scope")
 	case !p.Approval.Valid():
 		return errors.New("toolcall: the plan does not say what the call waits for")
+	case p.Script && (p.Sandbox || p.Effect != core.EffectReads):
+		return errors.New("toolcall: a script changes nothing itself and runs in no sandbox")
 	case p.Digest != core.DigestOf(p.Tool, p.Canonical):
 		return errors.New("toolcall: the digest of the plan is not that of its arguments")
 	}

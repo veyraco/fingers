@@ -1,0 +1,1 @@
+not run: a script has no files and no shell

@@ -212,10 +212,11 @@ type past struct {
 	repeated []core.Digest       // the calls that got the result of a change of an earlier attempt
 	used     map[core.Digest]int // the calls that got their result since the run parked last, or since it began, by digest
 
-	compacted *journalv1.Compacted // the last compaction
-	fresh     bool                 // no answer came after it
-	changing  map[CallName]bool    // the calls that change something
-	replaces  map[CallName]string  // the key of each successful result that names one
+	compacted *journalv1.Compacted          // the last compaction
+	fresh     bool                          // no answer came after it
+	changing  map[CallName]bool             // the calls that change something
+	replaces  map[CallName]string           // the key of each successful result that names one
+	asked     map[[2]uint32]core.EffectKind // the questions of scripts, by turn and number
 }
 
 // open returns the answer that the run was in the middle of: calls of it have no result, or nobody has looked yet whether
@@ -351,9 +352,25 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			p.flag(m.GetPrivateRead(), m.GetHosts())
 		case *journalv1.ScriptCalls: // the model saw neither the calls nor the results, so they add no block
 			p.flag(m.GetPrivateRead(), m.GetHosts())
+			p.scriptChanges(m)
 		}
 	}
 	return p, nil
+}
+
+// scriptChanges counts the changes that the questions of scripts made. A call and its result can stand in two entries.
+func (p *past) scriptChanges(m *journalv1.ScriptCalls) {
+	for _, c := range m.GetCalls() {
+		if p.asked == nil {
+			p.asked = map[[2]uint32]core.EffectKind{}
+		}
+		p.asked[[2]uint32{m.GetTurn(), c.GetCall().GetNumber()}] = core.EffectKind(c.GetCall().GetEffect())
+	}
+	for _, r := range m.GetResults() {
+		if madeChange(p.asked[[2]uint32{m.GetTurn(), r.GetNumber()}], port.ToolStatus(r.GetStatus()), r.GetReused()) {
+			p.totals.Changes++
+		}
+	}
 }
 
 // flag adds what an entry says about the run.

@@ -66,7 +66,8 @@ type Deps struct {
 	Defs     port.Definitions
 	Memory   port.MemoryCore
 	Objects  port.Objects
-	Tokens   port.Tokens // for the hooks; the loop itself calls no owner that needs one
+	Scripts  port.ScriptRunner // runs the code of script__run; nil: the call fails
+	Tokens   port.Tokens       // for the hooks; the loop itself calls no owner that needs one
 	Access   port.Access
 	Live     port.LiveFrames
 	Steps    port.StepSink

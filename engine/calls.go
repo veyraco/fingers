@@ -57,6 +57,9 @@ type call struct {
 
 func (c *call) changes() bool { return c.planned && c.plan.Plan.Effect.Changes() }
 
+// alone reports whether the call is a group of its own, as toolcall groups them.
+func (c *call) alone() bool { return c.changes() || c.planned && c.plan.Plan.Script }
+
 // batch is the calls of one answer. toolcall.Run plans them and decides which of them run when (DV-01); the batch stands
 // between it and the tools. It tells the events in the order of the scenarios, gives a running tool up two seconds after
 // a stop (DV-02), and gives every call one result.
@@ -283,7 +286,7 @@ func (b *batch) tell(rest func(*call) *port.ToolResult) {
 	inOrder := rest != nil && b.a.cut() // nothing runs, so each call is told whole before the next one
 	for from := 0; from < len(b.calls); {
 		to := from + 1
-		for !inOrder && !b.calls[from].changes() && to < len(b.calls) && !b.calls[to].changes() {
+		for !inOrder && !b.calls[from].alone() && to < len(b.calls) && !b.calls[to].alone() {
 			to++
 		}
 		group := b.calls[from:to]
@@ -415,7 +418,7 @@ func (l *loop) allow(_ context.Context, p toolcall.Planned) (refusal string, end
 	}
 	c := b.calls[at]
 	from := at // the first call of its group
-	for !c.changes() && from > 0 && !b.calls[from-1].changes() {
+	for !c.alone() && from > 0 && !b.calls[from-1].alone() {
 		from--
 	}
 	b.show(from)
@@ -514,17 +517,15 @@ func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) 
 		at++
 	}
 	c := b.calls[at]
-	for i := at + 1; !c.changes() && i < len(b.calls) && !b.calls[i].changes(); i++ {
+	for i := at + 1; !c.alone() && i < len(b.calls) && !b.calls[i].alone(); i++ {
 		b.failedInPlanning(b.calls[i])
 	}
 
-	answers := l.rt.NewQueue(2)
-	b.mu.Lock()
-	if b.over {
-		b.mu.Unlock()
+	answers, ok := b.waiter()
+	if !ok {
 		return port.ToolResult{}, context.Canceled
 	}
-	b.waits = append(b.waits, answers)
+	b.mu.Lock()
 	c.sent, c.running = true, true
 	limit := time.Duration(-1)
 	if own := b.limits[p.Tool].Timeout; own > 0 {
@@ -533,9 +534,72 @@ func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) 
 	b.mu.Unlock()
 
 	l.h.starting(c.plan)
+	begun := l.rt.Steady()
+	v, inTime := l.await(answers, limit, do)
+	took := l.rt.Steady() - begun
+	b.mu.Lock()
+	c.running, c.took = false, took
+	b.mu.Unlock()
+
+	r, ran, err := l.outcome(c.plan, limit, took, v, inTime)
+	if ran {
+		b.mu.Lock()
+		c.ran = true
+		b.mu.Unlock()
+		b.end(c, &r)
+	}
+	return r, err
+}
+
+// outcome makes of what await returned the result of a call. ran means that the tool answered in time with a result, which
+// the hook of the host has seen.
+func (l *loop) outcome(
+	p toolcall.Planned, limit, took time.Duration, v any, inTime bool,
+) (r port.ToolResult, ran bool, err error) {
+	answer, answered := v.(toolAnswer)
+	switch {
+	case !inTime && !p.Plan.Effect.Changes():
+		text := strings.ReplaceAll(texts.Get("engine/tool_timeout.txt"), "{{timeout_seconds}}",
+			strconv.FormatInt(int64(limit/time.Second), 10))
+		answer = toolAnswer{result: *errorResult(text)}
+	case !inTime:
+		return r, false, errToolSilent
+	case !answered:
+		return r, false, context.Canceled
+	case answer.err != nil:
+		return r, false, answer.err
+	}
+	r = answer.result
+	if !r.Status.Answered() {
+		return r, false, nil // toolcall finds out what became of the call
+	}
+	changed, err := l.after(p, r, took)
+	if err != nil {
+		failed := errorResult(err.Error())
+		failed.Label, failed.Private, failed.Hosts, failed.WaitFor = r.Label, r.Private, r.Hosts, r.WaitFor
+		changed = *failed
+	}
+	return changed, true, nil
+}
+
+// waiter returns the queue on which the answer of one tool is awaited. giveUp ends the wait on it. ok is false when
+// nobody waits for a tool any more.
+func (b *batch) waiter() (answers core.Queue, ok bool) {
+	answers = b.l.rt.NewQueue(2)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.over {
+		return nil, false
+	}
+	b.waits = append(b.waits, answers)
+	return answers, true
+}
+
+// await runs a call to a tool in a task of its own and waits for what comes first: the answer, the time limit, or nil from
+// giveUp. A limit below zero is none.
+func (l *loop) await(answers core.Queue, limit time.Duration, do func(context.Context) (port.ToolResult, error)) (any, bool) {
 	ctx, cancel := context.WithCancel(l.halt.work)
 	defer cancel()
-	begun := l.rt.Steady()
 	l.rt.Go("engine/tool", func() {
 		var answer toolAnswer
 		answer.err = guarded(func() (err error) {
@@ -544,40 +608,7 @@ func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) 
 		})
 		answers.Put(answer)
 	})
-	v, inTime := answers.Take(limit)
-	took := l.rt.Steady() - begun
-	b.mu.Lock()
-	c.running, c.took = false, took
-	b.mu.Unlock()
-
-	answer, answered := v.(toolAnswer)
-	switch {
-	case !inTime && !c.changes():
-		text := strings.ReplaceAll(texts.Get("engine/tool_timeout.txt"), "{{timeout_seconds}}",
-			strconv.FormatInt(int64(limit/time.Second), 10))
-		answer = toolAnswer{result: *errorResult(text)}
-	case !inTime:
-		return port.ToolResult{}, errToolSilent
-	case !answered:
-		return port.ToolResult{}, context.Canceled
-	case answer.err != nil:
-		return port.ToolResult{}, answer.err
-	}
-	r := answer.result
-	if !r.Status.Answered() {
-		return r, nil // toolcall finds out what became of the call
-	}
-	b.mu.Lock()
-	c.ran = true
-	b.mu.Unlock()
-	changed, err := l.after(c.plan, r, took)
-	if err != nil {
-		failed := errorResult(err.Error())
-		failed.Label, failed.Private, failed.Hosts, failed.WaitFor = r.Label, r.Private, r.Hosts, r.WaitFor
-		changed = *failed
-	}
-	b.end(c, &changed)
-	return changed, nil
+	return answers.Take(limit)
 }
 
 // after asks the host about a result. The task is one of toolcall, so a panic must not leave it.

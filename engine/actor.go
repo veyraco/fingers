@@ -16,6 +16,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine/internal/unanswered"
+	"github.com/veyraco/fingers/engine/script"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
@@ -511,8 +512,12 @@ func (a *actor) prepareLoop(rows []runstate.ChangeRow) {
 	l := &a.loop
 	l.rt, l.h, l.halt, l.watch, l.caught = a.e.d.RT, a, a.halt, a.observe, a.e.caught
 	l.rc, l.fence, l.earlier, l.grace, l.margin = a.rc, a.fence, rows, a.e.c.StopGrace, a.e.c.ToolMargin
+	var scripts func(context.Context, toolcall.Planned) (port.ToolResult, error)
+	if a.e.d.Scripts != nil {
+		scripts = a.script
+	}
 	l.bind(toolcall.Deps{
-		State: a.state, Limits: a.e.c.Tools,
+		State: a.state, Limits: a.e.c.Tools, Script: scripts,
 		Flags: a.flags,
 		SandboxExec: func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
 			return a.e.h.Sandbox.Exec(ctx, a, p, key)
@@ -705,6 +710,21 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			}
 			continue
 		}
+		if key.Turn == p.turn && int(key.Call) >= script.FirstNumber {
+			// A question of a script is in no answer. Its script is not run again (actor.script), so a row that nobody
+			// settled is settled here; a change of which nobody knows parks the run.
+			if notMade || row.State != core.ChangePlanned && row.State != core.ChangeUnknown {
+				continue
+			}
+			state, made, err := a.settleCall(row.Tool, row.Scope, key, row.Sandbox, true)
+			switch {
+			case err != nil:
+				return err
+			case made == nil && state == core.ChangeUnknown && row.Effect != core.EffectRepeatable:
+				unknown = cmp.Or(unknown, row.Tool)
+			}
+			continue
+		}
 		c := p.calls[key.Call]
 		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] {
 			continue
@@ -782,7 +802,7 @@ func latest(rows []runstate.ChangeRow, key core.ToolKey) bool {
 func waitsFor(entries []journal.Entry) (orders []core.OrderID, err error) {
 	for _, e := range entries {
 		switch e.Kind {
-		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindLoopStart:
+		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindLoopStart, journal.KindScriptCalls:
 		default:
 			continue
 		}
@@ -797,7 +817,9 @@ func waitsFor(entries []journal.Entry) (orders []core.OrderID, err error) {
 				orders = nil
 			}
 		}
-		if m, ok := body.(*journalv1.Results); ok {
+		if m, ok := body.(interface {
+			GetResults() []*journalv1.CallResult
+		}); ok {
 			for _, r := range m.GetResults() {
 				if id := r.GetWaitFor(); len(id) == len(core.OrderID{}) {
 					orders = append(orders, core.OrderID(id))

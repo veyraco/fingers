@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/port"
@@ -62,13 +63,13 @@ func Parse(arguments []byte) (Request, error) {
 	d.DisallowUnknownFields()
 	switch err := d.Decode(&r); {
 	case err != nil:
-		return r, errors.New("script__run takes code, tools and input only")
+		return r, errors.New(texts.Get("engine/script_arguments.txt"))
 	case r.Code == "":
-		return r, errors.New("script__run needs code")
+		return r, errors.New(texts.Get("engine/script_no_code.txt"))
 	case len(r.Code) > MaxCode:
-		return r, errors.New("the code is longer than 64 KB")
+		return r, errors.New(texts.Get("engine/script_code_too_long.txt"))
 	case len(r.Input) > MaxInput:
-		return r, errors.New("the input is longer than 64 KB")
+		return r, errors.New(texts.Get("engine/script_input_too_long.txt"))
 	}
 	return r, nil
 }
@@ -96,7 +97,7 @@ func Run(
 		if ctx.Err() != nil {
 			return port.ToolResult{}, ctx.Err()
 		}
-		return s.end(nil, "the script could not be started"), nil
+		return s.end(nil, texts.Get("engine/script_not_started.txt")), nil
 	}
 	defer run.Close()
 	begun := rt.Steady()
@@ -106,15 +107,15 @@ func Run(
 		case ctx.Err() != nil:
 			return port.ToolResult{}, ctx.Err()
 		case err != nil:
-			return s.end(nil, "the script runner failed"), nil
+			return s.end(nil, texts.Get("engine/script_runner_failed.txt")), nil
 		case step.End != nil:
 			return s.end(step.End.Printed, step.End.Error), nil
 		case len(step.Questions) == 0:
-			return s.end(nil, "the script waits and asks nothing"), nil
+			return s.end(nil, texts.Get("engine/script_asks_nothing.txt")), nil
 		case rt.Steady()-begun > Wall:
-			return s.end(nil, "the script ran longer than 5 minutes"), nil
+			return s.end(nil, texts.Get("engine/script_wall_time.txt")), nil
 		case s.refused > MaxCalls:
-			return s.end(nil, "the script asked on after the limit of 200 tool calls"), nil
+			return s.end(nil, texts.Get("engine/script_after_limit.txt")), nil
 		}
 		answers, err := s.ask(ctx, key, first, step.Questions, asker)
 		if err != nil {
@@ -124,7 +125,7 @@ func Run(
 			if ctx.Err() != nil {
 				return port.ToolResult{}, ctx.Err()
 			}
-			return s.end(nil, "the script runner failed"), nil
+			return s.end(nil, texts.Get("engine/script_runner_failed.txt")), nil
 		}
 	}
 }
@@ -151,9 +152,9 @@ func (s *state) ask(
 		var why string
 		switch {
 		case s.asked >= MaxCalls || number > 1<<16-1:
-			why = "not run: a script may make 200 tool calls"
+			why = texts.Get("engine/script_call_limit.txt")
 		case s.read >= MaxAnswers:
-			why = "not run: a script may read 4 MB of answers"
+			why = texts.Get("engine/script_answer_limit.txt")
 		}
 		if why != "" {
 			s.refused++
@@ -203,7 +204,7 @@ func (s *state) answer(r port.ToolResult) port.ScriptAnswer {
 		body = bytes.Join(texts, []byte("\n"))
 	}
 	if len(body) > MaxAnswer || s.read+len(body) > MaxAnswers {
-		return port.ScriptAnswer{Failed: true, Body: []byte("the call ran, but its answer is too large for a script")}
+		return port.ScriptAnswer{Failed: true, Body: []byte(texts.Get("engine/script_answer_too_large.txt"))}
 	}
 	s.read += len(body)
 	return port.ScriptAnswer{Failed: r.Status != port.ToolOK && r.Status != port.ToolReplayed, Body: body}
@@ -224,7 +225,7 @@ func (s *state) end(printed []byte, failed string) port.ToolResult {
 		// The rest is not lost: it stands beside the text, for people.
 		r.Details, _ = json.Marshal(map[string]string{"printed": string(printed)})
 		body, r.Truncated = cut(printed, Shown), true
-		body = append(slices.Clip(body), "\n[the printed text is longer; only its first 16 KB are shown]"...)
+		body = append(slices.Clip(body), "\n"+texts.Get("engine/script_printed_cut.txt")...)
 	}
 	if failed != "" {
 		r.Status = port.ToolError
