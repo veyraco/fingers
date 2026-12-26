@@ -296,8 +296,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 		case e.Kind == journal.KindSteer || e.Kind == journal.KindClose: // none of them sends a call
 		case open.GetReason() == journalv1.OpenReason_OPEN_REASON_TAKEOVER: // it sends none, but the run goes on behind it
 			tookOver = true
-		case open.GetReason() == journalv1.OpenReason_OPEN_REASON_RESUME && !parked:
-			_ = tookOver // PROOF
+		case open.GetReason() == journalv1.OpenReason_OPEN_REASON_RESUME && (!parked || tookOver):
 			// The run parked by its row alone behind the last entry, or a copy that took the run over went on without an entry
 			// in front of its calls and did so.
 			p.alone[before] = true

@@ -333,7 +333,10 @@ func parkedEpoch(entries []journal.Entry) (epoch core.Epoch, err error) {
 		case reason == journalv1.OpenReason_OPEN_REASON_RESUME && (!parked || tookOver):
 			// The run parked by its row alone behind the last entry, or a copy that took the run over went on without an entry
 			// in front of its calls and did so.
-			_ = before // PROOF
+			alone[before] = true
+			if !parked {
+				alone[epoch] = true
+			}
 		}
 		parked, tookOver, epoch = e.Kind == journal.KindPark, false, e.Pos.Epoch
 	}
