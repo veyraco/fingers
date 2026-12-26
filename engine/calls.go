@@ -117,7 +117,9 @@ func (l *loop) runCalls(ctx context.Context, a *answer) (more bool, err error) {
 		}
 		if err != nil { // the results that are there are kept; when the run parks, the other calls run later
 			after = err
-			if isEnding(err) {
+			// A call that the journal did not take has no result: it runs when the run goes on. A script is then replayed,
+			// and the model is never told that a call was aborted whose changes may be made.
+			if isEnding(err) || errors.Is(err, errJournal) {
 				b.tell(nil)
 			} else {
 				b.tell(aborted)

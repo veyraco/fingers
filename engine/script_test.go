@@ -255,23 +255,26 @@ func TestScriptClosesWhatItNeverAsksAgain(t *testing.T) {
 	})
 }
 
-// The journal takes no entry for longer than the engine tries, and the results of the step are lost with it: the run parks. A
-// change that had not been sent keeps its row planned, so that the replay runs it under the same key, and a change that had
-// been sent is not made again.
+// The journal takes no entry for longer than the engine tries: the run parks, and the call of script__run keeps no result,
+// whether the journal is back when the step ends or the results of the step are lost too. A change that had not been sent
+// keeps its row planned, so that the replay runs it under the same key, and a change that had been sent is not made again.
 func TestScriptJournalUnavailable(t *testing.T) {
 	for name, c := range map[string]struct {
-		from string // the journal fails from here on
-		rows []core.ChangeState
+		from  string // the journal fails from here on
+		tries int    // and for this many tries; one entry is tried about 20 times
+		rows  []core.ChangeState
 	}{
-		"the questions are not recorded": {"the script", []core.ChangeState{core.ChangePlanned, core.ChangePlanned}},
-		"the results are not recorded":   {"call set", []core.ChangeState{core.ChangeDone, core.ChangeDone}},
+		"the questions are not recorded":       {"the script", 23, []core.ChangeState{core.ChangePlanned, core.ChangePlanned}},
+		"nor are the results of the step":      {"the script", 49, []core.ChangeState{core.ChangePlanned, core.ChangePlanned}},
+		"the results of the changes are lost":  {"call set", 23, []core.ChangeState{core.ChangeDone, core.ChangeDone}},
+		"and the results of the step are lost": {"call set", 49, []core.ChangeState{core.ChangeDone, core.ChangeDone}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 3, 30*time.Minute, []fake.Tool{scripted(), sets(3 * time.Second)}, func(r *rig) func() {
 				r.add("a", 1, Hooks{})
 				j := r.place(nil)
 				fail := func() {
-					for n := 1; n < 24; n++ { // for more than half a minute
+					for n := 1; n <= c.tries; n++ { // for more than half a minute
 						r.w.OnPoint("a", "engine/journal", kernel.Fail().OnlyNth(n))
 					}
 				}
@@ -298,6 +301,9 @@ func TestScriptJournalUnavailable(t *testing.T) {
 					got, rows := r.changes(), j.rows()
 					if got["a"] != 1 || got["b"] != 1 || r.count("call set") != 2 {
 						t.Errorf("%d calls, and the changes are %v", r.count("call set"), got)
+					}
+					if n := len(r.runner.Jobs()); n != 2 {
+						t.Errorf("the script ran %d times, want 2", n)
 					}
 					if !slices.Equal(rows, []core.ChangeState{core.ChangeDone, core.ChangeDone}) || j.changesCounted() != 2 {
 						t.Errorf("the rows are %v and the run counts %d changes", rows, j.changesCounted())

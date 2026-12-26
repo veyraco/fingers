@@ -80,7 +80,8 @@ A stop ends the script before its next question. A script whose holder ended in 
 it then, so it counts, the run waits for what it placed, and the replay is answered with it. A change that was never sent
 (its question stands in no entry, or the run parked after it) is asked again by the replay: in the same epoch its row stays
 planned and runs under the same key, in a new epoch the row is refused and the replay has a new key. For the same reason a
-park or an unwritable journal in the middle of a step refuses no row, because a refused row closes its key for good. A row
+park or an unwritable journal in the middle of a step refuses no row, because a refused row closes its key for good. An
+unwritable journal also gives the call of `script__run` no result, so it is replayed when the run goes on. A row
 that the replay never asks again is closed when the loop is over. The run parks and a person is asked when nobody
 knows whether a change was made. It does the same when the row says that the change was made, no result is stored and the
 owner does not know the key any more: the change counts, its result stands in the journal as unknown, and it is never
