@@ -800,8 +800,10 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 // So does a change that a person said was not made (notMade). unknown means that the run has to park and ask a person:
 // nobody can say whether the change was made, or the row says that it was made and nobody knows any more what it returned.
 //
-// A row of a question that stands in no entry was never sent, because the entry is written before the call goes out: it is
-// refused, and the replay asks again.
+// A row that is only planned was never sent when the question stands in no entry, because the entry is written before the call
+// goes out, or when the run parked after it in the epoch of the row (see reconcile). The replay asks it again. In the same
+// epoch it does so under the same key, so the row stays planned; it is closed if the script does not ask it any more
+// (closeQuestions, closeCommands). Otherwise the row is refused, and the replay has a new key.
 func (a *actor) settleQuestion(
 	ctx context.Context, p *past, row *runstate.ChangeRow, notMade bool,
 ) (unknown bool, err error) {
@@ -814,11 +816,16 @@ func (a *actor) settleQuestion(
 		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
 		Key:  row.Key,
 	}
+	unsent := row.State == core.ChangePlanned &&
+		(q == nil || missing && p.ended == journal.KindPark && p.endedIn == row.Key.Epoch)
 	switch {
+	case unsent && row.Key.Epoch == a.fence.Epoch:
+		a.commands = append(a.commands, row)
+		return false, nil
 	case notMade && missing:
 		return false, a.recordScript(ctx, row.Key.Turn, q.parent,
 			[]toolcall.Result{{Planned: planned, Result: *errorResult(texts.Get("engine/change_not_made.txt"))}}, nil, false, 0)
-	case q == nil && row.State == core.ChangePlanned:
+	case unsent:
 		_, _, err = a.settleCall(row.Tool, row.Scope, row.Key, row.Sandbox, false)
 		return false, err
 	case !open && !(done && missing):
@@ -980,6 +987,21 @@ func (a *actor) tellSubJobs(ctx context.Context) error {
 func waitsForSubJobs(err error) bool {
 	end, ok := errors.AsType[*ending](err)
 	return ok && end.park == core.ParkSubJob
+}
+
+// closeQuestions closes the rows that were left planned for the replay of a script (settleQuestion) and that it did not run:
+// the loop is over, so nobody asks them any more. A row that the replay ran has its end state already, which stays.
+func (a *actor) closeQuestions() error {
+	var rest []*runstate.ChangeRow
+	for _, row := range a.commands {
+		if int(row.Key.Call) < script.FirstNumber {
+			rest = append(rest, row)
+		} else if err := a.closeCommand(row.Key); err != nil {
+			return err
+		}
+	}
+	a.commands = rest
+	return nil
 }
 
 // closeCommands writes what is known of the calls that were left for their first keys and have no result, because the attempt ends
@@ -1296,6 +1318,9 @@ func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
 func (a *actor) done(ctx context.Context, _ bool) ([]message, Verdict, error) {
 	if a.leaving() {
 		return nil, Lost, ErrLost // the next holder asks for the proof
+	}
+	if err := a.closeQuestions(); err != nil {
+		return nil, Ended, err
 	}
 	verdict, err := a.proofStep(ctx)
 	return nil, verdict, err

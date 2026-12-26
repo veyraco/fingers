@@ -177,8 +177,11 @@ type scriptHost struct {
 // Ask implements script.Asker.
 //
 // A question that needs a yes is asked for as a call of the model is (actor.approve): the run keeps its place for a while and
-// then parks. With the yes the calls of the step that have no result run. Before a park their rows are refused, because they
-// were not sent: the replay plans them again.
+// then parks. With the yes the calls of the step that have no result run.
+//
+// Invariant: a refused row closes its key for good. When the run goes on later (a park, or a journal that cannot be written),
+// the row of a change that was not sent therefore stays planned, and the replay runs it under the same key (settleQuestion).
+// Where the run ends instead, the row is refused.
 func (h *scriptHost) Ask(ctx context.Context, calls []port.ToolCall) ([]port.ToolResult, error) {
 	a := h.a
 	near, err := a.limits(h.turn - 1)
@@ -218,7 +221,9 @@ func (h *scriptHost) Ask(ctx context.Context, calls []port.ToolCall) ([]port.Too
 		if err == nil && out.Verdict == toolcall.UnknownChange {
 			at = todo[out.At].Number
 		}
-		if settled := h.settle(have, at); settled != nil {
+		end, onPurpose := errors.AsType[*ending](err)
+		later := at != 0 || onPurpose && end.park != 0 || errors.Is(err, errJournal)
+		if settled := h.settle(have, at, later); settled != nil {
 			return nil, settled
 		}
 		switch {
@@ -255,11 +260,12 @@ func (h *scriptHost) approve(ctx context.Context, asks port.ToolCall, out toolca
 	return nil
 }
 
-// settle writes what became of the changing calls that were planned and have no result. A call that was not sent is refused.
-func (h *scriptHost) settle(have map[uint16]bool, at uint16) error {
+// settle writes what became of the changing calls that were planned and have no result. A call that was not sent is refused,
+// unless the run goes on later: then its row stays planned, for the replay.
+func (h *scriptHost) settle(have map[uint16]bool, at uint16, later bool) error {
 	for _, p := range h.keyed {
 		number := p.Call.Number
-		if have[number] || number == at || !p.Plan.Effect.Changes() {
+		if have[number] || number == at || !p.Plan.Effect.Changes() || later && !h.sent[number] {
 			continue
 		}
 		if _, _, err := h.a.settleCall(p.Plan.Tool, p.Plan.Scope, p.Key, p.Plan.Sandbox, h.sent[number]); err != nil {
@@ -384,6 +390,9 @@ func (a *actor) recordScript(
 			return err
 		}
 		a.callRecord(r)
+		if err := a.answered(r); err != nil { // a row left planned for the replay has been looked after (settleQuestion)
+			return err
+		}
 		if !counted && questionChanged(r.plan.Plan.Effect, r.result.Status, r.reused) {
 			a.totals.Changes++
 		}

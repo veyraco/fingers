@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -145,6 +146,13 @@ func TestScriptRefusals(t *testing.T) {
 // A question that needs the yes of a person parks the run. The yes runs that call whenever it comes, here after an hour: the
 // script is run again from its first line, and what it was answered before runs no more.
 func TestScriptNeedsYes(t *testing.T) {
+	for name, moved := range map[string]bool{"same copy": false, "another copy": true} {
+		t.Run(name, func(t *testing.T) { needsYes(t, moved) })
+	}
+}
+
+// needsYes also resumes the parked run on another copy when moved: its epoch is new, and so is the key of the question.
+func needsYes(t *testing.T, moved bool) {
 	play(t, 3, 3*time.Hour, []fake.Tool{scripted(), asks(), looks(0), sets(0)}, func(r *rig) func() {
 		life := &proving{r: r, resumed: func(run Run) { run.Approve(digest("setprice", "a")) }}
 		life.m = r.add("a", 1, Hooks{Lifecycle: life})
@@ -158,8 +166,17 @@ func TestScriptNeedsYes(t *testing.T) {
 		r.when("park approval", time.Hour, func() {
 			j.parked(core.ParkApproval)
 			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
-			j.resume()
+			if !moved {
+				j.resume()
+				return
+			}
+			r.w.Kill("a")
+			other := &proving{r: r, resumed: life.resumed}
+			other.m = r.add("b", 2, Hooks{Lifecycle: other})
 		})
+		if moved {
+			r.when("park approval", time.Hour+time.Minute, j.resume)
+		}
 		return func() {
 			j.ended(core.OutcomeFinished)
 			if got := r.changes(); got["s"] != 1 || got["a"] != 1 || len(got) != 2 {
@@ -169,6 +186,9 @@ func TestScriptNeedsYes(t *testing.T) {
 				t.Errorf("%d changes are counted, %d looks, %d parks", n, r.count("call look"), r.count("park approval"))
 			}
 			sameStart(t, r.runner.Jobs(), 2)
+			if rows := j.rows(); slices.Contains(rows, core.ChangePlanned) {
+				t.Errorf("a row stayed planned: %v", rows)
+			}
 			if !strings.Contains(j.texts(), "ok: ok") {
 				t.Errorf("the script's text is not in the conversation:\n%s", j.texts())
 			}
@@ -203,6 +223,64 @@ func TestScriptYesCoversOneCall(t *testing.T) {
 			}
 			if n := r.count("park approval"); n != 2 {
 				t.Errorf("the run parked %d times", n)
+			}
+			if rows := j.rows(); !slices.Equal(rows, []core.ChangeState{core.ChangeDone, core.ChangeRefused}) {
+				t.Errorf("the rows are %v", rows)
+			}
+		}
+	})
+}
+
+// A replay that changed course never asks the question that waited for the yes: its row does not stay planned.
+func TestScriptClosesWhatItNeverAsksAgain(t *testing.T) {
+	play(t, 3, 3*time.Hour, []fake.Tool{scripted(), asks(), looks(0)}, func(r *rig) func() {
+		life := &proving{r: r, resumed: func(run Run) { run.Approve(digest("setprice", "a")) }}
+		life.m = r.add("a", 1, Hooks{Lifecycle: life})
+		j := r.place(nil)
+		runs := 0
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			if runs++; runs > 1 {
+				return printed(ask(question("look", "b"))), ""
+			}
+			return printed(ask(question("setprice", "a"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"setprice", "look"}, "try"), r.says("Done.")))
+		r.when("park approval", time.Hour, func() {
+			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
+			j.resume()
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if rows := j.rows(); len(r.changes()) != 0 || !slices.Equal(rows, []core.ChangeState{core.ChangeRefused}) {
+				t.Errorf("changes %v, rows %v", r.changes(), rows)
+			}
+		}
+	})
+}
+
+// A journal that could not be written parks the run in front of the question. The replay runs it, once.
+func TestScriptJournalUnavailable(t *testing.T) {
+	play(t, 2, 10*time.Minute, []fake.Tool{scripted(), sets(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			return printed(ask(question("set", "a"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"set"}, "try"), r.says("Done.")))
+		for n := 3; n < 24; n++ { // the start and the answer are written, and then nothing for more than half a minute
+			r.w.OnPoint("a", "engine/journal", kernel.Fail().OnlyNth(n))
+		}
+		r.when("park journal_unavailable", time.Minute, func() {
+			j.parked(core.ParkJournalUnavailable)
+			if r.count("call set") != 0 {
+				t.Error("a call ran without its record")
+			}
+			j.resume()
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got, rows := r.changes(), j.rows(); got["a"] != 1 || !slices.Equal(rows, []core.ChangeState{core.ChangeDone}) {
+				t.Errorf("changes %v, rows %v", got, rows)
 			}
 		}
 	})
