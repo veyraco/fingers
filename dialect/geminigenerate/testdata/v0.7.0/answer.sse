@@ -1,0 +1,6 @@
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Hel"}]},"index":0}],"modelVersion":"gemini-test-001","responseId":"s"}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"lo \u00e9 ✓"}]},"index":0}],"modelVersion":"gemini-test-001","responseId":"s"}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"","thoughtSignature":"c2ln"}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":7,"candidatesTokenCount":3},"modelVersion":"gemini-test-001","responseId":"s"}
+

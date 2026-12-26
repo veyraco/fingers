@@ -74,10 +74,10 @@ spaces between its parts, in base64 for URLs without padding.
 
 ### The end and the form of an answer
 
-| Option | `openai_chat` | `anthropic_messages` | Refused when |
-| --- | --- | --- | --- |
-| `StepOptions.Stop` | `stop` | `stop_sequences` | `Switches.NoStop` is set |
-| `StepOptions.OutputSchema` | `response_format` with `json_schema` and `strict` | `output_config.format`, beside the level of thinking | `Switches.OutputSchema` is not set |
+| Option | `openai_chat` | `anthropic_messages` | `gemini_generate` | Refused when |
+| --- | --- | --- | --- | --- |
+| `StepOptions.Stop` | `stop` | `stop_sequences` | `stopSequences` | `Switches.NoStop` is set |
+| `StepOptions.OutputSchema` | `response_format` with `json_schema` and `strict` | `output_config.format`, beside the level of thinking | `responseJsonSchema` with `responseMimeType` | `Switches.OutputSchema` is not set |
 
 - **Neither is ever dropped without a sign.** `dialect.CheckOptions` refuses it with the `ErrRequest` of the family, and a
   hop answers that with `bad_request`. `Frame` cannot refuse, so it writes the option in any case. That alone is not
@@ -194,9 +194,10 @@ each release and never change. What a release does with something newer:
 
 ## Request families
 
-A family is one wire format of model providers: `openai_chat`, `openai_responses` or `anthropic_messages`. The module `dialect` has no
-requirement, so any program can import it alone. A family is a set of pure functions: the same input gives the same
-bytes on every machine and in every release, because one changed byte empties the provider's cache.
+A family is one wire format of model providers: `openai_chat`, `openai_responses`, `anthropic_messages` or
+`gemini_generate`. The module `dialect` has no requirement, so any program can import it alone. A family is a set of pure
+functions: the same input gives the same bytes on every machine and in every release, because one changed byte empties
+the provider's cache.
 
 - `EncodePrefix` turns the stable parts into fixed bytes, once per manifest.
 - `EncodePiece` turns one neutral block into one finished piece of JSON.
