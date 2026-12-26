@@ -538,6 +538,7 @@ type Stats struct {
 
 	Started, Resumed, Parked, Ended, Lost uint64 // runs, by what became of them
 	Turns, ModelRetries                   uint64
+	ScriptsDiverged                       uint64 // replays of a script that asked other questions than before: a fault in the determinism
 	Panics                                uint64 // caught in a run, in a hook, in a port or in Watch: each is a fault in code
 	LastPanic                             string // the last one, with its stack
 	Dropped                               uint64 // Updates entries that could not be written

@@ -234,7 +234,7 @@ func (s *state) diverged(asker Asker) port.ToolResult {
 	return s.end(nil, texts.Get("engine/script_changed_course.txt"))
 }
 
-// keepPlace asks the queries fn and throws the instance away when fn takes longer than GiveBack. No method of the instance
+// keepPlace calls fn and throws the instance away when fn takes longer than GiveBack. No method of the instance
 // runs while fn does. gone says that the instance is thrown away.
 func keepPlace(rt core.Runtime, run port.ScriptRun, guard func(func() error) error, fn func()) (gone bool) {
 	var decided atomic.Bool
