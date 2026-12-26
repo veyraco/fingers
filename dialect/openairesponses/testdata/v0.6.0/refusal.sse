@@ -1,0 +1,9 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_1","status":"in_progress","model":"m-1-2026","service_tier":"auto","usage":null},"sequence_number":0}
+
+event: response.refusal.delta
+data: {"type":"response.refusal.delta","output_index":0,"delta":"No."}
+
+event: response.completed
+data: {"type":"response.completed","response":{"status":"completed","model":"m-1-2026","service_tier":"default","usage":{"input_tokens":100,"input_tokens_details":{"cached_tokens":60,"cache_write_tokens":10},"output_tokens":20,"output_tokens_details":{"reasoning_tokens":5},"total_tokens":120}}}
+

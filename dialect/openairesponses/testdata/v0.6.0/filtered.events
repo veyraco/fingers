@@ -1,0 +1,6 @@
+text "So"
+call_start 0 id=call_a tool=read
+args 0 "{}"
+usage in=30 cached=60 write=10 out=20 reasoning=5
+stop 4
+complete=true model=m-1-2026 tier=0

@@ -1,0 +1,5 @@
+text "Hel"
+text "lo \"there\"\n"
+usage in=30 cached=60 write=10 out=20 reasoning=5
+stop 1
+complete=true model=m-1-2026 tier=1

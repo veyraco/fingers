@@ -1,0 +1,15 @@
+reasoning text "Look"
+reasoning text "ing."
+reasoning text "\n\n"
+reasoning text "More."
+reasoning opaque {"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"Looking."},{"type":"summary_text","text":"More."}],"encrypted_content":"gAAA=="}
+call_start 0 id=call_a tool=read
+args 0 "{\"path\":"
+args 0 "\"a\"}"
+call_start 1 id=call_b tool=list
+args 1 "{}"
+usage in=30 cached=60 write=10 out=20 reasoning=5
+end 0
+end 1
+stop 2
+complete=true model=m-1-2026 tier=1

@@ -179,7 +179,7 @@ each release and never change. What a release does with something newer:
 
 ## Request families
 
-A family is one wire format of model providers: `openai_chat` or `anthropic_messages`. The module `dialect` has no
+A family is one wire format of model providers: `openai_chat`, `openai_responses` or `anthropic_messages`. The module `dialect` has no
 requirement, so any program can import it alone. A family is a set of pure functions: the same input gives the same
 bytes on every machine and in every release, because one changed byte empties the provider's cache.
 
@@ -188,7 +188,11 @@ bytes on every machine and in every release, because one changed byte empties th
 - `Assemble` puts prefix and pieces in line. It copies nothing and writes no option.
 - `Frame` writes the request body around the sections.
 - `CheckOptions` refuses options that the model lacks (`dialect.OptionChecker`).
-- `NewReader` gives the reader of the answer. The readers of both families also say [who served it](#who-served-an-answer).
+- `NewReader` gives the reader of the answer. The readers of all families also say [who served it](#who-served-an-answer).
+
+`openai_responses` always says that the provider stores nothing and sends the whole conversation, the sealed reasoning
+included. Its system text is the first message of the input, never `instructions`, so that the provider's cache reaches
+it. It has no stop sequences, so `CheckOptions` refuses them.
 
 Differences between providers of one family are data (`dialect.Switches`), never a branch on a name. A family gets
 no hint about the role of a block: what a block is stands in `Block.Kind` and `Block.Author`. The lifetime of a cache

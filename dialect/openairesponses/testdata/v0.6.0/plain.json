@@ -1,0 +1,1 @@
+{"model":"m-1","stream":true,"store":false,"max_output_tokens":4096,"input":[{"type":"message","role":"developer","content":"Rules.\n\nAgent."},{"type":"message","role":"user","content":"Say <hi> & \"bye\""}]}

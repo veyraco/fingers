@@ -1,0 +1,1 @@
+{"model":"m-1","stream":true,"store":false,"max_output_tokens":4096,"input":[{"type":"message","role":"system","content":"Rules."},{"type":"message","role":"system","content":"Changed."}]}
