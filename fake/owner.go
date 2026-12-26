@@ -122,6 +122,18 @@ func (o *Owner) Silence(tool string, how Silence) {
 	o.silent[tool] = how
 }
 
+// Forget makes the owner lose what came of every key that is done, the activity log of the gateway with it: CloseKey
+// answers unknown for such a key from now on.
+func (o *Owner) Forget() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, row := range o.keys {
+		if row.state == keyDone {
+			row.state = keySent
+		}
+	}
+}
+
 // arrive is the first step of a changing call. It gives the answer at once, or a queue on which the first result
 // will come.
 func (o *Owner) arrive(c ownerCall) (port.ToolResult, core.Queue) {

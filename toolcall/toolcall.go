@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/port"
@@ -51,6 +52,10 @@ type Deps struct {
 	Flags func() runstate.Flags
 	// SandboxExec runs a planned call in the sandbox (port.ToolPlan.Sandbox).
 	SandboxExec func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error)
+	// Script runs a planned call of the kind port.ToolPlan.Script and returns its result. Every question of the script is a
+	// tool call of the run that goes through a Run of Nested. It is asked by the task that called Run. A nil Script fails
+	// the call.
+	Script func(ctx context.Context, p Planned) (port.ToolResult, error)
 	// Stopped reports whether the run was asked to stop. A nil Stopped never does. Run asks it before each Check, directly
 	// after it, and once more before the first call of the group starts. A stop that arrives while Check refuses a call
 	// wins: the refusal and its endRun are dropped, and the call has no result (GR664).
@@ -81,6 +86,20 @@ type Deps struct {
 	repeats  repeats
 	approved map[core.Digest]int // the yeses that no call has used
 	earlier  earlierChanges
+}
+
+// Nested returns the Deps for the calls that a script asks while a call of an answer runs. It has the run, the tools and the
+// state of d and shares what d knows about the changes of earlier attempts, so that no change is made or reported twice.
+// It has no yes of d and no script of its own: a script can use neither a person's yes nor start a script. Equal calls
+// are counted apart and never stop the run; the limit on the questions of a script bounds them. The caller sets Check,
+// Start and WriteAnswer.
+func (d *Deps) Nested() *Deps {
+	d.earlier.init()
+	limits := d.Limits
+	limits.RepeatWarning, limits.RepeatStop = math.MaxInt32, math.MaxInt32
+	return &Deps{
+		RT: d.RT, Tools: d.Tools, State: d.State, Limits: limits, Flags: d.Flags, Stopped: d.Stopped, earlier: d.earlier,
+	}
 }
 
 // Approve records a yes to planned calls of the run, by their digests (U18): of a person, or of the host for a call that
@@ -245,6 +264,9 @@ type item struct {
 }
 
 func (it *item) changes() bool { return it.Plan.Effect.Changes() }
+
+// alone reports whether the call is a group of its own.
+func (it *item) alone() bool { return it.changes() || it.Plan.Script }
 
 // end sets the verdict that ends the schedule.
 func (b *batch) end(v Verdict, at int) { b.verdict, b.at = v, at }

@@ -8,7 +8,7 @@ import (
 )
 
 // schedule runs the planned calls in groups, one group after the other: all reading calls that follow each other, or one
-// changing call (FG22, DV-01).
+// changing call (FG22, DV-01). A call whose questions are calls of their own (port.ToolPlan.Script) is a group of its own.
 func (b *batch) schedule(ctx context.Context) error {
 	for i := 0; i < len(b.items); {
 		if b.count(i); b.verdict != Continue {
@@ -20,7 +20,7 @@ func (b *batch) schedule(ctx context.Context) error {
 			continue
 		}
 		group := []*item{first}
-		for !first.changes() && i < len(b.items) && (b.items[i].result != nil || !b.items[i].changes()) {
+		for !first.alone() && i < len(b.items) && (b.items[i].result != nil || !b.items[i].alone()) {
 			if b.items[i].result == nil {
 				group = append(group, b.items[i])
 			}
@@ -101,8 +101,11 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 	}
 	if len(allowed) > 0 {
 		run := b.reads
-		if allowed[0].changes() {
+		switch {
+		case allowed[0].changes():
 			run = b.change
+		case allowed[0].Plan.Script:
+			run = b.script
 		}
 		if err := run(ctx, allowed); err != nil || b.verdict != Continue {
 			return err
@@ -171,4 +174,29 @@ func (b *batch) reads(ctx context.Context, calls []*item) error {
 		}
 	}
 	return refused
+}
+
+// script runs a call whose questions are tool calls of their own. It runs on the task that called Run, because the host
+// writes for each of those calls (Deps.Script). After a stop the call has no result.
+func (b *batch) script(ctx context.Context, calls []*item) error {
+	it := calls[0]
+	if err := b.starts(ctx, it); err != nil {
+		return err
+	}
+	if b.d.Script == nil {
+		it.result = internalError(it.Plan.Tool, errors.New("toolcall: the run has no script runner"))
+		return nil
+	}
+	r, err := b.d.Script(ctx, it.Planned)
+	switch {
+	case b.stopped():
+		b.end(Stopped, it.at)
+	case ctx.Err() != nil:
+		return b.interrupted(ctx.Err(), it.at)
+	case err != nil:
+		return err
+	default:
+		b.accept(it, r)
+	}
+	return nil
 }

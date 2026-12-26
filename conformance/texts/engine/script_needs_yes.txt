@@ -1,0 +1,1 @@
+The script ended: {{name}} needs a person's yes, and a script cannot ask for one. Call that tool directly. What the script changed before stands.

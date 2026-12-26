@@ -49,6 +49,21 @@ All are configuration with these defaults.
 
 An order brings two limits of its own: the held time of all its attempts together, and the longest one run may take.
 
+## Scripts of an agent
+
+The limits of one call of `script__run` ([script.md](script.md)); they are constants of `engine/script`.
+
+| Limit | Value |
+| --- | --- |
+| Questions of one script | 200 |
+| Code, and input | 64 KiB each |
+| One answer, and all answers together | 256 KiB, 4 MiB |
+| Printed text that leaves the runner | 64 KiB |
+| Error text of the runner | 2 KiB |
+| What the model sees, printed text and error together | 16 KiB |
+| CPU time and memory (kept by the runner) | 1 s, 64 MiB |
+| Wall time | 5 minutes |
+
 ## Constants
 
 | Constant | Value | Why it is fixed |

@@ -49,7 +49,7 @@ platform that brings its own stores and services.
 | `bench` | Programs that measure and are never part of a release: `turns`, `waiting` and `prefix` measure the engine, `lang` compares Go with Rust. [Results](docs/notes/bench/README.md) | Everything except `local`; of `ee` only `ee/saving` |
 
 Built as well: `engine/lifecycle` proves, parks and ends a run, `engine/recovery` takes over the runs of another copy,
-`engine/sandbox` is a run's side of its sandbox, and `engine/external` serves the loop of a provider's SDK. `shard`
+`engine/sandbox` is a run's side of its sandbox, `engine/script` runs the scripts of an agent, and `engine/external` serves the loop of a provider's SDK. `shard`
 holds the leases, `prompt` builds the prompt, `session` keeps sessions, `ee/saving` holds token saving under its own
 licence, and `sim` and `fake` are the simulator and the fakes that prove the rest. `rpc` is managed RPC, and
 `local` holds the store, the model path and the tools of `cmd/fingers`.

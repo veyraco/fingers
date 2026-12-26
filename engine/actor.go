@@ -16,6 +16,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine/internal/unanswered"
+	"github.com/veyraco/fingers/engine/script"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
@@ -511,8 +512,12 @@ func (a *actor) prepareLoop(rows []runstate.ChangeRow) {
 	l := &a.loop
 	l.rt, l.h, l.halt, l.watch, l.caught = a.e.d.RT, a, a.halt, a.observe, a.e.caught
 	l.rc, l.fence, l.earlier, l.grace, l.margin = a.rc, a.fence, rows, a.e.c.StopGrace, a.e.c.ToolMargin
+	var scripts func(context.Context, toolcall.Planned) (port.ToolResult, error)
+	if a.e.d.Scripts != nil {
+		scripts = a.script
+	}
 	l.bind(toolcall.Deps{
-		State: a.state, Limits: a.e.c.Tools,
+		State: a.state, Limits: a.e.c.Tools, Script: scripts,
 		Flags: a.flags,
 		SandboxExec: func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
 			return a.e.h.Sandbox.Exec(ctx, a, p, key)
@@ -705,6 +710,16 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			}
 			continue
 		}
+		if key.Turn == p.turn && int(key.Call) >= script.FirstNumber {
+			doubt, err := a.settleQuestion(ctx, p, row)
+			if err != nil {
+				return err
+			}
+			if doubt {
+				unknown = cmp.Or(unknown, row.Tool)
+			}
+			continue
+		}
 		c := p.calls[key.Call]
 		if key.Turn != p.turn || c == nil || p.answer.have[key.Call] {
 			continue
@@ -766,6 +781,51 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 	return nil
 }
 
+// settleQuestion looks after the change row of a question of a script. A question is in no answer, and its script is not run
+// again (actor.script), so a row that nobody settled is settled here. A change that was made and whose result the holder
+// before did not write gets it now, as scriptHost writes it: it counts, and the run waits for what it placed. unknown means
+// that the run has to park and ask a person: nobody can say whether the change was made, or the row says that it was made and
+// nobody knows any more what it returned.
+func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.ChangeRow) (unknown bool, err error) {
+	q := p.asked[[2]uint32{uint32(row.Key.Turn), uint32(row.Key.Call)}]
+	done := row.State == core.ChangeDone
+	open := row.State == core.ChangePlanned || row.State == core.ChangeUnknown
+	missing := q != nil && !q.answered
+	if !open && !(done && missing) {
+		return false, nil
+	}
+	var made *port.ToolResult
+	if done {
+		if stored, ok := toolcall.ReadStoredResult(row.ResultRef); ok {
+			made = &stored
+		}
+	}
+	if made == nil {
+		var state core.ChangeState
+		if state, made, err = a.settleCall(row.Tool, row.Scope, row.Key, row.Sandbox, true); err != nil {
+			return false, err
+		}
+		unknown = !done && made == nil && state == core.ChangeUnknown && row.Effect != core.EffectRepeatable
+	}
+	// The row says that it was made, and nobody knows any more what it returned. It is not answered with an empty success:
+	// the run would not wait for a sub-job that it placed. A person is asked, as for a call of the model in this state, and
+	// the journal keeps once that the change was made, so that it counts, also when the parked run is stopped.
+	lost := made == nil && done
+	if lost && !q.lost {
+		made = &port.ToolResult{Status: port.ToolUnknown, Label: port.LabelOutsideContent}
+	}
+	if made == nil || !missing {
+		return unknown || lost, nil
+	}
+	planned := toolcall.Planned{
+		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
+		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
+		Key:  row.Key,
+	}
+	return lost, a.recordScript(ctx, row.Key.Turn, q.parent, []toolcall.Result{{Planned: planned, Result: *made}},
+		map[uint16]bool{row.Key.Call: true}, q.lost)
+}
+
 // goesOnOutside reports whether the loop of the run runs outside and was left running, because the run stayed here.
 func (a *actor) goesOnOutside() bool { return a.stayed && a.out != nil && !a.out.over }
 
@@ -782,7 +842,7 @@ func latest(rows []runstate.ChangeRow, key core.ToolKey) bool {
 func waitsFor(entries []journal.Entry) (orders []core.OrderID, err error) {
 	for _, e := range entries {
 		switch e.Kind {
-		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindLoopStart:
+		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindLoopStart, journal.KindScriptCalls:
 		default:
 			continue
 		}
@@ -797,7 +857,9 @@ func waitsFor(entries []journal.Entry) (orders []core.OrderID, err error) {
 				orders = nil
 			}
 		}
-		if m, ok := body.(*journalv1.Results); ok {
+		if m, ok := body.(interface {
+			GetResults() []*journalv1.CallResult
+		}); ok {
 			for _, r := range m.GetResults() {
 				if id := r.GetWaitFor(); len(id) == len(core.OrderID{}) {
 					orders = append(orders, core.OrderID(id))

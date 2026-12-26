@@ -29,6 +29,19 @@ type earlierChanges struct {
 // changed names what a call changes.
 type changed struct{ tool, target string }
 
+// init makes the maps, so that a copy of the value shares what is noted later (Deps.Nested).
+func (e *earlierChanges) init() {
+	if e.spent == nil {
+		e.spent = map[core.ToolKey]core.ChangeState{}
+	}
+	if e.noted == nil {
+		e.noted = map[changed]bool{}
+	}
+	if e.closed == nil {
+		e.closed = map[core.ToolKey]bool{}
+	}
+}
+
 func (e *earlierChanges) spend(key core.ToolKey, state core.ChangeState) {
 	if e.spent == nil {
 		e.spent = map[core.ToolKey]core.ChangeState{}

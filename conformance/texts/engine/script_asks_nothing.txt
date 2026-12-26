@@ -1,0 +1,1 @@
+the script waits and asks nothing

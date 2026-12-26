@@ -1,0 +1,1 @@
+The script was interrupted and is not run again. What it changed before stands: check that before you repeat it.

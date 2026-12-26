@@ -22,7 +22,7 @@ A turn makes two writes: the model's answer, before any tool that changes someth
 | 8 | park | Reason, due time, saved files |
 | 9 | close | Outcome, evidence, totals, and what the rows of the run and its order get in the step after it |
 | 10 | session | Session entries kept byte for byte, and the large pictures that were taken out of them |
-| 11 | script_calls | Tool calls that code in the sandbox made while a call of the model ran, and their results |
+| 11 | script_calls | Tool calls that code in the sandbox or a script made while a call of the model ran, and their results |
 | 12 | loop_start | The start of an external loop, written before it is sent; its position is the id of the start. The notices of its prompt |
 
 The transcript is neutral, so a run can go on with a model of another request family. Images are references: the

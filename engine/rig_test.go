@@ -40,6 +40,8 @@ type rig struct {
 	host   *fake.Host
 	script *fake.Scripted
 	limits *fake.Limits
+	code   map[string]fake.ScriptCode // the scripts that the runner of the simulator knows, by their code
+	runner *fake.Scripts
 	ids    *core.IDSource
 	clock  core.Runtime // of the host
 	org    core.OrgID
@@ -100,6 +102,8 @@ func newRig(t *testing.T, w *kernel.World, tools ...fake.Tool) *rig {
 	r := &rig{t: t, w: w, clock: w.Runtime("host"), org: core.OrgID{1}, limits: fake.NewLimits()}
 	r.db, r.kept, r.ids = statemem.New(w.Runtime("store"), shards), journalmem.New(w.Runtime("store")), core.NewIDs(r.clock)
 	r.script = must(fake.NewScripted(r.limits))
+	r.code = map[string]fake.ScriptCode{}
+	r.runner = fake.NewScripts(r.code)
 	r.host = must(fake.NewHost(r.clock, r.script, tools...))
 	check(r.host.Proofs.Set("done", port.ProofResult{
 		State: port.ProofProved, Evidence: port.Evidence{Kind: core.ProofOutsideEvent, ID: "the records agree"},
@@ -141,7 +145,7 @@ func (r *rig) add(name string, id byte, hooks Hooks) *member {
 		Model: guardedModel{m.ports.Model, r, m}, Tools: guardedTools{m.ports.Tools, r, m}, Defs: m.ports.Definitions,
 		Memory: m.ports.Memory, Objects: m.ports.Objects, Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live,
 		Steps: m.ports.Records, Updates: m.ports.Updates, Hooks: hooks, Orders: orders{},
-		Watch: r.watch,
+		Watch: r.watch, Scripts: r.runner,
 	})
 	m.k = shard.New(rt, r.db.Connect(rt), core.CopyID{id}, shard.Config{Address: name, Zone: "zone-1"}, m.e)
 	held.Keeper = m.k

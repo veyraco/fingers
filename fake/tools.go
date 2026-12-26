@@ -305,7 +305,8 @@ func (g *Tools) plan(rc port.RunContext, call port.ToolCall) (port.ToolPlan, err
 	if call.Number == 0 || call.ProviderID == "" && call.ExternalID == "" {
 		return port.ToolPlan{}, errors.New("fake: a call needs its number and an id")
 	}
-	if fromOutside := call.Origin == port.OriginSandboxScript || call.Origin == port.OriginSDKLoop; fromOutside != (call.ExternalID != "") ||
+	fromOutside := call.Origin == port.OriginSandboxScript || call.Origin == port.OriginSDKLoop || call.Origin == port.OriginScript
+	if fromOutside != (call.ExternalID != "") ||
 		!fromOutside && call.Origin != port.OriginEngineLoop {
 		return port.ToolPlan{}, errors.New("fake: a call needs its origin, and an external id exactly when it comes from outside the engine")
 	}
@@ -332,6 +333,12 @@ func (g *Tools) plan(rc port.RunContext, call port.ToolCall) (port.ToolPlan, err
 
 // planned returns the only plan there is for a tool and its canonical arguments.
 func (g *Tools) planned(rc port.RunContext, name string, canonical []byte) (port.ToolPlan, error) {
+	if name == ScriptTool {
+		return port.ToolPlan{
+			Tool: name, Effect: core.EffectReads, Scope: core.ScopeInside, Canonical: canonical, Script: true,
+			Digest: core.DigestOf(name, canonical), Approval: port.ApprovalNone, MaxBytes: 128 << 10,
+		}, nil
+	}
 	if name == searchTool {
 		return port.ToolPlan{
 			Tool: name, Effect: core.EffectReads, Scope: core.ScopeInside, Canonical: canonical,

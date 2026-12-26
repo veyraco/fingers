@@ -72,6 +72,8 @@ const (
 	OriginSandboxScript CallOrigin = 2
 	// OriginSDKLoop is a call of the loop of a vendor's SDK (FG8).
 	OriginSDKLoop CallOrigin = 3
+	// OriginScript is a question of a script that the tool script__run runs (port.ScriptRunner). It has an ExternalID.
+	OriginScript CallOrigin = 4
 )
 
 // ToolCall is one tool call the model asked for (FG22, FG32).
@@ -132,7 +134,10 @@ type ToolPlan struct {
 	Digest    core.Digest  // core.DigestOf(Tool, Canonical)
 	Approval  ApprovalNeed // what the call waits for before it runs
 	Sandbox   bool         // a sandbox tool: goes through SandboxBroker
-	MaxBytes  int          // the tool's own result limit (TL lines)
+	// Script marks the tool that runs a script (script__run). The engine runs it itself, through ScriptRunner: the call
+	// runs alone and has no change row of its own, because every change that the script makes has one.
+	Script   bool
+	MaxBytes int // the tool's own result limit (TL lines)
 	// Money says whether the call moves money. The owner of the tool says so; a gateway that does not know leaves it zero.
 	// Whatever is not core.MoneyNo counts as money: after a payment of an earlier attempt such a call waits for a person.
 	Money core.Money

@@ -212,10 +212,11 @@ type past struct {
 	repeated []core.Digest       // the calls that got the result of a change of an earlier attempt
 	used     map[core.Digest]int // the calls that got their result since the run parked last, or since it began, by digest
 
-	compacted *journalv1.Compacted // the last compaction
-	fresh     bool                 // no answer came after it
-	changing  map[CallName]bool    // the calls that change something
-	replaces  map[CallName]string  // the key of each successful result that names one
+	compacted *journalv1.Compacted          // the last compaction
+	fresh     bool                          // no answer came after it
+	changing  map[CallName]bool             // the calls that change something
+	replaces  map[CallName]string           // the key of each successful result that names one
+	asked     map[[2]uint32]*scriptQuestion // the questions of scripts, by turn and number
 }
 
 // open returns the answer that the run was in the middle of: calls of it have no result, or nobody has looked yet whether
@@ -351,9 +352,45 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			p.flag(m.GetPrivateRead(), m.GetHosts())
 		case *journalv1.ScriptCalls: // the model saw neither the calls nor the results, so they add no block
 			p.flag(m.GetPrivateRead(), m.GetHosts())
+			p.scriptChanges(m)
 		}
 	}
 	return p, nil
+}
+
+// scriptQuestion is what the journal holds of one question of a script.
+type scriptQuestion struct {
+	effect   core.EffectKind
+	parent   uint16 // the call of script__run
+	answered bool   // it has its result
+	lost     bool   // it made a change, and nobody knows what it returned: counted, and still without a result
+}
+
+// scriptChanges counts the changes that the questions of scripts made. A call and its result can stand in two entries.
+func (p *past) scriptChanges(m *journalv1.ScriptCalls) {
+	for _, c := range m.GetCalls() {
+		if p.asked == nil {
+			p.asked = map[[2]uint32]*scriptQuestion{}
+		}
+		p.asked[[2]uint32{m.GetTurn(), c.GetCall().GetNumber()}] = &scriptQuestion{
+			effect: core.EffectKind(c.GetCall().GetEffect()), parent: uint16(m.GetParent()),
+		}
+	}
+	for _, r := range m.GetResults() {
+		q := p.asked[[2]uint32{m.GetTurn(), r.GetNumber()}]
+		if q == nil {
+			continue
+		}
+		status := port.ToolStatus(r.GetStatus())
+		if !q.lost && questionChanged(q.effect, status, r.GetReused()) {
+			p.totals.Changes++
+		}
+		if status == port.ToolUnknown && q.effect.Changes() {
+			q.lost = true
+		} else {
+			q.answered = true
+		}
+	}
 }
 
 // flag adds what an entry says about the run.
@@ -419,6 +456,12 @@ func spent(t *journalv1.Totals, calls []*journalv1.ModelCall) {
 // madeChange reports whether a result says that a call changed something in this attempt.
 func madeChange(effect core.EffectKind, status port.ToolStatus, reused bool) bool {
 	return effect.Valid() && effect.Changes() && (status == port.ToolOK || status == port.ToolReplayed) && !reused
+}
+
+// questionChanged is madeChange for a question of a script. A change with the status unknown is one whose row says that it
+// was made (actor.settleQuestion): toolcall gives no result to a change of which nobody knows that.
+func questionChanged(effect core.EffectKind, status port.ToolStatus, reused bool) bool {
+	return madeChange(effect, status, reused) || status == port.ToolUnknown && effect.Valid() && effect.Changes()
 }
 
 // results reads the results of the last answer.
