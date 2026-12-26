@@ -50,8 +50,8 @@ func TestFencedWritesChangeNothing(t *testing.T) {
 		"Park":           func(f core.Fence) error { return w.st.Park(ctx, f, parkInput(o, r)) },
 		"EndRun":         func(f core.Fence) error { _, err := w.st.EndRun(ctx, f, doneInput(o, r)); return err },
 		"NoteListed":     func(f core.Fence) error { return w.st.NoteListed(ctx, f, org, r) },
-		"ReturnTry":     func(f core.Fence) error { return w.st.ReturnTry(ctx, f, org, r) },
-		"PauseInterval": func(f core.Fence) error { return w.st.PauseInterval(ctx, f, org, r, time.Time{}) },
+		"ReturnTry":      func(f core.Fence) error { return w.st.ReturnTry(ctx, f, org, r) },
+		"PauseInterval":  func(f core.Fence) error { return w.st.PauseInterval(ctx, f, org, r, time.Time{}) },
 		"CountTry": func(f core.Fence) error {
 			_, _, err := w.st.CountTry(ctx, f, org, r)
 			return err
