@@ -150,9 +150,11 @@ func TestReturnTry(t *testing.T) {
 	count(f, 1, false) // counted under this epoch already, so this reading added nothing
 	giveBack(f, 1)
 
-	dies := func() core.Fence {
+	holder := copyA
+	dies := func() core.Fence { // the holder stops renewing, and the other copy takes its shards
 		w.clock.advance(lease)
-		return w.take(copyB)
+		holder = map[core.CopyID]core.CopyID{copyA: copyB, copyB: copyA}[holder]
+		return w.take(holder)
 	}
 	f = dies()
 	for range 100 {
