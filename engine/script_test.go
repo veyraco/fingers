@@ -260,7 +260,7 @@ func TestScriptClosesWhatItNeverAsksAgain(t *testing.T) {
 // A change that had not been sent keeps its row planned, so that the replay runs it under the same key, and a change that
 // had been sent is not made again. The call of the script has no result, so the park comes after one lost entry: a journal
 // that stays down for longer parks the resumed run once more. With another call beside the script in the answer, the step
-// has results, and they are lost too.
+// has results, and they are lost too: the owner of the other tool is asked again under the same key.
 func TestScriptJournalUnavailable(t *testing.T) {
 	planned, done := core.ChangePlanned, core.ChangeDone
 	for name, c := range map[string]struct {
@@ -318,7 +318,11 @@ func TestScriptJournalUnavailable(t *testing.T) {
 					if j.row().State != core.RunEnded {
 						return // the close entry that the checks below read is not there
 					}
-					if got := r.changes(); !maps.Equal(got, want) || r.count("call set") != len(want) {
+					calls := len(want)
+					if c.beside {
+						calls++ // its result was lost with the step: it is asked for under its key, which changes nothing
+					}
+					if got := r.changes(); !maps.Equal(got, want) || r.count("call set") != calls {
 						t.Errorf("%d calls, and the changes are %v, want %v", r.count("call set"), got, want)
 					}
 					if n := len(r.runner.Jobs()); n != 2 {
