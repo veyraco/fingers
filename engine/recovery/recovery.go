@@ -65,7 +65,7 @@ const (
 	closeTries = 3 // how often the tool gateway is asked for the plan or the fate of a call
 	runTries   = 5 // how often one run is looked after before the others stop waiting for it
 	lookAgain  = 250 * time.Millisecond
-	aloneFor   = 30 * time.Second // the longest a run that is taken up alone keeps the next one waiting (estimate)
+	aloneFor   = 5 * time.Minute  // the longest a run that is taken up alone keeps the next one waiting (estimate)
 )
 
 // ErrJournalLost is why an attempt ends whose journal has lost entries that were confirmed (FG16, FG58). The life cycle

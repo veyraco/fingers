@@ -53,7 +53,7 @@ func compareCursor(r *run, c runstate.RunCursor) int {
 // the answer of the first call was lost, or a new holder goes on with it.
 func (s *Store) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
 	return step(ctx, s, "runstate/BeginRun", "runstate/BeginRun"+answer,
-		func(db *Database, _ time.Time) (runstate.RunRow, error) {
+		func(db *Database, now time.Time) (runstate.RunRow, error) {
 			r, err := db.fenced(f, org, id)
 			if err != nil {
 				return runstate.RunRow{}, err
@@ -63,6 +63,10 @@ func (s *Store) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, id c
 					return runstate.RunRow{}, err
 				}
 				r.row.State = core.RunRunning
+				db.wrote(1)
+			}
+			if r.openInterval() == nil { // the run waited for its turn (PauseInterval)
+				r.startInterval(now, f.Copy)
 				db.wrote(1)
 			}
 			return cloneRun(r.row), nil
@@ -301,7 +305,12 @@ func (s *Store) CrashInterval(ctx context.Context, f core.Fence, in runstate.Cra
 			}
 			iv := r.openInterval()
 			if iv == nil {
-				return nothing{}, noPlace(r)
+				if r.row.State != core.RunPlaced && r.row.State != core.RunRunning {
+					return nothing{}, noPlace(r)
+				}
+				r.startInterval(now, f.Copy)
+				db.wrote(1)
+				return nothing{}, nil
 			}
 			if runstate.CrashClosed(*iv, db.shards[f.Shard]) {
 				return nothing{}, nil
@@ -315,6 +324,24 @@ func (s *Store) CrashInterval(ctx context.Context, f core.Fence, in runstate.Cra
 	return err
 }
 
+// PauseInterval implements runstate.Store.
+func (s *Store) PauseInterval(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID, endedAt time.Time) error {
+	endedAt = endedAt.Truncate(time.Microsecond)
+	_, err := step(ctx, s, "runstate/PauseInterval", "runstate/PauseInterval"+answer,
+		func(db *Database, now time.Time) (nothing, error) {
+			r, err := db.fenced(f, org, id)
+			if err != nil {
+				return nothing{}, err
+			}
+			if iv := r.openInterval(); iv != nil {
+				end, cause := runstate.PausedAt(*iv, db.shards[f.Shard], endedAt, now)
+				db.wrote(r.closeInterval(end, cause))
+			}
+			return nothing{}, nil
+		})
+	return err
+}
+
 // CountTry implements runstate.Store.
 func (s *Store) CountTry(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) (int16, bool, error) {
 	out, err := step(ctx, s, "runstate/CountTry", "runstate/CountTry"+answer,
@@ -323,12 +350,13 @@ func (s *Store) CountTry(ctx context.Context, f core.Fence, org core.OrgID, id c
 			if err != nil {
 				return counted{}, err
 			}
-			if r.row.State != core.RunRunning {
+			if r.row.State == core.RunPlaced {
 				return counted{}, fmt.Errorf("%w: the run is %s", runstate.ErrState, r.row.State)
 			}
 			next, under, spent := runstate.CountedTry(r.row.Tries, r.triedUnder, f.Epoch)
 			if next != r.row.Tries {
 				db.wrote(1)
+				r.lent = r.row.State != core.RunRunning
 			}
 			r.row.Tries, r.triedUnder = next, under
 			return counted{next, spent}, nil
@@ -341,6 +369,24 @@ type counted struct {
 	spent bool
 }
 
+// ReturnTry implements runstate.Store.
+func (s *Store) ReturnTry(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) error {
+	_, err := step(ctx, s, "runstate/ReturnTry", "runstate/ReturnTry"+answer,
+		func(db *Database, _ time.Time) (nothing, error) {
+			r, err := db.fenced(f, org, id)
+			if err != nil {
+				return nothing{}, err
+			}
+			if r.lent && r.triedUnder == f.Epoch && r.row.Tries > 0 {
+				r.row.Tries--
+				r.lent, r.triedUnder = false, 0
+				db.wrote(1)
+			}
+			return nothing{}, nil
+		})
+	return err
+}
+
 // ClearTries implements runstate.Store.
 func (s *Store) ClearTries(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) error {
 	_, err := step(ctx, s, "runstate/ClearTries", "runstate/ClearTries"+answer,
@@ -350,7 +396,7 @@ func (s *Store) ClearTries(ctx context.Context, f core.Fence, org core.OrgID, id
 				return nothing{}, err
 			}
 			if r.row.Tries != 0 {
-				r.row.Tries = 0
+				r.row.Tries, r.lent = 0, false
 				db.wrote(1)
 			}
 			return nothing{}, nil
