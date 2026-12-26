@@ -458,8 +458,9 @@ func madeChange(effect core.EffectKind, status port.ToolStatus, reused bool) boo
 	return effect.Valid() && effect.Changes() && (status == port.ToolOK || status == port.ToolReplayed) && !reused
 }
 
-// questionChanged is madeChange for a question of a script. A change with the status unknown is one whose row says that it
-// was made (actor.settleQuestion): toolcall gives no result to a change of which nobody knows that.
+// questionChanged is madeChange for a result that the engine writes, of a call or of a question of a script. A change with
+// the status unknown is one whose row says that it was made (actor.settleQuestion, lostResult): toolcall gives no result to
+// a change of which nobody knows that.
 func questionChanged(effect core.EffectKind, status port.ToolStatus, reused bool) bool {
 	return madeChange(effect, status, reused) || status == port.ToolUnknown && effect.Valid() && effect.Changes()
 }
@@ -484,7 +485,7 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 				p.repeated = append(p.repeated, core.Digest(digest))
 			}
 		}
-		if madeChange(core.EffectKind(call.GetEffect()), port.ToolStatus(r.GetStatus()), r.GetReused()) {
+		if questionChanged(core.EffectKind(call.GetEffect()), port.ToolStatus(r.GetStatus()), r.GetReused()) {
 			p.totals.Changes++
 		}
 		// A result that failed is no newer state of anything, so it replaces nothing.

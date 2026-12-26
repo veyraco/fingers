@@ -68,12 +68,13 @@ type actor struct {
 	served atomic.Pointer[external] // the same, while requests of the worker are taken
 
 	last     journal.Pos
-	shut     error     // why the journal takes no entry any more; set only for a parked run
-	acked    int32     // the signals that the row says were applied
-	first    []message // what the conversation begins with
-	injected []message // notices that are not in the conversation yet
-	kept     []message // notices that are in it and in the journal, and that no event has told about
-	unsaved  []message // notices that are in it, and in no entry yet
+	shut     error          // why the journal takes no entry any more; set only for a parked run
+	acked    int32          // the signals that the row says were applied
+	first    []message      // what the conversation begins with
+	injected []message      // notices that are not in the conversation yet
+	lostTold []lostQuestion // see actor.settleQuestion
+	kept     []message      // notices that are in it and in the journal, and that no event has told about
+	unsaved  []message      // notices that are in it, and in no entry yet
 	images   map[string]bool
 	told     map[prompt.Limit]bool
 	notes    int
@@ -674,8 +675,10 @@ func (a *actor) lastPair(ctx context.Context, p *past) port.ConnectionRef {
 // waited for a yes and was never sent, so its row stays open for it.
 //
 // What a change that was made returned is taken from its row when the row has it, and nobody is asked. A change that a
-// person said was not made gets a result that says so (FG33). When nobody can say what became of one change, the results
-// that are known are written first, and the run parks.
+// person said was not made gets a result that says so (FG33). When nobody can say what became of one change, or what one
+// that was made returned, the results that are known are written first, and the run parks. A row of the second kind is
+// marked first (runstate.ChangeRow.ResultLost), so that a person can answer: then its call gets a result that says that it
+// is lost, and neither the owner of the tool nor the call is asked again.
 //
 // A command of the sandbox is not settled here, whatever its row says. No owner knows its key, and the sandbox finds the command
 // under it: so the call goes on under the same key, and its row gets the outcome (toolcall, firstEpoch). Only a command whose
@@ -730,6 +733,10 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			}
 			continue
 		}
+		if row.State == core.ChangeDone && row.ResultLost && row.ByPerson { // a person said: go on without the result
+			add(row, c, lostResult(row.Tool))
+			continue
+		}
 		// A run parks between two calls, so in front of its park entry a call that is only planned was never sent. The entry
 		// says this only for the calls of its own epoch: a copy can also park a run that another one was in the middle of.
 		sent := row.State != core.ChangePlanned || p.ended != journal.KindPark || p.endedIn != key.Epoch
@@ -765,6 +772,11 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		case state == core.ChangeUnknown && row.Effect == core.EffectRepeatable: // making it again is no harm
 			a.doubtful = append(a.doubtful, key)
 		case state != core.ChangeRefused || row.State == core.ChangeDone:
+			if row.State == core.ChangeDone {
+				if err := a.loseRow(key); err != nil {
+					return err
+				}
+			}
 			unknown = cmp.Or(unknown, row.Tool)
 		}
 	}
@@ -794,13 +806,18 @@ func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.Chang
 	if !open && !(done && missing) {
 		return false, nil
 	}
+	// A person said: go on without the result. The model learns it with the result of script__run (actor.script).
+	decided := done && row.ResultLost && row.ByPerson
+	if decided && missing {
+		a.lostTold = append(a.lostTold, lostQuestion{turn: row.Key.Turn, parent: q.parent, tool: row.Tool})
+	}
 	var made *port.ToolResult
 	if done {
 		if stored, ok := toolcall.ReadStoredResult(row.ResultRef); ok {
 			made = &stored
 		}
 	}
-	if made == nil {
+	if made == nil && !decided {
 		var state core.ChangeState
 		if state, made, err = a.settleCall(row.Tool, row.Scope, row.Key, row.Sandbox, true); err != nil {
 			return false, err
@@ -814,20 +831,44 @@ func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.Chang
 	if lost && !q.lost {
 		made = &port.ToolResult{Status: port.ToolUnknown, Label: port.LabelOutsideContent}
 	}
+	ask := lost && !decided
+	if ask {
+		if err := a.loseRow(row.Key); err != nil {
+			return false, err
+		}
+	}
 	if made == nil || !missing {
-		return unknown || lost, nil
+		return unknown || ask, nil
 	}
 	planned := toolcall.Planned{
 		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
 		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
 		Key:  row.Key,
 	}
-	return lost, a.recordScript(ctx, row.Key.Turn, q.parent, []toolcall.Result{{Planned: planned, Result: *made}},
+	return ask, a.recordScript(ctx, row.Key.Turn, q.parent, []toolcall.Result{{Planned: planned, Result: *made}},
 		map[uint16]bool{row.Key.Call: true}, q.lost)
 }
 
 // goesOnOutside reports whether the loop of the run runs outside and was left running, because the run stayed here.
 func (a *actor) goesOnOutside() bool { return a.stayed && a.out != nil && !a.out.over }
+
+// lostQuestion is a question of a script whose change was made, whose result is lost, and about which a person said that the
+// run goes on (FG33).
+type lostQuestion struct {
+	turn   core.Turn
+	parent uint16
+	tool   string
+}
+
+// lostResult is what the model is told about such a change: it was made, its result is not known, and a job that it placed
+// is not known to run (FG33, FG58).
+func lostResult(tool string) port.ToolResult {
+	return port.ToolResult{Status: port.ToolUnknown, Label: port.LabelInside, Body: []byte(lostText(tool))}
+}
+
+func lostText(tool string) string {
+	return strings.ReplaceAll(texts.Get("engine/change_result_lost.txt"), "{{name}}", tool)
+}
 
 // latest reports whether no row of the run stands for the same call under a later key than key.
 func latest(rows []runstate.ChangeRow, key core.ToolKey) bool {
@@ -1150,7 +1191,7 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 	for i := range results {
 		r := &results[i]
 		a.callRecord(r)
-		if madeChange(r.plan.Plan.Effect, r.result.Status, r.reused) {
+		if questionChanged(r.plan.Plan.Effect, r.result.Status, r.reused) {
 			a.totals.Changes++
 		}
 		if r.sent && !r.aborted {

@@ -53,7 +53,13 @@ func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult
 		return port.ToolResult{}, err
 	}
 	if ran { // the holder before, or this one before it parked, was in the middle of it
-		return *errorResult(texts.Get("engine/script_interrupted.txt")), nil
+		text := texts.Get("engine/script_interrupted.txt")
+		for _, l := range a.lostTold {
+			if l.turn == turn && l.parent == parent {
+				text += "\n" + lostText(l.tool)
+			}
+		}
+		return *errorResult(text), nil
 	}
 	h := &scriptHost{a: a, b: b, req: req, turn: turn, parent: parent, sent: map[uint16]bool{}}
 	h.deps = a.loop.tools.Nested()

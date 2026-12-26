@@ -260,29 +260,30 @@ func (db *Database) WakeParent(org core.OrgID, parent core.OrderID) (bool, error
 	})
 }
 
-// DecideChange writes what a person says about a change of which nobody knows whether it was made (FG33). A change that was
-// not made is refused; one that was made is done, and result is what the call gets as its result, in the form of
-// toolcall.StoredResult. The row says that a person decided it (runstate.ChangeRow.ByPerson). When the run has no other change
-// of this kind left, it is woken. runstate.CheckDecision says which answers are taken. Who may answer, and the note in the audit
-// log, are the platform's matter.
+// DecideChange writes what a person says about a change that waits for an answer (FG33). runstate.CheckDecision says which
+// answers are taken. Of a change of which nobody knew whether it was made: one that was not made is refused; one that was
+// made is done, and result is what the call gets as its result, in the form of toolcall.StoredResult. Of a change that was
+// made and whose result is lost: made is true, result is empty, the row stays done, and the engine tells the model. The row
+// says that a person decided it (runstate.ChangeRow.ByPerson). When the run has no other change left that waits for an
+// answer, it is woken. Who may answer, and the note in the audit log, are the platform's matter.
 func (db *Database) DecideChange(org core.OrgID, key core.ToolKey, made bool, result string) error {
 	_, err := locked(db, func(db *Database, now time.Time) (nothing, error) {
 		row, r := db.changes[key], db.runs[runKey{org, key.Run}]
 		if key.Org != org || row == nil || r == nil {
 			return nothing{}, runstate.ErrNotFound
 		}
-		if err := runstate.CheckDecision(r.row, *row); err != nil {
+		if err := runstate.CheckDecision(r.row, *row, made, result); err != nil {
 			return nothing{}, err
 		}
-		if made && result == "" {
-			return nothing{}, fmt.Errorf("%w: a change that was made has a result", runstate.ErrInput)
-		}
-		row.State, row.SettledAt, row.ByPerson = core.ChangeRefused, now, true
-		if made {
+		switch {
+		case !made:
+			row.State = core.ChangeRefused
+		case row.State == core.ChangeUnknown:
 			row.State, row.ResultRef = core.ChangeDone, result
 		}
+		row.SettledAt, row.ByPerson = now, true
 		if !slices.ContainsFunc(r.order.changes, func(c *runstate.ChangeRow) bool {
-			return c.Run == key.Run && !c.Sandbox && c.State == core.ChangeUnknown
+			return c.Run == key.Run && runstate.Undecided(*c)
 		}) {
 			r.wake(now)
 		}

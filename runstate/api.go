@@ -91,8 +91,13 @@ type Store interface {
 	// SettleChange writes the end state of a change and, where KeepsResult says so, the
 	// reference of its result. A repeat of the state changes nothing, except that a command of
 	// the sandbox that is done without a result takes the first one that comes: the engine
-	// stores it only when the sandbox is lost before the result is in the journal (FG39).
+	// stores it only when the sandbox is lost before the result is in the journal (FG39). A
+	// repeat of done also clears ResultLost unless a person has answered (ChangeRow).
 	SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, resultRef string) error
+	// MarkResultLost sets ChangeRow.ResultLost on a row that is done, before the run parks to ask a person about it (FG33).
+	// A repeat changes nothing, and neither does a row that a person has answered. A row that is not done, or one of a
+	// command of the sandbox, is ErrState; a row that is not there is ErrNotFound. The write is fenced as SettleChange is.
+	MarkResultLost(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey) error
 	// ChangesOfOrder returns every change row of an order, over all its attempts.
 	ChangesOfOrder(ctx context.Context, org core.OrgID, order core.OrderID) ([]ChangeRow, error)
 	// PaymentsOfTree returns the change rows of a whole job tree that are payments or may be (ChangeRow.MayBePayment), over all
@@ -292,6 +297,11 @@ type ChangeRow struct {
 	// such an answer sets it, together with the state (CheckDecision); SettleChange never does. So nobody compares clocks to
 	// tell a person's "not made" from a refusal of the engine.
 	ByPerson bool
+	// ResultLost says that the row is done and that the engine found nobody who knows what the change returned: a person is
+	// asked whether the run goes on without it (FG33). Only MarkResultLost sets it. A repeat of the state done by
+	// SettleChange clears it while no person has answered: the owner knows the result after all. With ByPerson it says that
+	// a person answered "go on": the row stays done, and nobody is asked again, the owner of the tool neither.
+	ResultLost bool
 	// Money says whether the change moves money, as the plan said when the row was written: the tool can be gone when the next
 	// attempt asks. A row without the value is not known, which counts as money.
 	Money core.Money

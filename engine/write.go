@@ -367,6 +367,10 @@ func (s store) PaymentsOfTree(ctx context.Context, org core.OrgID, root core.Ord
 }
 
 // SettleChange implements runstate.Store.
+func (s store) MarkResultLost(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey) error {
+	return s.try(ctx, func(ctx context.Context) error { return s.Store.MarkResultLost(ctx, f, org, key) })
+}
+
 func (s store) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {
 	return s.try(ctx, func(ctx context.Context) error { return s.Store.SettleChange(ctx, f, org, key, st, ref) })
 }
@@ -444,6 +448,15 @@ func (a *actor) settleCall(
 		}
 	}
 	return state, made, a.settleRow(key, state, kept)
+}
+
+// loseRow marks a row that is done as one whose result nobody knows any more, before the run parks to ask a person (FG33).
+func (a *actor) loseRow(key core.ToolKey) error {
+	err := a.state.MarkResultLost(a.halt.write, a.fence, a.ref.Org, key)
+	if errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 // settleRow writes what became of a call to its row. result is what the row keeps of a change outside, else empty.

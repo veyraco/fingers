@@ -494,19 +494,35 @@ func CheckPark(in ParkInput) error {
 	return nil
 }
 
-// CheckDecision refuses the answer of a person about a change that does not fit the change (FG33). Nobody can answer for a
-// command in a sandbox. A change in any other state than unknown is decided already, which is no fault of the person:
-// somebody else was faster, or the owner answered after all. And the run has to wait for such an answer.
-func CheckDecision(run RunRow, change ChangeRow) error {
+// CheckDecision refuses the answer of a person about a change that does not fit the change (FG33). There are two questions.
+// Of a change whose row is unknown a person says whether it was made; one that was made has a result. Of a change that was
+// made and whose result is lost (ChangeRow.ResultLost) the only answer is "go on without it": made is true and there is no
+// result, because the engine tells the model what is known. It is never turned into not made, which would let the call run
+// again (FG59). Nobody can answer for a command in a sandbox. Every other row is decided already, which is no fault of the
+// person: somebody else was faster, or the owner answered after all. And the run has to wait for such an answer.
+func CheckDecision(run RunRow, change ChangeRow, made bool, result string) error {
+	lost := change.State == core.ChangeDone && change.ResultLost && !change.ByPerson
 	switch {
 	case change.Sandbox:
 		return refused("nobody can say what became of a command in a sandbox")
-	case change.State != core.ChangeUnknown:
+	case change.State != core.ChangeUnknown && !lost:
 		return fmt.Errorf("%w: the change is already decided, it is %s", ErrState, change.State)
 	case run.State != core.RunParked || run.ParkReason != core.ParkChangeUnknown:
 		return fmt.Errorf("%w: the run does not wait for an answer about a change", ErrState)
+	case lost && !made:
+		return refused("the change was made; a person can only say that the run goes on without its result")
+	case lost && result != "":
+		return refused("a result that is lost is not given by a person")
+	case !lost && made && result == "":
+		return refused("a change that was made has a result")
 	}
 	return nil
+}
+
+// Undecided reports whether a person still has to answer about the change (FG33): nobody knows whether it was made, or it
+// was made and its result is lost. A command of a sandbox is never asked about.
+func Undecided(c ChangeRow) bool {
+	return !c.Sandbox && (c.State == core.ChangeUnknown || c.State == core.ChangeDone && c.ResultLost && !c.ByPerson)
 }
 
 // CheckEnd refuses an end input that breaks a rule by itself (FG11 to FG16): the outcome
