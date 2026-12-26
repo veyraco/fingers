@@ -272,6 +272,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 	p := &past{totals: &journalv1.Totals{}, alone: map[core.Epoch]bool{}, applied: map[[16]byte]bool{}, used: map[core.Digest]int{}, changing: map[CallName]bool{}, replaces: map[CallName]string{}}
 	var solid core.Epoch // of the last entry that could follow a call
 	parked := false      // no entry that could follow a call is behind the last park entry
+	tookOver := false    // an open entry of a takeover is behind it
 	next := core.Turn(1) // the turn that a block in front of an answer belongs to
 	add := func(turn core.Turn, blocks ...dialect.Block) {
 		for _, b := range blocks {
@@ -292,14 +293,19 @@ func history(entries []journal.Entry, get load) (*past, error) {
 		before := p.endedIn // of the entry before, whatever it is
 		p.ended, p.endedIn = e.Kind, e.Pos.Epoch
 		switch open, _ := body.(*journalv1.Open); {
-		case e.Kind == journal.KindSteer || e.Kind == journal.KindClose ||
-			open.GetReason() == journalv1.OpenReason_OPEN_REASON_TAKEOVER: // none of them sends a call
-		case open.GetReason() == journalv1.OpenReason_OPEN_REASON_RESUME && !parked:
-			// The park by the row alone was behind these: the last entry that could follow a call, and the last one at all.
-			p.alone[solid], p.alone[before] = true, true
-			parked, solid = false, e.Pos.Epoch
+		case e.Kind == journal.KindSteer || e.Kind == journal.KindClose: // none of them sends a call
+		case open.GetReason() == journalv1.OpenReason_OPEN_REASON_TAKEOVER: // it sends none, but the run goes on behind it
+			tookOver = true
+		case open.GetReason() == journalv1.OpenReason_OPEN_REASON_RESUME && (!parked || tookOver):
+			// The run parked by its row alone behind the last entry, or a copy that took the run over went on without an entry
+			// in front of its calls and did so.
+			p.alone[before] = true
+			if !parked {
+				p.alone[solid] = true
+			}
+			parked, tookOver, solid = false, false, e.Pos.Epoch
 		default:
-			parked, solid = e.Kind == journal.KindPark, e.Pos.Epoch
+			parked, tookOver, solid = e.Kind == journal.KindPark, false, e.Pos.Epoch
 		}
 		if e.Kind == journal.KindResults || e.Kind == journal.KindSteer || e.Kind == journal.KindLoopStart {
 			p.silent = false

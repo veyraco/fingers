@@ -307,10 +307,11 @@ func fate(entries []journal.Entry) (closed *journalv1.Close, parked *journalv1.P
 // planned in that epoch was never sent.
 //
 // It is zero too when the run parked by its row alone before in that epoch, which the journal shows by a resume without a park
-// entry in front: a change may have been sent then and its row left planned, so the later entry shows nothing about it (FG33).
+// entry in front, or with only the open entries of takeovers between: a change may have been sent then and its row left
+// planned, so the later entry shows nothing about it (FG33).
 func parkedEpoch(entries []journal.Entry) (epoch core.Epoch, err error) {
-	parked := false
-	var last core.Epoch // of the entry before, whatever it is
+	parked, tookOver := false, false // tookOver: an open entry of a takeover is behind the last park entry
+	var last core.Epoch              // of the entry before, whatever it is
 	alone := map[core.Epoch]bool{}
 	for _, e := range entries {
 		var reason journalv1.OpenReason
@@ -324,13 +325,20 @@ func parkedEpoch(entries []journal.Entry) (epoch core.Epoch, err error) {
 		before := last
 		last = e.Pos.Epoch
 		switch {
-		case e.Kind == journal.KindClose || e.Kind == journal.KindSteer || reason == journalv1.OpenReason_OPEN_REASON_TAKEOVER:
+		case e.Kind == journal.KindClose || e.Kind == journal.KindSteer:
 			continue
-		case reason == journalv1.OpenReason_OPEN_REASON_RESUME && !parked:
-			// The park by the row alone was behind these: the last entry that could follow a call, and the last one at all.
-			alone[epoch], alone[before] = true, true
+		case reason == journalv1.OpenReason_OPEN_REASON_TAKEOVER:
+			tookOver = true
+			continue
+		case reason == journalv1.OpenReason_OPEN_REASON_RESUME && (!parked || tookOver):
+			// The run parked by its row alone behind the last entry, or a copy that took the run over went on without an entry
+			// in front of its calls and did so.
+			alone[before] = true
+			if !parked {
+				alone[epoch] = true
+			}
 		}
-		parked, epoch = e.Kind == journal.KindPark, e.Pos.Epoch
+		parked, tookOver, epoch = e.Kind == journal.KindPark, false, e.Pos.Epoch
 	}
 	if !parked || alone[epoch] {
 		return 0, nil

@@ -40,6 +40,11 @@ func TestParkedEpoch(t *testing.T) {
 			start, answer, open(2, journalv1.OpenReason_OPEN_REASON_TAKEOVER), open(2, journalv1.OpenReason_OPEN_REASON_RESUME),
 			entry(2, journal.KindPark, nil),
 		}, 0},
+		"by the row alone behind a park entry and a takeover": {[]journal.Entry{
+			start, answer, park, open(2, journalv1.OpenReason_OPEN_REASON_TAKEOVER), open(2, journalv1.OpenReason_OPEN_REASON_RESUME),
+			entry(2, journal.KindPark, nil),
+		}, 0},
+		"parked, then taken over":               {[]journal.Entry{start, answer, park, open(2, journalv1.OpenReason_OPEN_REASON_TAKEOVER), entry(2, journal.KindClose, nil)}, 1},
 		"a takeover in front of the park entry": {[]journal.Entry{start, answer, open(2, journalv1.OpenReason_OPEN_REASON_TAKEOVER), entry(2, journal.KindPark, nil)}, 2},
 		"the last park was by the row alone":    {[]journal.Entry{start, park, resume, answer}, 0},
 	} {

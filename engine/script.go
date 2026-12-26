@@ -407,7 +407,7 @@ func (a *actor) recordScript(
 			return err
 		}
 		a.callRecord(r)
-		if err := a.answered(r); err != nil { // a row left planned for the replay has been looked after (settleQuestion)
+		if err := a.answered(ctx, r); err != nil { // a row left planned for the replay has been looked after (settleQuestion)
 			return err
 		}
 		if !counted && questionChanged(r.plan.Plan.Effect, r.result.Status, r.reused) {

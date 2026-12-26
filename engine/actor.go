@@ -39,12 +39,15 @@ type actor struct {
 	// The calls of the run that may be made again and that were sent before it came here. Nobody knows what became of them.
 	doubtful []core.ToolKey
 	// The rows that were planned before the run came here, have no result yet and are left for their first keys: those of the
-	// commands of the sandbox, and those of changes outside it that this epoch planned and never sent. See reconcile, answered
-	// and closeCommands.
+	// commands of the sandbox, and those of changes outside it that this epoch planned. Those in doubtful may have been sent.
+	// See reconcile, answered and closeCommands.
 	commands []*runstate.ChangeRow
 	// The call of script__run that asked a question row of commands, by the key of the row; no entry for a question that
 	// stands in no journal entry (see scriptOver).
 	parents map[core.ToolKey]uint16
+	// The tool of a question that may have been sent, that its script did not ask again and of which nobody can say whether
+	// it was made. The run parks behind the entry with the result of script__run (closeQuestion, results).
+	unasked string
 
 	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
 	unused  func(yes []core.Digest) []core.Digest
@@ -840,11 +843,7 @@ func (a *actor) settleQuestion(
 	done := row.State == core.ChangeDone
 	open := row.State == core.ChangePlanned || row.State == core.ChangeUnknown
 	missing := q != nil && !q.answered
-	planned := toolcall.Planned{
-		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
-		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
-		Key:  row.Key,
-	}
+	planned := questionOf(row)
 	unsent := row.State == core.ChangePlanned && (q == nil || missing && p.parkShows(row.Key.Epoch))
 	switch {
 	case row.State == core.ChangePlanned && row.Key.Epoch == a.fence.Epoch && (q == nil || missing):
@@ -1042,8 +1041,8 @@ func (a *actor) closeQuestions() error {
 }
 
 // closeCommands writes what is known of the calls that were left for their first keys and have no result, because the attempt ends
-// now: commands of the sandbox, and changes outside it that were planned and never sent. Nobody can be asked: a call that was
-// never sent did not run, and nobody knows it of any other.
+// now: commands of the sandbox, and changes outside it that were planned. Nobody is asked: a call that was never sent did not
+// run, and of one that may have been sent (doubtful) nobody knows it.
 func (a *actor) closeCommands() error {
 	for _, row := range a.commands {
 		if err := a.closeCommand(row.Key); err != nil {
@@ -1065,14 +1064,12 @@ func (a *actor) closeCommand(key core.ToolKey) error {
 // answered looks after the rows of a call that was left for its first key and has a result now (see closeCommands). The row under
 // which the call went on says already what became of it. When the call went on under another key, because the tool gateway gave no
 // plan or another one than the first time, nobody comes back to its first row, so that is written here as closeCommands does it.
-func (a *actor) answered(r *callResult) error {
-	var rest []*runstate.ChangeRow
+func (a *actor) answered(ctx context.Context, r *callResult) error {
+	var rest, over []*runstate.ChangeRow
 	for _, row := range a.commands {
 		switch {
 		case a.scriptOver(row.Key, r):
-			if err := a.closeCommand(row.Key); err != nil {
-				return err
-			}
+			over = append(over, row)
 		case row.Key.Call != r.Number:
 			rest = append(rest, row)
 		case row.Key != r.plan.Key || row.Digest != r.plan.Plan.Digest:
@@ -1082,7 +1079,41 @@ func (a *actor) answered(r *callResult) error {
 		}
 	}
 	a.commands = rest
+	for _, row := range over { // recording a result comes back here, so the list stands first
+		if err := a.closeQuestion(ctx, row, r); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// closeQuestion closes the row of a question that the script of the call r did not ask again. When the question may have been
+// sent and the run goes on, its owner is asked first: a change that was made counts and is recorded as settleQuestion does,
+// and when nobody can say whether it was made, a person is asked (FG33).
+func (a *actor) closeQuestion(ctx context.Context, row *runstate.ChangeRow, r *callResult) error {
+	if r.aborted || !slices.Contains(a.doubtful, row.Key) {
+		return a.closeCommand(row.Key)
+	}
+	state, made, err := a.settleCall(row.Tool, row.Scope, row.Key, row.Sandbox, true)
+	switch {
+	case err != nil:
+		return err
+	case made != nil:
+		return a.recordScript(ctx, row.Key.Turn, r.Number, []toolcall.Result{{Planned: questionOf(row), Result: *made}},
+			map[uint16]bool{row.Key.Call: true}, false, 0)
+	case state == core.ChangeUnknown && row.Effect != core.EffectRepeatable:
+		a.unasked = cmp.Or(a.unasked, row.Tool)
+	}
+	return nil
+}
+
+// questionOf returns a question of a script as it was planned, from its row.
+func questionOf(row *runstate.ChangeRow) toolcall.Planned {
+	return toolcall.Planned{
+		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
+		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
+		Key:  row.Key,
+	}
 }
 
 // scriptOver reports whether key is that of a question of a script whose call r has a result now. Nobody runs that script
@@ -1242,7 +1273,7 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 				return err
 			}
 		}
-		if err := a.answered(r); err != nil {
+		if err := a.answered(ctx, r); err != nil {
 			return err
 		}
 		var err error
@@ -1299,6 +1330,12 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 		if err := a.e.h.Sandbox.Flags(ctx, a, f.PrivateRead, f.Hosts); err != nil {
 			return err
 		}
+	}
+	// The entry with the result of script__run is written first: the run that goes on finds the row of the question, asks its
+	// owner again and does not run the script a second time.
+	if tool := a.unasked; tool != "" && !a.halt.stopped() {
+		a.unasked = ""
+		return parks(core.ParkChangeUnknown, "nobody can say whether the change by "+tool+" was made")
 	}
 	return a.parkForSubJobs(ctx)
 }
