@@ -222,7 +222,7 @@ func (h *scriptHost) Ask(ctx context.Context, calls []port.ToolCall) ([]port.Too
 			at = todo[out.At].Number
 		}
 		end, onPurpose := errors.AsType[*ending](err)
-		later := at != 0 || onPurpose && end.park != 0
+		later := at != 0 || onPurpose && end.park != 0 || errors.Is(err, errJournal)
 		if settled := h.settle(have, at, later); settled != nil {
 			return nil, settled
 		}

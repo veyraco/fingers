@@ -996,7 +996,7 @@ func (a *actor) closeQuestions() error {
 	for _, row := range a.commands {
 		if int(row.Key.Call) < script.FirstNumber {
 			rest = append(rest, row)
-		} else if err := error(nil); err != nil {
+		} else if err := a.closeCommand(row.Key); err != nil {
 			return err
 		}
 	}
