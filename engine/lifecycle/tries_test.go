@@ -12,7 +12,7 @@ import (
 	"github.com/veyraco/fingers/runstate"
 )
 
-// deadly is a journal whose reading kills the copy that reads it, as often as kills says; below zero it always does.
+// deadly is a journal whose reading kills the copy that reads it, as often as kills says.
 type deadly struct {
 	journal.Store
 	r            *rig
@@ -93,7 +93,7 @@ func TestAJournalThatKillsIsNotReadForEver(t *testing.T) {
 			ctx, rt := context.Background(), r.w.Runtime("test")
 			why := j.row().ParkReason
 			r.relieves()
-			d.kills, d.reads = -1, 0
+			d.kills, d.reads = 8, 0 // more than it may be read
 			j.send(journal.SignalSteer, 1, "a")
 			rt.Sleep(5 * time.Minute)
 			j.send(journal.SignalSteer, 2, "b")
