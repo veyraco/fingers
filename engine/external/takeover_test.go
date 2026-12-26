@@ -207,3 +207,52 @@ func TestAParkOfAnotherCopyInAnExternalRun(t *testing.T) {
 		}
 	})
 }
+
+// A change was made and its row is done, the copy dies before a batch covers it, and the owner forgets what came of it. A
+// person says to go on without the result. That answer is a change that the session does not know of: no loop is started
+// again in this attempt, and the next one gets the answer without a second change (FG33, FG58).
+func TestAPersonsGoOnStartsNoSecondLoop(t *testing.T) {
+	play(t, 5, 8*time.Minute, tools(), func(r *rig) func() {
+		r.takes = nobody
+		r.add("a", 1)
+		rc := r.place(turn("", "set>a"), done())
+		r.next = func(run core.RunID) { r.fake.Script(run, turn("second ", "set>a"), done()) }
+		r.w.OnPoint("a", "runstate/SettleChange/answer", kernel.KillHere().OnlyNth(1))
+		r.later(6*time.Second, func() {
+			r.host.Owner.Forget()
+			r.add("b", 2)
+		})
+		r.later(time.Minute, func() { // the park of the copy that could not take the run over
+			r.parkedFor(rc, core.ParkChangeUnknown)
+			check(r.db.ResumeRun(rc.Org, rc.Run, rc.Handle))
+		})
+		r.later(2*time.Minute, func() { // the owner does not know the result, so a person is asked
+			r.parkedFor(rc, core.ParkChangeUnknown)
+			row := must(r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), rc.Org, rc.Order))[0]
+			if err := r.db.DecideChange(rc.Org, row.Key, true, ""); err != nil {
+				t.Errorf("the answer of the person is refused: %v", err)
+			}
+			check(r.db.ResumeRun(rc.Org, rc.Run, rc.Handle))
+		})
+		return func() {
+			r.changedOnce("a")
+			starts := 0
+			for _, b := range r.bodies(r.runs[0]) {
+				if _, ok := b.(*journalv1.LoopStart); ok {
+					starts++
+				}
+			}
+			if starts != 1 {
+				t.Errorf("the first attempt started %d loops, want 1", starts)
+			}
+			if got := r.rows(rc); !slices.Equal(got, []string{"done"}) {
+				t.Errorf("the rows are %v, want one that is done", got)
+			}
+			if len(r.runs) != 2 {
+				t.Fatalf("there were %d attempts, want 2", len(r.runs))
+			}
+			r.ended(r.runs[0], core.OutcomeFailed)
+			r.ended(r.runs[1], core.OutcomeFinished)
+		}
+	})
+}

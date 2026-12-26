@@ -46,6 +46,7 @@ func TestFencedWritesChangeNothing(t *testing.T) {
 			return err
 		},
 		"SettleChange":       func(f core.Fence) error { return w.st.SettleChange(ctx, f, org, plan.Key, core.ChangeDone, "x") },
+		"MarkResultLost":     func(f core.Fence) error { return w.st.MarkResultLost(ctx, f, org, plan.Key) },
 		"Park":               func(f core.Fence) error { return w.st.Park(ctx, f, parkInput(o, r)) },
 		"EndRun":             func(f core.Fence) error { _, err := w.st.EndRun(ctx, f, doneInput(o, r)); return err },
 		"NoteListed":         func(f core.Fence) error { return w.st.NoteListed(ctx, f, org, r) },

@@ -132,9 +132,6 @@ func (s *Store) MarkResultLost(ctx context.Context, f core.Fence, org core.OrgID
 	}
 	_, err := step(ctx, s, "runstate/MarkResultLost", "runstate/MarkResultLost"+answer,
 		func(db *Database, _ time.Time) (nothing, error) {
-			if _, err := db.fenced(f, org, key.Run); err != nil {
-				return nothing{}, err
-			}
 			row := db.changes[key]
 			switch {
 			case row == nil:

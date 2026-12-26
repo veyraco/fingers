@@ -125,3 +125,14 @@ func TestALostResultIsNeverTurnedIntoNotMade(t *testing.T) {
 		}
 	})
 }
+
+// A lost result that a later attempt gets tells of a change that was counted before, so it counts none again. One of the
+// attempt itself counts.
+func TestAReusedLostResultCountsNoChange(t *testing.T) {
+	if questionChanged(core.EffectRepeatableWithKey, port.ToolUnknown, true) {
+		t.Error("a reused unknown result counts a change")
+	}
+	if !questionChanged(core.EffectRepeatableWithKey, port.ToolUnknown, false) {
+		t.Error("an unknown result of the attempt counts no change")
+	}
+}
