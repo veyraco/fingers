@@ -78,10 +78,13 @@ a script with a lost result (see [Stops and takeovers](#stops-and-takeovers)).
 
 A stop ends the script before its next question. A script whose holder ended in the middle is run again by the next holder
 (see Replay), after the rows of its changes are settled. A change that was made and whose result is not in the journal gets
-it then, so it counts, the run waits for what it placed, and the replay is answered with it. A change that was never sent
-(its question stands in no entry, or the run parked after it) is asked again by the replay: in the same epoch its row stays
-planned and runs under the same key, in a new epoch the row is refused and the replay has a new key. For the same reason a
-park or an unwritable journal in the middle of a step refuses no row, because a refused row closes its key for good. An
+it then, so it counts, the run waits for what it placed, and the replay is answered with it. A change that is only planned
+and whose question has no result is asked again by the replay. In the same epoch its row stays planned and runs under the
+same key, also when it may have been sent, because a run that parked by its row alone has no park entry: the owner gives the
+first result then, and a row that the replay never asks again is closed as unknown in that case. In a new epoch the row of a
+change that was never sent (its question stands in no entry, or the run parked after it) is refused and the replay has a new
+key. For the same reason a park or an unwritable journal in the middle of a step refuses no row, because a refused row closes
+its key for good. An
 unwritable journal also gives the call of `script__run` no result, so it is replayed when the run goes on. A row
 that the replay never asks again is closed when the loop is over. The run parks and a person is asked when nobody
 knows whether a change was made. It does the same when the row says that the change was made, no result is stored and the

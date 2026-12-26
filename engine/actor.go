@@ -801,9 +801,12 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 // nobody can say whether the change was made, or the row says that it was made and nobody knows any more what it returned.
 //
 // A row that is only planned was never sent when the question stands in no entry, because the entry is written before the call
-// goes out, or when the run parked after it in the epoch of the row (see reconcile). The replay asks it again. In the same
-// epoch it does so under the same key, so the row stays planned; it is closed if the script does not ask it any more
-// (closeQuestions, closeCommands). Otherwise the row is refused, and the replay has a new key.
+// goes out, or when the run parked after it in the epoch of the row (see reconcile). The replay asks it again.
+//
+// In the epoch of the row the replay asks every planned question without a result under the same key, also one that may have
+// been sent: a run that parked by its row alone has no park entry. The owner gives the first result then. So the row stays
+// planned; it is closed if the script does not ask it any more (closeQuestions, closeCommands), as unknown when it may have
+// been sent. In a later epoch the row of a call that was never sent is refused, and the replay has a new key.
 func (a *actor) settleQuestion(
 	ctx context.Context, p *past, row *runstate.ChangeRow, notMade bool,
 ) (unknown bool, err error) {
@@ -819,8 +822,11 @@ func (a *actor) settleQuestion(
 	unsent := row.State == core.ChangePlanned &&
 		(q == nil || missing && p.ended == journal.KindPark && p.endedIn == row.Key.Epoch)
 	switch {
-	case unsent && row.Key.Epoch == a.fence.Epoch:
+	case row.State == core.ChangePlanned && row.Key.Epoch == a.fence.Epoch && (q == nil || missing):
 		a.commands = append(a.commands, row)
+		if !unsent {
+			a.doubtful = append(a.doubtful, row.Key)
+		}
 		return false, nil
 	case notMade && missing:
 		return false, a.recordScript(ctx, row.Key.Turn, q.parent,
