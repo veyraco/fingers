@@ -2258,6 +2258,17 @@
    "sha256": "c23ad6205d93014554db1e143ffad9dfd4fe945118d229d7b629a1eeb568b375"
   },
   {
+   "file": "engine/script_changed_course.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The result of a call of script__run whose replay asked other questions than before.",
+   "bytes": 156,
+   "sha256": "9794f15fc5b036f7a71078a87a80f0cdb187313be594e7df36ee1c72e4323494"
+  },
+  {
    "file": "engine/script_code_too_long.txt",
    "source": null,
    "decision": "TL28",
@@ -2377,28 +2388,6 @@
    "note": "Follows a printed text that was cut.",
    "bytes": 60,
    "sha256": "599e419127a62e0021ff68501edfb820d3368c254a0ad6cb7224a9d62d196091"
-  },
-  {
-   "file": "engine/script_interrupted.txt",
-   "source": null,
-   "decision": "TL28",
-   "users": [
-    "engine"
-   ],
-   "note": "The result of a call of script__run that was taken up again after it had made calls.",
-   "bytes": 112,
-   "sha256": "4c4cb908328ea02fface81c84fbe2891b38f07aa9eceeaa649f5257b9ead843d"
-  },
-  {
-   "file": "engine/script_needs_yes.txt",
-   "source": null,
-   "decision": "TL28",
-   "users": [
-    "engine"
-   ],
-   "note": "A question of a script needs a yes.",
-   "bytes": 145,
-   "sha256": "5565d8757b0743bee6f9ff4241364bdac8ecee911cd840a1200155a69342b15b"
   },
   {
    "file": "engine/script_tool_not_named.txt",
