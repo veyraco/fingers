@@ -342,7 +342,7 @@ func (a *actor) alone() error {
 		turn.Store(true)
 		return a.through.Load
 	})
-	for !turn.Load() {
+	for !turn.Load() && !a.halt.stopped() {
 		if err := a.holds(); err != nil {
 			return err
 		}
