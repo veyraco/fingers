@@ -136,7 +136,7 @@ the cache included.
 | --- | --- |
 | `Results` | The `Saver` may shorten a result before it is recorded. It learns the place of the whole text only from the tools of the tool host, and only when the run has the tool `read` to open it. Without a place nothing is cut (GR659) |
 | `CompactJSON` | A JSON result of another tool loses the white space between its values. Numbers and texts keep their bytes |
-| `Prune` | Old results become notes from half of the threshold on. The result of a call that changed something, or may have, never does, because the note invites the model to call again. `bash` counts as such a call |
+| `Prune` | Old results become notes from half of the threshold on. The result of a call that changed something, or may have, never does, because the note invites the model to call again, except a result that a newer one replaces, see below. `bash` counts as such a call |
 | `Continue` | The summary goes on from the cached request |
 | `Route` | A cheaper model may write the summary |
 | `Learn` | The estimate follows the counts that the provider reports |

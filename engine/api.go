@@ -295,8 +295,8 @@ type History struct {
 	// Changing has the calls that changed something or may have. Their results must not be replaced by a note that asks to
 	// run the call again.
 	Changing map[CallName]bool
-	// Replaces has the key of every result that answered with one (port.ToolResult.Replaces): of the results with one key
-	// only the newest stays whole.
+	// Replaces has the key of every successful result that names one (port.ToolResult.Replaces): of the results with one
+	// key only the newest stays whole.
 	Replaces map[CallName]string
 	// Compacted is the entry of the last compaction, nil before the first one.
 	Compacted *journalv1.Compacted
