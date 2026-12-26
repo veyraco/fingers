@@ -251,7 +251,6 @@ func TestScriptReadsAtOnce(t *testing.T) {
 
 // watching is a rule of the host that keeps what it is asked, and refuses the calls of one tool.
 type watching struct {
-	noCallHook
 	refuse string
 	after  []toolcall.Planned
 }
@@ -399,17 +398,18 @@ func TestScriptRunnerHangs(t *testing.T) {
 	})
 }
 
-// A panic of the runner ends the script, not the run.
+// A panic of the runner is counted as a fault and ends the script, not the run.
 func TestScriptRunnerPanics(t *testing.T) {
 	play(t, 1, 10*time.Minute, []fake.Tool{scripted()}, func(r *rig) func() {
-		r.add("a", 1, Hooks{})
+		r.panics = 1
+		m := r.add("a", 1, Hooks{})
 		j := r.place(nil)
 		r.code["break"] = func(func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) { panic("the runner broke") }
 		check(r.script.Add(r.runs(nil, "break"), r.says("Done.")))
 		return func() {
 			j.ended(core.OutcomeFinished)
-			if !strings.Contains(j.texts(), said("script_runner_failed.txt")) {
-				t.Errorf("the model was not told:\n%s", j.texts())
+			if n := m.e.Stats().Panics; n != 1 || !strings.Contains(j.texts(), said("script_runner_failed.txt")) {
+				t.Errorf("%d panics are counted, and the model was told:\n%s", n, j.texts())
 			}
 		}
 	})
