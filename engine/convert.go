@@ -190,19 +190,21 @@ func systemOf(c *journalv1.SystemChange) dialect.Block {
 
 // past is what the journal says about a run.
 type past struct {
-	begun    bool   // the order was written
-	core     []byte // the memory core
-	blocks   []dialect.Block
-	turns    []core.Turn                    // the turn each block belongs to
-	turn     core.Turn                      // the last turn with an answer
-	answer   *answer                        // the last answer
-	calls    map[uint16]*journalv1.ToolCall // its calls by number
-	call     core.CallID                    // the model call that gave the last answer
-	model    port.ConnectionRef             // the pair that gave it; the model name is the provider's
-	pool     string                         // the pool its request was built for, empty when none was known
-	ended    journal.Kind                   // the kind of the last entry
-	endedIn  core.Epoch                     // its epoch
-	notices  []string                       // every text that code added
+	begun   bool   // the order was written
+	core    []byte // the memory core
+	blocks  []dialect.Block
+	turns   []core.Turn                    // the turn each block belongs to
+	turn    core.Turn                      // the last turn with an answer
+	answer  *answer                        // the last answer
+	calls   map[uint16]*journalv1.ToolCall // its calls by number
+	call    core.CallID                    // the model call that gave the last answer
+	model   port.ConnectionRef             // the pair that gave it; the model name is the provider's
+	pool    string                         // the pool its request was built for, empty when none was known
+	ended   journal.Kind                   // the kind of the last entry
+	endedIn core.Epoch                     // its epoch
+	// The epochs in which the run parked by its row alone, without a park entry (see parkShows).
+	alone    map[core.Epoch]bool
+	notices  []string // every text that code added
 	totals   *journalv1.Totals
 	private  bool
 	hosts    []string
@@ -227,6 +229,13 @@ func (p *past) open() *answer {
 		return p.answer
 	}
 	return nil
+}
+
+// parkShows reports whether the journal ends with a park entry that shows that a call which is only planned in the epoch was
+// never sent: a run parks between two calls. When the run parked by its row alone before in that epoch, a change may have
+// been sent in front of that park and its row left planned, so no later park entry of the epoch shows anything (FG33).
+func (p *past) parkShows(epoch core.Epoch) bool {
+	return p.ended == journal.KindPark && p.endedIn == epoch && !p.alone[epoch]
 }
 
 // waits reports whether calls of the last answer have no result.
@@ -260,7 +269,10 @@ type load func(key string) ([]byte, error)
 // history reads the accepted entries of a run (FG27). The blocks come out in the order in which the run added them, so a
 // request built from them has the same bytes as before (FG18): every rule about that order is here and in actor.add.
 func history(entries []journal.Entry, get load) (*past, error) {
-	p := &past{totals: &journalv1.Totals{}, applied: map[[16]byte]bool{}, used: map[core.Digest]int{}, changing: map[CallName]bool{}, replaces: map[CallName]string{}}
+	p := &past{totals: &journalv1.Totals{}, alone: map[core.Epoch]bool{}, applied: map[[16]byte]bool{}, used: map[core.Digest]int{}, changing: map[CallName]bool{}, replaces: map[CallName]string{}}
+	var solid core.Epoch // of the last entry that could follow a call
+	parked := false      // no entry that could follow a call is behind the last park entry
+	tookOver := false    // an open entry of a takeover is behind it
 	next := core.Turn(1) // the turn that a block in front of an answer belongs to
 	add := func(turn core.Turn, blocks ...dialect.Block) {
 		for _, b := range blocks {
@@ -278,7 +290,23 @@ func history(entries []journal.Entry, get load) (*past, error) {
 		if err != nil {
 			return nil, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
 		}
+		before := p.endedIn // of the entry before, whatever it is
 		p.ended, p.endedIn = e.Kind, e.Pos.Epoch
+		switch open, _ := body.(*journalv1.Open); {
+		case e.Kind == journal.KindSteer || e.Kind == journal.KindClose: // none of them sends a call
+		case open.GetReason() == journalv1.OpenReason_OPEN_REASON_TAKEOVER: // it sends none, but the run goes on behind it
+			tookOver = true
+		case open.GetReason() == journalv1.OpenReason_OPEN_REASON_RESUME && (!parked || tookOver):
+			// The run parked by its row alone behind the last entry, or a copy that took the run over went on without an entry
+			// in front of its calls and did so.
+			p.alone[before] = true
+			if !parked {
+				p.alone[solid] = true
+			}
+			parked, tookOver, solid = false, false, e.Pos.Epoch
+		default:
+			parked, tookOver, solid = e.Kind == journal.KindPark, false, e.Pos.Epoch
+		}
 		if e.Kind == journal.KindResults || e.Kind == journal.KindSteer || e.Kind == journal.KindLoopStart {
 			p.silent = false
 		}

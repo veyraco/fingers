@@ -214,7 +214,10 @@ loop such a result is an uncovered change, so no loop is started again in that a
 ([external-loop.md](external-loop.md)).
 
 **When a run ends, no row of it stays planned** (FG33). A row that is known never to have been sent, because the run did
-nothing behind the park of the same epoch, is refused; of any other nobody can say whether it was made.
+nothing behind the park of the same epoch, is refused; of any other nobody can say whether it was made. A park entry proves
+nothing when the run parked by its row alone before in that epoch, which the journal shows by a resume with no park entry in
+front of it, or with only takeovers between. The rows of a script's questions are closed when the call of the script has its
+result; the owner of a change that may have been sent is asked first ([script.md](script.md)).
 
 ## Labels
 

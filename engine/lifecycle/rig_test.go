@@ -53,6 +53,9 @@ type rig struct {
 	doubt     []runstate.ChangeRow                                     // changes of earlier attempts
 	sweeps    time.Duration                                            // how often a copy sweeps; 0 is every second
 
+	written journal.Store     // in place of kept, for the entries of the engine
+	scripts port.ScriptRunner // runs the scripts of script__run; nil: there is none
+
 	rowsAway bool // the rows of ended runs cannot be read just now; a test may change it at any time
 
 	copies []*member
@@ -141,14 +144,18 @@ func (r *rig) add(name string, id byte) *member {
 		RT: rt, Lease: held, State: state, Journal: kept, Sealer: sealer, Objects: m.ports.Objects, Proof: proof,
 		Shards: shards, Approvals: r.approvals, Sandbox: r.sandbox,
 	})
+	written := journal.Store(r.kept)
+	if r.written != nil {
+		written = r.written
+	}
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	m.e = engine.New(engine.Deps{
-		RT: rt, Copy: m.id, Config: engine.Config{Shards: shards}, Lease: held, Journal: r.kept, Signals: r.kept,
+		RT: rt, Copy: m.id, Config: engine.Config{Shards: shards}, Lease: held, Journal: written, Signals: r.kept,
 		Sealer: sealer, State: state, Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families,
 		Model: m.ports.Model, Tools: m.ports.Tools, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
 		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
 		Hooks:  engine.Hooks{Lifecycle: m.life, Recovery: recovering{r, m, sealer}, External: loopOfSDK{r: r, m: m}},
-		Orders: orders{},
+		Orders: orders{}, Scripts: r.scripts,
 	})
 	m.k = shard.New(rt, r.db.Connect(rt), m.id, shard.Config{Address: name, Zone: "zone-1"}, m.e)
 	held.Keeper = m.k
