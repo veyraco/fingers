@@ -261,7 +261,7 @@ func (c *Control) home(ctx context.Context, r engine.ContextRun, size int) {
 	if first == r.Connection() {
 		return
 	}
-	model, err := c.d.Defs.Model(ctx, first)
+	model, err := r.Route(ctx, first)
 	if err != nil {
 		return
 	}
@@ -282,10 +282,7 @@ func (c *Control) summarize(
 		conn, ok := s.saver.RouteModel(compact.SubTaskSummary)
 		// Only a model that the manifest names: the text of an organization goes to no other connection.
 		if ok && conn != s.conn && slices.Contains(r.Context().Manifest.Doc.Models, conn) {
-			model, err := c.d.Defs.Model(ctx, conn)
-			if err == nil {
-				text, err = c.separate(ctx, r, conn, model, in, report)
-			}
+			text, err = c.cheaper(ctx, r, conn, in, report)
 			if err == nil || halted(err) {
 				return text, false, err
 			}
@@ -323,6 +320,23 @@ func (c *Control) goOn(ctx context.Context, r engine.ContextRun, s *state, repor
 	text, err := policy.SummaryHistory.Text(a)
 	report.Continued = err == nil
 	return text, err
+}
+
+// cheaper asks the cheaper model for the summary. A route of it that moved is followed here, built for the new pool and
+// asked at once; the third move is returned like any other refusal of that model.
+func (c *Control) cheaper(
+	ctx context.Context, r engine.ContextRun, conn port.ConnectionRef, in policy.SummaryInput, report *Report,
+) (string, error) {
+	for moves := 1; ; moves++ {
+		model, err := r.Route(ctx, conn)
+		if err != nil {
+			return "", err
+		}
+		text, err := c.separate(ctx, r, conn, model, in, report)
+		if !rerouted(err) || moves == movesAsBusy {
+			return text, err
+		}
+	}
 }
 
 // separate asks with requests of their own, without tools and without cache marks: nobody asks the same again.
@@ -404,10 +418,10 @@ func (c *Control) ask(ctx context.Context, r engine.ContextRun, q question, repo
 	rc := r.Context()
 	stream, err := c.d.Model.Step(ctx, port.StepRequest{
 		Handle: rc.Handle, Org: rc.Org, Run: rc.Run, RootOrder: rc.RootOrder, Call: id, Conn: q.conn, Family: q.model.Family,
-		MaxOutput: outputOf(q.model), Options: q.options, Content: q.content,
+		MaxOutput: outputOf(q.model), Options: q.options, Content: q.content, Pool: r.Pool(q.conn),
 	})
 	if err != nil {
-		return a, c.why(r, err)
+		return a, c.why(r, taken(r, q.conn, err))
 	}
 	defer stream.Close()
 	a, usage, counted, err := read(stream, family.NewReader(q.model))
@@ -418,6 +432,16 @@ func (c *Control) ask(ctx context.Context, r engine.ContextRun, q question, repo
 	}
 	report.count(usage)
 	return a, nil
+}
+
+// taken hands the run the pool record of a route that moved. A record that the run does not take is left out of the
+// error, which is then that of a route that moved without one: the next model of the list.
+func taken(r engine.ContextRun, conn port.ConnectionRef, err error) error {
+	moved, ok := errors.AsType[port.ErrRouteMoved](err)
+	if !ok || moved.Pool == nil || r.Moved(conn, *moved.Pool) == nil {
+		return err
+	}
+	return port.ErrRouteMoved{Started: moved.Started}
 }
 
 // called is the record of one model call of a compaction.

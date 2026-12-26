@@ -216,6 +216,8 @@ These are the numbers of `engine`. `Config` is `engine.Config`, and a value ther
 | Room that the largest answer leaves in its entry | 128 KiB, guess | `answerRoom` | For the plans of its calls and the notices |
 | Read buffer of a stream | 32 KiB, guess | `readBuffer` | |
 | Times in a turn that a conversation which is too long is handed to the context control while no compaction comes about | 3, guess | `tooLongAsks` | Then the run parks |
+| Move of a route that counts as a busy provider, for one step or one question of a compaction | 3 | `movesAsBusy` | Two pools that answer for each other must not ask without a wait |
+| Pool records that a copy remembers | 100, guess | `poolsKept` | The oldest goes first |
 
 ### The life cycle of a run
 

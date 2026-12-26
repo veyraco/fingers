@@ -60,6 +60,7 @@ type actor struct {
 	live  live
 
 	conn   port.ConnectionRef
+	pools  map[port.ConnectionRef]port.PoolRecord // the pool behind a pair, where one is known; replaced, never written to
 	model  dialect.ModelRecord
 	prefix *prompt.Prefix
 	pieces *prompt.Pieces // nil while a waiting run gave them up; nothing else holds the conversation
@@ -98,6 +99,8 @@ type actor struct {
 	call       core.CallID   // the model call of the turn
 	asked      time.Duration
 	retryUntil time.Duration
+	sentPool   string // the pool that the request of the model call in flight was built for
+	moves      int    // the moves of the route that the model call of the turn has met
 	spans      turnTimes
 }
 
@@ -465,6 +468,7 @@ func (a *actor) know(ctx context.Context) error {
 		Manifest: port.ManifestRef{Org: a.ref.Org, Hash: a.row.ManifestHash, Doc: manifest},
 	}
 	a.conn = manifest.Models[0]
+	a.manifestPools(manifest)
 	return nil
 }
 
@@ -629,7 +633,8 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 		return err
 	}
 	if a.out == nil {
-		if err := a.connect(a.lastPair(ctx, p)); err != nil {
+		last := a.resumeLast(ctx, p)
+		if err := a.connect(last); err != nil {
 			return err
 		}
 		if err := a.rebuild(p.blocks); err != nil {
@@ -656,17 +661,28 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 	return a.e.h.Lifecycle.Resume(ctx, a)
 }
 
-// lastPair finds the pair of the manifest that gave the last answer.
-func (a *actor) lastPair(ctx context.Context, p *past) port.ConnectionRef {
+// resumeLast returns the pair that the run is taken up with. When that is the pair of the last answer, it uses the pool of
+// that answer; a pair that stands in for one that was not found stays as the manifest says.
+func (a *actor) resumeLast(ctx context.Context, p *past) port.ConnectionRef {
+	last, found := a.lastPair(ctx, p)
+	if found {
+		a.resumePool(last, p.pool)
+	}
+	return last
+}
+
+// lastPair finds the pair of the manifest that gave the last answer, and reports whether it did. Without it, it returns
+// the pair that the run has.
+func (a *actor) lastPair(ctx context.Context, p *past) (port.ConnectionRef, bool) {
 	for _, c := range a.rc.Manifest.Doc.Models {
 		if c.Connection != p.model.Connection {
 			continue
 		}
 		if m, err := a.e.d.Defs.Model(ctx, c); err == nil && m.Model == p.model.Model {
-			return c
+			return c, true
 		}
 	}
-	return a.conn
+	return a.conn, false
 }
 
 // reconcile looks after the changes that were begun and have no result (FG59). A row under the key of another epoch, or one
@@ -1114,7 +1130,9 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 		return nil
 	}
 	a.spans.model = a.e.d.RT.Steady() - a.asked
-	if _, err := a.append(journal.KindAnswer, answerBody(a.loop.turn, an, a.call, a.conn, planned, noticesBody(a.unsaved))); err != nil {
+	body := answerBody(a.loop.turn, an, a.call, a.conn, planned, noticesBody(a.unsaved))
+	body.Pool = a.sentPool
+	if _, err := a.append(journal.KindAnswer, body); err != nil {
 		return err
 	}
 	an.recorded, a.unsaved = true, nil

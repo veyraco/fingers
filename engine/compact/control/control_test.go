@@ -614,6 +614,9 @@ func TestProviderStaysAway(t *testing.T) {
 		"down, and the backup busy": {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}, backup: port.ErrBusy{}}, waits: true, parks: true},
 		"switched off":              {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}}},
 		"route moved":               {models: both, away: map[port.ConnectionRef]error{first: port.ErrRouteMoved{}}},
+		"route moved to another pool": {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrRouteMoved{Pool: &port.PoolRecord{
+			Pool: "pool-b", Family: dialect.OpenAIChat, Window: 100_000, MaxOutput: 4_000,
+		}}}, waits: true, parks: true},
 		"removed, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrConnectionRemoved{}}},
 		"removed, without a backup": {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrConnectionRemoved{}}, parks: true, reason: core.ParkConnectionRemoved},
 		"used up, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}, parks: true, reason: core.ParkModelConnection, note: "used up"},
@@ -719,14 +722,20 @@ func TestTheOwnModelNeedsAPerson(t *testing.T) {
 // the error, and after an error that a person has to put right that model is not asked again in this run.
 func TestTheCheaperModelIsRefused(t *testing.T) {
 	cheap := fake.ModelAnthropic()
+	moved := port.ErrRouteMoved{Pool: &port.PoolRecord{
+		Pool: "pool-b", Family: dialect.AnthropicMessages, Window: 200_000, MaxOutput: 8_000,
+	}}
 	for name, c := range map[string]struct {
 		refuse error
 		once   bool
+		each   int // how often the cheaper model is asked for one summary
 	}{
-		"used up":        {port.ErrCapReached{}, true},
-		"sign-in failed": {port.ErrAuthFailed{}, true},
-		"unknown model":  {port.ErrUnknownModel{}, true},
-		"busy":           {port.ErrBusy{}, false}, // it may answer the next time
+		"used up":        {port.ErrCapReached{}, true, 1},
+		"sign-in failed": {port.ErrAuthFailed{}, true, 1},
+		"unknown model":  {port.ErrUnknownModel{}, true, 1},
+		"busy":           {port.ErrBusy{}, false, 1}, // it may answer the next time
+		// A move is followed and asked at once; the third move gives the summary to the run's own model.
+		"route moved to another pool": {moved, false, movesAsBusy},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := setup{body: large, models: []port.ConnectionRef{fake.ModelOpenAI(), cheap}, deps: func(d *Deps) {
@@ -745,12 +754,17 @@ func TestTheCheaperModelIsRefused(t *testing.T) {
 			}, func(r *rig) {
 				r.hasEnded(core.OutcomeFinished)
 				done, asked := r.did(Compacted), 0
-				for _, q := range r.questions() {
-					if q.Conn == cheap {
-						asked++
+				questions := r.questions()
+				for i, q := range questions {
+					if q.Conn != cheap {
+						continue
+					}
+					asked++
+					if i+1 == len(questions) || questions[i+1].at != q.at {
+						t.Errorf("the question %d was not followed by another one without a wait", i)
 					}
 				}
-				if want := map[bool]int{true: 1, false: len(done)}[c.once]; len(done) < 2 || asked != want {
+				if want := map[bool]int{true: 1, false: c.each * len(done)}[c.once]; len(done) < 2 || asked != want {
 					t.Fatalf("%d compactions, and the cheaper model was asked %d times", len(done), asked)
 				}
 				for i, p := range done {
@@ -1203,6 +1217,7 @@ func (r *withTools) Context() port.RunContext {
 }
 func (r *withTools) Connection() port.ConnectionRef { return port.ConnectionRef{} }
 func (r *withTools) Note() *any                     { return &r.note }
+func (r *withTools) Model() dialect.ModelRecord     { return r.note.(*state).model }
 
 // Results are made shorter without losing anything: JSON loses only white space, and the saver learns the place of the
 // whole text and the hash of a file only from the tools of the tool host. It learns the place only when the run can open

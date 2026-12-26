@@ -66,6 +66,7 @@ type messagePart struct {
 	Model         string             `json:"model,omitempty"`
 	ThinkingLevel string             `json:"thinking_level,omitempty"`
 	SystemChanges []systemChangePart `json:"system_changes,omitempty"`
+	Pool          string             `json:"pool,omitempty"`
 	Content       []contentPart      `json:"content,omitempty"`
 	StopReason    uint32             `json:"stop_reason,omitempty"`
 	Usage         *usagePart         `json:"usage,omitempty"`

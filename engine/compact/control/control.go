@@ -34,6 +34,9 @@ import (
 	"github.com/veyraco/fingers/toolcall"
 )
 
+// movesAsBusy is the move of one question that counts as a busy provider, as for a step of the engine.
+const movesAsBusy = 3
+
 const (
 	// retryFor is how long a compaction that the run cannot go on without is tried again with one model (RC74).
 	retryFor = 5 * time.Minute
@@ -235,12 +238,21 @@ func (c *Control) OnModelError(
 }
 
 // persist makes a compaction with the model that the run has now, and tries again while the provider is busy or down. The
-// error is that of the last try.
+// error is that of the last try. After a route that moved, the question is built for the new pool and asked at once; the
+// third move counts as a busy provider.
 func (c *Control) persist(ctx context.Context, r engine.ContextRun, moved bool) error {
 	until := c.d.RT.Steady() + retryFor
+	moves := 0
 	for n := 1; ; n++ {
 		err := c.force(ctx, r, moved)
-		if err == nil || !passing(err) {
+		if rerouted(err) {
+			if moves++; moves < movesAsBusy {
+				if halt := r.Ready(0); halt != nil {
+					return halt
+				}
+				continue
+			}
+		} else if err == nil || !passing(err) {
 			return err
 		}
 		again := engine.Backoff(c.random, n)
@@ -287,7 +299,13 @@ func passing(err error) bool {
 	if fault, ok := errors.AsType[*dialect.StreamError](err); ok {
 		return fault.Fault == dialect.FaultRetry
 	}
-	return is[port.ErrBusy](err) || is[port.ErrProviderDown](err) || errors.Is(err, errBroken)
+	return is[port.ErrBusy](err) || is[port.ErrProviderDown](err) || errors.Is(err, errBroken) || rerouted(err)
+}
+
+// rerouted reports whether the question was answered with the pool that the route moved to, which the run has taken.
+func rerouted(err error) bool {
+	moved, ok := errors.AsType[port.ErrRouteMoved](err)
+	return ok && moved.Pool != nil
 }
 
 // ownEnding reports whether the run's next step meets the same error. The engine then parks or ends the run for the right
@@ -375,10 +393,10 @@ func (c *Control) state(r engine.ContextRun) *state {
 	note := r.Note()
 	old, _ := (*note).(*state)
 	conn := r.Connection()
-	if old != nil && old.conn == conn {
+	model := r.Model()
+	if old != nil && old.conn == conn && old.model == model {
 		return old
 	}
-	model := r.Model()
 	s := &state{
 		conn: conn, model: model, threshold: policy.Threshold(int(model.Window), int(model.CompactAt)), levers: AllLevers(),
 		counter: c.counter(r.Context().Org), name: conn.Connection.String() + "/" + conn.Model, notes: map[engine.CallName]string{},

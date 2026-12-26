@@ -199,6 +199,7 @@ type past struct {
 	calls    map[uint16]*journalv1.ToolCall // its calls by number
 	call     core.CallID                    // the model call that gave the last answer
 	model    port.ConnectionRef             // the pair that gave it; the model name is the provider's
+	pool     string                         // the pool its request was built for, empty when none was known
 	ended    journal.Kind                   // the kind of the last entry
 	endedIn  core.Epoch                     // its epoch
 	notices  []string                       // every text that code added
@@ -307,7 +308,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			p.call = core.CallID{}
 			copy(p.call[:], m.GetCallId())
 			copy(p.model.Connection[:], m.GetConnectionId())
-			p.model.Model = m.GetModel()
+			p.model.Model, p.pool = m.GetModel(), m.GetPool()
 			count(p.totals, a)
 			p.silent, p.fresh = len(calls) == 0, false
 			for _, c := range calls {

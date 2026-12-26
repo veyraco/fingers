@@ -56,6 +56,7 @@ type rig struct {
 	parks  []runstate.ParkInput // that the store of the rows took
 	deaf   bool                 // no tool notices the end of its context
 	gap    uint32               // the usual gap between two requests, as the manifests of place name it
+	pools  []port.ManifestPool  // the pool records that the manifests of place come with
 }
 
 // member is one engine copy with its keeper.
@@ -403,9 +404,9 @@ func (r *rig) place(change func(o *runstate.OrderRow), models ...port.Connection
 		models = []port.ConnectionRef{fake.ModelOpenAI()}
 	}
 	m := must(r.host.Definitions.Manifest(r.org, fake.AgentGardener, fake.JobTidy, models...))
-	if r.gap > 0 {
+	if r.gap > 0 || r.pools != nil {
 		doc := *m.Doc
-		doc.GapSeconds = r.gap
+		doc.GapSeconds, doc.Pools = r.gap, r.pools
 		m = must(fake.Seal(r.org, &doc))
 	}
 	rc := must(r.host.Run(r.ids, r.org, m))

@@ -762,6 +762,8 @@ type Answer struct {
 	ThinkingLevel string `protobuf:"bytes,10,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
 	// Changes of the system text or the tools that the request of this turn carried first.
 	SystemChanges []*SystemChange `protobuf:"bytes,11,rep,name=system_changes,json=systemChanges,proto3" json:"system_changes,omitempty"`
+	// The id of the pool that the request was built for; empty when the engine knew of none.
+	Pool          string `protobuf:"bytes,12,opt,name=pool,proto3" json:"pool,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -871,6 +873,13 @@ func (x *Answer) GetSystemChanges() []*SystemChange {
 		return x.SystemChanges
 	}
 	return nil
+}
+
+func (x *Answer) GetPool() string {
+	if x != nil {
+		return x.Pool
+	}
+	return ""
 }
 
 // SystemChange changes named sections of the system text and the tools of the model from
@@ -2932,7 +2941,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x11_ai_credits_milli\"V\n" +
 	"\x06Notice\x128\n" +
 	"\x04kind\x18\x01 \x01(\x0e2$.veyra.fingers.journal.v1.NoticeKindR\x04kind\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\fR\x04text\"\xce\x03\n" +
+	"\x04text\x18\x02 \x01(\fR\x04text\"\xe2\x03\n" +
 	"\x06Answer\x12\x12\n" +
 	"\x04turn\x18\x01 \x01(\rR\x04turn\x12\x17\n" +
 	"\acall_id\x18\x02 \x01(\fR\x06callId\x12#\n" +
@@ -2946,7 +2955,8 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x06family\x18\t \x01(\tR\x06family\x12%\n" +
 	"\x0ethinking_level\x18\n" +
 	" \x01(\tR\rthinkingLevel\x12M\n" +
-	"\x0esystem_changes\x18\v \x03(\v2&.veyra.fingers.journal.v1.SystemChangeR\rsystemChanges\"\xd7\x01\n" +
+	"\x0esystem_changes\x18\v \x03(\v2&.veyra.fingers.journal.v1.SystemChangeR\rsystemChanges\x12\x12\n" +
+	"\x04pool\x18\f \x01(\tR\x04pool\"\xd7\x01\n" +
 	"\fSystemChange\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\fR\x04text\x12C\n" +
 	"\bsections\x18\x02 \x03(\v2'.veyra.fingers.journal.v1.PromptSectionR\bsections\x12I\n" +

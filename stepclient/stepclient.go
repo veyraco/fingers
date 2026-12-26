@@ -43,7 +43,7 @@ func Error(e *stepwire.Error) error {
 	case stepwire.CodeTooLong:
 		return port.ErrTooLong{Started: started}
 	case stepwire.CodeRouteMoved:
-		return port.ErrRouteMoved{Started: started}
+		return port.ErrRouteMoved{Started: started, Pool: poolRecord(e.Pool)}
 	case stepwire.CodeCut:
 		return port.ErrCut{Started: started}
 	case stepwire.CodeCapReached:

@@ -34,6 +34,9 @@ type StepRequest struct {
 	Options   dialect.StepOptions // the other call options; the last hop writes them into the body
 	Content   dialect.Content     // the family's sections, already encoded; relays do not touch them (FG18, FG19)
 	Deadline  time.Time
+	// Pool is the id of the pool the content was built for, empty when the engine knows of none. The hop sends it as
+	// Veyra-Pool. It is a claim of this side: the last hop checks it and answers ErrRouteMoved when it does not hold.
+	Pool string
 }
 
 // StepStream is the answer of one model step (FG31, K7, MT8).
