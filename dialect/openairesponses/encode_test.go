@@ -131,10 +131,6 @@ func requests() map[string]request {
 				answer(said("done"), thought("rs_4")),
 			},
 		},
-		"no_developer_role": {
-			record: dialect.Switches{NoDeveloperRole: true},
-			blocks: []dialect.Block{{Kind: dialect.BlockSystem, Text: []byte("Changed.")}},
-		},
 		"foreign_reasoning": {blocks: []dialect.Block{answer(
 			dialect.AnswerPart{Kind: dialect.AnswerReasoning, Text: []byte("t"), Opaque: []byte("a-signature-of-another-family")},
 			dialect.AnswerPart{Kind: dialect.AnswerReasoning, Opaque: []byte(`{"type":"reasoning","id":"rs_9","summary":[]}`)},

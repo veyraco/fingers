@@ -64,3 +64,4 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-72-1.md](proposal-FX-72-1.md) | Which attempt a payment of the job tree belongs to: the line of a run, the run that placed a sub-job, and the read of the payments of a tree | Accepted, applied by FX-72 |
 | [proposal-FX-73-1.md](proposal-FX-73-1.md) | How the engine learns that a sub-job was cancelled because the run that placed it ended | Applied by FX-73: a mark on the row of the order |
 | [proposal-NEU-22-1.md](proposal-NEU-22-1.md) | The pool record of `route_moved`, the header `Veyra-Pool`, three switches and the reported cost, in the contracts of `dialect` and `port` | Ordered with the job and applied by NEU-22 |
+| [proposal-NEU-25-1.md](proposal-NEU-25-1.md) | The name constant, the registration and the summaries of the reasoning of the family `openai_responses` | Open |
