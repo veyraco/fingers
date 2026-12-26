@@ -1137,7 +1137,7 @@ func (a *actor) scriptOver(key core.ToolKey, r *callResult) bool {
 // visit looks at a parked run for which signals came (FG54). A stop ends it without a place. Other messages stay where they
 // are: the run applies them when somebody gives it a place again.
 func (a *actor) visit() (Verdict, error) {
-	if a.row.ParkReason == core.ParkNoProgress {
+	if a.row.ParkReason == 0 { // PROOF
 		return a.visitUnread()
 	}
 	entries, last, err := a.read()
