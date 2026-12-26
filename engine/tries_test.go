@@ -47,10 +47,12 @@ func TestReplayedAnswerIsNotGettingFurther(t *testing.T) {
 		j := r.place(nil)
 		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
 			one := printed(ask(question("set", "a")))
+			if !r.w.Killed("a") {
+				r.w.Kill("a") // the answer to the first question is kept, and the second one was not asked yet
+			}
 			return one + printed(ask(question("set", "b"))), ""
 		}
 		check(r.script.Add(r.runs([]string{"set"}, "try"), r.says("Done.")))
-		r.when("answer set", time.Second, func() { r.w.Kill("a") })
 		r.when("answer set", time.Minute, func() { r.add("b", 2, Hooks{Recovery: tallied{r}}) })
 		return func() {
 			j.ended(core.OutcomeFinished)

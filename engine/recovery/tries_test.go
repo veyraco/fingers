@@ -173,7 +173,8 @@ func TestStopAfterNoProgress(t *testing.T) {
 func TestHandOverIsNoTry(t *testing.T) {
 	play(t, 5, 10*time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() error {
 		r.add("a", 1)
-		j := r.place(core.PriorityOrdered, slow(r.answer("look>1"), 5*time.Second), slow(r.answer("look>2"), time.Hour))
+		// The first turn still runs when the wait of the hand-over is over, so no turn begins after it on the copy that leaves.
+		j := r.place(core.PriorityOrdered, slow(r.answer("look>1"), 20*time.Second), slow(r.answer("look>2"), time.Hour))
 		r.at(2*time.Second, func() {
 			r.add("b", 2)
 			r.copies[0].drain(func() {})
