@@ -269,16 +269,45 @@ func TestScriptJournalUnavailable(t *testing.T) {
 		beside bool   // the answer has a change of its own before the script
 		parks  int    // and the run is resumed as often
 		rows   []core.ChangeState
+		asked  []string // the questions, a tool and a target each; without them "set a" and "set b"
 	}{
-		"the questions are not recorded":          {"the script", 23, false, 1, []core.ChangeState{planned, planned}},
-		"still down when the run is resumed":      {"the script", 49, false, 2, []core.ChangeState{planned, planned}},
-		"nor are the results of the step":         {"the script", 49, true, 1, []core.ChangeState{done, planned, planned}},
-		"the results of the changes are lost":     {"call set", 23, false, 1, []core.ChangeState{done, done}},
-		"and down when the run is resumed, after": {"call set", 49, false, 2, []core.ChangeState{done, done}},
+		"the questions are not recorded":          {"the script", 23, false, 1, []core.ChangeState{planned, planned}, nil},
+		"still down when the run is resumed":      {"the script", 49, false, 2, []core.ChangeState{planned, planned}, nil},
+		"nor are the results of the step":         {"the script", 49, true, 1, []core.ChangeState{done, planned, planned}, nil},
+		"the results of the changes are lost":     {"call set", 23, false, 1, []core.ChangeState{done, done}, nil},
+		"and down when the run is resumed, after": {"call set", 49, false, 2, []core.ChangeState{done, done}, nil},
+		// The row alone parks these runs too, and the changes that were planned and never sent keep their keys.
+		"the park for a yes is not recorded": {"row setprice planned", 23, false, 1, []core.ChangeState{planned},
+			[]string{"setprice a"}},
+		"the result in front of a yes is lost": {"call set", 23, false, 1, []core.ChangeState{done, planned, planned},
+			[]string{"set a", "setprice b", "set c"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			play(t, 3, 30*time.Minute, []fake.Tool{scripted(), sets(3 * time.Second)}, func(r *rig) func() {
-				r.add("a", 1, Hooks{})
+			play(t, 3, 30*time.Minute, []fake.Tool{scripted(), sets(3 * time.Second), asks()}, func(r *rig) func() {
+				asked := c.asked
+				if asked == nil {
+					asked = []string{"set a", "set b"}
+				}
+				var questions []port.ScriptQuestion
+				var tools []string
+				var yes []port.ToolPlan // of the questions that need one, which a person gives before the run is resumed
+				want := map[string]int{}
+				for _, one := range asked {
+					tool, id, _ := strings.Cut(one, " ")
+					questions, want[id] = append(questions, question(tool, id)), 1
+					if !slices.Contains(tools, tool) {
+						tools = append(tools, tool)
+					}
+					if tool == "setprice" {
+						yes = append(yes, port.ToolPlan{Digest: digest(tool, id)})
+					}
+				}
+				life := &proving{r: r, resumed: func(run Run) {
+					for _, p := range yes {
+						run.Approve(p.Digest)
+					}
+				}}
+				life.m = r.add("a", 1, Hooks{Lifecycle: life})
 				j := r.place(nil)
 				fail := func() {
 					for n := 1; n <= c.tries; n++ { // for more than half a minute
@@ -290,13 +319,12 @@ func TestScriptJournalUnavailable(t *testing.T) {
 					if runs++; runs == 1 && c.from == "the script" {
 						fail()
 					}
-					return printed(ask(question("set", "a"), question("set", "b"))), ""
+					return printed(ask(questions...)), ""
 				}
 				if c.from != "the script" {
 					r.when(c.from, time.Second, fail)
 				}
-				answer := r.runs([]string{"set"}, "try")
-				want := map[string]int{"a": 1, "b": 1}
+				answer := r.runs(tools, "try")
 				if c.beside {
 					answer.Parts = append([]fake.Part{fake.Call("call_beside", "set", arguments("c"))}, answer.Parts...)
 					want["c"] = 1
@@ -306,6 +334,9 @@ func TestScriptJournalUnavailable(t *testing.T) {
 					j.parked(core.ParkJournalUnavailable)
 					if rows := j.rows(); !slices.Equal(rows, c.rows) {
 						t.Errorf("the parked run has the rows %v, want %v", rows, c.rows)
+					}
+					for _, p := range yes {
+						r.host.Tools.Approve(j.rc, p)
 					}
 					j.resume()
 					if c.parks > 1 {
@@ -330,6 +361,9 @@ func TestScriptJournalUnavailable(t *testing.T) {
 					}
 					if n := r.count("park journal_unavailable"); n != c.parks {
 						t.Errorf("the run parked %d times, want %d", n, c.parks)
+					}
+					if said := j.texts(); strings.Contains(said, "no: ") || strings.Contains(said, "key of the call is closed") {
+						t.Errorf("a question of the script failed:\n%s", said)
 					}
 					rows := j.rows()
 					if !slices.Equal(rows, slices.Repeat([]core.ChangeState{done}, len(want))) || int(j.changesCounted()) != len(want) {
