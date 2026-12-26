@@ -67,11 +67,12 @@ const (
 )
 
 type keyRow struct {
-	state   keyState
-	digest  core.Digest
-	result  port.ToolResult // the first result; set when the state is keyDone
-	at      time.Duration   // when the key was seen first
-	waiting []core.Queue    // callers that wait for the first result
+	forgotten bool // Forget took its outcome away
+	state     keyState
+	digest    core.Digest
+	result    port.ToolResult // the first result; set when the state is keyDone
+	at        time.Duration   // when the key was seen first
+	waiting   []core.Queue    // callers that wait for the first result
 }
 
 // ownerCall is a changing call as it arrives at its owner.
@@ -129,7 +130,19 @@ func (o *Owner) Forget() {
 	defer o.mu.Unlock()
 	for _, row := range o.keys {
 		if row.state == keyDone {
-			row.state = keySent
+			row.state, row.forgotten = keySent, true
+		}
+	}
+}
+
+// Remember undoes Forget: the owner knows again what came of the keys that it had lost, as an owner does whose late answer
+// comes after all (FG33, FG59).
+func (o *Owner) Remember() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, row := range o.keys {
+		if row.forgotten && row.state == keySent {
+			row.state, row.forgotten = keyDone, false
 		}
 	}
 }
