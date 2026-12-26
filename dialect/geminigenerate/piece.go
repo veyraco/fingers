@@ -111,6 +111,7 @@ func answerParts(b dialect.Block) (parts [][]byte) {
 		var out []byte
 		switch p.Kind {
 		case dialect.AnswerText:
+			signature = nil // PROOF
 			if len(p.Text) == 0 && len(signature) == 0 {
 				continue
 			}
