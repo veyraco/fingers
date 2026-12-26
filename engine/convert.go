@@ -216,7 +216,7 @@ type past struct {
 	fresh     bool                          // no answer came after it
 	changing  map[CallName]bool             // the calls that change something
 	replaces  map[CallName]string           // the key of each successful result that names one
-	asked     map[[2]uint32]core.EffectKind // the questions of scripts, by turn and number
+	asked     map[[2]uint32]*scriptQuestion // the questions of scripts, by turn and number
 }
 
 // open returns the answer that the run was in the middle of: calls of it have no result, or nobody has looked yet whether
@@ -358,16 +358,30 @@ func history(entries []journal.Entry, get load) (*past, error) {
 	return p, nil
 }
 
+// scriptQuestion is what the journal holds of one question of a script.
+type scriptQuestion struct {
+	effect   core.EffectKind
+	parent   uint16 // the call of script__run
+	answered bool   // it has its result
+}
+
 // scriptChanges counts the changes that the questions of scripts made. A call and its result can stand in two entries.
 func (p *past) scriptChanges(m *journalv1.ScriptCalls) {
 	for _, c := range m.GetCalls() {
 		if p.asked == nil {
-			p.asked = map[[2]uint32]core.EffectKind{}
+			p.asked = map[[2]uint32]*scriptQuestion{}
 		}
-		p.asked[[2]uint32{m.GetTurn(), c.GetCall().GetNumber()}] = core.EffectKind(c.GetCall().GetEffect())
+		p.asked[[2]uint32{m.GetTurn(), c.GetCall().GetNumber()}] = &scriptQuestion{
+			effect: core.EffectKind(c.GetCall().GetEffect()), parent: uint16(m.GetParent()),
+		}
 	}
 	for _, r := range m.GetResults() {
-		if madeChange(p.asked[[2]uint32{m.GetTurn(), r.GetNumber()}], port.ToolStatus(r.GetStatus()), r.GetReused()) {
+		q := p.asked[[2]uint32{m.GetTurn(), r.GetNumber()}]
+		if q == nil {
+			continue
+		}
+		q.answered = true
+		if madeChange(q.effect, port.ToolStatus(r.GetStatus()), r.GetReused()) {
 			p.totals.Changes++
 		}
 	}

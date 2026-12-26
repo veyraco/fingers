@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -58,12 +59,25 @@ func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult
 	h.deps = a.loop.tools.Nested()
 	h.deps.Tools = &scriptGateway{ToolGateway: a.e.d.Tools, h: h}
 	h.deps.Check, h.deps.Start, h.deps.WriteAnswer = h.check, h.start, h.write
-	result, err := script.Run(ctx, a.e.d.RT, a.e.d.Scripts, a.rc, p.Key, req, script.FirstNumber+used, h)
+	begun := a.e.d.RT.Steady()
+	h.deadline = begun + script.Wall
+	result, err := script.Run(ctx, a.e.d.RT, a.e.d.Scripts, a.rc, p.Key, req, script.FirstNumber+used, h.deadline, h)
 	if needs, ok := errors.AsType[*errNeedsYes](err); ok {
-		return *errorResult(strings.ReplaceAll(texts.Get("engine/script_needs_yes.txt"), "{{name}}", needs.tool)), nil
+		result, err = *errorResult(strings.ReplaceAll(texts.Get("engine/script_needs_yes.txt"), "{{name}}", needs.tool)), nil
 	}
+	if err != nil {
+		return port.ToolResult{}, err
+	}
+	// The hook stands around the call of script__run as around every call that ran (CallHook).
+	result, _, err = a.loop.outcome(p, -1, a.e.d.RT.Steady()-begun, toolAnswer{result: result}, true)
 	return result, err
 }
+
+// Waiter implements script.Asker: the runner is awaited as a tool is, so that a stop and a loss end the wait.
+func (h *scriptHost) Waiter() (core.Queue, bool) { return h.b.waiter() }
+
+// Guard implements script.Asker.
+func (h *scriptHost) Guard(fn func() error) error { return h.a.loop.guarded(fn) }
 
 // scriptCalls reads how many questions the scripts of a turn have asked, and whether the call parent was one of those that
 // asked.
@@ -90,12 +104,13 @@ func (a *actor) scriptCalls(turn core.Turn, parent uint16) (used int, ran bool, 
 
 // scriptHost is the engine's side of one script: it implements script.Asker.
 type scriptHost struct {
-	a      *actor
-	b      *batch // of the answer that called script__run
-	deps   *toolcall.Deps
-	req    script.Request
-	turn   core.Turn
-	parent uint16
+	a        *actor
+	b        *batch // of the answer that called script__run
+	deps     *toolcall.Deps
+	req      script.Request
+	turn     core.Turn
+	parent   uint16
+	deadline time.Duration // of the script, on the steady clock
 
 	calls []port.ToolCall    // of the step on its way
 	keyed []toolcall.Planned // those of them that were planned
@@ -122,7 +137,7 @@ func (h *scriptHost) Ask(ctx context.Context, calls []port.ToolCall) ([]port.Too
 		have[number] = true
 		results[int(number)-int(calls[0].Number)] = r.Result
 	}
-	if written := h.record(ctx, out.Results); written != nil {
+	if written := a.recordScript(ctx, h.turn, h.parent, out.Results, h.sent); written != nil {
 		return nil, written
 	}
 	if err == nil && out.Verdict == toolcall.Continue {
@@ -166,6 +181,8 @@ func (h *scriptHost) settle(have map[uint16]bool, at uint16) error {
 // asked. It does not look for a yes: the script has none.
 func (h *scriptHost) check(_ context.Context, p toolcall.Planned) (string, bool, error) {
 	switch {
+	case h.a.e.d.RT.Steady() > h.deadline:
+		return texts.Get("engine/script_wall_time.txt"), false, nil
 	case p.Plan.Sandbox:
 		return texts.Get("engine/script_no_sandbox.txt"), false, nil
 	case p.Plan.Script:
@@ -248,13 +265,15 @@ func toolName(name string) string {
 	return name[:n]
 }
 
-// record writes the results of the questions of a step, and notes what they say about the run. Each has its own entry, so
-// that a large one moves into an object as a result of the model's calls does.
-func (h *scriptHost) record(ctx context.Context, results []toolcall.Result) error {
-	a := h.a
+// recordScript writes the results of questions of the script of the call parent, and notes what they say about the run.
+// Each has its own entry, so that a large one moves into an object as a result of the model's calls does. sent holds the
+// changing calls that may have reached their tool.
+func (a *actor) recordScript(
+	ctx context.Context, turn core.Turn, parent uint16, results []toolcall.Result, sent map[uint16]bool,
+) error {
 	flagged := false
 	for _, res := range results {
-		r := &callResult{ToolCall: res.Call, result: res.Result, reused: res.Reused, sent: h.sent[res.Call.Number]}
+		r := &callResult{ToolCall: res.Call, result: res.Result, reused: res.Reused, sent: sent[res.Call.Number]}
 		r.plan = res.Planned
 		var err error
 		if r.result.Content, err = a.keepImages(r.result.Content); err != nil {
@@ -263,7 +282,7 @@ func (h *scriptHost) record(ctx context.Context, results []toolcall.Result) erro
 		if order := r.result.WaitFor; !order.IsZero() {
 			a.awaits = append(a.awaits, order)
 		}
-		entry := &journalv1.ScriptCalls{Turn: uint32(h.turn), Parent: uint32(h.parent)}
+		entry := &journalv1.ScriptCalls{Turn: uint32(turn), Parent: uint32(parent)}
 		fresh := a.flag(r.result)
 		if flagged = flagged || fresh; fresh {
 			f := a.flags()
@@ -336,6 +355,10 @@ func (g *scriptGateway) Catalogue(ctx context.Context, m port.ManifestRef) (port
 func (g *scriptGateway) Execute(_ context.Context, rc port.RunContext, p port.ToolPlan, key core.ToolKey) (r port.ToolResult, err error) {
 	l := &g.h.a.loop
 	planned := toolcall.Planned{Call: port.ToolCall{Number: key.Call, Tool: p.Tool}, Plan: p, Key: key}
+	// The hook gets the whole question, as Before did: its arguments, its origin and its id.
+	if i := slices.IndexFunc(g.h.keyed, func(k toolcall.Planned) bool { return k.Call.Number == key.Call }); i >= 0 {
+		planned.Call = g.h.keyed[i].Call
+	}
 	err = l.guarded(func() (err error) {
 		answers, ok := g.h.b.waiter()
 		if !ok {

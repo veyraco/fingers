@@ -711,16 +711,11 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			continue
 		}
 		if key.Turn == p.turn && int(key.Call) >= script.FirstNumber {
-			// A question of a script is in no answer. Its script is not run again (actor.script), so a row that nobody
-			// settled is settled here; a change of which nobody knows parks the run.
-			if notMade || row.State != core.ChangePlanned && row.State != core.ChangeUnknown {
-				continue
-			}
-			state, made, err := a.settleCall(row.Tool, row.Scope, key, row.Sandbox, true)
-			switch {
-			case err != nil:
+			doubt, err := a.settleQuestion(ctx, p, row)
+			if err != nil {
 				return err
-			case made == nil && state == core.ChangeUnknown && row.Effect != core.EffectRepeatable:
+			}
+			if doubt {
 				unknown = cmp.Or(unknown, row.Tool)
 			}
 			continue
@@ -784,6 +779,46 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 		return parks(core.ParkChangeUnknown, "nobody can say whether the change by "+unknown+" was made")
 	}
 	return nil
+}
+
+// settleQuestion looks after the change row of a question of a script. A question is in no answer, and its script is not run
+// again (actor.script), so a row that nobody settled is settled here. A change that was made and whose result the holder
+// before did not write gets it now, as scriptHost writes it: it counts, and the run waits for what it placed. unknown means
+// that nobody can say whether the change was made.
+func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.ChangeRow) (unknown bool, err error) {
+	q := p.asked[[2]uint32{uint32(row.Key.Turn), uint32(row.Key.Call)}]
+	done := row.State == core.ChangeDone
+	open := row.State == core.ChangePlanned || row.State == core.ChangeUnknown
+	missing := q != nil && !q.answered
+	if !open && !(done && missing) {
+		return false, nil
+	}
+	var made *port.ToolResult
+	if done {
+		if stored, ok := toolcall.ReadStoredResult(row.ResultRef); ok {
+			made = &stored
+		}
+	}
+	if made == nil {
+		var state core.ChangeState
+		if state, made, err = a.settleCall(row.Tool, row.Scope, row.Key, row.Sandbox, true); err != nil {
+			return false, err
+		}
+		unknown = !done && made == nil && state == core.ChangeUnknown && row.Effect != core.EffectRepeatable
+	}
+	if made == nil && done { // the row says that it was made, and nobody knows any more what it returned
+		made = &port.ToolResult{Status: port.ToolOK, Label: port.LabelOutsideContent}
+	}
+	if made == nil || !missing {
+		return unknown, nil
+	}
+	planned := toolcall.Planned{
+		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
+		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
+		Key:  row.Key,
+	}
+	return false, a.recordScript(ctx, row.Key.Turn, q.parent, []toolcall.Result{{Planned: planned, Result: *made}},
+		map[uint16]bool{row.Key.Call: true})
 }
 
 // goesOnOutside reports whether the loop of the run runs outside and was left running, because the run stayed here.

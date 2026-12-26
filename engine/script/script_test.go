@@ -1,12 +1,16 @@
 package script_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/engine/script"
 	"github.com/veyraco/fingers/fake"
@@ -35,12 +39,17 @@ func (a *asker) Ask(_ context.Context, calls []port.ToolCall) ([]port.ToolResult
 	return out, nil
 }
 
+func (a *asker) Waiter() (core.Queue, bool) { return core.NewRuntime().NewQueue(2), true }
+
+func (a *asker) Guard(fn func() error) error { return fn() }
+
 func run(t *testing.T, a *asker, code fake.ScriptCode) (port.ToolResult, error) {
 	t.Helper()
 	runner := fake.NewScripts(map[string]fake.ScriptCode{"x": code})
 	req := script.Request{Code: "x", Tools: []string{"look"}}
-	return script.Run(context.Background(), core.NewRuntime(), runner, port.RunContext{}, core.ToolKey{}, req,
-		script.FirstNumber, a)
+	rt := core.NewRuntime()
+	return script.Run(context.Background(), rt, runner, port.RunContext{}, core.ToolKey{}, req,
+		script.FirstNumber, rt.Steady()+script.Wall, a)
 }
 
 var look = port.ScriptQuestion{Tool: "look", Arguments: []byte(`{}`)}
@@ -137,5 +146,38 @@ func TestAnswerLimitAndError(t *testing.T) {
 	})
 	if !errors.Is(err, stop) {
 		t.Errorf("the error is %v", err)
+	}
+}
+
+// The error that the runner returns is cut small at a character border, and what was printed and it are shown in 16 KiB.
+func TestErrorCut(t *testing.T) {
+	r, err := run(t, &asker{}, func(func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+		return strings.Repeat("p", script.Shown), strings.Repeat("é", 512<<10) // an error of 1 MiB
+	})
+	notice := len(texts.Get("engine/script_printed_cut.txt")) + 1
+	if err != nil || r.Status != port.ToolError || !r.Truncated || len(r.Body) > script.Shown+notice || !utf8.Valid(r.Body) {
+		t.Fatalf("%d bytes, cut %t, %v", len(r.Body), r.Truncated, err)
+	}
+	if kept := bytes.Count(r.Body, []byte("é")) * len("é"); kept > script.MaxError || kept < script.MaxError-4 {
+		t.Errorf("%d bytes of the error are shown", kept)
+	}
+}
+
+// All answers of one script together are at most 4 MiB: what would pass it does not reach the script.
+func TestAllAnswersLimit(t *testing.T) {
+	a := &asker{answer: func(port.ToolCall) port.ToolResult {
+		return port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: make([]byte, script.MaxAnswer)}
+	}}
+	r, err := run(t, a, func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+		read := 0
+		for range script.MaxAnswers/script.MaxAnswer + 4 {
+			if got := ask(look)[0]; !got.Failed {
+				read += len(got.Body)
+			}
+		}
+		return strconv.Itoa(read), ""
+	})
+	if err != nil || string(r.Body) != strconv.Itoa(script.MaxAnswers) {
+		t.Errorf("the script read %q bytes, %v", r.Body, err)
 	}
 }

@@ -14,6 +14,8 @@ import (
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/toolcall"
 )
 
 // scripted returns the tool script__run of a test.
@@ -92,8 +94,9 @@ func TestScriptChanges(t *testing.T) {
 				t.Errorf("the change rows are %+v", rows)
 			}
 			log := strings.Join(r.log, "\n")
-			journaled, sent := strings.Index(log, "journal script_calls"), strings.Index(log, "call set")
-			if journaled < 0 || sent < journaled {
+			// In front of the first change stand the question and the result of "look", and the question of the change itself.
+			before, _, sent := strings.Cut(log, "call set")
+			if !sent || strings.Count(before, "journal script_calls") < 3 {
 				t.Errorf("a change went out before its question was in the journal:\n%s", log)
 			}
 			if !strings.Contains(j.texts(), "ok: ok") {
@@ -241,6 +244,243 @@ func TestScriptReadsAtOnce(t *testing.T) {
 			}
 			if r.count("call look") != 25 || most != 10 {
 				t.Errorf("%d calls, %d at once", r.count("call look"), most)
+			}
+		}
+	})
+}
+
+// watching is a rule of the host that keeps what it is asked, and refuses the calls of one tool.
+type watching struct {
+	noCallHook
+	refuse string
+	after  []toolcall.Planned
+}
+
+func (w *watching) Before(_ context.Context, _ Run, p toolcall.Planned) (*Refusal, error) {
+	if p.Plan.Tool == w.refuse {
+		return &Refusal{Text: "Not today."}, nil
+	}
+	return nil, nil
+}
+
+func (w *watching) After(_ context.Context, _ Run, p toolcall.Planned, r port.ToolResult) (port.ToolResult, error) {
+	w.after = append(w.after, p)
+	return r, nil
+}
+
+// The rule of the host stands in front of each question: what it refuses does not run, and the script goes on.
+func TestScriptHookRefuses(t *testing.T) {
+	play(t, 2, 10*time.Minute, []fake.Tool{scripted(), looks(0), sets(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{Calls: &watching{refuse: "set"}})
+		j := r.place(nil)
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			one := printed(ask(question("set", "a")))
+			return one + printed(ask(question("look", "b"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"set", "look"}, "try"), r.says("Done.")))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if !strings.Contains(j.texts(), "no: Not today.") || r.count("call set") != 0 || r.count("call look") != 1 {
+				t.Errorf("%d changes and %d reads ran:\n%s", r.count("call set"), r.count("call look"), j.texts())
+			}
+		}
+	})
+}
+
+// The hook after a call gets a question as the hook before it did, and the result of script__run itself.
+func TestScriptHookAfter(t *testing.T) {
+	hook := &watching{}
+	play(t, 1, 10*time.Minute, []fake.Tool{scripted(), looks(0)}, func(r *rig) func() {
+		hook.after = nil
+		r.add("a", 1, Hooks{Calls: hook})
+		j := r.place(nil)
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			return printed(ask(question("look", "a"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"look"}, "try"), r.says("Done.")))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if len(hook.after) != 2 {
+				t.Fatalf("the hook saw %d results, want those of the question and of the script", len(hook.after))
+			}
+			q := hook.after[0].Call
+			if q.Origin != port.OriginScript || q.ExternalID == "" || string(q.Arguments) != arguments("a") {
+				t.Errorf("the hook got the question %+v", q)
+			}
+			if tool := hook.after[1].Plan.Tool; tool != fake.ScriptTool {
+				t.Errorf("the second result is that of %s", tool)
+			}
+		}
+	})
+}
+
+// An emergency stop between two questions ends the script: the next question does not run.
+func TestScriptEmergencyStop(t *testing.T) {
+	play(t, 3, 10*time.Minute, []fake.Tool{scripted(), looks(3 * time.Second), sets(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			one := printed(ask(question("look", "a")))
+			return one + printed(ask(question("set", "b"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"look", "set"}, "try"), r.says("Done.")))
+		r.when("call look", time.Second, func() { r.host.Definitions.Stop(fake.AgentGardener, "it misbehaves") })
+		return func() {
+			j.parked(core.ParkEmergencyStop)
+			if r.count("call set") != 0 || len(r.changes()) != 0 {
+				t.Errorf("changes %v", r.changes())
+			}
+		}
+	})
+}
+
+// A limit that is reached between two questions ends the run before the next question runs.
+func TestScriptLimitReached(t *testing.T) {
+	play(t, 2, 10*time.Minute, []fake.Tool{scripted(), looks(90 * time.Second), sets(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(func(o *runstate.OrderRow) { o.CapActiveSeconds, o.LongestRunSeconds = 60, 60 })
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			one := printed(ask(question("look", "a")))
+			return one + printed(ask(question("set", "b"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"look", "set"}, "try"), r.says("Done.")))
+		return func() {
+			j.ended(core.OutcomeLimit)
+			if r.count("call set") != 0 || len(r.changes()) != 0 {
+				t.Errorf("changes %v", r.changes())
+			}
+		}
+	})
+}
+
+// Two changes of one step of a script run one after the other, in the order in which the script asked them.
+func TestScriptChangesOfOneStep(t *testing.T) {
+	play(t, 3, 10*time.Minute, []fake.Tool{scripted(), sets(time.Second)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			return printed(ask(question("set", "a"), question("set", "b"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"set"}, "try"), r.says("Done.")))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			var ran, targets []string
+			for _, line := range r.log {
+				if line == "call set" || line == "answer set" {
+					ran = append(ran, line)
+				}
+			}
+			for _, c := range r.host.Owner.Changes() {
+				targets = append(targets, c.Target)
+			}
+			if strings.Join(ran, ",") != "call set,answer set,call set,answer set" || strings.Join(targets, ",") != "a,b" {
+				t.Errorf("the calls were %v and changed %v", ran, targets)
+			}
+		}
+	})
+}
+
+// A runner that does not answer is not waited for past the wall time of 5 minutes, and the run goes on.
+func TestScriptRunnerHangs(t *testing.T) {
+	play(t, 2, 10*time.Minute, []fake.Tool{scripted()}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		r.code["hang"] = func(func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			r.w.Runtime("a").Sleep(time.Hour)
+			return "late", ""
+		}
+		check(r.script.Add(r.runs(nil, "hang"), r.says("Done.")))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if !strings.Contains(j.texts(), said("script_wall_time.txt")) {
+				t.Errorf("the model was not told:\n%s", j.texts())
+			}
+		}
+	})
+}
+
+// A panic of the runner ends the script, not the run.
+func TestScriptRunnerPanics(t *testing.T) {
+	play(t, 1, 10*time.Minute, []fake.Tool{scripted()}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		r.code["break"] = func(func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) { panic("the runner broke") }
+		check(r.script.Add(r.runs(nil, "break"), r.says("Done.")))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if !strings.Contains(j.texts(), said("script_runner_failed.txt")) {
+				t.Errorf("the model was not told:\n%s", j.texts())
+			}
+		}
+	})
+}
+
+// Changes of one step that cross the wall time of 5 minutes: none starts after it.
+func TestScriptSlowChanges(t *testing.T) {
+	play(t, 2, 20*time.Minute, []fake.Tool{scripted(), sets(2 * time.Minute)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			return printed(ask(question("set", "a"), question("set", "b"), question("set", "c"), question("set", "d"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"set"}, "try"), r.says("Done.")))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got := r.changes(); len(got) != 3 || got["d"] != 0 {
+				t.Errorf("the changes are %v", got)
+			}
+			if !strings.Contains(j.texts(), said("script_wall_time.txt")) || j.changesCounted() != 3 {
+				t.Errorf("%d changes are counted:\n%s", j.changesCounted(), j.texts())
+			}
+		}
+	})
+}
+
+// The holder dies after changes were made and before their results are in the journal: whoever takes the run over writes
+// them, so that they count. The row of the first is done, that of the second is still planned.
+func TestScriptTakenOverBeforeTheResults(t *testing.T) {
+	play(t, 5, 20*time.Minute, []fake.Tool{scripted(), sets(3 * time.Second)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			return printed(ask(question("set", "a"), question("set", "b"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"set"}, "try"), r.says("Done.")))
+		r.when("answer set", time.Second, func() { r.w.Kill("a") })
+		r.when("answer set", time.Minute, func() { r.add("b", 2, Hooks{}) })
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got := r.changes(); got["a"] != 1 || got["b"] != 1 {
+				t.Errorf("the changes are %v", got)
+			}
+			if n := j.changesCounted(); n != 2 {
+				t.Errorf("the run counts %d changes, want 2", n)
+			}
+		}
+	})
+}
+
+// The same with a call that placed a sub-job: the run that was taken over waits for it.
+func TestScriptTakenOverWaitsForItsSubJob(t *testing.T) {
+	child := core.OrderID{0xc1}
+	play(t, 3, 20*time.Minute, []fake.Tool{scripted(), places(child), sets(3 * time.Second)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		j.subJob(child)
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			return printed(ask(question("order", "a"), question("set", "b"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"order", "set"}, "try"), r.says("Done.")))
+		r.when("call set", time.Second, func() { r.w.Kill("a") })
+		r.when("call set", time.Minute, func() { r.add("b", 2, Hooks{}) })
+		r.when("park sub_job", time.Second, func() {
+			j.endSubJob(child)
+			j.resume()
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if r.count("park sub_job") == 0 {
+				t.Errorf("the run did not wait for its sub-job; the journal is %s", j.kinds())
 			}
 		}
 	})

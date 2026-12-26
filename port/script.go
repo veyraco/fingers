@@ -18,7 +18,9 @@ type ScriptRunner interface {
 	Start(ctx context.Context, rc RunContext, job ScriptJob) (ScriptRun, error)
 }
 
-// ScriptRun is one script on its way (TL28). One task uses it, one method after the other.
+// ScriptRun is one script on its way (TL28). One method runs at a time, each in a task of its own, and Close is asked after
+// the last one returned. The context of a method ends when the engine no longer waits for it, at the latest with the wall
+// time of the script.
 type ScriptRun interface {
 	// Next runs the code until it ends, or until it can go on only with answers: then it returns all questions that it made
 	// up to that point, in the order in which it made them.
