@@ -206,6 +206,21 @@ func TestPauseInterval(t *testing.T) {
 	if held = w.db.Intervals(org, r); len(held) != 3 || !held[2].Open() {
 		t.Fatalf("the intervals are %+v; want a third, open one", held)
 	}
+	// Only a run that has its place can pause.
+	refused := func(id core.RunID, what string) {
+		t.Helper()
+		if err := w.st.PauseInterval(ctx, f, org, id, renewed); !errors.Is(err, runstate.ErrState) {
+			t.Fatalf("a pause of %s run gives %v", what, err)
+		}
+	}
+	w.must(w.st.Park(ctx, f, parkInput(o, r)))
+	refused(r, "a parked")
+	second := w.order(2)
+	ended := w.place(second, 2)
+	w.begin(f, ended)
+	_, err := w.st.EndRun(ctx, f, doneInput(second, ended))
+	w.must(err)
+	refused(ended, "an ended")
 }
 
 func TestFenceDoesNotCoverARunOfAnotherShard(t *testing.T) {
