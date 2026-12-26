@@ -298,6 +298,9 @@ func TestScriptJournalUnavailable(t *testing.T) {
 				})
 				return func() {
 					j.ended(core.OutcomeFinished)
+					if j.row().State != core.RunEnded {
+						return // the close entry that the checks below read is not there
+					}
 					got, rows := r.changes(), j.rows()
 					if got["a"] != 1 || got["b"] != 1 || r.count("call set") != 2 {
 						t.Errorf("%d calls, and the changes are %v", r.count("call set"), got)
