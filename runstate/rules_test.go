@@ -642,3 +642,53 @@ func TestCloseWithAnEndedPlacer(t *testing.T) {
 		t.Errorf("a closed order became %s, %v", got, err)
 	}
 }
+
+// A person answers one of two questions about a change (FG33): was it made, or, of one that was made and whose result is
+// lost, go on without it. The second never says that the change was not made and brings no result, one answer is taken, and
+// a command of a sandbox is never asked about.
+func TestCheckDecision(t *testing.T) {
+	waits := RunRow{State: core.RunParked, ParkReason: core.ParkChangeUnknown}
+	unknown := ChangeRow{State: core.ChangeUnknown}
+	lost := ChangeRow{State: core.ChangeDone, ResultLost: true}
+	answered := ChangeRow{State: core.ChangeDone, ResultLost: true, ByPerson: true}
+	command := ChangeRow{State: core.ChangeDone, ResultLost: true, Sandbox: true}
+	for name, c := range map[string]struct {
+		run    RunRow
+		change ChangeRow
+		made   bool
+		result string
+		want   error
+	}{
+		"an unknown change was made":          {run: waits, change: unknown, made: true, result: "r"},
+		"an unknown change was not made":      {run: waits, change: unknown},
+		"an unknown change without a result":  {run: waits, change: unknown, made: true, want: ErrInput},
+		"go on without a lost result":         {run: waits, change: lost, made: true},
+		"a lost result as not made":           {run: waits, change: lost, want: ErrInput},
+		"a lost result that a person brings":  {run: waits, change: lost, made: true, result: "r", want: ErrInput},
+		"a second answer":                     {run: waits, change: answered, made: true, want: ErrState},
+		"a change that is done":               {run: waits, change: ChangeRow{State: core.ChangeDone}, made: true, want: ErrState},
+		"a run that works":                    {run: RunRow{State: core.RunRunning}, change: lost, made: true, want: ErrState},
+		"a run that waits for something else": {run: RunRow{State: core.RunParked, ParkReason: core.ParkApproval}, change: lost, made: true, want: ErrState},
+		"a command of a sandbox":              {run: waits, change: command, made: true, want: ErrInput},
+	} {
+		if err := CheckDecision(c.run, c.change, c.made, c.result); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+	for name, c := range map[string]struct {
+		change ChangeRow
+		want   bool
+	}{
+		"unknown":                   {change: unknown, want: true},
+		"a lost result":             {change: lost, want: true},
+		"answered":                  {change: answered},
+		"done":                      {change: ChangeRow{State: core.ChangeDone}},
+		"a command of a sandbox":    {change: command},
+		"an unknown command":        {change: ChangeRow{State: core.ChangeUnknown, Sandbox: true}},
+		"a change that was refused": {change: ChangeRow{State: core.ChangeRefused}},
+	} {
+		if got := Undecided(c.change); got != c.want {
+			t.Errorf("%s: undecided is %v, want %v", name, got, c.want)
+		}
+	}
+}

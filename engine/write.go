@@ -366,11 +366,12 @@ func (s store) PaymentsOfTree(ctx context.Context, org core.OrgID, root core.Ord
 	return out, err
 }
 
-// SettleChange implements runstate.Store.
+// MarkResultLost implements runstate.Store.
 func (s store) MarkResultLost(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey) error {
 	return s.try(ctx, func(ctx context.Context) error { return s.Store.MarkResultLost(ctx, f, org, key) })
 }
 
+// SettleChange implements runstate.Store.
 func (s store) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey, st core.ChangeState, ref string) error {
 	return s.try(ctx, func(ctx context.Context) error { return s.Store.SettleChange(ctx, f, org, key, st, ref) })
 }

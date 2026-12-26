@@ -63,4 +63,6 @@ that it was interrupted, and the rows of its changes are settled. A change that 
 journal gets it then, so it counts and the run waits for what it placed. The run parks and a person is asked when nobody
 knows whether a change was made. It does the same when the row says that the change was made, no result is stored and the
 owner does not know the key any more: the change counts, its result stands in the journal as unknown, and it is never
-answered with an empty success, which would pass over a sub-job that it placed.
+answered with an empty success, which would pass over a sub-job that it placed. A person can answer that the run goes on
+without that result ([ownership.md](ownership.md)); the result of `script__run` then also says which change it was and that
+what it returned is lost.
