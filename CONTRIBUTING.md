@@ -101,11 +101,11 @@ Tags are cut by the maintainers: `vX.Y.Z` for the Go module at the root, `dialec
 `tools-vX.Y.Z` for the Rust workspace.
 
 - `dialect/v0.1.0` is cut on the merge commit of FX-08.
-- `dialect/v0.2.0` is cut on the merge commit of FX-45, `dialect/v0.3.0` on the one of FX-56, `dialect/v0.4.0` on the one
-  of FX-63. The root module always requires the newest `dialect` tag, without a `replace`: CI, and everybody
-  who fetches the module, builds it against that tag and not against the folder. So a change of `dialect` that the engine
-  needs takes two pull requests: the first changes `dialect/`, then the tag is cut, and the second raises the line in
-  `go.mod` and uses the change.
+- `dialect/v0.2.0` is cut on the merge commit of FX-45, `dialect/v0.3.0` on the one of FX-56, `dialect/v0.4.0` on the
+  one of FX-63, `dialect/v0.5.0` on the one of NEU-22. The root module always requires the newest `dialect` tag, without
+  a `replace`: CI, and everybody who fetches the module, builds it against that tag and not against the folder. So a
+  change of `dialect` that the engine needs takes two pull requests: the first changes `dialect/`, then the tag is cut,
+  and the second raises the line in `go.mod` and uses the change.
 - A plain `go build`, `go run` or `go test` in a checkout uses the committed `go.work`, and so the folder `dialect/`: code
   that needs an untagged change of `dialect` builds there and fails in CI. Set `GOWORK=off` and
   `GOPRIVATE=github.com/veyraco/*` to build what CI builds; `GOPRIVATE` keeps the request away from the public proxy.

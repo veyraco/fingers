@@ -41,6 +41,7 @@ error codes. Every side compiles against it, so there is one definition of each.
 | `Veyra-Max-Output`, `Veyra-Options` | The call options |
 | `Veyra-Output-Schema` | The form of the answer. Only there when the step asks for one |
 | `Veyra-Sections` | Names and byte lengths of the sections: `tools=120,messages=4096` |
+| `Veyra-Pool` | The pool for which the body was built. A claim from the sandbox side that the last hop checks. Only there when the caller knows a pool |
 | `Veyra-Usage` (trailer) | Token counts, limits and, where the hop knows them, the AI credits of the step, as JSON |
 | `Veyra-Error` (header, or trailer after the first byte) | The error, as JSON |
 
@@ -99,7 +100,7 @@ and only when no byte of the answer had arrived. The code decides, never the HTT
 | `lease_unavailable` | The limits could not be asked | Yes |
 | `cut` | A limit stopped the answer after it had begun, such as the provider's time for one request | No, it would be cut again. The answer ended like one with `StopTimeLimit`: its text stays, a tool call that is not whole is dropped |
 | `too_long` | The conversation does not fit the model | No. Compact it and ask once more |
-| `route_moved` | The run may no longer use this route | No. Go on with the next model of the list |
+| `route_moved` | The run may no longer use this route | No. With a pool record: the same model, built again for that pool. Without: the next model of the list |
 | `limit_reached` | A limit of money, tokens or credits that covers the run | No |
 | `cap_reached` | The account at the provider has used up what it may use | No |
 | `auth_failed` | The provider does not take the credential of the connection | No |
@@ -108,6 +109,28 @@ and only when no byte of the answer had arrived. The code decides, never the HTT
 | `connection_removed`, `provider_off` | The connection is gone, or the provider is switched off | No |
 | `bad_request` | The request itself was refused | No |
 | any other | From a newer release | No. Such a step failed for good |
+
+### The pool of a route
+
+A route can move from one pool of providers to another while a run is going. The hop that notices it answers
+`route_moved`, and `Veyra-Error` can then carry the **pool record** (`stepwire.PoolRecord`):
+
+| Field | What it is |
+| --- | --- |
+| `pool` | The id of the pool: the next `Veyra-Pool` |
+| `family` | The request family to build for |
+| `switches` | Every field of `dialect.Switches`, in snake case; one that is not set is left out |
+| `window`, `max_output` | The context window and the largest answer, in tokens |
+| `images_in` | Whether the model takes images |
+
+- **It names no provider, address, model name or price.** A test holds the list of the fields.
+- **The whole value stays within `stepwire.MaxPoolErrorBytes`** ([limits-and-clock.md](limits-and-clock.md)). The
+  detail, which is for logs, gives way first. A record that still does not fit, or that has no pool, no family, no window
+  or no largest answer (missing or 0), is left out by the writer and by the reader, and the code alone travels: the next
+  model of the list.
+- **Only `route_moved` carries it.**
+- **The engine of this release does not use it yet**: `stepclient` hands on the code alone, so the engine goes on with
+  the next model of the list. `port.ErrRouteMoved.Pool` is the place for it.
 
 ### From the wire to the engine
 
@@ -149,6 +172,9 @@ each release and never change. What a release does with something newer:
 | --- | --- | --- |
 | The AI credits in the trailer | Passes over them | Nothing: a trailer without them means "not known" |
 | The option `stop` and the header `Veyra-Output-Schema` | Passes over them, and the model answers without them | **The last hop gets a new release first**, the programs that set the options after it |
+| The header `Veyra-Pool` (from `dialect/v0.5.0`) | Passes over it, as every older reader does | The hop serves it like a step without a pool |
+| The pool record in `Veyra-Error` | Passes over it, as every older reader does | It goes on with the next model of the list |
+| The switches `ModelInPath`, `VersionInBody`, `CostInUsage` | Does not know them | **The hop that frames the request gets a new release before a connection sets one** |
 | The codes `cut`, `cap_reached`, `auth_failed`, `unknown_model` | Returns the code as it is; its contract calls the step failed for good | The step is not repeated. The text of a `cut` answer is lost until the reader is new |
 
 ## Request families
@@ -167,6 +193,18 @@ bytes on every machine and in every release, because one changed byte empties th
 Differences between providers of one family are data (`dialect.Switches`), never a branch on a name. A family gets
 no hint about the role of a block: what a block is stands in `Block.Kind` and `Block.Author`. The lifetime of a cache
 mark is fixed when the prefix is built and changes only when the prefix is built again.
+
+### A host that names the model in the address, and the cost in the answer
+
+| Switch | Family that reads it | What it does |
+| --- | --- | --- |
+| `ModelInPath` | `anthropic_messages` | `Frame` leaves `model` out of the body. The hop that sends the request puts the name into the path, after it has checked and escaped it |
+| `VersionInBody` | `anthropic_messages` | The text is the body field `anthropic_version`. The headers of the family stay as they are |
+| `CostInUsage` | `openai_chat` | The reader takes `usage.cost`, in US dollars, as `dialect.Usage.CostUSDMicro` with `CostReported` |
+
+The cost is rounded up to whole millionths of a dollar. What is no number, is negative or is above 1,000,000 dollars
+counts as not reported. A later count without a cost keeps the one that was reported. The trailer `Veyra-Usage` does
+not carry it: the hop that reads the stream makes the record.
 
 ### The session of a request as a header
 
