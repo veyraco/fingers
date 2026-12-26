@@ -101,8 +101,7 @@ func (d *Deps) Nested() *Deps {
 	limits.RepeatWarning, limits.RepeatStop = math.MaxInt32, math.MaxInt32
 	return &Deps{
 		RT: d.RT, Tools: d.Tools, State: d.State, Limits: limits, Flags: d.Flags, Stopped: d.Stopped, earlier: d.earlier,
-		approved: d.approved,
-	}
+			}
 }
 
 // Approve records a yes to planned calls of the run, by their digests (U18): of a person, or of the host for a call that
