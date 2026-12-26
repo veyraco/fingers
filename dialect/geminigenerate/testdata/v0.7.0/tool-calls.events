@@ -1,0 +1,10 @@
+reasoning "Two files." ""
+usage 60 40 0 0
+start 0 "c1" "read" "c2lnMg=="
+args 0 "{\"path\":\"a.txt\"}"
+start 1 "gemini-noid-r-1" "read" ""
+args 1 "{\"path\":\"b.txt\"}"
+usage 60 40 25 5
+end 0
+end 1
+stop 2

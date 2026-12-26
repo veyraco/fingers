@@ -1,0 +1,6 @@
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Two files.","thought":true}]},"index":0}],"usageMetadata":{"promptTokenCount":100,"cachedContentTokenCount":40,"totalTokenCount":100},"modelVersion":"gemini-test-001","responseId":"r"}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"c1","name":"read","args":{"path":"a.txt"}},"thoughtSignature":"c2lnMg=="},{"functionCall":{"name":"read","args":{"path":"b.txt"}}}]},"index":0}],"modelVersion":"gemini-test-001","responseId":"r"}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":""}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":100,"cachedContentTokenCount":40,"candidatesTokenCount":20,"thoughtsTokenCount":5,"serviceTier":"standard","aFieldOfTomorrow":{"x":1}},"modelVersion":"gemini-test-001","responseId":"r"}
+
