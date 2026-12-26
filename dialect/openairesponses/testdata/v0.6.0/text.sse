@@ -1,0 +1,22 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_1","status":"in_progress","model":"m-1-2026","service_tier":"auto","usage":null},"sequence_number":0}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"msg_1","type":"message","role":"assistant","content":[]}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"Hel"}
+
+: keep alive
+
+event: response.sparkle.delta
+data: {"type":"response.sparkle.delta","delta":"no"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"lo \"there\"\n"}
+
+event: response.completed
+data: {"type":"response.completed","response":{"status":"completed","model":"m-1-2026","service_tier":"default","usage":{"input_tokens":100,"input_tokens_details":{"cached_tokens":60,"cache_write_tokens":10},"output_tokens":20,"output_tokens_details":{"reasoning_tokens":5},"total_tokens":120}}}
+
+data: [DONE]
+

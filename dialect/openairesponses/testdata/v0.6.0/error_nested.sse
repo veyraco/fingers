@@ -1,0 +1,3 @@
+event: error
+data: {"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"You exceeded your current quota."}}
+
