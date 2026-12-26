@@ -125,7 +125,7 @@ func TestScriptRefusals(t *testing.T) {
 			got := j.texts()
 			for _, want := range []string{
 				said("script_tool_not_named.txt"), said("script_no_sandbox.txt"), said("script_no_nesting.txt"),
-				"the run has no such tool",
+				strings.ReplaceAll(texts.Get("loop/tool_not_found.txt"), "{{name}}", "nosuch"),
 			} {
 				if !strings.Contains(got, want) {
 					t.Errorf("the script was not told %q:\n%s", want, got)
