@@ -113,6 +113,12 @@ func TestPlacedRunWithTriesWaitsForItsTurn(t *testing.T) {
 					r.add("c", 3, Hooks{Recovery: gated{r: r, park: true}})
 				})
 				asked, early, tries := 0, 0, int16(0)
+				// A run that ends by its row alone has no close entry in its journal, so job.ended does not fit.
+				stopped := func() {
+					if row := j.row(); row.State != core.RunEnded || row.Outcome != core.OutcomeStopped {
+						t.Errorf("the run is %s with the outcome %s, want it stopped", row.State, row.Outcome)
+					}
+				}
 				r.when("park ", time.Second, func() {
 					rt := r.w.Runtime("test")
 					asked, tries = r.count("model "), j.row().Tries
@@ -123,7 +129,7 @@ func TestPlacedRunWithTriesWaitsForItsTurn(t *testing.T) {
 						j.send(journal.SignalStop, 1, "")
 						j.wake(WakeSignal)
 						rt.Sleep(time.Minute)
-						j.ended(core.OutcomeStopped) // before its turn
+						stopped() // before its turn
 					}
 					r.note("turn")
 				})
@@ -139,7 +145,7 @@ func TestPlacedRunWithTriesWaitsForItsTurn(t *testing.T) {
 						t.Errorf("the run waited a minute for its turn and held its place for %s", held)
 					}
 					if stop {
-						j.ended(core.OutcomeStopped)
+						stopped()
 						if kinds := j.kinds(); strings.Contains(kinds, "close") {
 							t.Errorf("a run that was stopped before its turn was begun: its journal holds %q", kinds)
 						}

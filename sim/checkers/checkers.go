@@ -296,15 +296,19 @@ func (a *attempt) intervals() error {
 
 // paused reports whether a stretch ends where the pause of a run that waits for its turn ends it: at the last renewal of
 // the copy from which the shard was taken, without an entry of the journal that is newer. That is allowed only after
-// enough takeovers of the shard for the run to be taken up alone.
+// enough takeovers of the shard for the run to be taken up alone. The claims are in the order of the epochs, and the
+// stretch after the pause begins with the turn, which can be some claims later than the one that paused.
 func (a *attempt) paused(by Claim, iv runstate.IntervalRow) bool {
 	takeovers := 0
-	for n := range a.claims {
-		if a.claims[n].Takeover() && !a.claims[n].TakenAt.After(by.TakenAt) {
-			takeovers++
+	for _, c := range a.claims {
+		if !c.Takeover() || c.TakenAt.After(by.TakenAt) {
+			continue
+		}
+		if takeovers++; takeovers >= int(runstate.AloneFrom) && c.Before != nil && iv.EndedAt.Equal(c.Before.RenewedAt) {
+			return true
 		}
 	}
-	return takeovers >= int(runstate.AloneFrom) && by.Before != nil && iv.EndedAt.Equal(by.Before.RenewedAt)
+	return false
 }
 
 // sign is the last sign of life of the copy from which a shard was taken, about this run.

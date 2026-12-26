@@ -155,7 +155,7 @@ func (j *job) intervals(row runstate.RunRow, entries []journal.Entry) error {
 		if want.Before(iv.StartedAt) {
 			want = iv.StartedAt
 		}
-		if !iv.EndedAt.Equal(want) && !(row.Tries >= runstate.AloneFrom && by.previous != nil && iv.EndedAt.Equal(by.previous.RenewedAt)) {
+		if !iv.EndedAt.Equal(want) && !j.r.paused(row.RunShard, by, iv) {
 			return fmt.Errorf("stretch %d ends at %v, want %v", i+1, iv.EndedAt.Sub(began), want.Sub(began))
 		}
 		for _, e := range entries {
@@ -165,6 +165,22 @@ func (j *job) intervals(row runstate.RunRow, entries []journal.Entry) error {
 		}
 	}
 	return nil
+}
+
+// paused reports whether a stretch ends where the pause of a run that waits for its turn ends it: at the last renewal of
+// the holder before, at a takeover no later than by, and after enough takeovers of the shard for the run to be taken up
+// alone. The stretch after it begins with the turn, which can be some takeovers later.
+func (r *rig) paused(shard core.RunShard, by taken, iv runstate.IntervalRow) bool {
+	takeovers := 0
+	for _, g := range r.grants[shard] {
+		if !g.Takeover() || g.TakenAt.After(by.TakenAt) {
+			continue
+		}
+		if takeovers++; takeovers >= int(runstate.AloneFrom) && g.previous != nil && iv.EndedAt.Equal(g.previous.RenewedAt) {
+			return true
+		}
+	}
+	return false
 }
 
 // sign is the last sign of life of the copy from which a shard was taken, about one run.
