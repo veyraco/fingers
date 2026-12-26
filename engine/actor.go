@@ -1120,7 +1120,9 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 		return nil
 	}
 	a.spans.model = a.e.d.RT.Steady() - a.asked
-	if _, err := a.append(journal.KindAnswer, answerBody(a.loop.turn, an, a.call, a.conn, a.sentPool, planned, noticesBody(a.unsaved))); err != nil {
+	body := answerBody(a.loop.turn, an, a.call, a.conn, planned, noticesBody(a.unsaved))
+	body.Pool = a.sentPool
+	if _, err := a.append(journal.KindAnswer, body); err != nil {
 		return err
 	}
 	an.recorded, a.unsaved = true, nil

@@ -24,9 +24,9 @@ import (
 const partsObject = ".parts"
 
 // answerBody is journal write 1: the answer, what the plan says about its calls, and what stood in front of it.
-func answerBody(turn core.Turn, a *answer, call core.CallID, c port.ConnectionRef, pool string, planned []toolcall.Planned, notices []*journalv1.Notice) *journalv1.Answer {
+func answerBody(turn core.Turn, a *answer, call core.CallID, c port.ConnectionRef, planned []toolcall.Planned, notices []*journalv1.Notice) *journalv1.Answer {
 	out := &journalv1.Answer{
-		Turn: uint32(turn), CallId: call[:], ConnectionId: c.Connection[:], Pool: pool, Model: a.author.Model, Family: a.author.Family,
+		Turn: uint32(turn), CallId: call[:], ConnectionId: c.Connection[:], Model: a.author.Model, Family: a.author.Family,
 		ThinkingLevel: a.author.Reasoning, StopReason: uint32(a.stop), Notices: notices,
 		Usage: &journalv1.Usage{
 			Input: a.usage.Input, CachedInput: a.usage.CachedInput, CacheWrite: a.usage.CacheWrite, Output: a.usage.Output,

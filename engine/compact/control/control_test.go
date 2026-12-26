@@ -1206,6 +1206,7 @@ func (r *withTools) Context() port.RunContext {
 }
 func (r *withTools) Connection() port.ConnectionRef { return port.ConnectionRef{} }
 func (r *withTools) Note() *any                     { return &r.note }
+func (r *withTools) Model() dialect.ModelRecord     { return r.note.(*state).model }
 
 // Results are made shorter without losing anything: JSON loses only white space, and the saver learns the place of the
 // whole text and the hash of a file only from the tools of the tool host. It learns the place only when the run can open
