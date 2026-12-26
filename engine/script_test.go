@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -255,19 +256,25 @@ func TestScriptClosesWhatItNeverAsksAgain(t *testing.T) {
 	})
 }
 
-// The journal takes no entry for longer than the engine tries: the run parks, and the call of script__run keeps no result,
-// whether the journal is back when the step ends or the results of the step are lost too. A change that had not been sent
-// keeps its row planned, so that the replay runs it under the same key, and a change that had been sent is not made again.
+// The journal takes no entry for longer than the engine tries: the run parks, and the call of script__run keeps no result.
+// A change that had not been sent keeps its row planned, so that the replay runs it under the same key, and a change that
+// had been sent is not made again. The call of the script has no result, so the park comes after one lost entry: a journal
+// that stays down for longer parks the resumed run once more. With another call beside the script in the answer, the step
+// has results, and they are lost too.
 func TestScriptJournalUnavailable(t *testing.T) {
+	planned, done := core.ChangePlanned, core.ChangeDone
 	for name, c := range map[string]struct {
-		from  string // the journal fails from here on
-		tries int    // and for this many tries; one entry is tried about 20 times
-		rows  []core.ChangeState
+		from   string // the journal fails from here on
+		tries  int    // and for this many tries; one entry is tried about 20 times
+		beside bool   // the answer has a change of its own before the script
+		parks  int    // and the run is resumed as often
+		rows   []core.ChangeState
 	}{
-		"the questions are not recorded":       {"the script", 23, []core.ChangeState{core.ChangePlanned, core.ChangePlanned}},
-		"nor are the results of the step":      {"the script", 49, []core.ChangeState{core.ChangePlanned, core.ChangePlanned}},
-		"the results of the changes are lost":  {"call set", 23, []core.ChangeState{core.ChangeDone, core.ChangeDone}},
-		"and the results of the step are lost": {"call set", 49, []core.ChangeState{core.ChangeDone, core.ChangeDone}},
+		"the questions are not recorded":          {"the script", 23, false, 1, []core.ChangeState{planned, planned}},
+		"still down when the run is resumed":      {"the script", 49, false, 2, []core.ChangeState{planned, planned}},
+		"nor are the results of the step":         {"the script", 49, true, 1, []core.ChangeState{done, planned, planned}},
+		"the results of the changes are lost":     {"call set", 23, false, 1, []core.ChangeState{done, done}},
+		"and down when the run is resumed, after": {"call set", 49, false, 2, []core.ChangeState{done, done}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 3, 30*time.Minute, []fake.Tool{scripted(), sets(3 * time.Second)}, func(r *rig) func() {
@@ -288,27 +295,40 @@ func TestScriptJournalUnavailable(t *testing.T) {
 				if c.from != "the script" {
 					r.when(c.from, time.Second, fail)
 				}
-				check(r.script.Add(r.runs([]string{"set"}, "try"), r.says("Done.")))
+				answer := r.runs([]string{"set"}, "try")
+				want := map[string]int{"a": 1, "b": 1}
+				if c.beside {
+					answer.Parts = append([]fake.Part{fake.Call("call_beside", "set", arguments("c"))}, answer.Parts...)
+					want["c"] = 1
+				}
+				check(r.script.Add(answer, r.says("Done.")))
 				r.when("park journal_unavailable", time.Minute, func() {
 					j.parked(core.ParkJournalUnavailable)
 					if rows := j.rows(); !slices.Equal(rows, c.rows) {
 						t.Errorf("the parked run has the rows %v, want %v", rows, c.rows)
 					}
 					j.resume()
+					if c.parks > 1 {
+						r.until("park journal_unavailable", c.parks)
+						j.resume()
+					}
 				})
 				return func() {
 					j.ended(core.OutcomeFinished)
 					if j.row().State != core.RunEnded {
 						return // the close entry that the checks below read is not there
 					}
-					got, rows := r.changes(), j.rows()
-					if got["a"] != 1 || got["b"] != 1 || r.count("call set") != 2 {
-						t.Errorf("%d calls, and the changes are %v", r.count("call set"), got)
+					if got := r.changes(); !maps.Equal(got, want) || r.count("call set") != len(want) {
+						t.Errorf("%d calls, and the changes are %v, want %v", r.count("call set"), got, want)
 					}
 					if n := len(r.runner.Jobs()); n != 2 {
 						t.Errorf("the script ran %d times, want 2", n)
 					}
-					if !slices.Equal(rows, []core.ChangeState{core.ChangeDone, core.ChangeDone}) || j.changesCounted() != 2 {
+					if n := r.count("park journal_unavailable"); n != c.parks {
+						t.Errorf("the run parked %d times, want %d", n, c.parks)
+					}
+					rows := j.rows()
+					if !slices.Equal(rows, slices.Repeat([]core.ChangeState{done}, len(want))) || int(j.changesCounted()) != len(want) {
 						t.Errorf("the rows are %v and the run counts %d changes", rows, j.changesCounted())
 					}
 				}
