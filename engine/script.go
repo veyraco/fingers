@@ -129,7 +129,7 @@ func (a *actor) scriptPast(turn core.Turn, parent uint16) (out scriptPast, err e
 		if m.GetParent() != uint32(parent) {
 			continue
 		}
-		out.used = max(out.used, time.Duration(m.GetElapsedMs())*time.Millisecond)
+		out.used = 0
 		if m.GetStartLocale() != "" {
 			out.start = script.Start{
 				NowMS: m.GetStartNowMs(), Seed: m.GetStartSeed(), Locale: m.GetStartLocale(), TimeZone: m.GetStartTimeZone(),
