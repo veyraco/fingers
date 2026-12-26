@@ -276,11 +276,25 @@ func (e ErrTooLong) Error() string { return "model step: the conversation is too
 // AnswerStarted implements StepError.
 func (e ErrTooLong) AnswerStarted() bool { return e.Started }
 
-// ErrRouteMoved says the run may no longer use the route its model alias names. The
+// ErrRouteMoved says the run may no longer use the route its model alias names. With a
+// pool record the same model goes on, built again for that pool (NR36). Without one the
 // engine goes on with the next pair of the manifest's list, as it does between two
 // turns (WI35, U81).
 type ErrRouteMoved struct {
 	Started bool
+	// Pool is the pool to build for, nil when the hop named none.
+	Pool *PoolRecord
+}
+
+// PoolRecord is what the engine needs to build a step again for another pool (NR36). It
+// names no provider, no address, no model name and no price (NR40).
+type PoolRecord struct {
+	Pool      string // the id of the pool
+	Family    string // the request family of that pool
+	Switches  dialect.Switches
+	Window    uint32 // the context window in tokens
+	MaxOutput uint32 // the largest answer in tokens
+	ImagesIn  bool   // the model takes images
 }
 
 // Error implements error.

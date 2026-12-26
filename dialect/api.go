@@ -238,6 +238,16 @@ type Switches struct {
 	EagerToolInput   bool // the provider can stream tool arguments before it has checked them
 	NoStop           bool // the model refuses stop sequences
 	OutputSchema     bool // the provider can hold the answer to a schema; without it a request for one is refused
+
+	// ModelInPath and VersionInBody are the form of a host that serves anthropic_messages under an address that
+	// names the model (NR36). ModelInPath says that Frame leaves "model" out of the body: the hop that sends the
+	// request puts the name into the path, after it has checked and escaped it. VersionInBody is the text of the
+	// body field "anthropic_version"; empty writes no such field.
+	ModelInPath   bool
+	VersionInBody string
+	// CostInUsage says that the provider puts what the request cost, in US dollars, into the field "cost" of its
+	// usage (MT10). Only openai_chat reads it.
+	CostInUsage bool
 }
 
 // Prefix is the fixed start of every request of the runs that share a manifest and a
@@ -528,6 +538,10 @@ type Usage struct {
 	CacheWriteLong uint64
 	// Reasoning is the part of Output spent on reasoning, where it is reported.
 	Reasoning uint64
+	// CostUSDMicro is what the provider says the request cost, in millionths of a US dollar (MT10). It means
+	// something only with CostReported: a cost of 0 and no cost at all are not the same.
+	CostUSDMicro uint64
+	CostReported bool
 }
 
 // StopReason says why a model answer ended (FG31, FG46).

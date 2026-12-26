@@ -202,3 +202,41 @@ func TestTheHeaderOfTheSession(t *testing.T) {
 		}
 	}
 }
+
+// TestFrameForAHostThatNamesTheModelInTheAddress pins the body of ModelInPath and VersionInBody, byte for byte: the
+// model leaves the body, the version enters it, and nothing else moves (NR36). Every body stays JSON, also the one that
+// has no option left in front of its sections.
+func TestFrameForAHostThatNamesTheModelInTheAddress(t *testing.T) {
+	c := sample(t, with(func(m *dialect.ModelRecord) { m.CacheMarks = false }), say(dialect.BlockUser, "hi"))
+	const sections = `,"tools":[` + toolA + `}],"system":[{"type":"text","text":"rules"}]` +
+		`,"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`
+	const rest = `"max_tokens":9000,"stream":true`
+	base := dialect.CallOptions{Model: "claude", MaxOutput: 9000, Stream: true}
+	for _, test := range []struct {
+		name     string
+		switches dialect.Switches
+		options  dialect.CallOptions
+		want     string
+	}{
+		{"neither", dialect.Switches{}, base, `{"model":"claude",` + rest + sections},
+		{"the model in the path", dialect.Switches{ModelInPath: true}, base, `{` + rest + sections},
+		{"the version in the body", dialect.Switches{VersionInBody: "host-2023-10-16"}, base,
+			`{"model":"claude","anthropic_version":"host-2023-10-16",` + rest + sections},
+		{"both", dialect.Switches{ModelInPath: true, VersionInBody: "host-2023-10-16"}, base,
+			`{"anthropic_version":"host-2023-10-16",` + rest + sections},
+		{"a version that needs escapes", dialect.Switches{ModelInPath: true, VersionInBody: `a"b`}, base,
+			`{"anthropic_version":"a\"b",` + rest + sections},
+		{"no option at all", dialect.Switches{ModelInPath: true}, dialect.CallOptions{Model: "claude"}, `{` + sections[1:]},
+		{"a switch of the other family", dialect.Switches{CostInUsage: true}, base, `{"model":"claude",` + rest + sections},
+	} {
+		o := test.options
+		o.Switches = test.switches
+		got := flat(Family{}.Frame(o, nil, c))
+		if string(got) != test.want {
+			t.Errorf("%s: the body is\n%s\nwant\n%s", test.name, got, test.want)
+		}
+		if !json.Valid(got) {
+			t.Errorf("%s: the body is no JSON: %s", test.name, got)
+		}
+	}
+}

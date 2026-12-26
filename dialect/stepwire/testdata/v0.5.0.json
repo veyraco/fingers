@@ -1,0 +1,33 @@
+{
+  "requests": [
+    {
+      "name": "a pool",
+      "headers": {
+        "Veyra-Job-Handle": "AAEC-_8",
+        "Veyra-Run": "01938f2a-7b1c-7d4e-8a00-112233445566",
+        "Veyra-Root-Order": "00000000-0000-0000-0000-000000000002",
+        "Veyra-Call": "00000000-0000-0000-0000-000000000003",
+        "Veyra-Try": "4",
+        "Veyra-Connection": "00000000-0000-0000-0000-000000000005",
+        "Veyra-Model": "primary",
+        "Veyra-Family": "anthropic_messages",
+        "Veyra-Class": "run",
+        "Veyra-Max-Output": "32000",
+        "Veyra-Options": "{\"reasoning\":\"high\",\"temperature\":0.5,\"force_tool\":\"l\\u00e9s\"}",
+        "Veyra-Sections": "tools=12,system=0,messages=34",
+        "Veyra-Pool": "pool-a"
+      }
+    }
+  ],
+  "trailers": [],
+  "errors": [
+    {
+      "name": "route moved with a pool record",
+      "value": "{\"code\":\"route_moved\",\"answer_started\":false,\"pool\":{\"pool\":\"pool-b\",\"family\":\"anthropic_messages\",\"switches\":{\"adaptive_thinking\":true,\"model_in_path\":true,\"version_in_body\":\"host-2023-10-16\"},\"window\":200000,\"max_output\":32000,\"images_in\":true}}"
+    },
+    {
+      "name": "route moved without one",
+      "value": "{\"code\":\"route_moved\",\"answer_started\":false}"
+    }
+  ]
+}

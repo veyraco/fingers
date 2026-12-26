@@ -44,6 +44,9 @@ const (
 	HeaderMaxOutput  = "Veyra-Max-Output" // the largest answer in tokens; a hop may lower it (MT19)
 	HeaderOptions    = "Veyra-Options"    // the other call options, as JSON (dialect.StepOptions)
 	HeaderSections   = "Veyra-Sections"   // names and byte lengths of the sections, in order
+	// HeaderPool is the id of the pool for which the body was built (NR36). It is a claim from the sandbox side that
+	// the last hop checks. It is there only when the caller knows a pool.
+	HeaderPool = "Veyra-Pool"
 	// HeaderOutputSchema is the form of the answer (dialect.StepOptions.OutputSchema): base64url without padding of the
 	// JSON without spaces between its parts. It is there only when the step asks for a form.
 	HeaderOutputSchema = "Veyra-Output-Schema"
@@ -73,6 +76,8 @@ type Request struct {
 	MaxOutput  uint32
 	Options    dialect.StepOptions
 	Sections   []SectionLength
+	// Pool is the pool for which the sections were built, empty when the caller knows none (Veyra-Pool).
+	Pool string
 }
 
 // SectionLength is the name of one content section and its length in bytes (FP2).
@@ -133,8 +138,8 @@ const (
 	CodeBadRequest Code = "bad_request"
 	// CodeTooLong means the conversation does not fit the model (FG26).
 	CodeTooLong Code = "too_long"
-	// CodeRouteMoved means the run may no longer use the route its model alias names. The
-	// engine goes on with the next model of its list, as between two turns (WI35).
+	// CodeRouteMoved means the run may no longer use this route. With a pool record (Error.Pool): the same model, built
+	// again for that pool (NR36). Without: the next model of the list, as between two turns (WI35).
 	CodeRouteMoved Code = "route_moved"
 	// CodeCut means a limit stopped the answer after it had begun, such as the provider's time for one request. It is an
 	// end like dialect.StopTimeLimit and no broken stream: the text that arrived counts, a tool call that is not whole
@@ -170,7 +175,24 @@ type Error struct {
 	// Detail is for logs: printable ASCII, at most MaxDetailBytes. It holds no text of
 	// the conversation and names no provider.
 	Detail string
+	// Pool is the pool to build for, only with CodeRouteMoved; nil means that there is none (NR36). It travels only
+	// while the whole field Veyra-Error stays within MaxPoolErrorBytes.
+	Pool *PoolRecord
 }
+
+// PoolRecord is what a caller needs to build a step again for another pool (NR36). It names no provider, no address,
+// no model name and no price (NR40), and nothing may be added that does.
+type PoolRecord struct {
+	Pool      string // the id of the pool: the next Veyra-Pool
+	Family    string // the request family of that pool
+	Switches  dialect.Switches
+	Window    uint32 // the context window in tokens
+	MaxOutput uint32 // the largest answer in tokens
+	ImagesIn  bool   // the model takes images
+}
+
+// MaxPoolErrorBytes is the longest value of Veyra-Error that carries a pool record (NR40).
+const MaxPoolErrorBytes = 2048
 
 // MaxDetailBytes is the longest Detail that travels; the rest is cut.
 const MaxDetailBytes = 256
@@ -188,7 +210,7 @@ func (e *Error) Error() string {
 // again without need is paid twice.
 //
 // False does not always mean that the run is over: after CodeTooLong the caller asks with a shorter conversation, and
-// after CodeRouteMoved with the next model of its list.
+// after CodeRouteMoved with the body built for the pool of the record, or else with the next model of its list.
 func (e *Error) MayRepeat() bool {
 	if e.AnswerStarted {
 		return false
