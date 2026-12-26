@@ -45,8 +45,8 @@ type wireSwitches struct {
 	CostInUsage   bool   `json:"cost_in_usage,omitempty"`
 }
 
-// holds reports whether the record can travel as it is: it names a pool and a family, and no text of it would be changed
-// on the way.
+// holds reports whether the record can travel as it is: it names a pool and a family, it has a window and a largest
+// answer (0 would read as "no bound is known"), and no text of it would be changed on the way.
 func (p *PoolRecord) holds() bool {
 	s := p.Switches
 	for _, text := range []string{s.UsageInStream, s.ReasoningField, s.ThinkingFormat, s.MaxTokensField, s.SessionHeaders, s.VersionInBody} {
@@ -54,7 +54,7 @@ func (p *PoolRecord) holds() bool {
 			return false
 		}
 	}
-	return visibleName(p.Pool) && visibleName(p.Family)
+	return visibleName(p.Pool) && visibleName(p.Family) && p.Window > 0 && p.MaxOutput > 0
 }
 
 func (p *PoolRecord) encode() json.RawMessage {

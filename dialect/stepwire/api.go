@@ -44,7 +44,7 @@ const (
 	HeaderMaxOutput  = "Veyra-Max-Output" // the largest answer in tokens; a hop may lower it (MT19)
 	HeaderOptions    = "Veyra-Options"    // the other call options, as JSON (dialect.StepOptions)
 	HeaderSections   = "Veyra-Sections"   // names and byte lengths of the sections, in order
-	// HeaderPool is the id of the pool for which the body was built (NR36). It is a claim from the sandbox side that
+	// HeaderPool is the id of the pool for which the body was built. It is a claim from the sandbox side that
 	// the last hop checks. It is there only when the caller knows a pool.
 	HeaderPool = "Veyra-Pool"
 	// HeaderOutputSchema is the form of the answer (dialect.StepOptions.OutputSchema): base64url without padding of the
@@ -139,7 +139,7 @@ const (
 	// CodeTooLong means the conversation does not fit the model (FG26).
 	CodeTooLong Code = "too_long"
 	// CodeRouteMoved means the run may no longer use this route. With a pool record (Error.Pool): the same model, built
-	// again for that pool (NR36). Without: the next model of the list, as between two turns (WI35).
+	// again for that pool. Without: the next model of the list, as between two turns (WI35).
 	CodeRouteMoved Code = "route_moved"
 	// CodeCut means a limit stopped the answer after it had begun, such as the provider's time for one request. It is an
 	// end like dialect.StopTimeLimit and no broken stream: the text that arrived counts, a tool call that is not whole
@@ -175,12 +175,12 @@ type Error struct {
 	// Detail is for logs: printable ASCII, at most MaxDetailBytes. It holds no text of
 	// the conversation and names no provider.
 	Detail string
-	// Pool is the pool to build for, only with CodeRouteMoved; nil means that there is none (NR36). It travels only
+	// Pool is the pool to build for, only with CodeRouteMoved; nil means that there is none. It travels only
 	// while the whole field Veyra-Error stays within MaxPoolErrorBytes.
 	Pool *PoolRecord
 }
 
-// PoolRecord is what a caller needs to build a step again for another pool (NR36). It names no provider, no address,
+// PoolRecord is what a caller needs to build a step again for another pool. It names no provider, no address,
 // no model name and no price (NR40), and nothing may be added that does.
 type PoolRecord struct {
 	Pool      string // the id of the pool: the next Veyra-Pool
@@ -191,7 +191,7 @@ type PoolRecord struct {
 	ImagesIn  bool   // the model takes images
 }
 
-// MaxPoolErrorBytes is the longest value of Veyra-Error that carries a pool record (NR40).
+// MaxPoolErrorBytes is the longest value of Veyra-Error that carries a pool record.
 const MaxPoolErrorBytes = 2048
 
 // MaxDetailBytes is the longest Detail that travels; the rest is cut.

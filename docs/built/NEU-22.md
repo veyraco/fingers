@@ -17,6 +17,12 @@ fields every byte on the wire and every request body is as before. The contracts
 
 How it behaves is in [model-step.md](../architecture/model-step.md#the-pool-of-a-route).
 
+A record with no `window` or no `max_output` (missing or 0) is left out: a window of 0 would read to the engine as "no
+bound is known".
+
+Red seen in CI before the code: run 51898592907 (the tests with the declarations only) and run 51900441364 (a record
+without window or largest answer).
+
 ## What is missing
 
 - **`stepclient` does not hand the record on.** The root module is built against the tag of `dialect` that `go.mod`

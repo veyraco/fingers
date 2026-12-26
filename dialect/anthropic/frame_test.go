@@ -204,7 +204,7 @@ func TestTheHeaderOfTheSession(t *testing.T) {
 }
 
 // TestFrameForAHostThatNamesTheModelInTheAddress pins the body of ModelInPath and VersionInBody, byte for byte: the
-// model leaves the body, the version enters it, and nothing else moves (NR36). Every body stays JSON, also the one that
+// model leaves the body, the version enters it, and nothing else moves. Every body stays JSON, also the one that
 // has no option left in front of its sections.
 func TestFrameForAHostThatNamesTheModelInTheAddress(t *testing.T) {
 	c := sample(t, with(func(m *dialect.ModelRecord) { m.CacheMarks = false }), say(dialect.BlockUser, "hi"))

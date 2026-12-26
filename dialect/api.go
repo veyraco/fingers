@@ -240,7 +240,7 @@ type Switches struct {
 	OutputSchema     bool // the provider can hold the answer to a schema; without it a request for one is refused
 
 	// ModelInPath and VersionInBody are the form of a host that serves anthropic_messages under an address that
-	// names the model (NR36). ModelInPath says that Frame leaves "model" out of the body: the hop that sends the
+	// names the model. ModelInPath says that Frame leaves "model" out of the body: the hop that sends the
 	// request puts the name into the path, after it has checked and escaped it. VersionInBody is the text of the
 	// body field "anthropic_version"; empty writes no such field.
 	ModelInPath   bool

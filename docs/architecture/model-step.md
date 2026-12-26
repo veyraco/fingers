@@ -125,8 +125,9 @@ A route can move from one pool of providers to another while a run is going. The
 
 - **It names no provider, address, model name or price.** A test holds the list of the fields.
 - **The whole value stays within `stepwire.MaxPoolErrorBytes`** ([limits-and-clock.md](limits-and-clock.md)). The
-  detail, which is for logs, gives way first. A record that still does not fit, or that has no pool or no family, is
-  left out by the writer and by the reader, and the code alone travels: the next model of the list.
+  detail, which is for logs, gives way first. A record that still does not fit, or that has no pool, no family, no window
+  or no largest answer (missing or 0), is left out by the writer and by the reader, and the code alone travels: the next
+  model of the list.
 - **Only `route_moved` carries it.**
 - **The engine of this release does not use it yet**: `stepclient` hands on the code alone, so the engine goes on with
   the next model of the list. `port.ErrRouteMoved.Pool` is the place for it.
