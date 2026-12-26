@@ -264,7 +264,7 @@ func (h *scriptHost) record(ctx context.Context, results []toolcall.Result) erro
 			a.awaits = append(a.awaits, order)
 		}
 		entry := &journalv1.ScriptCalls{Turn: uint32(h.turn), Parent: uint32(h.parent)}
-		new := a.flag(r.result)
+		fresh := a.flag(r.result)
 		if flagged = flagged || fresh; fresh {
 			f := a.flags()
 			entry.PrivateRead, entry.Hosts = f.PrivateRead, f.Hosts
