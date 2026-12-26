@@ -282,6 +282,7 @@ func joinResult(p toolResultPart) (*journalv1.CallResult, error) {
 		Details:   []byte(p.Details),
 		WaitFor:   order,
 		Aborted:   p.Aborted,
+		Replaces:  p.Replaces,
 	}
 	switch {
 	case p.Text != nil:

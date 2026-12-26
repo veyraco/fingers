@@ -46,6 +46,7 @@ unpacked without a difference.
 | `Open.start.private_read`, `hosts` | The run started without flags. Flags are only added (FG51) |
 | `Answer.usage.ai_credits_milli` | Nobody said how many AI credits the step used. A zero that is there says that it used none |
 | `Results.results.aborted` | A tool gave the result. The engine marks each result that it wrote itself, and only the mark says so |
+| `Results.results.replaces` | The result replaces no other one and stays as any result does |
 | `Results.results.wait_for` | The run waits for no order |
 | `Compacted.calls` | The entry says nothing about the model calls that were made for the summary |
 | `SessionEntries.pictures` | Every line is whole. The export puts the pictures back into their lines, and refuses an entry whose picture the host does not have |

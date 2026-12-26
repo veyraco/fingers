@@ -50,10 +50,10 @@ func TestPlanReplacesSupersededResults(t *testing.T) {
 func TestPlanKeepsWhatMustStay(t *testing.T) {
 	pieces := []compact.PieceInfo{
 		{Tokens: 4_000, Results: []compact.ResultInfo{{Tool: "view", Tokens: 4_000, Superseded: true, Keep: true}}},
-		{Index: 1, Tokens: 4_000, Results: []compact.ResultInfo{{Tool: "view", Tokens: 4_000, Superseded: true, Failed: true}}},
+		{Index: 1, Tokens: 8_000, Results: []compact.ResultInfo{{Tool: "view", Tokens: 8_000, Superseded: true, Failed: true}}},
 	}
 	edits := newSaver(Config{}).PlanPrune(pieces, 80_000, 133_334)
-	const note = "[pruned by token saving] This earlier view error (about 4000 tokens) was taken out of the context " +
+	const note = "[pruned by token saving] This earlier view error (about 8000 tokens) was taken out of the context " +
 		"to save tokens, because a newer result replaces it."
 	if len(edits) != 1 || !isEdit(edits[0], 1, note) {
 		t.Errorf("edits %+v", edits)

@@ -145,5 +145,13 @@ The bytes per token are learned per organization and model, and nothing is share
 holds a picture teaches nothing: a provider counts a picture by its points, not by its bytes. The counter
 of an organization goes some time after its last run on the copy (GR608).
 
+**Results that replace each other** (FX-80). A gateway may name a key with a result (`port.ToolResult.Replaces`), for
+example the views of one browser. Of the results of a run with one key the newest successful one stays whole. Each older
+one becomes one line at the next pruning, however recent or small it is, also when its call changed something: its note
+says that a newer result replaces it and asks for no new call. A pruning starts as before, from half of the threshold
+on and when the batch is worth it, so until then the history is not touched and the cache of the provider holds. A
+result that failed replaces nothing. A result that holds only the change since an earlier one must name no key, because
+what it builds on would be cut. The key is in the journal; the model does not see it.
+
 The notes of `Prune` are not in the journal, which keeps the whole results. A copy that takes the run over starts with
 the whole results and may prune them again.

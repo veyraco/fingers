@@ -247,6 +247,7 @@ func splitResult(turn uint32, r *journalv1.CallResult) *toolResultPart {
 		Details:   string(r.GetDetails()),
 		WaitFor:   uuidText(r.GetWaitFor()),
 		Aborted:   r.GetAborted(),
+		Replaces:  r.GetReplaces(),
 	}
 	switch c := r.GetContent().(type) {
 	case *journalv1.CallResult_Body:
