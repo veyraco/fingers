@@ -44,6 +44,13 @@ that would start after the deadline is refused and reaches no tool.
 
 `CallHook` stands around each question, with its arguments, origin and id, and around the call of `script__run` itself.
 
+## Asking the run to end
+
+A question cannot end the run. When a hook refuses a question with `EndRun`, or the result of a question (from its tool or
+from `CallHook.After`) carries `EndRun`, the script gets the refusal or the result without that wish: it goes on, and so does
+the run. Only the call of `script__run` itself can ask the run to end, as every call can: a hook that refuses it with
+`EndRun`, or an `After` that sets `EndRun` on its result. The run then ends when every result of the answer asks for it.
+
 ## Trust
 
 The result is content from outside when one answer was, and it carries the private mark and the hosts of everything that the
@@ -53,5 +60,7 @@ script read (TL28). What it prints gets no more trust than that.
 
 A stop ends the script before its next question. A script whose holder ended in the middle is not run again: the model is told
 that it was interrupted, and the rows of its changes are settled. A change that was made and whose result is not in the
-journal gets it then, so it counts and the run waits for what it placed. The run parks when nobody knows whether a change
-was made.
+journal gets it then, so it counts and the run waits for what it placed. The run parks and a person is asked when nobody
+knows whether a change was made. It does the same when the row says that the change was made, no result is stored and the
+owner does not know the key any more: the change counts, its result stands in the journal as unknown, and it is never
+answered with an empty success, which would pass over a sub-job that it placed.

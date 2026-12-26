@@ -137,7 +137,7 @@ func (h *scriptHost) Ask(ctx context.Context, calls []port.ToolCall) ([]port.Too
 		have[number] = true
 		results[int(number)-int(calls[0].Number)] = r.Result
 	}
-	if written := a.recordScript(ctx, h.turn, h.parent, out.Results, h.sent); written != nil {
+	if written := a.recordScript(ctx, h.turn, h.parent, out.Results, h.sent, false); written != nil {
 		return nil, written
 	}
 	if err == nil && out.Verdict == toolcall.Continue {
@@ -267,9 +267,9 @@ func toolName(name string) string {
 
 // recordScript writes the results of questions of the script of the call parent, and notes what they say about the run.
 // Each has its own entry, so that a large one moves into an object as a result of the model's calls does. sent holds the
-// changing calls that may have reached their tool.
+// changing calls that may have reached their tool. counted says that the changes of these results are in the totals already.
 func (a *actor) recordScript(
-	ctx context.Context, turn core.Turn, parent uint16, results []toolcall.Result, sent map[uint16]bool,
+	ctx context.Context, turn core.Turn, parent uint16, results []toolcall.Result, sent map[uint16]bool, counted bool,
 ) error {
 	flagged := false
 	for _, res := range results {
@@ -292,7 +292,7 @@ func (a *actor) recordScript(
 			return err
 		}
 		a.callRecord(r)
-		if madeChange(r.plan.Plan.Effect, r.result.Status, r.reused) {
+		if !counted && questionChanged(r.plan.Plan.Effect, r.result.Status, r.reused) {
 			a.totals.Changes++
 		}
 		if r.sent && r.plan.Plan.Effect.Changes() {

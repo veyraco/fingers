@@ -363,6 +363,7 @@ type scriptQuestion struct {
 	effect   core.EffectKind
 	parent   uint16 // the call of script__run
 	answered bool   // it has its result
+	lost     bool   // it made a change, and nobody knows what it returned: counted, and still without a result
 }
 
 // scriptChanges counts the changes that the questions of scripts made. A call and its result can stand in two entries.
@@ -380,9 +381,14 @@ func (p *past) scriptChanges(m *journalv1.ScriptCalls) {
 		if q == nil {
 			continue
 		}
-		q.answered = true
-		if madeChange(q.effect, port.ToolStatus(r.GetStatus()), r.GetReused()) {
+		status := port.ToolStatus(r.GetStatus())
+		if !q.lost && questionChanged(q.effect, status, r.GetReused()) {
 			p.totals.Changes++
+		}
+		if status == port.ToolUnknown && q.effect.Changes() {
+			q.lost = true
+		} else {
+			q.answered = true
 		}
 	}
 }
@@ -450,6 +456,12 @@ func spent(t *journalv1.Totals, calls []*journalv1.ModelCall) {
 // madeChange reports whether a result says that a call changed something in this attempt.
 func madeChange(effect core.EffectKind, status port.ToolStatus, reused bool) bool {
 	return effect.Valid() && effect.Changes() && (status == port.ToolOK || status == port.ToolReplayed) && !reused
+}
+
+// questionChanged is madeChange for a question of a script. A change with the status unknown is one whose row says that it
+// was made (actor.settleQuestion): toolcall gives no result to a change of which nobody knows that.
+func questionChanged(effect core.EffectKind, status port.ToolStatus, reused bool) bool {
+	return madeChange(effect, status, reused) || status == port.ToolUnknown && effect.Valid() && effect.Changes()
 }
 
 // results reads the results of the last answer.

@@ -15,6 +15,7 @@ import (
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/sim/kernel"
 	"github.com/veyraco/fingers/toolcall"
 )
 
@@ -486,4 +487,43 @@ func TestScriptTakenOverWaitsForItsSubJob(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A change of a script whose row says done, whose result is in no journal and whose owner does not know it any more: the run
+// parks and a person is asked, as for a call of the model in this state, and the change counts once (FG33). It is never
+// answered with an empty success, so that a sub-job that it placed is not passed over.
+func TestScriptTakenOverAndForgotten(t *testing.T) {
+	child := core.OrderID{0xc1}
+	for name, change := range map[string]fake.Tool{"a plain change": sets(0), "a call that placed a sub-job": places(child)} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 30*time.Minute, []fake.Tool{scripted(), change}, func(r *rig) func() {
+				r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				j.subJob(child)
+				tool := change.Def.Name
+				r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+					return printed(ask(question(tool, "a"))), ""
+				}
+				check(r.script.Add(r.runs([]string{tool}, "try"), r.says("Done.")))
+				// The holder dies when the row is done and before the result is in the journal. The next one comes when the
+				// owner has forgotten the key.
+				r.w.OnPoint("a", "runstate/SettleChange/answer", kernel.KillHere().OnlyNth(1))
+				r.when("call "+tool, 11*time.Minute, func() { r.add("b", 2, Hooks{}) })
+				r.when("park change_unknown", time.Minute, j.resume) // it asks again, and counts the change no second time
+				r.when("park change_unknown", 2*time.Minute, func() { j.send(journal.SignalStop, 1, "") })
+				return func() {
+					j.ended(core.OutcomeStopped)
+					if n := r.count("park change_unknown"); n != 2 {
+						t.Errorf("the run parked %d times to ask a person, want 2; the journal is %s", n, j.kinds())
+					}
+					if got := r.changes(); got["a"] != 1 {
+						t.Errorf("the changes are %v", got)
+					}
+					if n := j.changesCounted(); n != 1 {
+						t.Errorf("the run counts %d changes, want 1", n)
+					}
+				}
+			})
+		})
+	}
 }

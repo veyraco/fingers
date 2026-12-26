@@ -784,7 +784,8 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 // settleQuestion looks after the change row of a question of a script. A question is in no answer, and its script is not run
 // again (actor.script), so a row that nobody settled is settled here. A change that was made and whose result the holder
 // before did not write gets it now, as scriptHost writes it: it counts, and the run waits for what it placed. unknown means
-// that nobody can say whether the change was made.
+// that the run has to park and ask a person: nobody can say whether the change was made, or the row says that it was made and
+// nobody knows any more what it returned.
 func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.ChangeRow) (unknown bool, err error) {
 	q := p.asked[[2]uint32{uint32(row.Key.Turn), uint32(row.Key.Call)}]
 	done := row.State == core.ChangeDone
@@ -806,19 +807,23 @@ func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.Chang
 		}
 		unknown = !done && made == nil && state == core.ChangeUnknown && row.Effect != core.EffectRepeatable
 	}
-	if made == nil && done { // the row says that it was made, and nobody knows any more what it returned
-		made = &port.ToolResult{Status: port.ToolOK, Label: port.LabelOutsideContent}
+	// The row says that it was made, and nobody knows any more what it returned. It is not answered with an empty success:
+	// the run would not wait for a sub-job that it placed. A person is asked, as for a call of the model in this state, and
+	// the journal keeps once that the change was made, so that it counts, also when the parked run is stopped.
+	lost := made == nil && done
+	if lost && !q.lost {
+		made = &port.ToolResult{Status: port.ToolUnknown, Label: port.LabelOutsideContent}
 	}
 	if made == nil || !missing {
-		return unknown, nil
+		return unknown || lost, nil
 	}
 	planned := toolcall.Planned{
 		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
 		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
 		Key:  row.Key,
 	}
-	return false, a.recordScript(ctx, row.Key.Turn, q.parent, []toolcall.Result{{Planned: planned, Result: *made}},
-		map[uint16]bool{row.Key.Call: true})
+	return lost, a.recordScript(ctx, row.Key.Turn, q.parent, []toolcall.Result{{Planned: planned, Result: *made}},
+		map[uint16]bool{row.Key.Call: true}, q.lost)
 }
 
 // goesOnOutside reports whether the loop of the run runs outside and was left running, because the run stayed here.
