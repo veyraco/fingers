@@ -735,6 +735,14 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			continue
 		}
 		if row.State == core.ChangeDone && row.ResultLost && row.ByPerson { // a person said: go on without the result
+			_, made, err := a.settleCall(row.Tool, row.Scope, key, false, true)
+			if err != nil {
+				return err
+			}
+			if made != nil {
+				add(row, c, *made)
+				continue
+			}
 			add(row, c, lostResult(row.Tool))
 			continue
 		}
@@ -1192,7 +1200,7 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 	for i := range results {
 		r := &results[i]
 		a.callRecord(r)
-		if questionChanged(r.plan.Plan.Effect, r.result.Status, r.reused) {
+		if madeChange(r.plan.Plan.Effect, r.result.Status, r.reused) {
 			a.totals.Changes++
 		}
 		if r.sent && !r.aborted {

@@ -55,7 +55,7 @@ func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult
 	if ran { // the holder before, or this one before it parked, was in the middle of it
 		text := texts.Get("engine/script_interrupted.txt")
 		for _, l := range a.lostTold {
-			if l.turn == turn && l.parent == parent {
+			if l.turn == turn && l.parent == parent && false {
 				text += "\n" + lostText(l.tool)
 			}
 		}
