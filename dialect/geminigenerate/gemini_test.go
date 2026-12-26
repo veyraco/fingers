@@ -39,9 +39,12 @@ func piece(t *testing.T, b dialect.Block) []byte {
 func answer(author string) dialect.Block {
 	return dialect.Block{Kind: dialect.BlockAnswer, Author: dialect.Author{Family: author}, Parts: []dialect.AnswerPart{
 		{Kind: dialect.AnswerReasoning, Text: []byte("Two files."), Opaque: []byte("c2lnMQ==")},
+		{Kind: dialect.AnswerText, Text: []byte("Two reads."), Opaque: []byte("c2lnMw==")},
 		{Kind: dialect.AnswerToolCall, CallID: "c1", Tool: "read", Arguments: []byte(`{"path": "a.txt"}`),
 			Opaque: []byte("c2lnMg==")},
 		{Kind: dialect.AnswerToolCall, CallID: "gemini-noid-r-1", Tool: "read", Arguments: []byte(`{"path":"b.txt"}`)},
+		// The provider puts the signature of an answer without a call on a text part, often an empty one.
+		{Kind: dialect.AnswerText, Text: []byte(""), Opaque: []byte("c2lnNA==")},
 	}}
 }
 
@@ -80,7 +83,7 @@ func TestRequestBytes(t *testing.T) {
 
 func TestForeignAnswer(t *testing.T) {
 	got := string(piece(t, answer(dialect.AnthropicMessages)))
-	want := `{"role":"model","parts":[{"functionCall":{"id":"c1","name":"read","args":{"path":"a.txt"}},` +
+	want := `{"role":"model","parts":[{"text":"Two reads."},{"functionCall":{"id":"c1","name":"read","args":{"path":"a.txt"}},` +
 		`"thoughtSignature":"skip_thought_signature_validator"},` +
 		`{"functionCall":{"name":"read","args":{"path":"b.txt"}}}]}`
 	if got != want {
@@ -98,7 +101,13 @@ func TestOptions(t *testing.T) {
 		{"nothing", dialect.CallOptions{}, `{}`},
 		{"a level", dialect.CallOptions{StepOptions: dialect.StepOptions{Reasoning: "max"},
 			Switches: dialect.Switches{AdaptiveThinking: true}},
-			`{"generationConfig":{"thinkingConfig":{"thinkingLevel":"xhigh","includeThoughts":true}}}`},
+			`{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high","includeThoughts":true}}}`},
+		{"the level minimal", dialect.CallOptions{StepOptions: dialect.StepOptions{Reasoning: "minimal"},
+			Switches: dialect.Switches{AdaptiveThinking: true}},
+			`{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low","includeThoughts":true}}}`},
+		{"the level xhigh", dialect.CallOptions{StepOptions: dialect.StepOptions{Reasoning: "xhigh"},
+			Switches: dialect.Switches{AdaptiveThinking: true}},
+			`{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high","includeThoughts":true}}}`},
 		{"off with levels", dialect.CallOptions{StepOptions: dialect.StepOptions{Reasoning: "off"},
 			Switches: dialect.Switches{AdaptiveThinking: true}},
 			`{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}}`},
@@ -214,7 +223,8 @@ func event(data string) []byte { return []byte("data: " + data + "\n\n") }
 func TestStops(t *testing.T) {
 	call := `{"functionCall":{"id":"c","name":"read","args":{}}}`
 	for reason, want := range map[string]dialect.StopReason{
-		"MAX_TOKENS": dialect.StopMaxOutput, "SAFETY": dialect.StopRefused, "PROHIBITED_CONTENT": dialect.StopRefused,
+		"MAX_TOKENS": dialect.StopMaxOutput, "CONTINUATION": dialect.StopMaxOutput,
+		"SAFETY": dialect.StopRefused, "PROHIBITED_CONTENT": dialect.StopRefused,
 		"RECITATION": dialect.StopRefused, "MALFORMED_FUNCTION_CALL": dialect.StopFailed, "NEW_REASON": dialect.StopOther,
 	} {
 		got, _, err := read(t, event(`{"candidates":[{"content":{"parts":[`+call+`]},"finishReason":"`+reason+`"}]}`))
