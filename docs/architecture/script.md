@@ -23,7 +23,8 @@ the change row, the stop. In addition:
 
 - the tool must be named in `tools` of the call;
 - a sandbox tool is refused, and so is `script__run`;
-- it has no yes. A question that waits for a person is not run, its row is refused and the script ends;
+- a question that needs a yes is asked for as a call of the model is: the run keeps its place for a while and then parks,
+  and the yes counts for that call with those arguments, once;
 - the reading calls of one step run at most ten at once, changes run one after the other.
 
 The journal has an entry `script_calls` with every question before a change goes out, and one with each result.
@@ -36,7 +37,8 @@ error text, CPU, memory and wall time. The numbers are on one page:
 
 ## Wall time
 
-The deadline is set when the script starts. `Start`, `Next` and `Answer` of the runner each run in a task of their own and
+The wall time is 5 minutes for all runs of a script together. The time that a question waits for a yes does not count.
+The journal keeps the time used so far with each entry, so a takeover does not give it again. `Start`, `Next` and `Answer` of the runner each run in a task of their own and
 are awaited until the deadline at the longest, so a runner that hangs or panics does not hold or end the run. A question
 that would start after the deadline is refused and reaches no tool.
 
@@ -56,11 +58,27 @@ the run. Only the call of `script__run` itself can ask the run to end, as every 
 The result is content from outside when one answer was, and it carries the private mark and the hosts of everything that the
 script read (TL28). What it prints gets no more trust than that.
 
+## Replay
+
+A script that goes on after a crash, a park, a drain or a long wait is run again from its first line.
+
+- The journal entry of its questions keeps the start values (clock, seed of the random numbers, locale, time zone), so
+  every run of it starts with the same ones.
+- A question that has a result gets that result and reaches no tool. A question that was asked and got none is asked again
+  under its number, so the owner of the tool sees the same key and can answer it once.
+- Answers are given in the order of the questions. A question that differs from the one asked before at its place, or an end
+  before all of them were asked, ends the script with an error result, and nothing of that step reaches a tool. The engine
+  counts it (`Stats.ScriptsDiverged`).
+- The limits on questions, answers and wall time hold for all runs together.
+- A runner gives the place back with `port.ErrScriptGaveBack` (a drain). The engine also throws the instance away when the
+  answers of a step take longer than 10 seconds. A script that gets no further after 10 restarts in a row ends.
+
 ## Stops and takeovers
 
-A stop ends the script before its next question. A script whose holder ended in the middle is not run again: the model is told
-that it was interrupted, and the rows of its changes are settled. A change that was made and whose result is not in the
-journal gets it then, so it counts and the run waits for what it placed. The run parks and a person is asked when nobody
+A stop ends the script before its next question. A script whose holder ended in the middle is run again by the next holder
+(see Replay), after the rows of its changes are settled. A change that was made and whose result is not in the journal gets
+it then, so it counts, the run waits for what it placed, and the replay is answered with it. A row of a question that stands
+in no entry was never sent: it is refused, and the replay asks again. The run parks and a person is asked when nobody
 knows whether a change was made. It does the same when the row says that the change was made, no result is stored and the
 owner does not know the key any more: the change counts, its result stands in the journal as unknown, and it is never
 answered with an empty success, which would pass over a sub-job that it placed. A person can answer that the run goes on
