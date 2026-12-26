@@ -233,9 +233,6 @@ func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 	if spent {
 		return l.drop(ctx, ref, row)
 	}
-	defer func() { // it fails only with the shard
-		_ = l.write(ctx, f, func(ctx context.Context) error { return l.d.State.ReturnTry(ctx, f, ref.Org, ref.Run) })
-	}()
 	if err := l.once(ctx, packCall, func(ctx context.Context) (err error) {
 		empty, err = l.empty(ctx, ref)
 		return err
