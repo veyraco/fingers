@@ -181,8 +181,6 @@ func (h *scriptHost) settle(have map[uint16]bool, at uint16) error {
 // asked. It does not look for a yes: the script has none.
 func (h *scriptHost) check(_ context.Context, p toolcall.Planned) (string, bool, error) {
 	switch {
-	case h.a.e.d.RT.Steady() > h.deadline:
-		return texts.Get("engine/script_wall_time.txt"), false, nil
 	case p.Plan.Sandbox:
 		return texts.Get("engine/script_no_sandbox.txt"), false, nil
 	case p.Plan.Script:
