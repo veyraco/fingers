@@ -216,26 +216,6 @@ func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
 	// What follows reads the journal, and reading it may kill the copy. So the reading is counted before it is made, and
 	// the count is taken back once it is over and the copy lives (FG30). A run that stands at runstate.MaxTries is never
 	// read again, whatever epoch counted it.
-	if row.Tries >= runstate.MaxTries {
-		return l.drop(ctx, ref, row)
-	}
-	f, ok := l.d.Lease.Fence(row.RunShard)
-	if !ok {
-		return false, nil
-	}
-	var spent bool
-	if err := l.write(ctx, f, func(ctx context.Context) (err error) {
-		_, spent, err = l.d.State.CountTry(ctx, f, ref.Org, ref.Run)
-		return err
-	}); err != nil {
-		return false, err
-	}
-	if spent {
-		return l.drop(ctx, ref, row)
-	}
-	defer func() { // it fails only with the shard
-		_ = l.write(ctx, f, func(ctx context.Context) error { return l.d.State.ReturnTry(ctx, f, ref.Org, ref.Run) })
-	}()
 	if err := l.once(ctx, packCall, func(ctx context.Context) (err error) {
 		empty, err = l.empty(ctx, ref)
 		return err

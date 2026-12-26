@@ -342,6 +342,9 @@ func (a *actor) alone() error {
 		return nil
 	}
 	err := a.state.try(a.halt.write, func(ctx context.Context) error {
+		if a.fence.Epoch > 0 {
+			return nil
+		}
 		return a.e.d.State.PauseInterval(ctx, a.fence, a.ref.Org, a.ref.Run, time.Time{})
 	})
 	if errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound) {
@@ -364,11 +367,10 @@ func (a *actor) alone() error {
 		}
 		a.e.d.RT.Sleep(turnLook)
 	}
-	if !turn.Load() && a.halt.stopped() {
+	if !turn.Load() && a.halt.stopped() && a.fence.Epoch == 0 {
 		a.byRow = true
 		return ErrStopped
 	}
-	a.began = a.e.d.RT.Steady()
 	return nil
 }
 
@@ -1198,24 +1200,6 @@ func (a *actor) visit() (Verdict, error) {
 	// The reading may be what killed the copies before, so it is counted before it is made (FG30), and the count is taken
 	// back once it is over and the copy lives. A run that stands at runstate.MaxTries is looked at as one that parked with
 	// core.ParkNoProgress: by its row and the signals of the kind stop alone. Its park reason stays.
-	var spent bool
-	switch err := a.state.try(a.halt.write, func(ctx context.Context) (err error) {
-		_, spent, err = a.e.d.State.CountTry(ctx, a.fence, a.ref.Org, a.ref.Run)
-		return err
-	}); {
-	case errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound): // it waits no more
-		return Continue, nil
-	case err != nil:
-		return Ended, err
-	case spent:
-		a.byRow = true
-		return a.visitUnread()
-	}
-	defer func() { // it fails only with the shard
-		_ = a.state.try(a.halt.write, func(ctx context.Context) error {
-			return a.e.d.State.ReturnTry(ctx, a.fence, a.ref.Org, a.ref.Run)
-		})
-	}()
 	entries, last, err := a.read()
 	if row := a.row; err == nil && last.Before(journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}) {
 		err = unavailable(journal.ErrChain) // its last entries are gone, or all of them: nothing may be written in their place

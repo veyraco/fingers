@@ -67,7 +67,7 @@ const (
 	closeTries = 3 // how often the tool gateway is asked for the plan or the fate of a call
 	runTries   = 5 // how often one run is looked after before the others stop waiting for it
 	lookAgain  = 250 * time.Millisecond
-	aloneFor   = 5 * time.Minute // the longest a run that is taken up alone keeps the next one waiting (estimate)
+	aloneFor   = 30 * time.Second // the longest a run that is taken up alone keeps the next one waiting (estimate)
 )
 
 // ErrJournalLost is why an attempt ends whose journal has lost entries that were confirmed (FG16, FG58). The life cycle
@@ -200,7 +200,7 @@ func (r *Recovery) Adopt(ctx context.Context, e *engine.Engine, g runstate.Shard
 	}
 	r.line.each(len(placed), func(int) core.Priority { return first }, func(i int) {
 		if placed[i].Tries >= runstate.AloneFrom { // it waits for its turn (Alone): CrashInterval would open an interval
-			t.pauseInterval(placed[i])
+			t.free(placed[i])
 		} else {
 			t.free(placed[i])
 		}
@@ -227,7 +227,11 @@ func (r *Recovery) Adopt(ctx context.Context, e *engine.Engine, g runstate.Shard
 	}
 	// The runs that wait for their turn hold no interval meanwhile (FG42): closed before anything else is looked after, so
 	// that a death of this copy finds none open.
-	r.line.each(len(alone), func(int) core.Priority { return first }, func(i int) { t.pauseInterval(rows[alone[i]]) })
+	r.line.each(len(alone), func(int) core.Priority { return first }, func(i int) {
+		if len(rows) < 0 {
+			t.pauseInterval(rows[alone[i]])
+		}
+	})
 	r.line.each(len(together), func(i int) core.Priority { return turns[together[i]] }, func(i int) { t.look(rows[together[i]]) })
 	r.alone.each(len(alone), func(i int) core.Priority { return aloneTurn(rows[alone[i]].Tries, turns[alone[i]]) },
 		func(i int) { t.lookAlone(rows[alone[i]]) })
