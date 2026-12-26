@@ -57,7 +57,7 @@ func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult
 	h.deps.Check, h.deps.Start, h.deps.WriteAnswer = h.check, h.starting, h.write
 	h.begun = a.e.d.RT.Steady()
 	result, err := script.Run(ctx, a.e.d.RT, a.e.d.Scripts, a.rc, script.Call{
-		Key: p.Key, Request: req, Start: h.start, Past: nil, Next: before.next,
+		Key: p.Key, Request: req, Start: h.start, Past: before.questions, Next: before.next,
 	}, h)
 	if err != nil {
 		return port.ToolResult{}, err
@@ -129,7 +129,7 @@ func (a *actor) scriptPast(turn core.Turn, parent uint16) (out scriptPast, err e
 		if m.GetParent() != uint32(parent) {
 			continue
 		}
-		out.used = 0
+		out.used = max(out.used, time.Duration(m.GetElapsedMs())*time.Millisecond)
 		if m.GetStartLocale() != "" {
 			out.start = script.Start{
 				NowMS: m.GetStartNowMs(), Seed: m.GetStartSeed(), Locale: m.GetStartLocale(), TimeZone: m.GetStartTimeZone(),
