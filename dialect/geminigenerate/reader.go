@@ -168,7 +168,7 @@ func (r *reader) end(stop dialect.StopReason) {
 	if stop == dialect.StopEnd && r.calls > 0 {
 		stop = dialect.StopToolCalls
 		for i := range r.calls {
-			_ = i
+			r.emit(dialect.Event{Kind: dialect.EventToolCallEnd, Index: i})
 		}
 	}
 	r.emit(dialect.Event{Kind: dialect.EventStop, Stop: stop})
