@@ -316,10 +316,11 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 	if row.State == core.ChangeDone {
 		outcome.Result, stored = readResult(row.ResultRef)
 		if !stored && row.ResultLost && row.ByPerson { // a person said: go on without the result, so nobody is asked (FG33)
-			outcome.Result, stored = port.ToolResult{
+			b.handOn(it, port.ToolResult{
 				Status: port.ToolUnknown, Label: port.LabelInside,
 				Body: []byte(render("engine/change_result_lost.txt", "name", row.Tool)),
-			}, true
+			})
+			return true, nil
 		}
 	}
 	if !stored {
@@ -340,16 +341,7 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 			return b.reuse(ctx, it)
 		}
 	case outcome.Done():
-		b.accept(it, outcome.Result)
-		it.reused = true
-		if it.result.Status == port.ToolOK {
-			it.result.Status = port.ToolReplayed
-		}
-		if it.similar {
-			addText(it.result, render("engine/earlier_change.txt", "name", it.Plan.Tool, "target", it.Plan.Target))
-			b.d.earlier.note(changed{it.Plan.Tool, it.Plan.Target})
-		}
-		b.d.earlier.spend(row.Key, core.ChangeDone)
+		b.handOn(it, outcome.Result)
 		return true, nil
 	case it.Plan.Effect != core.EffectRepeatable:
 		b.end(UnknownChange, it.at)
@@ -357,6 +349,20 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 	}
 	it.earlier, it.similar = nil, false
 	return false, nil
+}
+
+// handOn gives a call the result of the earlier change that stands for it, and uses the row up.
+func (b *batch) handOn(it *item, result port.ToolResult) {
+	b.accept(it, result)
+	it.reused = true
+	if it.result.Status == port.ToolOK {
+		it.result.Status = port.ToolReplayed
+	}
+	if it.similar {
+		addText(it.result, render("engine/earlier_change.txt", "name", it.Plan.Tool, "target", it.Plan.Target))
+		b.d.earlier.note(changed{it.Plan.Tool, it.Plan.Target})
+	}
+	b.d.earlier.spend(it.earlier.Key, core.ChangeDone)
 }
 
 // another returns the next earlier change that fits the call as the one before did (match), and that no other call has, or nil.
