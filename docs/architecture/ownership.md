@@ -311,11 +311,15 @@ A parked run belongs to the platform. It makes each step below in a transaction 
   closed and its newest run has ended. An order that was closed from outside can still have a run at work, and that run can pay. The answer
   is `ErrOpenBelow`, the order stays in the queue, and it is due again after `OpenBelowRetry`. This rule does not lean on the two
   steps above, which only make the wait short. It keeps two attempts of one tree from working at the same moment.
-- **A person decides an unknown change (FG33).** `DecideChange` takes the answer only while the run is parked with
-  `ParkChangeUnknown` and the change is unknown (`CheckDecision`). "Not made" makes the row refused, and the call may be made
-  again; "made" makes it done, with a result that says so. The same step sets `ChangeRow.ByPerson`, and no other step does: by
-  this mark the engine knows a person's answer. The first answer counts. Nobody can answer for a command in a
-  sandbox. When no change of the run is unknown any more, the run is due now.
+- **A person answers about a change (FG33).** `DecideChange` takes the answer only while the run is parked with
+  `ParkChangeUnknown` and the row waits for one (`CheckDecision`, `Undecided`). There are two questions. Of a change whose row
+  is unknown a person says whether it was made: "not made" makes the row refused, and the call may be made again; "made" makes
+  it done, with a result that says so. Of a change that was made and whose result is lost (`ChangeRow.ResultLost`, which the
+  engine sets with `MarkResultLost` before it parks) the only answer is to go on without the result: the row stays done, it
+  is never turned into not made, and the engine tells the model what is known. An owner of the tool that knows the result
+  again before a person has answered ends the question; after the answer it is not asked any more. The step that writes an
+  answer sets `ChangeRow.ByPerson`, and no other step does. The first answer counts. Nobody can answer for a command in a
+  sandbox. When no row of the run waits for an answer any more, the run is due now.
 - **`ParkHostHolds` is ended by the host.** It holds a planned call for a reason of its own, such as a connection that is
   away or a limit that is closed. When that is over, the platform gives the run its place again and the call its yes
   ([turn.md](turn.md), "A call that waits for a yes"). The engine writes no due time for this park.

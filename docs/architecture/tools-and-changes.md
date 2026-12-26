@@ -205,6 +205,14 @@ the row, `ChangeRow.ByPerson`. Only the step that writes the answer of a person 
 row without the mark was refused by the engine: its call was never made, and it runs again under a new key. No clock is
 compared.
 
+A change that was made, whose result nobody knows any more and about which a person said that the run goes on, gets a result
+with the status unknown and the text `engine/change_result_lost.txt`: the change was made, what it returned is lost, and a
+job that it placed is not known to run. The call is not made again, the change counts once, and the run waits for no
+sub-job that nobody can name (FG33, FG58). A later attempt that makes the same call gets the same result as a reused one:
+the owner of the key is not asked, nobody is asked again, and that attempt counts no change. In a run with an external
+loop such a result is an uncovered change, so no loop is started again in that attempt
+([external-loop.md](external-loop.md)).
+
 **When a run ends, no row of it stays planned** (FG33). A row that is known never to have been sent, because the run did
 nothing behind the park of the same epoch, is refused; of any other nobody can say whether it was made.
 

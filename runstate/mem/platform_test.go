@@ -219,3 +219,64 @@ func TestRunIsReadInEveryState(t *testing.T) {
 		t.Errorf("another organization read the run: %v", err)
 	}
 }
+
+// A change that was made and whose result is lost waits for a person too (FG33). The answer "go on" leaves the row done and
+// without a result, the run wakes when nothing is left to answer, and one answer is taken. An owner that knows the result
+// again before the person answers ends the question.
+func TestPersonGoesOnWithoutALostResult(t *testing.T) {
+	w := newWorld(t, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	const lost, known, unknown = 0, 1, 2
+	plans := make([]runstate.ChangePlan, 3)
+	for i := range plans {
+		plans[i] = change(o, r, f.Epoch, 1, uint16(i+1), core.ScopeInside)
+	}
+	_, err := w.st.PlanChanges(ctx, f, org, plans, runstate.Flags{})
+	w.must(err)
+	rows := func() []runstate.ChangeRow {
+		t.Helper()
+		out, err := w.st.ChangesOfOrder(ctx, org, o)
+		w.must(err)
+		return out
+	}
+	if err := w.st.MarkResultLost(ctx, f, org, plans[lost].Key); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("the result of a change that was not made is lost: %v", err)
+	}
+	for _, p := range plans[:unknown] {
+		w.must(w.st.SettleChange(ctx, f, org, p.Key, core.ChangeDone, ""))
+		w.must(w.st.MarkResultLost(ctx, f, org, p.Key))
+		w.must(w.st.MarkResultLost(ctx, f, org, p.Key)) // a repeat changes nothing
+	}
+	w.must(w.st.SettleChange(ctx, f, org, plans[unknown].Key, core.ChangeUnknown, ""))
+	in := parkInput(o, r)
+	in.Reason = core.ParkChangeUnknown
+	w.must(w.st.Park(ctx, f, in))
+
+	// The owner of the tool answers first: nobody is asked about this row any more.
+	w.must(w.db.ResumeRun(org, r, nil))
+	w.begin(f, r)
+	w.must(w.st.SettleChange(ctx, f, org, plans[known].Key, core.ChangeDone, ""))
+	w.must(w.st.Park(ctx, f, in))
+	if err := w.db.DecideChange(org, plans[known].Key, true, ""); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("a person answers after the owner: %v", err)
+	}
+
+	w.must(w.db.DecideChange(org, plans[unknown].Key, false, ""))
+	if due := w.runRow(r).DueAt; !due.IsZero() {
+		t.Errorf("the run is due at %v although a result is still lost", due)
+	}
+	w.must(w.db.DecideChange(org, plans[lost].Key, true, ""))
+	if due := w.runRow(r).DueAt; !due.Equal(w.db.Now()) {
+		t.Errorf("the run is due at %v, want now", due)
+	}
+	if err := w.db.DecideChange(org, plans[lost].Key, true, ""); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("a second answer: %v", err)
+	}
+	got := rows()[lost]
+	if got.State != core.ChangeDone || !got.ResultLost || !got.ByPerson || got.ResultRef != "" || got.SettledAt.IsZero() {
+		t.Errorf("the row of the answer is %+v", got)
+	}
+}

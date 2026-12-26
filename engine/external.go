@@ -160,10 +160,10 @@ func (x *external) mirrored(m *journalv1.SdkEntries) {
 }
 
 // has notes the result of a call. One that tells of a change is not known to a session without it, also when an earlier attempt
-// made the change: its row stands for one call only (FG58).
+// made the change: its row stands for one call only (FG58). The same holds for a change whose result is lost (FG33).
 func (x *external) has(id string, effect core.EffectKind, status port.ToolStatus) {
 	x.known[id] = true
-	if madeChange(effect, status, false) {
+	if questionChanged(effect, status, false) {
 		x.uncovered[id] = true
 	}
 }

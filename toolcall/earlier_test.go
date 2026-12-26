@@ -241,3 +241,20 @@ func TestASubJobThatEndedWithItsAttemptIsPlacedAnew(t *testing.T) {
 		t.Errorf("nobody knows what became of the sub-job, and the call ran: %s %v, %s", out.Verdict, err, b.trace())
 	}
 }
+
+// A person said to go on about a change of the attempt before whose result is lost. The call gets that answer: the owner of
+// the key is not asked and nothing is made (FG33, FG58).
+func TestALostResultThatAPersonAnswered(t *testing.T) {
+	b := newBench(t, earlierTools())
+	closedWith(b, port.CloseUnknown)
+	row := earlierRow(7, "set", "a", first, inside, core.ChangeDone, "")
+	row.ResultLost, row.ByPerson = true, true
+	out, err := b.run1([]runstate.ChangeRow{row}, call(1, "set", first))
+	wantOutcome(t, out, err, Continue, 0, "c1:="+render("engine/change_result_lost.txt", "name", "set"))
+	if len(out.Results) == 1 && out.Results[0].Result.Status != port.ToolUnknown {
+		t.Errorf("the status is %d, want unknown", out.Results[0].Result.Status)
+	}
+	if n := b.count("close") + b.count("start"); n != 0 {
+		t.Errorf("the owner was asked or the call was made: %s", b.trace())
+	}
+}

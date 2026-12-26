@@ -2224,6 +2224,18 @@
    "sha256": "1e5c683e93104fb70e4b3e660721df0972d2d1db2a56a59358dac18f74a3c9d0"
   },
   {
+   "file": "engine/change_result_lost.txt",
+   "source": null,
+   "decision": "FG33",
+   "users": [
+    "toolcall",
+    "engine"
+   ],
+   "note": "What the model is told about a change that was made and whose result is lost, after a person said that the run goes on.",
+   "bytes": 176,
+   "sha256": "0f1471d759741d5834ba50ca320b18d7cdb716c2a806fed490c6bd422ad0bb96"
+  },
+  {
    "file": "engine/script_arguments.txt",
    "source": null,
    "decision": "TL28",

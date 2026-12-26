@@ -106,6 +106,10 @@ func (s *Store) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, 
 					row.ResultRef = resultRef
 					db.wrote(1)
 				}
+				if st == core.ChangeDone && row.ResultLost && !row.ByPerson { // the owner knows it after all
+					row.ResultLost = false
+					db.wrote(1)
+				}
 				return nothing{}, nil
 			}
 			if !runstate.ChangeMayMove(row.State, st) {
@@ -116,6 +120,31 @@ func (s *Store) SettleChange(ctx context.Context, f core.Fence, org core.OrgID, 
 				row.ResultRef = resultRef
 			}
 			db.wrote(1)
+			return nothing{}, nil
+		})
+	return err
+}
+
+// MarkResultLost implements runstate.Store.
+func (s *Store) MarkResultLost(ctx context.Context, f core.Fence, org core.OrgID, key core.ToolKey) error {
+	if key.Org != org {
+		return fmt.Errorf("%w: a change belongs to another organization", runstate.ErrInput)
+	}
+	_, err := step(ctx, s, "runstate/MarkResultLost", "runstate/MarkResultLost"+answer,
+		func(db *Database, _ time.Time) (nothing, error) {
+			if _, err := db.fenced(f, org, key.Run); err != nil {
+				return nothing{}, err
+			}
+			row := db.changes[key]
+			switch {
+			case row == nil:
+				return nothing{}, runstate.ErrNotFound
+			case row.State != core.ChangeDone || row.Sandbox:
+				return nothing{}, fmt.Errorf("%w: only a change that was made can have lost its result", runstate.ErrState)
+			case !row.ResultLost && !row.ByPerson:
+				row.ResultLost = true
+				db.wrote(1)
+			}
 			return nothing{}, nil
 		})
 	return err
