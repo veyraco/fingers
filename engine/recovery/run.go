@@ -66,9 +66,6 @@ func (t *takeover) lookAlone(row runstate.RunRow) {
 // count counts the takeover of a run before anything of it is read, and reports whether the run is spent. After a planned
 // hand-over nothing is counted.
 func (t *takeover) count(row *runstate.RunRow) (spent bool, err error) {
-	if !t.grant.Takeover() {
-		return row.Tries >= runstate.MaxTries, nil
-	}
 	err = t.write(func(ctx context.Context) error {
 		tries, over, err := t.r.d.State.CountTry(ctx, t.f, row.Org, row.ID)
 		if err == nil {
