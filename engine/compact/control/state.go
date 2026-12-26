@@ -132,7 +132,6 @@ func (s *state) infos(h engine.History) []compact.PieceInfo {
 		}
 	}
 	superseded, newest := supersededBy(h)
-	_ = newest
 	out := make([]compact.PieceInfo, len(h.Blocks))
 	for i := range h.Blocks {
 		b := &h.Blocks[i]
@@ -151,7 +150,7 @@ func (s *state) infos(h engine.History) []compact.PieceInfo {
 				Lines: lines(r.Body), Superseded: superseded[name],
 				// The newest result of a key stays whole. The note of an older one asks for no new call, so it may also
 				// stand for the result of a call that changed something.
-				Keep: noted || results[name] > 1 || h.Changing[name] && !superseded[name],
+				Keep: noted || results[name] > 1 || newest[name] || h.Changing[name] && !superseded[name],
 			}
 			for _, part := range r.Content {
 				if part.Kind == dialect.ContentImage {
@@ -190,6 +189,7 @@ func supersededBy(h engine.History) (superseded, newest map[engine.CallName]bool
 			switch key := h.Replaces[name]; {
 			case key == "":
 			case seen[key]:
+				superseded[name] = true
 			default:
 				newest[name], seen[key] = true, true
 			}
