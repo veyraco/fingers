@@ -262,6 +262,10 @@ func (a *actor) settle(why error) (Verdict, error) {
 	switch {
 	case errors.Is(why, errJournal):
 		err = why
+	case a.halt.stopped() && a.row.ParkReason == core.ParkNoProgress: // by the row alone: the journal is not read
+		if verdict, err = fail(Cause{Kind: CauseStop, Unread: true}); err == nil {
+			a.stopDone()
+		}
 	case a.halt.stopped():
 		err = a.recordStop()
 		if errors.Is(err, errJournal) && a.row.State == core.RunParked { // the life cycle ends it without an entry
@@ -1133,6 +1137,9 @@ func (a *actor) scriptOver(key core.ToolKey, r *callResult) bool {
 // visit looks at a parked run for which signals came (FG54). A stop ends it without a place. Other messages stay where they
 // are: the run applies them when somebody gives it a place again.
 func (a *actor) visit() (Verdict, error) {
+	if a.row.ParkReason == core.ParkNoProgress {
+		return a.visitUnread()
+	}
 	entries, last, err := a.read()
 	if row := a.row; err == nil && last.Before(journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}) {
 		err = unavailable(journal.ErrChain) // its last entries are gone, or all of them: nothing may be written in their place
@@ -1163,6 +1170,28 @@ func (a *actor) visit() (Verdict, error) {
 	listed := a.box.listed
 	a.box.mu.Unlock()
 	a.e.visited(a.shard, a.ref, listed)
+	return Continue, nil
+}
+
+// errNotRead says why nothing is written into the journal of a run that parked with core.ParkNoProgress.
+var errNotRead = errors.New("engine: the journal of a run that was taken over too often is not read")
+
+// visitUnread looks at a run that parked with core.ParkNoProgress. Its journal is not read, because reading it may be what
+// killed the copies before. Only the stop of a person is looked for; every other signal waits for the answer "go on".
+func (a *actor) visitUnread() (Verdict, error) {
+	a.shut = errNotRead
+	var all []journal.Signal
+	if err := a.patiently("engine/signals", func(ctx context.Context) (err error) {
+		all, err = a.e.d.Signals.List(ctx, a.ref)
+		return err
+	}); err != nil {
+		return Continue, nil // the next sweep looks again
+	}
+	_ = a.sort(slices.DeleteFunc(all, func(s journal.Signal) bool { return s.Kind != journal.SignalStop }), 0)
+	if a.halt.stopped() {
+		return Ended, ErrStopped
+	}
+	a.e.visited(a.shard, a.ref, a.row.SignalSeq)
 	return Continue, nil
 }
 
@@ -1240,6 +1269,9 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 		return err
 	}
 	an.recorded, a.unsaved = true, nil
+	if err := a.further(); err != nil {
+		return err
+	}
 	if len(an.parts) > 0 && a.out == nil {
 		if err := a.pieces.Add(*an.block()); err != nil {
 			return err
@@ -1294,6 +1326,9 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 	notices := a.takeInjected()
 	entry.Notices = noticesBody(notices)
 	if err := a.keepResults(entry); err != nil {
+		return err
+	}
+	if err := a.further(); err != nil {
 		return err
 	}
 	if a.out != nil {

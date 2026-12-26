@@ -494,6 +494,37 @@ func CheckPark(in ParkInput) error {
 	return nil
 }
 
+const (
+	// MaxTries is the number at which a run is not taken up again (estimate, as the repeats of FG47).
+	MaxTries int16 = 5
+	// AloneFrom is the number from which a run is taken up after all others, alone among such runs.
+	AloneFrom int16 = 2
+	// GoOnTries is what the number is set to when a person says that a run which parked for ParkNoProgress goes on: it
+	// gets three more tries, each of them alone.
+	GoOnTries = AloneFrom
+)
+
+// CountedTry is the rule of Store.CountTry: tries is the number of the row, counted the epoch under which the store added
+// last, now that of the fence. It returns the number and epoch to keep, and whether the run is spent.
+func CountedTry(tries int16, counted, now core.Epoch) (next int16, under core.Epoch, spent bool) {
+	switch {
+	case counted == now:
+		return tries, counted, false
+	case tries >= MaxTries:
+		return tries, counted, true
+	}
+	return tries + 1, now, false
+}
+
+// CheckGoOn refuses the answer "go on" about a run that does not wait for it: only a run that is parked with
+// core.ParkNoProgress does. After the first answer it does not wait any more, so a second one is refused.
+func CheckGoOn(run RunRow) error {
+	if run.State != core.RunParked || run.ParkReason != core.ParkNoProgress {
+		return fmt.Errorf("%w: the run does not wait for an answer about its takeovers", ErrState)
+	}
+	return nil
+}
+
 // CheckDecision refuses the answer of a person about a change that does not fit the change (FG33). There are two questions.
 // Of a change whose row is unknown a person says whether it was made; one that was made has a result. Of a change that was
 // made and whose result is lost (ChangeRow.ResultLost) the only answer is "go on without it": made is true and there is no

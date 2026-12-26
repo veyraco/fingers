@@ -215,6 +215,9 @@ type Cause struct {
 	Kind  CauseKind
 	Limit Limit // with CauseLimit
 	Err   error // with CauseError; for records, never for the model or a person
+	// Unread means, with CauseStop, that the journal of the run is not to be read or written (core.ParkNoProgress): the run
+	// ends by its row alone.
+	Unread bool
 }
 
 // Limit names what a run used up (FG45, FG47).

@@ -12,6 +12,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 )
@@ -24,6 +25,12 @@ const defaultAttempts = 2
 //
 // A parked run that a person stopped comes here without a place, and ends without one.
 func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) (engine.Verdict, error) {
+	if cause.Unread && cause.Kind == engine.CauseStop {
+		// Nothing of the journal is read or written, not even to pack it. No row is known never to have been sent, so no
+		// planned row is refused (settlePlanned).
+		e := ending{outcome: core.OutcomeStopped, state: core.OrderNotFinished, unread: true}
+		return l.end(ctx, r.Fence(), l.leave(ctx, r), e, r.Flags(), journal.Pos{}, 0)
+	}
 	entries, err := l.read(ctx, r)
 	if isLost(err) {
 		return engine.Lost, err

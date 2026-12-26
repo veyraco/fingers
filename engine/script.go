@@ -421,6 +421,11 @@ func (a *actor) recordScript(
 			a.update(r.plan, port.UpdateResult, did)
 		}
 	}
+	if len(results) > 0 {
+		if err := a.further(); err != nil {
+			return err
+		}
+	}
 	if flagged {
 		f := a.flags()
 		return a.e.h.Sandbox.Flags(ctx, a, f.PrivateRead, f.Hosts)

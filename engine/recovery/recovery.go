@@ -34,7 +34,11 @@
 //     takes over at the same time.
 //   - After a takeover all copies together ask models again for at most Config.AsksPerSecond runs a second (FG30).
 //   - At most Config.AtOnce journals are in memory here.
-//   - What goes wrong with one run holds no other run up.
+//   - What goes wrong with one run holds no other run up, but for the runs that are taken up alone.
+//   - After a takeover, and only then, a run is counted in the run store before its journal is read (CountTry). A run with
+//     runstate.AloneFrom takeovers or more is taken up after all others, one at a time on a copy, and the next one begins
+//     when it has got further, or after aloneFor. A run that stands at runstate.MaxTries parks with core.ParkNoProgress
+//     by its row alone: its journal is not read, and its rows stay as they are.
 package recovery
 
 import (
@@ -60,6 +64,7 @@ const (
 	closeTries = 3 // how often the tool gateway is asked for the plan or the fate of a call
 	runTries   = 5 // how often one run is looked after before the others stop waiting for it
 	lookAgain  = 250 * time.Millisecond
+	aloneFor   = 30 * time.Second // the longest a run that is taken up alone keeps the next one waiting (estimate)
 )
 
 // ErrJournalLost is why an attempt ends whose journal has lost entries that were confirmed (FG16, FG58). The life cycle
@@ -102,16 +107,19 @@ type Stats struct {
 	Parked    uint64 // runs whose journal did not answer
 	LeftOver  uint64 // runs that could not be looked after; the engine asks for them again
 	Panics    uint64
-	LastPanic string // the last one, with its stack
-	Waiting   int    // runs whose turn has not come
+	// NoProgress counts the runs that parked with core.ParkNoProgress. The fault is ours, so the host makes an alarm of it.
+	NoProgress uint64
+	LastPanic  string // the last one, with its stack
+	Waiting    int    // runs whose turn has not come
 }
 
 // Recovery takes over the runs of one engine copy (FG30). It implements engine.Recovery, for any number of shards at the
 // same time.
 type Recovery struct {
-	d    Deps
-	line line
-	pace pace
+	d     Deps
+	line  line
+	alone line // the runs that are taken up one at a time
+	pace  pace
 
 	mu     sync.Mutex // never held while something waits
 	stats  Stats
@@ -133,9 +141,11 @@ func New(d Deps) *Recovery {
 	c.AtOnce = cmp.Or(max(c.AtOnce, 0), 32)
 	c.JournalFor = cmp.Or(max(c.JournalFor, 0), 30*time.Second)
 	r := &Recovery{d: d}
-	r.line = line{rt: d.RT, size: c.AtOnce, broke: func(what string) {
+	broke := func(what string) {
 		r.count(func(s *Stats) { s.Panics, s.LastPanic = s.Panics+1, what })
-	}}
+	}
+	r.line = line{rt: d.RT, size: c.AtOnce, broke: broke}
+	r.alone = line{rt: d.RT, size: 1, broke: broke}
 	r.pace = pace{rt: d.RT, perSecond: c.AsksPerSecond, copies: 1}
 	return r
 }
@@ -145,7 +155,7 @@ func (r *Recovery) Stats() Stats {
 	r.mu.Lock()
 	out := r.stats
 	r.mu.Unlock()
-	out.Waiting = r.line.length()
+	out.Waiting = r.line.length() + r.alone.length()
 	return out
 }
 
@@ -198,7 +208,17 @@ func (r *Recovery) Adopt(ctx context.Context, e *engine.Engine, g runstate.Shard
 			turns[i] = cmp.Or(order.Priority, core.PriorityBackground)
 		}
 	})
-	r.line.each(len(rows), func(i int) core.Priority { return turns[i] }, func(i int) { t.look(rows[i]) })
+	var together, alone []int
+	for i := range rows {
+		if rows[i].Tries >= runstate.AloneFrom {
+			alone = append(alone, i)
+		} else {
+			together = append(together, i)
+		}
+	}
+	r.line.each(len(together), func(i int) core.Priority { return turns[together[i]] }, func(i int) { t.look(rows[together[i]]) })
+	r.alone.each(len(alone), func(i int) core.Priority { return aloneTurn(rows[alone[i]].Tries, turns[alone[i]]) },
+		func(i int) { t.lookAlone(rows[alone[i]]) })
 	return t.holds()
 }
 

@@ -7,10 +7,22 @@ import (
 	"time"
 
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/runstate"
 )
 
 // first is the turn of short questions that everything else waits for. It comes before the priorities of FG44.
 const first core.Priority = 0
+
+// slots is the number of turns a line knows: the priorities of FG44, once for every number of takeovers of a run that is
+// taken up alone (aloneTurn).
+const slots = int(core.PriorityBackground+1) * int(runstate.MaxTries)
+
+// aloneTurn is the turn of a run that is taken up alone: after all runs with fewer takeovers, and among those with as many
+// by its priority.
+func aloneTurn(tries int16, p core.Priority) core.Priority {
+	n := min(max(int(tries-runstate.AloneFrom), 0), int(runstate.MaxTries)-1)
+	return core.Priority(n*int(core.PriorityBackground+1)) + min(p, core.PriorityBackground)
+}
 
 // line gives the runs of all shards their turn, the most urgent first (FG30, FG44). Runs of one priority go in the order in
 // which they came.
@@ -20,7 +32,7 @@ type line struct {
 	broke func(what string) // is told about a panic
 
 	mu      sync.Mutex // never held while a job runs
-	waiting [core.PriorityBackground + 1][]func()
+	waiting [slots][]func()
 	workers int
 }
 
@@ -32,7 +44,7 @@ func (l *line) each(n int, turn func(i int) core.Priority, do func(i int)) {
 	done, left := l.rt.NewQueue(1), n
 	l.mu.Lock()
 	for i := range n {
-		p := min(turn(i), core.PriorityBackground)
+		p := min(int(turn(i)), slots-1)
 		l.waiting[p] = append(l.waiting[p], func() {
 			defer func() {
 				l.mu.Lock()

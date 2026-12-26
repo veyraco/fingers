@@ -315,6 +315,49 @@ func (s *Store) CrashInterval(ctx context.Context, f core.Fence, in runstate.Cra
 	return err
 }
 
+// CountTry implements runstate.Store.
+func (s *Store) CountTry(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) (int16, bool, error) {
+	out, err := step(ctx, s, "runstate/CountTry", "runstate/CountTry"+answer,
+		func(db *Database, _ time.Time) (counted, error) {
+			r, err := db.fenced(f, org, id)
+			if err != nil {
+				return counted{}, err
+			}
+			if r.row.State != core.RunRunning {
+				return counted{}, fmt.Errorf("%w: the run is %s", runstate.ErrState, r.row.State)
+			}
+			next, under, spent := runstate.CountedTry(r.row.Tries, r.triedUnder, f.Epoch)
+			if next != r.row.Tries {
+				db.wrote(1)
+			}
+			r.row.Tries, r.triedUnder = next, under
+			return counted{next, spent}, nil
+		})
+	return out.tries, out.spent, err
+}
+
+type counted struct {
+	tries int16
+	spent bool
+}
+
+// ClearTries implements runstate.Store.
+func (s *Store) ClearTries(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) error {
+	_, err := step(ctx, s, "runstate/ClearTries", "runstate/ClearTries"+answer,
+		func(db *Database, _ time.Time) (nothing, error) {
+			r, err := db.fenced(f, org, id)
+			if err != nil {
+				return nothing{}, err
+			}
+			if r.row.Tries != 0 {
+				r.row.Tries = 0
+				db.wrote(1)
+			}
+			return nothing{}, nil
+		})
+	return err
+}
+
 // NoteSandboxSeconds implements runstate.Store. It adds, so a repeat counts twice: the
 // number is a note beside the held time, and no limit is measured on it.
 func (s *Store) NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID, seconds int32) error {

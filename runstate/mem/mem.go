@@ -52,9 +52,10 @@ type order struct {
 
 // run is one run with its held time.
 type run struct {
-	row       runstate.RunRow
-	order     *order
-	intervals []runstate.IntervalRow // by segment; only the last one can be open
+	row        runstate.RunRow
+	order      *order
+	intervals  []runstate.IntervalRow // by segment; only the last one can be open
+	triedUnder core.Epoch             // the epoch under which row.Tries was raised last
 }
 
 // Database is the state all engine copies share (FG28, FG29). It is safe for use by any
