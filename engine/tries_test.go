@@ -96,9 +96,13 @@ func TestPlacedRunWithTriesWaitsForItsTurn(t *testing.T) {
 			play(t, 3, 20*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
 				r.add("a", 1, Hooks{})
 				j := r.place(nil)
+				// The first two copies die while the model is asked, so only the third answer comes.
 				answer := r.says("Done.")
 				answer.Wait = 30 * time.Second
-				check(r.script.Add(answer))
+				check(r.script.Add(answer, answer))
+				if !stop {
+					check(r.script.Add(r.says("Done.")))
+				}
 				r.when("model ", 5*time.Second, func() {
 					r.w.Kill("a")
 					r.add("b", 2, Hooks{Recovery: gated{r: r}})

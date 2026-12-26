@@ -378,15 +378,20 @@ func (t *takeover) line(row *runstate.RunRow, of runstate.OrderRow) (line core.R
 }
 
 // closeInterval ends the held time of the holder before and begins that of this copy (FG42). After a hand-over it ended with
-// the release; after a takeover with the last sign of life, which is the last entry of the journal or the last renewal. It is
-// done once per epoch, whoever asks for it again.
+// the release; after a takeover with the last sign of life, which is the last entry of the journal or the last renewal. A run
+// whose last entry is older than the epoch of the holder before was not taken up by it: it waited for its turn there. Its
+// held time ends with that entry, because the time in between belongs to nobody. It is done once per epoch, whoever asks
+// for it again.
 func (t *takeover) closeInterval(row *runstate.RunRow, entries []journal.Entry) error {
 	if t.grant.Previous.IsZero() {
 		return nil
 	}
 	in := runstate.CrashInput{Org: row.Org, Run: row.ID, DeadCopy: t.grant.Previous, EndedAt: t.sign}
-	if n := len(entries); t.grant.Takeover() && n > 0 && entries[n-1].At.After(in.EndedAt) {
-		in.EndedAt = entries[n-1].At
+	if n := len(entries); n > 0 {
+		last := entries[n-1]
+		if last.Pos.Epoch < t.grant.PreviousEpoch || t.grant.Takeover() && last.At.After(in.EndedAt) {
+			in.EndedAt = last.At
+		}
 	}
 	err := t.write(func(ctx context.Context) error { return t.r.d.State.CrashInterval(ctx, t.f, in) })
 	if errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound) {

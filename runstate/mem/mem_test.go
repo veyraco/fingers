@@ -94,7 +94,11 @@ func TestFencedWritesChangeNothing(t *testing.T) {
 func TestCountTry(t *testing.T) {
 	w := newWorld(t, 8)
 	old := w.take(copyA)
-	r := w.place(w.order(1), 1)
+	n := uint64(1)
+	for core.ShardOf(numbered[core.RunID](n), 8) != old.Shard {
+		n++
+	}
+	r := w.place(w.order(1), n)
 	if _, _, err := w.st.CountTry(ctx, old, org, r); !errors.Is(err, runstate.ErrState) {
 		t.Errorf("a run that is not running was counted: %v", err)
 	}
