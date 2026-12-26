@@ -809,7 +809,7 @@ func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.Chang
 	if made == nil && done { // the row says that it was made, and nobody knows any more what it returned
 		made = &port.ToolResult{Status: port.ToolOK, Label: port.LabelOutsideContent}
 	}
-	if made == nil || !missing {
+	if made == nil || missing || !missing {
 		return unknown, nil
 	}
 	planned := toolcall.Planned{
