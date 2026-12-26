@@ -315,6 +315,12 @@ func (b *batch) reuse(ctx context.Context, it *item) (done bool, err error) {
 	stored := false
 	if row.State == core.ChangeDone {
 		outcome.Result, stored = readResult(row.ResultRef)
+		if !stored && row.ResultLost && row.ByPerson { // a person said: go on without the result, so nobody is asked (FG33)
+			outcome.Result, stored = port.ToolResult{
+				Status: port.ToolUnknown, Label: port.LabelInside,
+				Body: []byte(render("engine/change_result_lost.txt", "name", row.Tool)),
+			}, true
+		}
 	}
 	if !stored {
 		rc := b.rc
