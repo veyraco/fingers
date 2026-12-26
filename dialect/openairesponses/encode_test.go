@@ -131,6 +131,10 @@ func requests() map[string]request {
 				answer(said("done"), thought("rs_4")),
 			},
 		},
+		"no_developer_role": {
+			record: dialect.Switches{NoDeveloperRole: true}, parts: []string{"Rules."},
+			blocks: []dialect.Block{{Kind: dialect.BlockSystem, Text: []byte("Changed.")}},
+		},
 		"foreign_reasoning": {blocks: []dialect.Block{answer(
 			dialect.AnswerPart{Kind: dialect.AnswerReasoning, Text: []byte("t"), Opaque: []byte("a-signature-of-another-family")},
 			dialect.AnswerPart{Kind: dialect.AnswerReasoning, Opaque: []byte(`{"type":"reasoning","id":"rs_9","summary":[]}`)},
@@ -167,6 +171,88 @@ func TestNothingIsStoredAtTheProvider(t *testing.T) {
 		if !bytes.Contains(got, []byte(`"store":false`)) || bytes.Contains(got, []byte("previous_response_id")) {
 			t.Errorf("body: %s", got)
 		}
+	}
+}
+
+// The lead stands at the start of the system message, which is the first item of the input, however the bytes of the
+// input are cut: they can come from a wire. Without a system text the lead gets a message of its own.
+func TestTheLeadInDataThatIsCut(t *testing.T) {
+	f := openairesponses.Family{}
+	for name, c := range map[string]struct {
+		record dialect.Switches
+		parts  []dialect.StablePart
+		blocks []dialect.Block
+		want   string
+	}{
+		"developer": {
+			parts:  []dialect.StablePart{{Kind: dialect.StableRules, Text: []byte("Rules.")}},
+			blocks: []dialect.Block{order("go")},
+			want:   `"input":[{"type":"message","role":"developer","content":"Lead.\nRules."},`,
+		},
+		"system": {
+			record: dialect.Switches{NoDeveloperRole: true},
+			parts:  []dialect.StablePart{{Kind: dialect.StableRules, Text: []byte("Rules.")}},
+			want:   `"input":[{"type":"message","role":"system","content":"Lead.\nRules."}]`,
+		},
+		"a message of its own": {
+			blocks: []dialect.Block{order("go")},
+			want:   `"input":[{"type":"message","role":"developer","content":"Lead.\n"},{"type":"message","role":"user",`,
+		},
+		"no message at all": {
+			record: dialect.Switches{NoDeveloperRole: true},
+			want:   `"input":[{"type":"message","role":"system","content":"Lead.\n"}]`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			prefix, err := f.EncodePrefix(dialect.StableParts{Parts: c.parts}, nil, record(c.record))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var pieces [][]byte
+			for _, b := range c.blocks {
+				piece, err := f.EncodePiece(b)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pieces = append(pieces, piece)
+			}
+			content := f.Assemble(prefix, pieces)
+			if len(content.Sections) != 1 || content.Sections[0].Name != dialect.SectionMessages {
+				t.Fatalf("sections: %v", content.Sections)
+			}
+			input := bytes.Join(content.Sections[0].Data, nil)
+			framed := func(data ...[]byte) []byte {
+				cut := dialect.Content{Sections: []dialect.Section{{Name: dialect.SectionMessages, Data: data}}}
+				o := dialect.CallOptions{Model: "m-1", Switches: c.record}
+				return bytes.Join(f.Frame(o, []byte(`Lead.\n`), cut), nil)
+			}
+			whole := framed(input)
+			if !json.Valid(whole) || !bytes.Contains(whole, []byte(c.want)) {
+				t.Fatalf("body: %s", whole)
+			}
+			bytewise := make([][]byte, len(input))
+			for at := range input {
+				bytewise[at] = input[at : at+1]
+				if got := framed(input[:at], input[at:]); !bytes.Equal(got, whole) {
+					t.Errorf("cut at %d: %s", at, got)
+				}
+			}
+			if got := framed(bytewise...); !bytes.Equal(got, whole) {
+				t.Errorf("byte by byte: %s", got)
+			}
+		})
+	}
+}
+
+// Half of a surrogate pair does not reach the provider from a tool's description either.
+func TestHalfASurrogateInAToolDescription(t *testing.T) {
+	half := string([]byte{0xed, 0xa0, 0x80})
+	got := body(t, request{
+		tools:  []dialect.ToolDef{{Name: "read", Description: "Reads" + half + " a file.", Schema: []byte(`{"type": "object"}`)}},
+		blocks: []dialect.Block{order("go")},
+	})
+	if !bytes.Contains(got, []byte(`"description":"Reads a file."`)) {
+		t.Errorf("body: %s", got)
 	}
 }
 

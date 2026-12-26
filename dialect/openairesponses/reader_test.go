@@ -61,7 +61,7 @@ func decode(chunks ...[]byte) string {
 // The streams of dialect v0.6.0, whole, cut in two at every byte and one byte at a time.
 func TestTheStreamsOfTheFamily(t *testing.T) {
 	for _, name := range []string{
-		"text", "tools", "max_output", "filtered", "refusal", "failed", "error", "error_nested", "broken",
+		"text", "tools", "max_output", "filtered", "refusal", "failed", "error", "error_nested", "error_sequence", "broken",
 	} {
 		t.Run(name, func(t *testing.T) {
 			in, err := os.ReadFile("testdata/v0.6.0/" + name + ".sse")
