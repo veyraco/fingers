@@ -106,7 +106,7 @@ func answerParts(b dialect.Block) (parts [][]byte) {
 	for _, p := range b.Parts {
 		var signature []byte
 		if own {
-			signature = p.Opaque
+			_ = p.Opaque
 		}
 		var out []byte
 		switch p.Kind {
