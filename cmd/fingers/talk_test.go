@@ -21,8 +21,12 @@ import (
 	"github.com/veyraco/fingers/session"
 )
 
+// keyEnd ends the keys of the tests. No id can hold it, for an id is written with hexadecimal digits, so finding it in an
+// output means that a key got out.
+const keyEnd = "zqxj"
+
 // testKey holds characters that JSON writes in another form, so it has two forms that must not get out.
-const testKey = `test-key-"7f3a"-value`
+const testKey = `test-key-"7f3a"-` + keyEnd
 
 // bubble runs a test with the key in the environment, in a bubble of synctest: a second of waiting takes no time.
 func bubble(t *testing.T, name string, test func(t *testing.T)) {
@@ -266,7 +270,7 @@ func TestKeyStaysInside(t *testing.T) {
 		for name, text := range map[string]string{
 			"the events": ran.out, "the messages": ran.errs, "the session file": string(file), "the requests": strings.Join(p.sent, ""),
 		} {
-			if strings.Contains(text, "7f3a") || strings.Contains(text, quoted) {
+			if strings.Contains(text, keyEnd) || strings.Contains(text, quoted) {
 				t.Errorf("%s have the key:\n%s", name, text)
 			}
 		}
@@ -281,7 +285,7 @@ func TestKeyStaysInside(t *testing.T) {
 	// A failure of the provider that repeats the key reaches nobody either. Of such an answer only a code is kept, which is one
 	// word, so this key is one.
 	t.Run("failure", func(t *testing.T) {
-		const word = "test-key-7f3a-value"
+		const word = "test-key-7f3a-" + keyEnd
 		t.Setenv("FINGERS_TEST_KEY", word)
 		synctest.Test(t, func(t *testing.T) {
 			settle(t)
@@ -300,7 +304,7 @@ func TestKeyStaysInside(t *testing.T) {
 			for name, text := range map[string]string{
 				"the output": ran.out + ran.errs, "the error": ran.err.Error(), "the session file": string(file),
 			} {
-				if strings.Contains(text, "7f3a") {
+				if strings.Contains(text, keyEnd) {
 					t.Errorf("%s has the key:\n%s", name, text)
 				}
 			}
