@@ -194,13 +194,19 @@ func (r *Recovery) Adopt(ctx context.Context, e *engine.Engine, g runstate.Shard
 	if err := t.countCopies(); err != nil {
 		return err
 	}
+	// Adopt runs again when it failed. Once the runs that only have their place may start, the interval of one of them can
+	// be the one that this holder opened, and nothing would open another: those that wait for their turn are left as they
+	// are, and pause themselves before they are begun.
+	letGo := e.LetGo(g.Shard)
 	placed, err := t.placed()
 	if err != nil {
 		return err
 	}
 	r.line.each(len(placed), func(int) core.Priority { return first }, func(i int) {
 		if placed[i].Tries >= runstate.AloneFrom { // it waits for its turn (Alone): CrashInterval would open an interval
-			t.pauseInterval(placed[i])
+			if !letGo {
+				t.pauseInterval(placed[i])
+			}
 		} else {
 			t.free(placed[i])
 		}

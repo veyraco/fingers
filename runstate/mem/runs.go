@@ -333,6 +333,9 @@ func (s *Store) PauseInterval(ctx context.Context, f core.Fence, org core.OrgID,
 			if err != nil {
 				return nothing{}, err
 			}
+			if r.row.State != core.RunPlaced && r.row.State != core.RunRunning {
+				return nothing{}, noPlace(r)
+			}
 			if iv := r.openInterval(); iv != nil {
 				end, cause := runstate.PausedAt(*iv, db.shards[f.Shard], endedAt, now)
 				db.wrote(r.closeInterval(end, cause))

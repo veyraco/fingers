@@ -131,8 +131,8 @@ type Store interface {
 	// PauseInterval closes the open interval and opens none: the run waits for its turn among the runs that are taken up
 	// alone, and that time belongs to nobody. An interval that the holder before began ends at endedAt, its last renewal,
 	// within the bounds of CrashEndAt, with core.IntervalCrash. One that the present holder began, and any one when endedAt
-	// is zero, ends now, with core.IntervalParked (PausedAt). CrashInterval and BeginRun open the next one. A run without
-	// an open interval stays as it is.
+	// is zero, ends now, with core.IntervalParked (PausedAt). CrashInterval and BeginRun open the next one. A placed or
+	// running run without an open interval stays as it is; a run in any other state is ErrState.
 	PauseInterval(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, endedAt time.Time) error
 	// CountTry adds one to RunRow.Tries before the journal of a run is read where the reading can kill the copy: of a
 	// running run after a takeover, of a parked run that a signal is looked at, of an ended run before it is packed. It
