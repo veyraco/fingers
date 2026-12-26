@@ -136,8 +136,8 @@ type ToolPlan struct {
 	Sandbox   bool         // a sandbox tool: goes through SandboxBroker
 	// Script marks the tool that runs a script (script__run). The engine runs it itself, through ScriptRunner: the call
 	// runs alone and has no change row of its own, because every change that the script makes has one.
-	Script bool
-	MaxBytes  int          // the tool's own result limit (TL lines)
+	Script   bool
+	MaxBytes int // the tool's own result limit (TL lines)
 	// Money says whether the call moves money. The owner of the tool says so; a gateway that does not know leaves it zero.
 	// Whatever is not core.MoneyNo counts as money: after a payment of an earlier attempt such a call waits for a person.
 	Money core.Money
