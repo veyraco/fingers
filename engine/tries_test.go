@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,8 +131,18 @@ func TestPlacedRunWithTriesWaitsForItsTurn(t *testing.T) {
 					if tries != runstate.AloneFrom || early != 0 {
 						t.Errorf("the run had %d tries and asked the model %d times before its turn: %v", tries, early, r.log)
 					}
+					var held time.Duration
+					for _, iv := range r.db.Intervals(j.rc.Org, j.ref.Run) {
+						held += iv.Held()
+					}
+					if held >= 30*time.Second {
+						t.Errorf("the run waited a minute for its turn and held its place for %s", held)
+					}
 					if stop {
 						j.ended(core.OutcomeStopped)
+						if kinds := j.kinds(); strings.Contains(kinds, "close") {
+							t.Errorf("a run that was stopped before its turn was begun: its journal holds %q", kinds)
+						}
 						return
 					}
 					j.ended(core.OutcomeFinished)

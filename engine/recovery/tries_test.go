@@ -15,6 +15,14 @@ import (
 	"github.com/veyraco/fingers/runstate"
 )
 
+// held is the time for which the run had its place, over all closed intervals.
+func (j *job) held() (all time.Duration) {
+	for _, iv := range j.r.db.Intervals(j.rc.Org, j.run()) {
+		all += iv.Held()
+	}
+	return all
+}
+
 // relieves adds a new copy whenever the newest one is dead.
 func (r *rig) relieves() {
 	rt := r.w.Runtime("test")
@@ -78,12 +86,17 @@ func TestRunThatKillsItsCopyParks(t *testing.T) {
 				deaths := r.kills(&guilty, where)
 				r.add("a", 1)
 				guilty = r.place(core.PriorityBackground, slow(r.answer("look>1"), time.Hour))
-				beside := r.place(core.PriorityPersonWaiting, slow(r.answer("look>2"), 10*time.Second))
+				// Its step takes longer than the 30 s that the line once waited at most.
+				beside := r.place(core.PriorityPersonWaiting, slow(r.answer("look>2"), 45*time.Second))
 				r.at(3*time.Second, func() {
 					r.w.Kill("a")
 					r.relieves()
 				})
 				return func() error {
+					// The run waited for its turn while the other one's step ran: that time is nobody's.
+					if held := guilty.held(); held >= 30*time.Second {
+						return fmt.Errorf("the run that waited held its place for %s", held)
+					}
 					return errors.Join(r.spent(guilty, *deaths, int(runstate.MaxTries)),
 						beside.ended(core.OutcomeFinished, core.OrderDone), r.sound())
 				}
@@ -154,9 +167,10 @@ func TestPlacedRunsAreBegunOneAtATime(t *testing.T) {
 		const thinks = 20 * time.Second // less than aloneFor, so only getting further can open the gate earlier
 		var asked []time.Duration
 		var tries []int16
+		var since time.Time
 		both := func() bool { return runs[0].is(core.RunParked)() && runs[1].is(core.RunParked)() }
 		r.when(both, time.Minute, func() {
-			answered = true
+			answered, since = true, r.db.Now()
 			rt := r.w.Runtime("test")
 			r.onAsk = func(string, core.RunID) { asked = append(asked, rt.Steady()) }
 			for _, j := range runs {
@@ -178,6 +192,18 @@ func TestPlacedRunsAreBegunOneAtATime(t *testing.T) {
 			}
 			if gap := asked[1] - asked[0]; gap < thinks {
 				return fmt.Errorf("the second run asked the model %s after the first one, which got further after %s", gap, thinks)
+			}
+			// A placed run pays nothing for its wait: the second one held its place for its own step alone.
+			for _, j := range runs {
+				var held time.Duration
+				for _, iv := range r.db.Intervals(j.rc.Org, j.run()) {
+					if !iv.StartedAt.Before(since) {
+						held += iv.Held()
+					}
+				}
+				if held > thinks+10*time.Second {
+					return fmt.Errorf("a run held its place for %s after the answer, with a step of %s", held, thinks)
+				}
 			}
 			return errors.Join(runs[0].ended(core.OutcomeFinished, core.OrderDone),
 				runs[1].ended(core.OutcomeFinished, core.OrderDone), r.sound())
@@ -216,11 +242,25 @@ func TestStopAfterNoProgress(t *testing.T) {
 			waiting = guilty.parked(core.ParkNoProgress)
 			send(journal.SignalStop, 2)
 		})
+		// The sweep does not read the journal of a run that ended at the limit, and no host here gives history days.
+		var swept error
+		looked := false
+		r.when(guilty.is(core.RunEnded), time.Minute, func() {
+			m := r.copies[len(r.copies)-1]
+			may, err := m.life.Ready(context.Background(), guilty.ref())
+			if s := m.life.Stats(); may || err != nil || s.NotRead != 1 {
+				swept = fmt.Errorf("the journal may go: %v (%v), and %d are counted as not read", may, err, s.NotRead)
+			}
+			looked = true
+		})
 		return func() error {
+			if !looked {
+				return errors.New("the sweep was not made")
+			}
 			if *deaths != int(runstate.MaxTries) || read != 0 {
 				return fmt.Errorf("%d copies died, and the journal was read %d times after the park", *deaths, read)
 			}
-			return errors.Join(waiting, guilty.ended(core.OutcomeStopped, core.OrderNotFinished), guilty.rows("unknown"))
+			return errors.Join(waiting, swept, guilty.ended(core.OutcomeStopped, core.OrderNotFinished), guilty.rows("unknown"))
 		}
 	})
 }

@@ -52,6 +52,7 @@ type rig struct {
 	sdk       func(l *Lifecycle, r engine.Run) (engine.Verdict, error) // the loop of runs with core.LoopSDK
 	doubt     []runstate.ChangeRow                                     // changes of earlier attempts
 	sweeps    time.Duration                                            // how often a copy sweeps; 0 is every second
+	history   func(context.Context, core.OrgID) (int, error)           // the history days of the host; nil: none
 
 	written journal.Store     // in place of kept, for the entries of the engine
 	scripts port.ScriptRunner // runs the scripts of script__run; nil: there is none
@@ -142,7 +143,7 @@ func (r *rig) add(name string, id byte) *member {
 	}
 	m.life = New(Deps{
 		RT: rt, Lease: held, State: state, Journal: kept, Sealer: sealer, Objects: m.ports.Objects, Proof: proof,
-		Shards: shards, Approvals: r.approvals, Sandbox: r.sandbox,
+		Shards: shards, Approvals: r.approvals, Sandbox: r.sandbox, HistoryDays: r.history,
 	})
 	written := journal.Store(r.kept)
 	if r.written != nil {
