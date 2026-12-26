@@ -692,3 +692,46 @@ func TestCheckDecision(t *testing.T) {
 		}
 	}
 }
+
+// A takeover is counted once under an epoch, and a run at the limit is not counted or taken up again.
+func TestCountedTry(t *testing.T) {
+	for name, c := range map[string]struct {
+		tries        int16
+		counted, now core.Epoch
+		next         int16
+		under        core.Epoch
+		spent        bool
+	}{
+		"the first":                  {0, 0, 7, 1, 7, false},
+		"a repeat in the same epoch": {1, 7, 7, 1, 7, false},
+		"the next holder":            {1, 7, 8, 2, 8, false},
+		"the last":                   {MaxTries - 1, 8, 9, MaxTries, 9, false},
+		"a repeat of the last":       {MaxTries, 9, 9, MaxTries, 9, false},
+		"at the limit":               {MaxTries, 9, 10, MaxTries, 9, true},
+		"after it got further, anew": {0, 9, 10, 1, 10, false},
+	} {
+		next, under, spent := CountedTry(c.tries, c.counted, c.now)
+		if next != c.next || under != c.under || spent != c.spent {
+			t.Errorf("%s: %d under %d, spent %v", name, next, under, spent)
+		}
+	}
+}
+
+// Only a run that waits for the answer about its takeovers takes "go on".
+func TestCheckGoOn(t *testing.T) {
+	for name, c := range map[string]struct {
+		state  core.RunState
+		reason core.ParkReason
+		ok     bool
+	}{
+		"it waits":                  {core.RunParked, core.ParkNoProgress, true},
+		"answered already":          {core.RunPlaced, 0, false},
+		"parked for another reason": {core.RunParked, core.ParkApproval, false},
+		"ended":                     {core.RunEnded, core.ParkNoProgress, false},
+	} {
+		err := CheckGoOn(RunRow{State: c.state, ParkReason: c.reason})
+		if c.ok != (err == nil) || !c.ok && !errors.Is(err, ErrState) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

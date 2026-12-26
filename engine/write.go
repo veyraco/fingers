@@ -160,6 +160,23 @@ func (a *actor) write(kind journal.Kind, body []byte) (journal.Pos, error) {
 	return journal.Pos{}, unavailable(err)
 }
 
+// further notes in the run store that the run got further, after the journal took an entry of real work: an answer of the
+// model, a result of a tool or an answer to a question of a script (runstate.Store.ClearTries). The entry of a takeover, an
+// intent and a replayed answer are none. It writes only when the run was taken over since it got further the last time.
+func (a *actor) further() error {
+	if a.row.Tries == 0 {
+		return nil
+	}
+	err := a.state.try(a.halt.write, func(ctx context.Context) error {
+		return a.e.d.State.ClearTries(ctx, a.fence, a.ref.Org, a.ref.Run)
+	})
+	if err == nil {
+		a.row.Tries = 0
+		a.through.Store(true)
+	}
+	return err
+}
+
 // read returns the accepted entries of the run with open bodies. A journal that cannot be read counts as one that cannot be
 // written: the next entry would have no place in it.
 func (a *actor) read() (entries []journal.Entry, last journal.Pos, err error) {

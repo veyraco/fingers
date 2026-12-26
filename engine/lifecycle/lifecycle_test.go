@@ -645,13 +645,17 @@ func TestParkReasons(t *testing.T) {
 					}))
 				}
 				want := "open park open close"
-				if why == core.ParkJournalUnavailable {
+				if why == core.ParkJournalUnavailable || why == core.ParkNoProgress {
 					want = "open open close"
 				}
 				r.when(j.is(core.RunParked), 10*time.Second, func() {
 					row, o := j.row(), j.order()
 					if row.ParkReason != why || !row.DueAt.Equal(due) || o.State != core.OrderParked || o.DueKind != kinds[why] || len(j.held()) != 1 {
 						t.Errorf("the run is parked for %s until %v, the order is %s and due for %s", row.ParkReason, row.DueAt, o.State, o.DueKind)
+					}
+					if why == core.ParkNoProgress { // only the answer of a person ends this wait
+						j.goOn()
+						return
 					}
 					j.resume()
 				})

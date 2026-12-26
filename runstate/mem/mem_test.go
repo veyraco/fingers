@@ -45,11 +45,16 @@ func TestFencedWritesChangeNothing(t *testing.T) {
 			}
 			return err
 		},
-		"SettleChange":       func(f core.Fence) error { return w.st.SettleChange(ctx, f, org, plan.Key, core.ChangeDone, "x") },
-		"MarkResultLost":     func(f core.Fence) error { return w.st.MarkResultLost(ctx, f, org, plan.Key) },
-		"Park":               func(f core.Fence) error { return w.st.Park(ctx, f, parkInput(o, r)) },
-		"EndRun":             func(f core.Fence) error { _, err := w.st.EndRun(ctx, f, doneInput(o, r)); return err },
-		"NoteListed":         func(f core.Fence) error { return w.st.NoteListed(ctx, f, org, r) },
+		"SettleChange":   func(f core.Fence) error { return w.st.SettleChange(ctx, f, org, plan.Key, core.ChangeDone, "x") },
+		"MarkResultLost": func(f core.Fence) error { return w.st.MarkResultLost(ctx, f, org, plan.Key) },
+		"Park":           func(f core.Fence) error { return w.st.Park(ctx, f, parkInput(o, r)) },
+		"EndRun":         func(f core.Fence) error { _, err := w.st.EndRun(ctx, f, doneInput(o, r)); return err },
+		"NoteListed":     func(f core.Fence) error { return w.st.NoteListed(ctx, f, org, r) },
+		"CountTry": func(f core.Fence) error {
+			_, _, err := w.st.CountTry(ctx, f, org, r)
+			return err
+		},
+		"ClearTries":         func(f core.Fence) error { return w.st.ClearTries(ctx, f, org, r) },
 		"NoteSandboxSeconds": func(f core.Fence) error { return w.st.NoteSandboxSeconds(ctx, f, org, r, 5) },
 		"CrashInterval": func(f core.Fence) error {
 			return w.st.CrashInterval(ctx, f, runstate.CrashInput{Org: org, Run: r, DeadCopy: copyC, EndedAt: w.db.Now()})
@@ -82,6 +87,37 @@ func TestFencedWritesChangeNothing(t *testing.T) {
 	// The same calls pass for the holder, so it was the fence that stopped them.
 	w.must(w.st.SettleChange(ctx, now, org, plan.Key, core.ChangeDone, "x"))
 	w.must(w.st.Park(ctx, now, parkInput(o, r)))
+}
+
+// A takeover is counted once under an epoch and only for a run that is in progress, and the holder before cannot take the
+// number back.
+func TestCountTry(t *testing.T) {
+	w := newWorld(t, 8)
+	old := w.take(copyA)
+	n := uint64(1)
+	for core.ShardOf(numbered[core.RunID](n), 8) != old.Shard {
+		n++
+	}
+	r := w.place(w.order(1), n)
+	if _, _, err := w.st.CountTry(ctx, old, org, r); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("a run that is not running was counted: %v", err)
+	}
+	w.begin(old, r)
+	for range 2 {
+		tries, spent, err := w.st.CountTry(ctx, old, org, r)
+		w.must(err)
+		if tries != 1 || spent {
+			t.Errorf("the run has %d tries, spent %v; want 1", tries, spent)
+		}
+	}
+	w.clock.advance(lease)
+	w.take(copyB)
+	if err := w.st.ClearTries(ctx, old, org, r); !errors.Is(err, runstate.ErrFenced) {
+		t.Errorf("the holder before set the number back: %v", err)
+	}
+	if tries := w.runRow(r).Tries; tries != 1 {
+		t.Errorf("the run has %d tries, want 1", tries)
+	}
 }
 
 func TestFenceDoesNotCoverARunOfAnotherShard(t *testing.T) {

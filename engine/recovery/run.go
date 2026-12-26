@@ -42,9 +42,94 @@ func (t *takeover) look(row runstate.RunRow) {
 	}
 }
 
+// lookAlone looks after a run that is taken up alone: it waits until nothing else is waiting on this copy, and keeps the
+// next such run waiting until this one has got further or aloneFor has passed. Only the run in hand is counted, so a
+// death of the copy adds nothing to the others.
+func (t *takeover) lookAlone(row runstate.RunRow) {
+	rt := t.r.d.RT
+	for t.r.line.length() > 0 && !t.leaving() && t.holds() == nil {
+		rt.Sleep(lookAgain)
+	}
+	t.look(row)
+	for until := rt.Steady() + aloneFor; !t.leaving() && t.holds() == nil && rt.Steady() < until; rt.Sleep(lookAgain) {
+		var now runstate.RunRow
+		err := t.once("recovery/state", func(ctx context.Context) (err error) {
+			now, err = t.r.d.State.Run(ctx, row.Org, row.ID)
+			return err
+		})
+		if err == nil && (now.State != core.RunRunning || now.Tries == 0) {
+			return
+		}
+	}
+}
+
+// The engine finds this gate by the method (engine/api.go, oneAtATime) and goes on without one when it does not fit.
+var _ interface {
+	Alone(int16, func() func() bool)
+} = (*Recovery)(nil)
+
+// Alone gives a run that the engine is about to begin its turn among the runs that are taken up alone, in the same line as
+// those that were taken over. It does not wait: start is called when the turn comes, and the next run waits until over
+// reports true, or for aloneFor. The order of the run is not known here, so it goes with the background work of its number.
+func (r *Recovery) Alone(tries int16, start func() (over func() bool)) {
+	rt := r.d.RT
+	rt.Go("recovery/alone", func() {
+		r.alone.each(1, func(int) core.Priority { return aloneTurn(tries, core.PriorityBackground) }, func(int) {
+			for r.line.length() > 0 {
+				rt.Sleep(lookAgain)
+			}
+			over := start()
+			for until := rt.Steady() + aloneFor; !over() && rt.Steady() < until; {
+				rt.Sleep(lookAgain)
+			}
+		})
+	})
+}
+
+// count counts the takeover of a run before anything of it is read, and reports whether the run is spent. After a planned
+// hand-over nothing is counted.
+func (t *takeover) count(row *runstate.RunRow) (spent bool, err error) {
+	if !t.grant.Takeover() {
+		return row.Tries >= runstate.MaxTries, nil
+	}
+	err = t.write(func(ctx context.Context) error {
+		tries, over, err := t.r.d.State.CountTry(ctx, t.f, row.Org, row.ID)
+		if err == nil {
+			row.Tries, spent = tries, over
+		}
+		return err
+	})
+	return spent, err
+}
+
+// parkNoProgress parks a run that was taken over too often without getting further. Its journal is not read, so there is
+// no entry about it, and its rows stay as they are. The held time of the holder before ends first.
+func (t *takeover) parkNoProgress(row *runstate.RunRow) error {
+	if err := t.closeInterval(row, nil); err != nil {
+		return err
+	}
+	err := t.r.d.Lifecycle.Park(t.ctx, newHeld(t, row), core.ParkNoProgress, time.Time{}, "")
+	if errors.Is(err, runstate.ErrState) { // the order was closed: nobody would wake the run
+		_, err = t.r.d.Lifecycle.Fail(t.ctx, newHeld(t, row), engine.Cause{Kind: engine.CauseStop, Unread: true})
+		return err
+	}
+	if err == nil {
+		t.r.count(func(s *Stats) { s.NoProgress++ })
+	}
+	return err
+}
+
 // handle does what one run needs, in the order in which a second death in the middle does the least harm. After an error it
 // is begun anew, and what was done already stays as it is then.
 func (t *takeover) handle(row *runstate.RunRow) error {
+	switch spent, err := t.count(row); {
+	case errors.Is(err, runstate.ErrState) || errors.Is(err, runstate.ErrNotFound): // the run is in progress no more
+		return nil
+	case err != nil:
+		return err
+	case spent:
+		return t.parkNoProgress(row)
+	}
 	h := newHeld(t, row)
 	unread := h.read()
 	if unread == nil && t.broken(h) && asks(row, h.entries) {

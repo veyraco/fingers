@@ -126,6 +126,14 @@ type Store interface {
 	// CrashInterval closes the interval that the holder before left open, because it died or
 	// gave the shard away, and opens the next segment (FG42).
 	CrashInterval(ctx context.Context, f core.Fence, in CrashInput) error
+	// CountTry adds one to RunRow.Tries of a run in progress, before the journal of the run is read after a takeover. It
+	// adds nothing when it has added under the same epoch already, so a repeat after a lost answer changes nothing. A run
+	// that stands at MaxTries and was not counted under this epoch is not counted: spent is true and the run is not taken up
+	// again (ParkNoProgress). tries is what the row has afterwards. A run that is not running is ErrState (CountedTry).
+	CountTry(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (tries int16, spent bool, err error)
+	// ClearTries sets RunRow.Tries back to 0, after the journal took an entry of real work: an answer of the model, a result
+	// of a tool or an answer to a question of a script. A repeat changes nothing.
+	ClearTries(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) error
 	// NoteSandboxSeconds adds the time a sandbox was open to the open interval of a run.
 	NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, seconds int32) error
 }
@@ -202,6 +210,9 @@ type RunRow struct {
 	// Only this row leads to that journal then, so a store never deletes a row that has the mark. Only the end of the run
 	// sets it, and NoteListed takes it away.
 	JournalNotListed bool
+	// Tries counts the takeovers of the run since it last got further (CountTry, ClearTries). A store keeps beside it the
+	// epoch under which it added the last time.
+	Tries int16
 }
 
 // NotListed names an ended run whose journal no list names (FG34).

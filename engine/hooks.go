@@ -63,7 +63,7 @@ func (l plainLifecycle) Park(ctx context.Context, r Run, why core.ParkReason, du
 		Org: r.Context().Org, Run: r.Context().Run, Order: r.Context().Order, Reason: why, OrderState: core.OrderParked, DueAt: due,
 		Flags: r.Flags(), Earlier: r.Earlier(),
 	}
-	if why != core.ParkJournalUnavailable {
+	if why != core.ParkJournalUnavailable && why != core.ParkNoProgress {
 		at, err := appendBody(r, journal.KindPark, &journalv1.Park{
 			Reason: uint32(why), DueAt: dueBody(due), Note: note, Earlier: in.Earlier.Texts(), EarlierCount: uint32(in.Earlier.Count),
 		})
@@ -97,11 +97,14 @@ func (l plainLifecycle) Fail(ctx context.Context, r Run, cause Cause) (Verdict, 
 	case CauseStop:
 		outcome = core.OutcomeStopped
 	}
-	at, err := appendBody(r, journal.KindClose, &journalv1.Close{Outcome: uint32(outcome), Totals: r.Totals()})
-	if err != nil {
-		return Ended, err
+	var at journal.Pos
+	if !cause.Unread {
+		var err error
+		if at, err = appendBody(r, journal.KindClose, &journalv1.Close{Outcome: uint32(outcome), Totals: r.Totals()}); err != nil {
+			return Ended, err
+		}
 	}
-	_, err = l.state(r).EndRun(ctx, r.Fence(), runstate.EndInput{
+	_, err := l.state(r).EndRun(ctx, r.Fence(), runstate.EndInput{
 		Org: r.Context().Org, Run: r.Context().Run, Order: r.Context().Order, Outcome: outcome, OrderState: core.OrderNotFinished,
 		LastEpoch: at.Epoch, LastNumber: at.Number, Flags: r.Flags(),
 	})

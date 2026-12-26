@@ -373,6 +373,8 @@ the new holder.
 place it ends the held time of the holder before; only then `Engine.LeftOver` lets them start. For each run in progress
 it keeps this order, and after an error it begins the run anew:
 
+0. After a takeover, and only then, count it on the run (`CountTry`), before anything of the run is read. See
+   [A run that gets no further](#a-run-that-gets-no-further).
 1. Read the journal. When a model has to be asked again, wait for a slot: all copies of an installation together ask for a
    fixed number of runs a second (`recovery.Config.AsksPerSecond`).
 2. End the held time of the holder before (`CrashInterval`). So the wait for the slot belongs to nobody. When the shard
@@ -386,6 +388,32 @@ it keeps this order, and after an error it begins the run anew:
 
 Runs that a person waits for come first, then ordered work, then background work, over all shards that a copy takes over
 at the same time. A run whose journal does not answer parks.
+
+### A run that gets no further
+
+A run that kills its copy would go from copy to copy without an end, and take the runs beside it down each time. So the
+store counts the takeovers of a run since it last got further (`RunRow.Tries`):
+
+- `CountTry` adds one, at most once under an epoch, in a write fenced like every other. A planned hand-over adds nothing.
+- `ClearTries` sets the number back after the journal took an entry of real work: an answer of the model, a result of a
+  tool, or an answer to a question of a script that was not there before. The entry of a takeover, an intent and a
+  replayed answer are none.
+- All runs of a dead copy get one more at first. So a run with `AloneFrom` (2) or more is taken up after all others, one
+  at a time on a copy, and the next one begins when it has got further, or after 30 s. While every step of the runs
+  taken up alone takes less than that, only the run in hand is counted when the copy dies, and so only the run that
+  kills reaches the limit. A step that takes longer, a model that answers after 45 s for one, lets the next run begin
+  beside it: a death that the next run causes then counts for both, and a run that does not kill can reach the limit
+  with it and park.
+- A run that stands at `MaxTries` (5) is not taken up again. It parks with `core.ParkNoProgress`, by its row alone and
+  without an entry: its journal is not read, and its change rows stay as they are. `recovery.Stats.NoProgress` counts
+  these parks.
+
+A person answers. "Go on" sets the number to 2 (`GoOnTries`) and gives the run a place. The engine begins it through
+the same line as the runs that are taken up alone, so it starts alone. That first take-up is not counted: if the run
+kills again it is taken over three more times, each time alone, which makes four take-ups in all. A run that stands at 2
+or more and is resumed after a park of another kind waits in the same line. A run waits in that line with its place, so
+the wait is held time: it counts against the limits of its order, also when no copy dies. "Stop" is the stop signal: the run ends by
+its row alone, and its planned rows become unknown.
 
 **A journal that lost entries.** A gap, a row that names a later entry than the last one, a change row without the start of
 the run or without its answer: each says that confirmed entries are gone. Such a run does not go on and does not begin
@@ -405,7 +433,8 @@ in the sandbox, the run goes on without an answer. The row says refused or done 
 says unknown.
 
 A takeover can fall between a journal entry and the step that belongs to it. The new holder then makes the step again.
-That is why a repeat of `BeginRun`, `Park`, `EndRun`, `NoteListed`, `CrashInterval`, `PlanChanges` and `SettleChange` is harmless.
+That is why a repeat of `BeginRun`, `Park`, `EndRun`, `NoteListed`, `CrashInterval`,
+`CountTry`, `ClearTries`, `PlanChanges` and `SettleChange` is harmless.
 
 ## The store in memory
 

@@ -178,7 +178,8 @@ type Hooks struct {
 // Park, Finish or Fail, and does nothing for the run after them.
 type Lifecycle interface {
 	// Park gives the place back: the park entry first, then the fenced write. due is zero when only a wake resumes the
-	// run. With core.ParkJournalUnavailable there is no entry, because none can be written.
+	// run. With core.ParkJournalUnavailable there is no entry, because none can be written, and with core.ParkNoProgress
+	// there is none either, because the journal of the run is not read.
 	Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error
 	// Settle is asked by recovery about a run whose journal ends with a park or a close entry although its row does not say so:
 	// the copy before died in between (FG27, FG30). f is the fence of the new holder, and entries are the accepted ones with open
@@ -215,6 +216,9 @@ type Cause struct {
 	Kind  CauseKind
 	Limit Limit // with CauseLimit
 	Err   error // with CauseError; for records, never for the model or a person
+	// Unread means, with CauseStop, that the journal of the run is not to be read or written (core.ParkNoProgress): the run
+	// ends by its row alone.
+	Unread bool
 }
 
 // Limit names what a run used up (FG45, FG47).
@@ -241,6 +245,14 @@ type Recovery interface {
 	// called again, and ten seconds later also when a run in progress was left over: every such run holds its place and
 	// nobody works on it.
 	Adopt(ctx context.Context, e *Engine, g runstate.ShardGrant, previous *runstate.Lease) error
+}
+
+// oneAtATime is what a Recovery can do beside Adopt, as engine/recovery does. A run that stands at runstate.AloneFrom
+// takeovers or more and gets its place, after "go on" for one, is not begun before its turn among the runs that are taken
+// up alone. Alone does not wait: it calls start once, when the turn comes, and the next such run waits until over reports
+// true, or for as long as the Recovery bounds it.
+type oneAtATime interface {
+	Alone(tries int16, start func() (over func() bool))
 }
 
 // ContextControl keeps the conversation inside the window of the model (FG26, S-099, RC74).

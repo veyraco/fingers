@@ -16,6 +16,10 @@ All are configuration with these defaults.
 | --- | --- | --- |
 | Run shards of an installation | 1,024, fixed when it is created | FG29, guess |
 | Lease: length, renewal, own stop | 10 s, 3 s, 7 s | FG29 |
+| Takeovers of a run without getting further, after which it parks | 5, `runstate.MaxTries` | FG30, guess |
+| Takeovers from which a run is taken up alone | 2, `runstate.AloneFrom` | FG30, guess |
+| Takeovers a run is set to by the answer "go on" | 2, `runstate.GoOnTries` | FG30, guess |
+| Longest a run that is taken up alone keeps the next one waiting | 30 s, `aloneFor` in `engine/recovery` | FG30, guess |
 | Runs of one engine copy: planned, most | 5,000, 8,000 | FG48, guess |
 | Memory of a copy: limit, no new shards above | 12 GiB, 70% | FG48 |
 | Reading calls of a run at the same time | 10 | RC19, guess |

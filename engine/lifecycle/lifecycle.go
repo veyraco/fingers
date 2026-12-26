@@ -99,8 +99,8 @@ var _ engine.Lifecycle = (*Lifecycle)(nil)
 func New(d Deps) *Lifecycle { return &Lifecycle{d: d} }
 
 // Park implements engine.Lifecycle: the sandbox is given back, then comes the park entry, then the row, the order and the end
-// of the held time in one write. Entry and row name the saved files. With core.ParkJournalUnavailable there is no entry, and
-// the row alone names them.
+// of the held time in one write. Entry and row name the saved files. With core.ParkJournalUnavailable and
+// core.ParkNoProgress there is no entry, and the row alone names them.
 //
 // An error that wraps runstate.ErrState means that the order was closed in the meantime. Nobody would wake the run any
 // more, so the engine ends it.
@@ -110,7 +110,7 @@ func (l *Lifecycle) Park(ctx context.Context, r engine.Run, why core.ParkReason,
 		Org: rc.Org, Run: rc.Run, Order: rc.Order, Reason: why, DueAt: due, CheckpointRef: saved, Flags: r.Flags(),
 		Earlier: r.Earlier(),
 	}
-	if why != core.ParkJournalUnavailable {
+	if why != core.ParkJournalUnavailable && why != core.ParkNoProgress {
 		entry := &journalv1.Park{
 			Reason: uint32(why), CheckpointRef: saved, Note: note, Earlier: in.Earlier.Texts(), EarlierCount: uint32(in.Earlier.Count),
 		}

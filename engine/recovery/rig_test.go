@@ -55,6 +55,10 @@ type rig struct {
 	plan func(call port.ToolCall) (port.ToolCall, error)
 	// The journals do not let recovery read, or write.
 	noRead, noWrite bool
+	// onRead and onAsk are told before a copy reads a journal in recovery, and before it asks a model.
+	onRead, onAsk func(by string, run core.RunID)
+	// reads is told of every journal that an engine or its life cycle reads.
+	reads func(ref journal.Ref)
 
 	copies []*member
 	jobs   []*job
@@ -197,8 +201,12 @@ func (r *rig) add(name string, id byte) *member {
 	r.copies = append(r.copies, m)
 	held, state := &lease{}, r.db.Connect(rt)
 	sealer, tools := journal.NewSealer(rt, m.ports.KeyRing), closing{m.ports.Tools, r}
+	stored := journal.Store(r.kept)
+	if r.reads != nil {
+		stored = watched{stored, r.reads}
+	}
 	m.life = lifecycle.New(lifecycle.Deps{
-		RT: rt, Lease: held, State: state, Journal: r.kept, Sealer: sealer, Objects: m.ports.Objects, Proof: m.ports.Proof,
+		RT: rt, Lease: held, State: state, Journal: stored, Sealer: sealer, Objects: m.ports.Objects, Proof: m.ports.Proof,
 		Approvals: people{r},
 	})
 	var life engine.Lifecycle = m.life
@@ -206,12 +214,12 @@ func (r *rig) add(name string, id byte) *member {
 		life = r.life(m)
 	}
 	m.rec = New(Deps{
-		RT: rt, Copy: m.id, Lease: held, Journal: shaky{r.kept, r}, Signals: r.kept, Sealer: sealer, State: state, Tools: tools,
+		RT: rt, Copy: m.id, Lease: held, Journal: shaky{r.kept, r, name}, Signals: r.kept, Sealer: sealer, State: state, Tools: tools,
 		Lifecycle: life, Config: r.config,
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	m.e = engine.New(engine.Deps{
-		RT: rt, Copy: m.id, Config: engine.Config{Shards: shards}, Lease: held, Journal: r.kept, Signals: r.kept,
+		RT: rt, Copy: m.id, Config: engine.Config{Shards: shards}, Lease: held, Journal: stored, Signals: r.kept,
 		Sealer: sealer, State: state,
 		Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families, Model: m.ports.Model, Tools: tools,
 		Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects, Tokens: m.ports.Tokens, Access: m.ports.Access,
@@ -272,10 +280,14 @@ func (n noting) Adopt(ctx context.Context, e *engine.Engine, g runstate.ShardGra
 // shaky is the journal store as recovery sees it: a test can keep it from answering.
 type shaky struct {
 	journal.Store
-	r *rig
+	r  *rig
+	by string
 }
 
 func (s shaky) Read(ctx context.Context, ref journal.Ref, from journal.Pos, yield func(journal.Entry) error) error {
+	if s.r.onRead != nil {
+		s.r.onRead(s.by, ref.Run)
+	}
 	if s.r.noRead {
 		return errAway
 	}
@@ -379,6 +391,9 @@ func (s thinking) Step(ctx context.Context, req port.StepRequest) (port.StepStre
 	}
 	q.turn = strings.Count(q.text, `{"role":"assistant"`)
 	s.r.asked = append(s.r.asked, q)
+	if s.r.onAsk != nil {
+		s.r.onAsk(q.by, req.Run)
+	}
 	answers := j.says
 	if req.Run != j.runs[0] && j.again != nil {
 		answers = j.again
@@ -637,4 +652,15 @@ func (r *rig) answer(parts ...string) fake.Answer {
 func slow(a fake.Answer, wait time.Duration) fake.Answer {
 	a.Wait = wait
 	return a
+}
+
+// watched tells of every journal that is read.
+type watched struct {
+	journal.Store
+	read func(ref journal.Ref)
+}
+
+func (w watched) Read(ctx context.Context, ref journal.Ref, from journal.Pos, yield func(journal.Entry) error) error {
+	w.read(ref)
+	return w.Store.Read(ctx, ref, from, yield)
 }

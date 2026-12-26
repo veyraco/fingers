@@ -133,17 +133,20 @@ const (
 	// same time. Only the yes of a person ends the wait: no rule answers it, and no agent. Without an answer the call is never
 	// made.
 	ParkEarlierPayment ParkReason = 17
+	// ParkNoProgress means the run was taken over again and again without getting further (runstate.MaxTries). Its journal is
+	// not read, so the park has no entry. Only the answer of a person ends the wait: go on, or stop.
+	ParkNoProgress ParkReason = 18
 )
 
 // Valid reports whether r is one of the reasons above.
-func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkEarlierPayment }
+func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkNoProgress }
 
 // String returns the name used in logs.
 func (r ParkReason) String() string {
 	return enumName(uint8(r), "approval", "answer", "sub_job", "budget_lease", "connection_removed",
 		"provider_down", "usage_quota_down", "needs_approval_again", "change_unknown", "idle",
 		"journal_unavailable", "emergency_stop", "organization_move", "service_down", "model_connection",
-		"host_holds", "earlier_payment")
+		"host_holds", "earlier_payment", "no_progress")
 }
 
 // Money says whether a change moves money. A tool without the mark, a row that is older than the mark and a gateway that

@@ -27,6 +27,7 @@ type ending struct {
 	due      time.Time     // when the wait for the proof ends; zero: nothing happens by itself
 	dueKind  core.DueKind
 	failure  string // the fingerprint of the error that ended the attempt; empty when no error did (FG16)
+	unread   bool   // the journal is not read: the run is not packed here
 }
 
 // entry is the close entry of an end: all that the row of the run and its order get after it. checkpoint names the saved
@@ -143,7 +144,9 @@ func (l *Lifecycle) end(
 	if err != nil {
 		return after(err), err
 	}
-	l.packLater(ref)
+	if !e.unread {
+		l.packLater(ref)
+	}
 	return engine.Ended, nil
 }
 

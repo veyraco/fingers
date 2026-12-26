@@ -211,18 +211,41 @@ func (o *order) newest() runstate.RunRow {
 }
 
 // ResumeRun gives a parked run a place again and opens its next interval (FG41, FG50). It
-// brings a new job handle.
+// brings a new job handle. A run that is parked with core.ParkNoProgress is refused: only a
+// person's answer lets it go on (GoOn).
 func (db *Database) ResumeRun(org core.OrgID, id core.RunID, jobHandle []byte) error {
+	return db.resume(org, id, jobHandle, false)
+}
+
+// GoOn is the answer "go on" of a person about a run that is parked with core.ParkNoProgress: the number of its takeovers
+// becomes runstate.GoOnTries and it gets a place again. A second answer is refused (runstate.CheckGoOn). The other answer,
+// "stop", is the stop signal of a person as for every run; who may answer is the platform's matter.
+func (db *Database) GoOn(org core.OrgID, id core.RunID, jobHandle []byte) error {
+	return db.resume(org, id, jobHandle, true)
+}
+
+func (db *Database) resume(org core.OrgID, id core.RunID, jobHandle []byte, goOn bool) error {
 	_, err := locked(db, func(db *Database, now time.Time) (nothing, error) {
 		r := db.runs[runKey{org, id}]
 		if r == nil {
 			return nothing{}, runstate.ErrNotFound
+		}
+		switch {
+		case goOn:
+			if err := runstate.CheckGoOn(r.row); err != nil {
+				return nothing{}, err
+			}
+		case r.row.State == core.RunParked && r.row.ParkReason == core.ParkNoProgress:
+			return nothing{}, fmt.Errorf("%w: the run waits for the answer of a person", runstate.ErrState)
 		}
 		if err := r.mayMove(core.RunPlaced); err != nil {
 			return nothing{}, err
 		}
 		if !runstate.OrderMayMove(r.order.row.State, core.OrderRunning) {
 			return nothing{}, fmt.Errorf("%w: the order is %s", runstate.ErrState, r.order.row.State)
+		}
+		if goOn {
+			r.row.Tries = runstate.GoOnTries
 		}
 		r.row.State, r.row.ParkReason, r.row.DueAt = core.RunPlaced, 0, time.Time{}
 		r.row.JobHandle = bytes.Clone(jobHandle)
