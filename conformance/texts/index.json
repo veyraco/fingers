@@ -2390,6 +2390,17 @@
    "sha256": "599e419127a62e0021ff68501edfb820d3368c254a0ad6cb7224a9d62d196091"
   },
   {
+   "file": "engine/script_interrupted.txt",
+   "source": null,
+   "decision": "TL28",
+   "users": [
+    "engine"
+   ],
+   "note": "The result of a call of script__run that was taken up again after it had made calls.",
+   "bytes": 112,
+   "sha256": "4c4cb908328ea02fface81c84fbe2891b38f07aa9eceeaa649f5257b9ead843d"
+  },
+  {
    "file": "engine/script_tool_not_named.txt",
    "source": null,
    "decision": "TL28",

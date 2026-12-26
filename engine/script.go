@@ -17,6 +17,17 @@ import (
 	"github.com/veyraco/fingers/toolcall"
 )
 
+// lostResults is what the model is told about the changes of one call of script__run whose results are lost and about which
+// a person said that the run goes on (actor.settleQuestion). It is empty when there is none.
+func (a *actor) lostResults(turn core.Turn, parent uint16) (told string) {
+	for _, l := range a.lostTold {
+		if l.turn == turn && l.parent == parent {
+			told += "\n" + lostText(l.tool)
+		}
+	}
+	return told
+}
+
 // What one journal entry of a script's calls holds at most.
 const scriptEntryBytes = 512 << 10
 
@@ -28,6 +39,9 @@ const scriptEntryBytes = 512 << 10
 // started with. A call of script__run whose journal already has questions is replayed: a question with a result gets that
 // result and runs no more, so no change is made twice (engine/script, replay.go). A question that needs a yes parks the run,
 // as a call of the model does, and the yes counts for that question alone.
+//
+// One script is not replayed: one of whose changes the result is lost. Its code cannot know that the change was made, and a
+// call that it repeats would make it again (FG33). The model is told and decides.
 func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult, error) {
 	b := a.loop.running.Load()
 	if a.out != nil || b == nil { // a loop outside asks its tools over another way
@@ -38,6 +52,9 @@ func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult
 		return *errorResult(err.Error()), nil
 	}
 	turn, parent := a.loop.turn, p.Key.Call
+	if told := a.lostResults(turn, parent); told != "" {
+		return *errorResult(texts.Get("engine/script_interrupted.txt") + told), nil
+	}
 	before, err := a.scriptPast(turn, parent)
 	if err != nil {
 		return port.ToolResult{}, err

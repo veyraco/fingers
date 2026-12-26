@@ -60,7 +60,8 @@ script read (TL28). What it prints gets no more trust than that.
 
 ## Replay
 
-A script that goes on after a crash, a park, a drain or a long wait is run again from its first line.
+A script that goes on after a crash, a park, a drain or a long wait is run again from its first line. The one exception is
+a script with a lost result (see [Stops and takeovers](#stops-and-takeovers)).
 
 - The journal entry of its questions keeps the start values (clock, seed of the random numbers, locale, time zone), so
   every run of it starts with the same ones.
@@ -86,5 +87,6 @@ that the replay never asks again is closed when the loop is over. The run parks 
 knows whether a change was made. It does the same when the row says that the change was made, no result is stored and the
 owner does not know the key any more: the change counts, its result stands in the journal as unknown, and it is never
 answered with an empty success, which would pass over a sub-job that it placed. A person can answer that the run goes on
-without that result ([ownership.md](ownership.md)); the result of `script__run` then also says which change it was and that
-what it returned is lost.
+without that result ([ownership.md](ownership.md)). Such a script is **not** run again: its code cannot know that the
+change was made, and a call that it repeats would make it a second time (FG33). The result of `script__run` says that the
+script was interrupted, which change it was and that what it returned is lost, and the model decides what follows.
