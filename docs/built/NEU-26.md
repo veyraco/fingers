@@ -31,7 +31,10 @@ Public pages under `https://ai.google.dev`, read on 2026-12-26; the pages showed
   refused.
 - A call for which the provider sent no id gets one that starts with `gemini-noid-`; it is never sent back.
 - No cache marks: the format has none. A system block and a deferred tool are refused.
-- With `AdaptiveThinking` the request has a `thinkingLevel`, and "off" becomes `low`; without it a `thinkingBudget`.
+- With `AdaptiveThinking` the request has a `thinkingLevel` of `low`, `medium` or `high`: "off" and `minimal` become
+  `low`, `xhigh` and `max` become `high`, because the "Thinking" page does not list the other levels for every Gemini 3
+  model. Without it the request has a `thinkingBudget`.
+- `CONTINUATION` is `StopMaxOutput`, like `MAX_TOKENS`: the answer was cut at a limit of tokens.
 - Every reason of a safety filter, and a blocked request, is `StopRefused`. Calls are ended only after `STOP`.
 
 ## How it is tested
@@ -39,9 +42,21 @@ Public pages under `https://ai.google.dev`, read on 2026-12-26; the pages showed
 `go test ./dialect/geminigenerate/`: request bytes against the golden file, an answer of another family, the options,
 the refusals, the reasons to stop, errors inside the stream, and both streams cut at every byte.
 
+Red runs seen in CI, each with a commit marked PROOF that was taken back:
+
+- run 51902957311 (commit 295112e): `TestRequestBytes` and `TestStreamsCutAtEveryByte` failed;
+- run 51905152933 (commit b002b95, the tests of the review): `TestRequestBytes` (signatures of text parts dropped),
+  `TestOptions` (thinking levels) and `TestStops` (`CONTINUATION`) failed.
+
+Run 51903898605 (commit 82546e6) was green before the changes of the review.
+
 ## Not covered
 
 - No request has been sent to the provider: no call and no key.
+- Open: to send `xhigh` or `minimal` to a model that takes it, the catalogue needs a switch that names the levels of the
+  model. It is not added here.
+- Open: not every model takes all of `low`, `medium` and `high`; the image models have no `low`, which "off" and
+  `minimal` still write. The same switch would settle it.
 - The path of the model, the headers and the credential belong to the hop that sends the request.
 - `dialect` has no constant for the name yet; it is `geminigenerate.Name`.
 - The engine keeps the signature of a reasoning part only. A signature on a text part or a function call is emitted

@@ -44,10 +44,10 @@ func (Family) Assemble(p dialect.Prefix, pieces [][]byte) dialect.Content {
 // Frame writes the request body: generationConfig, toolConfig, tools, systemInstruction, contents.
 //
 //   - maxOutputTokens is o.MaxOutput. A temperature is written only for a model that takes one.
-//   - An empty reasoning level leaves thinking to the provider. A model with AdaptiveThinking gets a thinkingLevel;
-//     "off" and "none" become "low", the lowest level that every such model takes. Another model gets a thinkingBudget,
-//     0 for off, which leaves 1,024 tokens of the largest output for the answer. Thoughts are asked for unless thinking
-//     is off.
+//   - An empty reasoning level leaves thinking to the provider. A model with AdaptiveThinking gets a thinkingLevel of
+//     "low", "medium" or "high": "off", "none" and "minimal" become "low", "xhigh" and "max" become "high". Not every
+//     model takes every one of them; the image models have no "low". Another model gets a thinkingBudget, 0 for off,
+//     which leaves 1,024 tokens of the largest output for the answer. Thoughts are asked for unless thinking is off.
 //   - NoTools wins over ForceTool; nothing about the choice is written for a request without tools.
 //   - An output schema goes into responseJsonSchema with the MIME type of JSON.
 //   - lead becomes the start of the system text, or a system text of its own when there is none.
@@ -160,10 +160,10 @@ func thinkingConfig(o dialect.CallOptions) []byte {
 		switch o.Reasoning {
 		case "off", "none":
 			return []byte(`{"thinkingLevel":"low"}`)
-		case "minimal", "low", "medium", "xhigh":
+		case "minimal":
+			level = "low"
+		case "low", "medium":
 			level = o.Reasoning
-		case "max":
-			level = "xhigh"
 		}
 		return []byte(`{"thinkingLevel":"` + level + `","includeThoughts":true}`)
 	}

@@ -179,7 +179,7 @@ func stopOf(reason string) dialect.StopReason {
 	switch reason {
 	case "STOP":
 		return dialect.StopEnd
-	case "MAX_TOKENS":
+	case "MAX_TOKENS", "CONTINUATION":
 		return dialect.StopMaxOutput
 	case "SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY",
 		"IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION", "ESCALATION", "PUP_LIMITED_DISABLED":
