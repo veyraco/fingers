@@ -61,6 +61,7 @@ type setup struct {
 	models []port.ConnectionRef
 	finish func(engine.Run) // called when the model says that it is done
 	body   int              // the bytes of a result of "look"
+	extra  []fake.Tool      // further tools
 
 	missing  []string // what the first check of the result finds
 	pictures int      // the bytes of the picture that "shot" returns; 0: there is no such tool, and the order has none
@@ -103,7 +104,7 @@ func newRig(t *testing.T, w *kernel.World, in setup) *rig {
 	r.db, r.kept = statemem.New(w.Runtime("store"), shards), journalmem.New(w.Runtime("store"))
 	limits := fake.NewLimits()
 	r.model = &model{main: must(fake.NewScripted(limits)), summary: must(fake.NewScripted(limits)), perToken: 4}
-	r.host = must(fake.NewHost(clock, r.model, tools(max(in.body, 100), in.pictures)...))
+	r.host = must(fake.NewHost(clock, r.model, append(tools(max(in.body, 100), in.pictures), in.extra...)...))
 
 	ports := r.host.Connect(r.rt)
 	defs := records{ports.Definitions, in.record}

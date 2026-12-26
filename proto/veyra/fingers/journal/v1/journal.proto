@@ -270,6 +270,8 @@ message CallResult {
   // tool gave it, and it uses up no approval. Only the engine sets the mark, and nothing but
   // the mark says so: a tool may answer with the same text.
   bool aborted = 11;
+  // The key of which only the newest result of the run stays whole (port.ToolResult.Replaces). Empty: none.
+  string replaces = 12;
 }
 
 // ContentParts is a list of content parts.

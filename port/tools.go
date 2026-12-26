@@ -200,6 +200,13 @@ type ToolResult struct {
 	// (FG49). The engine follows it only when it names an order of the same organization whose parent is the order of this
 	// run, and ignores it otherwise. In a result of a sandbox it is ignored always: what runs there cannot park a run.
 	WaitFor core.OrderID
+	// Replaces is a key that the gateway gives to results of which only the newest is worth its length, for example the
+	// views of one browser. Of the results of a run that name one key the newest stays whole, and each older one becomes
+	// one line at the next pruning of old results, never before, so that the kept beginning of the prompt stays as it is
+	// until then. A result that names a key holds everything that the next request needs of the ones before it: what is
+	// only the change since an earlier result names none. Empty: the result replaces nothing. A result that failed
+	// replaces nothing either. The key is in the journal, so a run that is taken over knows it; the model never sees it.
+	Replaces string
 }
 
 // CloseState is what an owner answers when a key is closed (FG59, RC26).

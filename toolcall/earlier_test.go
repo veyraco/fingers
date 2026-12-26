@@ -91,6 +91,13 @@ func TestStoredResults(t *testing.T) {
 	if ref := StoredResult(failed); strings.Contains(ref, "wait_for") {
 		t.Errorf("a result without an order to wait for is stored as %s", ref)
 	}
+	named := port.ToolResult{Status: port.ToolOK, Body: []byte("page"), Replaces: "browser:1"}
+	if r, ok := readResult(StoredResult(named)); !ok || r.Replaces != named.Replaces {
+		t.Errorf("got %+v %v", r, ok)
+	}
+	if ref := StoredResult(failed); strings.Contains(ref, "replaces") {
+		t.Errorf("a result without a key is stored as %s", ref)
+	}
 	for _, ref := range []string{"", "objects/7", "{", `{"text":"placed","wait_for":"7"}`} {
 		if _, ok := readResult(ref); ok {
 			t.Errorf("%q was read as a result", ref)

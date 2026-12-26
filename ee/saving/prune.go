@@ -49,7 +49,9 @@ type PrunePlan struct {
 //
 // There are two stages, at 50% and at 75% of the compaction threshold. Both leave the newest
 // tokens and the last two results alone, and both wait until a batch is worth it, because every
-// batch breaks the provider's cache from its first edit on. The first stage also waits until
+// batch breaks the provider's cache from its first edit on. A result that a newer one has
+// replaced (compact.ResultInfo.Superseded) is part of every batch, however new or small it is:
+// it never waits for its age, and it is replaced only when a batch is worth it. The first stage also waits until
 // the batch frees twice what it makes the provider cache again; the second does not, because
 // it is there to avoid the compaction.
 //
@@ -150,8 +152,9 @@ func (s *Saver) planBatch(items []pruneItem, used, threshold, keepRecent int) pr
 	}
 
 	var b pruneBatch
-	for i := range min(old, last) {
-		if items[i].Keep || items[i].Tokens < pruneMinResult {
+	older := min(old, last)
+	for i := range items {
+		if items[i].Keep || !items[i].Superseded && (i >= older || items[i].Tokens < pruneMinResult) {
 			continue
 		}
 		text := noteOf(&items[i].ResultInfo, s.cfg.WorkDir)
@@ -198,6 +201,9 @@ func noteOf(r *compact.ResultInfo, workDir string) string {
 	}
 	if r.Failed {
 		kind = "error"
+	}
+	if r.Superseded {
+		return fill(textSupersededResult, "tool", tool, "kind", kind, "tokens", strconv.Itoa(r.Tokens))
 	}
 	return fill(textPrunedResult, "tool", tool, "kind", kind, "subject", subject,
 		"size", size.String(), "tokens", strconv.Itoa(r.Tokens))

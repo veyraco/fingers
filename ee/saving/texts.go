@@ -9,10 +9,12 @@ import (
 	"unicode/utf8"
 )
 
-// The notes a model reads, byte for byte as the old code wrote them. A {{name}} is filled once.
+// The notes a model reads. All but the one of a superseded result are byte for byte as the old code wrote them. A {{name}} is filled once.
 var (
 	//go:embed texts/pruned_result.txt
 	textPrunedResult string
+	//go:embed texts/superseded_result.txt
+	textSupersededResult string
 	//go:embed texts/repeated_read.txt
 	textRepeatedRead string
 	//go:embed texts/trimmed_lines.txt

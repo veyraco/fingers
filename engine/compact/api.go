@@ -63,6 +63,9 @@ type ResultInfo struct {
 	Lines, Images          int
 	Failed                 bool
 	Keep                   bool // must not be replaced, for example because the call changed something
+	// Superseded says that a newer result of the run names the same key (port.ToolResult.Replaces). Such a result is
+	// replaced at the next pruning, however new or small it is, unless Keep is set.
+	Superseded bool
 }
 
 // PruneEdit replaces results of one piece by references (FG26). The journal keeps the originals.

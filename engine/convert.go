@@ -145,7 +145,7 @@ func messageBlock(kind dialect.BlockKind, text []byte, parts []dialect.ContentPa
 func resultBody(r *callResult) *journalv1.CallResult {
 	out := &journalv1.CallResult{
 		Number: uint32(r.Number), Status: uint32(r.result.Status), Label: uint32(r.result.Label), Truncated: r.result.Truncated,
-		Reused: r.reused, Details: r.result.Details, Aborted: r.aborted,
+		Reused: r.reused, Details: r.result.Details, Aborted: r.aborted, Replaces: r.result.Replaces,
 	}
 	if order := r.result.WaitFor; !order.IsZero() {
 		out.WaitFor = order[:]
@@ -215,6 +215,7 @@ type past struct {
 	compacted *journalv1.Compacted // the last compaction
 	fresh     bool                 // no answer came after it
 	changing  map[CallName]bool    // the calls that change something
+	replaces  map[CallName]string  // the key of each successful result that names one
 }
 
 // open returns the answer that the run was in the middle of: calls of it have no result, or nobody has looked yet whether
@@ -257,7 +258,7 @@ type load func(key string) ([]byte, error)
 // history reads the accepted entries of a run (FG27). The blocks come out in the order in which the run added them, so a
 // request built from them has the same bytes as before (FG18): every rule about that order is here and in actor.add.
 func history(entries []journal.Entry, get load) (*past, error) {
-	p := &past{totals: &journalv1.Totals{}, applied: map[[16]byte]bool{}, used: map[core.Digest]int{}, changing: map[CallName]bool{}}
+	p := &past{totals: &journalv1.Totals{}, applied: map[[16]byte]bool{}, used: map[core.Digest]int{}, changing: map[CallName]bool{}, replaces: map[CallName]string{}}
 	next := core.Turn(1) // the turn that a block in front of an answer belongs to
 	add := func(turn core.Turn, blocks ...dialect.Block) {
 		for _, b := range blocks {
@@ -443,6 +444,11 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 		if madeChange(core.EffectKind(call.GetEffect()), port.ToolStatus(r.GetStatus()), r.GetReused()) {
 			p.totals.Changes++
 		}
+		// A result that failed is no newer state of anything, so it replaces nothing.
+		status := port.ToolStatus(r.GetStatus())
+		if key := r.GetReplaces(); key != "" && (status == port.ToolOK || status == port.ToolReplayed) {
+			p.replaces[CallName{p.turn, call.GetProviderId()}] = key
+		}
 		result, err := resultOf(r, get)
 		if err != nil {
 			return b, fmt.Errorf("the result of call %d: %w", number, err)
@@ -456,7 +462,7 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 func resultOf(r *journalv1.CallResult, get load) (port.ToolResult, error) {
 	out := port.ToolResult{
 		Status: port.ToolStatus(r.GetStatus()), Body: r.GetBody(), Content: partsOf(r.GetParts().GetParts()),
-		Label: port.TrustLabel(r.GetLabel()), Truncated: r.GetTruncated(), Details: r.GetDetails(),
+		Label: port.TrustLabel(r.GetLabel()), Truncated: r.GetTruncated(), Details: r.GetDetails(), Replaces: r.GetReplaces(),
 	}
 	if order := r.GetWaitFor(); len(order) == len(core.OrderID{}) {
 		out.WaitFor = core.OrderID(order)

@@ -131,6 +131,7 @@ func (s *state) infos(h engine.History) []compact.PieceInfo {
 			results[engine.CallName{Turn: h.Turns[i], ID: r.CallID}]++
 		}
 	}
+	superseded, newest := supersededBy(h)
 	out := make([]compact.PieceInfo, len(h.Blocks))
 	for i := range h.Blocks {
 		b := &h.Blocks[i]
@@ -146,7 +147,10 @@ func (s *state) infos(h engine.History) []compact.PieceInfo {
 			_, noted := s.notes[name]
 			info := compact.ResultInfo{
 				Tool: r.Tool, Tokens: policy.EstimateBlock(s.counter, s.name, &one, policy.ImageTokens), Failed: r.Failed,
-				Lines: lines(r.Body), Keep: noted || h.Changing[name] || results[name] > 1,
+				Lines: lines(r.Body), Superseded: superseded[name],
+				// The newest result of a key stays whole. The note of an older one asks for no new call, so it may also
+				// stand for the result of a call that changed something.
+				Keep: noted || results[name] > 1 || newest[name] || h.Changing[name] && !superseded[name],
 			}
 			for _, part := range r.Content {
 				if part.Kind == dialect.ContentImage {
@@ -164,13 +168,34 @@ func (s *state) infos(h engine.History) []compact.PieceInfo {
 				default:
 					info.Path = a.Path
 				}
-			} else {
+			} else if !info.Superseded {
 				info.Keep = true // a note would ask to repeat a call that nobody sees
 			}
 			out[i].Results[j] = info
 		}
 	}
 	return out
+}
+
+// supersededBy sorts the results that name a key (port.ToolResult.Replaces): the newest of each key, and those that a newer
+// result of the same key has replaced. It reads the journal's account of the run alone, so every copy sorts alike.
+func supersededBy(h engine.History) (superseded, newest map[engine.CallName]bool) {
+	superseded, newest = map[engine.CallName]bool{}, map[engine.CallName]bool{}
+	seen := map[string]bool{}
+	for i := len(h.Blocks) - 1; i >= 0; i-- {
+		results := h.Blocks[i].Results
+		for j := len(results) - 1; j >= 0; j-- {
+			name := engine.CallName{Turn: h.Turns[i], ID: results[j].CallID}
+			switch key := h.Replaces[name]; {
+			case key == "":
+			case seen[key]:
+				superseded[name] = true
+			default:
+				newest[name], seen[key] = true, true
+			}
+		}
+	}
+	return superseded, newest
 }
 
 func lines(text []byte) int {

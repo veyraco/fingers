@@ -161,6 +161,7 @@ type toolResultPart struct {
 	Details   string        `json:"details,omitempty"`
 	WaitFor   string        `json:"wait_for,omitempty"`
 	Aborted   bool          `json:"aborted,omitempty"`
+	Replaces  string        `json:"replaces,omitempty"`
 }
 
 // resultsPart is what a results entry says about the whole turn.

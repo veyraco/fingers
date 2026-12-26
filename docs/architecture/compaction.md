@@ -136,7 +136,7 @@ the cache included.
 | --- | --- |
 | `Results` | The `Saver` may shorten a result before it is recorded. It learns the place of the whole text only from the tools of the tool host, and only when the run has the tool `read` to open it. Without a place nothing is cut (GR659) |
 | `CompactJSON` | A JSON result of another tool loses the white space between its values. Numbers and texts keep their bytes |
-| `Prune` | Old results become notes from half of the threshold on. The result of a call that changed something, or may have, never does, because the note invites the model to call again. `bash` counts as such a call |
+| `Prune` | Old results become notes from half of the threshold on. The result of a call that changed something, or may have, never does, because the note invites the model to call again, except a result that a newer one replaces, see below. `bash` counts as such a call |
 | `Continue` | The summary goes on from the cached request |
 | `Route` | A cheaper model may write the summary |
 | `Learn` | The estimate follows the counts that the provider reports |
@@ -144,6 +144,14 @@ the cache included.
 The bytes per token are learned per organization and model, and nothing is shared between organizations. A request that
 holds a picture teaches nothing: a provider counts a picture by its points, not by its bytes. The counter
 of an organization goes some time after its last run on the copy (GR608).
+
+**Results that replace each other** (FX-80). A gateway may name a key with a result (`port.ToolResult.Replaces`), for
+example the views of one browser. Of the results of a run with one key the newest successful one stays whole. Each older
+one becomes one line at the next pruning, however recent or small it is, also when its call changed something: its note
+says that a newer result replaces it and asks for no new call. A pruning starts as before, from half of the threshold
+on and when the batch is worth it, so until then the history is not touched and the cache of the provider holds. A
+result that failed replaces nothing. A result that holds only the change since an earlier one must name no key, because
+what it builds on would be cut. The key is in the journal; the model does not see it.
 
 The notes of `Prune` are not in the journal, which keeps the whole results. A copy that takes the run over starts with
 the whole results and may prune them again.

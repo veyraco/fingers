@@ -383,6 +383,7 @@ type storedResult struct {
 	Private   bool     `json:"private,omitempty"`
 	Hosts     []string `json:"hosts,omitempty"`
 	WaitFor   string   `json:"wait_for,omitempty"` // the order that the run has to wait for, as a UUID (FG49)
+	Replaces  string   `json:"replaces,omitempty"` // port.ToolResult.Replaces
 }
 
 // StoredResult returns the short form of a result, which a change row keeps where runstate.KeepsResult says so. For a change
@@ -401,7 +402,7 @@ func StoredResult(r port.ToolResult) string {
 	cut(&r, maxStoredResult)
 	s := storedResult{
 		Failed: r.Status == port.ToolError, Text: string(r.Body), Truncated: r.Truncated,
-		Inside: r.Label == port.LabelInside, Private: r.Private, Hosts: r.Hosts,
+		Inside: r.Label == port.LabelInside, Private: r.Private, Hosts: r.Hosts, Replaces: r.Replaces,
 	}
 	if !r.WaitFor.IsZero() {
 		s.WaitFor = r.WaitFor.String()
@@ -425,7 +426,7 @@ func readResult(ref string) (r port.ToolResult, ok bool) {
 	}
 	r = port.ToolResult{
 		Status: port.ToolReplayed, Body: []byte(s.Text), Label: port.LabelOutsideContent, Private: s.Private, Hosts: s.Hosts,
-		Truncated: s.Truncated,
+		Truncated: s.Truncated, Replaces: s.Replaces,
 	}
 	if s.Failed {
 		r.Status = port.ToolError
