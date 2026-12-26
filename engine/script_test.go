@@ -417,7 +417,9 @@ func TestScriptRunnerPanics(t *testing.T) {
 
 // Changes of one step that cross the wall time of 5 minutes: none starts after it.
 func TestScriptSlowChanges(t *testing.T) {
-	play(t, 2, 20*time.Minute, []fake.Tool{scripted(), sets(2 * time.Minute)}, func(r *rig) func() {
+	slow := sets(2 * time.Minute)
+	slow.Limit.Timeout = 3 * time.Minute // or the engine gives the call up before it is made
+	play(t, 2, 20*time.Minute, []fake.Tool{scripted(), slow}, func(r *rig) func() {
 		r.add("a", 1, Hooks{})
 		j := r.place(nil)
 		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
