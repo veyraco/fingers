@@ -30,9 +30,19 @@ The journal has an entry `script_calls` with every question before a change goes
 
 ## Limits
 
-200 questions for each turn and script (the 201st is refused and reaches no tool), 64 KiB of code and of input, 256 KiB for one
-answer and 4 MiB for all, 64 KiB of printed text, of which the model sees 16 KiB, 5 minutes of wall time. CPU (1 s) and memory
-(64 MiB) are the runner's to keep.
+200 questions for each script (the 201st is refused and reaches no tool), and limits on code, input, answers, printed text,
+error text, CPU, memory and wall time. The numbers are on one page:
+[limits and clocks](limits-and-clock.md#scripts-of-an-agent).
+
+## Wall time
+
+The deadline is set when the script starts. `Start`, `Next` and `Answer` of the runner each run in a task of their own and
+are awaited until the deadline at the longest, so a runner that hangs or panics does not hold or end the run. A question
+that would start after the deadline is refused and reaches no tool.
+
+## Hooks
+
+`CallHook` stands around each question, with its arguments, origin and id, and around the call of `script__run` itself.
 
 ## Trust
 
@@ -42,4 +52,6 @@ script read (TL28). What it prints gets no more trust than that.
 ## Stops and takeovers
 
 A stop ends the script before its next question. A script whose holder ended in the middle is not run again: the model is told
-that it was interrupted, and the rows of its changes are settled, or the run parks when nobody knows whether a change was made.
+that it was interrupted, and the rows of its changes are settled. A change that was made and whose result is not in the
+journal gets it then, so it counts and the run waits for what it placed. The run parks when nobody knows whether a change
+was made.
