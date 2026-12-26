@@ -445,7 +445,8 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 			p.totals.Changes++
 		}
 		// A result that failed is no newer state of anything, so it replaces nothing.
-		if key := r.GetReplaces(); key != "" {
+		status := port.ToolStatus(r.GetStatus())
+		if key := r.GetReplaces(); key != "" && (status == port.ToolOK || status == port.ToolReplayed) {
 			p.replaces[CallName{p.turn, call.GetProviderId()}] = key
 		}
 		result, err := resultOf(r, get)
