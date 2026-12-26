@@ -53,6 +53,8 @@ type rig struct {
 	doubt     []runstate.ChangeRow                                     // changes of earlier attempts
 	sweeps    time.Duration                                            // how often a copy sweeps; 0 is every second
 
+	scripts  port.ScriptRunner                                         // runs the scripts of script__run; nil: there is none
+
 	rowsAway bool // the rows of ended runs cannot be read just now; a test may change it at any time
 
 	copies []*member
@@ -148,7 +150,7 @@ func (r *rig) add(name string, id byte) *member {
 		Model: m.ports.Model, Tools: m.ports.Tools, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
 		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
 		Hooks:  engine.Hooks{Lifecycle: m.life, Recovery: recovering{r, m, sealer}, External: loopOfSDK{r: r, m: m}},
-		Orders: orders{},
+		Orders: orders{}, Scripts: r.scripts,
 	})
 	m.k = shard.New(rt, r.db.Connect(rt), m.id, shard.Config{Address: name, Zone: "zone-1"}, m.e)
 	held.Keeper = m.k
