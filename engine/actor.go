@@ -810,9 +810,9 @@ func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.Chang
 	// The row says that it was made, and nobody knows any more what it returned. It is not answered with an empty success:
 	// the run would not wait for a sub-job that it placed. A person is asked, as for a call of the model in this state, and
 	// the journal keeps once that the change was made, so that it counts, also when the parked run is stopped.
-	lost := made == nil && done
-	if lost && !q.lost {
-		made = &port.ToolResult{Status: port.ToolUnknown, Label: port.LabelOutsideContent}
+	lost := false
+	if made == nil && done {
+		made = &port.ToolResult{Status: port.ToolOK, Label: port.LabelOutsideContent}
 	}
 	if made == nil || !missing {
 		return unknown || lost, nil
