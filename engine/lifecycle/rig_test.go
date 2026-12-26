@@ -53,7 +53,7 @@ type rig struct {
 	doubt     []runstate.ChangeRow                                     // changes of earlier attempts
 	sweeps    time.Duration                                            // how often a copy sweeps; 0 is every second
 
-	scripts  port.ScriptRunner                                         // runs the scripts of script__run; nil: there is none
+	scripts port.ScriptRunner // runs the scripts of script__run; nil: there is none
 
 	rowsAway bool // the rows of ended runs cannot be read just now; a test may change it at any time
 

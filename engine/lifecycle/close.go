@@ -305,25 +305,33 @@ func fate(entries []journal.Entry) (closed *journalv1.Close, parked *journalv1.P
 // parkedEpoch returns the epoch of the park entry behind which the run did nothing, or zero. Behind it there may be the
 // messages of people, the open entries of takeovers and the close entry: none of them sends a call. A call that is only
 // planned in that epoch was never sent.
-func parkedEpoch(entries []journal.Entry) (core.Epoch, error) {
-	for i := len(entries) - 1; i >= 0; i-- {
-		switch e := entries[i]; e.Kind {
-		case journal.KindClose, journal.KindSteer:
-		case journal.KindPark:
-			return e.Pos.Epoch, nil
-		case journal.KindOpen:
+//
+// It is zero too when the run parked by its row alone before in that epoch, which the journal shows by a resume without a park
+// entry in front: a change may have been sent then and its row left planned, so the later entry shows nothing about it (FG33).
+func parkedEpoch(entries []journal.Entry) (epoch core.Epoch, err error) {
+	parked := false
+	alone := map[core.Epoch]bool{}
+	for _, e := range entries {
+		var reason journalv1.OpenReason
+		if e.Kind == journal.KindOpen {
 			body, err := journal.DecodeBody(e.Kind, e.Body)
 			if err != nil {
 				return 0, fmt.Errorf("lifecycle: entry %s: %w", e.Pos, err)
 			}
-			if body.(*journalv1.Open).GetReason() != journalv1.OpenReason_OPEN_REASON_TAKEOVER {
-				return 0, nil
-			}
-		default:
-			return 0, nil
+			reason = body.(*journalv1.Open).GetReason()
 		}
+		switch {
+		case e.Kind == journal.KindClose || e.Kind == journal.KindSteer || reason == journalv1.OpenReason_OPEN_REASON_TAKEOVER:
+			continue
+		case reason == journalv1.OpenReason_OPEN_REASON_RESUME && !parked:
+			alone[e.Pos.Epoch] = true
+		}
+		parked, epoch = e.Kind == journal.KindPark, e.Pos.Epoch
 	}
-	return 0, nil
+	if !parked || alone[epoch] {
+		return 0, nil
+	}
+	return epoch, nil
 }
 
 // flagsOf returns what a run had read, by its journal: its start, its results, the calls of its scripts and the entries that
