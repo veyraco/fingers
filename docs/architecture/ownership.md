@@ -216,7 +216,7 @@ each in a turn of its own.
 | `RunsOfShard` | F | Every run that needs its holder is found, also when a wake-up was lost | | 0 |
 | `Order`, `Run`, `SpentSeconds`, `ChangesOfOrder` | | Reads. An order or a run of another organization is not found. `Run` also answers for a shard that the caller does not hold: whoever packs the journal of an ended run asks it | | 0 |
 | `PaymentsOfTree` | | A read of the payments of a whole job tree, each with the line of its run. A row whose line is not known comes without one and is never left out | | 0; one read for an answer with a payment |
-| `BeginRun` | F | Only the holder starts a run, and only a placed one | Returns the run | 1 |
+| `BeginRun` | F | Only the holder starts a run, and only a placed one. It opens an interval when none is open | Returns the run | 1 |
 | `AckSignals` | F | The number only rises, and never above the signals that were counted, so no later stop is lost | Nothing | per signal |
 | `PlanChanges` | F | No changing call starts without its row; one row per key. All calls of a turn go in one step, and the flags of the run reach the order with them | `PlanExists` with the first row | 6 |
 | `SettleChange` | F | Done and refused are final; the first result stays. A result is kept for a change outside and for a command of the sandbox (`KeepsResult`); such a command that is done without one takes the first that comes | Nothing | 2 |
@@ -224,7 +224,11 @@ each in a turn of its own.
 | `EndRun` | F | A run ends once, and its order is closed at most once. When the journal store refused to list the journal, the same write marks the row (`JournalNotListed`) | The first result | 1 |
 | `JournalsNotListed` | | A read of the ended runs with that mark, of all shards. The store finds them without reading the other rows, and never deletes a marked one | | 0 |
 | `NoteListed` | F | Takes the mark away, after the journal was listed | Nothing | 0; one after such a failure |
-| `CrashInterval` | F | The gap until the takeover counts for nobody | Nothing | per crash and per hand-over |
+| `CrashInterval` | F | The gap until the takeover counts for nobody. It closes what the holder before left open and opens an interval when none is open | Nothing | per crash and per hand-over |
+| `PauseInterval` | F | A run that waits for its turn among those that are taken up alone holds no time. Only a placed or running run | Nothing | 0; per takeover of a run with 2 tries or more, and before such a run is begun |
+| `CountTry` | F | A reading of a journal that can kill the copy is counted before it is made; one per epoch, never above `MaxTries` | Adds nothing | 0; per takeover of a running run, visit of a parked run and packing by the sweeper |
+| `ReturnTry` | F | A survived reading of a parked or an ended run leaves the number as it was | Nothing | 0; after each such reading |
+| `ClearTries` | F | A run that got further starts again from 0 | Nothing | 0; once after a count |
 | `NoteSandboxSeconds` | F | Only an open interval takes the note | **Adds again** | per use of a sandbox |
 
 With the order and the first place, which the platform writes, such a run makes 12 steps. The budget is 14 (FG28), and

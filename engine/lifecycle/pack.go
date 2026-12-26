@@ -187,6 +187,9 @@ var errEntry = errors.New("lifecycle: the journal has an entry")
 // so does one whose record cannot be looked for or written in packCall: a call that hangs must not stop the sweep. A copy looks
 // only at the journals of the run shards that it holds.
 //
+// The exception: the journal of a run that stands at runstate.MaxTries is not read, so without a record it is neither
+// packed nor salvaged. It may go, unread, when the history days of its organization are over, and Stats.NotRead counts it.
+//
 // A journal without any entry goes as well: there is nothing to pack, and the messages that people sent to the run go with it.
 // When the row names an entry, all of them were lost, which is an alarm like any other loss.
 func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {

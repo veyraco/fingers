@@ -66,7 +66,7 @@ type Store interface {
 	// parked and due, and any with a signal not yet applied (FP5). They follow the cursor;
 	// at most limit are returned.
 	RunsOfShard(ctx context.Context, f core.Fence, after RunCursor, limit int) ([]RunRow, error)
-	// BeginRun moves a run from placed to running.
+	// BeginRun moves a run from placed to running. It opens an interval when none is open (PauseInterval).
 	BeginRun(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (RunRow, error)
 	// Run returns one run in whatever state it is, also one of a shard that the caller does not hold (FG34). Whoever packs
 	// the journal of an ended run learns from the row whether the run has ended and what became of its record. The answer
