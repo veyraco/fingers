@@ -151,7 +151,7 @@ func (s *state) ask(
 		number := first + s.asked
 		var why string
 		switch {
-		case s.asked >= MaxCalls || number > 1<<16-1:
+		case s.asked > MaxCalls || number > 1<<16-1:
 			why = texts.Get("engine/script_call_limit.txt")
 		case s.read >= MaxAnswers:
 			why = texts.Get("engine/script_answer_limit.txt")
