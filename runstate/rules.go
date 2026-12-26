@@ -97,8 +97,9 @@ func (s ShardRow) HeldBy(f core.Fence) bool {
 func LeaseOver(until, now time.Time) bool { return !now.Before(until) }
 
 // IntervalRow is one stretch of time in which a run held its place (FG41, FG42). A run
-// that is placed or running has exactly one open interval, a parked or ended run has none.
-// Both ends are times of the store's clock.
+// that is placed or running has one open interval, or none while it waits for its turn
+// among the runs that are taken up alone (Store.PauseInterval); a parked or ended run has
+// none. Both ends are times of the store's clock.
 type IntervalRow struct {
 	Attempt        int16
 	Segment        int16 // from 1 within the attempt
