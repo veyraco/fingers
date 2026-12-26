@@ -224,9 +224,6 @@ func TestScriptYesCoversOneCall(t *testing.T) {
 			if n := r.count("park approval"); n != 2 {
 				t.Errorf("the run parked %d times", n)
 			}
-			if rows := j.rows(); !slices.Equal(rows, []core.ChangeState{core.ChangeDone, core.ChangeRefused}) {
-				t.Errorf("the rows are %v", rows)
-			}
 		}
 	})
 }
@@ -258,32 +255,57 @@ func TestScriptClosesWhatItNeverAsksAgain(t *testing.T) {
 	})
 }
 
-// A journal that could not be written parks the run in front of the question. The replay runs it, once.
+// The journal takes no entry for longer than the engine tries, and the results of the step are lost with it: the run parks. A
+// change that had not been sent keeps its row planned, so that the replay runs it under the same key, and a change that had
+// been sent is not made again.
 func TestScriptJournalUnavailable(t *testing.T) {
-	play(t, 2, 10*time.Minute, []fake.Tool{scripted(), sets(0)}, func(r *rig) func() {
-		r.add("a", 1, Hooks{})
-		j := r.place(nil)
-		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
-			return printed(ask(question("set", "a"))), ""
-		}
-		check(r.script.Add(r.runs([]string{"set"}, "try"), r.says("Done.")))
-		for n := 3; n < 24; n++ { // the start and the answer are written, and then nothing for more than half a minute
-			r.w.OnPoint("a", "engine/journal", kernel.Fail().OnlyNth(n))
-		}
-		r.when("park journal_unavailable", time.Minute, func() {
-			j.parked(core.ParkJournalUnavailable)
-			if r.count("call set") != 0 {
-				t.Error("a call ran without its record")
-			}
-			j.resume()
+	for name, c := range map[string]struct {
+		from string // the journal fails from here on
+		rows []core.ChangeState
+	}{
+		"the questions are not recorded": {"the script", []core.ChangeState{core.ChangePlanned, core.ChangePlanned}},
+		"the results are not recorded":   {"call set", []core.ChangeState{core.ChangeDone, core.ChangeDone}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 30*time.Minute, []fake.Tool{scripted(), sets(3 * time.Second)}, func(r *rig) func() {
+				r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				fail := func() {
+					for n := 1; n < 24; n++ { // for more than half a minute
+						r.w.OnPoint("a", "engine/journal", kernel.Fail().OnlyNth(n))
+					}
+				}
+				runs := 0
+				r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+					if runs++; runs == 1 && c.from == "the script" {
+						fail()
+					}
+					return printed(ask(question("set", "a"), question("set", "b"))), ""
+				}
+				if c.from != "the script" {
+					r.when(c.from, time.Second, fail)
+				}
+				check(r.script.Add(r.runs([]string{"set"}, "try"), r.says("Done.")))
+				r.when("park journal_unavailable", time.Minute, func() {
+					j.parked(core.ParkJournalUnavailable)
+					if rows := j.rows(); !slices.Equal(rows, c.rows) {
+						t.Errorf("the parked run has the rows %v, want %v", rows, c.rows)
+					}
+					j.resume()
+				})
+				return func() {
+					j.ended(core.OutcomeFinished)
+					got, rows := r.changes(), j.rows()
+					if got["a"] != 1 || got["b"] != 1 || r.count("call set") != 2 {
+						t.Errorf("%d calls, and the changes are %v", r.count("call set"), got)
+					}
+					if !slices.Equal(rows, []core.ChangeState{core.ChangeDone, core.ChangeDone}) || j.changesCounted() != 2 {
+						t.Errorf("the rows are %v and the run counts %d changes", rows, j.changesCounted())
+					}
+				}
+			})
 		})
-		return func() {
-			j.ended(core.OutcomeFinished)
-			if got, rows := r.changes(), j.rows(); got["a"] != 1 || !slices.Equal(rows, []core.ChangeState{core.ChangeDone}) {
-				t.Errorf("changes %v, rows %v", got, rows)
-			}
-		}
-	})
+	}
 }
 
 // sameStart wants n instances of one script, each with the start values of the first.

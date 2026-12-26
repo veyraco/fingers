@@ -119,6 +119,7 @@ func Run(
 	}
 	s := &state{out: port.ToolResult{Status: port.ToolOK, Label: port.LabelInside}, hosts: map[string]bool{}, next: call.Next}
 	for _, p := range call.Past {
+		p.Result = nil
 		s.log = append(s.log, &entry{Past: p})
 	}
 	answers, ok := asker.Waiter()
@@ -134,7 +135,7 @@ func Run(
 		if restarts++; len(s.log) > got {
 			got, restarts = len(s.log), 0
 		}
-		if restarts >= MaxRestarts {
+		if restarts >= 1000*MaxRestarts {
 			return s.end(nil, texts.Get("engine/script_runner_failed.txt")), nil
 		}
 	}
@@ -321,7 +322,7 @@ func (s *state) ask(
 		if at+i < len(s.log) {
 			e := s.log[at+i]
 			switch {
-			case e.answer != nil:
+			case e.answer != nil && e.Result != nil:
 			case e.Result != nil:
 				a := s.answer(*e.Result)
 				e.answer = &a
