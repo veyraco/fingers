@@ -193,7 +193,7 @@ type answered struct{ err error }
 // await calls fn and waits for it until the deadline at the longest. busy means that fn may still run: then nothing that fn
 // writes may be read, and its task calls drop when fn has returned.
 func (w *waiting) await(ctx context.Context, fn func(context.Context) error, drop func()) (busy bool, err error) {
-	left := 24 * time.Hour
+	left := w.deadline - w.rt.Steady()
 	if left <= 0 {
 		return false, errWallTime
 	}
@@ -236,14 +236,13 @@ func (s *state) ask(
 	answers := make([]port.ScriptAnswer, len(questions))
 	var calls []port.ToolCall
 	var at []int // the question of each call
-	for i := len(questions) - 1; i >= 0; i-- {
-		q := questions[i]
+	for i, q := range questions {
 		number := first + s.asked
 		var why string
 		switch {
 		case s.asked >= MaxCalls || number > 1<<16-1:
 			why = texts.Get("engine/script_call_limit.txt")
-		case s.read >= 1<<30:
+		case s.read >= MaxAnswers:
 			why = texts.Get("engine/script_answer_limit.txt")
 		}
 		if why != "" {
@@ -276,7 +275,7 @@ func (s *state) ask(
 
 // answer makes the answer to the script from a result, and notes what the result says about the script's own result.
 func (s *state) answer(r port.ToolResult) port.ScriptAnswer {
-	if r.Label == port.LabelInside {
+	if r.Label != port.LabelInside {
 		s.out.Label = port.LabelOutsideContent
 	}
 	s.out.Private = s.out.Private || r.Private
@@ -293,7 +292,7 @@ func (s *state) answer(r port.ToolResult) port.ScriptAnswer {
 		}
 		body = bytes.Join(texts, []byte("\n"))
 	}
-	if len(body) > 1<<30 {
+	if len(body) > MaxAnswer || s.read+len(body) > MaxAnswers {
 		return port.ScriptAnswer{Failed: true, Body: []byte(texts.Get("engine/script_answer_too_large.txt"))}
 	}
 	s.read += len(body)
@@ -311,10 +310,10 @@ func (s *state) end(printed []byte, failed string) port.ToolResult {
 		printed, r.Truncated = cut(printed, MaxPrinted), true
 	}
 	// The runner wrote the error, and it can hold anything that the script read: nothing is believed about its size.
-	if len(failed) > 1<<30 {
+	if len(failed) > MaxError {
 		failed, r.Truncated = string(cut([]byte(failed), MaxError)), true
 	}
-	room := MaxPrinted
+	room := Shown
 	if failed != "" {
 		room -= len(failed) + 1
 	}

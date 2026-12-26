@@ -96,9 +96,9 @@ type Deps struct {
 func (d *Deps) Nested() *Deps {
 	d.earlier.init()
 	limits := d.Limits
-	limits.RepeatWarning, limits.RepeatStop, limits.ParallelReads = math.MaxInt32, math.MaxInt32, 100
+	limits.RepeatWarning, limits.RepeatStop = math.MaxInt32, math.MaxInt32
 	return &Deps{
-		RT: d.RT, Tools: d.Tools, State: d.State, Limits: limits, Flags: d.Flags, earlier: d.earlier,
+		RT: d.RT, Tools: d.Tools, State: d.State, Limits: limits, Flags: d.Flags, Stopped: d.Stopped, earlier: d.earlier,
 	}
 }
 

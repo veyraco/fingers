@@ -69,7 +69,7 @@ func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult
 		return port.ToolResult{}, err
 	}
 	// The hook stands around the call of script__run as around every call that ran (CallHook).
-	_ = begun
+	result, _, err = a.loop.outcome(p, -1, a.e.d.RT.Steady()-begun, toolAnswer{result: result}, true)
 	return result, err
 }
 
@@ -120,8 +120,7 @@ type scriptHost struct {
 // Ask implements script.Asker.
 func (h *scriptHost) Ask(ctx context.Context, calls []port.ToolCall) ([]port.ToolResult, error) {
 	a := h.a
-	var near []message
-	var err error
+	near, err := a.limits(h.turn - 1)
 	if err != nil {
 		return nil, err
 	}
@@ -182,15 +181,22 @@ func (h *scriptHost) settle(have map[uint16]bool, at uint16) error {
 // asked. It does not look for a yes: the script has none.
 func (h *scriptHost) check(_ context.Context, p toolcall.Planned) (string, bool, error) {
 	switch {
+	case h.a.e.d.RT.Steady() > h.deadline:
+		return texts.Get("engine/script_wall_time.txt"), false, nil
+	case p.Plan.Sandbox:
+		return texts.Get("engine/script_no_sandbox.txt"), false, nil
+	case p.Plan.Script:
+		return texts.Get("engine/script_no_nesting.txt"), false, nil
 	case !h.req.Allows(p.Plan.Tool):
 		return texts.Get("engine/script_tool_not_named.txt"), false, nil
 	}
 	l := &h.a.loop
-	var refused *Refusal
-	var err error
+	refused, err := h.a.before(l.halt.work, p)
 	switch why := l.halt.why(); {
 	case why == byLoss:
 		return "", false, ErrLost
+	case why == byStop:
+		return "", false, nil // the stop wins (GR664)
 	case errors.Is(err, ErrLost), isEnding(err):
 		return "", false, err
 	case err != nil:
@@ -222,9 +228,6 @@ func (h *scriptHost) start(_ context.Context, p toolcall.Planned) error {
 // write is journal write 1 of the questions of a step: every question, also one that failed in planning.
 func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 	h.keyed = keyed
-	if h.req.Code == "first" {
-		return nil
-	}
 	entry := &journalv1.ScriptCalls{Turn: uint32(h.turn), Parent: uint32(h.parent)}
 	size := 0
 	for _, c := range h.calls {
@@ -348,19 +351,13 @@ func (g *scriptGateway) Catalogue(ctx context.Context, m port.ManifestRef) (port
 	return catalogue, err
 }
 
-func (g *scriptGateway) Plan(ctx context.Context, rc port.RunContext, c port.ToolCall) (port.ToolPlan, error) {
-	p, err := g.ToolGateway.Plan(ctx, rc, c)
-	p.Approval = port.ApprovalNone
-	return p, err
-}
-
 // Execute implements port.ToolGateway.
 func (g *scriptGateway) Execute(_ context.Context, rc port.RunContext, p port.ToolPlan, key core.ToolKey) (r port.ToolResult, err error) {
 	l := &g.h.a.loop
 	planned := toolcall.Planned{Call: port.ToolCall{Number: key.Call, Tool: p.Tool}, Plan: p, Key: key}
 	// The hook gets the whole question, as Before did: its arguments, its origin and its id.
 	if i := slices.IndexFunc(g.h.keyed, func(k toolcall.Planned) bool { return k.Call.Number == key.Call }); i >= 0 {
-		_ = i
+		planned.Call = g.h.keyed[i].Call
 	}
 	err = l.guarded(func() (err error) {
 		answers, ok := g.h.b.waiter()
