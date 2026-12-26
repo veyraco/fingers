@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -125,6 +126,61 @@ func TestGoOnAfterNoProgress(t *testing.T) {
 			more := int(runstate.MaxTries-runstate.GoOnTries) + 1
 			return errors.Join(answers, r.spent(guilty, *deaths-before, more),
 				beside.ended(core.OutcomeFinished, core.OrderDone), r.sound())
+		}
+	})
+}
+
+// Two runs that a person let go on are begun by the engine itself, through the line of recovery: the second one asks no
+// model before the first one got further, or aloneFor has passed.
+func TestPlacedRunsAreBegunOneAtATime(t *testing.T) {
+	play(t, 3, time.Hour, []fake.Tool{looks(0)}, func(r *rig) func() error {
+		var runs []*job
+		answered := false
+		// Both runs kill every copy that reads them, until both are parked for it.
+		r.onRead = func(by string, run core.RunID) {
+			theirs := slices.ContainsFunc(runs, func(j *job) bool { return j.run() == run })
+			if !answered && theirs && by != "a" && !r.w.Killed(by) {
+				r.w.Kill(by)
+			}
+		}
+		r.add("a", 1)
+		for range 2 {
+			runs = append(runs, r.place(core.PriorityBackground, slow(r.answer("look>1"), time.Hour)))
+		}
+		r.at(3*time.Second, func() {
+			r.w.Kill("a")
+			r.relieves()
+		})
+		const thinks = 20 * time.Second // less than aloneFor, so only getting further can open the gate earlier
+		var asked []time.Duration
+		var tries []int16
+		both := func() bool { return runs[0].is(core.RunParked)() && runs[1].is(core.RunParked)() }
+		r.when(both, time.Minute, func() {
+			answered = true
+			rt := r.w.Runtime("test")
+			r.onAsk = func(string, core.RunID) { asked = append(asked, rt.Steady()) }
+			for _, j := range runs {
+				j.says = []fake.Answer{slow(r.answer(allDone), thinks)}
+				check(r.db.GoOn(j.rc.Org, j.run(), j.rc.Handle))
+				tries = append(tries, j.row().Tries)
+			}
+			for _, j := range runs {
+				for _, m := range r.copies {
+					if !r.w.Killed(m.name) {
+						m.e.Wake(j.rc.Org, j.run(), engine.WakeResume)
+					}
+				}
+			}
+		})
+		return func() error {
+			if want := []int16{runstate.GoOnTries, runstate.GoOnTries}; !slices.Equal(tries, want) || len(asked) != 2 {
+				return fmt.Errorf("the runs had %d tries and asked the model %d times after the answers", tries, len(asked))
+			}
+			if gap := asked[1] - asked[0]; gap < thinks {
+				return fmt.Errorf("the second run asked the model %s after the first one, which got further after %s", gap, thinks)
+			}
+			return errors.Join(runs[0].ended(core.OutcomeFinished, core.OrderDone),
+				runs[1].ended(core.OutcomeFinished, core.OrderDone), r.sound())
 		}
 	})
 }

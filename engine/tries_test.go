@@ -122,6 +122,7 @@ func TestPlacedRunWithTriesWaitsForItsTurn(t *testing.T) {
 						j.send(journal.SignalStop, 1, "")
 						j.wake(WakeSignal)
 						rt.Sleep(time.Minute)
+						j.ended(core.OutcomeStopped) // before its turn
 					}
 					r.note("turn")
 				})

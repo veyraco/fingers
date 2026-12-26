@@ -63,6 +63,11 @@ func (t *takeover) lookAlone(row runstate.RunRow) {
 	}
 }
 
+// The engine finds this gate by the method (engine/api.go, oneAtATime) and goes on without one when it does not fit.
+var _ interface {
+	Alone(int16, func() func() bool)
+} = (*Recovery)(nil)
+
 // Alone gives a run that the engine is about to begin its turn among the runs that are taken up alone, in the same line as
 // those that were taken over. It does not wait: start is called when the turn comes, and the next run waits until over
 // reports true, or for aloneFor. The order of the run is not known here, so it goes with the background work of its number.

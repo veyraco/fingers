@@ -411,7 +411,8 @@ store counts the takeovers of a run since it last got further (`RunRow.Tries`):
 A person answers. "Go on" sets the number to 2 (`GoOnTries`) and gives the run a place. The engine begins it through
 the same line as the runs that are taken up alone, so it starts alone. That first take-up is not counted: if the run
 kills again it is taken over three more times, each time alone, which makes four take-ups in all. A run that stands at 2
-or more and is resumed after a park of another kind waits in the same line. "Stop" is the stop signal: the run ends by
+or more and is resumed after a park of another kind waits in the same line. A run waits in that line with its place, so
+the wait is held time: it counts against the limits of its order, also when no copy dies. "Stop" is the stop signal: the run ends by
 its row alone, and its planned rows become unknown.
 
 **A journal that lost entries.** A gap, a row that names a later entry than the last one, a change row without the start of
