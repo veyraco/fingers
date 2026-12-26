@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/veyraco/fingers/conformance/texts"
@@ -19,9 +20,10 @@ import (
 
 // asker answers every call with what answer returns for it, and keeps the calls.
 type asker struct {
-	answer func(port.ToolCall) port.ToolResult
-	err    error
-	calls  []port.ToolCall
+	answer   func(port.ToolCall) port.ToolResult
+	err      error
+	calls    []port.ToolCall
+	diverged int
 }
 
 func (a *asker) Ask(_ context.Context, calls []port.ToolCall) ([]port.ToolResult, error) {
@@ -43,13 +45,20 @@ func (a *asker) Waiter() (core.Queue, bool) { return core.NewRuntime().NewQueue(
 
 func (a *asker) Guard(fn func() error) error { return fn() }
 
+func (a *asker) Deadline() time.Duration { return core.NewRuntime().Steady() + script.Wall }
+
+func (a *asker) Diverged() { a.diverged++ }
+
 func run(t *testing.T, a *asker, code fake.ScriptCode) (port.ToolResult, error) {
 	t.Helper()
 	runner := fake.NewScripts(map[string]fake.ScriptCode{"x": code})
-	req := script.Request{Code: "x", Tools: []string{"look"}}
-	rt := core.NewRuntime()
-	return script.Run(context.Background(), rt, runner, port.RunContext{}, core.ToolKey{}, req,
-		script.FirstNumber, rt.Steady()+script.Wall, a)
+	return runOn(runner, a, nil)
+}
+
+// runOn runs the script x of runner, which asked the questions of past before.
+func runOn(runner port.ScriptRunner, a *asker, past []script.Past) (port.ToolResult, error) {
+	call := script.Call{Request: script.Request{Code: "x", Tools: []string{"look"}}, Past: past, Next: script.FirstNumber}
+	return script.Run(context.Background(), core.NewRuntime(), runner, port.RunContext{}, call, a)
 }
 
 var look = port.ScriptQuestion{Tool: "look", Arguments: []byte(`{}`)}
@@ -179,5 +188,142 @@ func TestAllAnswersLimit(t *testing.T) {
 	})
 	if err != nil || string(r.Body) != strconv.Itoa(script.MaxAnswers) {
 		t.Errorf("the script read %q bytes, %v", r.Body, err)
+	}
+}
+
+// draining is a runner that takes a script's place back in front of each of the first times answers.
+type draining struct {
+	*fake.Scripts
+	times int
+}
+
+func (d *draining) Start(ctx context.Context, rc port.RunContext, job port.ScriptJob) (port.ScriptRun, error) {
+	run, err := d.Scripts.Start(ctx, rc, job)
+	if err != nil {
+		return nil, err
+	}
+	return &drained{ScriptRun: run, from: d}, nil
+}
+
+type drained struct {
+	port.ScriptRun
+	from *draining
+}
+
+func (d *drained) Answer(ctx context.Context, answers []port.ScriptAnswer) error {
+	if d.from.times > 0 {
+		d.from.times--
+		return port.ErrScriptGaveBack
+	}
+	return d.ScriptRun.Answer(ctx, answers)
+}
+
+// A script whose place the runner takes back is run again, and no question of it is asked twice.
+func TestRunnerGivesBack(t *testing.T) {
+	code := func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+		return string(ask(look)[0].Body) + string(ask(look)[0].Body) + string(ask(look)[0].Body), ""
+	}
+	runner := &draining{Scripts: fake.NewScripts(map[string]fake.ScriptCode{"x": code}), times: 4}
+	a := &asker{}
+	r, err := runOn(runner, a, nil)
+	if err != nil || string(r.Body) != "okokok" || len(a.calls) != 3 || len(runner.Jobs()) != 5 {
+		t.Errorf("%q, %d calls, %d instances, %v", r.Body, len(a.calls), len(runner.Jobs()), err)
+	}
+}
+
+// A runner that takes the place back again and again, and the script gets no further, ends the script.
+func TestRunnerGivesBackForever(t *testing.T) {
+	code := func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+		ask(look)
+		return "done", ""
+	}
+	runner := &draining{Scripts: fake.NewScripts(map[string]fake.ScriptCode{"x": code}), times: 1000}
+	a := &asker{}
+	r, err := runOn(runner, a, nil)
+	if err != nil || r.Status != port.ToolError || len(a.calls) != 1 || len(runner.Jobs()) > script.MaxRestarts+1 {
+		t.Errorf("%q, %d calls, %d instances, %v", r.Body, len(a.calls), len(runner.Jobs()), err)
+	}
+}
+
+// pastLooks returns n questions that were asked and answered before.
+func pastLooks(n int) []script.Past {
+	past := make([]script.Past, n)
+	for i := range past {
+		past[i] = script.Past{
+			Number: uint16(script.FirstNumber + i), Tool: look.Tool, Arguments: look.Arguments,
+			Result: &port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: []byte("then")},
+		}
+	}
+	return past
+}
+
+// The questions of a script are counted over its replays: after 199 that were asked before, one more reaches a tool.
+func TestCallLimitOverReplays(t *testing.T) {
+	a := &asker{}
+	r, err := runOn(fake.NewScripts(map[string]fake.ScriptCode{"x": func(
+		ask func(...port.ScriptQuestion) []port.ScriptAnswer,
+	) (string, string) {
+		failed := 0
+		for range script.MaxCalls + 1 {
+			if ask(look)[0].Failed {
+				failed++
+			}
+		}
+		return strconv.Itoa(failed), ""
+	}}), a, pastLooks(script.MaxCalls-1))
+	if err != nil || string(r.Body) != "1" || len(a.calls) != 1 {
+		t.Errorf("%q, %d calls, %v", r.Body, len(a.calls), err)
+	}
+}
+
+// A replay that asks something else, or that ends before it asked everything again, ends with an error result, and nothing
+// reaches a tool.
+func TestDiverged(t *testing.T) {
+	other := port.ScriptQuestion{Tool: "look", Arguments: []byte(`{"id":"other"}`)}
+	for name, code := range map[string]fake.ScriptCode{
+		"other arguments": func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			ask(look)
+			ask(other)
+			return "", ""
+		},
+		"other question beside a new one": func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			ask(look)
+			ask(other, look)
+			return "", ""
+		},
+		"fewer questions": func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			ask(look)
+			return "early", ""
+		},
+	} {
+		a := &asker{}
+		r, err := runOn(fake.NewScripts(map[string]fake.ScriptCode{"x": code}), a, pastLooks(2))
+		if err != nil || r.Status != port.ToolError || len(a.calls) != 0 || a.diverged != 1 ||
+			string(r.Body) != texts.Get("engine/script_changed_course.txt") {
+			t.Errorf("%s: %q, %d calls, %d diverged, %v", name, r.Body, len(a.calls), a.diverged, err)
+		}
+	}
+}
+
+// A replay gives the script the start values that the job had, and the answers in their order.
+func TestReplayAnswers(t *testing.T) {
+	past := pastLooks(2)
+	past[1].Result = &port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: []byte("later")}
+	runner := fake.NewScripts(map[string]fake.ScriptCode{"x": func(
+		ask func(...port.ScriptQuestion) []port.ScriptAnswer,
+	) (string, string) {
+		return string(ask(look)[0].Body) + " " + string(ask(look)[0].Body) + " " + string(ask(look)[0].Body), ""
+	}})
+	start := script.NewStart(time.Unix(1000, 0), core.ToolKey{})
+	a := &asker{}
+	r, err := script.Run(context.Background(), core.NewRuntime(), runner, port.RunContext{}, script.Call{
+		Request: script.Request{Code: "x"}, Start: start, Past: past, Next: script.FirstNumber + 2,
+	}, a)
+	job := runner.Jobs()[0]
+	if err != nil || string(r.Body) != "then later ok" || len(a.calls) != 1 || a.calls[0].Number != script.FirstNumber+2 {
+		t.Errorf("%q, calls %v, %v", r.Body, a.calls, err)
+	}
+	if job.NowMS != 1_000_000 || job.Seed != start.Seed || job.Locale != "en" || job.TimeZone != "UTC" {
+		t.Errorf("the job started with %+v", job)
 	}
 }

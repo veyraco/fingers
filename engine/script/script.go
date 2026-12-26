@@ -6,6 +6,7 @@
 //   - No question reaches a tool except through Asker, which the engine implements with the same checks as for a call of the
 //     model. This package calls no tool.
 //   - At most MaxCalls questions of one script reach a tool, whatever the runner does.
+//   - A script that is run again is told the answers that it got before (replay.go).
 //   - The result has no more trust than the answers that the script read: it is content from outside when one of them was,
 //     and it carries their private mark and their hosts (TL28).
 package script
@@ -13,8 +14,6 @@ package script
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -85,27 +84,67 @@ type Asker interface {
 	Waiter() (answers core.Queue, ok bool)
 	// Guard calls fn and returns a panic of it as an error. It is asked in a task of its own.
 	Guard(fn func() error) error
+	// Deadline is the steady time at which the wall time of the script is over. It moves back by the time that a question
+	// waited for the yes of a person.
+	Deadline() time.Duration
+	// Diverged notes that a replay of the script asked other questions than the script asked before. That is a hole in the
+	// determinism of the runner or of the engine, never a fault of who wrote the script.
+	Diverged()
 }
 
-// Run runs the script of one call of script__run and returns the result of that call. first is the number of its first
-// question (FirstNumber or more), so that two scripts of one turn never share a key. deadline is the steady time of rt at
-// which the wall time of the script is over: no method of the runner is awaited past it.
+// Call says which script Run runs, and what it did before.
+type Call struct {
+	Key     core.ToolKey // of the call of script__run
+	Request Request
+	Start   Start  // the values that the script started with
+	Past    []Past // the questions that it asked before, in their order; nil for a script that starts now
+	// Next is the number of the first question that was not asked before (FirstNumber or more), so that two scripts of one
+	// turn never share a key.
+	Next int
+}
+
+// Run runs the script of one call of script__run and returns the result of that call. No method of the runner is awaited
+// past asker.Deadline.
+//
+// The instance of a script gives its place back when the answers of a step take longer than GiveBack, and when the runner
+// asks for that (port.ErrScriptGaveBack). The script is then run again from its first line and told the same answers.
 func Run(
-	ctx context.Context, rt core.Runtime, runner port.ScriptRunner, rc port.RunContext, key core.ToolKey, req Request,
-	first int, deadline time.Duration, asker Asker,
+	ctx context.Context, rt core.Runtime, runner port.ScriptRunner, rc port.RunContext, call Call, asker Asker,
 ) (port.ToolResult, error) {
-	seed := sha256.Sum256(sliceOf(key.Bytes()))
+	req := call.Request
 	job := port.ScriptJob{
-		Key: key, Code: []byte(req.Code), Tools: req.Tools, Input: req.Input,
-		NowMS: rt.Now().UnixMilli(), Seed: binary.BigEndian.Uint64(seed[:8]), Locale: "en", TimeZone: "UTC",
+		Key: call.Key, Code: []byte(req.Code), Tools: req.Tools, Input: req.Input,
+		NowMS: call.Start.NowMS, Seed: call.Start.Seed, Locale: call.Start.Locale, TimeZone: call.Start.TimeZone,
 		Limits: port.ScriptLimits{CPU: CPU, Wall: Wall, MemoryBytes: Memory, PrintedBytes: MaxPrinted},
 	}
-	s := &state{out: port.ToolResult{Status: port.ToolOK, Label: port.LabelInside}, hosts: map[string]bool{}}
+	s := &state{out: port.ToolResult{Status: port.ToolOK, Label: port.LabelInside}, hosts: map[string]bool{}, next: call.Next}
+	for _, p := range call.Past {
+		s.log = append(s.log, &entry{Past: p})
+	}
 	answers, ok := asker.Waiter()
 	if !ok {
 		return port.ToolResult{}, context.Canceled
 	}
-	w := &waiting{rt: rt, asker: asker, answers: answers, deadline: deadline}
+	w := &waiting{rt: rt, asker: asker, answers: answers}
+	for got, restarts := 0, 0; ; {
+		result, err := s.attempt(ctx, w, runner, rc, job, asker)
+		if !errors.Is(err, port.ErrScriptGaveBack) {
+			return result, err
+		}
+		if restarts++; len(s.log) > got {
+			got, restarts = len(s.log), 0
+		}
+		if restarts >= MaxRestarts {
+			return s.end(nil, texts.Get("engine/script_runner_failed.txt")), nil
+		}
+	}
+}
+
+// attempt runs one instance of the script. port.ErrScriptGaveBack means that the instance is gone and the script has to be
+// run again.
+func (s *state) attempt(
+	ctx context.Context, w *waiting, runner port.ScriptRunner, rc port.RunContext, job port.ScriptJob, asker Asker,
+) (port.ToolResult, error) {
 	// failed ends the script after a method of the runner that did not do its work.
 	failed := func(err error, text string) (port.ToolResult, error) {
 		switch {
@@ -115,6 +154,8 @@ func Run(
 			return port.ToolResult{}, context.Canceled
 		case errors.Is(err, errWallTime):
 			return s.end(nil, texts.Get("engine/script_wall_time.txt")), nil
+		case errors.Is(err, port.ErrScriptGaveBack):
+			return port.ToolResult{}, port.ErrScriptGaveBack
 		}
 		return s.end(nil, texts.Get(text)), nil
 	}
@@ -137,12 +178,13 @@ func Run(
 		return failed(err, "engine/script_not_started.txt")
 	}
 	// A method that nobody waits for any more may still run: its task closes the script after it (port.ScriptRun).
+	gone := false // the instance gave its place back
 	defer func() {
-		if !busy {
+		if !busy && !gone {
 			run.Close()
 		}
 	}()
-	for {
+	for at := 0; ; { // at is the place of the next question
 		var step port.ScriptStep
 		var next port.ScriptStep // the task's own, which only a task that was awaited hands over
 		busy, err = w.await(ctx, func(ctx context.Context) (err error) {
@@ -156,21 +198,58 @@ func Run(
 		case ctx.Err() != nil || err != nil:
 			return failed(err, "engine/script_runner_failed.txt")
 		case step.End != nil:
+			if step.End.Error == "" && at < len(s.log) {
+				return s.diverged(asker), nil
+			}
 			return s.end(step.End.Printed, step.End.Error), nil
 		case len(step.Questions) == 0:
 			return s.end(nil, texts.Get("engine/script_asks_nothing.txt")), nil
 		case s.refused > MaxCalls:
 			return s.end(nil, texts.Get("engine/script_after_limit.txt")), nil
 		}
-		answers, err := s.ask(ctx, key, first, step.Questions, asker)
+		for i, q := range step.Questions { // before anything of the step reaches a tool
+			if at+i < len(s.log) && !s.log[at+i].same(q) {
+				return s.diverged(asker), nil
+			}
+		}
+		var answers []port.ScriptAnswer
+		answers, gone, err = s.ask(ctx, w.rt, job.Key, at, step.Questions, run, asker)
 		if err != nil {
 			return port.ToolResult{}, err
 		}
+		if gone {
+			return port.ToolResult{}, port.ErrScriptGaveBack
+		}
+		at += len(step.Questions)
 		busy, err = w.await(ctx, func(ctx context.Context) error { return run.Answer(ctx, answers) }, run.Close)
 		if err != nil || ctx.Err() != nil {
 			return failed(err, "engine/script_runner_failed.txt")
 		}
 	}
+}
+
+// diverged ends a replay that asks other questions than the script asked before.
+func (s *state) diverged(asker Asker) port.ToolResult {
+	asker.Diverged()
+	return s.end(nil, texts.Get("engine/script_changed_course.txt"))
+}
+
+// keepPlace calls fn and throws the instance away when fn takes longer than GiveBack. No method of the instance
+// runs while fn does. gone says that the instance is thrown away.
+func keepPlace(rt core.Runtime, run port.ScriptRun, guard func(func() error) error, fn func()) (gone bool) {
+	var decided atomic.Bool
+	done := rt.NewQueue(1)
+	rt.Go("engine/script/place", func() {
+		if _, ok := done.Take(GiveBack); !ok && !decided.Swap(true) {
+			_ = guard(func() error { run.Close(); return nil })
+		}
+	})
+	defer func() {
+		gone = decided.Swap(true)
+		done.Put(nil)
+	}()
+	fn()
+	return
 }
 
 var (
@@ -181,10 +260,9 @@ var (
 // waiting runs the methods of the runner, each in a task of its own, so that a runner that hangs or panics does not hold or
 // end the run.
 type waiting struct {
-	rt       core.Runtime
-	asker    Asker
-	answers  core.Queue
-	deadline time.Duration
+	rt      core.Runtime
+	asker   Asker
+	answers core.Queue
 }
 
 // answered is what the task of a method puts on the queue.
@@ -193,7 +271,7 @@ type answered struct{ err error }
 // await calls fn and waits for it until the deadline at the longest. busy means that fn may still run: then nothing that fn
 // writes may be read, and its task calls drop when fn has returned.
 func (w *waiting) await(ctx context.Context, fn func(context.Context) error, drop func()) (busy bool, err error) {
-	left := w.deadline - w.rt.Steady()
+	left := w.asker.Deadline() - w.rt.Steady()
 	if left <= 0 {
 		return false, errWallTime
 	}
@@ -221,56 +299,84 @@ func (w *waiting) await(ctx context.Context, fn func(context.Context) error, dro
 
 func sliceOf(b [core.ToolKeyBytes]byte) []byte { return b[:] }
 
-// state is what Run keeps over the steps of one script.
+// state is what Run keeps over the steps of one script, and over its instances.
 type state struct {
-	asked, refused int // questions that went to Asker, and questions that did not
-	read           int // bytes of answers that the script got
-	out            port.ToolResult
-	hosts          map[string]bool
+	log     []*entry // every question of the script, in the order in which it was asked
+	next    int      // the number of the next question that was not asked before
+	refused int      // questions that reached no tool
+	read    int      // bytes of answers that the script got
+	out     port.ToolResult
+	hosts   map[string]bool
 }
 
-// ask answers the questions of one step.
+// ask answers the questions of one step, which begin at the place at. The questions that have an answer from before get it;
+// the others reach their tools. gone says that the instance gave its place back meanwhile.
 func (s *state) ask(
-	ctx context.Context, key core.ToolKey, first int, questions []port.ScriptQuestion, asker Asker,
-) ([]port.ScriptAnswer, error) {
-	answers := make([]port.ScriptAnswer, len(questions))
+	ctx context.Context, rt core.Runtime, key core.ToolKey, at int, questions []port.ScriptQuestion, run port.ScriptRun,
+	asker Asker,
+) (answers []port.ScriptAnswer, gone bool, err error) {
 	var calls []port.ToolCall
-	var at []int // the question of each call
+	var asked []*entry // the entry of each call
 	for i, q := range questions {
-		number := first + s.asked
+		if at+i < len(s.log) {
+			e := s.log[at+i]
+			switch {
+			case e.answer != nil:
+			case e.Result != nil:
+				a := s.answer(*e.Result)
+				e.answer = &a
+			default: // asked before, and nothing came of it: it is asked again, under its number
+				calls = append(calls, s.call(e.Number, e.ExternalID, q))
+				asked = append(asked, e)
+			}
+			continue
+		}
+		e := &entry{}
+		e.Tool, e.Arguments, e.ArgumentsError = Kept(q.Tool, q.Arguments)
+		s.log = append(s.log, e)
 		var why string
 		switch {
-		case s.asked >= MaxCalls || number > 1<<16-1:
+		case at+i >= MaxCalls || s.next > 1<<16-1:
 			why = texts.Get("engine/script_call_limit.txt")
 		case s.read >= MaxAnswers:
 			why = texts.Get("engine/script_answer_limit.txt")
 		}
 		if why != "" {
 			s.refused++
-			answers[i] = port.ScriptAnswer{Failed: true, Body: []byte(why)}
+			e.answer = &port.ScriptAnswer{Failed: true, Body: []byte(why)}
 			continue
 		}
-		s.asked++
-		id := key.String() + "/" + strconv.Itoa(s.asked)
-		calls = append(calls, port.ToolCall{
-			Number: uint16(number), Tool: q.Tool, Arguments: q.Arguments, Origin: port.OriginScript, ExternalID: id,
-		})
-		at = append(at, i)
+		e.Number, e.ExternalID = uint16(s.next), key.String()+"/"+strconv.Itoa(at+i+1)
+		s.next++
+		calls = append(calls, s.call(e.Number, e.ExternalID, q))
+		asked = append(asked, e)
 	}
-	if len(calls) == 0 {
-		return answers, nil
+	if len(calls) > 0 {
+		var results []port.ToolResult
+		gone = keepPlace(rt, run, asker.Guard, func() { results, err = asker.Ask(ctx, calls) })
+		if err != nil {
+			return nil, gone, err
+		}
+		if len(results) != len(calls) {
+			return nil, gone, fmt.Errorf("script: %d results for %d calls", len(results), len(calls))
+		}
+		for j, r := range results {
+			a := s.answer(r)
+			asked[j].answer = &a
+		}
 	}
-	results, err := asker.Ask(ctx, calls)
-	if err != nil {
-		return nil, err
+	answers = make([]port.ScriptAnswer, len(questions))
+	for i := range questions {
+		answers[i] = *s.log[at+i].answer
 	}
-	if len(results) != len(calls) {
-		return nil, fmt.Errorf("script: %d results for %d calls", len(results), len(calls))
+	return answers, gone, nil
+}
+
+// call is the tool call of the run that a question becomes.
+func (s *state) call(number uint16, externalID string, q port.ScriptQuestion) port.ToolCall {
+	return port.ToolCall{
+		Number: number, Tool: q.Tool, Arguments: q.Arguments, Origin: port.OriginScript, ExternalID: externalID,
 	}
-	for j, r := range results {
-		answers[at[j]] = s.answer(r)
-	}
-	return answers, nil
 }
 
 // answer makes the answer to the script from a result, and notes what the result says about the script's own result.

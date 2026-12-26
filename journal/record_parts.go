@@ -227,6 +227,12 @@ type scriptCallsPart struct {
 	Results     []toolResultPart `json:"results,omitempty"`
 	PrivateRead bool             `json:"private_read,omitempty"`
 	Hosts       []string         `json:"hosts,omitempty"`
+	// The start values of the script and the wall time that it had used (journal.proto).
+	StartNowMS    int64  `json:"start_now_ms,omitempty"`
+	StartSeed     uint64 `json:"start_seed,omitempty"`
+	StartLocale   string `json:"start_locale,omitempty"`
+	StartTimeZone string `json:"start_time_zone,omitempty"`
+	ElapsedMS     uint64 `json:"elapsed_ms,omitempty"`
 }
 
 type scriptCallPart struct {

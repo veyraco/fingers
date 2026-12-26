@@ -319,6 +319,8 @@ func joinScriptCalls(p *scriptCallsPart) (proto.Message, error) {
 	}
 	return &journalv1.ScriptCalls{
 		Turn: p.Turn, Parent: p.Parent, Calls: calls, Results: results, PrivateRead: p.PrivateRead, Hosts: p.Hosts,
+		StartNowMs: p.StartNowMS, StartSeed: p.StartSeed, StartLocale: p.StartLocale, StartTimeZone: p.StartTimeZone,
+		ElapsedMs: p.ElapsedMS,
 	}, nil
 }
 

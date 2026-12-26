@@ -116,6 +116,8 @@ func (f *filler) value(fd protoreflect.FieldDescriptor) protoreflect.Value {
 		return protoreflect.ValueOfEnum(protoreflect.EnumNumber(1 + f.rng.IntN(fd.Enum().Values().Len()-1)))
 	case protoreflect.Uint32Kind:
 		return protoreflect.ValueOfUint32(f.rng.Uint32())
+	case protoreflect.Int64Kind:
+		return protoreflect.ValueOfInt64(f.rng.Int64())
 	case protoreflect.Uint64Kind:
 		return protoreflect.ValueOfUint64(f.rng.Uint64())
 	case protoreflect.StringKind:

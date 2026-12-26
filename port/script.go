@@ -2,6 +2,7 @@ package port
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/veyraco/fingers/core"
@@ -18,6 +19,11 @@ type ScriptRunner interface {
 	Start(ctx context.Context, rc RunContext, job ScriptJob) (ScriptRun, error)
 }
 
+// ErrScriptGaveBack is what Next and Answer of a ScriptRun return, and Start, when the runner took the script's place back:
+// it drains, or the script waited for answers for too long. The engine closes the instance and runs the script again with the
+// same job; it asks the same questions and gets the same answers. It is no failure of the script.
+var ErrScriptGaveBack = errors.New("port: the runner took the script's place back")
+
 // ScriptRun is one script on its way (TL28). One method runs at a time, each in a task of its own, and Close is asked after
 // the last one returned. The context of a method ends when the engine no longer waits for it, at the latest with the wall
 // time of the script.
@@ -31,7 +37,8 @@ type ScriptRun interface {
 	Close()
 }
 
-// ScriptJob is what a runner needs to run a script, and to run it again in the same way (TL28).
+// ScriptJob is what a runner needs to run a script, and to run it again in the same way (TL28). The same job makes the code
+// ask the same questions in the same order when it gets the same answers.
 type ScriptJob struct {
 	Key   core.ToolKey // of the call of script__run
 	Code  []byte

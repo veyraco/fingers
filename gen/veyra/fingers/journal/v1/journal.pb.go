@@ -2709,8 +2709,17 @@ type ScriptCalls struct {
 	Calls   []*ScriptCall `protobuf:"bytes,3,rep,name=calls,proto3" json:"calls,omitempty"`
 	Results []*CallResult `protobuf:"bytes,4,rep,name=results,proto3" json:"results,omitempty"`
 	// The run's flags after these calls, when they changed (FG51, W10).
-	PrivateRead   bool     `protobuf:"varint,5,opt,name=private_read,json=privateRead,proto3" json:"private_read,omitempty"`
-	Hosts         []string `protobuf:"bytes,6,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	PrivateRead bool     `protobuf:"varint,5,opt,name=private_read,json=privateRead,proto3" json:"private_read,omitempty"`
+	Hosts       []string `protobuf:"bytes,6,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	// The values that the script started with, so that a replay of it is exact: its clock, the
+	// seed of its random numbers, its locale and its time zone.
+	StartNowMs    int64  `protobuf:"varint,7,opt,name=start_now_ms,json=startNowMs,proto3" json:"start_now_ms,omitempty"`
+	StartSeed     uint64 `protobuf:"varint,8,opt,name=start_seed,json=startSeed,proto3" json:"start_seed,omitempty"`
+	StartLocale   string `protobuf:"bytes,9,opt,name=start_locale,json=startLocale,proto3" json:"start_locale,omitempty"`
+	StartTimeZone string `protobuf:"bytes,10,opt,name=start_time_zone,json=startTimeZone,proto3" json:"start_time_zone,omitempty"`
+	// The wall time that the script had used when the entry was written, without the time that
+	// it waited for the yes of a person. It counts over all replays.
+	ElapsedMs     uint64 `protobuf:"varint,11,opt,name=elapsed_ms,json=elapsedMs,proto3" json:"elapsed_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2785,6 +2794,41 @@ func (x *ScriptCalls) GetHosts() []string {
 		return x.Hosts
 	}
 	return nil
+}
+
+func (x *ScriptCalls) GetStartNowMs() int64 {
+	if x != nil {
+		return x.StartNowMs
+	}
+	return 0
+}
+
+func (x *ScriptCalls) GetStartSeed() uint64 {
+	if x != nil {
+		return x.StartSeed
+	}
+	return 0
+}
+
+func (x *ScriptCalls) GetStartLocale() string {
+	if x != nil {
+		return x.StartLocale
+	}
+	return ""
+}
+
+func (x *ScriptCalls) GetStartTimeZone() string {
+	if x != nil {
+		return x.StartTimeZone
+	}
+	return ""
+}
+
+func (x *ScriptCalls) GetElapsedMs() uint64 {
+	if x != nil {
+		return x.ElapsedMs
+	}
+	return 0
 }
 
 // ScriptCall is one tool call that code made. Its numbers start behind those that a model can
@@ -3099,14 +3143,23 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tparent_id\x18\x03 \x01(\tR\bparentId\x12*\n" +
 	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x10\n" +
-	"\x03raw\x18\x05 \x01(\fR\x03raw\"\xee\x01\n" +
+	"\x03raw\x18\x05 \x01(\fR\x03raw\"\x99\x03\n" +
 	"\vScriptCalls\x12\x12\n" +
 	"\x04turn\x18\x01 \x01(\rR\x04turn\x12\x16\n" +
 	"\x06parent\x18\x02 \x01(\rR\x06parent\x12:\n" +
 	"\x05calls\x18\x03 \x03(\v2$.veyra.fingers.journal.v1.ScriptCallR\x05calls\x12>\n" +
 	"\aresults\x18\x04 \x03(\v2$.veyra.fingers.journal.v1.CallResultR\aresults\x12!\n" +
 	"\fprivate_read\x18\x05 \x01(\bR\vprivateRead\x12\x14\n" +
-	"\x05hosts\x18\x06 \x03(\tR\x05hosts\"e\n" +
+	"\x05hosts\x18\x06 \x03(\tR\x05hosts\x12 \n" +
+	"\fstart_now_ms\x18\a \x01(\x03R\n" +
+	"startNowMs\x12\x1d\n" +
+	"\n" +
+	"start_seed\x18\b \x01(\x04R\tstartSeed\x12!\n" +
+	"\fstart_locale\x18\t \x01(\tR\vstartLocale\x12&\n" +
+	"\x0fstart_time_zone\x18\n" +
+	" \x01(\tR\rstartTimeZone\x12\x1d\n" +
+	"\n" +
+	"elapsed_ms\x18\v \x01(\x04R\telapsedMs\"e\n" +
 	"\n" +
 	"ScriptCall\x12\x1f\n" +
 	"\vexternal_id\x18\x01 \x01(\tR\n" +

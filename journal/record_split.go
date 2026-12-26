@@ -68,6 +68,8 @@ func split(body proto.Message) []recordLine {
 			Results:     each(m.GetResults(), func(r *journalv1.CallResult) toolResultPart { return *splitResult(0, r) }),
 			PrivateRead: m.GetPrivateRead(),
 			Hosts:       m.GetHosts(),
+			StartNowMS:  m.GetStartNowMs(), StartSeed: m.GetStartSeed(), StartLocale: m.GetStartLocale(),
+			StartTimeZone: m.GetStartTimeZone(), ElapsedMS: m.GetElapsedMs(),
 		}}}
 	case *journalv1.LoopStart:
 		return []recordLine{{Type: lineMeta, LoopStart: &loopStartPart{Notices: splitNotices(m.GetNotices())}}}

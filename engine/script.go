@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
 
@@ -19,25 +17,31 @@ import (
 	"github.com/veyraco/fingers/toolcall"
 )
 
-// What one journal entry of a script's calls holds at most, and what the journal keeps of the arguments and the tool name of
-// one question. A question that is larger is refused in planning and never runs, so the journal keeps only that it was.
-const (
-	scriptEntryBytes = 512 << 10
-	scriptArgBytes   = 512 << 10
-	scriptNameBytes  = 256
-)
+// lostResults is what the model is told about the changes of one call of script__run whose results are lost and about which
+// a person said that the run goes on (actor.settleQuestion). It is empty when there is none.
+func (a *actor) lostResults(turn core.Turn, parent uint16) (told string) {
+	for _, l := range a.lostTold {
+		if l.turn == turn && l.parent == parent {
+			told += "\n" + lostText(l.tool)
+		}
+	}
+	return told
+}
 
-// errNeedsYes means that a question of a script waits for a person. A script cannot wait, so it ends.
-type errNeedsYes struct{ tool string }
-
-func (e *errNeedsYes) Error() string { return "engine: a question of a script needs a yes: " + e.tool }
+// What one journal entry of a script's calls holds at most.
+const scriptEntryBytes = 512 << 10
 
 // script is toolcall.Deps.Script: it runs one call of script__run. It is asked on the task of the run, which alone writes
 // the journal.
 //
 // Invariants: every question is a tool call of the run, planned, checked and run by toolcall as a call of the model is, with
-// no yes and no script of its own (scriptHost.check). Its journal entry stands before a change goes out. A call of
-// script__run whose journal already has questions is not run again, so no change of it is made twice.
+// no script of its own (scriptHost.check). Its journal entry stands before a change goes out, with the values that the script
+// started with. A call of script__run whose journal already has questions is replayed: a question with a result gets that
+// result and runs no more, so no change is made twice (engine/script, replay.go). A question that needs a yes parks the run,
+// as a call of the model does, and the yes counts for that question alone.
+//
+// One script is not replayed: one of whose changes the result is lost. Its code cannot know that the change was made, and a
+// call that it repeats would make it again (FG33). The model is told and decides.
 func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult, error) {
 	b := a.loop.running.Load()
 	if a.out != nil || b == nil { // a loop outside asks its tools over another way
@@ -48,34 +52,35 @@ func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult
 		return *errorResult(err.Error()), nil
 	}
 	turn, parent := a.loop.turn, p.Key.Call
-	used, ran, err := a.scriptCalls(turn, parent)
+	if told := a.lostResults(turn, parent); told != "" {
+		return *errorResult(texts.Get("engine/script_interrupted.txt") + told), nil
+	}
+	before, err := a.scriptPast(turn, parent)
 	if err != nil {
 		return port.ToolResult{}, err
 	}
-	if ran { // the holder before, or this one before it parked, was in the middle of it
-		text := texts.Get("engine/script_interrupted.txt")
-		for _, l := range a.lostTold {
-			if l.turn == turn && l.parent == parent {
-				text += "\n" + lostText(l.tool)
-			}
-		}
-		return *errorResult(text), nil
+	h := &scriptHost{
+		a: a, b: b, req: req, turn: turn, parent: parent, sent: map[uint16]bool{},
+		start: before.start, used: before.used, journaled: map[uint16]bool{},
 	}
-	h := &scriptHost{a: a, b: b, req: req, turn: turn, parent: parent, sent: map[uint16]bool{}}
+	if len(before.questions) == 0 {
+		h.start = script.NewStart(a.e.d.RT.Now(), p.Key)
+	}
+	for _, q := range before.questions {
+		h.journaled[q.Number] = true
+	}
 	h.deps = a.loop.tools.Nested()
 	h.deps.Tools = &scriptGateway{ToolGateway: a.e.d.Tools, h: h}
-	h.deps.Check, h.deps.Start, h.deps.WriteAnswer = h.check, h.start, h.write
-	begun := a.e.d.RT.Steady()
-	h.deadline = begun + script.Wall
-	result, err := script.Run(ctx, a.e.d.RT, a.e.d.Scripts, a.rc, p.Key, req, script.FirstNumber+used, h.deadline, h)
-	if needs, ok := errors.AsType[*errNeedsYes](err); ok {
-		result, err = *errorResult(strings.ReplaceAll(texts.Get("engine/script_needs_yes.txt"), "{{name}}", needs.tool)), nil
-	}
+	h.deps.Check, h.deps.Start, h.deps.WriteAnswer = h.check, h.starting, h.write
+	h.begun = a.e.d.RT.Steady()
+	result, err := script.Run(ctx, a.e.d.RT, a.e.d.Scripts, a.rc, script.Call{
+		Key: p.Key, Request: req, Start: h.start, Past: before.questions, Next: before.next,
+	}, h)
 	if err != nil {
 		return port.ToolResult{}, err
 	}
 	// The hook stands around the call of script__run as around every call that ran (CallHook).
-	result, _, err = a.loop.outcome(p, -1, a.e.d.RT.Steady()-begun, toolAnswer{result: result}, true)
+	result, _, err = a.loop.outcome(p, -1, a.e.d.RT.Steady()-h.begun, toolAnswer{result: result}, true)
 	return result, err
 }
 
@@ -85,38 +90,101 @@ func (h *scriptHost) Waiter() (core.Queue, bool) { return h.b.waiter() }
 // Guard implements script.Asker.
 func (h *scriptHost) Guard(fn func() error) error { return h.a.loop.guarded(fn) }
 
-// scriptCalls reads how many questions the scripts of a turn have asked, and whether the call parent was one of those that
-// asked.
-func (a *actor) scriptCalls(turn core.Turn, parent uint16) (used int, ran bool, err error) {
+// Deadline implements script.Asker.
+func (h *scriptHost) Deadline() time.Duration { return h.begun + script.Wall - h.used + h.paused }
+
+// Diverged implements script.Asker.
+func (h *scriptHost) Diverged() { h.a.e.count(func(s *Stats) { s.ScriptsDiverged++ }) }
+
+// elapsed is the wall time that the script has used over all its runs, without what it waited for a yes.
+func (h *scriptHost) elapsed() uint64 {
+	return millis(h.used + h.a.e.d.RT.Steady() - h.begun - h.paused)
+}
+
+// scriptPast is what the journal holds of the script of one call.
+type scriptPast struct {
+	questions []script.Past // in their order
+	start     script.Start
+	used      time.Duration // the wall time that it had used
+	next      int           // the first number of a question that no script of the turn has
+}
+
+// scriptPast reads what the scripts of a turn asked, and what the one of the call parent was answered. A question stands in
+// one entry and its results in later ones; the last result of a question counts. A result that the engine wrote itself for
+// a call that was not sent is none.
+func (a *actor) scriptPast(turn core.Turn, parent uint16) (out scriptPast, err error) {
+	out.next = script.FirstNumber
 	entries, _, err := a.read()
 	if err != nil {
-		return 0, false, err
+		return out, err
 	}
+	at := map[uint32]int{} // the place of a question of parent, by its number
 	for _, e := range entries {
 		if e.Kind != journal.KindScriptCalls {
 			continue
 		}
 		body, err := journal.DecodeBody(e.Kind, e.Body)
 		if err != nil {
-			return 0, false, err
+			return out, err
 		}
-		if m, ok := body.(*journalv1.ScriptCalls); ok && m.GetTurn() == uint32(turn) {
-			used += len(m.GetCalls())
-			ran = ran || m.GetParent() == uint32(parent) && len(m.GetCalls()) > 0
+		m, ok := body.(*journalv1.ScriptCalls)
+		if !ok || m.GetTurn() != uint32(turn) {
+			continue
+		}
+		for _, c := range m.GetCalls() {
+			call := c.GetCall()
+			out.next = max(out.next, int(call.GetNumber())+1)
+			if m.GetParent() != uint32(parent) {
+				continue
+			}
+			at[call.GetNumber()] = len(out.questions)
+			out.questions = append(out.questions, script.Past{
+				Number: uint16(call.GetNumber()), ExternalID: c.GetExternalId(), Tool: call.GetTool(),
+				Arguments: call.GetArguments(), ArgumentsError: call.GetArgumentsError(),
+			})
+		}
+		if m.GetParent() != uint32(parent) {
+			continue
+		}
+		out.used = max(out.used, time.Duration(m.GetElapsedMs())*time.Millisecond)
+		if m.GetStartLocale() != "" {
+			out.start = script.Start{
+				NowMS: m.GetStartNowMs(), Seed: m.GetStartSeed(), Locale: m.GetStartLocale(), TimeZone: m.GetStartTimeZone(),
+			}
+		}
+		for _, r := range m.GetResults() {
+			i, known := at[r.GetNumber()]
+			if !known || r.GetAborted() {
+				continue
+			}
+			result, err := resultOf(r, a.get)
+			if err != nil {
+				return out, unavailable(err)
+			}
+			// The flags of the run hold what the script had read (FG51): the result of a replay is marked with all of them, which
+			// can only be more than what the script read.
+			flags := a.flags()
+			result.Private, result.Hosts = flags.PrivateRead, flags.Hosts
+			out.questions[i].Result = &result
 		}
 	}
-	return used, ran, nil
+	return out, nil
 }
 
 // scriptHost is the engine's side of one script: it implements script.Asker.
 type scriptHost struct {
-	a        *actor
-	b        *batch // of the answer that called script__run
-	deps     *toolcall.Deps
-	req      script.Request
-	turn     core.Turn
-	parent   uint16
-	deadline time.Duration // of the script, on the steady clock
+	a      *actor
+	b      *batch // of the answer that called script__run
+	deps   *toolcall.Deps
+	req    script.Request
+	turn   core.Turn
+	parent uint16
+
+	start     script.Start
+	used      time.Duration   // the wall time that the script had used before this run of it
+	begun     time.Duration   // this run of it, on the steady clock
+	paused    time.Duration   // of that, what it waited for a yes
+	journaled map[uint16]bool // the questions whose entry stands already
 
 	calls []port.ToolCall    // of the step on its way
 	keyed []toolcall.Planned // those of them that were planned
@@ -124,6 +192,13 @@ type scriptHost struct {
 }
 
 // Ask implements script.Asker.
+//
+// A question that needs a yes is asked for as a call of the model is (actor.approve): the run keeps its place for a while and
+// then parks. With the yes the calls of the step that have no result run.
+//
+// Invariant: a refused row closes its key for good. When the run goes on later (a park, or a journal that cannot be written),
+// the row of a change that was not sent therefore stays planned, and the replay runs it under the same key (settleQuestion).
+// Where the run ends instead, the row is refused.
 func (h *scriptHost) Ask(ctx context.Context, calls []port.ToolCall) ([]port.ToolResult, error) {
 	a := h.a
 	near, err := a.limits(h.turn - 1)
@@ -131,49 +206,83 @@ func (h *scriptHost) Ask(ctx context.Context, calls []port.ToolCall) ([]port.Too
 		return nil, err
 	}
 	a.injected = append(a.injected, near...)
-	h.calls, h.keyed = calls, nil
-	out, err := h.deps.Run(ctx, a.rc, a.fence, h.turn, calls, a.loop.earlier)
-	if errors.Is(err, ErrLost) || a.halt.lost() || err == nil && out.Verdict == toolcall.Fenced {
-		return nil, ErrLost
-	}
 	results := make([]port.ToolResult, len(calls))
-	have := map[uint16]bool{}
-	for _, r := range out.Results {
-		number := r.Call.Number
-		have[number] = true
-		results[int(number)-int(calls[0].Number)] = r.Result
+	place := make(map[uint16]int, len(calls))
+	for i, c := range calls {
+		place[c.Number] = i
 	}
-	if written := a.recordScript(ctx, h.turn, h.parent, out.Results, h.sent, false); written != nil {
-		return nil, written
+	for todo := calls; ; {
+		h.calls, h.keyed = todo, nil
+		out, err := h.deps.Run(ctx, a.rc, a.fence, h.turn, todo, a.loop.earlier)
+		if errors.Is(err, ErrLost) || a.halt.lost() || err == nil && out.Verdict == toolcall.Fenced {
+			return nil, ErrLost
+		}
+		have := map[uint16]bool{}
+		for _, r := range out.Results {
+			have[r.Call.Number] = true
+			results[place[r.Call.Number]] = r.Result
+		}
+		if written := a.recordScript(ctx, h.turn, h.parent, out.Results, h.sent, false, h.elapsed()); written != nil {
+			return nil, written
+		}
+		if err == nil && out.Verdict == toolcall.Continue {
+			return results, nil
+		}
+		if err == nil && out.Verdict == toolcall.NeedApproval {
+			if err = h.approve(ctx, todo[out.At], out); err == nil {
+				todo = slices.DeleteFunc(slices.Clone(todo), func(c port.ToolCall) bool { return have[c.Number] })
+				continue
+			}
+		}
+		at := uint16(0) // the call whose end is not known stays as toolcall left it
+		if err == nil && out.Verdict == toolcall.UnknownChange {
+			at = todo[out.At].Number
+		}
+		end, onPurpose := errors.AsType[*ending](err)
+		later := at != 0 || onPurpose && end.park != 0 || errors.Is(err, errJournal)
+		if settled := h.settle(have, at, later); settled != nil {
+			return nil, settled
+		}
+		switch {
+		case err != nil:
+			return nil, err
+		case out.Verdict == toolcall.UnknownChange:
+			return nil, parks(core.ParkChangeUnknown, "nobody can say whether the change by "+todo[out.At].Tool+" was made")
+		case out.Verdict == toolcall.Stopped:
+			return nil, ErrStopped
+		}
+		return nil, errors.New("engine: an unknown verdict: " + out.Verdict.String())
 	}
-	if err == nil && out.Verdict == toolcall.Continue {
-		return results, nil
-	}
-	at := uint16(0) // the call whose end is not known stays as toolcall left it
-	if err == nil && out.Verdict == toolcall.UnknownChange {
-		at = calls[out.At].Number
-	}
-	if settled := h.settle(have, at); settled != nil {
-		return nil, settled
-	}
-	switch {
-	case err != nil:
-		return nil, err
-	case out.Verdict == toolcall.NeedApproval:
-		return nil, &errNeedsYes{tool: calls[out.At].Tool}
-	case out.Verdict == toolcall.UnknownChange:
-		return nil, parks(core.ParkChangeUnknown, "nobody can say whether the change by "+calls[out.At].Tool+" was made")
-	case out.Verdict == toolcall.Stopped:
-		return nil, ErrStopped
-	}
-	return nil, errors.New("engine: an unknown verdict: " + out.Verdict.String())
 }
 
-// settle writes what became of the changing calls that were planned and have no result. A call that was not sent is refused.
-func (h *scriptHost) settle(have map[uint16]bool, at uint16) error {
+// approve waits for the yes to the question asks. The time that it waits is not of the wall time of the script.
+func (h *scriptHost) approve(ctx context.Context, asks port.ToolCall, out toolcall.Outcome) error {
+	a := h.a
+	i := slices.IndexFunc(h.keyed, func(k toolcall.Planned) bool { return k.Call.Number == asks.Number })
+	if i < 0 {
+		return errors.New("engine: a question waits for a yes and was not planned: " + asks.Tool)
+	}
+	waiting := h.keyed[i]
+	waiting.Plan.Approval = out.Need // a rule of the engine can have added a person to what the plan says (U18)
+	begun := a.e.d.RT.Steady()
+	err := a.approve(ctx, waiting, out.Earlier, out.Payment)
+	h.paused += a.e.d.RT.Steady() - begun
+	switch {
+	case a.halt.stopped():
+		return ErrStopped
+	case err != nil:
+		return err
+	}
+	a.loop.tools.Approve(waiting.Plan.Digest) // the questions share the yeses of the run (toolcall.Deps.Nested)
+	return nil
+}
+
+// settle writes what became of the changing calls that were planned and have no result. A call that was not sent is refused,
+// unless the run goes on later: then its row stays planned, for the replay.
+func (h *scriptHost) settle(have map[uint16]bool, at uint16, later bool) error {
 	for _, p := range h.keyed {
 		number := p.Call.Number
-		if have[number] || number == at || !p.Plan.Effect.Changes() {
+		if have[number] || number == at || !p.Plan.Effect.Changes() || later && !h.sent[number] {
 			continue
 		}
 		if _, _, err := h.a.settleCall(p.Plan.Tool, p.Plan.Scope, p.Key, p.Plan.Sandbox, h.sent[number]); err != nil {
@@ -184,10 +293,10 @@ func (h *scriptHost) settle(have map[uint16]bool, at uint16) error {
 }
 
 // check is toolcall.Deps.Check for a question: what the script may not ask at all, and then what every call of the run is
-// asked. It does not look for a yes: the script has none.
+// asked.
 func (h *scriptHost) check(_ context.Context, p toolcall.Planned) (string, bool, error) {
 	switch {
-	case h.a.e.d.RT.Steady() > h.deadline:
+	case h.a.e.d.RT.Steady() > h.Deadline():
 		return texts.Get("engine/script_wall_time.txt"), false, nil
 	case p.Plan.Sandbox:
 		return texts.Get("engine/script_no_sandbox.txt"), false, nil
@@ -220,8 +329,8 @@ func (h *scriptHost) check(_ context.Context, p toolcall.Planned) (string, bool,
 	return text, false, nil
 }
 
-// start is toolcall.Deps.Start for a question.
-func (h *scriptHost) start(_ context.Context, p toolcall.Planned) error {
+// starting is toolcall.Deps.Start for a question.
+func (h *scriptHost) starting(_ context.Context, p toolcall.Planned) error {
 	if err := h.a.granted(); err != nil {
 		return err
 	}
@@ -231,16 +340,24 @@ func (h *scriptHost) start(_ context.Context, p toolcall.Planned) error {
 	return nil
 }
 
-// write is journal write 1 of the questions of a step: every question, also one that failed in planning.
+// write is journal write 1 of the questions of a step: every question that has no entry yet, also one that failed in
+// planning. Every entry has the start values of the script and the wall time that it has used.
 func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 	h.keyed = keyed
-	entry := &journalv1.ScriptCalls{Turn: uint32(h.turn), Parent: uint32(h.parent)}
-	size := 0
-	for _, c := range h.calls {
-		body := &journalv1.ToolCall{Number: uint32(c.Number), Tool: toolName(c.Tool), Arguments: c.Arguments}
-		if len(c.Arguments) > scriptArgBytes {
-			body.Arguments, body.ArgumentsError = nil, "too large to keep"
+	next := func() *journalv1.ScriptCalls {
+		return &journalv1.ScriptCalls{
+			Turn: uint32(h.turn), Parent: uint32(h.parent), StartNowMs: h.start.NowMS, StartSeed: h.start.Seed,
+			StartLocale: h.start.Locale, StartTimeZone: h.start.TimeZone, ElapsedMs: h.elapsed(),
 		}
+	}
+	entry, size := next(), 0
+	for _, c := range h.calls {
+		if h.journaled[c.Number] {
+			continue
+		}
+		h.journaled[c.Number] = true
+		body := &journalv1.ToolCall{Number: uint32(c.Number)}
+		body.Tool, body.Arguments, body.ArgumentsError = script.Kept(c.Tool, c.Arguments)
 		for i := range keyed {
 			if k := &keyed[i]; k.Call.Number == c.Number {
 				body.Key, body.Digest = k.Key.String(), k.Plan.Digest[:]
@@ -252,7 +369,7 @@ func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 			if _, err := h.a.append(journal.KindScriptCalls, entry); err != nil {
 				return err
 			}
-			entry.Calls, size = nil, 0
+			entry, size = next(), 0
 		}
 		entry.Calls = append(entry.Calls, one)
 		size += proto.Size(one)
@@ -261,21 +378,13 @@ func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 	return err
 }
 
-// toolName is the name of a tool as the journal keeps it: the code of a script wrote it, so it can be anything.
-func toolName(name string) string {
-	name = strings.ToValidUTF8(name, "?")
-	n := min(len(name), scriptNameBytes)
-	for n < len(name) && !utf8.RuneStart(name[n]) {
-		n--
-	}
-	return name[:n]
-}
-
 // recordScript writes the results of questions of the script of the call parent, and notes what they say about the run.
 // Each has its own entry, so that a large one moves into an object as a result of the model's calls does. sent holds the
 // changing calls that may have reached their tool. counted says that the changes of these results are in the totals already.
+// elapsed is the wall time that the script has used, or 0 when the writer does not run it.
 func (a *actor) recordScript(
 	ctx context.Context, turn core.Turn, parent uint16, results []toolcall.Result, sent map[uint16]bool, counted bool,
+	elapsed uint64,
 ) error {
 	flagged := false
 	for _, res := range results {
@@ -288,7 +397,7 @@ func (a *actor) recordScript(
 		if order := r.result.WaitFor; !order.IsZero() {
 			a.awaits = append(a.awaits, order)
 		}
-		entry := &journalv1.ScriptCalls{Turn: uint32(turn), Parent: uint32(parent)}
+		entry := &journalv1.ScriptCalls{Turn: uint32(turn), Parent: uint32(parent), ElapsedMs: elapsed}
 		fresh := a.flag(r.result)
 		if flagged = flagged || fresh; fresh {
 			f := a.flags()
@@ -298,6 +407,9 @@ func (a *actor) recordScript(
 			return err
 		}
 		a.callRecord(r)
+		if err := a.answered(r); err != nil { // a row left planned for the replay has been looked after (settleQuestion)
+			return err
+		}
 		if !counted && questionChanged(r.plan.Plan.Effect, r.result.Status, r.reused) {
 			a.totals.Changes++
 		}

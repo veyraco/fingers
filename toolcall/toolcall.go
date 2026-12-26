@@ -90,15 +90,18 @@ type Deps struct {
 
 // Nested returns the Deps for the calls that a script asks while a call of an answer runs. It has the run, the tools and the
 // state of d and shares what d knows about the changes of earlier attempts, so that no change is made or reported twice.
-// It has no yes of d and no script of its own: a script can use neither a person's yes nor start a script. Equal calls
+// It shares the yeses of d (Approve), so that a yes to a question of a script counts for it, and has no script of its own: a
+// script cannot start a script. Equal calls
 // are counted apart and never stop the run; the limit on the questions of a script bounds them. The caller sets Check,
 // Start and WriteAnswer.
 func (d *Deps) Nested() *Deps {
 	d.earlier.init()
+	d.Approve() // makes the map of the yeses that both share
 	limits := d.Limits
 	limits.RepeatWarning, limits.RepeatStop = math.MaxInt32, math.MaxInt32
 	return &Deps{
 		RT: d.RT, Tools: d.Tools, State: d.State, Limits: limits, Flags: d.Flags, Stopped: d.Stopped, earlier: d.earlier,
+		approved: d.approved,
 	}
 }
 

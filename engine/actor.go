@@ -731,7 +731,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			continue
 		}
 		if key.Turn == p.turn && int(key.Call) >= script.FirstNumber {
-			doubt, err := a.settleQuestion(ctx, p, row)
+			doubt, err := a.settleQuestion(ctx, p, row, notMade && latest(rows, key))
 			if err != nil {
 				return err
 			}
@@ -810,17 +810,47 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 	return nil
 }
 
-// settleQuestion looks after the change row of a question of a script. A question is in no answer, and its script is not run
-// again (actor.script), so a row that nobody settled is settled here. A change that was made and whose result the holder
-// before did not write gets it now, as scriptHost writes it: it counts, and the run waits for what it placed. unknown means
-// that the run has to park and ask a person: nobody can say whether the change was made, or the row says that it was made and
-// nobody knows any more what it returned.
-func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.ChangeRow) (unknown bool, err error) {
+// settleQuestion looks after the change row of a question of a script. A question is in no answer, so a row that nobody
+// settled is settled here, before the script is replayed. A change that was made and whose result the holder before did not
+// write gets it now, as scriptHost writes it: it counts, the run waits for what it placed, and the replay is answered with it.
+// So does a change that a person said was not made (notMade). unknown means that the run has to park and ask a person:
+// nobody can say whether the change was made, or the row says that it was made and nobody knows any more what it returned.
+//
+// A row that is only planned was never sent when the question stands in no entry, because the entry is written before the call
+// goes out, or when the run parked after it in the epoch of the row (see reconcile). The replay asks it again.
+//
+// In the epoch of the row the replay asks every planned question without a result under the same key, also one that may have
+// been sent: a run that parked by its row alone has no park entry. The owner gives the first result then. So the row stays
+// planned; it is closed if the script does not ask it any more (closeQuestions, closeCommands), as unknown when it may have
+// been sent. In a later epoch the row of a call that was never sent is refused, and the replay has a new key.
+func (a *actor) settleQuestion(
+	ctx context.Context, p *past, row *runstate.ChangeRow, notMade bool,
+) (unknown bool, err error) {
 	q := p.asked[[2]uint32{uint32(row.Key.Turn), uint32(row.Key.Call)}]
 	done := row.State == core.ChangeDone
 	open := row.State == core.ChangePlanned || row.State == core.ChangeUnknown
 	missing := q != nil && !q.answered
-	if !open && !(done && missing) {
+	planned := toolcall.Planned{
+		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
+		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
+		Key:  row.Key,
+	}
+	unsent := row.State == core.ChangePlanned &&
+		(q == nil || missing && p.ended == journal.KindPark && p.endedIn == row.Key.Epoch)
+	switch {
+	case row.State == core.ChangePlanned && row.Key.Epoch == a.fence.Epoch && (q == nil || missing):
+		a.commands = append(a.commands, row)
+		if !unsent {
+			a.doubtful = append(a.doubtful, row.Key)
+		}
+		return false, nil
+	case notMade && missing:
+		return false, a.recordScript(ctx, row.Key.Turn, q.parent,
+			[]toolcall.Result{{Planned: planned, Result: *errorResult(texts.Get("engine/change_not_made.txt"))}}, nil, false, 0)
+	case unsent:
+		_, _, err = a.settleCall(row.Tool, row.Scope, row.Key, row.Sandbox, false)
+		return false, err
+	case !open && !(done && missing):
 		return false, nil
 	}
 	// A person said: go on without the result. The model learns it with the result of script__run (actor.script).
@@ -857,13 +887,8 @@ func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.Chang
 	if made == nil || !missing {
 		return unknown || ask, nil
 	}
-	planned := toolcall.Planned{
-		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
-		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
-		Key:  row.Key,
-	}
 	return ask, a.recordScript(ctx, row.Key.Turn, q.parent, []toolcall.Result{{Planned: planned, Result: *made}},
-		map[uint16]bool{row.Key.Call: true}, q.lost)
+		map[uint16]bool{row.Key.Call: true}, q.lost, 0)
 }
 
 // goesOnOutside reports whether the loop of the run runs outside and was left running, because the run stayed here.
@@ -984,6 +1009,21 @@ func (a *actor) tellSubJobs(ctx context.Context) error {
 func waitsForSubJobs(err error) bool {
 	end, ok := errors.AsType[*ending](err)
 	return ok && end.park == core.ParkSubJob
+}
+
+// closeQuestions closes the rows that were left planned for the replay of a script (settleQuestion) and that it did not run:
+// the loop is over, so nobody asks them any more. A row that the replay ran has its end state already, which stays.
+func (a *actor) closeQuestions() error {
+	var rest []*runstate.ChangeRow
+	for _, row := range a.commands {
+		if int(row.Key.Call) < script.FirstNumber {
+			rest = append(rest, row)
+		} else if err := a.closeCommand(row.Key); err != nil {
+			return err
+		}
+	}
+	a.commands = rest
+	return nil
 }
 
 // closeCommands writes what is known of the calls that were left for their first keys and have no result, because the attempt ends
@@ -1302,6 +1342,9 @@ func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
 func (a *actor) done(ctx context.Context, _ bool) ([]message, Verdict, error) {
 	if a.leaving() {
 		return nil, Lost, ErrLost // the next holder asks for the proof
+	}
+	if err := a.closeQuestions(); err != nil {
+		return nil, Ended, err
 	}
 	verdict, err := a.proofStep(ctx)
 	return nil, verdict, err
