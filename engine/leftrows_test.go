@@ -61,7 +61,7 @@ func TestScriptRowAfterAParkByTheRowAlone(t *testing.T) {
 	}{
 		"never made": {func(*rig, *job) {}, core.ChangeRefused, 0},
 		"made": {func(r *rig, j *job) {
-			gateway := r.host.Tools.Connect(r.w.Runtime("host"))
+			gateway := r.host.Tools.Connect(r.clock)
 			call := port.ToolCall{Tool: "setprice", Arguments: []byte(arguments("a")), Origin: port.OriginScript}
 			plan := must(gateway.Plan(context.Background(), j.rc, call))
 			r.host.Tools.Approve(j.rc, plan)

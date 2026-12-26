@@ -47,7 +47,7 @@ type actor struct {
 	parents map[core.ToolKey]uint16
 	// The tool of a question that may have been sent, that its script did not ask again and of which nobody can say whether
 	// it was made. The run parks behind the entry with the result of script__run (closeQuestion, results).
-	unasked string
+	doubtOf string
 
 	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
 	unused  func(yes []core.Digest) []core.Digest
@@ -1096,7 +1096,7 @@ func (a *actor) closeQuestion(ctx context.Context, row *runstate.ChangeRow, r *c
 		return a.recordScript(ctx, row.Key.Turn, r.Number, []toolcall.Result{{Planned: questionOf(row), Result: *made}},
 			map[uint16]bool{row.Key.Call: true}, false, 0)
 	case state == core.ChangeUnknown && row.Effect != core.EffectRepeatable:
-		a.unasked = cmp.Or(a.unasked, row.Tool)
+		a.doubtOf = cmp.Or(a.doubtOf, row.Tool)
 	}
 	return nil
 }
@@ -1327,8 +1327,8 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 	}
 	// The entry with the result of script__run is written first: the run that goes on finds the row of the question, asks its
 	// owner again and does not run the script a second time.
-	if tool := a.unasked; tool != "" && !a.halt.stopped() {
-		a.unasked = ""
+	if tool := a.doubtOf; tool != "" && !a.halt.stopped() {
+		a.doubtOf = ""
 		return parks(core.ParkChangeUnknown, "nobody can say whether the change by "+tool+" was made")
 	}
 	return a.parkForSubJobs(ctx)
