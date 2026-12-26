@@ -362,6 +362,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 type scriptQuestion struct {
 	effect   core.EffectKind
 	parent   uint16 // the call of script__run
+	digest   []byte // of its plan; a result uses the yes that was given for it
 	answered bool   // it has its result
 	lost     bool   // it made a change, and nobody knows what it returned: counted, and still without a result
 }
@@ -373,7 +374,7 @@ func (p *past) scriptChanges(m *journalv1.ScriptCalls) {
 			p.asked = map[[2]uint32]*scriptQuestion{}
 		}
 		p.asked[[2]uint32{m.GetTurn(), c.GetCall().GetNumber()}] = &scriptQuestion{
-			effect: core.EffectKind(c.GetCall().GetEffect()), parent: uint16(m.GetParent()),
+			effect: core.EffectKind(c.GetCall().GetEffect()), parent: uint16(m.GetParent()), digest: c.GetCall().GetDigest(),
 		}
 	}
 	for _, r := range m.GetResults() {
@@ -382,6 +383,10 @@ func (p *past) scriptChanges(m *journalv1.ScriptCalls) {
 			continue
 		}
 		status := port.ToolStatus(r.GetStatus())
+		// As for a call of the model (past.answered): one yes lets one call pass, also after a takeover.
+		if len(q.digest) == len(core.Digest{}) && !r.GetAborted() && !q.answered {
+			p.used[core.Digest(q.digest)]++
+		}
 		if !q.lost && questionChanged(q.effect, status, r.GetReused()) {
 			p.totals.Changes++
 		}

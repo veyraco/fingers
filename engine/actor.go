@@ -715,7 +715,7 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			continue
 		}
 		if key.Turn == p.turn && int(key.Call) >= script.FirstNumber {
-			doubt, err := a.settleQuestion(ctx, p, row)
+			doubt, err := a.settleQuestion(ctx, p, row, notMade && latest(rows, key))
 			if err != nil {
 				return err
 			}
@@ -794,17 +794,34 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 	return nil
 }
 
-// settleQuestion looks after the change row of a question of a script. A question is in no answer, and its script is not run
-// again (actor.script), so a row that nobody settled is settled here. A change that was made and whose result the holder
-// before did not write gets it now, as scriptHost writes it: it counts, and the run waits for what it placed. unknown means
-// that the run has to park and ask a person: nobody can say whether the change was made, or the row says that it was made and
-// nobody knows any more what it returned.
-func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.ChangeRow) (unknown bool, err error) {
+// settleQuestion looks after the change row of a question of a script. A question is in no answer, so a row that nobody
+// settled is settled here, before the script is replayed. A change that was made and whose result the holder before did not
+// write gets it now, as scriptHost writes it: it counts, the run waits for what it placed, and the replay is answered with it.
+// So does a change that a person said was not made (notMade). unknown means that the run has to park and ask a person:
+// nobody can say whether the change was made, or the row says that it was made and nobody knows any more what it returned.
+//
+// A row of a question that stands in no entry was never sent, because the entry is written before the call goes out: it is
+// refused, and the replay asks again.
+func (a *actor) settleQuestion(
+	ctx context.Context, p *past, row *runstate.ChangeRow, notMade bool,
+) (unknown bool, err error) {
 	q := p.asked[[2]uint32{uint32(row.Key.Turn), uint32(row.Key.Call)}]
 	done := row.State == core.ChangeDone
 	open := row.State == core.ChangePlanned || row.State == core.ChangeUnknown
 	missing := q != nil && !q.answered
-	if !open && !(done && missing) {
+	planned := toolcall.Planned{
+		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
+		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
+		Key:  row.Key,
+	}
+	switch {
+	case notMade && missing:
+		return false, a.recordScript(ctx, row.Key.Turn, q.parent,
+			[]toolcall.Result{{Planned: planned, Result: *errorResult(texts.Get("engine/change_not_made.txt"))}}, nil, false, 0)
+	case q == nil && row.State == core.ChangePlanned:
+		_, _, err = a.settleCall(row.Tool, row.Scope, row.Key, row.Sandbox, false)
+		return false, err
+	case !open && !(done && missing):
 		return false, nil
 	}
 	// A person said: go on without the result. The model learns it with the result of script__run (actor.script).
@@ -841,13 +858,8 @@ func (a *actor) settleQuestion(ctx context.Context, p *past, row *runstate.Chang
 	if made == nil || !missing {
 		return unknown || ask, nil
 	}
-	planned := toolcall.Planned{
-		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
-		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
-		Key:  row.Key,
-	}
 	return ask, a.recordScript(ctx, row.Key.Turn, q.parent, []toolcall.Result{{Planned: planned, Result: *made}},
-		map[uint16]bool{row.Key.Call: true}, q.lost)
+		map[uint16]bool{row.Key.Call: true}, q.lost, 0)
 }
 
 // goesOnOutside reports whether the loop of the run runs outside and was left running, because the run stayed here.
