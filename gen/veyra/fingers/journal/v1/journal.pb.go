@@ -1488,7 +1488,9 @@ type CallResult struct {
 	// The engine wrote this result itself because the call was not sent or was broken off. No
 	// tool gave it, and it uses up no approval. Only the engine sets the mark, and nothing but
 	// the mark says so: a tool may answer with the same text.
-	Aborted       bool `protobuf:"varint,11,opt,name=aborted,proto3" json:"aborted,omitempty"`
+	Aborted bool `protobuf:"varint,11,opt,name=aborted,proto3" json:"aborted,omitempty"`
+	// The key of which only the newest result of the run stays whole (port.ToolResult.Replaces). Empty: none.
+	Replaces      string `protobuf:"bytes,12,opt,name=replaces,proto3" json:"replaces,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1611,6 +1613,13 @@ func (x *CallResult) GetAborted() bool {
 		return x.Aborted
 	}
 	return false
+}
+
+func (x *CallResult) GetReplaces() string {
+	if x != nil {
+		return x.Replaces
+	}
+	return ""
 }
 
 type isCallResult_Content interface {
@@ -2983,7 +2992,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\aresults\x18\x02 \x03(\v2$.veyra.fingers.journal.v1.CallResultR\aresults\x12!\n" +
 	"\fprivate_read\x18\x03 \x01(\bR\vprivateRead\x12\x14\n" +
 	"\x05hosts\x18\x04 \x03(\tR\x05hosts\x12:\n" +
-	"\anotices\x18\x05 \x03(\v2 .veyra.fingers.journal.v1.NoticeR\anotices\"\xd9\x02\n" +
+	"\anotices\x18\x05 \x03(\v2 .veyra.fingers.journal.v1.NoticeR\anotices\"\xf5\x02\n" +
 	"\n" +
 	"CallResult\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\rR\x06number\x12\x16\n" +
@@ -2998,7 +3007,8 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\adetails\x18\t \x01(\fR\adetails\x12\x19\n" +
 	"\bwait_for\x18\n" +
 	" \x01(\fR\awaitFor\x12\x18\n" +
-	"\aaborted\x18\v \x01(\bR\aabortedB\t\n" +
+	"\aaborted\x18\v \x01(\bR\aaborted\x12\x1a\n" +
+	"\breplaces\x18\f \x01(\tR\breplacesB\t\n" +
 	"\acontent\"K\n" +
 	"\fContentParts\x12;\n" +
 	"\x05parts\x18\x01 \x03(\v2%.veyra.fingers.journal.v1.ContentPartR\x05parts\"J\n" +

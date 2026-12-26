@@ -147,7 +147,7 @@ func TestReplacedResultsAreMarked(t *testing.T) {
 		Changing: map[engine.CallName]bool{call(1, "1"): true, call(1, "3"): true, call(2, "5"): true},
 		Replaces: map[engine.CallName]string{call(1, "1"): "a", call(1, "2"): "b", call(2, "4"): "b", call(2, "5"): "a"},
 	}
-	s := &state{counter: new(core.LearnedCounter), notes: map[engine.CallName]string{}}
+	s := &state{counter: &learned{}, notes: map[engine.CallName]string{}}
 	infos := s.infos(h)
 	got := map[string]string{}
 	for i, p := range infos {

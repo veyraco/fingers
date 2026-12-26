@@ -23,7 +23,7 @@ func (a *actor) History() (History, error) {
 		return History{}, err
 	}
 	return History{
-		Blocks: p.blocks, Turns: p.turns, Changing: p.changing, Compacted: p.compacted, Fresh: p.fresh,
+		Blocks: p.blocks, Turns: p.turns, Changing: p.changing, Replaces: p.replaces, Compacted: p.compacted, Fresh: p.fresh,
 		Fixed: len(a.prefix.Encoded.Bytes) + len(a.core),
 	}, nil
 }
