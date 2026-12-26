@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,8 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/fake"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 )
 
@@ -50,6 +53,9 @@ func TestRouteMovedBuildsForTheNewPool(t *testing.T) {
 			if strings.Contains(sentBytes(q[3]), "a thought of the first family") {
 				t.Errorf("the other family gets the reasoning")
 			}
+			if got, want := j.answerPools(), `"" "" "pool-b" "pool-b"`; got != want {
+				t.Errorf("the journal names the pools %s of the answers, want %s", got, want)
+			}
 		}
 	})
 }
@@ -62,6 +68,17 @@ func sentBytes(q port.StepRequest) string {
 		}
 	}
 	return out.String()
+}
+
+// answerPools are the pools that the journal names for the answers, in their order.
+func (j *job) answerPools() string {
+	var out []string
+	for _, e := range j.entries() {
+		if e.Kind == journal.KindAnswer {
+			out = append(out, strconv.Quote(must(journal.DecodeBody(e.Kind, e.Body)).(*journalv1.Answer).GetPool()))
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 // failures records what the engine asks the hook about.
@@ -110,4 +127,86 @@ func TestPoolOfAnUnknownFamily(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The records that the manifest came with build the first step of a run, and no round trip is needed to learn them.
+func TestManifestPoolBuildsTheFirstStep(t *testing.T) {
+	play(t, 2, time.Minute, nil, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		r.pools = []port.ManifestPool{{Model: fake.ModelOpenAI(), Pool: port.PoolRecord{
+			Pool: "pool-a", Family: dialect.AnthropicMessages, Window: 100_000, MaxOutput: 4_000,
+		}}}
+		j := r.place(nil)
+		check(r.script.Add(r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got, want := r.built(), "small-1/"+dialect.AnthropicMessages+"/pool-a"; got != want {
+				t.Errorf("the step was built as %s, want %s", got, want)
+			}
+		}
+	})
+}
+
+// A copy remembers a bounded number of records, the oldest goes first, and the record of one organization serves no other.
+func TestPoolsAreBoundedAndOfOneOrganization(t *testing.T) {
+	var kept pools
+	one, other := core.OrgID{1}, core.OrgID{2}
+	name := func(n int) string { return "pool-" + strconv.Itoa(n) }
+	for n := range poolsKept {
+		kept.put(one, port.PoolRecord{Pool: name(n)})
+	}
+	kept.put(one, port.PoolRecord{Pool: name(0), Window: 7})
+	if r, ok := kept.get(one, name(0)); !ok || r.Window != 7 {
+		t.Errorf("a record that came again is %+v, %t", r, ok)
+	}
+	if _, ok := kept.get(other, name(0)); ok {
+		t.Errorf("another organization is served the record")
+	}
+	kept.put(one, port.PoolRecord{Pool: name(poolsKept)})
+	_, oldest := kept.get(one, name(0))
+	_, second := kept.get(one, name(1))
+	_, newest := kept.get(one, name(poolsKept))
+	if oldest || !second || !newest || len(kept.kept) != poolsKept {
+		t.Errorf("after one more: oldest %t, second %t, newest %t, %d records", oldest, second, newest, len(kept.kept))
+	}
+}
+
+// A pool lowers the limits of the catalogue and never raises one, and adds no ability.
+func TestInPool(t *testing.T) {
+	catalogue := dialect.ModelRecord{
+		Family: dialect.AnthropicMessages, Window: 200_000, MaxOutput: 8_000, CompactAt: 150_000,
+		CacheMarks: true, DeferredTools: true, Lead: true,
+	}
+	smaller := inPool(catalogue, port.PoolRecord{Family: dialect.OpenAIChat, Window: 100_000, MaxOutput: 16_000, ImagesIn: true})
+	want := dialect.ModelRecord{Family: dialect.OpenAIChat, Window: 100_000, MaxOutput: 8_000}
+	if smaller != want {
+		t.Errorf("in a pool of another family: %+v, want %+v", smaller, want)
+	}
+	same := inPool(catalogue, port.PoolRecord{Family: dialect.AnthropicMessages, Window: 400_000, MaxOutput: 4_000})
+	want = catalogue
+	want.MaxOutput = 4_000
+	if same != want {
+		t.Errorf("in a pool of the same family: %+v, want %+v", same, want)
+	}
+}
+
+// A run that is taken up goes on in the pool of its last answer when this copy has the record of it, and a record that
+// nothing can be built for is not taken.
+func TestResumePool(t *testing.T) {
+	model := fake.ModelOpenAI()
+	record := port.PoolRecord{Pool: "pool-b", Family: dialect.OpenAIChat, Window: 100_000, MaxOutput: 4_000}
+	e := &Engine{d: Deps{Families: map[string]dialect.Family{dialect.OpenAIChat: nil}}}
+	a := &actor{e: e, ref: journal.Ref{Org: core.OrgID{1}}}
+	a.resumePool(model, "pool-b")
+	if got := a.Pool(model); got != "" {
+		t.Errorf("without the record the run is in the pool %q", got)
+	}
+	e.pools.put(a.ref.Org, record)
+	a.resumePool(model, "pool-b")
+	if got := a.Pool(model); got != "pool-b" {
+		t.Errorf("with the record the run is in the pool %q", got)
+	}
+	if e.usable(record) {
+		t.Errorf("a record of a family without its code is usable")
+	}
 }

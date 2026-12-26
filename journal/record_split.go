@@ -148,6 +148,7 @@ func splitAnswer(m *journalv1.Answer) []recordLine {
 		Connection:    uuidText(m.GetConnectionId()),
 		Family:        m.GetFamily(),
 		Model:         m.GetModel(),
+		Pool:          m.GetPool(),
 		ThinkingLevel: m.GetThinkingLevel(),
 		StopReason:    m.GetStopReason(),
 		Notices:       splitNotices(m.GetNotices()),

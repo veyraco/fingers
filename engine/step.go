@@ -20,10 +20,10 @@ func (a *actor) connect(c port.ConnectionRef) error {
 	var model dialect.ModelRecord
 	var prefix *prompt.Prefix
 	err := a.patiently("engine/prefix", func(ctx context.Context) (err error) {
-		if model, err = a.e.d.Defs.Model(ctx, c); err != nil {
+		if model, err = a.Route(ctx, c); err != nil {
 			return err
 		}
-		prefix, err = a.e.d.Prompt.Prefix(ctx, a.rc.Manifest, c)
+		prefix, err = a.e.d.Prompt.PrefixFor(ctx, a.rc.Manifest, model)
 		return err
 	})
 	if err != nil {
@@ -128,7 +128,7 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 		if err != nil {
 			return reply{}, err
 		}
-		a.call, a.retryUntil = id, 0
+		a.call, a.retryUntil, a.moves = id, 0, 0
 		a.asked, a.spans.worked = a.e.d.RT.Steady(), true
 	}
 	r := reply{id: a.call.String(), author: dialect.Author{Family: a.model.Family, Model: a.model.Model}}
@@ -142,13 +142,14 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 	if err := a.granted(); err != nil {
 		return r, err
 	}
+	a.sentPool = a.Pool(a.conn)
 	content := a.pieces.Request(a.gap())
 	if len(content.Sections) == 0 {
 		return r, errors.New("engine: there is no request: a call has no result")
 	}
 	stream, err := a.e.d.Model.Step(ctx, port.StepRequest{
 		Handle: a.rc.Handle, Org: a.rc.Org, Run: a.rc.Run, RootOrder: a.rc.RootOrder, Call: a.call,
-		Try: uint8(min(try, 255)), Conn: a.conn, Family: a.model.Family, MaxOutput: a.model.MaxOutput,
+		Try: uint8(min(try, 255)), Pool: a.sentPool, Conn: a.conn, Family: a.model.Family, MaxOutput: a.model.MaxOutput,
 		Options: dialect.StepOptions{CacheKey: a.rc.Run.String()}, Content: content,
 	})
 	if err != nil {
@@ -169,11 +170,14 @@ func (a *actor) unasked(context.Context) string { return "stopped" }
 // credential and an unknown model the run parks, also when its manifest has another model: the work and the cost of an
 // organization do not move to another connection because a person has to look after this one. The same holds when the hook
 // met one of the three, because it asked for a summary (WD44).
-func (a *actor) again(_ context.Context, err error, try int) (bool, error) {
+func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
 	if end := forAPerson(err); end != nil {
 		return false, end
 	}
 	var limit port.ErrLimitReached
+	if moved, ok := errors.AsType[port.ErrRouteMoved](err); ok && moved.Pool != nil && a.e.usable(*moved.Pool) {
+		return a.follow(ctx, err, *moved.Pool, try) // the same model, built again for the pool of the record
+	}
 	switch {
 	case errors.As(err, &limit):
 		return false, &ending{limit: limitOf(limit.Which)}
@@ -196,7 +200,11 @@ func (a *actor) again(_ context.Context, err error, try int) (bool, error) {
 	if fault := (*dialect.StreamError)(nil); errors.As(err, &fault) && fault.Fault == dialect.FaultFinal {
 		return false, nil
 	}
+	return a.afterWait(ctx, err, try)
+}
 
+// afterWait decides about an error that a wait may take away.
+func (a *actor) afterWait(_ context.Context, err error, try int) (bool, error) {
 	now := a.e.d.RT.Steady()
 	if a.retryUntil == 0 {
 		a.retryUntil = now + a.e.c.RetryFor

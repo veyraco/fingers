@@ -76,6 +76,12 @@ func (b *Builder) Prefix(ctx context.Context, m port.ManifestRef, c port.Connect
 	if err != nil {
 		return nil, fmt.Errorf("prompt: the model record: %w", err)
 	}
+	return b.PrefixFor(ctx, m, model)
+}
+
+// PrefixFor is Prefix for a record that the caller already has: the engine's, when a route moved to another pool and
+// the record of the catalogue no longer says which family and switches the request is built with.
+func (b *Builder) PrefixFor(ctx context.Context, m port.ManifestRef, model dialect.ModelRecord) (*Prefix, error) {
 	family := b.families[model.Family]
 	if family == nil {
 		return nil, fmt.Errorf("prompt: there is no request family %q", model.Family)

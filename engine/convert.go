@@ -24,9 +24,9 @@ import (
 const partsObject = ".parts"
 
 // answerBody is journal write 1: the answer, what the plan says about its calls, and what stood in front of it.
-func answerBody(turn core.Turn, a *answer, call core.CallID, c port.ConnectionRef, planned []toolcall.Planned, notices []*journalv1.Notice) *journalv1.Answer {
+func answerBody(turn core.Turn, a *answer, call core.CallID, c port.ConnectionRef, pool string, planned []toolcall.Planned, notices []*journalv1.Notice) *journalv1.Answer {
 	out := &journalv1.Answer{
-		Turn: uint32(turn), CallId: call[:], ConnectionId: c.Connection[:], Model: a.author.Model, Family: a.author.Family,
+		Turn: uint32(turn), CallId: call[:], ConnectionId: c.Connection[:], Pool: pool, Model: a.author.Model, Family: a.author.Family,
 		ThinkingLevel: a.author.Reasoning, StopReason: uint32(a.stop), Notices: notices,
 		Usage: &journalv1.Usage{
 			Input: a.usage.Input, CachedInput: a.usage.CachedInput, CacheWrite: a.usage.CacheWrite, Output: a.usage.Output,
@@ -199,6 +199,7 @@ type past struct {
 	calls    map[uint16]*journalv1.ToolCall // its calls by number
 	call     core.CallID                    // the model call that gave the last answer
 	model    port.ConnectionRef             // the pair that gave it; the model name is the provider's
+	pool     string                         // the pool its request was built for, empty when none was known
 	ended    journal.Kind                   // the kind of the last entry
 	endedIn  core.Epoch                     // its epoch
 	notices  []string                       // every text that code added
@@ -307,7 +308,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			p.call = core.CallID{}
 			copy(p.call[:], m.GetCallId())
 			copy(p.model.Connection[:], m.GetConnectionId())
-			p.model.Model = m.GetModel()
+			p.model.Model, p.pool = m.GetModel(), m.GetPool()
 			count(p.totals, a)
 			p.silent, p.fresh = len(calls) == 0, false
 			for _, c := range calls {

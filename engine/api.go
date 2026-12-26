@@ -271,6 +271,14 @@ type ContextRun interface {
 	History() (History, error)
 	// Model is the record of the model that the run asks now.
 	Model() dialect.ModelRecord
+	// Route is the record of a pair of the manifest as the run would ask it now: that of the catalogue, and the pool
+	// behind the pair where one is known.
+	Route(ctx context.Context, c port.ConnectionRef) (dialect.ModelRecord, error)
+	// Pool is the id of the pool behind a pair, for port.StepRequest; empty when none is known.
+	Pool(c port.ConnectionRef) string
+	// Moved takes the pool record that a step of the hook's own was answered with (port.ErrRouteMoved). When the pair is
+	// the run's, the run is built again for that pool, from the journal. An error means that the record was not taken.
+	Moved(c port.ConnectionRef, pool port.PoolRecord) error
 	// Compacted writes the entry of a compaction. After an error the run parks or ends when the hook returns, except after
 	// journal.ErrTooLarge: then nothing was written and the run goes on as it was.
 	Compacted(m *journalv1.Compacted) error

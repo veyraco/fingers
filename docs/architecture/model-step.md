@@ -129,8 +129,23 @@ A route can move from one pool of providers to another while a run is going. The
   or no largest answer (missing or 0), is left out by the writer and by the reader, and the code alone travels: the next
   model of the list.
 - **Only `route_moved` carries it.**
-- **The engine of this release does not use it yet**: `stepclient` hands on the code alone, so the engine goes on with
-  the next model of the list. `port.ErrRouteMoved.Pool` is the place for it.
+- **`stepclient` hands it to the engine** as `port.ErrRouteMoved.Pool`.
+
+What the engine does with it (`engine/moved.go`):
+
+- **The pair of the manifest never changes for a move.** The request is built again for the record, from the journal,
+  and asked at once. Reasoning of another family is not sent.
+- **A pool never raises a limit of the catalogue and never adds an ability.** For another family than the catalogue
+  names, cache marks, deferred definitions and the lead fragment are off, because the record says nothing about them.
+- **The third move that one step meets counts as a busy provider**, with its wait and its end. A summary of a
+  compaction counts its own moves the same way.
+- **A record the engine cannot build for is as good as none:** no pool id, no code for the family, no window or no
+  largest answer. Then the next model of the list answers.
+- **The pool is named in three places.** `port.StepRequest.Pool`, which the hop sends as `Veyra-Pool`; the journal, in
+  every answer; and the manifest, which may carry the records that the admission knew (`port.Manifest.Pools`), so that
+  the first step is built right.
+- **A copy remembers the last 100 records**, by organization and pool. A run that is taken up goes on in the pool of its
+  last answer when the copy has that record. Else it starts as the manifest says and may cost one more round trip.
 
 ### From the wire to the engine
 

@@ -33,6 +33,8 @@ type Engine struct {
 	suspended bool
 	draining  bool
 	stats     Stats
+
+	pools pools // the pool records of moved routes; it has its own lock
 }
 
 // shardRuns is a shard of this copy and the runs of it that something is done for.

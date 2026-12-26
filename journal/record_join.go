@@ -155,6 +155,7 @@ func joinAnswer(lines []recordLine) (proto.Message, error) {
 		ConnectionId:  connectionID,
 		Family:        p.Family,
 		Model:         p.Model,
+		Pool:          p.Pool,
 		ThinkingLevel: p.ThinkingLevel,
 		StopReason:    p.StopReason,
 		Notices:       joinNotices(p.Notices),

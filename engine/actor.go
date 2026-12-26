@@ -60,6 +60,7 @@ type actor struct {
 	live  live
 
 	conn   port.ConnectionRef
+	pools  map[port.ConnectionRef]port.PoolRecord // the pool behind a pair, where one is known; replaced, never written to
 	model  dialect.ModelRecord
 	prefix *prompt.Prefix
 	pieces *prompt.Pieces // nil while a waiting run gave them up; nothing else holds the conversation
@@ -98,6 +99,8 @@ type actor struct {
 	call       core.CallID   // the model call of the turn
 	asked      time.Duration
 	retryUntil time.Duration
+	sentPool   string // the pool that the request of the model call in flight was built for
+	moves      int    // the moves of the route that the model call of the turn has met
 	spans      turnTimes
 }
 
@@ -465,6 +468,7 @@ func (a *actor) know(ctx context.Context) error {
 		Manifest: port.ManifestRef{Org: a.ref.Org, Hash: a.row.ManifestHash, Doc: manifest},
 	}
 	a.conn = manifest.Models[0]
+	a.manifestPools(manifest)
 	return nil
 }
 
@@ -629,7 +633,9 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 		return err
 	}
 	if a.out == nil {
-		if err := a.connect(a.lastPair(ctx, p)); err != nil {
+		last := a.lastPair(ctx, p)
+		a.resumePool(last, p.pool)
+		if err := a.connect(last); err != nil {
 			return err
 		}
 		if err := a.rebuild(p.blocks); err != nil {
@@ -1114,7 +1120,7 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 		return nil
 	}
 	a.spans.model = a.e.d.RT.Steady() - a.asked
-	if _, err := a.append(journal.KindAnswer, answerBody(a.loop.turn, an, a.call, a.conn, planned, noticesBody(a.unsaved))); err != nil {
+	if _, err := a.append(journal.KindAnswer, answerBody(a.loop.turn, an, a.call, a.conn, a.sentPool, planned, noticesBody(a.unsaved))); err != nil {
 		return err
 	}
 	an.recorded, a.unsaved = true, nil

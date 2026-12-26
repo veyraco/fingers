@@ -614,6 +614,9 @@ func TestProviderStaysAway(t *testing.T) {
 		"down, and the backup busy": {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderDown{}, backup: port.ErrBusy{}}, waits: true, parks: true},
 		"switched off":              {models: both, away: map[port.ConnectionRef]error{first: port.ErrProviderOff{}}},
 		"route moved":               {models: both, away: map[port.ConnectionRef]error{first: port.ErrRouteMoved{}}},
+		"route moved to another pool": {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrRouteMoved{Pool: &port.PoolRecord{
+			Pool: "pool-b", Family: dialect.OpenAIChat, Window: 100_000, MaxOutput: 4_000,
+		}}}, waits: true, parks: true},
 		"removed, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrConnectionRemoved{}}},
 		"removed, without a backup": {models: both[:1], away: map[port.ConnectionRef]error{first: port.ErrConnectionRemoved{}}, parks: true, reason: core.ParkConnectionRemoved},
 		"used up, with a backup":    {models: both, away: map[port.ConnectionRef]error{first: port.ErrCapReached{}}, parks: true, reason: core.ParkModelConnection, note: "used up"},
