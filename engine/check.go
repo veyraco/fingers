@@ -65,6 +65,11 @@ func (a *actor) granted() error {
 	if ok, why := a.e.d.Access.StillAllowed(a.rc); !ok {
 		return parks(core.ParkNeedsApprovalAgain, why)
 	}
+	return a.overSize()
+}
+
+// overSize is the reason to park of a run that grew above its approved size and has not waited for its quote yet.
+func (a *actor) overSize() error {
 	a.box.mu.Lock()
 	grown := a.box.grown
 	a.box.mu.Unlock()

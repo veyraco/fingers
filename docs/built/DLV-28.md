@@ -16,7 +16,12 @@
 - The row does not count the signal as applied before the journal names it.
 - A run parks again for its quote when a copy died in front of the park entry, or behind it and in front of the row. A
   run whose row noted the park entry, or a later one, waited for its answer and has it, also when its copy died before
-  it wrote that the run went on. A row that noted less parks the run: then nobody was asked, and nothing is spent.
+  it wrote that the run went on. A row that noted less parks the run: then nobody was asked, and nothing is spent. An
+  entry that says the run went on changes nothing about that: the park entry may have landed while its copy never
+  learned it.
+- A run that still owes the question parks for it as soon as it is taken up, in front of an emergency stop, of a lost
+  access and of a change of which nobody knows the outcome: another park would move the row behind the park entry. Only
+  a stop goes first.
 - An entry that only says that the run grew tells the model nothing: an answer in front of it is looked at again.
 
 ## How it is tested
@@ -24,7 +29,8 @@
 - `engine/grow_test.go`: the park during a call, a second and a third signal, place and sandbox, both answers, the
   conversation read back from the journal, a takeover after the answer, a copy that dies in front of the park entry, one
   that dies behind the resume, a proof that fails while the signal comes, and the reading of the journal for each state
-  of the question.
+  of the question. A park entry that lands while the copy is never told so: the copy dies behind the resume, an
+  emergency stop holds at the resume, or another copy takes the run over under an emergency stop.
 - `prompt/sections_test.go`: the line.
 
 ## Red side
@@ -36,6 +42,10 @@ commit. `TestARunThatGrowsWaitsForItsQuote` (both answers), `TestTheQuestionAbou
 CI run 52323516795 ran the tests for a copy that dies behind the resume and for a proof that fails while the signal
 comes, in front of their fix. `TestACopyDiesBehindTheResume` (two parks for a quote),
 `TestTheProofIsAskedAgainBehindTheQuote` (a second model request) and `TestTheSizeInTheJournal` failed.
+
+CI run 52328931435 ran the tests for a quote that nobody was asked about, in front of their fix. All three cases of
+`TestAQuoteThatNobodyWasAskedAbout` failed (the run went on, or parked for the emergency stop), and
+`TestTheSizeInTheJournal` failed.
 
 ## Not covered
 

@@ -231,7 +231,7 @@ const (
 	quoteNone     quote = iota // the run never heard that it grew
 	quoteAsked                 // it heard it, and has not parked for it
 	quoteWaits                 // it parked for it
-	quoteAnswered              // it went on behind that park
+	quoteAnswered              // the journal goes on behind that park; only the row says whether it was answered
 )
 
 // saysSomething reports whether a steer entry holds something for the model, or a stop. One that only says that the run
