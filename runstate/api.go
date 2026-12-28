@@ -462,10 +462,10 @@ type EndInput struct {
 // MaxToolLines is how many tools EndInput.ToolUse names.
 const MaxToolLines = 64
 
-// RunTotals counts the turns of an attempt and the calls that the model made in them.
+// RunTotals counts the turns of an attempt and the calls that the model made in them (FG15).
 type RunTotals struct{ Turns, ToolCalls uint32 }
 
-// ModelLine is what one model of one connection was asked for in an attempt.
+// ModelLine is what one model of one connection was asked for in an attempt (FG15).
 type ModelLine struct {
 	Connection                                             [16]byte // the id of port.ConnectionRef
 	Model                                                  string   // the alias within the connection
@@ -481,14 +481,14 @@ type ModelLine struct {
 }
 
 // ToolLine counts the calls of one tool. An empty Name is the line of all other calls: the tools beyond MaxToolLines, and
-// the calls of names that are no tool of the run.
+// the calls of names that are no tool of the run (FG15).
 type ToolLine struct {
 	Name  string
 	Calls uint32
 }
 
 // LimitKind names the limit that ended an attempt. The numbers are kept in journals and are never used again. 1 to 6 are
-// those of engine.Limit.
+// those of engine.Limit (FG45, FG47).
 type LimitKind uint8
 
 // The limits of a run.
@@ -502,7 +502,7 @@ const (
 	LimitKindReturns LimitKind = 7 // the proof was still missing after the last return to the model
 )
 
-// Failure names an error that ended an attempt, from closed lists.
+// Failure names an error that ended an attempt, from closed lists (FG16, W63).
 type Failure struct {
 	Class FailureClass
 	Code  FailureCode
@@ -512,7 +512,7 @@ type Failure struct {
 	Object ObjectKind
 }
 
-// FailureClass is where the cause of a failure lies. The numbers are kept in journals and are never used again.
+// FailureClass is where the cause of a failure lies (FG16). The numbers are kept in journals and are never used again.
 type FailureClass uint8
 
 // The classes of failures.
@@ -524,7 +524,7 @@ const (
 	FailurePlatform   FailureClass = 5
 )
 
-// FailureCode is what failed. The numbers are kept in journals and are never used again.
+// FailureCode is what failed (FG16). The numbers are kept in journals and are never used again.
 type FailureCode uint8
 
 // The codes, by class.
@@ -550,7 +550,7 @@ const (
 	FailureOther             FailureCode = 19
 )
 
-// ObjectKind is the kind of object that a failed call was about. No kind is named yet.
+// ObjectKind is the kind of object that a failed call was about (W63). No kind is named yet.
 type ObjectKind uint8
 
 // ObjectNone says that no object was involved.

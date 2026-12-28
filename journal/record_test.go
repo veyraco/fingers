@@ -481,7 +481,13 @@ func TestRecordKeepsTheNumbersOfTheEnd(t *testing.T) {
 		},
 		Failure: &journalv1.Failure{Class: 1, Code: 2, Tool: "set", ObjectKind: 1},
 	})
-	entries, err := unpack(t, b.ref, b.pack())
+	record := b.pack()
+	for _, line := range lines(t, record) {
+		if line["body"] != nil { // the lines say the numbers themselves, not a copy of the body
+			t.Errorf("the lines do not say everything: %v", line)
+		}
+	}
+	entries, err := unpack(t, b.ref, record)
 	if err != nil {
 		t.Fatal(err)
 	}
