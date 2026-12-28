@@ -59,6 +59,9 @@ type rig struct {
 	// they took.
 	refuses  func(by string, kind journal.Kind) bool
 	appended func(by string, kind journal.Kind)
+	// deaf makes the journals take one kind of entry of a copy, in its engine and in its recovery, and lose every answer
+	// that says so: the entry is there, and the copy never hears it.
+	deaf func(by string, kind journal.Kind) bool
 	// onRead and onAsk are told before a copy reads a journal in recovery, and before it asks a model.
 	onRead, onAsk func(by string, run core.RunID)
 	// reads is told of every journal that an engine or its life cycle reads.
@@ -220,7 +223,7 @@ func (r *rig) add(name string, id byte) *member {
 		engState = r.engStates(rt, state)
 	}
 	sealer, tools := journal.NewSealer(rt, m.ports.KeyRing), closing{m.ports.Tools, r}
-	stored := journal.Store(r.kept)
+	stored := journal.Store(deafened{r.kept, r, name})
 	if r.reads != nil {
 		stored = watched{stored, r.reads}
 	}
@@ -233,7 +236,7 @@ func (r *rig) add(name string, id byte) *member {
 		life = r.life(m)
 	}
 	m.rec = New(Deps{
-		RT: rt, Copy: m.id, Lease: held, Journal: shaky{r.kept, r, name}, Signals: r.kept, Sealer: sealer, State: recState, Tools: tools,
+		RT: rt, Copy: m.id, Lease: held, Journal: shaky{deafened{r.kept, r, name}, r, name}, Signals: r.kept, Sealer: sealer, State: recState, Tools: tools,
 		Lifecycle: life, Config: r.config,
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
@@ -294,6 +297,21 @@ func (n noting) Adopt(ctx context.Context, e *engine.Engine, g runstate.ShardGra
 		n.r.grants[g.Shard] = append(list, taken{g, previous})
 	}
 	return n.Recovery.Adopt(ctx, e, g, previous)
+}
+
+// deafened is the journal store of a copy, whose answers to some appends are lost (rig.deaf).
+type deafened struct {
+	journal.Store
+	r  *rig
+	by string
+}
+
+func (d deafened) Append(ctx context.Context, ref journal.Ref, e journal.Entry) error {
+	err := d.Store.Append(ctx, ref, e)
+	if err == nil && d.r.deaf != nil && d.r.deaf(d.by, e.Kind) {
+		return errAway
+	}
+	return err
 }
 
 // shaky is the journal store as recovery sees it: a test can keep it from answering.
