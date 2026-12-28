@@ -33,9 +33,17 @@ func (s blind) Order(ctx context.Context, org core.OrgID, id core.OrderID) (runs
 	return s.Store.Order(ctx, org, id)
 }
 
+// quoted is the run store of a run that parks for a new quote: its order is not released.
+type quoted struct{ runstate.Store }
+
+func (s quoted) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) error {
+	in.Reason, in.OrderState = core.ParkQuote, core.OrderNotReleased
+	return s.Store.Park(ctx, f, in)
+}
+
 // runOn writes what an engine wrote that did not look for the close entry: it took the run up behind it and parked it
-// again. The close entry is then not the last one, so the journal of such a run does not pass rig.sound.
-func (j *job) runOn() {
+// again, for why. The close entry is then not the last one, so the journal of such a run does not pass rig.sound.
+func (j *job) runOn(why core.ParkReason) {
 	ctx, ref, row, sealer := context.Background(), j.ref(), j.row(), j.r.sealer()
 	stored := j.stored(j.run())
 	last := stored[len(stored)-1].Pos
@@ -47,7 +55,7 @@ func (j *job) runOn() {
 			Reason: journalv1.OpenReason_OPEN_REASON_RESUME, Attempt: uint32(row.Attempt), ManifestHash: row.ManifestHash[:],
 			LastAccepted: &journalv1.Position{Epoch: uint32(last.Epoch), Number: uint32(last.Number)},
 		}},
-		{journal.KindPark, &journalv1.Park{Reason: uint32(core.ParkJournalUnavailable)}},
+		{journal.KindPark, &journalv1.Park{Reason: uint32(why)}},
 	} {
 		pos := journal.Pos{Epoch: last.Epoch, Number: stored[len(stored)-1].Pos.Number + 1}
 		body := must(journal.EncodeBody(e.kind, e.body))
@@ -111,8 +119,9 @@ func TestStopBehindACloseEntry(t *testing.T) {
 		answers func(r *rig) []fake.Answer
 		outcome core.Outcome
 		// ranOn: an engine that did not look for the close entry ran the run past it. blind: the engine cannot read the
-		// order when the stop comes.
-		ranOn, blind bool
+		// order when the stop comes. quote: the run parked for a new quote, so its order is not released. released: that quote
+		// was approved, so the order is queued while the run is still parked.
+		ranOn, blind, quote, released bool
 	}{
 		"finished": {outcome: core.OutcomeFinished, answers: finishing},
 		"failed": {outcome: core.OutcomeFailed, answers: func(r *rig) []fake.Answer {
@@ -127,11 +136,18 @@ func TestStopBehindACloseEntry(t *testing.T) {
 		}},
 		"run past its close entry": {outcome: core.OutcomeFinished, answers: finishing, ranOn: true},
 		"the order is not read":    {outcome: core.OutcomeFinished, answers: finishing, blind: true},
+		"parked for a quote":       {outcome: core.OutcomeFinished, answers: finishing, ranOn: true, quote: true},
+		"the quote is approved":    {outcome: core.OutcomeFinished, answers: finishing, ranOn: true, quote: true, released: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 2, 20*time.Minute, []fake.Tool{looks(0), sets(0)}, func(r *rig) func() error {
 				var ends []runstate.EndInput
-				r.lifeStates = func(s runstate.Store) runstate.Store { return spied{s, &ends} }
+				r.lifeStates = func(s runstate.Store) runstate.Store {
+					if c.quote {
+						s = quoted{s}
+					}
+					return spied{s, &ends}
+				}
 				broken := false
 				r.engStates = func(_ core.Runtime, s runstate.Store) runstate.Store { return blind{s, &broken} }
 				reads := 0
@@ -144,7 +160,14 @@ func TestStopBehindACloseEntry(t *testing.T) {
 				r.when(j.is(core.RunParked), time.Second, func() {
 					deaf, broken = false, c.blind
 					if c.ranOn {
-						j.runOn()
+						why := core.ParkJournalUnavailable
+						if c.quote {
+							why = core.ParkQuote
+						}
+						j.runOn(why)
+						if c.released {
+							check(r.db.MoveOrder(j.rc.Org, j.rc.Order, core.OrderQueued))
+						}
 					}
 					then = standing(r, j, j.run())
 					j.stop()
@@ -165,6 +188,9 @@ func TestStopBehindACloseEntry(t *testing.T) {
 						if err := r.sound(); err != nil {
 							return err
 						}
+					}
+					if state := j.order().State; c.outcome == core.OutcomeFinished && state != core.OrderDone {
+						return fmt.Errorf("the order of a finished run is %s", state)
 					}
 					return byTheEntry(r, j, then, ends, c.outcome)
 				}
@@ -213,7 +239,7 @@ func TestGoOnReadsTheCloseEntryFirst(t *testing.T) {
 				r.when(j.is(core.RunParked), time.Second, func() {
 					deaf, broken = false, true
 					if ranOn {
-						j.runOn()
+						j.runOn(core.ParkJournalUnavailable)
 					}
 					then = standing(r, j, j.run())
 					j.resume()
