@@ -644,6 +644,27 @@ func TestCloseWithAnEndedPlacer(t *testing.T) {
 	}
 }
 
+// The end of a run that had done its work closes its order also when the run parked behind its close entry. The order
+// of a parked run is parked, or not released while the run waits for a new quote, or queued once that quote is approved.
+// No other outcome takes such an order there.
+func TestCloseWithAParkedOrder(t *testing.T) {
+	for _, state := range []core.OrderState{core.OrderParked, core.OrderNotReleased, core.OrderQueued} {
+		parked := OrderRow{State: state}
+		for outcome, want := range map[core.Outcome]core.OrderState{
+			core.OutcomeFinished: core.OrderDone, core.OutcomeWaitingForProof: core.OrderWaitingForProof,
+		} {
+			if got, err := parked.CloseWith(outcome, want); err != nil || got != want {
+				t.Errorf("%s: %s asks for %s: %s, %v", state, outcome, want, got, err)
+			}
+		}
+		for _, outcome := range []core.Outcome{core.OutcomeStopped, core.OutcomeFailed, core.OutcomeLimit, core.OutcomeSuperseded} {
+			if got, err := parked.CloseWith(outcome, core.OrderDone); err == nil {
+				t.Errorf("%s: %s closed the order as %s", state, outcome, got)
+			}
+		}
+	}
+}
+
 // A person answers one of two questions about a change (FG33): was it made, or, of one that was made and whose result is
 // lost, go on without it. The second never says that the change was not made and brings no result, one answer is taken, and
 // a command of a sandbox is never asked about.

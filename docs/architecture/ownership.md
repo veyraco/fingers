@@ -394,7 +394,9 @@ comes a new interval opens before the journal is read.
 2. End the held time of the holder before (`CrashInterval`). So the wait for the slot belongs to nobody. When the shard
    has to be given away again, this is still done for every run, and nothing after it.
 3. Ask `Lifecycle.Settle`: when the journal ends with a park or a close entry that the row does not show, the write is
-   made and the run is not taken up.
+   made and the run is not taken up. The engine holds to the same for a parked run that it has: a close entry ends it,
+   whatever the outcome, when a person says go on and when a stop or another signal finds it parked, except a stop by the
+   row alone, which reads no journal.
 4. Look for entries that were lost, and close the keys of calls whose answer is in no journal.
 5. Write the `open` entry of the new epoch, which names the last entry that counts. From here on nothing that the holder
    before still writes has a part in the run.
