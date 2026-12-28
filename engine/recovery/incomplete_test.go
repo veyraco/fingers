@@ -34,8 +34,8 @@ func TestLostTailHasNoNumbers(t *testing.T) {
 		parked, stop bool
 		outcome      core.Outcome
 	}{
-		"an error":              {outcome: core.OutcomeFailed},
-		"a stop":                {stop: true, outcome: core.OutcomeStopped},
+		"an error":               {outcome: core.OutcomeFailed},
+		"a stop":                 {stop: true, outcome: core.OutcomeStopped},
 		"a stop of a parked run": {parked: true, stop: true, outcome: core.OutcomeStopped},
 	} {
 		t.Run(name, func(t *testing.T) {
