@@ -205,6 +205,7 @@ func splitToolCall(turn uint32, c *journalv1.ToolCall) *toolCallPart {
 		Effect:         c.GetEffect(),
 		Scope:          c.GetScope(),
 		Target:         c.GetTarget(),
+		PlannedTool:    c.GetPlannedTool(),
 	}
 }
 

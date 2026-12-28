@@ -217,6 +217,9 @@ type Cause struct {
 	// Unread means, with CauseStop, that the journal of the run is not to be read or written (core.ParkNoProgress): the run
 	// ends by its row alone.
 	Unread bool
+	// Incomplete means that the journal is known to have lost confirmed entries. What is left is not counted, so the end
+	// has no numbers (runstate.EndInput.Totals).
+	Incomplete bool
 }
 
 // Limit names what a run used up (FG45, FG47).

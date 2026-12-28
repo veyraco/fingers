@@ -45,7 +45,7 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 		unsent, _ = parkedEpoch(entries) // an entry that cannot be read says nothing about what was sent
 	}
 	e := ending{outcome: core.OutcomeFailed, state: core.OrderNotFinished}
-	if err == nil { // counted from a journal that was not read, every number would be a silent 0
+	if err == nil && !cause.Incomplete { // counted from a journal that was not read, or not whole, a number would be silently too small
 		e.report = report(entries)
 	}
 	switch cause.Kind {

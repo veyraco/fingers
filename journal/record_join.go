@@ -235,6 +235,7 @@ func joinToolCall(p *toolCallPart) (*journalv1.ToolCall, error) {
 		Effect:         p.Effect,
 		Scope:          p.Scope,
 		Target:         p.Target,
+		PlannedTool:    p.PlannedTool,
 	}, nil
 }
 

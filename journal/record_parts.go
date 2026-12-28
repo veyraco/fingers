@@ -147,6 +147,7 @@ type toolCallPart struct {
 	Effect         uint32 `json:"effect,omitempty"`
 	Scope          uint32 `json:"scope,omitempty"`
 	Target         string `json:"target,omitempty"`
+	PlannedTool    string `json:"planned_tool,omitempty"`
 }
 
 type toolResultPart struct {

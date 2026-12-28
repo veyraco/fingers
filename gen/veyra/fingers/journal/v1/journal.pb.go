@@ -1281,7 +1281,11 @@ type ToolCall struct {
 	// Why the arguments are not a JSON object. Such a call never runs.
 	ArgumentsError string `protobuf:"bytes,10,opt,name=arguments_error,json=argumentsError,proto3" json:"arguments_error,omitempty"`
 	// The provider's namespace of the tool, where it has one.
-	Namespace     string `protobuf:"bytes,11,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Namespace string `protobuf:"bytes,11,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	// The tool that ran, when the call was planned under another name than the model wrote: the
+	// call went through the general tool of the catalogue. Empty otherwise, and in an entry that
+	// was written before the field, whose call counts under the written name.
+	PlannedTool   string `protobuf:"bytes,12,opt,name=planned_tool,json=plannedTool,proto3" json:"planned_tool,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1389,6 +1393,13 @@ func (x *ToolCall) GetArgumentsError() string {
 func (x *ToolCall) GetNamespace() string {
 	if x != nil {
 		return x.Namespace
+	}
+	return ""
+}
+
+func (x *ToolCall) GetPlannedTool() string {
+	if x != nil {
+		return x.PlannedTool
 	}
 	return ""
 }
@@ -3385,7 +3396,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\tReasoning\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\fR\x04text\x12\x16\n" +
 	"\x06opaque\x18\x02 \x01(\fR\x06opaque\x12\x1a\n" +
-	"\bredacted\x18\x03 \x01(\bR\bredacted\"\xac\x02\n" +
+	"\bredacted\x18\x03 \x01(\bR\bredacted\"\xcf\x02\n" +
 	"\bToolCall\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\rR\x06number\x12\x1f\n" +
 	"\vprovider_id\x18\x02 \x01(\tR\n" +
@@ -3399,7 +3410,8 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x06target\x18\t \x01(\tR\x06target\x12'\n" +
 	"\x0farguments_error\x18\n" +
 	" \x01(\tR\x0eargumentsError\x12\x1c\n" +
-	"\tnamespace\x18\v \x01(\tR\tnamespace\"\xd2\x01\n" +
+	"\tnamespace\x18\v \x01(\tR\tnamespace\x12!\n" +
+	"\fplanned_tool\x18\f \x01(\tR\vplannedTool\"\xd2\x01\n" +
 	"\aResults\x12\x12\n" +
 	"\x04turn\x18\x01 \x01(\rR\x04turn\x12>\n" +
 	"\aresults\x18\x02 \x03(\v2$.veyra.fingers.journal.v1.CallResultR\aresults\x12!\n" +

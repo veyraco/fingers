@@ -362,6 +362,9 @@ func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 			if k := &keyed[i]; k.Call.Number == c.Number {
 				body.Key, body.Digest = k.Key.String(), k.Plan.Digest[:]
 				body.Effect, body.Scope, body.Target = uint32(k.Plan.Effect), uint32(k.Plan.Scope), k.Plan.Target
+				if k.Plan.Tool != body.Tool {
+					body.PlannedTool = k.Plan.Tool
+				}
 			}
 		}
 		one := &journalv1.ScriptCall{ExternalId: c.ExternalID, Call: body}

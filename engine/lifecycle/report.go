@@ -19,8 +19,11 @@ import (
 // cannot be read; an end is never held back by its numbers.
 //
 // The turns and the calls of the model are those of the answers. The use of models adds the calls made for summaries. The
-// use of tools adds the calls that code made. A call counts under its name only when it was planned (it has a digest): a
-// name that is no tool is a text of the model and is not handed on.
+// use of tools adds the calls that code made. A call counts under a name only when it was planned (it has a digest), and
+// then under the tool that ran: a call through the general tool counts for the tool it named, and an entry that does not
+// say which one counts under the written name. All other calls are in the line without a name: names that are no tool of
+// the run, which are texts of the model and are not handed on, and calls of real tools that got no plan (bad arguments, a
+// gateway error, an answer that was cut or a run that was stopped before planning).
 func report(entries []journal.Entry) *journalv1.RunReport {
 	t := tally{models: map[modelKey]*modelTally{}, tools: map[string]uint32{}, scripted: map[[2]uint32]bool{}}
 	out := &journalv1.RunReport{}
@@ -106,7 +109,7 @@ func (t tally) model(connection []byte, model string, u *journalv1.Usage) {
 func (t tally) tool(call *journalv1.ToolCall) {
 	name := ""
 	if len(call.GetDigest()) > 0 {
-		name = call.GetTool()
+		name = cmp.Or(call.GetPlannedTool(), call.GetTool())
 	}
 	t.tools[name]++
 }

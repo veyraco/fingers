@@ -444,7 +444,8 @@ type EndInput struct {
 	// a prompt or of a tool: the only words are the names of models and of tools.
 
 	// Totals is what the attempt did, over every copy that held it. Nil: not known, and then ModelUse and ToolUse say
-	// nothing. Not known are an end whose close entry is older than these numbers and an end that did not read the journal.
+	// nothing. Not known are an end whose close entry is older than these numbers, an end that did not read the journal and
+	// an end of a run whose journal is known to have lost entries.
 	Totals *RunTotals
 	// ModelUse has one line for each connection and model that the journal names, sorted by both. A call that the journal
 	// holds no entry of is in no line: one that broke off before its answer, a compaction that failed altogether, and a
@@ -480,8 +481,10 @@ type ModelLine struct {
 	Estimated bool
 }
 
-// ToolLine counts the calls of one tool. An empty Name is the line of all other calls: the tools beyond MaxToolLines, and
-// the calls of names that are no tool of the run (FG15).
+// ToolLine counts the calls of one tool. A call through the general tool of the catalogue counts for the tool that ran.
+// An empty Name is the line of all other calls: the tools beyond MaxToolLines, the calls of names that are no tool of the
+// run, and the calls of real tools that got no plan (bad arguments, a gateway error, an answer that was cut or a run that
+// was stopped before planning) (FG15).
 type ToolLine struct {
 	Name  string
 	Calls uint32
