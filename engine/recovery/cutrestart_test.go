@@ -76,6 +76,23 @@ func marks(j *job) int {
 	return n
 }
 
+func noNumbers(j *job, ends []runstate.EndInput) error {
+	seen := false
+	for _, in := range ends {
+		if in.Run != j.runs[0] {
+			continue
+		}
+		seen = true
+		if in.Totals != nil || in.ModelUse != nil || in.ToolUse != nil {
+			return fmt.Errorf("the end hands over %+v, %+v and %+v", in.Totals, in.ModelUse, in.ToolUse)
+		}
+	}
+	if !seen {
+		return errors.New("the first attempt did not end")
+	}
+	return nil
+}
+
 // kills lets the copy die when the journal has taken an entry of this kind from it, and starts the next one.
 func kills(r *rig, kind journal.Kind, next map[string]string) {
 	started := byte(2)
