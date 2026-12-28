@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -243,6 +244,89 @@ func TestACopyDiesBehindTheResume(t *testing.T) {
 	})
 }
 
+// unsure is the journal of a copy that may never learn that its park entry landed, and that may die behind an entry.
+type unsure struct {
+	journal.Store
+	m *member
+	r *rig
+	f *fault
+}
+
+type fault struct {
+	lose bool         // the answer to every try of a park entry is lost
+	die  journal.Kind // the copy dies behind the next entry of this kind
+}
+
+func (u unsure) Append(ctx context.Context, ref journal.Ref, e journal.Entry) error {
+	if err := u.Store.Append(ctx, ref, e); err != nil {
+		return err
+	}
+	if u.f.die == e.Kind {
+		u.f.die = 0
+		u.r.note("dies here")
+		u.m.rt.Sleep(time.Hour) // the copy is killed meanwhile
+	}
+	if u.f.lose && e.Kind == journal.KindPark {
+		return errors.New("the answer is lost")
+	}
+	return nil
+}
+
+// A park entry for the quote can stand in the journal while the row did not note it. Nobody was asked then: whoever takes
+// the run up parks it for its quote before anything else, also before a second reason to park.
+func TestAQuoteThatNobodyWasAskedAbout(t *testing.T) {
+	for name, c := range map[string]struct {
+		lose    bool         // the copy gives the journal up and parks the run by its row alone; then the run is resumed
+		die     journal.Kind // the copy dies behind this entry: of the park, or of the resume
+		stopped bool         // an emergency stop holds when the run is taken up again
+	}{
+		"the copy dies behind the resume":    {lose: true, die: journal.KindOpen},
+		"an emergency stop holds":            {lose: true, stopped: true},
+		"taken over under an emergency stop": {die: journal.KindPark, stopped: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5, 10*time.Minute, []fake.Tool{sets(2 * time.Second)}, func(r *rig) func() {
+				f := &fault{lose: c.lose}
+				if !c.lose {
+					f.die = c.die
+				}
+				m := r.add("a", 1, Hooks{})
+				m.e.d.Journal = unsure{m.e.d.Journal, m, r, f}
+				j := r.place(nil)
+				check(r.script.Add(r.says("set>a", "set>b"), r.says(allDone)))
+				stop := func() {
+					if c.stopped {
+						r.host.Definitions.Stop(fake.AgentGardener, "it misbehaves")
+					}
+				}
+				r.when("call set", 500*time.Millisecond, func() { j.grew(1) })
+				r.when("park journal_unavailable", time.Minute, func() {
+					j.parked(core.ParkJournalUnavailable)
+					f.lose, f.die = false, c.die
+					stop()
+					j.resume()
+				})
+				r.when("dies here", time.Second, func() {
+					if !c.lose {
+						stop()
+					}
+					r.w.Kill("a")
+					r.add("b", 2, Hooks{})
+				})
+				return func() {
+					j.waitsForQuote()
+					if got := j.heardGrown(); got != 1 || r.count("call set") != 1 {
+						t.Errorf("the journal names %d signals about the size, %d calls began", got, r.count("call set"))
+					}
+					if died := r.count("dies here"); (c.die != 0) != (died == 1) {
+						t.Errorf("the copy died %d times", died)
+					}
+				}
+			})
+		})
+	}
+}
+
 // sendsBack is a life cycle that sends the run back the first time it is asked whether the job is done, after a while.
 type sendsBack struct {
 	*proving
@@ -318,8 +402,8 @@ func TestTheSizeInTheJournal(t *testing.T) {
 		"heard":                      {bodies: []proto.Message{grew}, want: quoteAsked, before: true, behind: true},
 		"parked":                     {bodies: []proto.Message{grew, park}, want: quoteWaits, before: true},
 		"taken over while it waited": {bodies: []proto.Message{grew, park, takenOver}, want: quoteWaits, before: true},
-		"gone on":                    {bodies: []proto.Message{grew, park, resumed}, want: quoteAnswered},
-		"heard again":                {bodies: []proto.Message{grew, park, resumed, grew}, want: quoteAnswered},
+		"gone on":                    {bodies: []proto.Message{grew, park, resumed}, want: quoteAnswered, before: true},
+		"heard again":                {bodies: []proto.Message{grew, park, resumed, grew}, want: quoteAnswered, before: true},
 	} {
 		entries := journalOf(c.bodies...)
 		p := must(history(entries, nil))
