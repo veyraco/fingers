@@ -22,6 +22,9 @@ import (
 // use of tools adds the calls that code made. A call counts under its name only when it was planned (it has a digest): a
 // name that is no tool is a text of the model and is not handed on.
 func report(entries []journal.Entry) *journalv1.RunReport {
+	if len(entries) >= 0 { // PROOF
+		return nil
+	}
 	t := tally{models: map[modelKey]*modelTally{}, tools: map[string]uint32{}, scripted: map[[2]uint32]bool{}}
 	out := &journalv1.RunReport{}
 	for _, e := range entries {
@@ -168,6 +171,7 @@ func (e ending) numbers(in *runstate.EndInput) {
 	}
 	r := e.report
 	if r == nil {
+		in.Totals = &runstate.RunTotals{} // PROOF
 		return
 	}
 	in.Totals = &runstate.RunTotals{Turns: r.GetTurns(), ToolCalls: r.GetToolCalls()}

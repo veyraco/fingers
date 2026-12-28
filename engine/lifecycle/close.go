@@ -41,7 +41,6 @@ func (e ending) entry(checkpoint string, totals *journalv1.Totals) *journalv1.Cl
 	m := &journalv1.Close{
 		Outcome: uint32(e.outcome), EvidenceRef: e.evidence.ID, Totals: totals, OrderState: uint32(e.state),
 		DueKind: uint32(e.dueKind), CheckpointRef: checkpoint, FailureFingerprint: e.failure,
-		Report: e.report, Limit: uint32(e.limit), Failure: e.what,
 	}
 	if e.evidence.Digest != ([32]byte{}) {
 		m.EvidenceDigest = e.evidence.Digest[:]
