@@ -79,8 +79,8 @@ type Alarm struct {
 	Last string // the last one of them
 }
 
-// AlarmUnreadable is the alarm for journals that could not be read whole (lifecycle.Stats.Unreadable): confirmed entries were
-// lost or changed in the store.
+// AlarmUnreadable is the alarm for journals that could not be read whole, where confirmed entries were lost or changed in the
+// store, or in which a restart noted a loss (lifecycle.Stats.Unreadable).
 const AlarmUnreadable = "journal_unreadable"
 
 // Deps is what a server works with (FG1). All fields are needed, except those whose comment says otherwise.
