@@ -100,8 +100,6 @@ type actor struct {
 	flagsRead atomic.Pointer[runstate.Flags]
 
 	began time.Duration // when the run got its place here, on the steady clock
-	// placed says that the row waited for a place when the run was begun: it is new, or the platform let it go on.
-	placed bool
 	// byRow says that a stop ends the run by its row alone: its journal is not read and no entry is written.
 	byRow      bool
 	leaves     bool          // the shard was leaving when the run asked last; the lock of the engine guards it
@@ -399,7 +397,7 @@ func (a *actor) begin() error {
 	case err != nil:
 		return err
 	}
-	a.row, a.placed = row, before == core.RunPlaced
+	a.row = row
 	var entries []journal.Entry
 	if a.taken != nil {
 		entries, a.last, a.taken.Entries = a.taken.Entries, a.taken.Last, nil
@@ -556,9 +554,11 @@ func (a *actor) catchUp(ctx context.Context, entries []journal.Entry, p *past) e
 	a.box.waiting = slices.DeleteFunc(a.box.waiting, func(h heard) bool { return p.applied[h.id] })
 	if p.quote != quoteNone {
 		// The run heard that it grew. It parks, or parks again, when a copy died in front of the park entry, or behind it
-		// and in front of the row. A run that the platform let go on has its answer.
+		// and in front of the row. A row that noted the park entry, or a later one, says that the run waited: it has its
+		// answer, also when nothing in the journal says that it went on.
 		a.box.quoted, a.box.grownID = true, [16]byte{}
-		a.box.grown = p.quote == quoteAsked || p.quote == quoteWaits && !a.placed
+		noted := journal.Pos{Epoch: a.row.LastEpoch, Number: a.row.LastNumber}
+		a.box.grown = p.quote == quoteAsked || p.quote == quoteWaits && noted.Before(p.quoteAt)
 	}
 	if a.box.stop != nil && p.applied[a.box.stop.ID] {
 		a.box.stop = nil

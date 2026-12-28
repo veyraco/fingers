@@ -15,13 +15,16 @@
 - The question is raised once in the life of a run. Every later `SizeGrew` is nothing.
 - The row does not count the signal as applied before the journal names it.
 - A run parks again for its quote when a copy died in front of the park entry, or behind it and in front of the row. A
-  run that was given a place has its answer. In doubt the run waits, so nothing is spent.
+  run whose row noted the park entry, or a later one, waited for its answer and has it, also when its copy died before
+  it wrote that the run went on. A row that noted less parks the run: then nobody was asked, and nothing is spent.
+- An entry that only says that the run grew tells the model nothing: an answer in front of it is looked at again.
 
 ## How it is tested
 
 - `engine/grow_test.go`: the park during a call, a second and a third signal, place and sandbox, both answers, the
-  conversation read back from the journal, a takeover after the answer, a copy that dies in front of the park entry, and
-  the reading of the journal for each state of the question.
+  conversation read back from the journal, a takeover after the answer, a copy that dies in front of the park entry, one
+  that dies behind the resume, a proof that fails while the signal comes, and the reading of the journal for each state
+  of the question.
 - `prompt/sections_test.go`: the line.
 
 ## Red side

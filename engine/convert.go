@@ -211,6 +211,7 @@ type past struct {
 	stopped  bool                // a stop was applied, and the attempt was not closed after it
 	applied  map[[16]byte]bool   // the signals that steer entries name
 	quote    quote               // how far the question about the size of the run came (RC80)
+	quoteAt  journal.Pos         // of the park entry for the quote
 	outcome  core.Outcome        // what the close entry says; zero without one
 	silent   bool                // the conversation ends with an answer that asks for nothing
 	repeated []core.Digest       // the calls that got the result of a change of an earlier attempt
@@ -232,6 +233,23 @@ const (
 	quoteWaits                 // it parked for it
 	quoteAnswered              // it went on behind that park
 )
+
+// saysSomething reports whether a steer entry holds something for the model, or a stop. One that only says that the run
+// grew holds neither.
+func saysSomething(m *journalv1.Steer) bool {
+	for _, s := range m.GetSignals() {
+		switch uint8(s.GetKind()) {
+		case journal.SignalSizeGrew:
+		case journal.SignalFinishSmaller:
+			if len(s.GetText()) > 0 {
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	return false
+}
 
 // open returns the answer that the run was in the middle of: calls of it have no result, or nobody has looked yet whether
 // the job is done. Without one the next turn begins.
@@ -322,7 +340,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 		default:
 			parked, tookOver, solid = e.Kind == journal.KindPark, false, e.Pos.Epoch
 		}
-		if e.Kind == journal.KindResults || e.Kind == journal.KindSteer || e.Kind == journal.KindLoopStart {
+		if e.Kind == journal.KindResults || e.Kind == journal.KindLoopStart {
 			p.silent = false
 		}
 		switch m := body.(type) {
@@ -374,6 +392,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			p.flag(m.GetPrivateRead(), m.GetHosts())
 			note(turn, m.GetNotices())
 		case *journalv1.Steer:
+			p.silent = p.silent && !saysSomething(m)
 			for _, s := range m.GetSignals() {
 				if id := s.GetSignalId(); len(id) == 16 {
 					p.applied[[16]byte(id)] = true
@@ -398,7 +417,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 		case *journalv1.Park:
 			clear(p.used)
 			if core.ParkReason(m.GetReason()) == core.ParkQuote {
-				p.quote = quoteWaits
+				p.quote, p.quoteAt = quoteWaits, e.Pos
 			}
 		case *journalv1.Compacted:
 			p.compact(m)

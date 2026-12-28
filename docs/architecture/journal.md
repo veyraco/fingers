@@ -129,6 +129,10 @@ writes the `steer` entry and then acknowledges (`runstate.Store.AckSignals`). A 
 and never loses it. A message stays in the table until the journal is dropped; `Unapplied` leaves out those that a
 `steer` entry already names.
 
+`SizeGrew`, which says that the work grew above the approved size, and `FinishSmaller`, which keeps that size, are
+signals of the same table. The `steer` entry for `SizeGrew` is written in front of the park entry, and only then may the
+row count the signal as applied. The model reads nothing of it.
+
 ## After the run
 
 1. `Pack` writes the accepted entries as one record, and the caller stores it as an object.

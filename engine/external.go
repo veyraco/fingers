@@ -140,7 +140,7 @@ func newExternal(a *actor, entries []journal.Entry) (*external, error) {
 		case *journalv1.SdkEntries:
 			x.mirrored(m)
 		case *journalv1.Steer:
-			x.silent = false
+			x.silent = x.silent && !saysSomething(m)
 		case *journalv1.Park:
 			x.over = true
 		}

@@ -24,5 +24,3 @@ runs, wait for the answer of a person, and go on with either answer.
 - When the new size is approved it moves the order from `not released` to `queued` and resumes the run. When the person
   keeps the size it stores the signal of kind 4 first and then does the same.
 - How long it waits for the answer is its own matter: the engine sets no due time.
-- A copy that dies between the resume and the first entry of the run behind it parks the run for its quote again. A
-  platform that has the answer already resumes it again.
