@@ -33,6 +33,10 @@ CI run 52316413240 ran the tests with a commit in which the engine ignored that 
 commit. `TestARunThatGrowsWaitsForItsQuote` (both answers), `TestTheQuestionAboutTheSizeSurvivesATakeover` and
 `TestACopyDiesInFrontOfThePark` failed: the run ended instead of parking.
 
+CI run 52323516795 ran the tests for a copy that dies behind the resume and for a proof that fails while the signal
+comes, in front of their fix. `TestACopyDiesBehindTheResume` (two parks for a quote),
+`TestTheProofIsAskedAgainBehindTheQuote` (a second model request) and `TestTheSizeInTheJournal` failed.
+
 ## Not covered
 
 - A run that delivers without another step after the signal does not park. A platform looks at the size of a delivery.
