@@ -381,7 +381,7 @@ type WakeRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	OrganizationId []byte                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
 	RunId          []byte                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	// The run shard of the run, core.ShardOf(run_id, shard count).
+	// The run shard that the row of the run holds. The caller reads it there and never computes it.
 	RunShard      uint32     `protobuf:"varint,3,opt,name=run_shard,json=runShard,proto3" json:"run_shard,omitempty"`
 	Reason        WakeReason `protobuf:"varint,4,opt,name=reason,proto3,enum=veyra.fingers.engine.v1.WakeReason" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields

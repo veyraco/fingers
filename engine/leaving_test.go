@@ -43,10 +43,10 @@ func TestAStopIsHeardWhileTheShardLeaves(t *testing.T) {
 					j.send(journal.SignalStop, 1, "")
 					before := r.count("call")
 					if wakes {
-						if status := m.e.Wake(r.org, j.rc.Run, WakeSignal); status != WakeAccepted {
+						if status := m.e.Wake(r.org, j.rc.Run, core.ShardOf(j.rc.Run, shards), WakeSignal); status != WakeAccepted {
 							t.Errorf("the wake for the stop got the answer %d", status)
 						}
-						if status := m.e.Wake(r.org, j.rc.Run, WakePlaced); status != WakeNotHolder {
+						if status := m.e.Wake(r.org, j.rc.Run, core.ShardOf(j.rc.Run, shards), WakePlaced); status != WakeNotHolder {
 							t.Errorf("the wake for a place got the answer %d", status)
 						}
 						rt.Sleep(50 * time.Millisecond)
@@ -157,7 +157,7 @@ func TestNoRunStartsWhileTheShardLeaves(t *testing.T) {
 					}
 					late.send(journal.SignalSteer, 1, "Take the blue ones.")
 					for _, why := range []WakeReason{WakePlaced, WakeResume, WakeSignal} {
-						if status := m.e.Wake(r.org, late.rc.Run, why); status != WakeNotHolder {
+						if status := m.e.Wake(r.org, late.rc.Run, core.ShardOf(late.rc.Run, shards), why); status != WakeNotHolder {
 							t.Errorf("a wake for the reason %d got the answer %d", why, status)
 						}
 					}

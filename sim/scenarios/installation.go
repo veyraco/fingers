@@ -206,7 +206,7 @@ func (in *installation) add(name string, id byte) *engineCopy {
 		hooks.Context = in.context(rt, ports, families)
 	}
 	c.e = engine.New(engine.Deps{
-		RT: rt, Copy: c.id, Config: engine.Config{Shards: in.shards}, Lease: held, Journal: in.kept, Signals: in.kept,
+		RT: rt, Copy: c.id, Config: engine.Config{}, Lease: held, Journal: in.kept, Signals: in.kept,
 		Sealer: sealer, State: state, Prompt: prompt.New(ports.Definitions, ports.Tools, families, 1<<20), Families: families,
 		Model: ports.Model, Tools: ports.Tools, Defs: ports.Definitions, Memory: ports.Memory, Objects: ports.Objects,
 		Tokens: ports.Tokens, Access: ports.Access, Live: ports.Live, Steps: ports.Records, Updates: ports.Updates, Orders: orders{},

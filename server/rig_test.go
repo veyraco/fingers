@@ -36,6 +36,7 @@ type rig struct {
 	err      error // of the external operations
 	result   engine.ExternalResult
 	wakes    []engine.WakeReason
+	woken    []core.RunShard // the shard of each wake
 	external int
 	sweeps   []time.Duration
 	refuses  bool   // Engine.Drain was called
@@ -121,8 +122,8 @@ func (h inProcess) RoundTrip(req *http.Request) (*http.Response, error) {
 
 type rigEngine struct{ r *rig }
 
-func (e rigEngine) Wake(_ core.OrgID, _ core.RunID, why engine.WakeReason) engine.WakeStatus {
-	e.r.wakes = append(e.r.wakes, why)
+func (e rigEngine) Wake(_ core.OrgID, _ core.RunID, shard core.RunShard, why engine.WakeReason) engine.WakeStatus {
+	e.r.wakes, e.r.woken = append(e.r.wakes, why), append(e.r.woken, shard)
 	return e.r.status
 }
 func (e rigEngine) Leaving(core.RunShard) bool { return e.r.leaving }

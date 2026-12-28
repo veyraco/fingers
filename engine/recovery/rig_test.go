@@ -228,7 +228,7 @@ func (r *rig) add(name string, id byte) *member {
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	m.e = engine.New(engine.Deps{
-		RT: rt, Copy: m.id, Config: engine.Config{Shards: shards}, Lease: held, Journal: stored, Signals: r.kept,
+		RT: rt, Copy: m.id, Config: engine.Config{}, Lease: held, Journal: stored, Signals: r.kept,
 		Sealer: sealer, State: engState,
 		Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families, Model: m.ports.Model, Tools: tools,
 		Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects, Tokens: m.ports.Tokens, Access: m.ports.Access,
@@ -507,7 +507,7 @@ func (j *job) resume() {
 	check(j.r.db.ResumeRun(j.rc.Org, j.run(), j.rc.Handle))
 	for _, m := range j.r.copies {
 		if !j.r.w.Killed(m.name) {
-			m.e.Wake(j.rc.Org, j.run(), engine.WakeResume)
+			m.e.Wake(j.rc.Org, j.run(), core.ShardOf(j.run(), shards), engine.WakeResume)
 		}
 	}
 }

@@ -36,7 +36,7 @@ func (e *Engine) ExternalToolCall(ctx context.Context, org core.OrgID, run core.
 	if in.Origin == port.OriginSandboxScript {
 		return ExternalResult{}, notBuilt("tool calls of a script in the sandbox") // docs/notes/proposal-FX-29-2.md
 	}
-	x, err := e.external(org, run)
+	x, err := e.external(ctx, org, run)
 	if err != nil {
 		return ExternalResult{}, err
 	}
@@ -45,7 +45,7 @@ func (e *Engine) ExternalToolCall(ctx context.Context, org core.OrgID, run core.
 
 // MirrorSession implements ExternalRequests.
 func (e *Engine) MirrorSession(ctx context.Context, org core.OrgID, run core.RunID, in ExternalBatch) (uint64, error) {
-	x, err := e.external(org, run)
+	x, err := e.external(ctx, org, run)
 	if err != nil {
 		return 0, err
 	}
@@ -54,7 +54,7 @@ func (e *Engine) MirrorSession(ctx context.Context, org core.OrgID, run core.Run
 
 // EndExternalLoop implements ExternalRequests.
 func (e *Engine) EndExternalLoop(ctx context.Context, org core.OrgID, run core.RunID, outcome ExternalOutcome) error {
-	x, err := e.external(org, run)
+	x, err := e.external(ctx, org, run)
 	if err != nil {
 		return err
 	}
@@ -62,22 +62,40 @@ func (e *Engine) EndExternalLoop(ctx context.Context, org core.OrgID, run core.R
 }
 
 // external finds the run that takes the requests of a loop.
-func (e *Engine) external(org core.OrgID, run core.RunID) (*external, error) {
-	s := e.shard(core.ShardOf(run, e.c.Shards))
-	if s == nil || !e.holdsShard(s) {
-		return nil, ErrLost
-	}
-	e.mu.Lock()
-	a := s.actors[journal.Ref{Org: org, Run: run}]
-	e.mu.Unlock()
+func (e *Engine) external(ctx context.Context, org core.OrgID, run core.RunID) (*external, error) {
+	s, a := e.actorOf(journal.Ref{Org: org, Run: run})
 	if a == nil {
-		return nil, ErrNoLoop
+		return nil, e.notHere(ctx, org, run)
+	}
+	if !e.holdsShard(s) {
+		return nil, ErrLost
 	}
 	x := a.served.Load()
 	if x == nil {
 		return nil, ErrNoLoop
 	}
 	return x, nil
+}
+
+// notHere says why a request of a loop finds no actor. The run's row names its shard: ErrNoLoop when the copy holds it, so
+// that the request is sent again here, and ErrLost when another copy does. A run without a row, and a store that does not
+// answer, are ErrNoLoop: neither says that another copy holds the run.
+func (e *Engine) notHere(ctx context.Context, org core.OrgID, run core.RunID) error {
+	var row runstate.RunRow
+	err := bounded(e.d.RT, ctx, callFor, func(ctx context.Context) (err error) {
+		row, err = e.d.State.Run(ctx, org, run)
+		return err
+	})
+	switch {
+	case errors.Is(err, runstate.ErrNotFound):
+		return ErrNoLoop
+	case err != nil:
+		return fmt.Errorf("%w: the row of the run cannot be read", ErrNoLoop)
+	}
+	if s := e.shard(row.RunShard); s == nil || !e.holdsShard(s) {
+		return ErrLost
+	}
+	return ErrNoLoop
 }
 
 // external is an actor whose loop runs outside. It keeps ids and numbers only, and all of them come from the journal: results,

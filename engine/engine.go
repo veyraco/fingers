@@ -434,10 +434,14 @@ func (e *Engine) memory() float64 {
 // Wake says that something happened to a run (FP10). It only looks where the run is: the rest is done by a task, and what
 // a lost wake would have brought is found by the next Sweep.
 //
+// shard is the run shard that the run's row holds, as the caller read it there: the engine never computes it, so a run
+// keeps its shard when the number of run shards grows. A wrong shard starts nothing: the run is looked for among the rows
+// of that shard only, and the sweep of its holder finds it.
+//
 // While the copy gives the shard away, a wake for a signal still reaches a run that is here, because a stop must not wait for
 // the next holder (GT6). Every other wake gets WakeNotHolder: the copy starts no run of the shard any more.
-func (e *Engine) Wake(org core.OrgID, run core.RunID, why WakeReason) WakeStatus {
-	s, ref := e.shard(core.ShardOf(run, e.c.Shards)), journal.Ref{Org: org, Run: run}
+func (e *Engine) Wake(org core.OrgID, run core.RunID, shard core.RunShard, why WakeReason) WakeStatus {
+	s, ref := e.shard(shard), journal.Ref{Org: org, Run: run}
 	if s == nil || !e.holdsShard(s) {
 		return WakeNotHolder
 	}
@@ -480,14 +484,27 @@ func (e *Engine) Wake(org core.OrgID, run core.RunID, why WakeReason) WakeStatus
 // whose runstate.ParkInput.Earlier names rows is answered only by a person, never by a rule, an agent or the host, whatever its
 // reason is, and that yes comes through Lifecycle.Resume.
 func (e *Engine) Approve(org core.OrgID, run core.RunID, digests ...core.Digest) bool {
-	s := e.shard(core.ShardOf(run, e.c.Shards))
-	if s == nil {
+	s, a := e.actorOf(journal.Ref{Org: org, Run: run})
+	if a == nil {
 		return false
 	}
 	e.mu.Lock()
-	a, leaving := s.actors[journal.Ref{Org: org, Run: run}], s.leaving
+	leaving := s.leaving
 	e.mu.Unlock()
-	return a != nil && !leaving && a.approved(digests)
+	return !leaving && a.approved(digests)
+}
+
+// actorOf returns the actor of a run that is here, with the shard it is in; both are nil when the run is not here. An
+// actor stands in the shard that its row names, so no shard is computed from the run id.
+func (e *Engine) actorOf(ref journal.Ref) (*shardRuns, *actor) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, s := range e.shards {
+		if a := s.actors[ref]; a != nil {
+			return s, a
+		}
+	}
+	return nil, nil
 }
 
 // held returns the shards of the copy in the order of their numbers, so that a schedule can be repeated.

@@ -138,7 +138,6 @@ func (r *rig) add(name string, id byte, hooks Hooks) *member {
 		hooks.Recovery = recovering{}
 	}
 	c, held := r.config, &lease{}
-	c.Shards = shards
 	m.e = New(Deps{
 		RT: rt, Copy: core.CopyID{id}, Config: c, Lease: held, Journal: loggedJournal{r.kept, r}, Signals: r.kept,
 		Sealer: journal.NewSealer(rt, m.ports.KeyRing), State: loggedRows{r.db.Connect(rt), r},
@@ -447,7 +446,7 @@ func (j *job) send(kind uint8, id byte, text string) {
 func (j *job) wake(why WakeReason) {
 	for _, m := range j.r.copies {
 		if !j.r.w.Killed(m.name) {
-			m.e.Wake(j.rc.Org, j.rc.Run, why)
+			m.e.Wake(j.rc.Org, j.rc.Run, core.ShardOf(j.rc.Run, shards), why)
 		}
 	}
 }

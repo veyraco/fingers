@@ -333,6 +333,14 @@ func sweepPacks(t *testing.T, refusals int) {
 						t.Error("the sweeper dropped a journal that had no record")
 					}
 					dropped += n
+					if n == 0 {
+						continue
+					}
+					// A copy that does not hold the shard that the run's row names leaves the journal alone.
+					other := New(Deps{RT: m.rt, Lease: nobody{}, State: r.db.Connect(m.rt)})
+					if ready, err := other.Ready(context.Background(), j.ref); ready || err != nil {
+						t.Errorf("another copy says %t and %v", ready, err)
+					}
 				}
 			})
 		})
@@ -340,11 +348,6 @@ func sweepPacks(t *testing.T, refusals int) {
 			j.ended(core.OutcomeFinished, core.OrderDone, "")
 			if j.record() == "" || j.listed() || dropped != 1 {
 				t.Errorf("%d journals were dropped, and the record is %q", dropped, j.record())
-			}
-			// A copy that does not hold the shard of the run leaves its journal alone.
-			other := New(Deps{Lease: nobody{}, Shards: shards})
-			if ready, err := other.Ready(context.Background(), j.ref); ready || err != nil {
-				t.Errorf("another copy says %t and %v", ready, err)
 			}
 		}
 	})
@@ -556,7 +559,7 @@ func (w *marks) life(t *testing.T, rt core.Runtime, lease fences, answer func(ru
 		}
 		return answer(ref.Run)
 	}}
-	return New(Deps{RT: rt, Lease: lease, State: w.st, Journal: kept, Shards: shards})
+	return New(Deps{RT: rt, Lease: lease, State: w.st, Journal: kept})
 }
 
 // pass is one Relist of a copy with this lease. The journal store refuses the journal of one run; the zero run is none.

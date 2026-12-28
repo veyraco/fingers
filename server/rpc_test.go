@@ -182,13 +182,13 @@ func TestBadRequests(t *testing.T) {
 		}
 	}
 	for name, spoil := range map[string]func(*enginev1.WakeRequest){
-		"no organization":   func(q *enginev1.WakeRequest) { q.OrganizationId = nil },
-		"an empty id":       func(q *enginev1.WakeRequest) { q.RunId = make([]byte, 16) },
-		"a long id":         func(q *enginev1.WakeRequest) { q.RunId = make([]byte, 17) },
-		"another shard":     func(q *enginev1.WakeRequest) { q.RunShard = (q.RunShard + 1) % testShards },
-		"no reason":         func(q *enginev1.WakeRequest) { q.Reason = 0 },
-		"unknown reason":    func(q *enginev1.WakeRequest) { q.Reason = 4 },
-		"a reason past 255": func(q *enginev1.WakeRequest) { q.Reason = 257 },
+		"no organization":    func(q *enginev1.WakeRequest) { q.OrganizationId = nil },
+		"an empty id":        func(q *enginev1.WakeRequest) { q.RunId = make([]byte, 16) },
+		"a long id":          func(q *enginev1.WakeRequest) { q.RunId = make([]byte, 17) },
+		"a shard past 65535": func(q *enginev1.WakeRequest) { q.RunShard += 1 << 16 },
+		"no reason":          func(q *enginev1.WakeRequest) { q.Reason = 0 },
+		"unknown reason":     func(q *enginev1.WakeRequest) { q.Reason = 4 },
+		"a reason past 255":  func(q *enginev1.WakeRequest) { q.Reason = 257 },
 	} {
 		q := wakeRequest()
 		spoil(q)
@@ -311,5 +311,27 @@ func TestDescribe(t *testing.T) {
 	if len(m.GetShards()) != 2 || m.GetShards()[1].GetRunShard() != 7 || m.GetShards()[1].GetEpoch() != 12 ||
 		m.GetRunsByState()["model"] != 2 || string(m.GetCopyId()) != string(ownCopy[:]) || m.GetContractVersion() != runstate.ContractVersion {
 		t.Errorf("got %v", m)
+	}
+}
+
+// TestAWakeForAnOlderRun: the number of run shards is 8, and the run was admitted when it was 4.
+func TestAWakeForAnOlderRun(t *testing.T) {
+	old := core.ShardOf(testRun, testShards/2)
+	if old == core.ShardOf(testRun, testShards) {
+		t.Fatal("the run of the test stands in the same shard under both numbers")
+	}
+	r := newRig()
+	r.fences[old] = 4
+	q := wakeRequest()
+	q.RunShard = uint32(old)
+	res, err := r.client(t, RolePlacer).Wake(t.Context(), connect.NewRequest(q))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := res.Msg; m.GetStatus() != enginev1.WakeStatus_WAKE_STATUS_ACCEPTED || m.GetEpoch() != 4 {
+		t.Errorf("got %v", m)
+	}
+	if !slices.Equal(r.woken, []core.RunShard{old}) {
+		t.Errorf("the engine got the shards %v, want the one of the call", r.woken)
 	}
 }

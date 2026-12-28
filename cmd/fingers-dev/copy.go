@@ -76,11 +76,11 @@ func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error
 	boxes := sandbox.New(sandbox.Deps{RT: rt, Broker: p.Sandbox, State: p.state, Lease: held})
 	life := lifecycle.New(lifecycle.Deps{
 		RT: rt, Lease: held, State: p.state, Journal: p.journal, Sealer: p.sealer, Objects: c.objects, Proof: p.Proof,
-		Shards: p.shards, Sandbox: boxes,
+		Sandbox:     boxes,
 		HistoryDays: func(context.Context, core.OrgID) (int, error) { return runHistory, nil },
 	})
 	e := engine.New(engine.Deps{
-		RT: rt, Copy: id, Config: engine.Config{Shards: p.shards, Turns: cfg.Turns}, Lease: held,
+		RT: rt, Copy: id, Config: engine.Config{Turns: cfg.Turns}, Lease: held,
 		Journal: p.journal, Signals: p.journal, Sealer: p.sealer, State: p.state,
 		Prompt: prompt.New(p.Definitions, p.Tools, families, promptMemory), Families: families,
 		Model: p.Model, Tools: p.Tools, Defs: p.Definitions, Memory: p.Memory, Objects: c.objects, Tokens: p.Tokens,

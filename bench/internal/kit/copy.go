@@ -227,7 +227,7 @@ func (s *Site) Start(number byte) (*Copy, error) {
 	hooks := engine.Hooks{}
 	if in.Server {
 		boxes := sandbox.New(sandbox.Deps{RT: rt, Broker: ports.Sandbox, State: state, Lease: held})
-		life.Shards, life.Sandbox, hooks.Sandbox = in.Shards, boxes, boxes
+		life.Sandbox, hooks.Sandbox = boxes, boxes
 		hooks.External = external.New(rt, ports.External, external.Config{})
 	}
 	c.Life = lifecycle.New(life)
@@ -245,7 +245,7 @@ func (s *Site) Start(number byte) (*Copy, error) {
 		})
 	}
 	c.Engine = engine.New(engine.Deps{
-		RT: rt, Copy: c.id, Config: engine.Config{Shards: in.Shards, Turns: in.Turns, RunCap: runCap}, Lease: held,
+		RT: rt, Copy: c.id, Config: engine.Config{Turns: in.Turns, RunCap: runCap}, Lease: held,
 		Journal: kept, Signals: s.Journal, Sealer: s.Sealer, State: state, Prompt: c.Prompt, Families: Families(), Model: model{s, c},
 		Tools: s.tools, Defs: s.Defs, Memory: ports.Memory, Objects: ports.Objects, Tokens: ports.Tokens, Access: ports.Access,
 		Live: ports.Live, Steps: nowhere{}, Updates: nowhere{}, Hooks: hooks, Orders: oneOrder{}, Watch: c.watch,
@@ -377,15 +377,19 @@ func (c *Copy) Place(org int, data any) error {
 
 // wake tells the copy that holds the run about it.
 func (c *Copy) wake(ref journal.Ref) error {
+	row, ok := c.db.Run(ref.Org, ref.Run)
+	if !ok {
+		return errors.New("kit: the run store does not know the run")
+	}
 	if c.server == nil {
-		if c.Engine.Wake(ref.Org, ref.Run, engine.WakePlaced) != engine.WakeAccepted {
+		if c.Engine.Wake(ref.Org, ref.Run, row.RunShard, engine.WakePlaced) != engine.WakeAccepted {
 			c.missed.Add(1)
 		}
 		return nil
 	}
 	for address := c.address; ; {
 		out, err := c.client(address).Wake(context.Background(), connect.NewRequest(&enginev1.WakeRequest{
-			OrganizationId: ref.Org[:], RunId: ref.Run[:], RunShard: uint32(core.ShardOf(ref.Run, c.in.Shards)),
+			OrganizationId: ref.Org[:], RunId: ref.Run[:], RunShard: uint32(row.RunShard),
 			Reason: enginev1.WakeReason_WAKE_REASON_PLACED,
 		}))
 		if err != nil {

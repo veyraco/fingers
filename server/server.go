@@ -57,7 +57,7 @@ var ErrNotPacked = errors.New("server: records of ended runs are left to the swe
 // Engine is what the server uses of the engine (FG1). engine.Engine implements it.
 type Engine interface {
 	engine.ExternalRequests
-	Wake(org core.OrgID, run core.RunID, why engine.WakeReason) engine.WakeStatus
+	Wake(org core.OrgID, run core.RunID, shard core.RunShard, why engine.WakeReason) engine.WakeStatus
 	Leaving(s core.RunShard) bool
 	Sweep(ctx context.Context) error
 	Drain(ctx context.Context) error
