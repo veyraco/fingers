@@ -650,12 +650,19 @@ func TestParkReasons(t *testing.T) {
 				}
 				r.when(j.is(core.RunParked), 10*time.Second, func() {
 					row, o := j.row(), j.order()
-					if row.ParkReason != why || !row.DueAt.Equal(due) || o.State != core.OrderParked || o.DueKind != kinds[why] || len(j.held()) != 1 {
+					state := core.OrderParked
+					if why == core.ParkQuote { // released again when the new quote is approved (RC80)
+						state = core.OrderNotReleased
+					}
+					if row.ParkReason != why || !row.DueAt.Equal(due) || o.State != state || o.DueKind != kinds[why] || len(j.held()) != 1 {
 						t.Errorf("the run is parked for %s until %v, the order is %s and due for %s", row.ParkReason, row.DueAt, o.State, o.DueKind)
 					}
 					if why == core.ParkNoProgress { // only the answer of a person ends this wait
 						j.goOn()
 						return
+					}
+					if why == core.ParkQuote {
+						check(r.db.MoveOrder(r.org, j.rc.Order, core.OrderQueued))
 					}
 					j.resume()
 				})

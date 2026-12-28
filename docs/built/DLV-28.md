@@ -1,0 +1,33 @@
+# DLV-28: the engine stops at SizeGrew and waits for its quote
+
+## What was built
+
+| Part | Where |
+| --- | --- |
+| The signals `SizeGrew` and `FinishSmaller` and the park reason `quote` | `journal/api.go`, `core/enums.go`, [proposal DLV-28-1](../notes/proposal-DLV-28-1.md) |
+| The stop: the call that runs ends, no further call and no model try starts | `engine/check.go` (`sort`, `granted`) |
+| The entry in front of the park, the park, and the order as `not released` | `engine/actor.go` (`settle`), `engine/check.go` (`recordGrown`), `engine/lifecycle/lifecycle.go`, `engine/hooks.go` |
+| What a copy that takes the run up reads from the journal | `engine/convert.go` (`history`), `engine/actor.go` (`catchUp`) |
+| The line for finishing smaller, in the loop of the engine, in a loop outside and in the session file | `prompt/sections.go`, `engine/external.go`, `session/journal.go` |
+
+## Rules
+
+- The question is raised once in the life of a run. Every later `SizeGrew` is nothing.
+- The row does not count the signal as applied before the journal names it.
+- A run parks again for its quote when a copy died in front of the park entry, or behind it and in front of the row. A
+  run that was given a place has its answer. In doubt the run waits, so nothing is spent.
+
+## How it is tested
+
+- `engine/grow_test.go`: the park during a call, a second and a third signal, place and sandbox, both answers, the
+  conversation read back from the journal, a takeover after the answer, a copy that dies in front of the park entry, and
+  the reading of the journal for each state of the question.
+- `prompt/sections_test.go`: the line.
+
+## Not covered
+
+- A run that delivers without another step after the signal does not park. A platform looks at the size of a delivery.
+- Calls of the same answer that had not started when the signal came run after either answer, before the model reads the
+  line.
+- The export of the run record does not call the resume after this park an approval.
+- The line in a loop outside and in the session file has no test of its own.

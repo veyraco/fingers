@@ -130,7 +130,7 @@ func TestEveryStoredNumberHasAName(t *testing.T) {
 	if got := ParkReason(0).String(); got != "unknown(0)" {
 		t.Errorf("zero is no park reason, got %q", got)
 	}
-	if got := (ParkNoProgress + 1).String(); got != "unknown(19)" {
+	if got := (ParkQuote + 1).String(); got != "unknown(20)" {
 		t.Errorf("the number after the last park reason is none, got %q", got)
 	}
 }

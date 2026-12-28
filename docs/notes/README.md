@@ -20,6 +20,7 @@ A proposal stays here after it is decided; its state is kept in this table.
 
 | Page | Asks for | State |
 | --- | --- | --- |
+| [proposal-DLV-28-1.md](proposal-DLV-28-1.md) | A run that grows above its approved size: the park reason `quote` and the signals `SizeGrew` and `FinishSmaller` | Applied by DLV-28, to be confirmed |
 | [proposal-FX-10-1.md](proposal-FX-10-1.md) | A zstd library as a requirement of the root module, in place of the small encoder in `journal/internal/zstd` | Rejected for now (GR640). It opens again when the entries of real runs have been measured, before a durable journal store |
 | [proposal-FX-12-1.md](proposal-FX-12-1.md) | A point of `core.Runtime` that can fail, so that a fake can fail on the simulator's order (`core/clock.go`) | Accepted (GR641), applied by FX-45 |
 | [proposal-FX-13-1.md](proposal-FX-13-1.md) | A switch for the session headers in `dialect/api.go` | Accepted for both families (GR642), applied by FX-45 |
