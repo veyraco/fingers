@@ -252,7 +252,7 @@ type unsure struct {
 	f *fault
 }
 
-type fault struct {
+type mishap struct {
 	lose bool         // the answer to every try of a park entry is lost
 	die  journal.Kind // the copy dies behind the next entry of this kind
 }
@@ -286,7 +286,7 @@ func TestAQuoteThatNobodyWasAskedAbout(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 5, 10*time.Minute, []fake.Tool{sets(2 * time.Second)}, func(r *rig) func() {
-				f := &fault{lose: c.lose}
+				f := &mishap{lose: c.lose}
 				if !c.lose {
 					f.die = c.die
 				}
