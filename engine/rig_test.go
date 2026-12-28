@@ -138,7 +138,7 @@ func (r *rig) add(name string, id byte, hooks Hooks) *member {
 		hooks.Recovery = recovering{}
 	}
 	c, held := r.config, &lease{}
-	c.Shards = shards
+	c.Shards = 2 * shards
 	m.e = New(Deps{
 		RT: rt, Copy: core.CopyID{id}, Config: c, Lease: held, Journal: loggedJournal{r.kept, r}, Signals: r.kept,
 		Sealer: journal.NewSealer(rt, m.ports.KeyRing), State: loggedRows{r.db.Connect(rt), r},

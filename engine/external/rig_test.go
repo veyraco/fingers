@@ -132,7 +132,7 @@ func (r *rig) add(name string, id byte) *member {
 	m := &member{name: name, rt: rt, ports: r.host.Connect(rt)}
 	r.copies = append(r.copies, m)
 	c, held := r.config, &lease{}
-	c.Shards = shards
+	c.Shards = 2 * shards
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	sealer := journal.NewSealer(rt, m.ports.KeyRing)
 	var sandbox engine.SandboxSession

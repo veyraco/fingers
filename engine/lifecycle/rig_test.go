@@ -143,7 +143,7 @@ func (r *rig) add(name string, id byte) *member {
 	}
 	m.life = New(Deps{
 		RT: rt, Lease: held, State: state, Journal: kept, Sealer: sealer, Objects: m.ports.Objects, Proof: proof,
-		Shards: shards, Approvals: r.approvals, Sandbox: r.sandbox, HistoryDays: r.history,
+		Shards: 2 * shards, Approvals: r.approvals, Sandbox: r.sandbox, HistoryDays: r.history,
 	})
 	written := journal.Store(r.kept)
 	if r.written != nil {
@@ -151,7 +151,7 @@ func (r *rig) add(name string, id byte) *member {
 	}
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	m.e = engine.New(engine.Deps{
-		RT: rt, Copy: m.id, Config: engine.Config{Shards: shards}, Lease: held, Journal: written, Signals: r.kept,
+		RT: rt, Copy: m.id, Config: engine.Config{Shards: 2 * shards}, Lease: held, Journal: written, Signals: r.kept,
 		Sealer: sealer, State: state, Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families,
 		Model: m.ports.Model, Tools: m.ports.Tools, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
 		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,

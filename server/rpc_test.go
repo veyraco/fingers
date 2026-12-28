@@ -313,3 +313,22 @@ func TestDescribe(t *testing.T) {
 		t.Errorf("got %v", m)
 	}
 }
+
+// TestAWakeForAnOlderRun: the number of run shards is 8, and the run was admitted when it was 4.
+func TestAWakeForAnOlderRun(t *testing.T) {
+	old := core.ShardOf(testRun, testShards/2)
+	if old == core.ShardOf(testRun, testShards) {
+		t.Fatal("the run of the test stands in the same shard under both numbers")
+	}
+	r := newRig()
+	r.fences[old] = 4
+	q := wakeRequest()
+	q.RunShard = uint32(old)
+	res, err := r.client(t, RolePlacer).Wake(t.Context(), connect.NewRequest(q))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := res.Msg; m.GetStatus() != enginev1.WakeStatus_WAKE_STATUS_ACCEPTED || m.GetEpoch() != 4 {
+		t.Errorf("got %v", m)
+	}
+}
