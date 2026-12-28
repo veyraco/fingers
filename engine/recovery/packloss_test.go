@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/veyraco/fingers/core"
-	"github.com/veyraco/fingers/internal/fake"
+	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/journal"
 )
 
