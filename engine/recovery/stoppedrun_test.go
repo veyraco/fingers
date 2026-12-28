@@ -34,7 +34,7 @@ func (s blind) Order(ctx context.Context, org core.OrgID, id core.OrderID) (runs
 }
 
 // runOn writes what an engine wrote that did not look for the close entry: it took the run up behind it and parked it
-// again. The close entry is then not the last one.
+// again. The close entry is then not the last one, so the journal of such a run does not pass rig.sound.
 func (j *job) runOn() {
 	ctx, ref, row, sealer := context.Background(), j.ref(), j.row(), j.r.sealer()
 	stored := j.stored(j.run())
@@ -161,8 +161,10 @@ func TestStopBehindACloseEntry(t *testing.T) {
 					if reads != settled {
 						return fmt.Errorf("the journal was read %d times after the run had ended", reads-settled)
 					}
-					if err := r.sound(); err != nil {
-						return err
+					if !c.ranOn {
+						if err := r.sound(); err != nil {
+							return err
+						}
 					}
 					return byTheEntry(r, j, then, ends, c.outcome)
 				}
@@ -217,11 +219,13 @@ func TestGoOnReadsTheCloseEntryFirst(t *testing.T) {
 					j.resume()
 				})
 				return func() error {
-					if err := r.sound(); err != nil {
-						return err
-					}
 					if then.kinds == "" {
 						return errors.New("the run did not park")
+					}
+					if !ranOn {
+						if err := r.sound(); err != nil {
+							return err
+						}
 					}
 					return byTheEntry(r, j, then, ends, core.OutcomeFinished)
 				}
