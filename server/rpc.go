@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -49,15 +50,17 @@ func (v service) Wake(ctx context.Context, req *connect.Request[enginev1.WakeReq
 	if err != nil {
 		return nil, err
 	}
-	shard := core.ShardOf(run, v.s.d.Shards)
-	if in.GetRunShard() != uint32(shard) {
-		return nil, invalid("run_shard is not the shard of the run")
+	// The shard is the one that the run's row holds, as the caller read it there. It is not computed again: the number of
+	// shards can be larger than it was when the run was admitted.
+	if in.GetRunShard() > math.MaxUint16 {
+		return nil, invalid("run_shard is not a run shard")
 	}
+	shard := core.RunShard(in.GetRunShard())
 	why := engine.WakeReason(in.GetReason())
 	if in.GetReason() < enginev1.WakeReason_WAKE_REASON_PLACED || in.GetReason() > enginev1.WakeReason_WAKE_REASON_SIGNAL {
 		return nil, invalid("unknown reason")
 	}
-	out := &enginev1.WakeResponse{Status: enginev1.WakeStatus(v.s.d.Engine.Wake(org, run, why))}
+	out := &enginev1.WakeResponse{Status: enginev1.WakeStatus(v.s.d.Engine.Wake(org, run, shard, why))}
 	if out.Status != enginev1.WakeStatus_WAKE_STATUS_NOT_HOLDER {
 		if fence, ok := v.s.d.Keeper.Fence(shard); ok {
 			out.Epoch = uint32(fence.Epoch)

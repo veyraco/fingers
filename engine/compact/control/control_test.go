@@ -962,7 +962,7 @@ func TestStopDuringSummary(t *testing.T) {
 			stopped = r.w.Now()
 			check(r.kept.Put(context.Background(), r.ref, journal.Signal{ID: [16]byte{1}, Kind: journal.SignalStop}))
 			must(r.db.NoteSignal(r.rc.Org, r.rc.Run))
-			r.e.Wake(r.rc.Org, r.rc.Run, engine.WakeSignal)
+			r.e.Wake(r.rc.Org, r.rc.Run, core.ShardOf(r.rc.Run, shards), engine.WakeSignal)
 		})
 	}, func(r *rig) {
 		r.hasEnded(core.OutcomeStopped)

@@ -184,8 +184,9 @@ var errEntry = errors.New("lifecycle: the journal has an entry")
 // Ready is the Ready of the journal.Sweeper of this copy: a listed journal may go when the row of its run says that it ended
 // and its record is there (FG34). A record that is missing is packed now, and the journal goes at a later pass: so a journal
 // whose packing was lost with its copy is packed by the sweep of another one. A run that did not end keeps its journal, and
-// so does one whose record cannot be looked for or written in packCall: a call that hangs must not stop the sweep. A copy looks
-// only at the journals of the run shards that it holds.
+// so does one whose record cannot be looked for or written in packCall: a call that hangs must not stop the sweep. A copy
+// acts only on the journals of the run shards that it holds. It learns the shard from the run's row, never from the run id,
+// so every copy reads the row of every listed journal.
 //
 // The exception: the journal of a run that stands at runstate.MaxTries is not read, so without a record it is neither
 // packed nor salvaged. It may go, unread, when the history days of its organization are over, and Stats.NotRead counts it.
@@ -193,9 +194,6 @@ var errEntry = errors.New("lifecycle: the journal has an entry")
 // A journal without any entry goes as well: there is nothing to pack, and the messages that people sent to the run go with it.
 // When the row names an entry, all of them were lost, which is an alarm like any other loss.
 func (l *Lifecycle) Ready(ctx context.Context, ref journal.Ref) (bool, error) {
-	if l.d.Shards > 0 && !l.holdsShard(core.ShardOf(ref.Run, l.d.Shards)) {
-		return false, nil
-	}
 	var row runstate.RunRow
 	if err := l.once(ctx, callFor, func(ctx context.Context) (err error) {
 		row, err = l.d.State.Run(ctx, ref.Org, ref.Run)

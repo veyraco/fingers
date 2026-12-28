@@ -73,9 +73,6 @@ type Deps struct {
 	Sealer  journal.Sealer
 	Objects port.Objects
 	Proof   port.ProofChecker
-	// Shards is the number of run shards, with which Ready leaves alone the journals of shards that this copy does not
-	// hold, before it reads anything. It may be zero: then Ready reads the row of the run first.
-	Shards uint16
 	// Sandbox may be nil. Then no run here has a sandbox, and the names of saved files stay as they are.
 	Sandbox Sandbox
 	// Approvals may be nil. Then a run that waited for a person asks again when it goes on.

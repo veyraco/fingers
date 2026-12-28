@@ -331,4 +331,7 @@ func TestAWakeForAnOlderRun(t *testing.T) {
 	if m := res.Msg; m.GetStatus() != enginev1.WakeStatus_WAKE_STATUS_ACCEPTED || m.GetEpoch() != 4 {
 		t.Errorf("got %v", m)
 	}
+	if !slices.Equal(r.woken, []core.RunShard{old}) {
+		t.Errorf("the engine got the shards %v, want the one of the call", r.woken)
+	}
 }

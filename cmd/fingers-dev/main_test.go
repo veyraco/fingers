@@ -86,7 +86,7 @@ func TestCopy(t *testing.T) {
 	if n := c.engine.Stats().Shards; n != 0 {
 		t.Errorf("%d shards are left", n)
 	}
-	if status := c.engine.Wake(c.ref.Org, c.ref.Run, engine.WakePlaced); status == engine.WakeAccepted {
+	if status := c.engine.Wake(c.ref.Org, c.ref.Run, 0, engine.WakePlaced); status == engine.WakeAccepted {
 		t.Error("a run was accepted after the end")
 	}
 }

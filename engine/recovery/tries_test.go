@@ -131,7 +131,7 @@ func TestGoOnAfterNoProgress(t *testing.T) {
 			}
 			for _, m := range r.copies {
 				if !r.w.Killed(m.name) {
-					m.e.Wake(guilty.rc.Org, guilty.run(), engine.WakeResume)
+					m.e.Wake(guilty.rc.Org, guilty.run(), core.ShardOf(guilty.run(), shards), engine.WakeResume)
 				}
 			}
 		})
@@ -181,7 +181,7 @@ func TestPlacedRunsAreBegunOneAtATime(t *testing.T) {
 			for _, j := range runs {
 				for _, m := range r.copies {
 					if !r.w.Killed(m.name) {
-						m.e.Wake(j.rc.Org, j.run(), engine.WakeResume)
+						m.e.Wake(j.rc.Org, j.run(), core.ShardOf(j.run(), shards), engine.WakeResume)
 					}
 				}
 			}
@@ -351,7 +351,7 @@ func TestASecondAdoptLeavesABegunRunItsInterval(t *testing.T) {
 			m := r.copies[len(r.copies)-1]
 			list := r.grants[core.ShardOf(j.run(), shards)]
 			g := list[len(list)-1]
-			wake = func() { m.e.Wake(j.rc.Org, j.run(), engine.WakeResume) }
+			wake = func() { m.e.Wake(j.rc.Org, j.run(), core.ShardOf(j.run(), shards), engine.WakeResume) }
 			answered, off, armed = true, true, true
 			j.says = []fake.Answer{slow(r.answer(allDone), time.Minute)}
 			check(r.db.GoOn(j.rc.Org, j.run(), j.rc.Handle))

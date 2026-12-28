@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/fake"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
@@ -17,6 +18,34 @@ import (
 
 // The tests of this file are about a run with an external loop whose shard is given away and kept (FG29). A second run of the shard
 // has a long call, so the shard does not leave.
+
+// A request of a loop for a run that has no actor here is answered by the shard that the run's row names: the request is
+// sent again here when the copy holds that shard, and to its holder when not.
+func TestARequestForARunThatIsNotHere(t *testing.T) {
+	play(t, 1, time.Minute, nil, func(r *rig) func() {
+		m := r.add("a", 1)
+		rc := r.place(done())
+		var held, lost, unknown error
+		rt := r.w.Runtime("test")
+		rt.Go("asks", func() {
+			for row, _ := r.db.Run(rc.Org, rc.Run); row.State != core.RunEnded; row, _ = r.db.Run(rc.Org, rc.Run) {
+				rt.Sleep(50 * time.Millisecond)
+			}
+			rt.Sleep(5 * time.Second)
+			ask := func(run core.RunID) error {
+				return m.e.EndExternalLoop(context.Background(), rc.Org, run, engine.ExternalOutcome{})
+			}
+			held, unknown = ask(rc.Run), ask(core.RunID{7})
+			m.e.Lose(core.ShardOf(rc.Run, shards))
+			lost = ask(rc.Run)
+		})
+		return func() {
+			if !errors.Is(held, engine.ErrNoLoop) || !errors.Is(unknown, engine.ErrNoLoop) || !errors.Is(lost, engine.ErrLost) {
+				t.Errorf("held shard: %v, unknown run: %v, lost shard: %v", held, unknown, lost)
+			}
+		}
+	})
+}
 
 // slow returns a changing tool whose call takes 40 s.
 func slow() fake.Tool {

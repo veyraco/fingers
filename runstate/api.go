@@ -202,7 +202,7 @@ type RunRow struct {
 	ID            core.RunID
 	Order         core.OrderID
 	Attempt       int16
-	RunShard      core.RunShard // core.ShardOf(ID, shard count) (FG29)
+	RunShard      core.RunShard // set once, by admission (FG29); never computed again
 	State         core.RunState
 	ParkReason    core.ParkReason // zero unless parked
 	Outcome       core.Outcome    // zero unless ended

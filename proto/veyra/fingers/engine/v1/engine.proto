@@ -66,7 +66,7 @@ enum WakeStatus {
 message WakeRequest {
   bytes organization_id = 1;
   bytes run_id = 2;
-  // The run shard of the run, core.ShardOf(run_id, shard count).
+  // The run shard that the row of the run holds. The caller reads it there and never computes it.
   uint32 run_shard = 3;
   WakeReason reason = 4;
 }

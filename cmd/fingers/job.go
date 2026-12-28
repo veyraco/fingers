@@ -171,7 +171,7 @@ func (m *machine) newJob(s jobSpec) (*job, error) {
 	boxes := sandbox.New(sandbox.Deps{RT: m.rt, Broker: p.Sandbox, State: state.Store, Lease: held})
 	j.life = lifecycle.New(lifecycle.Deps{
 		RT: m.rt, Lease: held, State: state.Store, Journal: store, Sealer: j.sealer, Objects: p.Objects, Proof: p.Proof,
-		Shards: 1, Sandbox: boxes,
+		Sandbox: boxes,
 		HistoryDays: func(context.Context, core.OrgID) (int, error) { return historyDays, nil },
 	})
 	var keep engine.ContextControl = control.New(control.Deps{
@@ -183,7 +183,7 @@ func (m *machine) newJob(s jobSpec) (*job, error) {
 	j.engine = engine.New(engine.Deps{
 		// Without Memory the engine never gives up the conversation of a run that waits. It would build it anew without the
 		// carried blocks (earlier).
-		RT: m.rt, Copy: id, Config: engine.Config{Shards: 1}, Lease: held,
+		RT: m.rt, Copy: id, Config: engine.Config{}, Lease: held,
 		Journal: store, Signals: store, Sealer: j.sealer, State: state.Store,
 		Prompt: prompt.New(p.Definitions, p.Tools, families, promptMemory), Families: families,
 		Model: s.model(p.Model, false), Tools: p.Tools, Defs: p.Definitions, Memory: p.Memory, Objects: p.Objects, Tokens: p.Tokens,
@@ -310,6 +310,10 @@ func (j *job) signal(kind uint8, text string) error {
 	if _, err := j.state.Platform.NoteSignal(j.ref.Org, j.ref.Run); err != nil {
 		return err
 	}
-	j.engine.Wake(j.ref.Org, j.ref.Run, engine.WakeSignal)
+	row, ok := j.state.Platform.Run(j.ref.Org, j.ref.Run)
+	if !ok {
+		return errors.New("the run store does not know the run")
+	}
+	j.engine.Wake(j.ref.Org, j.ref.Run, row.RunShard, engine.WakeSignal)
 	return nil
 }

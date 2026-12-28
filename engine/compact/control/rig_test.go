@@ -116,7 +116,7 @@ func newRig(t *testing.T, w *kernel.World, in setup) *rig {
 	r.c = New(d)
 	state, held := r.db.Connect(r.rt), &lease{}
 	r.e = engine.New(engine.Deps{
-		RT: r.rt, Copy: core.CopyID{1}, Config: engine.Config{Shards: shards}, Lease: held, Journal: r.kept, Signals: r.kept,
+		RT: r.rt, Copy: core.CopyID{1}, Config: engine.Config{}, Lease: held, Journal: r.kept, Signals: r.kept,
 		Sealer: journal.NewSealer(r.rt, ports.KeyRing), State: state, Prompt: prompt.New(defs, ports.Tools, families, 1<<20),
 		Families: families, Model: ports.Model, Tools: ports.Tools, Defs: defs, Memory: ports.Memory, Objects: ports.Objects,
 		Tokens: ports.Tokens, Access: ports.Access, Live: ports.Live, Steps: ports.Records, Updates: ports.Updates,

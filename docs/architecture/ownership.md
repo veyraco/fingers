@@ -7,8 +7,11 @@ Decisions: FG11, FG15, FG28 to FG30, FG33, FG41, FG42, FG45, FG48, FG50, FG55, F
 
 ## Shards
 
-Every run belongs to one run shard: `core.ShardOf(run id, number of shards)`. The number of shards is fixed when an
-installation is created. An engine copy holds whole shards and is the only writer of their runs.
+Every run belongs to one run shard. The admission of a run computes it once, `core.ShardOf(run id, number of shards)`,
+and stores it in the run's row. Everything later takes the shard from the row or from the call, never from the number:
+a wake names it (`WakeRequest.run_shard`), an approval and a request of an external loop find the run that is here or
+read its row, and the journal sweep reads the row. So a run keeps its shard when the number of shards grows. Nothing in
+this repository grows it. An engine copy holds whole shards and is the only writer of their runs.
 
 ## Leases and epochs
 

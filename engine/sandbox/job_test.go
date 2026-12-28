@@ -135,7 +135,7 @@ func (o *office) add(name string, id byte) *engineCopy {
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	c.e = engine.New(engine.Deps{
-		RT: rt, Copy: c.id, Config: engine.Config{Shards: 4}, Lease: held, Journal: o.kept, Signals: o.kept,
+		RT: rt, Copy: c.id, Config: engine.Config{}, Lease: held, Journal: o.kept, Signals: o.kept,
 		Sealer: sealer, State: c.state,
 		Prompt: prompt.New(c.ports.Definitions, c.ports.Tools, families, 1<<20), Families: families,
 		Model: c.ports.Model, Tools: c.ports.Tools, Defs: c.ports.Definitions, Memory: c.ports.Memory, Objects: c.ports.Objects,
@@ -293,7 +293,7 @@ func (j *job) goOn() {
 	check(j.o.db.ResumeRun(j.rc.Org, j.rc.Run, j.rc.Handle))
 	for _, c := range j.o.copies {
 		if !j.o.w.Killed(c.name) {
-			c.e.Wake(j.rc.Org, j.rc.Run, engine.WakeResume)
+			c.e.Wake(j.rc.Org, j.rc.Run, core.ShardOf(j.rc.Run, shards), engine.WakeResume)
 		}
 	}
 }

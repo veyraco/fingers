@@ -82,8 +82,6 @@ type Deps struct {
 
 // Config holds the numbers of the engine (FG45 to FG48). A number that is zero takes the default named beside it.
 type Config struct {
-	Shards uint16 // the number of run shards of the cell (FG29); there is no default
-
 	RunCap        int            // 8,000: a copy with this many runs starts no other one (FG48)
 	MemoryCeiling float64        // 0.70: above this share of its memory limit a copy starts no run (FG48)
 	Memory        func() float64 // the used share of the memory limit, read from memory; nil means that it is not known

@@ -7,8 +7,9 @@ const (
 )
 
 // ShardOf returns the run shard of a run: FNV-1a 64 over the 16 bytes of the id,
-// modulo shardCount (FG29). The number of shards is fixed when an installation is
-// created, because changing it would move runs between shards. shardCount must be at least 1:
+// modulo shardCount (FG29). Only the admission of a run calls it, and stores the
+// result in the run's row. Everything later takes the shard from that row, so the
+// number of shards can grow without moving a run. shardCount must be at least 1:
 // an installation without shards is a configuration error, and ShardOf panics on it.
 func ShardOf(run RunID, shardCount uint16) RunShard {
 	if shardCount == 0 {
