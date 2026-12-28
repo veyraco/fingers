@@ -49,8 +49,15 @@ func compareCursor(r *run, c runstate.RunCursor) int {
 	return bytes.Compare(r.row.ID[:], c.Run[:])
 }
 
-// BeginRun implements runstate.Store. A run that is running already is returned as it is:
-// the answer of the first call was lost, or a new holder goes on with it.
+// BeginRun implements runstate.Store.
+//
+// A placed run has not begun, so nobody has worked in it. An open interval of it that the present holder did not begin
+// since it took the shard (runstate.CrashClosed) ends at its own start, with no held time and as closed by a crash, and
+// one of the present holder begins (FG42).
+//
+// A run that is running already is returned as it is: the answer of the first call was lost, or a new holder goes on with
+// it. Its open interval stays whoever began it, because only CrashInterval, which knows the last sign of life of the
+// holder before, closes that one. One that has none waited for its turn (PauseInterval) and gets one.
 func (s *Store) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
 	return step(ctx, s, "runstate/BeginRun", "runstate/BeginRun"+answer,
 		func(db *Database, now time.Time) (runstate.RunRow, error) {
@@ -58,17 +65,22 @@ func (s *Store) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, id c
 			if err != nil {
 				return runstate.RunRow{}, err
 			}
+			var rows int64
 			if r.row.State != core.RunRunning {
 				if err := r.mayMove(core.RunRunning); err != nil {
 					return runstate.RunRow{}, err
 				}
+				if iv := r.openInterval(); iv != nil && !runstate.CrashClosed(*iv, db.shards[f.Shard]) {
+					rows += r.closeInterval(iv.StartedAt, core.IntervalCrash)
+				}
 				r.row.State = core.RunRunning
-				db.wrote(1)
+				rows++
 			}
-			if r.openInterval() == nil { // the run waited for its turn (PauseInterval)
-				r.startInterval(now, f.Copy)
-				db.wrote(1)
+			if r.openInterval() == nil {
+				r.startInterval(now, f.Copy) // the fence holds, so f.Copy is the holder
+				rows++
 			}
+			db.wrote(rows)
 			return cloneRun(r.row), nil
 		})
 }
