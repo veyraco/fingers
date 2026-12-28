@@ -8,6 +8,7 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/runstate"
 )
@@ -51,24 +52,28 @@ func forLoss(r *rig, j *job, ends []runstate.EndInput) error {
 	if first := j.rowOf(j.runs[0]); len(j.runs) != 2 || first.Outcome != core.OutcomeFailed {
 		return fmt.Errorf("%d attempts, the first one %s", len(j.runs), first.Outcome)
 	}
+	if n := marks(j); n == 0 {
+		return errors.New("no open entry of the first attempt says that a part was lost")
+	}
 	return noNumbers(j, ends)
 }
 
-func noNumbers(j *job, ends []runstate.EndInput) error {
-	seen := false
-	for _, in := range ends {
-		if in.Run != j.runs[0] {
+// marks counts the open entries of the first attempt that carry the mark of a loss.
+func marks(j *job) int {
+	entries, err := j.entries(j.runs[0])
+	check(err)
+	n := 0
+	for _, e := range entries {
+		if e.Kind != journal.KindOpen {
 			continue
 		}
-		seen = true
-		if in.Totals != nil || in.ModelUse != nil || in.ToolUse != nil {
-			return fmt.Errorf("the end hands over %+v, %+v and %+v", in.Totals, in.ModelUse, in.ToolUse)
+		body, err := journal.DecodeBody(e.Kind, e.Body)
+		check(err)
+		if body.(*journalv1.Open).GetLostPart() {
+			n++
 		}
 	}
-	if !seen {
-		return errors.New("the first attempt did not end")
-	}
-	return nil
+	return n
 }
 
 // kills lets the copy die when the journal has taken an entry of this kind from it, and starts the next one.
@@ -206,6 +211,9 @@ func TestCutTakeoverIsNoLoss(t *testing.T) {
 			}
 			if len(j.runs) != 1 {
 				return fmt.Errorf("%d attempts", len(j.runs))
+			}
+			if n := marks(j); n != 0 {
+				return fmt.Errorf("%d open entries say that a part was lost", n)
 			}
 			return errors.Join(r.sound(), j.ended(core.OutcomeFinished, core.OrderDone))
 		}

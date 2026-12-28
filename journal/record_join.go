@@ -103,6 +103,7 @@ func joinOpen(lines []recordLine) (proto.Message, error) {
 		Attempt:         p.Attempt,
 		ManifestHash:    manifest,
 		IntervalSegment: p.IntervalSegment,
+		LostPart:        p.LostPart,
 	}
 	if p.LastAccepted != nil {
 		m.LastAccepted = &journalv1.Position{Epoch: p.LastAccepted.Epoch, Number: p.LastAccepted.Number}

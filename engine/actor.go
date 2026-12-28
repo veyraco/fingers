@@ -404,7 +404,11 @@ func (a *actor) begin() error {
 		entries, a.last, a.taken.Entries = a.taken.Entries, a.taken.Last, nil
 	} else {
 		entries, a.last, err = a.read()
-		if errors.Is(err, journal.ErrChain) || err == nil && a.last.Before(journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}) {
+		lost := false
+		if err == nil {
+			lost, err = lostEntries(entries, a.last, row)
+		}
+		if lost || errors.Is(err, journal.ErrChain) {
 			return a.lostJournal()
 		}
 		if err != nil {
@@ -463,6 +467,15 @@ func (a *actor) begin() error {
 		return a.start(ctx)
 	}
 	return a.goOn(ctx, p, rows)
+}
+
+// lostEntries reports whether confirmed entries of a journal that reads as a chain are gone: the row of the run names a
+// later entry than the last one, or the journal says so itself, because an end that was written for this was cut off.
+func lostEntries(entries []journal.Entry, last journal.Pos, row runstate.RunRow) (bool, error) {
+	if last.Before(journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}) {
+		return true, nil
+	}
+	return journal.LostPart(entries)
 }
 
 // lostJournal gives a run to recovery whose journal has lost entries that were confirmed. The run must not go on, and it must
@@ -1239,8 +1252,11 @@ func (a *actor) visit() (Verdict, error) {
 		})
 	}()
 	entries, last, err := a.read()
-	if row := a.row; err == nil && last.Before(journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}) {
-		err = unavailable(journal.ErrChain) // its last entries are gone, or all of them: nothing may be written in their place
+	if err == nil {
+		var lost bool
+		if lost, err = lostEntries(entries, last, a.row); lost {
+			err = unavailable(journal.ErrChain) // confirmed entries are gone: nothing may be written in their place
+		}
 	}
 	if err != nil {
 		return Ended, a.unread(err)

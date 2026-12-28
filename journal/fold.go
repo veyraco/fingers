@@ -109,6 +109,28 @@ func Load(ctx context.Context, st Store, s Sealer, ref Ref) ([]Entry, Pos, error
 	return accepted, last, nil
 }
 
+// LostPart reports whether a holder found that confirmed entries of the journal are gone, and the end of the attempt that
+// this calls for is not written yet: an accepted open entry carries the mark, and no close entry is there. accepted are the
+// entries of Load. Such a run must not go on, although what is left may read as a chain and end with an entry that is newer
+// than the one that the row of the run names: that newer entry is the open entry of the cut off end, and no proof that
+// nothing is missing.
+func LostPart(accepted []Entry) (bool, error) {
+	marked := false
+	for _, e := range accepted {
+		switch e.Kind {
+		case KindClose:
+			return false, nil
+		case KindOpen:
+			body, err := DecodeBody(e.Kind, e.Body)
+			if err != nil {
+				return false, fmt.Errorf("%w at %s", err, e.Pos)
+			}
+			marked = marked || body.(*journalv1.Open).GetLostPart()
+		}
+	}
+	return marked, nil
+}
+
 // loadSealed is Load, but only the bodies of the open entries are plain.
 func loadSealed(ctx context.Context, st Store, s Sealer, ref Ref) ([]Entry, Pos, error) {
 	return Fold(func(yield func(Entry) error) error {
