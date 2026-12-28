@@ -118,8 +118,6 @@ func LostPart(accepted []Entry) (bool, error) {
 	marked := false
 	for _, e := range accepted {
 		switch e.Kind {
-		case KindClose:
-			return false, nil
 		case KindOpen:
 			body, err := DecodeBody(e.Kind, e.Body)
 			if err != nil {

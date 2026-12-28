@@ -204,6 +204,31 @@ func TestFoldRefusesABrokenChain(t *testing.T) {
 	}
 }
 
+// The mark of a lost part counts from the open entry that carries it until a close entry
+// follows. An open entry without the mark does not take it back.
+func TestLostPart(t *testing.T) {
+	open := func(lost bool) journal.Entry {
+		body := openBody(journal.Pos{}, takeover)
+		body.LostPart = lost
+		return journal.Entry{Kind: journal.KindOpen, Body: encode(t, journal.KindOpen, body)}
+	}
+	closing := journal.Entry{Kind: journal.KindClose}
+	for name, c := range map[string]struct {
+		entries []journal.Entry
+		want    bool
+	}{
+		"no entries":                                     {nil, false},
+		"an open entry without the mark":                 {[]journal.Entry{open(false)}, false},
+		"a marked open entry":                            {[]journal.Entry{open(true)}, true},
+		"a marked open entry, then one without the mark": {[]journal.Entry{open(true), open(false)}, true},
+		"a marked open entry, then a close entry":        {[]journal.Entry{open(true), closing}, false},
+	} {
+		if got, err := journal.LostPart(c.entries); got != c.want || err != nil {
+			t.Errorf("%s: %t, %v, want %t", name, got, err, c.want)
+		}
+	}
+}
+
 func TestSignalIsListedUntilASteerEntryNamesIt(t *testing.T) {
 	b := newBook(t, refA)
 	b.open(1, start)
