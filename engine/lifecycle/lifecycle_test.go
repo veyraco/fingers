@@ -213,6 +213,21 @@ func TestMissingPoints(t *testing.T) {
 					if j.order().AttemptsUsed != 1 {
 						t.Error("the order had another attempt")
 					}
+					// The numbers of the end are those of the whole attempt, whichever copy wrote which answer.
+					end := r.ends[len(r.ends)-1]
+					if end.Totals == nil || end.Totals.Turns != 3 || len(end.ModelUse) != 1 {
+						t.Fatalf("the end hands over %+v and %+v", end.Totals, end.ModelUse)
+					}
+					if use := end.ModelUse[0]; use.Calls != 3 || use.Input != 300 || use.Output != 30 || use.Estimated {
+						t.Errorf("the use of the model is %+v", use)
+					}
+					want := runstate.LimitKind(0)
+					if c.outcome == core.OutcomeLimit {
+						want = runstate.LimitKindReturns
+					}
+					if end.Limit != want || end.Failure != nil {
+						t.Errorf("the limit is %d and the failure %+v, want %d and none", end.Limit, end.Failure, want)
+					}
 				}
 			})
 		})

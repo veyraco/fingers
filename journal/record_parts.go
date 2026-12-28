@@ -287,6 +287,43 @@ type closePart struct {
 	DueKind            uint32     `json:"due_kind,omitempty"`
 	Checkpoint         string     `json:"checkpoint,omitempty"`
 	FailureFingerprint string     `json:"failure_fingerprint,omitempty"`
+
+	Report  *reportPart  `json:"report,omitempty"`
+	Limit   uint32       `json:"limit,omitempty"`
+	Failure *failurePart `json:"failure,omitempty"`
+}
+
+type reportPart struct {
+	Turns     uint32          `json:"turns,omitempty"`
+	ToolCalls uint32          `json:"tool_calls,omitempty"`
+	ModelUse  []modelLinePart `json:"model_use,omitempty"`
+	ToolUse   []toolLinePart  `json:"tool_use,omitempty"`
+}
+
+type modelLinePart struct {
+	Connection     string  `json:"connection,omitempty"`
+	Model          string  `json:"model,omitempty"`
+	Calls          uint32  `json:"calls,omitempty"`
+	Input          uint64  `json:"input,omitempty"`
+	CachedInput    uint64  `json:"cached_input,omitempty"`
+	CacheWrite     uint64  `json:"cache_write,omitempty"`
+	CacheWriteLong uint64  `json:"cache_write_long,omitempty"`
+	Output         uint64  `json:"output,omitempty"`
+	Reasoning      *uint64 `json:"reasoning,omitempty"`
+	AICreditsMilli *uint64 `json:"ai_credits_milli,omitempty"`
+	Estimated      bool    `json:"estimated,omitempty"`
+}
+
+type toolLinePart struct {
+	Name  string `json:"name,omitempty"`
+	Calls uint32 `json:"calls,omitempty"`
+}
+
+type failurePart struct {
+	Class      uint32 `json:"class,omitempty"`
+	Code       uint32 `json:"code,omitempty"`
+	Tool       string `json:"tool,omitempty"`
+	ObjectKind uint32 `json:"object_kind,omitempty"`
 }
 
 type totalsPart struct {

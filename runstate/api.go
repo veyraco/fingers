@@ -438,7 +438,123 @@ type EndInput struct {
 	// store refused the listing, so an end without a failure writes nothing more.
 	JournalNotListed bool
 	Flags            // of the run; the step joins them into the order (FG51)
+
+	// The fields below are the numbers of the attempt, for reports and for the reader of failures. All of them are counted
+	// from the journal and kept in the close entry, so a repeated end hands over the same ones. None of them holds a text of
+	// a prompt or of a tool: the only words are the names of models and of tools.
+
+	// Totals is what the attempt did, over every copy that held it. Nil: not known, and then ModelUse and ToolUse say
+	// nothing. Not known are an end whose close entry is older than these numbers and an end that did not read the journal.
+	Totals *RunTotals
+	// ModelUse has one line for each connection and model that the journal names, sorted by both. A call that the journal
+	// holds no entry of is in no line: one that broke off before its answer, a compaction that failed altogether, and a
+	// call that the SDK of a vendor made on its own.
+	ModelUse []ModelLine
+	// ToolUse has the calls for each tool, those that code made included, so their sum can be larger than Totals.ToolCalls.
+	// At most MaxToolLines lines have a name, sorted by it; one line without a name follows when there are more calls.
+	ToolUse []ToolLine
+	// Limit is the limit that ended the attempt. Zero with core.OutcomeLimit: not known.
+	Limit LimitKind
+	// Failure names what ended the attempt with an error. Nil with core.OutcomeFailed: not known.
+	Failure *Failure
 }
+
+// MaxToolLines is how many tools EndInput.ToolUse names.
+const MaxToolLines = 64
+
+// RunTotals counts the turns of an attempt and the calls that the model made in them.
+type RunTotals struct{ Turns, ToolCalls uint32 }
+
+// ModelLine is what one model of one connection was asked for in an attempt.
+type ModelLine struct {
+	Connection                                             [16]byte // the id of port.ConnectionRef
+	Model                                                  string   // the alias within the connection
+	Calls                                                  uint32
+	Input, CachedInput, CacheWrite, CacheWriteLong, Output uint64
+	// Reasoning is the part of Output spent on reasoning. Nil: none was reported, which is not the same as 0.
+	Reasoning *uint64
+	// AICreditsMilli is the AI credits of the calls in thousandths. Nil: not known for every call of the line.
+	AICreditsMilli *uint64
+	// Estimated says that the journal does not hold every count of the line as the provider reported it: a call without
+	// numbers, numbers that were estimated, or credits that are known for some calls only.
+	Estimated bool
+}
+
+// ToolLine counts the calls of one tool. An empty Name is the line of all other calls: the tools beyond MaxToolLines, and
+// the calls of names that are no tool of the run.
+type ToolLine struct {
+	Name  string
+	Calls uint32
+}
+
+// LimitKind names the limit that ended an attempt. The numbers are kept in journals and are never used again. 1 to 6 are
+// those of engine.Limit.
+type LimitKind uint8
+
+// The limits of a run.
+const (
+	LimitKindTurns   LimitKind = 1
+	LimitKindTime    LimitKind = 2
+	LimitKindTokens  LimitKind = 3
+	LimitKindMoney   LimitKind = 4
+	LimitKindCredits LimitKind = 5
+	LimitKindRepeat  LimitKind = 6
+	LimitKindReturns LimitKind = 7 // the proof was still missing after the last return to the model
+)
+
+// Failure names an error that ended an attempt, from closed lists.
+type Failure struct {
+	Class FailureClass
+	Code  FailureCode
+	// Tool is the name of the tool that the error came from. Empty: from none. No error that ends an attempt comes from a
+	// tool, so the engine leaves it and Object empty.
+	Tool   string
+	Object ObjectKind
+}
+
+// FailureClass is where the cause of a failure lies. The numbers are kept in journals and are never used again.
+type FailureClass uint8
+
+// The classes of failures.
+const (
+	FailureProvider   FailureClass = 1
+	FailureConnection FailureClass = 2
+	FailureRequest    FailureClass = 3
+	FailureProof      FailureClass = 4
+	FailurePlatform   FailureClass = 5
+)
+
+// FailureCode is what failed. The numbers are kept in journals and are never used again.
+type FailureCode uint8
+
+// The codes, by class.
+const (
+	FailureBusy              FailureCode = 1 // provider
+	FailureProviderDown      FailureCode = 2
+	FailureStream            FailureCode = 3
+	FailureCut               FailureCode = 4
+	FailureRouteMoved        FailureCode = 5
+	FailureLimitReached      FailureCode = 6 // connection
+	FailureLeaseUnavailable  FailureCode = 7
+	FailureConnectionRemoved FailureCode = 8
+	FailureProviderOff       FailureCode = 9
+	FailureHandleRejected    FailureCode = 10
+	FailureCapReached        FailureCode = 11
+	FailureAuthFailed        FailureCode = 12
+	FailureUnknownModel      FailureCode = 13
+	FailureBadRequest        FailureCode = 14 // request
+	FailureTooLong           FailureCode = 15
+	FailureCheckFaulty       FailureCode = 16 // proof
+	FailureCheckSilent       FailureCode = 17
+	FailureSandboxGone       FailureCode = 18 // platform
+	FailureOther             FailureCode = 19
+)
+
+// ObjectKind is the kind of object that a failed call was about. No kind is named yet.
+type ObjectKind uint8
+
+// ObjectNone says that no object was involved.
+const ObjectNone ObjectKind = 0
 
 // EndResult is what the transition "end" wrote (FG41, FG45).
 type EndResult struct {

@@ -51,6 +51,7 @@ type rig struct {
 	sandbox   Sandbox
 	sdk       func(l *Lifecycle, r engine.Run) (engine.Verdict, error) // the loop of runs with core.LoopSDK
 	doubt     []runstate.ChangeRow                                     // changes of earlier attempts
+	ends      []runstate.EndInput                                      // what every end handed to the store
 	sweeps    time.Duration                                            // how often a copy sweeps; 0 is every second
 	history   func(context.Context, core.OrgID) (int, error)           // the history days of the host; nil: none
 
@@ -187,10 +188,16 @@ func (r *rig) when(ready func() bool, later time.Duration, fn func()) {
 	})
 }
 
-// doubted adds changes to those that the store has, keeps back the rows of ended runs while they are away, and notes the parks.
+// doubted adds changes to those that the store has, keeps back the rows of ended runs while they are away, and notes the parks
+// and the ends.
 type doubted struct {
 	runstate.Store
 	r *rig
+}
+
+func (s doubted) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) (runstate.EndResult, error) {
+	s.r.ends = append(s.r.ends, in)
+	return s.Store.EndRun(ctx, f, in)
 }
 
 func (s doubted) ChangesOfOrder(ctx context.Context, org core.OrgID, id core.OrderID) ([]runstate.ChangeRow, error) {

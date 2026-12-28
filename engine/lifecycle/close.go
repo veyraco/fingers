@@ -28,6 +28,11 @@ type ending struct {
 	dueKind  core.DueKind
 	failure  string // the fingerprint of the error that ended the attempt; empty when no error did (FG16)
 	unread   bool   // the journal is not read: the run is not packed here
+
+	// The numbers of the end (runstate.EndInput). The close entry holds them, so a repeat hands over the same ones.
+	report *journalv1.RunReport // nil: not known
+	limit  runstate.LimitKind   // zero: no limit, or not known
+	what   *journalv1.Failure   // nil: no error, or not known
 }
 
 // entry is the close entry of an end: all that the row of the run and its order get after it. checkpoint names the saved
@@ -36,6 +41,7 @@ func (e ending) entry(checkpoint string, totals *journalv1.Totals) *journalv1.Cl
 	m := &journalv1.Close{
 		Outcome: uint32(e.outcome), EvidenceRef: e.evidence.ID, Totals: totals, OrderState: uint32(e.state),
 		DueKind: uint32(e.dueKind), CheckpointRef: checkpoint, FailureFingerprint: e.failure,
+		Report: e.report, Limit: uint32(e.limit), Failure: e.what,
 	}
 	if e.evidence.Digest != ([32]byte{}) {
 		m.EvidenceDigest = e.evidence.Digest[:]
@@ -52,6 +58,7 @@ func endingOf(m *journalv1.Close, kind core.ProofKind) ending {
 	e := ending{
 		outcome: core.Outcome(m.GetOutcome()), state: core.OrderState(m.GetOrderState()), dueKind: core.DueKind(m.GetDueKind()),
 		failure: m.GetFailureFingerprint(),
+		report:  m.GetReport(), limit: runstate.LimitKind(m.GetLimit()), what: m.GetFailure(),
 	}
 	if due := m.GetDueAt(); due != nil {
 		e.due = due.AsTime()
@@ -128,6 +135,7 @@ func (l *Lifecycle) end(
 		DueAt: e.due, DueKind: e.dueKind, LastEpoch: at.Epoch, LastNumber: at.Number, CheckpointRef: row.CheckpointRef,
 		FailureFingerprint: e.failure, JournalNotListed: notListed, Flags: flags,
 	}
+	e.numbers(&in)
 	if e.state == core.OrderDone {
 		if in.Evidence, err = evidenceBody(e.evidence); err != nil {
 			return engine.Ended, err

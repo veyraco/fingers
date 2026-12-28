@@ -281,6 +281,25 @@ func splitClose(m *journalv1.Close) *closePart {
 			Output:      t.GetOutput(),
 		}
 	}
+	part.Limit = m.GetLimit()
+	if r := m.GetReport(); r != nil {
+		part.Report = &reportPart{
+			Turns: r.GetTurns(), ToolCalls: r.GetToolCalls(),
+			ModelUse: each(r.GetModelUse(), func(l *journalv1.ModelLine) modelLinePart {
+				return modelLinePart{
+					Connection: uuidText(l.GetConnectionId()), Model: l.GetModel(), Calls: l.GetCalls(), Input: l.GetInput(),
+					CachedInput: l.GetCachedInput(), CacheWrite: l.GetCacheWrite(), CacheWriteLong: l.GetCacheWriteLong(),
+					Output: l.GetOutput(), Reasoning: l.Reasoning, AICreditsMilli: l.AiCreditsMilli, Estimated: l.GetEstimated(),
+				}
+			}),
+			ToolUse: each(r.GetToolUse(), func(l *journalv1.ToolLine) toolLinePart {
+				return toolLinePart{Name: l.GetName(), Calls: l.GetCalls()}
+			}),
+		}
+	}
+	if f := m.GetFailure(); f != nil {
+		part.Failure = &failurePart{Class: f.GetClass(), Code: f.GetCode(), Tool: f.GetTool(), ObjectKind: f.GetObjectKind()}
+	}
 	return part
 }
 

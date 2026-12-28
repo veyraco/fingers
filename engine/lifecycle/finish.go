@@ -79,9 +79,12 @@ func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, e
 	points := proof.Points
 	switch {
 	case proof.State == port.ProofProved:
-		return l.close(ctx, r, ending{outcome: core.OutcomeFinished, state: core.OrderDone, evidence: proof.Evidence}, 0)
+		done := ending{outcome: core.OutcomeFinished, state: core.OrderDone, evidence: proof.Evidence, report: report(entries)}
+		return l.close(ctx, r, done, 0)
 	case proof.State == port.ProofLater && !cutOff(r.LastStop()):
-		return l.close(ctx, r, waits(order, proof.Deadline, l.d.RT.Now()), 0)
+		later := waits(order, proof.Deadline, l.d.RT.Now())
+		later.report = report(entries)
+		return l.close(ctx, r, later, 0)
 	case proof.State == port.ProofLater: // half an answer is not a delivery
 		points = []string{texts.Get("engine/answer_unfinished.txt")}
 	}
@@ -90,7 +93,8 @@ func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, e
 		return engine.Ended, err
 	}
 	if returned >= maxReturns {
-		return l.close(ctx, r, ending{outcome: core.OutcomeLimit, state: core.OrderNotFinished}, 0)
+		spent := ending{outcome: core.OutcomeLimit, state: core.OrderNotFinished, report: report(entries), limit: runstate.LimitKindReturns}
+		return l.close(ctx, r, spent, 0)
 	}
 	notice := texts.Get("engine/proof_missing.txt") + "\n- " + strings.Join(points, "\n- ")
 	return engine.Continue, r.Inject(dialect.Block{Kind: dialect.BlockNotice, Text: []byte(notice)})
