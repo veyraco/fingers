@@ -260,6 +260,7 @@ func (a *actor) settle(why error) (Verdict, error) {
 		if err := a.closeCommands(); err != nil {
 			return Ended, err
 		}
+		cause.Incomplete = errors.Is(a.shut, journal.ErrChain) // a parked run whose journal lost entries (actor.unread)
 		return l.Fail(ctx, a, cause)
 	}
 	verdict, err := Parked, error(nil)

@@ -20,7 +20,7 @@ A turn makes two writes: the model's answer, before any tool that changes someth
 | 6 | flags | "Private data was read" and the hosts reached |
 | 7 | sdk | One batch of opaque session entries of a vendor's SDK, and the calls whose results it does not hold |
 | 8 | park | Reason, due time, saved files |
-| 9 | close | Outcome, evidence, totals, and what the rows of the run and its order get in the step after it |
+| 9 | close | Outcome, evidence, totals, what the rows of the run and its order get in the step after it, and the numbers, the limit and the failure that the end hands over |
 | 10 | session | Session entries kept byte for byte, and the large pictures that were taken out of them |
 | 11 | script_calls | Tool calls that code in the sandbox or a script made while a call of the model ran, and their results |
 | 12 | loop_start | The start of an external loop, written before it is sent; its position is the id of the start. The notices of its prompt |
@@ -52,6 +52,7 @@ unpacked without a difference.
 | `Compacted.calls` | The entry says nothing about the model calls that were made for the summary |
 | `SessionEntries.pictures` | Every line is whole. The export puts the pictures back into their lines, and refuses an entry whose picture the host does not have |
 | `Close.order_state` and the fields behind it | The entry is older than them. What the rows get then follows from the outcome |
+| `Close.report`, `limit`, `failure` | The numbers of the end, the limit that ended the attempt and the error that did are not known |
 
 An older version refuses a journal with a kind that it does not know, and keeps the bytes of a field that it does not know.
 
@@ -229,7 +230,7 @@ there are several, each of them says how many in `lines`, so a lost or repeated 
 | `approval` | kind 1 | A run goes on after it had waited for a person. `answers` names the `park` entry |
 | `correction` | kind 4 | One stop (`kind` 1) or steer (`kind` 2) message that was applied |
 | `compaction` | kind 5 | The summary and the facts added by code |
-| `close` | kind 9 | Outcome, evidence, totals, and what the rows get |
+| `close` | kind 9 | Outcome, evidence, totals, what the rows get, and the numbers, the limit and the failure of the end |
 
 **The outcome of a run comes from its row in the run store, never from the record.** A stopped run can be packed without a
 `close` entry.

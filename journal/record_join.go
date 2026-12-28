@@ -235,6 +235,7 @@ func joinToolCall(p *toolCallPart) (*journalv1.ToolCall, error) {
 		Effect:         p.Effect,
 		Scope:          p.Scope,
 		Target:         p.Target,
+		PlannedTool:    p.PlannedTool,
 	}, nil
 }
 
@@ -386,6 +387,27 @@ func joinClose(p *closePart) (proto.Message, error) {
 			CacheWrite:  t.CacheWrite,
 			Output:      t.Output,
 		}
+	}
+	m.Limit = p.Limit
+	if r := p.Report; r != nil {
+		m.Report = &journalv1.RunReport{Turns: r.Turns, ToolCalls: r.ToolCalls}
+		for _, l := range r.ModelUse {
+			connection, err := idBytes(l.Connection)
+			if err != nil {
+				return nil, err
+			}
+			m.Report.ModelUse = append(m.Report.ModelUse, &journalv1.ModelLine{
+				ConnectionId: connection, Model: l.Model, Calls: l.Calls, Input: l.Input, CachedInput: l.CachedInput,
+				CacheWrite: l.CacheWrite, CacheWriteLong: l.CacheWriteLong, Output: l.Output, Reasoning: l.Reasoning,
+				AiCreditsMilli: l.AICreditsMilli, Estimated: l.Estimated,
+			})
+		}
+		for _, l := range r.ToolUse {
+			m.Report.ToolUse = append(m.Report.ToolUse, &journalv1.ToolLine{Name: l.Name, Calls: l.Calls})
+		}
+	}
+	if f := p.Failure; f != nil {
+		m.Failure = &journalv1.Failure{Class: f.Class, Code: f.Code, Tool: f.Tool, ObjectKind: f.ObjectKind}
 	}
 	return m, nil
 }

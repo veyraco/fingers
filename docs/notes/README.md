@@ -67,3 +67,4 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-NEU-22-1.md](proposal-NEU-22-1.md) | The pool record of `route_moved`, the header `Veyra-Pool`, three switches and the reported cost, in the contracts of `dialect` and `port` | Ordered with the job and applied by NEU-22 |
 | [proposal-NEU-23-1.md](proposal-NEU-23-1.md) | The pool of a route in the engine: additions to `port`, to `engine.ContextRun`, to `prompt.Builder` and to the journal entry of an answer | Applied by NEU-23, to be confirmed |
 | [proposal-NEU-25-1.md](proposal-NEU-25-1.md) | The name constant, the registration and the summaries of the reasoning of the family `openai_responses` | Open |
+| [proposal-FX-90-1.md](proposal-FX-90-1.md) | The numbers of the end of a run in `runstate.EndInput` and in the close entry | Ordered with the job and applied by FX-90 |

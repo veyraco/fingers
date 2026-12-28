@@ -100,16 +100,20 @@ func (l plainLifecycle) Fail(ctx context.Context, r Run, cause Cause) (Verdict, 
 	case CauseStop:
 		outcome = core.OutcomeStopped
 	}
+	var limit runstate.LimitKind
+	if cause.Kind == CauseLimit {
+		limit = runstate.LimitKind(cause.Limit)
+	}
 	var at journal.Pos
 	if !cause.Unread {
 		var err error
-		if at, err = appendBody(r, journal.KindClose, &journalv1.Close{Outcome: uint32(outcome), Totals: r.Totals()}); err != nil {
+		if at, err = appendBody(r, journal.KindClose, &journalv1.Close{Outcome: uint32(outcome), Totals: r.Totals(), Limit: uint32(limit)}); err != nil {
 			return Ended, err
 		}
 	}
 	_, err := l.state(r).EndRun(ctx, r.Fence(), runstate.EndInput{
 		Org: r.Context().Org, Run: r.Context().Run, Order: r.Context().Order, Outcome: outcome, OrderState: core.OrderNotFinished,
-		LastEpoch: at.Epoch, LastNumber: at.Number, Flags: r.Flags(),
+		LastEpoch: at.Epoch, LastNumber: at.Number, Flags: r.Flags(), Limit: limit,
 	})
 	return Ended, err
 }

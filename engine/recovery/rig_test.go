@@ -61,6 +61,8 @@ type rig struct {
 	reads func(ref journal.Ref)
 	// recStates and engStates stand in front of the run store of the recovery, and of that of the engine.
 	recStates, engStates func(rt core.Runtime, s runstate.Store) runstate.Store
+	// lifeStates stands in front of the run store of the life cycle.
+	lifeStates func(s runstate.Store) runstate.Store
 
 	copies []*member
 	jobs   []*job
@@ -206,6 +208,10 @@ func (r *rig) add(name string, id byte) *member {
 	if r.recStates != nil {
 		recState = r.recStates(rt, state)
 	}
+	lifeState := runstate.Store(state)
+	if r.lifeStates != nil {
+		lifeState = r.lifeStates(state)
+	}
 	if r.engStates != nil {
 		engState = r.engStates(rt, state)
 	}
@@ -215,7 +221,7 @@ func (r *rig) add(name string, id byte) *member {
 		stored = watched{stored, r.reads}
 	}
 	m.life = lifecycle.New(lifecycle.Deps{
-		RT: rt, Lease: held, State: state, Journal: stored, Sealer: sealer, Objects: m.ports.Objects, Proof: m.ports.Proof,
+		RT: rt, Lease: held, State: lifeState, Journal: stored, Sealer: sealer, Objects: m.ports.Objects, Proof: m.ports.Proof,
 		Approvals: people{r},
 	})
 	var life engine.Lifecycle = m.life

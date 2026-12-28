@@ -232,6 +232,10 @@ message ToolCall {
   string arguments_error = 10;
   // The provider's namespace of the tool, where it has one.
   string namespace = 11;
+  // The tool that ran, when the call was planned under another name than the model wrote: the
+  // call went through the general tool of the catalogue. Empty otherwise, and in an entry that
+  // was written before the field, whose call counts under the written name.
+  string planned_tool = 12;
 }
 
 // Results is entry kind 3: the tool results of one turn.
@@ -389,6 +393,65 @@ message Close {
   string checkpoint_ref = 8;
   // What failed, in the short form that is compared with the attempts before (FG16).
   string failure_fingerprint = 9;
+  // The numbers of the end, counted from the entries of this journal (FG15, FG29). Not there:
+  // not known. An entry from before the field has none, and neither has the end of a run whose
+  // journal could not be read.
+  RunReport report = 10;
+  // The limit that ended the attempt: the numbers of runstate.LimitKind. 0: none, or not known.
+  uint32 limit = 11;
+  // What failed, from closed lists (W63). Not there: nothing failed, or not known.
+  Failure failure = 12;
+}
+
+// RunReport is what a whole run used, every copy that drove it included. It holds no text of a
+// prompt, of an argument or of a result.
+message RunReport {
+  uint32 turns = 1;
+  // The calls of the model. The calls that code made are not counted here.
+  uint32 tool_calls = 2;
+  // One line for each connection and model, sorted by both.
+  repeated ModelLine model_use = 3;
+  // One line for each tool name, sorted by name, at most 64 of them; then, when there is more,
+  // one line without a name for all other calls.
+  repeated ToolLine tool_use = 4;
+}
+
+// ModelLine is what one model of one connection was asked for in a run.
+message ModelLine {
+  bytes connection_id = 1;
+  string model = 2;
+  uint32 calls = 3;
+  uint64 input = 4;
+  uint64 cached_input = 5;
+  uint64 cache_write = 6;
+  uint64 cache_write_long = 7;
+  uint64 output = 8;
+  // The part of output spent on reasoning. Not there: none was reported.
+  optional uint64 reasoning = 9;
+  // Thousandths of an AI credit (GR101). Not there: not known for every call of the line.
+  optional uint64 ai_credits_milli = 10;
+  // The journal does not hold every count of the line as the provider reported it.
+  bool estimated = 11;
+}
+
+// ToolLine is how often one tool was called.
+message ToolLine {
+  // Empty: the line of all other calls.
+  string name = 1;
+  uint32 calls = 2;
+}
+
+// Failure names what ended an attempt with an error. All of it comes from closed lists, apart
+// from the tool name.
+message Failure {
+  // The numbers of runstate.FailureClass.
+  uint32 class = 1;
+  // The numbers of runstate.FailureCode.
+  uint32 code = 2;
+  // The tool that failed; empty when the error came from no tool.
+  string tool = 3;
+  // The numbers of runstate.ObjectKind. 0: no object.
+  uint32 object_kind = 4;
 }
 
 // Totals is what an attempt used.

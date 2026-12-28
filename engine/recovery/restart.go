@@ -46,10 +46,10 @@ func (t *takeover) restart(h *held, changes []runstate.ChangeRow) error {
 	}); err != nil {
 		return err
 	}
-	cause := engine.Cause{Kind: engine.CauseError, Err: ErrJournalLost}
+	cause := engine.Cause{Kind: engine.CauseError, Err: ErrJournalLost, Incomplete: true}
 	for _, s := range signals {
 		if s.Kind == journal.SignalStop {
-			cause = engine.Cause{Kind: engine.CauseStop}
+			cause = engine.Cause{Kind: engine.CauseStop, Incomplete: true}
 		}
 	}
 	if err := t.fail(h, cause); err != nil {

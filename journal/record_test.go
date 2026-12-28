@@ -465,6 +465,37 @@ func exampleRun(t *testing.T) *book {
 	return b
 }
 
+// The numbers of an end stay what they were in the record of the run.
+func TestRecordKeepsTheNumbersOfTheEnd(t *testing.T) {
+	reasoning, credits := uint64(4), uint64(0)
+	b := exampleRun(t)
+	b.add(2, journal.KindClose, &journalv1.Close{
+		Outcome: 2, OrderState: 3, Limit: 7,
+		Report: &journalv1.RunReport{
+			Turns: 2, ToolCalls: 1,
+			ModelUse: []*journalv1.ModelLine{{
+				ConnectionId: []byte{15: 4}, Model: "small", Calls: 2, Input: 100, CachedInput: 40, CacheWrite: 8, CacheWriteLong: 3,
+				Output: 10, Reasoning: &reasoning, AiCreditsMilli: &credits, Estimated: true,
+			}},
+			ToolUse: []*journalv1.ToolLine{{Name: "set", Calls: 1}, {Calls: 2}},
+		},
+		Failure: &journalv1.Failure{Class: 1, Code: 2, Tool: "set", ObjectKind: 1},
+	})
+	record := b.pack()
+	for _, line := range lines(t, record) {
+		if line["body"] != nil { // the lines say the numbers themselves, not a copy of the body
+			t.Errorf("the lines do not say everything: %v", line)
+		}
+	}
+	entries, err := unpack(t, b.ref, record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := same(entries, b.wrote); diff != "" {
+		t.Errorf("read back: %s", diff)
+	}
+}
+
 // The example in the documentation is the format: a record that was written must be
 // readable for ever, so a difference here is a new version, not a change of the example.
 func TestRecordEqualsTheDocumentedExample(t *testing.T) {

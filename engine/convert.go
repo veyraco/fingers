@@ -54,6 +54,9 @@ func answerBody(turn core.Turn, a *answer, call core.CallID, c port.ConnectionRe
 				if k := &planned[i]; uint32(k.Call.Number) == number {
 					call.Key, call.Digest = k.Key.String(), k.Plan.Digest[:]
 					call.Effect, call.Scope, call.Target = uint32(k.Plan.Effect), uint32(k.Plan.Scope), k.Plan.Target
+					if k.Plan.Tool != call.Tool {
+						call.PlannedTool = k.Plan.Tool
+					}
 				}
 			}
 			part.Part, part.Signature = &journalv1.AnswerPart_ToolCall{ToolCall: call}, p.Opaque
