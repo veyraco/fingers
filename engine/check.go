@@ -53,7 +53,10 @@ func (a *actor) allowed() error {
 
 // granted implements host: an emergency stop and the access of the person the run acts for (AD21, RC93). It is asked at the
 // start of a turn, twice for each call of a tool, and before each try of a model step, also of one that a compaction makes (Ready).
-// Both answers lie in memory. An emergency stop goes first when both hold. Whether the shard goes to another copy is not asked
+// Both answers lie in memory. An emergency stop goes first when both hold.
+//
+// Here the run that grew above its approved size stops too (journal.SignalSizeGrew, RC80): what runs ends, nothing new starts,
+// and the run parks until a person has answered the new quote. Whether the shard goes to another copy is not asked
 // here: a turn that began ends in the copy that leaves.
 func (a *actor) granted() error {
 	if stopped, why := a.e.d.Defs.Stopped(a.rc.Manifest); stopped {
@@ -61,6 +64,12 @@ func (a *actor) granted() error {
 	}
 	if ok, why := a.e.d.Access.StillAllowed(a.rc); !ok {
 		return parks(core.ParkNeedsApprovalAgain, why)
+	}
+	a.box.mu.Lock()
+	grown := a.box.grown
+	a.box.mu.Unlock()
+	if grown {
+		return parks(core.ParkQuote, "the work is larger than approved: a person has to answer")
 	}
 	return nil
 }
@@ -196,10 +205,16 @@ type mailbox struct {
 	yes     bool          // the yes was given
 	idle    time.Duration // since when the run only waits; negative while it does something
 	dropped bool          // the conversation was given up in the meantime
+	// The size of a run is asked about once (RC80): quoted says that the question was raised, and every later
+	// journal.SignalSizeGrew is nothing. grown says that the run has still to park for it, and grownID names the signal as
+	// long as no entry of the journal does; while it does, the row does not count the signal as applied (acknowledge).
+	quoted, grown bool
+	grownID       [16]byte
 }
 
-// heard is a steer message.
+// heard is a signal that waits for the end of the turn: a steer message, or the answer to keep the approved size.
 type heard struct {
+	kind uint8
 	id   [16]byte
 	text []byte
 }
@@ -248,7 +263,7 @@ func (a *actor) sort(signals []journal.Signal, seq int32) (failed error) {
 			continue
 		}
 		var text []byte
-		if s.Kind == journal.SignalSteer {
+		if s.Kind == journal.SignalSteer || s.Kind == journal.SignalFinishSmaller {
 			var err error
 			if text, err = journal.OpenSignal(a.e.d.Sealer, a.ref, s.Body); err != nil {
 				failed = err
@@ -263,8 +278,10 @@ func (a *actor) sort(signals []journal.Signal, seq int32) (failed error) {
 				a.box.stop, a.box.stopAt = &s, a.e.d.RT.Steady()
 			}
 			stop = true
-		case s.Kind == journal.SignalSteer:
-			a.box.waiting = append(a.box.waiting, heard{s.ID, text})
+		case s.Kind == journal.SignalSteer || s.Kind == journal.SignalFinishSmaller:
+			a.box.waiting = append(a.box.waiting, heard{s.Kind, s.ID, text})
+		case s.Kind == journal.SignalSizeGrew && !a.box.quoted: // nothing halts: the call that runs ends first
+			a.box.quoted, a.box.grown, a.box.grownID = true, true, s.ID
 		}
 		a.box.seen[s.ID] = true
 		a.box.mu.Unlock()
@@ -334,9 +351,14 @@ func (a *actor) steer(ctx context.Context) ([]message, error) {
 		entry := &journalv1.Steer{}
 		for _, h := range waiting {
 			entry.Signals = append(entry.Signals, &journalv1.AppliedSignal{
-				SignalId: h.id[:], Kind: uint32(journal.SignalSteer), Text: h.text,
+				SignalId: h.id[:], Kind: uint32(h.kind), Text: h.text,
 			})
-			out = append(out, message{id: core.FormatID(h.id), block: messageBlock(dialect.BlockSteer, h.text, nil)})
+			switch {
+			case h.kind == journal.SignalSteer:
+				out = append(out, message{id: core.FormatID(h.id), block: messageBlock(dialect.BlockSteer, h.text, nil)})
+			case len(h.text) > 0:
+				out = append(out, message{id: core.FormatID(h.id), block: prompt.FinishSmaller(string(h.text))})
+			}
 		}
 		if _, err := a.append(journal.KindSteer, entry); err != nil {
 			return nil, err
@@ -347,7 +369,10 @@ func (a *actor) steer(ctx context.Context) ([]message, error) {
 
 // acknowledge says in the row of the run which signals were applied.
 func (a *actor) acknowledge(ctx context.Context, listed int32) error {
-	if listed <= a.acked {
+	a.box.mu.Lock()
+	unwritten := a.box.grown && a.box.grownID != [16]byte{} // the journal does not name the signal yet: a crash must not lose it
+	a.box.mu.Unlock()
+	if unwritten || listed <= a.acked {
 		return nil
 	}
 	if err := a.state.AckSignals(ctx, a.fence, a.ref.Org, a.ref.Run, listed); err != nil {
@@ -355,6 +380,22 @@ func (a *actor) acknowledge(ctx context.Context, listed int32) error {
 	}
 	a.acked = listed
 	return nil
+}
+
+// recordGrown writes into the journal, in front of the park entry, that the run heard that it grew. From there on the
+// journal keeps the question, so that no copy raises it a second time and none goes on without its answer (history, catchUp).
+func (a *actor) recordGrown() error {
+	a.box.mu.Lock()
+	id := a.box.grownID
+	a.box.grown, a.box.grownID = false, [16]byte{}
+	a.box.mu.Unlock()
+	if id == [16]byte{} {
+		return nil
+	}
+	_, err := a.append(journal.KindSteer, &journalv1.Steer{Signals: []*journalv1.AppliedSignal{
+		{SignalId: id[:], Kind: uint32(journal.SignalSizeGrew)},
+	}})
+	return err
 }
 
 // recordStop writes the stop into the journal. Messages that still wait stay where they are: nobody reads them any more

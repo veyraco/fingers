@@ -100,6 +100,8 @@ type actor struct {
 	flagsRead atomic.Pointer[runstate.Flags]
 
 	began time.Duration // when the run got its place here, on the steady clock
+	// placed says that the row waited for a place when the run was begun: it is new, or the platform let it go on.
+	placed bool
 	// byRow says that a stop ends the run by its row alone: its journal is not read and no entry is written.
 	byRow      bool
 	leaves     bool          // the shard was leaving when the run asked last; the lock of the engine guards it
@@ -282,7 +284,13 @@ func (a *actor) settle(why error) (Verdict, error) {
 		}
 	case onPurpose && end.park != 0:
 		a.earlier = end.earlier
-		if err = l.Park(ctx, a, end.park, time.Time{}, end.note); errors.Is(err, runstate.ErrState) {
+		if end.park == core.ParkQuote {
+			err = a.recordGrown()
+		}
+		if err == nil {
+			err = l.Park(ctx, a, end.park, time.Time{}, end.note)
+		}
+		if errors.Is(err, runstate.ErrState) {
 			// Somebody closed the order in the meantime. Nobody would wake the run any more, so it ends.
 			verdict, err = fail(Cause{Kind: CauseStop})
 		} else if err == nil && end.park == core.ParkEarlierPayment {
@@ -391,7 +399,7 @@ func (a *actor) begin() error {
 	case err != nil:
 		return err
 	}
-	a.row = row
+	a.row, a.placed = row, before == core.RunPlaced
 	var entries []journal.Entry
 	if a.taken != nil {
 		entries, a.last, a.taken.Entries = a.taken.Entries, a.taken.Last, nil
@@ -546,6 +554,12 @@ func (a *actor) catchUp(ctx context.Context, entries []journal.Entry, p *past) e
 		a.box.seen[id] = true
 	}
 	a.box.waiting = slices.DeleteFunc(a.box.waiting, func(h heard) bool { return p.applied[h.id] })
+	if p.quote != quoteNone {
+		// The run heard that it grew. It parks, or parks again, when a copy died in front of the park entry, or behind it
+		// and in front of the row. A run that the platform let go on has its answer.
+		a.box.quoted, a.box.grownID = true, [16]byte{}
+		a.box.grown = p.quote == quoteAsked || p.quote == quoteWaits && !a.placed
+	}
 	if a.box.stop != nil && p.applied[a.box.stop.ID] {
 		a.box.stop = nil
 	}

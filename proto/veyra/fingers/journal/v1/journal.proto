@@ -290,7 +290,7 @@ message Steer {
 message AppliedSignal {
   // The id of the message (journal.Signal).
   bytes signal_id = 1;
-  // 1 stop, 2 steer: the numbers of journal.SignalStop and journal.SignalSteer.
+  // 1 stop, 2 steer, 3 size grew, 4 finish smaller: the numbers of the Signal constants of package journal.
   uint32 kind = 2;
   bytes text = 3;
   // Who sent it: the id of the person or service, never a name.

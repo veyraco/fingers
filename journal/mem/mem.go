@@ -183,7 +183,7 @@ func (s *Store) Drop(ctx context.Context, ref journal.Ref) error {
 // Put stores one signal. The same signal again changes nothing; another one under the same id
 // is a journal.ErrTaken.
 func (s *Store) Put(ctx context.Context, ref journal.Ref, sig journal.Signal) error {
-	if sig.Kind != journal.SignalStop && sig.Kind != journal.SignalSteer {
+	if sig.Kind < journal.SignalStop || sig.Kind > journal.SignalFinishSmaller {
 		return fmt.Errorf("journal: signal of kind %d", sig.Kind)
 	}
 	return s.write(ctx, PointSignalBefore, PointSignalAfter, func() error {

@@ -136,17 +136,21 @@ const (
 	// ParkNoProgress means the run was taken over again and again without getting further (runstate.MaxTries). Its journal is
 	// not read, so the park has no entry. Only the answer of a person ends the wait: go on, or stop.
 	ParkNoProgress ParkReason = 18
+	// ParkQuote means the work grew above the size that was approved, and the run waits for its new quote (RC80). It parked at
+	// journal.SignalSizeGrew, and its order is not released until somebody answered.
+	ParkQuote ParkReason = 19
 )
 
 // Valid reports whether r is one of the reasons above.
-func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkNoProgress }
+func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkQuote }
 
 // String returns the name used in logs.
 func (r ParkReason) String() string {
 	return enumName(uint8(r), "approval", "answer", "sub_job", "budget_lease", "connection_removed",
 		"provider_down", "usage_quota_down", "needs_approval_again", "change_unknown", "idle",
 		"journal_unavailable", "emergency_stop", "organization_move", "service_down", "model_connection",
-		"host_holds", "earlier_payment", "no_progress")
+		"host_holds", "earlier_payment", "no_progress",
+		"quote")
 }
 
 // Money says whether a change moves money. A tool without the mark, a row that is older than the mark and a gateway that
@@ -179,7 +183,8 @@ type OrderState uint8
 
 // The order states of FG11.
 const (
-	// OrderNotReleased is not released for work yet; the engine never meets such an order.
+	// OrderNotReleased is not released for work: not yet, or not any more because its run waits for a new quote (ParkQuote,
+	// RC80). The engine meets such an order only in the second case.
 	OrderNotReleased OrderState = 1
 	// OrderQueued waits for admission by the host (FG43).
 	OrderQueued OrderState = 2

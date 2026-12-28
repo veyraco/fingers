@@ -95,13 +95,13 @@ type Entry struct {
 	Body []byte    // sealed
 }
 
-// Signal is a stop or steer message for a run (S-072, FP5). Whoever serves the people
+// Signal is a message for a run: a stop, a steer message or one about its size (S-072, FP5). Whoever serves the people
 // who watch the run writes it; the holder of the run reads it and writes the steer entry
 // that names its id when it applies the message.
 type Signal struct {
 	ID   [16]byte // ids of one run sort by time
-	Kind uint8    // SignalStop or SignalSteer
-	Body []byte   // sealed like an entry body; empty for a stop
+	Kind uint8    // one of the Signal constants
+	Body []byte   // sealed like an entry body; empty for a stop and for SignalSizeGrew
 }
 
 // The kinds of signals.
@@ -110,6 +110,12 @@ const (
 	SignalStop uint8 = 1
 	// SignalSteer carries a message a person sent while the job runs.
 	SignalSteer uint8 = 2
+	// SignalSizeGrew says that the work counts larger than the size that was approved (RC80). The call that runs ends
+	// first, then the run parks with core.ParkQuote. One per run has an effect: a second one is nothing.
+	SignalSizeGrew uint8 = 3
+	// SignalFinishSmaller answers it: the run keeps the approved size. Its body is the bound as the model reads it
+	// (for example "5 files"). The sender stores it before it gives the parked run its place again.
+	SignalFinishSmaller uint8 = 4
 )
 
 // Store is the journal store: the four operations of FG36. The engine is the only

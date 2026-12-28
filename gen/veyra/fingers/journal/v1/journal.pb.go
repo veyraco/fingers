@@ -1751,7 +1751,7 @@ type AppliedSignal struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The id of the message (journal.Signal).
 	SignalId []byte `protobuf:"bytes,1,opt,name=signal_id,json=signalId,proto3" json:"signal_id,omitempty"`
-	// 1 stop, 2 steer: the numbers of journal.SignalStop and journal.SignalSteer.
+	// 1 stop, 2 steer, 3 size grew, 4 finish smaller: the numbers of the Signal constants of package journal.
 	Kind uint32 `protobuf:"varint,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	Text []byte `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
 	// Who sent it: the id of the person or service, never a name.

@@ -1,0 +1,1 @@
+Notice: the approved size stays. Bring the result to at most {{bound}}, or hand in what is complete at that size.
