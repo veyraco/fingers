@@ -55,6 +55,10 @@ type rig struct {
 	plan func(call port.ToolCall) (port.ToolCall, error)
 	// The journals do not let recovery read, or write.
 	noRead, noWrite bool
+	// refuses keeps the journals from taking one kind of entry of a copy in recovery. appended is told of every entry that
+	// they took.
+	refuses  func(by string, kind journal.Kind) bool
+	appended func(by string, kind journal.Kind)
 	// onRead and onAsk are told before a copy reads a journal in recovery, and before it asks a model.
 	onRead, onAsk func(by string, run core.RunID)
 	// reads is told of every journal that an engine or its life cycle reads.
@@ -310,10 +314,16 @@ func (s shaky) Read(ctx context.Context, ref journal.Ref, from journal.Pos, yiel
 }
 
 func (s shaky) Append(ctx context.Context, ref journal.Ref, e journal.Entry) error {
-	if s.r.noWrite {
+	if s.r.noWrite || s.r.w.Killed(s.by) || s.r.refuses != nil && s.r.refuses(s.by, e.Kind) {
 		return errAway
 	}
-	return s.Store.Append(ctx, ref, e)
+	err := s.Store.Append(ctx, ref, e)
+	if err == nil && s.r.appended != nil {
+		if s.r.appended(s.by, e.Kind); s.r.w.Killed(s.by) {
+			return errAway // the copy died in the middle of the write and never heard of it
+		}
+	}
+	return err
 }
 
 // closing notes the keys that an owner was asked to close, and the calls that came too late for it.
