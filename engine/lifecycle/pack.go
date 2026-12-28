@@ -94,9 +94,6 @@ func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 		}
 		if noted := (journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}); seen.last.Before(noted) {
 			err = fmt.Errorf("%w: it ends at %s, and the row of the run names %s", journal.ErrChain, seen.last, noted)
-			if both, _ := marked(l.d.Sealer, ref, seen.read); both {
-				l.alarm(ref, errNotedLoss)
-			}
 		} else {
 			lost, err = marked(l.d.Sealer, ref, seen.read)
 		}
@@ -118,6 +115,12 @@ func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 // record that is there already was counted when it was written, by this or by salvage.
 func (l *Lifecycle) store(ctx context.Context, ref journal.Ref, record io.Reader, lost bool) error {
 	counted := !lost
+	if lost {
+		var err error
+		if counted, err = l.packed(ctx, ref); err != nil {
+			return err
+		}
+	}
 	if err := l.d.Objects.Put(ctx, ref.Org, RecordKey(ref), record); err != nil {
 		return err
 	}

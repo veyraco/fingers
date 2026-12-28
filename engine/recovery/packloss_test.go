@@ -104,10 +104,13 @@ func TestPackingCountsAStoppedRestartOnce(t *testing.T) {
 					if first := j.rowOf(j.runs[0]); first.Outcome != core.OutcomeStopped || marks(j) != 1 {
 						return fmt.Errorf("the outcome is %s, %d open entries carry the mark", first.Outcome, marks(j))
 					}
+					if err := countedOnce(r, j); err != nil {
+						return err
+					}
 					if _, last := counted(r); !strings.Contains(last, c.says) {
 						return fmt.Errorf("the count says %q", last)
 					}
-					return countedOnce(r, j)
+					return nil
 				}
 			})
 		})
