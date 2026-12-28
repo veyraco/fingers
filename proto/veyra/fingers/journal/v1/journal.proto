@@ -232,6 +232,10 @@ message ToolCall {
   string arguments_error = 10;
   // The provider's namespace of the tool, where it has one.
   string namespace = 11;
+  // The tool that ran, when the call was planned under another name than the model wrote: the
+  // call went through the general tool of the catalogue. Empty otherwise, and in an entry that
+  // was written before the field, whose call counts under the written name.
+  string planned_tool = 12;
 }
 
 // Results is entry kind 3: the tool results of one turn.

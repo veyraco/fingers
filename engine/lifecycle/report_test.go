@@ -15,6 +15,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/fake"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
@@ -171,6 +172,16 @@ func TestFailureAndLimitNames(t *testing.T) {
 	}{
 		{port.ErrBusy{}, runstate.FailureProvider, runstate.FailureBusy},
 		{fmt.Errorf("step: %w", port.ErrProviderDown{}), runstate.FailureProvider, runstate.FailureProviderDown},
+		{port.ErrCut{}, runstate.FailureProvider, runstate.FailureCut},
+		{port.ErrRouteMoved{}, runstate.FailureProvider, runstate.FailureRouteMoved},
+		{port.ErrLimitReached{}, runstate.FailureConnection, runstate.FailureLimitReached},
+		{port.ErrLeaseUnavailable{}, runstate.FailureConnection, runstate.FailureLeaseUnavailable},
+		{port.ErrConnectionRemoved{}, runstate.FailureConnection, runstate.FailureConnectionRemoved},
+		{port.ErrProviderOff{}, runstate.FailureConnection, runstate.FailureProviderOff},
+		{port.ErrHandleRejected{}, runstate.FailureConnection, runstate.FailureHandleRejected},
+		{port.ErrCapReached{}, runstate.FailureConnection, runstate.FailureCapReached},
+		{port.ErrUnknownModel{}, runstate.FailureConnection, runstate.FailureUnknownModel},
+		{port.ErrBadRequest{}, runstate.FailureRequest, runstate.FailureBadRequest},
 		{&dialect.StreamError{}, runstate.FailureProvider, runstate.FailureStream},
 		{port.ErrAuthFailed{}, runstate.FailureConnection, runstate.FailureAuthFailed},
 		{port.ErrTooLong{}, runstate.FailureRequest, runstate.FailureTooLong},
@@ -192,5 +203,110 @@ func TestFailureAndLimitNames(t *testing.T) {
 		if uint8(limit) != uint8(kind) {
 			t.Errorf("the limit %d is kept as %d", limit, kind)
 		}
+	}
+}
+
+// The end that the life cycle makes of an error or of a limit hands over the numbers, the limit and the failure, and a
+// repeat of it, which reads them from the close entry, hands over the same bytes.
+func TestEndOfAFailedRunHandsOverItsNumbers(t *testing.T) {
+	for name, c := range map[string]struct {
+		cause   engine.Cause
+		limit   runstate.LimitKind
+		failure *runstate.Failure
+	}{
+		"an error": {
+			engine.Cause{Kind: engine.CauseError, Err: port.ErrProviderDown{}}, 0,
+			&runstate.Failure{Class: runstate.FailureProvider, Code: runstate.FailureProviderDown},
+		},
+		"a limit": {engine.Cause{Kind: engine.CauseLimit, Limit: engine.LimitTokens}, runstate.LimitKindTokens, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, time.Minute, nil, func(r *rig) func() {
+				r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+					usage := &journalv1.Usage{Input: 100, Output: 10}
+					must(appendEntry(run, journal.KindAnswer, answered(1, "small", usage, called(1, "set"))))
+					for range 2 {
+						if v, err := l.Fail(context.Background(), run, c.cause); v != engine.Ended || err != nil {
+							t.Errorf("the run ended with %d and %v", v, err)
+						}
+					}
+					return engine.Ended, nil
+				}
+				r.add("a", 1)
+				r.place(core.LoopSDK, nil)
+				return func() {
+					if len(r.ends) != 2 {
+						t.Fatalf("%d ends", len(r.ends))
+					}
+					first := r.ends[0]
+					if first.Totals == nil || *first.Totals != (runstate.RunTotals{Turns: 1, ToolCalls: 1}) {
+						t.Errorf("the totals are %+v", first.Totals)
+					}
+					if len(first.ModelUse) != 1 || first.ModelUse[0].Input != 100 || first.ModelUse[0].Calls != 1 {
+						t.Errorf("the use of models is %s", encoded(first.ModelUse))
+					}
+					if first.Limit != c.limit || encoded(first.Failure) != encoded(c.failure) {
+						t.Errorf("the limit is %d and the failure %s, want %d and %s",
+							first.Limit, encoded(first.Failure), c.limit, encoded(c.failure))
+					}
+					if encoded(first) != encoded(r.ends[1]) {
+						t.Errorf("the first end handed over\n%s\nand the second\n%s", encoded(first), encoded(r.ends[1]))
+					}
+				}
+			})
+		})
+	}
+}
+
+// Calls through the general tool of the catalogue count under the tools that ran, those of the model and those of code.
+func TestToolsBehindTheGeneralToolHaveTheirOwnLines(t *testing.T) {
+	const run = "tools__run" // the general tool of the fake catalogue
+	through := func(tool, id string) []byte {
+		return []byte(fmt.Sprintf(`{"name":%q,"arguments":%s}`, tool, arguments(id)))
+	}
+	sought := tool("look", core.EffectReads)
+	sought.Core = false
+	script := fake.Tool{
+		Def:    port.ToolDef{Name: fake.ScriptTool, Description: "Runs a script", Schema: []byte(`{"type":"object"}`)},
+		Effect: core.EffectReads, Scope: core.ScopeInside, Core: true,
+	}
+	for name, c := range map[string]struct {
+		calls []fake.Part
+		want  []runstate.ToolLine
+	}{
+		"of the model": {
+			[]fake.Part{fake.Call("c1", run, string(through("set", "1"))), fake.Call("c2", run, string(through("look", "2")))},
+			[]runstate.ToolLine{{Name: "look", Calls: 1}, {Name: "set", Calls: 1}},
+		},
+		"of code": {
+			[]fake.Part{fake.Call("c1", fake.ScriptTool, `{"code":"try","tools":["set","look","tools__run"]}`)},
+			[]runstate.ToolLine{{Name: "look", Calls: 1}, {Name: fake.ScriptTool, Calls: 1}, {Name: "set", Calls: 1}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 5*time.Minute, []fake.Tool{sets(), sought, script}, func(r *rig) func() {
+				r.scripts = fake.NewScripts(map[string]fake.ScriptCode{
+					"try": func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+						ask(port.ScriptQuestion{Tool: run, Arguments: through("set", "1")},
+							port.ScriptQuestion{Tool: run, Arguments: through("look", "2")})
+						return "done", ""
+					},
+				})
+				r.add("a", 1)
+				r.place(core.LoopEngine, nil)
+				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+				answer := r.says()
+				answer.Parts = c.calls
+				check(r.script.Add(answer, r.says(allDone)))
+				return func() {
+					if len(r.ends) == 0 {
+						t.Fatal("the run did not end")
+					}
+					if got := r.ends[len(r.ends)-1].ToolUse; encoded(got) != encoded(c.want) {
+						t.Errorf("the use of tools is %s, want %s", encoded(got), encoded(c.want))
+					}
+				}
+			})
+		})
 	}
 }
