@@ -404,12 +404,14 @@ func (o OrderRow) CancelledWithPlacer() bool { return o.PlacerEnded && o.State =
 // on, wait or be tried again, and when its run was stopped. Done stays done, and a run that failed by itself or came to a limit
 // leaves it not finished (FG49).
 //
-// A parked order can be closed by a run that had done its work, finished or waiting for proof: its close entry landed, the
-// engine never heard so and parked it, and the end by that entry comes later. The order is closed as if the run had not
-// parked. No other move of a parked order is added (OrderMayMove).
+// The order of a parked run can be closed by a run that had done its work, finished or waiting for proof: its close entry
+// landed, the engine never heard so and parked it, and the end by that entry comes later. That order is parked, or not
+// released while the run waits for a new quote (ParkQuote), or queued once the quote is approved. It is closed as if the run
+// had not parked. No other move of such an order is added (OrderMayMove).
 func (o OrderRow) CloseWith(outcome core.Outcome, want core.OrderState) (core.OrderState, error) {
 	now := o.State
-	if now == core.OrderParked && (outcome == core.OutcomeFinished || outcome == core.OutcomeWaitingForProof) {
+	done := outcome == core.OutcomeFinished || outcome == core.OutcomeWaitingForProof
+	if done && (now == core.OrderParked || now == core.OrderNotReleased || now == core.OrderQueued) {
 		now = core.OrderRunning
 	}
 	next, err := OrderAfterEnd(now, want)
