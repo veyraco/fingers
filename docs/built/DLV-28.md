@@ -24,6 +24,12 @@
   the reading of the journal for each state of the question.
 - `prompt/sections_test.go`: the line.
 
+## Red side
+
+CI run 52316413240 ran the tests with a commit in which the engine ignored that a run grew, taken back by the next
+commit. `TestARunThatGrowsWaitsForItsQuote` (both answers), `TestTheQuestionAboutTheSizeSurvivesATakeover` and
+`TestACopyDiesInFrontOfThePark` failed: the run ended instead of parking.
+
 ## Not covered
 
 - A run that delivers without another step after the signal does not park. A platform looks at the size of a delivery.
