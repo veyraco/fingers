@@ -215,7 +215,6 @@ type past struct {
 	applied  map[[16]byte]bool   // the signals that steer entries name
 	quote    quote               // how far the question about the size of the run came (RC80)
 	quoteAt  journal.Pos         // of the park entry for the quote
-	outcome  core.Outcome        // what the close entry says; zero without one
 	silent   bool                // the conversation ends with an answer that asks for nothing
 	repeated []core.Digest       // the calls that got the result of a change of an earlier attempt
 	used     map[core.Digest]int // the calls that got their result since the run parked last, or since it began, by digest
@@ -424,8 +423,6 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			}
 		case *journalv1.Compacted:
 			p.compact(m)
-		case *journalv1.Close:
-			p.outcome = core.Outcome(m.GetOutcome())
 		case *journalv1.Flags:
 			p.flag(m.GetPrivateRead(), m.GetHosts())
 		case *journalv1.ScriptCalls: // the model saw neither the calls nor the results, so they add no block

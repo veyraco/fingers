@@ -379,11 +379,13 @@ func (a *actor) alone() error {
 	return nil
 }
 
-// errOldRow means that there is nothing to do: the row of the run was read before the run parked or ended, or the run is
-// left for the next holder of the shard before it was begun.
+// errOldRow means that there is nothing left to do: the row of the run was read before the run parked or ended, the run is
+// left for the next holder of the shard before it was begun, or its journal holds its close entry and the run was ended by it.
 var errOldRow = errors.New("engine: the run has parked or ended")
 
-// begin takes the run up: a new one, one that was parked, or one that recovery hands over.
+// begin takes the run up: a new one, one that was parked, or one that recovery hands over. A run whose journal holds a close
+// entry is not taken up: it is ended by that entry (actor.endByEntry) before anything is written into its journal, a step is
+// taken or a call is made. So it is also when every confirmation of the entry was lost and a person says go on.
 func (a *actor) begin() error {
 	ctx, before := a.halt.write, a.row.State
 	if before == core.RunPlaced {
@@ -418,6 +420,15 @@ func (a *actor) begin() error {
 			a.e.recoverAgain(a.shard, a)
 			return ErrLost // another copy ran it, and what became of its last calls is for recovery to find out
 		}
+	}
+	// Before know: what fails from here on closes the run, and no second close entry is written behind the first.
+	if o, closed, err := closeOf(entries); err != nil {
+		return unavailable(err)
+	} else if closed {
+		if err := a.endByEntry(o, entries); err != nil {
+			return err
+		}
+		return errOldRow
 	}
 	if err := a.know(ctx); err != nil {
 		return err
@@ -1270,8 +1281,11 @@ func (a *actor) visit() (Verdict, error) {
 		return Ended, a.unread(unavailable(err))
 	}
 	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
-	if p.ended == journal.KindClose {
-		return a.closed(p.outcome, entries)
+	switch o, closed, err := closeOf(entries); {
+	case err != nil:
+		return Ended, a.unread(unavailable(err))
+	case closed:
+		return a.closed(o, entries)
 	}
 	a.totals = p.totals
 	if err := a.catchUp(a.halt.write, entries, p); err != nil {
@@ -1327,25 +1341,56 @@ func (a *actor) unread(why error) error {
 	return why
 }
 
-// closed looks at a parked run whose journal ends with its close entry. Either the row was read before the run ended, or the
-// copy that closed the run died before it ended it. Only a stop closes a run that is parked, so for a stop the life cycle
-// makes the end again, as recovery does (Lifecycle.Settle), without a second entry; a run that has ended stays as it is.
+// closeOf reports whether the journal holds the close entry of the run, and the outcome that it says. It is the end of the
+// run (RC70): what may stand behind it changes nothing.
+func closeOf(entries []journal.Entry) (o core.Outcome, closed bool, err error) {
+	i := slices.IndexFunc(entries, func(e journal.Entry) bool { return e.Kind == journal.KindClose })
+	if i < 0 {
+		return 0, false, nil
+	}
+	body, err := journal.DecodeBody(journal.KindClose, entries[i].Body)
+	if err != nil {
+		return 0, false, fmt.Errorf("engine: entry %s: %w", entries[i].Pos, err)
+	}
+	m, ok := body.(*journalv1.Close)
+	if !ok {
+		return 0, false, fmt.Errorf("engine: entry %s: %T is no close entry", entries[i].Pos, body)
+	}
+	return core.Outcome(m.GetOutcome()), true, nil
+}
+
+// closed looks at a parked run whose journal holds its close entry. Either the row was read before the run ended, or the
+// copy that closed the run died before it ended it, or it never heard that the entry landed and parked the run by its row
+// alone. A look ends the run only for a stop; any other close entry ends it when somebody gives it a place again (actor.begin).
 func (a *actor) closed(o core.Outcome, entries []journal.Entry) (Verdict, error) {
 	if o != core.OutcomeStopped {
 		return Continue, nil
 	}
+	if err := a.endByEntry(o, entries); err != nil {
+		return Lost, err
+	}
+	return Continue, nil
+}
+
+// endByEntry ends a run by the close entry of its journal: the life cycle makes the end again, as recovery does
+// (Lifecycle.Settle), without a second entry, so the row, the totals and the reason come from the entry. A run that has ended
+// stays as it is. An error means that the run is lost. After any other failure the run is as it was, and it is looked at again.
+func (a *actor) endByEntry(o core.Outcome, entries []journal.Entry) error {
 	settled, err := a.e.h.Lifecycle.Settle(a.halt.write, a.fence, a.row, entries)
 	if err == nil && !settled { // what stands in for a missing life cycle settles nothing
+		if p, bad := history(entries, a.get); bad == nil {
+			a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
+		}
 		_, err = a.state.EndRun(a.halt.write, a.fence, runstate.EndInput{
 			Org: a.ref.Org, Run: a.ref.Run, Order: a.row.Order, Outcome: o, OrderState: core.OrderNotFinished,
 			LastEpoch: a.last.Epoch, LastNumber: a.last.Number, Flags: a.Flags(),
 		})
 	}
 	if errors.Is(err, ErrLost) {
-		return Lost, err
+		return err
 	}
 	a.e.caught(err) // the run is closed, so nothing else is written; a sweep looks at it again when it did not end
-	return Continue, nil
+	return nil
 }
 
 // opening implements host.
