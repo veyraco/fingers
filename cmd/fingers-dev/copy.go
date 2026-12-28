@@ -76,7 +76,7 @@ func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error
 	boxes := sandbox.New(sandbox.Deps{RT: rt, Broker: p.Sandbox, State: p.state, Lease: held})
 	life := lifecycle.New(lifecycle.Deps{
 		RT: rt, Lease: held, State: p.state, Journal: p.journal, Sealer: p.sealer, Objects: c.objects, Proof: p.Proof,
-		Sandbox: boxes,
+		Sandbox:     boxes,
 		HistoryDays: func(context.Context, core.OrgID) (int, error) { return runHistory, nil },
 	})
 	e := engine.New(engine.Deps{

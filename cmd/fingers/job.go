@@ -171,7 +171,7 @@ func (m *machine) newJob(s jobSpec) (*job, error) {
 	boxes := sandbox.New(sandbox.Deps{RT: m.rt, Broker: p.Sandbox, State: state.Store, Lease: held})
 	j.life = lifecycle.New(lifecycle.Deps{
 		RT: m.rt, Lease: held, State: state.Store, Journal: store, Sealer: j.sealer, Objects: p.Objects, Proof: p.Proof,
-		Sandbox: boxes,
+		Sandbox:     boxes,
 		HistoryDays: func(context.Context, core.OrgID) (int, error) { return historyDays, nil },
 	})
 	var keep engine.ContextControl = control.New(control.Deps{
