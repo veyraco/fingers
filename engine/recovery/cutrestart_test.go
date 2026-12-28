@@ -80,10 +80,10 @@ func kills(r *rig, kind journal.Kind, next map[string]string) {
 			return
 		}
 		delete(next, by)
-		r.w.Kill(by)
 		started++
 		id := started
 		r.when(r.dead(by), 2*time.Second, func() { r.add(successor, id) })
+		r.w.Kill(by) // last: a task that kills its own group does not return
 	}
 }
 
