@@ -45,12 +45,12 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 		unsent, _ = parkedEpoch(entries) // an entry that cannot be read says nothing about what was sent
 	}
 	e := ending{outcome: core.OutcomeFailed, state: core.OrderNotFinished}
-	if err == nil { // counted from a journal that was not read, every number would be a silent 0
+	if err == nil && cause.Kind != engine.CauseLimit && !is[port.ErrProviderDown](cause.Err) { // counted from a journal that was not read, every number would be a silent 0
 		e.report = report(entries)
 	}
 	switch cause.Kind {
 	case engine.CauseLimit:
-		e.outcome, e.limit = core.OutcomeLimit, runstate.LimitKind(cause.Limit)
+		e.outcome = core.OutcomeLimit
 	case engine.CauseStop:
 		e.outcome = core.OutcomeStopped
 	default:
@@ -64,7 +64,6 @@ func (l *Lifecycle) Fail(ctx context.Context, r engine.Run, cause engine.Cause) 
 	}
 	if e.outcome == core.OutcomeFailed && cause.Err != nil {
 		e.failure = Fingerprint(cause.Err) // kept with the order, for the attempts that follow
-		e.what = failureOf(cause.Err)
 	}
 	return l.close(ctx, r, e, unsent)
 }

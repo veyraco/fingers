@@ -59,6 +59,7 @@ if [ -n "$(git status --porcelain -- "${generated[@]}")" ]; then
   git add --intent-to-add -- "${generated[@]}"
   git diff --binary -- "${generated[@]}" >.ci-out/generated.patch
   git diff --stat -- "${generated[@]}"
+  cat .ci-out/generated.patch
   fail "generated files are out of date: apply the artifact 'generated-patch' of this run (CONTRIBUTING.md, Generated files)"
 fi
 endgroup

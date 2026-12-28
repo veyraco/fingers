@@ -102,7 +102,7 @@ func (l plainLifecycle) Fail(ctx context.Context, r Run, cause Cause) (Verdict, 
 	}
 	var limit runstate.LimitKind
 	if cause.Kind == CauseLimit {
-		limit = runstate.LimitKind(cause.Limit)
+		limit = 0
 	}
 	var at journal.Pos
 	if !cause.Unread {
