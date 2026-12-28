@@ -549,7 +549,7 @@ func (m *model) compareSweeps(now time.Time) error {
 }
 
 func TestRandomStepsAgreeWithTheModel(t *testing.T) {
-	const seeds, steps = 200, 300
+	const seeds, steps = 200, 400
 	ended, crashed := 0, 0
 	for seed := range uint64(seeds) {
 		m := newModel(seed)
