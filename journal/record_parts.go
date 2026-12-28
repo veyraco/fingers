@@ -19,6 +19,7 @@ type openPart struct {
 	Manifest        string     `json:"manifest,omitempty"`
 	IntervalSegment uint32     `json:"interval_segment,omitempty"`
 	Start           *startPart `json:"start,omitempty"`
+	LostPart        bool       `json:"lost_part,omitempty"`
 }
 
 type posPart struct {

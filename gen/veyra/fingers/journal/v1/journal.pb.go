@@ -240,7 +240,12 @@ type Open struct {
 	// The segment of held time that is open from here on (FG41, FG42).
 	IntervalSegment uint32 `protobuf:"varint,6,opt,name=interval_segment,json=intervalSegment,proto3" json:"interval_segment,omitempty"`
 	// Set when reason is START.
-	Start         *StartContext `protobuf:"bytes,7,opt,name=start,proto3" json:"start,omitempty"`
+	Start *StartContext `protobuf:"bytes,7,opt,name=start,proto3" json:"start,omitempty"`
+	// Confirmed entries of this journal were lost, and this holder writes the end of the
+	// attempt because of it. The mark counts until a close entry follows: an end that was cut
+	// off behind this entry is taken up again as a loss. Not set: not known; an entry from
+	// before the field has none.
+	LostPart      bool `protobuf:"varint,8,opt,name=lost_part,json=lostPart,proto3" json:"lost_part,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -322,6 +327,13 @@ func (x *Open) GetStart() *StartContext {
 		return x.Start
 	}
 	return nil
+}
+
+func (x *Open) GetLostPart() bool {
+	if x != nil {
+		return x.LostPart
+	}
+	return false
 }
 
 // StartContext is what a run starts with (FG25).
@@ -3312,7 +3324,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"&veyra/fingers/journal/v1/journal.proto\x12\x18veyra.fingers.journal.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"8\n" +
 	"\bPosition\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\rR\x05epoch\x12\x16\n" +
-	"\x06number\x18\x02 \x01(\rR\x06number\"\xce\x02\n" +
+	"\x06number\x18\x02 \x01(\rR\x06number\"\xeb\x02\n" +
 	"\x04Open\x12\x17\n" +
 	"\acopy_id\x18\x01 \x01(\fR\x06copyId\x12<\n" +
 	"\x06reason\x18\x02 \x01(\x0e2$.veyra.fingers.journal.v1.OpenReasonR\x06reason\x12G\n" +
@@ -3320,7 +3332,8 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\aattempt\x18\x04 \x01(\rR\aattempt\x12#\n" +
 	"\rmanifest_hash\x18\x05 \x01(\fR\fmanifestHash\x12)\n" +
 	"\x10interval_segment\x18\x06 \x01(\rR\x0fintervalSegment\x12<\n" +
-	"\x05start\x18\a \x01(\v2&.veyra.fingers.journal.v1.StartContextR\x05start\"\x9b\x02\n" +
+	"\x05start\x18\a \x01(\v2&.veyra.fingers.journal.v1.StartContextR\x05start\x12\x1b\n" +
+	"\tlost_part\x18\b \x01(\bR\blostPart\"\x9b\x02\n" +
 	"\fStartContext\x12\x1f\n" +
 	"\vmemory_core\x18\x01 \x01(\fR\n" +
 	"memoryCore\x12\x1f\n" +

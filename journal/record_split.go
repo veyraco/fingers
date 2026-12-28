@@ -115,6 +115,7 @@ func splitOpen(m *journalv1.Open) []recordLine {
 		Attempt:         m.GetAttempt(),
 		Manifest:        hex.EncodeToString(m.GetManifestHash()),
 		IntervalSegment: m.GetIntervalSegment(),
+		LostPart:        m.GetLostPart(),
 	}
 	if p := m.GetLastAccepted(); p != nil {
 		open.LastAccepted = &posPart{Epoch: p.GetEpoch(), Number: p.GetNumber()}

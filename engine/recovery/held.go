@@ -28,7 +28,10 @@ type held struct {
 	ref journal.Ref
 	rc  port.RunContext // complete after know
 
-	knows   bool
+	knows bool
+	// lost is set by restart. An open entry that is written from then on carries the mark of the loss, so that an end that is
+	// cut off behind it is still an end because of the loss (journal.LostPart).
+	lost    bool
 	entries []journal.Entry // what counts of the journal, with plain bodies
 	last    journal.Pos
 }
@@ -75,11 +78,12 @@ func (h *held) read() error {
 }
 
 // open writes the open entry of this epoch. It names the last entry that counts, and that makes everything else that the
-// journal holds or will get from older epochs worth nothing. Without an entry that counts it begins a new chain.
+// journal holds or will get from older epochs worth nothing. Without an entry that counts it begins a new chain. In a restart
+// it says that a part of the journal was lost.
 func (h *held) open() error {
 	open := &journalv1.Open{
 		CopyId: h.t.r.d.Copy[:], Reason: journalv1.OpenReason_OPEN_REASON_TAKEOVER, Attempt: uint32(h.row.Attempt),
-		ManifestHash: h.row.ManifestHash[:],
+		ManifestHash: h.row.ManifestHash[:], LostPart: h.lost,
 		LastAccepted: &journalv1.Position{Epoch: uint32(h.last.Epoch), Number: uint32(h.last.Number)},
 	}
 	if h.last == (journal.Pos{}) {

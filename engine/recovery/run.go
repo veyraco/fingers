@@ -263,6 +263,8 @@ func (t *takeover) changes(row *runstate.RunRow) (own []runstate.ChangeRow, err 
 
 // lost reports whether entries are gone that were confirmed, although what is left is a chain:
 //
+//   - a holder before found so and was cut off before it had written the end of the attempt: its open entry carries the mark
+//     (journal.LostPart);
 //   - the row names a later entry than the last one that is there;
 //   - the run has change rows, and its journal does not say that it began;
 //   - a call started, and its answer is not there. An answer is confirmed before its first call starts. This holds for a run with
@@ -276,6 +278,9 @@ func (t *takeover) changes(row *runstate.RunRow) (own []runstate.ChangeRow, err 
 // will ever make it. But the answer may still be on its way: the holder before wrote the row, stood still, and will go on as
 // if nothing had happened.
 func (t *takeover) lost(h *held, changes []runstate.ChangeRow) (bool, error) {
+	if marked, err := journal.LostPart(h.entries); err != nil || marked {
+		return marked, err
+	}
 	if h.last.Before(noted(h.row)) {
 		return true, nil
 	}

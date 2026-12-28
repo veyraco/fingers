@@ -46,6 +46,11 @@ message Open {
   uint32 interval_segment = 6;
   // Set when reason is START.
   StartContext start = 7;
+  // Confirmed entries of this journal were lost, and this holder writes the end of the
+  // attempt because of it. The mark counts until a close entry follows: an end that was cut
+  // off behind this entry is taken up again as a loss. Not set: not known; an entry from
+  // before the field has none.
+  bool lost_part = 8;
 }
 
 // StartContext is what a run starts with (FG25).

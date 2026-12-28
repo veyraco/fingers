@@ -447,9 +447,12 @@ when its copy died waits in the line of recovery, and a stop for it waits for th
 the run or without its answer: each says that confirmed entries are gone. Such a run does not go on and does not begin
 again under its own id, because only the calls of a later attempt are compared with the change rows (FG58). Recovery
 closes every key that is still open, writes what became of it, and ends the attempt; the life cycle decides whether
-there is another one. When a copy takes a parked run up and finds this out itself, it gives the run to recovery. In the
-epoch in which the entries were written no end can be written behind a gap; such a run parks. When a person stops a parked run
-like this, it ends by its row alone, and nothing is written in the place of the lost entries.
+there is another one. The open entry that this writes is newer than the entry that the row names, so it carries the mark of
+the loss (`Open.lost_part`). Until a close entry follows, the mark counts: a takeover, a resume and a stop after a cut
+off end treat the run as one with a lost part (`journal.LostPart`), and it hands over no numbers. When a copy takes a
+parked run up and finds this out itself, it gives the run to recovery. In the epoch in which the entries were written no
+end can be written behind a gap; such a run parks. When a person stops a parked run like this, it ends by its row alone,
+and nothing is written in the place of the lost entries.
 
 **A change row without its answer.** One rule holds for every way back into a run, a takeover, a hand-over and a resume, and for
 both loops, the engine's own and an external one; it stands in `engine/internal/unanswered`. A row that says done or unknown
