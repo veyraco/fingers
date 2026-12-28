@@ -36,8 +36,8 @@ type Stats struct {
 	LastError string // why the last of them was given up
 
 	// Unreadable counts the runs whose journal is not whole: it could not be read whole, or a restart noted in it that a part
-	// was lost. Each one is an alarm: confirmed entries were lost or changed in the store. What was left is among the objects
-	// of the organization (RecordKey, UnreadableKey).
+	// was lost, or that nobody can rule it out. Each one is an alarm: confirmed entries were lost or changed in the store, or
+	// may have been. What was left is among the objects of the organization (RecordKey, UnreadableKey).
 	Unreadable     uint64
 	LastUnreadable string // the last of these runs, and what was wrong with its journal
 
@@ -75,9 +75,9 @@ func UnreadableKey(ref journal.Ref) string {
 // One that lost only its last entries has no gap; the row of the run tells that they are missing. While the row cannot be read
 // nothing is stored.
 //
-// A restart that found entries missing writes a mark into its open entry and moves the row on. The journal then packs like a
-// whole one and the row tells of no loss, so Pack reads the mark too and counts the run (Stats.Unreadable). Its record is the
-// normal one.
+// A restart that found entries missing, or could not rule it out, writes a mark into its open entry and moves the row on. The
+// journal then packs like a whole one and the row tells of no loss, so Pack reads the mark too and counts the run
+// (Stats.Unreadable). Its record is the normal one.
 func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 	var record bytes.Buffer
 	out := journal.NewRecordWriter(&record)
@@ -130,7 +130,7 @@ func (l *Lifecycle) store(ctx context.Context, ref journal.Ref, record io.Reader
 	return nil
 }
 
-var errNotedLoss = errors.New("lifecycle: a restart noted that confirmed entries of the journal were lost")
+var errNotedLoss = errors.New("lifecycle: a restart noted that entries of the journal were lost, or that nobody can rule it out")
 
 // lastSeen is a journal store that notes what it yielded: the position of the last entry, and of every entry what journal.Fold
 // needs, which is its position, its kind and the sealed body of an open entry. When journal.Pack accepts a journal, the last
@@ -153,9 +153,9 @@ func (s *lastSeen) Read(ctx context.Context, ref journal.Ref, from journal.Pos, 
 	})
 }
 
-// marked reports whether an accepted open entry says that confirmed entries were lost: the mark of a restart. read are the
-// entries of a lastSeen. The close entry of the restart does not take the mark back here, so journal.LostPart is asked without
-// it: that entry ends what recovery has to do, and not the loss.
+// marked reports whether an accepted open entry carries the mark of a restart, which says that confirmed entries were lost, or
+// that nobody can rule it out. read are the entries of a lastSeen. The close entry of the restart does not take the mark back
+// here, so journal.LostPart is asked without it: that entry ends what recovery has to do, and not the loss.
 func marked(s journal.Sealer, ref journal.Ref, read []journal.Entry) (bool, error) {
 	accepted, _, err := journal.Fold(func(yield func(journal.Entry) error) error {
 		for _, e := range read {

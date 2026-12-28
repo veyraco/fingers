@@ -191,6 +191,10 @@ after the history days (`Stats.NotRead`).
 5. Only then does the sweeper drop the entries and the signals. A journal without any entry goes at once; when the row names an
    entry, that is an alarm too.
 
+A journal that packs whole but has an accepted open entry with the mark of a restart (`Open.lost_part`) is counted in
+`Stats.Unreadable` too: once, when its record is first written. Its record is the normal one, and there is no second object.
+For packing, the close entry of the restart does not take the mark back.
+
 An error of the store, of the key ring or of the read of the row is none of this. It may be gone the next time, so nothing is
 divided and the journal stays on the list. The one exception is `port.ErrNoKeyVersion`: the key ring knows that the version was
 never made or was destroyed, so the entry counts as one that cannot be read. Its bytes stay sealed in the second object. A
