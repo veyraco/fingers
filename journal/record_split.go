@@ -281,9 +281,6 @@ func splitClose(m *journalv1.Close) *closePart {
 			Output:      t.GetOutput(),
 		}
 	}
-	if m != nil { // PROOF
-		return part
-	}
 	part.Limit = m.GetLimit()
 	if r := m.GetReport(); r != nil {
 		part.Report = &reportPart{
