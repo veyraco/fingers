@@ -11,6 +11,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/runstate"
 )
 
 // counted returns how many journals the life cycles of all copies counted as not whole, and what they said of the last one.
@@ -54,28 +55,41 @@ func TestPackingCountsTheLossThatARestartNoted(t *testing.T) {
 	}
 }
 
+// ahead shows the life cycle a row that names more than the journal holds, once on says so: what a loss behind the
+// restart looks like.
+type ahead struct {
+	runstate.Store
+	on *bool
+}
+
+func (a ahead) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
+	row, err := a.Store.Run(ctx, org, id)
+	if *a.on {
+		row.LastEpoch += 100
+	}
+	return row, err
+}
+
 // A run that parked behind the restart and is stopped there has no close entry. It is counted once, also when the journal
-// lost another entry since and so the row of the run tells of a loss too, and packing it again counts nothing more.
+// lost more since and so the row of the run tells of a loss too, and packing it again counts nothing more.
 func TestPackingCountsAStoppedRestartOnce(t *testing.T) {
 	for name, c := range map[string]struct {
-		cut  bool   // the park entry is lost too
+		more bool   // the row tells of a loss too
 		says string // what the count says of the run
 	}{
 		"only the mark says it":            {says: "restart"},
-		"the mark and the row both say it": {cut: true, says: "the row of the run names"},
+		"the mark and the row both say it": {more: true, says: "the row of the run names"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 3, 20*time.Minute, []fake.Tool{looks(0), sets(0), approving()}, func(r *rig) func() error {
+				row := false
+				r.lifeStates = func(s runstate.Store) runstate.Store { return ahead{s, &row} }
 				j, lost := lostByPosition(r)
 				away, stopped, again := true, false, false
 				var wrong error
 				r.refuses = func(by string, kind journal.Kind) bool { return away && by == "b" && kind == journal.KindClose }
 				r.when(func() bool { return lost() && j.is(core.RunParked)() }, time.Minute, func() {
-					away, stopped = false, true
-					if c.cut {
-						n := len(j.stored(j.run()))
-						j.lose(func(i int) bool { return i == n })
-					}
+					away, stopped, row = false, true, c.more
 					j.stop()
 				})
 				r.when(func() bool { n, _ := counted(r); return stopped && j.is(core.RunEnded)() && n > 0 }, time.Minute, func() {

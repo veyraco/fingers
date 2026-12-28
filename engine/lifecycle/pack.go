@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"slices"
 	"time"
 
 	"github.com/veyraco/fingers/core"
@@ -33,8 +35,9 @@ type Stats struct {
 	NotPacked uint64 // runs that were given up; their journals stay
 	LastError string // why the last of them was given up
 
-	// Unreadable counts the runs whose journal could not be read whole. Each one is an alarm: confirmed entries were lost or
-	// changed in the store. What was left is among the objects of the organization (RecordKey, UnreadableKey).
+	// Unreadable counts the runs whose journal is not whole: it could not be read whole, or a restart noted in it that a part
+	// was lost. Each one is an alarm: confirmed entries were lost or changed in the store. What was left is among the objects
+	// of the organization (RecordKey, UnreadableKey).
 	Unreadable     uint64
 	LastUnreadable string // the last of these runs, and what was wrong with its journal
 
@@ -71,10 +74,15 @@ func UnreadableKey(ref journal.Ref) string {
 // A journal that is broken goes too, because no rule on deletion would ever reach entries that stay behind for good: see salvage.
 // One that lost only its last entries has no gap; the row of the run tells that they are missing. While the row cannot be read
 // nothing is stored.
+//
+// A restart that found entries missing writes a mark into its open entry and moves the row on. The journal then packs like a
+// whole one and the row tells of no loss, so Pack reads the mark too and counts the run (Stats.Unreadable). Its record is the
+// normal one.
 func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 	var record bytes.Buffer
 	out := journal.NewRecordWriter(&record)
 	seen := &lastSeen{Store: l.d.Journal}
+	var lost bool // only the mark of a restart says that entries are lost
 	err := journal.Pack(ctx, seen, l.d.Sealer, ref, out)
 	if errors.Is(err, journal.ErrEmpty) { // the sweeper dropped it, so its record is stored
 		return nil
@@ -86,13 +94,18 @@ func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 		}
 		if noted := (journal.Pos{Epoch: row.LastEpoch, Number: row.LastNumber}); seen.last.Before(noted) {
 			err = fmt.Errorf("%w: it ends at %s, and the row of the run names %s", journal.ErrChain, seen.last, noted)
+			if both, _ := marked(l.d.Sealer, ref, seen.read); both {
+				l.alarm(ref, errNotedLoss)
+			}
+		} else {
+			lost, err = marked(l.d.Sealer, ref, seen.read)
 		}
 	}
 	if broken(err) {
 		err = l.salvage(ctx, ref, err)
 	} else if err == nil {
 		if err = out.Close(); err == nil {
-			err = l.d.Objects.Put(ctx, ref.Org, RecordKey(ref), &record)
+			err = l.store(ctx, ref, &record, lost)
 		}
 	}
 	if err != nil {
@@ -101,18 +114,64 @@ func (l *Lifecycle) Pack(ctx context.Context, ref journal.Ref) error {
 	return l.d.Journal.Close(ctx, ref, l.d.RT.Now())
 }
 
-// lastSeen is a journal store that notes the position of the last entry it yielded. When journal.Pack accepts a journal, that
-// is its last accepted entry, because Fold begins there.
+// store writes the record of a journal that packed whole. A run whose journal carries the mark of a loss is counted once: a
+// record that is there already was counted when it was written, by this or by salvage.
+func (l *Lifecycle) store(ctx context.Context, ref journal.Ref, record io.Reader, lost bool) error {
+	counted := !lost
+	if err := l.d.Objects.Put(ctx, ref.Org, RecordKey(ref), record); err != nil {
+		return err
+	}
+	if !counted {
+		l.alarm(ref, errNotedLoss)
+	}
+	return nil
+}
+
+var errNotedLoss = errors.New("lifecycle: a restart noted that confirmed entries of the journal were lost")
+
+// lastSeen is a journal store that notes what it yielded: the position of the last entry, and of every entry what journal.Fold
+// needs, which is its position, its kind and the sealed body of an open entry. When journal.Pack accepts a journal, the last
+// position is that of its last accepted entry, because Fold begins there.
 type lastSeen struct {
 	journal.Store
 	last journal.Pos
+	read []journal.Entry
 }
 
 func (s *lastSeen) Read(ctx context.Context, ref journal.Ref, from journal.Pos, yield func(journal.Entry) error) error {
 	return s.Store.Read(ctx, ref, from, func(e journal.Entry) error {
 		s.last = e.Pos
+		noted := e
+		if noted.Kind != journal.KindOpen {
+			noted.Body = nil
+		}
+		s.read = append(s.read, noted)
 		return yield(e)
 	})
+}
+
+// marked reports whether an accepted open entry says that confirmed entries were lost: the mark of a restart. read are the
+// entries of a lastSeen. The close entry of the restart does not take the mark back here, so journal.LostPart is asked without
+// it: that entry ends what recovery has to do, and not the loss.
+func marked(s journal.Sealer, ref journal.Ref, read []journal.Entry) (bool, error) {
+	accepted, _, err := journal.Fold(func(yield func(journal.Entry) error) error {
+		for _, e := range read {
+			if e.Kind == journal.KindOpen {
+				var err error
+				if e.Body, err = s.Open(ref.Org, ref, e.Pos, e.Kind, e.Body); err != nil {
+					return err
+				}
+			}
+			if err := yield(e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return journal.LostPart(slices.DeleteFunc(accepted, func(e journal.Entry) bool { return e.Kind == journal.KindClose }))
 }
 
 // broken reports whether an error of the packing lies in the entries themselves, so that no later try can succeed. An error
@@ -150,7 +209,7 @@ func (l *Lifecycle) salvage(ctx context.Context, ref journal.Ref, cause error) e
 	return nil
 }
 
-// alarm counts a run whose journal was broken.
+// alarm counts a run whose journal is not whole.
 func (l *Lifecycle) alarm(ref journal.Ref, cause error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
