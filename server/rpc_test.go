@@ -182,13 +182,13 @@ func TestBadRequests(t *testing.T) {
 		}
 	}
 	for name, spoil := range map[string]func(*enginev1.WakeRequest){
-		"no organization":   func(q *enginev1.WakeRequest) { q.OrganizationId = nil },
-		"an empty id":       func(q *enginev1.WakeRequest) { q.RunId = make([]byte, 16) },
-		"a long id":         func(q *enginev1.WakeRequest) { q.RunId = make([]byte, 17) },
-		"another shard":     func(q *enginev1.WakeRequest) { q.RunShard = (q.RunShard + 1) % testShards },
-		"no reason":         func(q *enginev1.WakeRequest) { q.Reason = 0 },
-		"unknown reason":    func(q *enginev1.WakeRequest) { q.Reason = 4 },
-		"a reason past 255": func(q *enginev1.WakeRequest) { q.Reason = 257 },
+		"no organization":    func(q *enginev1.WakeRequest) { q.OrganizationId = nil },
+		"an empty id":        func(q *enginev1.WakeRequest) { q.RunId = make([]byte, 16) },
+		"a long id":          func(q *enginev1.WakeRequest) { q.RunId = make([]byte, 17) },
+		"a shard past 65535": func(q *enginev1.WakeRequest) { q.RunShard += 1 << 16 },
+		"no reason":          func(q *enginev1.WakeRequest) { q.Reason = 0 },
+		"unknown reason":     func(q *enginev1.WakeRequest) { q.Reason = 4 },
+		"a reason past 255":  func(q *enginev1.WakeRequest) { q.Reason = 257 },
 	} {
 		q := wakeRequest()
 		spoil(q)
