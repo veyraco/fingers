@@ -13,6 +13,7 @@ import (
 	"github.com/veyraco/fingers/fake"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/runstate"
 )
 
 // The tests of this file are about a run that grows above its approved size (RC80): the call that runs ends, nothing new
@@ -196,6 +197,89 @@ func TestACopyDiesInFrontOfThePark(t *testing.T) {
 	})
 }
 
+// diesResumed is the run store of a copy that dies when it has begun a run that waited before, and in front of the first
+// entry behind it.
+type diesResumed struct {
+	runstate.Store
+	m    *member
+	r    *rig
+	died *bool
+}
+
+func (d diesResumed) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (runstate.RunRow, error) {
+	row, err := d.Store.BeginRun(ctx, f, org, run)
+	if err == nil && row.LastNumber > 0 && !*d.died { // the row noted its park
+		*d.died = true
+		d.r.note("dies here")
+		d.m.rt.Sleep(time.Hour) // the copy is killed meanwhile
+	}
+	return row, err
+}
+
+// A run that was let go on has its answer, also when its copy dies before it wrote that it went on: nobody would answer a
+// second question.
+func TestACopyDiesBehindTheResume(t *testing.T) {
+	play(t, 5, 10*time.Minute, []fake.Tool{sets(2 * time.Second)}, func(r *rig) func() {
+		died := false
+		m := r.add("a", 1, Hooks{})
+		m.e.d.State = diesResumed{m.e.d.State, m, r, &died}
+		j := r.place(nil)
+		check(r.script.Add(r.says("set>a", "set>b"), r.says(allDone)))
+		r.when("call set", 500*time.Millisecond, func() { j.grew(1) })
+		r.when("park quote", time.Minute, j.release)
+		r.when("dies here", time.Second, func() {
+			r.w.Kill("a")
+			r.add("b", 2, Hooks{})
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got := r.count("park quote"); !died || got != 1 {
+				t.Errorf("the copy died %t, %d parks for a quote", died, got)
+			}
+			if got := r.changes(); got["a"] != 1 || got["b"] != 1 {
+				t.Errorf("the changes are %v", got)
+			}
+		}
+	})
+}
+
+// sendsBack is a life cycle that sends the run back the first time it is asked whether the job is done, after a while.
+type sendsBack struct {
+	*proving
+	asked *int
+}
+
+func (s sendsBack) Finish(ctx context.Context, r Run) (Verdict, error) {
+	*s.asked++
+	if *s.asked > 1 {
+		return s.proving.Finish(ctx, r)
+	}
+	s.r.note("proof asked")
+	s.m.rt.Sleep(2 * time.Second)
+	return Continue, r.Inject(dialect.Block{Kind: dialect.BlockNotice, Text: []byte("Not done yet: the records")})
+}
+
+// The signal comes while the proof of the last answer is checked, and the proof fails: the run parks before the model read
+// why. The entry that names the signal tells the model nothing, so after the resume the proof is asked again, and no request
+// ends with the model's own answer.
+func TestTheProofIsAskedAgainBehindTheQuote(t *testing.T) {
+	play(t, 5, 10*time.Minute, nil, func(r *rig) func() {
+		asked := 0
+		life := sendsBack{&proving{r: r}, &asked}
+		life.m = r.add("a", 1, Hooks{Lifecycle: life})
+		j := r.place(nil)
+		check(r.script.Add(r.says(allDone)))
+		r.when("proof asked", 500*time.Millisecond, func() { j.grew(1) })
+		r.when("park quote", time.Minute, j.release)
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got := len(j.sent()); asked != 2 || got != 1 || r.count("park quote") != 1 {
+				t.Errorf("the proof was asked %d times, %d model requests, %d parks for a quote", asked, got, r.count("park quote"))
+			}
+		}
+	})
+}
+
 // What the journal says about the size of a run, and what a copy that takes it up does with that.
 func TestTheSizeInTheJournal(t *testing.T) {
 	steer := func(kind uint8, text string) *journalv1.Steer {
@@ -212,25 +296,32 @@ func TestTheSizeInTheJournal(t *testing.T) {
 			kind = journal.KindPark
 		case *journalv1.Open:
 			kind = journal.KindOpen
+		case *journalv1.Answer:
+			kind = journal.KindAnswer
 		}
 		return journal.Entry{Kind: kind, Body: must(journal.EncodeBody(kind, body))}
+	}
+	journalOf := func(bodies ...proto.Message) (entries []journal.Entry) {
+		for i, b := range bodies {
+			e := entry(b)
+			e.Pos = journal.Pos{Epoch: 1, Number: core.Number(i + 1)}
+			entries = append(entries, e)
+		}
+		return entries
 	}
 	for name, c := range map[string]struct {
 		bodies         []proto.Message
 		want           quote
-		parks, resumes bool // whether a run whose row is running, and one that was given a place, parks for its quote
+		before, behind bool // whether the run parks when its row notes the first entry, and when it notes the second one
 	}{
 		"nothing":                    {want: quoteNone},
-		"heard":                      {bodies: []proto.Message{grew}, want: quoteAsked, parks: true, resumes: true},
-		"parked":                     {bodies: []proto.Message{grew, park}, want: quoteWaits, parks: true},
-		"taken over while it waited": {bodies: []proto.Message{grew, park, takenOver}, want: quoteWaits, parks: true},
+		"heard":                      {bodies: []proto.Message{grew}, want: quoteAsked, before: true, behind: true},
+		"parked":                     {bodies: []proto.Message{grew, park}, want: quoteWaits, before: true},
+		"taken over while it waited": {bodies: []proto.Message{grew, park, takenOver}, want: quoteWaits, before: true},
 		"gone on":                    {bodies: []proto.Message{grew, park, resumed}, want: quoteAnswered},
 		"heard again":                {bodies: []proto.Message{grew, park, resumed, grew}, want: quoteAnswered},
 	} {
-		var entries []journal.Entry
-		for _, b := range c.bodies {
-			entries = append(entries, entry(b))
-		}
+		entries := journalOf(c.bodies...)
 		p := must(history(entries, nil))
 		if p.quote != c.want {
 			t.Errorf("%s: the question is at %d, want %d", name, p.quote, c.want)
@@ -238,14 +329,24 @@ func TestTheSizeInTheJournal(t *testing.T) {
 		if len(p.blocks) != 0 {
 			t.Errorf("%s: the model is told %d blocks about its size", name, len(p.blocks))
 		}
-		for placed, want := range map[bool]bool{false: c.parks, true: c.resumes} {
-			a := &actor{placed: placed}
+		for noted, want := range map[core.Number]bool{1: c.before, 2: c.behind} {
+			a := &actor{row: runstate.RunRow{LastEpoch: 1, LastNumber: noted}}
 			a.box.seen = map[[16]byte]bool{}
 			check(a.catchUp(context.Background(), entries, p))
 			if a.box.grown != want || a.box.quoted != (c.want != quoteNone) {
-				t.Errorf("%s, placed %t: parks %t and asked %t, want parks %t", name, placed, a.box.grown, a.box.quoted, want)
+				t.Errorf("%s, the row notes entry %d: parks %t and asked %t, want parks %t", name, noted, a.box.grown, a.box.quoted, want)
 			}
 		}
+	}
+
+	// An entry that tells the model nothing leaves the last answer where it is: the proof of it is asked again.
+	last := []proto.Message{&journalv1.Answer{Turn: 1}, grew, park, resumed}
+	if p := must(history(journalOf(last...), nil)); p.open() == nil {
+		t.Error("the answer in front of the question about the size is not looked at again")
+	}
+	said := append(last, steer(journal.SignalFinishSmaller, bound))
+	if p := must(history(journalOf(said...), nil)); p.open() != nil {
+		t.Error("the answer is looked at again although the model has something to read behind it")
 	}
 
 	p := must(history([]journal.Entry{entry(steer(journal.SignalFinishSmaller, bound))}, nil))
