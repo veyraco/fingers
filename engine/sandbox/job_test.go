@@ -293,7 +293,7 @@ func (j *job) goOn() {
 	check(j.o.db.ResumeRun(j.rc.Org, j.rc.Run, j.rc.Handle))
 	for _, c := range j.o.copies {
 		if !j.o.w.Killed(c.name) {
-			c.e.Wake(j.rc.Org, j.rc.Run, core.ShardOf(j.rc.Run, shards), engine.WakeResume)
+			c.e.Wake(j.rc.Org, j.rc.Run, core.ShardOf(j.rc.Run, 4), engine.WakeResume)
 		}
 	}
 }
