@@ -249,7 +249,7 @@ type unsure struct {
 	journal.Store
 	m *member
 	r *rig
-	f *fault
+	f *mishap
 }
 
 type mishap struct {
