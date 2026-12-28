@@ -21,6 +21,7 @@ import (
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
 )
 
 // ErrBadJournal is wrapped by the errors of FromJournal, FromRunRecord and Exporter about what an
@@ -554,6 +555,11 @@ func (x *exporter) results(ctx context.Context, m *journalv1.Results) error {
 // and who sent a message stays out of the session.
 func (x *exporter) steer(ctx context.Context, m *journalv1.Steer) error {
 	for _, s := range m.GetSignals() {
+		if s.GetKind() == uint32(journal.SignalFinishSmaller) && len(s.GetText()) > 0 {
+			if err := x.custom(customNotice, prompt.FinishSmaller(string(s.GetText())).Text); err != nil {
+				return err
+			}
+		}
 		if s.GetKind() != uint32(journal.SignalSteer) {
 			continue
 		}

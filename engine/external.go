@@ -140,7 +140,7 @@ func newExternal(a *actor, entries []journal.Entry) (*external, error) {
 		case *journalv1.SdkEntries:
 			x.mirrored(m)
 		case *journalv1.Steer:
-			x.silent = false
+			x.silent = x.silent && !saysSomething(m)
 		case *journalv1.Park:
 			x.over = true
 		}
@@ -261,8 +261,13 @@ func (x *external) recall(in *port.ExternalStart) error {
 			}
 		case *journalv1.Steer:
 			for _, s := range m.GetSignals() {
-				if uint8(s.GetKind()) == journal.SignalSteer {
+				switch uint8(s.GetKind()) {
+				case journal.SignalSteer:
 					said = append(said, textOf(s.GetText(), s.GetContent()))
+				case journal.SignalFinishSmaller:
+					if len(s.GetText()) > 0 {
+						said = append(said, prompt.FinishSmaller(string(s.GetText())).Text)
+					}
 				}
 			}
 		case *journalv1.SdkEntries:

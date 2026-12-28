@@ -365,6 +365,12 @@ func MemoryLate() dialect.Block { return notice("engine/memory_late.txt") }
 // SandboxReplaced returns the block for a run whose sandbox was replaced by a new one (GR649).
 func SandboxReplaced() dialect.Block { return notice("engine/sandbox_replaced.txt") }
 
+// FinishSmaller returns the block for a run whose person keeps the approved size (RC80). bound is the size in the words of
+// the host, for example "5 files".
+func FinishSmaller(bound string) dialect.Block {
+	return dialect.Block{Kind: dialect.BlockNotice, Text: []byte(fill("engine/finish_smaller.txt", "bound", bound))}
+}
+
 func notice(text string) dialect.Block {
 	return dialect.Block{Kind: dialect.BlockNotice, Text: []byte(texts.Get(text))}
 }

@@ -79,6 +79,7 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/tool_internal_error.txt` | The result of a call that failed for any other reason than an error the tool reports, a panic of the tool included | DV-15 |
 | `engine/repeat_warning.txt` | Appended, after two line feeds, to the result of a call that repeats the calls before it | DV-03 |
 | `engine/limit_notice.txt` | One message when a run reaches the notice share of a limit; `{{limit}}` is `turn`, `time`, `token` or `budget` | DV-03 |
+| `engine/finish_smaller.txt` | One message when a run that waited for a new quote goes on at the approved size; `{{bound}}` is that size, as the host words it | none, RC80 |
 | `engine/output_limit_notice.txt` | One message after an answer that reached a limit inside a tool call | DV-17 |
 | `engine/arguments_too_large.txt` | The result of a call whose arguments are above a cap | DV-21 |
 | `engine/tool_timeout.txt` | The whole result of `read`, `write`, `edit`, `ls`, `grep` or `find` when its time limit ended the call; no file was changed | DV-20 |

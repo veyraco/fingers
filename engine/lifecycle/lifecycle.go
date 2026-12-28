@@ -140,6 +140,9 @@ func (l *Lifecycle) leave(ctx context.Context, r engine.Run) runstate.RunRow {
 
 func (l *Lifecycle) writePark(ctx context.Context, f core.Fence, in runstate.ParkInput) error {
 	in.OrderState = core.OrderParked
+	if in.Reason == core.ParkQuote { // its order is released again when the new quote is approved (RC80)
+		in.OrderState = core.OrderNotReleased
+	}
 	if !in.DueAt.IsZero() {
 		in.DueKind = dueWhileParked(in.Reason)
 	}

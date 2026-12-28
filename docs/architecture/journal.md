@@ -129,6 +129,10 @@ writes the `steer` entry and then acknowledges (`runstate.Store.AckSignals`). A 
 and never loses it. A message stays in the table until the journal is dropped; `Unapplied` leaves out those that a
 `steer` entry already names.
 
+`SizeGrew`, which says that the work grew above the approved size, and `FinishSmaller`, which keeps that size, are
+signals of the same table. The `steer` entry for `SizeGrew` is written in front of the park entry, and only then may the
+row count the signal as applied. The model reads nothing of it.
+
 ## After the run
 
 1. `Pack` writes the accepted entries as one record, and the caller stores it as an object.
@@ -142,9 +146,9 @@ on the list. The life cycle supplies it (`lifecycle.Lifecycle.Ready`): it lists 
 the row, and packs after the row. A listed journal goes only when the run has ended and the object `lifecycle.RecordKey` is
 there; a record that is missing is packed then, so a copy that died before it packed loses nothing. A copy acts only on the
 journals of the run shards that it holds. It learns the shard from the row of the run, so every copy reads the row of every
-listed journal. The one exception is a run that stands at `runstate.MaxTries`, because reading its journal can kill the
-copy. Without a record, its journal is not read, so nothing is packed or salvaged: it is dropped unread after the history
-days of its organization, and `Stats.NotRead` counts it.
+listed journal. The one exception to the need for a record is a run that stands at `runstate.MaxTries`, because reading its
+journal can kill the copy. Without a record, its journal is not read, so nothing is packed or salvaged: it is dropped unread
+after the history days of its organization, and `Stats.NotRead` counts it.
 
 The journal store may refuse the listing. The end of the run tries it for 30 s, and then the run ends all the same. The write
 that ends it then marks the row of the run (`runstate.RunRow.JournalNotListed`), so an end without this failure writes nothing

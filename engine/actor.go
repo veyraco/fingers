@@ -282,7 +282,13 @@ func (a *actor) settle(why error) (Verdict, error) {
 		}
 	case onPurpose && end.park != 0:
 		a.earlier = end.earlier
-		if err = l.Park(ctx, a, end.park, time.Time{}, end.note); errors.Is(err, runstate.ErrState) {
+		if end.park == core.ParkQuote {
+			err = a.recordGrown()
+		}
+		if err == nil {
+			err = l.Park(ctx, a, end.park, time.Time{}, end.note)
+		}
+		if errors.Is(err, runstate.ErrState) {
 			// Somebody closed the order in the meantime. Nobody would wake the run any more, so it ends.
 			verdict, err = fail(Cause{Kind: CauseStop})
 		} else if err == nil && end.park == core.ParkEarlierPayment {
@@ -546,6 +552,15 @@ func (a *actor) catchUp(ctx context.Context, entries []journal.Entry, p *past) e
 		a.box.seen[id] = true
 	}
 	a.box.waiting = slices.DeleteFunc(a.box.waiting, func(h heard) bool { return p.applied[h.id] })
+	if p.quote != quoteNone {
+		// The run heard that it grew. It parks, or parks again, when a copy died in front of the park entry, or behind it
+		// and in front of the row. Only the row says that the run waited: one that noted the park entry, or a later one, has
+		// its answer. An entry that says the run went on is no proof of that, because the park entry may have landed without
+		// this copy ever learning it: then the run parked by its row alone, and nobody was asked.
+		a.box.quoted, a.box.grownID = true, [16]byte{}
+		noted := journal.Pos{Epoch: a.row.LastEpoch, Number: a.row.LastNumber}
+		a.box.grown = p.quote == quoteAsked || noted.Before(p.quoteAt)
+	}
 	if a.box.stop != nil && p.applied[a.box.stop.ID] {
 		a.box.stop = nil
 	}
@@ -690,6 +705,12 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 		if err := a.openEpoch(journalv1.OpenReason_OPEN_REASON_RESUME, nil); err != nil {
 			return err
 		}
+	}
+	// A run that still owes its question about the size parks for it before anything else can park it: an emergency stop or
+	// a change of which nobody knows the outcome would move the row behind the park entry for the quote, and the next holder
+	// would take the question for answered. A stop goes first: it ends the run, and reconcile looks after its changes.
+	if err := a.overSize(); err != nil && !a.halt.stopped() {
+		return err
 	}
 	a.e.count(func(s *Stats) { s.Resumed++ })
 	// The hook may be new here, and the flags stay with the run (FG51). A run without any is named to it too: the hook may have

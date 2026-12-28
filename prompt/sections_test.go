@@ -359,3 +359,11 @@ func TestToolChanges(t *testing.T) {
 		t.Error("equal tools are a change")
 	}
 }
+
+// The line for a person who keeps the approved size names the bound of the host (RC80).
+func TestFinishSmaller(t *testing.T) {
+	b := FinishSmaller("5 files")
+	if want := "Notice: the approved size stays. Bring the result to at most 5 files, or hand in what is complete at that size."; b.Kind != dialect.BlockNotice || string(b.Text) != want {
+		t.Errorf("the block is %v %q", b.Kind, b.Text)
+	}
+}

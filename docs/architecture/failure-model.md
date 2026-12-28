@@ -21,6 +21,7 @@ each. Decisions: FG25, FG29 to FG31, FG33, FG57 to FG59, RC74, RC113, AD21.
 | The journal cannot be written | A run stops before its next change | Nothing |
 | The journal is lost | A new attempt starts from the order and finds the changes that were already made | The run's thinking, not its changes |
 | Entries of a journal are lost or damaged | The run does not go on. After its end, what can be read becomes its record, the entries that cannot be read are kept beside it byte for byte, and there is an alarm ([journal.md](journal.md)) | What the lost entries said |
+| The work grew above the approved size | The running call ends, nothing new starts, the run parks and its order is not released until a person has answered | Nothing |
 | Emergency stop of an agent, a job definition or a provider, or a right that was taken away | No further call of a tool and no further try of a model step begins, also inside a turn. What runs goes to its end, its results are written, and the run parks. The calls that did not start stay open and are asked again when the run goes on | Nothing |
 
 Four invariants follow, and every schedule of the simulator must keep them:
