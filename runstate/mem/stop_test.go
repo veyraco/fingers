@@ -113,7 +113,6 @@ func TestARequestToCloseKeepsFinishedWork(t *testing.T) {
 	}
 }
 
-// A stop that finds no request standing leaves an order that waits for proof exactly as it is.
 // The proof under way may still finish an order that waits for it, so the step leaves its state and records the request.
 // Sent back by a program it closes without a further attempt; a person who sends it back takes the request away.
 func TestStopOfAnOrderThatWaitsForProofIsRecorded(t *testing.T) {
@@ -150,9 +149,13 @@ func TestOnlyAPersonOpensAStoppedOrderAgain(t *testing.T) {
 	o := w.order(1)
 	var s stops
 	w.stop(o, 1, &s)
-	w.must(w.db.MoveOrder(org, o, core.OrderQueued))
-	if row := w.orderRow(o); row.State != core.OrderNotFinished || row.Opening != 1 {
-		t.Errorf("a program left the order %s at opening %d", row.State, row.Opening)
+	closed, before := w.orderRow(o).ClosedAt, w.db.Writes()
+	w.clock.advance(time.Minute)
+	if err := w.db.MoveOrder(org, o, core.OrderQueued); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("MoveOrder = %v, want ErrState", err)
+	}
+	if row := w.orderRow(o); row.State != core.OrderCancelled || !row.ClosedAt.Equal(closed) || row.Opening != 1 || w.db.Writes() != before {
+		t.Errorf("a program left the order %s at opening %d, closed at %v, writes %+v", row.State, row.Opening, row.ClosedAt, w.db.Writes())
 	}
 	w.noAttempt(o)
 	w.must(w.db.MoveOrderByPerson(org, o, core.OrderQueued))

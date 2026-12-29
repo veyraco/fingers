@@ -419,15 +419,26 @@ func (o OrderRow) ClosesAtOnce() bool {
 	return o.State != core.OrderWaitingForProof && !o.State.Closed() && OrderMayMove(o.State, core.OrderCancelled)
 }
 
+// StaysStopped reports whether a move from outside the engine must leave the order as it is: the order is closed, a request
+// to close it stands, a program makes the move and the order has no run that lives (works). Such an order keeps its first
+// close (OrderAfterEnd), so the platform refuses the move and writes nothing. Only a person opens it again.
+func (o OrderRow) StaysStopped(byPerson, works bool) bool {
+	return o.State.Closed() && o.CloseCause != "" && !byPerson && !works
+}
+
 // AfterMove returns the order after a move from outside the engine, which OrderMayMove allows. byPerson says that a person
 // makes the move and not a program; works says that the order has a run that has not ended. The time of the close and the
 // due time are the caller's matter.
 //
 // A closed order that is opened again begins a new opening. Only a person takes a standing request to close away: by
 // opening a closed order again, or by sending an order that waits for proof back to work, for this wish is younger. A
-// program that moves an order with a standing request and no run into the queue closes it as not finished, as the end of
-// a stopped run does, so no further attempt starts. While a run lives its end does that (CloseWith).
+// program that moves an open order with a standing request and no run into the queue closes it as not finished, as the
+// end of a stopped run does, so no further attempt starts. While a run lives its end does that (CloseWith). A closed order
+// that StaysStopped is returned as it is.
 func (o OrderRow) AfterMove(to core.OrderState, byPerson, works bool) OrderRow {
+	if o.StaysStopped(byPerson, works) {
+		return o
+	}
 	reopens := o.State.Closed() && !to.Closed()
 	switch {
 	case byPerson && (reopens || o.State == core.OrderWaitingForProof && to == core.OrderQueued):

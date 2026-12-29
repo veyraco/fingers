@@ -53,8 +53,9 @@ func (db *Database) AddOrder(row runstate.OrderRow) error {
 
 // MoveOrder changes the state of an order from outside the engine: released, cancelled
 // while it waits, proved, opened again (FG11). A sub-job whose placing run has ended is not opened again (runstate.CheckMove).
-// It is the move of a program: a standing request to close stays, and closes an order that would go into the queue
-// (runstate.OrderRow.AfterMove).
+// It is the move of a program: a standing request to close stays. It closes an open order that would go into the queue as
+// not finished (runstate.OrderRow.AfterMove). A closed order with such a request and no run that lives is not opened
+// again: the move answers runstate.ErrState and writes nothing (runstate.OrderRow.StaysStopped).
 func (db *Database) MoveOrder(org core.OrgID, id core.OrderID, to core.OrderState) error {
 	return db.move(org, id, to, false)
 }
@@ -75,7 +76,11 @@ func (db *Database) move(org core.OrgID, id core.OrderID, to core.OrderState, by
 			return nothing{}, err
 		}
 		newest := o.newest()
-		o.row = o.row.AfterMove(to, byPerson, !newest.ID.IsZero() && newest.State != core.RunEnded)
+		works := !newest.ID.IsZero() && newest.State != core.RunEnded
+		if o.row.StaysStopped(byPerson, works) {
+			return nothing{}, fmt.Errorf("%w: a request to close the order stands, only a person opens it again", runstate.ErrState)
+		}
+		o.row = o.row.AfterMove(to, byPerson, works)
 		o.row.ClosedAt = time.Time{}
 		if o.row.State.Closed() {
 			o.row.ClosedAt = now

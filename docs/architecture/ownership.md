@@ -354,8 +354,10 @@ gives it to one step of the platform, `mem.Database.StopOrder`, with the opening
   (`CloseWith`), a move into the queue without a run does the same (`AfterMove`), and `PlaceRun` refuses it. A run that
   had done its work still counts.
 - Only a person takes a request away (`MoveOrderByPerson`): by opening a closed order again, or by sending an order that
-  waits for proof back to work. A program that does either leaves it (`MoveOrder`), and the order closes as not
-  finished. Every opening of a closed order begins a new opening.
+  waits for proof back to work. A program that sends an order that waits for proof back leaves the request (`MoveOrder`),
+  and the order closes as not finished. A program cannot open a closed order that has a request and no run that lives:
+  the move is refused and nothing is written, so the order keeps its first close (`StaysStopped`). Every opening of a
+  closed order begins a new opening.
 
 ## Held time
 
