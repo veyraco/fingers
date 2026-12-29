@@ -436,8 +436,12 @@ func (s *Store) NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.O
 			if iv == nil {
 				return nothing{}, noPlace(r)
 			}
-			if seconds > 0 {
-				iv.SandboxSeconds += int64(seconds)
+			held, noted := runstate.IntervalEndAt(iv.StartedAt, now).Sub(iv.StartedAt), int64(0)
+			for _, past := range r.intervals {
+				held, noted = held+past.Held(), noted+past.SandboxSeconds
+			}
+			if add := min(int64(seconds), runstate.WholeSeconds(held)-noted); add > 0 {
+				iv.SandboxSeconds += add
 				db.wrote(1)
 			}
 			return nothing{}, nil
