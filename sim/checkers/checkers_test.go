@@ -83,6 +83,10 @@ func TestEveryRuleFindsItsFault(t *testing.T) {
 			a.Claims = NewClaims()
 			a.Claims.unbegun[stretch{a.row.ID, at(0).UnixNano()}] = true
 		}, "had not begun"},
+		"an end of a run not begun is charged": {func(a *attempt) {
+			a.Claims = NewClaims()
+			a.Claims.unbegun[stretch{a.row.ID, a.held[1].StartedAt.UnixNano()}] = true
+		}, "had not begun"},
 		"the end of the last stretch": {func(a *attempt) { a.held[1].EndedAt = at(29) }, "and the run at"},
 		"an old save":                 {func(a *attempt) { a.row.CheckpointRef = "save-1" }, "last save was acknowledged as save-2"},
 		"no save":                     {func(a *attempt) { a.row.CheckpointRef = "" }, "which no save made"},

@@ -228,7 +228,11 @@ func (s *Store) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) 
 				return runstate.EndResult{}, err
 			}
 
-			rows := r.closeInterval(now, core.IntervalEnded) + 1
+			end := now
+			if iv := r.openInterval(); iv != nil {
+				end = runstate.RunEndOf(r.row.State, iv.StartedAt, now)
+			}
+			rows := r.closeInterval(end, core.IntervalEnded) + 1
 			r.row.State, r.row.Outcome, r.row.EndedAt = core.RunEnded, in.Outcome, now
 			r.row.ParkReason, r.row.DueAt = 0, time.Time{}
 			r.settle(in.LastEpoch, in.LastNumber, in.CheckpointRef)

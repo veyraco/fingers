@@ -359,7 +359,11 @@ func (m *model) end(now time.Time, r *modelRun, f core.Fence, refuse func(bool) 
 	res, err := m.st.EndRun(ctx, f, in)
 	if want == nil {
 		if r.state != core.RunEnded {
-			r.release(now)
+			end := now
+			if r.state == core.RunPlaced { // nobody has worked in it
+				end = r.since
+			}
+			r.release(end)
 			r.state, r.outcome, r.order.state = core.RunEnded, in.Outcome, in.OrderState
 			if in.OrderState == core.OrderDone {
 				r.order.dones++

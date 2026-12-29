@@ -371,6 +371,8 @@ other run has none. No interval opens without a holder.
   time. The sign may be the time of a journal entry, which a copy's own clock wrote.
 - `CrashInterval` on a run that is still placed ends the interval at its own start, with no held time: the sign of life is
   that of the copy and not of the run, and nobody has worked in a run that had not begun (`CrashEndOf`).
+- `EndRun` on a run that is still placed, one that was stopped before anybody began it, ends the interval at its own
+  start, with no held time and the cause "ended" (`RunEndOf`). In every other state it ends the interval now.
 - Lengths are added first and cut to whole seconds once.
 - A release leaves the intervals open. The next holder ends them at the time of the release with `CrashInterval`, and
   the gap counts for nobody. When the new holder dies before it has done so, the holder after it closes the interval
@@ -527,3 +529,5 @@ decide nothing about the queue: whose turn it is, and whether an order may start
 - Accept a placed or running run without an open interval, and do not repair it.
 - Open no interval for a free shard, and close in `BeginRun` the interval of a placed run that is not the present
   holder's own ("Held time").
+- Charge nothing for a run that had not begun: `EndRun`, `PauseInterval` and `CrashInterval` each end the interval of a
+  placed run at its own start (`RunEndOf`, `PauseEndOf`, `CrashEndOf`).

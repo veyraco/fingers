@@ -116,7 +116,8 @@ type Store interface {
 	// its own row; when none is open, the due time of the run is now (FG49).
 	Park(ctx context.Context, f core.Fence, in ParkInput) error
 	// EndRun ends a run: run ended, interval closed, order state and evidence. A repeated end changes
-	// nothing, so a failure is noted once.
+	// nothing, so a failure is noted once. The interval of a run that is still placed (stopped before anybody began it) ends
+	// at its own start, with no held time and the cause core.IntervalEnded (RunEndOf); in every other state it ends now.
 	EndRun(ctx context.Context, f core.Fence, in EndInput) (EndResult, error)
 	// JournalsNotListed returns ended runs with the mark RunRow.JournalNotListed, of all organizations and all shards. They
 	// follow the cursor, sorted by organization and run; at most limit are returned. There is hardly ever one, so the store

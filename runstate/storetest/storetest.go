@@ -166,6 +166,8 @@ func Run(t *testing.T, mk Maker) {
 		{"NoSubJobOpensAfterItsPlacerHasEnded", testNoSubJobOpensAfterItsPlacerHasEnded},
 		{"RandomStepsAgreeWithTheModel", testRandomStepsAgreeWithTheModel},
 		{"PlaceRunRefusesAnOrderWithARequestToClose", testPlaceRunRefusesAnOrderWithARequestToClose},
+		{"AnEndBeforeTheBeginHoldsNoTime", testAnEndBeforeTheBeginHoldsNoTime},
+		{"APauseOfTheHoldersOwnIntervalBeforeTheBeginHoldsNoTime", testAPauseOfTheHoldersOwnIntervalBeforeTheBeginHoldsNoTime},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.run(t, mk) })
 	}
