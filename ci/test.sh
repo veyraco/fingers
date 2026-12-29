@@ -39,6 +39,8 @@ for dir in core journal runstate shard toolcall engine sim fake local conformanc
 done
 CGO_ENABLED=1 run_tests "go test -race" . -race "${race[@]}"
 
+run_tests "PROOF count" . -v ./runstate/...
+
 if [ "${#failed[@]}" -ne 0 ]; then
   echo "test: FAILED (${failed[*]})"
   exit 1
