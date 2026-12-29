@@ -77,6 +77,7 @@ func TestEveryRuleFindsItsFault(t *testing.T) {
 		"held times overlap":           {func(a *attempt) { a.held[0].Cause, a.held[1].StartedAt = core.IntervalParked, at(8) }, "before the one in front of it ends"},
 		"an ended run holds its place": {func(a *attempt) { a.held[1].EndedAt = time.Time{} }, "with the stretches"},
 		"the time after a death":       {func(a *attempt) { a.held[0].EndedAt = at(15) }, "last sign of life"},
+		"a crash takes the work away":  {func(a *attempt) { a.held[0].EndedAt = at(0) }, "last sign of life"},
 		"the end of the last stretch":  {func(a *attempt) { a.held[1].EndedAt = at(29) }, "and the run at"},
 		"an old save":                  {func(a *attempt) { a.row.CheckpointRef = "save-1" }, "last save was acknowledged as save-2"},
 		"no save":                      {func(a *attempt) { a.row.CheckpointRef = "" }, "which no save made"},
