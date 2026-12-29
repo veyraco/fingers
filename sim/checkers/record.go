@@ -42,8 +42,8 @@ func NewClaims() *Claims {
 // Of returns the claims of a shard in the order of their epochs.
 func (c *Claims) Of(s core.RunShard) []Claim { return c.of[s] }
 
-// Unbegun reports whether the stretch of a run that began at started was open, from a holder before, while the run had not
-// begun. No time of such a stretch belongs to anybody, whoever closes it after a crash.
+// Unbegun reports whether the stretch of a run that began at started was closed, or was to be taken over, while the run had not
+// begun (look). No time of such a stretch belongs to anybody.
 func (c *Claims) Unbegun(run core.RunID, started time.Time) bool {
 	return c != nil && c.unbegun[stretch{run, started.UnixNano()}]
 }
@@ -79,38 +79,75 @@ func (s claiming) ClaimShards(ctx context.Context, by core.CopyID, most int) ([]
 	return grants, nil
 }
 
-// look writes the open stretch of a run down as unbegun when the run is still placed and the stretch is older than the claim
-// of this holder. It looks before the step, because a copy can die right after it, and the write stands.
-func (s claiming) look(f core.Fence, org core.OrgID, run core.RunID) {
+// look writes the open stretch of a run down as unbegun when the run is still placed: nothing was done in it, so whoever
+// closes it, it holds no time. BeginRun and CrashInterval leave the stretch of the present holder open or keep its time once the
+// run has begun, so for them only a stretch counts that is older than the claim of this holder (anyHolder false). EndRun and
+// PauseInterval of a placed run close any stretch (anyHolder true). It looks before the step, because a copy can die right after
+// it, and the write stands. The function it returns takes the error of the step: a step that was refused and left the stretch
+// open takes the mark back, because the run can still be begun in it.
+func (s claiming) look(f core.Fence, org core.OrgID, run core.RunID, anyHolder bool) (after func(error)) {
+	after = func(error) {}
+	open, ok := s.openPlaced(org, run)
+	if !ok {
+		return after
+	}
+	key := stretch{run, open.StartedAt.UnixNano()}
+	for _, c := range s.c.of[f.Shard] {
+		if c.Epoch != f.Epoch || c.Copy != f.Copy || !anyHolder && !c.TakenAt.After(open.StartedAt) {
+			continue
+		}
+		if s.c.unbegun[key] {
+			break
+		}
+		s.c.unbegun[key] = true
+		return func(err error) {
+			if still, ok := s.openPlaced(org, run); err != nil && ok && still.StartedAt.Equal(open.StartedAt) {
+				delete(s.c.unbegun, key)
+			}
+		}
+	}
+	return after
+}
+
+// openPlaced returns the open stretch of a run that is still placed.
+func (s claiming) openPlaced(org core.OrgID, run core.RunID) (runstate.IntervalRow, bool) {
 	if s.c.Intervals == nil {
-		return
+		return runstate.IntervalRow{}, false
 	}
 	row, err := s.quiet.Run(context.Background(), org, run)
 	list := s.c.Intervals(org, run)
 	if err != nil || row.State != core.RunPlaced || len(list) == 0 || !list[len(list)-1].Open() {
-		return
+		return runstate.IntervalRow{}, false
 	}
-	open := list[len(list)-1]
-	for _, c := range s.c.of[f.Shard] {
-		if c.Epoch == f.Epoch && c.TakenAt.After(open.StartedAt) {
-			s.c.unbegun[stretch{run, open.StartedAt.UnixNano()}] = true
-		}
-	}
+	return list[len(list)-1], true
 }
 
 func (s claiming) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (runstate.RunRow, error) {
-	s.look(f, org, run)
-	return s.Store.BeginRun(ctx, f, org, run)
+	after := s.look(f, org, run, false)
+	row, err := s.Store.BeginRun(ctx, f, org, run)
+	after(err)
+	return row, err
 }
 
 func (s claiming) PauseInterval(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, endedAt time.Time) error {
-	s.look(f, org, run)
-	return s.Store.PauseInterval(ctx, f, org, run, endedAt)
+	after := s.look(f, org, run, true)
+	err := s.Store.PauseInterval(ctx, f, org, run, endedAt)
+	after(err)
+	return err
 }
 
 func (s claiming) CrashInterval(ctx context.Context, f core.Fence, in runstate.CrashInput) error {
-	s.look(f, in.Org, in.Run)
-	return s.Store.CrashInterval(ctx, f, in)
+	after := s.look(f, in.Org, in.Run, false)
+	err := s.Store.CrashInterval(ctx, f, in)
+	after(err)
+	return err
+}
+
+func (s claiming) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput) (runstate.EndResult, error) {
+	after := s.look(f, in.Org, in.Run, true)
+	res, err := s.Store.EndRun(ctx, f, in)
+	after(err)
+	return res, err
 }
 
 // files is what is known of the saved files of one run.

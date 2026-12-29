@@ -462,6 +462,16 @@ func CrashEndOf(state core.RunState, started, lastSign, now time.Time) time.Time
 	return CrashEndAt(started, lastSign, now)
 }
 
+// RunEndOf is where EndRun ends the open interval of a run in this state, at the store's time now: the interval of a run
+// that is still placed ends at its own start, as with CrashEndOf and PauseEndOf, because nobody has worked in a run that had
+// not begun (FG42). In every other state it ends now.
+func RunEndOf(state core.RunState, started, now time.Time) time.Time {
+	if state == core.RunPlaced {
+		return started
+	}
+	return now
+}
+
 // CloseWith returns the state of the order o whose run ends with an outcome and asks for the state want. It is OrderAfterEnd,
 // but an order whose placing run has ended (OrderRow.PlacerEnded) stays open for nobody: it is cancelled where it would go
 // on, wait or be tried again, and when its run was stopped. Done stays done, and a run that failed by itself or came to a limit

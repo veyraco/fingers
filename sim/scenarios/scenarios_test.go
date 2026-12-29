@@ -103,6 +103,14 @@ func plantings() map[string][]planting {
 				tools: func(g port.ToolGateway, rt core.Runtime) port.ToolGateway { return tardy{g, rt} },
 			}}},
 		},
+		"not-begun": {
+			{name: "an end that charges the wait", says: "had not begun", in: setup{faults: faults{
+				state: func(s runstate.Store) runstate.Store { return eagerEnd{s} },
+			}}},
+			{name: "a pause that charges the wait", says: "had not begun", in: setup{faults: faults{
+				state: func(s runstate.Store) runstate.Store { return eagerPause{s} },
+			}}},
+		},
 		"stop-order": {{name: "a request to close that is only a signal", says: "after a request to close", in: setup{faults: faults{
 			signalOnly: true,
 		}}}},
