@@ -1,4 +1,4 @@
-package mem_test
+package storetest
 
 import (
 	"errors"
@@ -13,8 +13,8 @@ import (
 
 // What a run has read limits its order for ever: the next attempt and whoever places a sub-job read it there (FG51). It is
 // written with the change that may place the sub-job, with a park and with the end, and nothing takes it away.
-func TestFlagsOfARunStayWithItsOrder(t *testing.T) {
-	w := newWorld(t, 1)
+func testFlagsOfARunStayWithItsOrder(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	f := w.take(copyA)
 	o := w.order(1)
 	r := w.place(o, 1)
@@ -47,8 +47,8 @@ func TestFlagsOfARunStayWithItsOrder(t *testing.T) {
 }
 
 // The failure of an attempt stands on the order once, however often its end is written (FG16).
-func TestFailureIsNotedOnce(t *testing.T) {
-	w := newWorld(t, 1)
+func testFailureIsNotedOnce(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	f := w.take(copyA)
 	o := w.order(1)
 	end := func(r core.RunID, failure string, times int) {
@@ -70,8 +70,8 @@ func TestFailureIsNotedOnce(t *testing.T) {
 
 // A parent that waits for sub-jobs is woken when the last one is over, whichever comes first: the end of the sub-job or the
 // park of the parent (FG49).
-func TestParentWaitsForAllItsSubJobs(t *testing.T) {
-	w := newWorld(t, 1)
+func testParentWaitsForAllItsSubJobs(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	f := w.take(copyA)
 	parent := w.order(1)
 	r := w.place(parent, 1)
@@ -124,8 +124,8 @@ func TestParentWaitsForAllItsSubJobs(t *testing.T) {
 
 // A person says what became of an unknown change (FG33). The answer counts once, only while the run waits for it, only
 // within the organization, and never for a command of a sandbox.
-func TestPersonDecidesAnUnknownChange(t *testing.T) {
-	w := newWorld(t, 1)
+func testPersonDecidesAnUnknownChange(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	f := w.take(copyA)
 	o := w.order(1)
 	r := w.place(o, 1)
@@ -199,8 +199,8 @@ func TestPersonDecidesAnUnknownChange(t *testing.T) {
 
 // Run reads a run in any state, also one that has ended and one of another copy's shard, and never one of another
 // organization.
-func TestRunIsReadInEveryState(t *testing.T) {
-	w := newWorld(t, 1)
+func testRunIsReadInEveryState(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	f := w.take(copyA)
 	o := w.order(1)
 	r := w.place(o, 1)
@@ -223,8 +223,8 @@ func TestRunIsReadInEveryState(t *testing.T) {
 // A change that was made and whose result is lost waits for a person too (FG33). The answer "go on" leaves the row done and
 // without a result, the run wakes when nothing is left to answer, and one answer is taken. An owner that knows the result
 // again before the person answers ends the question.
-func TestPersonGoesOnWithoutALostResult(t *testing.T) {
-	w := newWorld(t, 1)
+func testPersonGoesOnWithoutALostResult(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	f := w.take(copyA)
 	o := w.order(1)
 	r := w.place(o, 1)

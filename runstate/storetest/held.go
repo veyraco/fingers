@@ -1,4 +1,4 @@
-package mem_test
+package storetest
 
 import (
 	"slices"
@@ -16,7 +16,7 @@ func (w *world) intervals(r core.RunID) []runstate.IntervalRow {
 
 // A run got its place while copy A held the shard, and another holder begins it. Nobody has worked in a run that had not
 // begun, so the interval of the place ends where it started, and the held time counts from the begin (FG42).
-func TestBeginClosesTheIntervalOfAnEarlierHolder(t *testing.T) {
+func testBeginClosesTheIntervalOfAnEarlierHolder(t *testing.T, mk Maker) {
 	cases := map[string]func(w *world, a core.Fence) core.Fence{
 		"another copy takes the shard over": func(w *world, _ core.Fence) core.Fence {
 			w.clock.advance(3 * lease)
@@ -36,7 +36,7 @@ func TestBeginClosesTheIntervalOfAnEarlierHolder(t *testing.T) {
 	}
 	for name, move := range cases {
 		t.Run(name, func(t *testing.T) {
-			w := newWorld(t, 1)
+			w := newWorld(t, mk, 1)
 			a := w.take(copyA)
 			o := w.order(1)
 			r := w.place(o, 1)
@@ -68,8 +68,8 @@ func TestBeginClosesTheIntervalOfAnEarlierHolder(t *testing.T) {
 }
 
 // The holder that placed a run begins it: one interval from the place, which a second begin leaves as it is.
-func TestBeginKeepsTheIntervalOfTheHolder(t *testing.T) {
-	w := newWorld(t, 1)
+func testBeginKeepsTheIntervalOfTheHolder(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	a := w.take(copyA)
 	r := w.place(w.order(1), 1)
 	placed := w.intervals(r)
@@ -78,18 +78,18 @@ func TestBeginKeepsTheIntervalOfTheHolder(t *testing.T) {
 	if got := w.intervals(r); !slices.Equal(got, placed) {
 		t.Errorf("the begin changed the intervals from %+v to %+v", placed, got)
 	}
-	writes := w.db.Writes()
+	writes := w.written()
 	w.clock.advance(time.Second)
 	w.begin(a, r)
-	if got := w.intervals(r); !slices.Equal(got, placed) || w.db.Writes() != writes {
-		t.Errorf("a second begin changed the intervals to %+v and the writes to %+v", got, w.db.Writes())
+	if got := w.intervals(r); !slices.Equal(got, placed) || w.written() != writes {
+		t.Errorf("a second begin changed the intervals to %+v and the writes to %+v", got, w.written())
 	}
 }
 
 // A run that is running has one closer of the interval of the copy before: CrashInterval at the adoption, which knows the
 // last sign of life. BeginRun leaves the interval alone.
-func TestBeginOfARunningRunLeavesTheIntervalToCrashInterval(t *testing.T) {
-	w := newWorld(t, 1)
+func testBeginOfARunningRunLeavesTheIntervalToCrashInterval(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	a := w.take(copyA)
 	r := w.place(w.order(1), 1)
 	w.begin(a, r)
@@ -103,9 +103,9 @@ func TestBeginOfARunningRunLeavesTheIntervalToCrashInterval(t *testing.T) {
 
 // No interval opens without a holder: a run that gets its place while its shard is free has none, and the holder that
 // begins it opens one.
-func TestNoIntervalOpensWithoutAHolder(t *testing.T) {
+func testNoIntervalOpensWithoutAHolder(t *testing.T, mk Maker) {
 	t.Run("a new run", func(t *testing.T) {
-		w := newWorld(t, 1)
+		w := newWorld(t, mk, 1)
 		r := w.place(w.order(1), 1)
 		if got := w.intervals(r); len(got) != 0 {
 			t.Errorf("a run on a free shard has the intervals %+v", got)
@@ -121,7 +121,7 @@ func TestNoIntervalOpensWithoutAHolder(t *testing.T) {
 
 	for name, reason := range map[string]core.ParkReason{"a resume": core.ParkApproval, "go on": core.ParkNoProgress} {
 		t.Run(name, func(t *testing.T) {
-			w := newWorld(t, 1)
+			w := newWorld(t, mk, 1)
 			a := w.take(copyA)
 			o := w.order(1)
 			r := w.place(o, 1)

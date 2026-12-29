@@ -1,15 +1,16 @@
-package mem_test
+package storetest
 
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/runstate"
-	"github.com/veyraco/fingers/runstate/mem"
 )
 
 // testClock is a clock that moves only when a test moves it.
@@ -34,18 +35,6 @@ func (c *testClock) advance(d time.Duration) {
 	c.steady += d
 }
 
-// host is the runtime of one engine copy; onPoint is called at every point.
-type host struct {
-	core.Runtime
-	onPoint func(name string)
-}
-
-func (h host) Point(name string) {
-	if h.onPoint != nil {
-		h.onPoint(name)
-	}
-}
-
 // Names used all over the tests.
 var (
 	ctx   = context.Background()
@@ -57,18 +46,87 @@ var (
 
 const lease = 10 * time.Second
 
-// world is a store with its clock and one connection.
+// world is a store with its clock and the platform's side of it. It records the orders and runs that a case
+// adds, so that written can read back everything a case could have changed.
 type world struct {
 	t     *testing.T
 	clock *testClock
-	db    *mem.Database
-	st    *mem.Store
+	db    *recorder
+	st    runstate.Store
+	steps func() Writes
 }
 
-func newWorld(t *testing.T, shards uint16) *world {
+type orderID struct {
+	org core.OrgID
+	id  core.OrderID
+}
+
+type runID struct {
+	org core.OrgID
+	id  core.RunID
+}
+
+// recorder is the platform's side, with a note of every order and run that was added.
+type recorder struct {
+	Platform
+	orders []orderID
+	runs   []runID
+}
+
+func (r *recorder) AddOrder(row runstate.OrderRow) error {
+	err := r.Platform.AddOrder(row)
+	if err == nil {
+		r.orders = append(r.orders, orderID{row.Org, row.ID})
+	}
+	return err
+}
+
+func (r *recorder) PlaceRun(row runstate.RunRow) error {
+	err := r.Platform.PlaceRun(row)
+	if err == nil {
+		r.runs = append(r.runs, runID{row.Org, row.ID})
+	}
+	return err
+}
+
+func newWorld(t *testing.T, mk Maker, shards uint16) *world {
+	t.Helper()
 	clock := &testClock{}
-	db := mem.New(clock, shards)
-	return &world{t: t, clock: clock, db: db, st: db.Connect(host{Runtime: core.NewRuntime()})}
+	h := mk(t, clock, shards)
+	return &world{t: t, clock: clock, db: &recorder{Platform: h.Platform}, st: h.Store, steps: h.Writes}
+}
+
+// counts reports whether the store offers its count of writes.
+func (w *world) counts() bool { return w.steps != nil }
+
+// writes returns the store's count of writes, or nothing when it offers none.
+func (w *world) writes() Writes {
+	if w.steps == nil {
+		return Writes{}
+	}
+	return w.steps()
+}
+
+// written returns everything a step can write, as one text: the rows of every order and run that the case added,
+// who holds which shard, and the count of writes when the store offers it. Two equal answers mean that nothing was
+// written in between.
+func (w *world) written() string {
+	w.t.Helper()
+	var b strings.Builder
+	fmt.Fprintf(&b, "writes %+v\nshards %+v\n", w.writes(), w.db.Shards())
+	for _, o := range w.db.orders {
+		row, err := w.st.Order(ctx, o.org, o.id)
+		w.must(err)
+		changes, err := w.st.ChangesOfOrder(ctx, o.org, o.id)
+		w.must(err)
+		fmt.Fprintf(&b, "order %+v\nchanges %+v\n", row, changes)
+	}
+	for _, r := range w.db.runs {
+		row, err := w.st.Run(ctx, r.org, r.id)
+		w.must(err)
+		fmt.Fprintf(&b, "run %+v\nintervals %+v\n", row, w.db.Intervals(r.org, r.id))
+	}
+	return b.String()
 }
 
 // must stops the test on an error.
@@ -164,9 +222,9 @@ func (w *world) orderRow(o core.OrderID) runstate.OrderRow {
 // runRow reads a run.
 func (w *world) runRow(r core.RunID) runstate.RunRow {
 	w.t.Helper()
-	row, ok := w.db.Run(org, r)
-	if !ok {
-		w.t.Fatalf("run %s is gone", r)
+	row, err := w.st.Run(ctx, org, r)
+	if err != nil {
+		w.t.Fatalf("run %s is gone: %v", r, err)
 	}
 	return row
 }
