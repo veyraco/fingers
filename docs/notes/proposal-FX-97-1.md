@@ -1,6 +1,6 @@
 # Proposal FX-97-1: the comment of `BeginRun`, and a request to close an order
 
-**Status: open.** Three points about `runstate/api.go`.
+**Status: accepted, not applied yet.** Three points about `runstate/api.go`.
 
 ## 1. The comment of `Store.BeginRun`
 
