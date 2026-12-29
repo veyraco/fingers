@@ -66,7 +66,9 @@ type Store interface {
 	// parked and due, and any with a signal not yet applied (FP5). They follow the cursor;
 	// at most limit are returned.
 	RunsOfShard(ctx context.Context, f core.Fence, after RunCursor, limit int) ([]RunRow, error)
-	// BeginRun moves a run from placed to running. It opens an interval when none is open (PauseInterval).
+	// BeginRun moves a run from placed to running. In that move an open interval that the present holder did not begin since it
+	// took the shard (CrashClosed) ends at its own start, with core.IntervalCrash, and one of the holder opens. On a run that
+	// is running it closes none (CrashInterval does that); it opens one when none is open (PauseInterval).
 	BeginRun(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (RunRow, error)
 	// Run returns one run in whatever state it is, also one of a shard that the caller does not hold (FG34). Whoever packs
 	// the journal of an ended run learns from the row whether the run has ended and what became of its record. The answer
@@ -126,10 +128,12 @@ type Store interface {
 	// CrashInterval closes the interval that the holder before left open, because it died or
 	// gave the shard away, and opens the next segment (FG42). A placed or running run without an
 	// open interval is a normal state (PauseInterval): then it only opens one. A repeat changes
-	// nothing.
+	// nothing. The interval of a run that is still placed ends at its own start, with no held time:
+	// the last sign of life is that of the copy and not of the run, and nobody has worked in a run
+	// that had not begun (CrashEndOf).
 	CrashInterval(ctx context.Context, f core.Fence, in CrashInput) error
 	// PauseInterval closes the open interval and opens none: the run waits for its turn among the runs that are taken up
-	// alone, and that time belongs to nobody. An interval that the holder before began ends at endedAt, its last renewal,
+	// alone, and that time belongs to nobody. The interval of a run that is still placed ends at its own start (PauseEndOf). An interval that the holder before began ends at endedAt, its last renewal,
 	// within the bounds of CrashEndAt, with core.IntervalCrash. One that the present holder began, and any one when endedAt
 	// is zero, ends now, with core.IntervalParked (PausedAt). CrashInterval and BeginRun open the next one. A placed or
 	// running run without an open interval stays as it is; a run in any other state is ErrState.
@@ -147,7 +151,8 @@ type Store interface {
 	// ClearTries sets RunRow.Tries back to 0, after the journal took an entry of real work: an answer of the model, a result
 	// of a tool or an answer to a question of a script. A repeat changes nothing.
 	ClearTries(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) error
-	// NoteSandboxSeconds adds the time a sandbox was open to the open interval of a run.
+	// NoteSandboxSeconds adds the time a sandbox was open to the open interval of a run. It adds at most the held time of
+	// the run less what is noted already: the call names no sandbox, so a repeat cannot be told apart.
 	NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, seconds int32) error
 }
 
@@ -277,6 +282,15 @@ type OrderRow struct {
 	// its run ends (CloseWith). A cancelled one that has it was cancelled by that step and not by a person: its result is
 	// not handed to a later attempt (OrderRow.CancelledWithPlacer).
 	PlacerEnded bool
+	// Opening counts the times the order was opened: 1 when it is taken in, one more each time a closed order is opened
+	// again. A request to close names the opening it was made for (StopInput).
+	Opening int32
+	// CloseCause and CloseDetail are the standing request to close the order, in the words of whoever asked; the engine
+	// does not read them. An empty cause means that there is none. A request stands until it is served: an order that has
+	// it gets no further attempt (CloseWith). Only a person takes it away: by opening the closed order again, or by
+	// sending an order that waits for proof back to work (AfterMove).
+	CloseCause  string
+	CloseDetail string
 	Depth       int16 // capped (RC77)
 	DeadlineAt  time.Time
 	DueAt       time.Time // next due action (FG50)
@@ -296,6 +310,26 @@ type OrderRow struct {
 	// Flags are those of all attempts and sub-jobs of the order, each host once and sorted. A further attempt starts with
 	// them (FG51).
 	Flags
+}
+
+// StopInput is the request to close an order. Whoever takes such a request in gives it to the one step of its store that
+// stops an order (mem.Database.StopOrder, FG11).
+type StopInput struct {
+	Org     core.OrgID
+	Order   core.OrderID
+	Opening int32  // OrderRow.Opening as whoever asks saw it; a request for another opening changes nothing
+	Cause   string // why the order is to close; never empty
+	Detail  string
+}
+
+// StopResult is what that step found (FG11). A repeat of a request gives the same answer and writes nothing.
+type StopResult struct {
+	// Run is the run that lives and has been signalled; zero when the order has none.
+	Run core.RunID
+	// State is the state of the order after the step.
+	State core.OrderState
+	// Stale says that the order is at another opening than the request names, and nothing was changed.
+	Stale bool
 }
 
 // ChangeRow is one changing tool call, written before the call starts (FG33). The rows of an order are also the list "what the

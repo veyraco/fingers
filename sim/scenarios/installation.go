@@ -56,6 +56,8 @@ type faults struct {
 	owner  func(shard.Owner) shard.Owner                         // stands between the keeper and the engine of each copy
 	deaf   bool                                                  // no copy looks for signals
 	noPlan bool                                                  // a compaction is told that the job has no plan
+
+	signalOnly bool // a request to close is only a signal to the run that lives, and nothing is written into the order
 }
 
 // installation is one installation in the simulator: the stores, the fake host, and engine copies with the real engine, life
@@ -145,6 +147,7 @@ func install(w *kernel.World, s setup) *installation {
 		claims: checkers.NewClaims(), files: checkers.NewFiles(), of: map[core.RunID]*job{}, yes: map[core.RunID][]core.Digest{},
 		looks: map[string]int{},
 	}
+	in.claims.Intervals = in.db.Intervals
 	in.host = must(fake.NewHost(clock, mind{in}, s.tools...))
 	check(in.host.Proofs.Set("done", port.ProofResult{
 		State: port.ProofProved, Evidence: port.Evidence{Kind: core.ProofOutsideEvent, ID: "the records agree"},
@@ -412,7 +415,7 @@ func (in *installation) rules() checkers.Installation {
 
 func (in *installation) orders() (out []checkers.Order) {
 	for _, j := range in.jobs {
-		out = append(out, checkers.Order{Org: in.org, ID: j.rc.Order, Runs: j.runs})
+		out = append(out, checkers.Order{Org: in.org, ID: j.rc.Order, Runs: j.runs, Asked: j.asked})
 	}
 	return out
 }
@@ -520,7 +523,8 @@ type job struct {
 	again []fake.Answer       // the same for the later attempts
 	turns []fake.ExternalTurn // what the external loop of an attempt does; such a job has no answers
 
-	waited bool // the next attempt was due while an order below was open
+	waited bool      // the next attempt was due while an order below was open
+	asked  time.Time // when a request to close was written into the order, in the time of the store
 }
 
 // place takes an order in and gives it a place at once (GR666). Its result is checked by the rule "done", which finds a proof.

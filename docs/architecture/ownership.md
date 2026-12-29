@@ -227,7 +227,7 @@ each in a turn of its own.
 | `EndRun` | F | A run ends once, and its order is closed at most once. When the journal store refused to list the journal, the same write marks the row (`JournalNotListed`) | The first result | 1 |
 | `JournalsNotListed` | | A read of the ended runs with that mark, of all shards. The store finds them without reading the other rows, and never deletes a marked one | | 0 |
 | `NoteListed` | F | Takes the mark away, after the journal was listed | Nothing | 0; one after such a failure |
-| `CrashInterval` | F | The gap until the takeover counts for nobody. It closes what the holder before left open and opens an interval when none is open | Nothing | per crash and per hand-over |
+| `CrashInterval` | F | The gap until the takeover counts for nobody. It closes what the holder before left open and opens an interval when none is open. The one of a run that is still placed ends at its own start | Nothing | per crash and per hand-over |
 | `PauseInterval` | F | A run that waits for its turn among those that are taken up alone holds no time. Only a placed or running run | Nothing | 0; per takeover of a run with 2 tries or more, and before such a run is begun |
 | `CountTry` | F | A reading of a journal that can kill the copy is counted before it is made; one per epoch, never above `MaxTries` | Adds nothing | 0; per takeover of a running run, visit of a parked run and packing by the sweeper |
 | `ReturnTry` | F | A survived reading of a parked or an ended run leaves the number as it was | Nothing | 0; after each such reading |
@@ -339,6 +339,26 @@ A parked run belongs to the platform. It makes each step below in a transaction 
   model of that name. Time mends none of them, so a platform that gives parked runs their place again by itself leaves this
   reason alone.
 
+## A request to close an order
+
+An order keeps a standing request to close it (`OrderRow.CloseCause` and `CloseDetail`). Whoever takes such a request in
+gives it to one step of the platform, `mem.Database.StopOrder`, with the opening of the order that was asked about
+(`OrderRow.Opening`).
+
+- While a run of the order lives, the step stores the stop for it, counts the signal and writes the request into the
+  order. The stop is stored inside the step: a signal that is counted before it can be read would be lost.
+- When no run lives, the order closes as cancelled at once. An order that is done stays as it is. One that waits for proof keeps
+  its state, and the request is recorded: the proof under way may still finish it.
+- A repeat writes nothing and gives the same answer. So does a request for an opening that is over.
+- The order gets no further attempt: the end of its run closes it as not finished where it would go back into the queue
+  (`CloseWith`), a move into the queue without a run does the same (`AfterMove`), and `PlaceRun` refuses it. A run that
+  had done its work still counts.
+- Only a person takes a request away (`MoveOrderByPerson`): by opening a closed order again, or by sending an order that
+  waits for proof back to work. A program that sends an order that waits for proof back leaves the request (`MoveOrder`),
+  and the order closes as not finished. A program cannot open a closed order that has a request and no run that lives:
+  the move is refused and nothing is written, so the order keeps its first close (`StaysStopped`). Every opening of a
+  closed order begins a new opening.
+
 ## Held time
 
 What counts is described in [limits-and-clock.md](limits-and-clock.md). The store keeps it as intervals. A run that is
@@ -348,13 +368,16 @@ other run has none. No interval opens without a holder.
 
 - An interval that a crash ended stops at the last sign of life, but not before it began and not after the store's
   time. The sign may be the time of a journal entry, which a copy's own clock wrote.
+- `CrashInterval` on a run that is still placed ends the interval at its own start, with no held time: the sign of life is
+  that of the copy and not of the run, and nobody has worked in a run that had not begun (`CrashEndOf`).
 - Lengths are added first and cut to whole seconds once.
 - A release leaves the intervals open. The next holder ends them at the time of the release with `CrashInterval`, and
   the gap counts for nobody. When the new holder dies before it has done so, the holder after it closes the interval
   although an earlier copy began it.
 - `PauseInterval` closes the open interval and opens none. The one of an earlier holder ends where `CrashInterval` would
   end it (`PausedAt`); one of the present holder, and any one when no time is given, ends now. `CrashInterval` and
-  `BeginRun` open an interval when there is none, so the wait is in no interval.
+  `BeginRun` open an interval when there is none, so the wait is in no interval. The one of a run that is still placed
+  ends at its own start (`PauseEndOf`).
 - A place and a takeover can cross: a run gets its place for one holder and another one begins it. In the move from
   placed to running, `BeginRun` asks `CrashClosed` about the open interval. One that the present holder did not begin since
   it took the shard ends at its own start, with no held time and as closed by a crash, and one of the present holder
@@ -486,8 +509,9 @@ around every step, so that the simulator can stop a copy there:
 No lock is held at a point. The store's time begins at the wall clock and then follows the steady clock of its own
 runtime, so it never goes back. It has the precision of a database, microseconds.
 
-`AddOrder`, `MoveOrder`, `PlaceRun`, `ResumeRun` and `NoteSignal` stand in for the platform around the engine. They
-decide nothing: whose turn it is, and whether an order may start again, is not their matter.
+`AddOrder`, `MoveOrder`, `MoveOrderByPerson`, `StopOrder`, `PlaceRun`, `ResumeRun` and `NoteSignal` stand in for the
+platform around the engine. They
+decide nothing about the queue: whose turn it is, and whether an order may start again, is not their matter.
 
 ## What a store on a database must do the same way
 
@@ -497,6 +521,8 @@ decide nothing: whose turn it is, and whether an order may start again, is not t
 - Tell "fenced" from "exists already" in `PlanChanges`: an insert that skips a known key returns no row in both cases.
 - Return in a repeated `EndRun` what the first one wrote, read back from the rows.
 - Allow `EndRun` of a run that is placed: a stop ends a run that still waits for its turn (`RunMayMove`).
+- Serve a request to close in one transaction with the order and its newest run, and keep it from counting the signal
+  before the stop can be read.
 - Accept a placed or running run without an open interval, and do not repair it.
 - Open no interval for a free shard, and close in `BeginRun` the interval of a placed run that is not the present
   holder's own ("Held time").

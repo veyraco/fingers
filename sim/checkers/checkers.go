@@ -34,6 +34,8 @@ type Order struct {
 	Org  core.OrgID
 	ID   core.OrderID
 	Runs []core.RunID
+	// Asked is when the request to close the order was written into it, in the time of the store; zero: there was none.
+	Asked time.Time
 }
 
 // attempt is one run as the stores show it.
@@ -66,10 +68,14 @@ func (in Installation) Check(orders ...Order) error {
 		}
 		finished := 0
 		var held time.Duration
+		var newest runstate.RunRow
 		for n, id := range o.Runs {
 			a, err := in.attempt(o.Org, id, changes)
 			if err == nil {
 				err = a.check()
+			}
+			if err == nil {
+				newest, err = a.row, notAfter(o.Asked, a.row.CreatedAt)
 			}
 			if err != nil {
 				return fmt.Errorf("order %d, attempt %d: %w", i+1, n+1, err)
@@ -83,6 +89,9 @@ func (in Installation) Check(orders ...Order) error {
 				}
 			}
 		}
+		if err := served(o.Asked, row.State, newest); err != nil {
+			return fmt.Errorf("order %d: %w", i+1, err)
+		}
 		if err := closedOnce(row, finished); err != nil {
 			return fmt.Errorf("order %d: %w", i+1, err)
 		}
@@ -93,6 +102,22 @@ func (in Installation) Check(orders ...Order) error {
 		if err := paid(held, spent); err != nil {
 			return fmt.Errorf("order %d: %w", i+1, err)
 		}
+	}
+	return nil
+}
+
+// notAfter checks that no work begins on an order after a request to close it stood: no attempt is placed then.
+func notAfter(asked, placed time.Time) error {
+	if !asked.IsZero() && placed.After(asked) {
+		return fmt.Errorf("it began %v after a request to close the order", placed.Sub(asked))
+	}
+	return nil
+}
+
+// served checks that an order with a request to close does not stand in the queue once no attempt of it lives.
+func served(asked time.Time, state core.OrderState, newest runstate.RunRow) error {
+	if !asked.IsZero() && state == core.OrderQueued && (newest.ID.IsZero() || newest.State == core.RunEnded) {
+		return errors.New("it is queued again after a request to close it")
 	}
 	return nil
 }
@@ -256,7 +281,8 @@ func (a *attempt) times(key core.ToolKey) (n int) {
 
 // intervals: no two stretches of held time overlap, only a run with a place has an open one (none while it waits to be
 // taken up alone), and a stretch that another copy
-// closed ends with the last sign of life of the copy before, so that nobody pays for the time in between (FG42).
+// closed ends with the last sign of life of the copy before, so that nobody pays for the time in between (FG42). The stretch of
+// a run that had not begun ends at its own start.
 func (a *attempt) intervals() error {
 	list := a.held
 	for i, iv := range list {
@@ -270,6 +296,12 @@ func (a *attempt) intervals() error {
 		}
 		if iv.Cause == core.IntervalEnded && !iv.EndedAt.Equal(a.row.EndedAt) {
 			return fmt.Errorf("stretch %d ends at %v, and the run at %v", i+1, iv.EndedAt.Sub(Began), a.row.EndedAt.Sub(Began))
+		}
+		if iv.Cause == core.IntervalCrash && a.Claims.Unbegun(a.row.ID, iv.StartedAt) {
+			if !iv.EndedAt.Equal(iv.StartedAt) {
+				return fmt.Errorf("stretch %d is charged with %v for a run that had not begun", i+1, iv.EndedAt.Sub(iv.StartedAt))
+			}
+			continue
 		}
 		if iv.Cause != core.IntervalCrash || i == len(list)-1 {
 			continue

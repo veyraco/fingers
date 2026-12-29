@@ -392,6 +392,9 @@ func (m *model) crash(now time.Time, r *modelRun, f core.Fence, refuse func(bool
 		if end.After(now) {
 			end = now
 		}
+		if r.state == core.RunPlaced { // nobody has worked in it
+			end = r.since
+		}
 		r.release(end)
 		r.since, r.by = now, f.Copy
 	}

@@ -757,3 +757,34 @@ func TestCheckGoOn(t *testing.T) {
 		}
 	}
 }
+
+// A standing request to close an order closes it where it would be tried again, and leaves finished work alone (FG11).
+func TestCloseWithARequestToClose(t *testing.T) {
+	o := OrderRow{State: core.OrderRunning, CloseCause: "stopped"}
+	for _, c := range []struct {
+		outcome core.Outcome
+		want    core.OrderState
+		closes  core.OrderState
+	}{
+		{core.OutcomeFailed, core.OrderQueued, core.OrderNotFinished},
+		{core.OutcomeStopped, core.OrderNotFinished, core.OrderNotFinished},
+		{core.OutcomeFinished, core.OrderDone, core.OrderDone},
+		{core.OutcomeWaitingForProof, core.OrderWaitingForProof, core.OrderWaitingForProof},
+	} {
+		if got, err := o.CloseWith(c.outcome, c.want); err != nil || got != c.closes {
+			t.Errorf("%s that asks for %s: %s, %v; want %s", c.outcome, c.want, got, err, c.closes)
+		}
+	}
+}
+
+// Nobody has worked in a run that had not begun, so a crash ends its stretch where it began (FG42).
+func TestCrashEndOfARunThatHadNotBegun(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	sign, now := start.Add(40*time.Second), start.Add(time.Minute)
+	if got := CrashEndOf(core.RunPlaced, start, sign, now); !got.Equal(start) {
+		t.Errorf("a placed run ends at %v, want its start", got)
+	}
+	if got := CrashEndOf(core.RunRunning, start, sign, now); !got.Equal(sign) {
+		t.Errorf("a running run ends at %v, want the last sign of life", got)
+	}
+}

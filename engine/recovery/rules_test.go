@@ -155,6 +155,11 @@ func (j *job) intervals(row runstate.RunRow, entries []journal.Entry) error {
 		if want.Before(iv.StartedAt) {
 			want = iv.StartedAt
 		}
+		// A run that had not begun has no entry, and its stretch ends where it began.
+		begun := slices.ContainsFunc(entries, func(e journal.Entry) bool { return e.At.Before(next.StartedAt) })
+		if !begun && iv.EndedAt.Equal(iv.StartedAt) {
+			want = iv.StartedAt
+		}
 		if !iv.EndedAt.Equal(want) && !j.r.paused(row.RunShard, by, iv) {
 			return fmt.Errorf("stretch %d ends at %v, want %v", i+1, iv.EndedAt.Sub(began), want.Sub(began))
 		}
