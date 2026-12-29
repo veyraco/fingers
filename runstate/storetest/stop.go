@@ -1,4 +1,4 @@
-package mem_test
+package storetest
 
 import (
 	"errors"
@@ -64,10 +64,10 @@ func (w *world) closedByRequest(o core.OrderID, state core.OrderState) {
 }
 
 // A person asks to stop, and the run fails or is superseded before it has read the stop: the order is not tried again.
-func TestARequestToCloseStandsOverTheEndOfTheRun(t *testing.T) {
+func testARequestToCloseStandsOverTheEndOfTheRun(t *testing.T, mk Maker) {
 	for _, outcome := range []core.Outcome{core.OutcomeFailed, core.OutcomeSuperseded} {
 		t.Run(outcome.String(), func(t *testing.T) {
-			w := newWorld(t, 1)
+			w := newWorld(t, mk, 1)
 			a := w.take(copyA)
 			o := w.order(1)
 			r := w.place(o, 1)
@@ -89,12 +89,12 @@ func TestARequestToCloseStandsOverTheEndOfTheRun(t *testing.T) {
 }
 
 // Work that is finished is not thrown away: the end of a run with a standing request leaves done and waiting for proof.
-func TestARequestToCloseKeepsFinishedWork(t *testing.T) {
+func testARequestToCloseKeepsFinishedWork(t *testing.T, mk Maker) {
 	for state, input := range map[core.OrderState]func(core.OrderID, core.RunID) runstate.EndInput{
 		core.OrderDone: doneInput, core.OrderWaitingForProof: proofInput,
 	} {
 		t.Run(state.String(), func(t *testing.T) {
-			w := newWorld(t, 1)
+			w := newWorld(t, mk, 1)
 			a := w.take(copyA)
 			o := w.order(1)
 			r := w.place(o, 1)
@@ -105,9 +105,9 @@ func TestARequestToCloseKeepsFinishedWork(t *testing.T) {
 			if got := w.orderRow(o).State; got != state {
 				t.Fatalf("the order is %s, want %s", got, state)
 			}
-			before := w.db.Writes()
-			if res := w.stop(o, 1, &s); res != (runstate.StopResult{State: state}) || w.db.Writes() != before {
-				t.Errorf("a stop of finished work answers %+v and writes %+v", res, w.db.Writes())
+			before := w.written()
+			if res := w.stop(o, 1, &s); res != (runstate.StopResult{State: state}) || w.written() != before {
+				t.Errorf("a stop of finished work answers %+v and writes %+v", res, w.written())
 			}
 		})
 	}
@@ -115,10 +115,10 @@ func TestARequestToCloseKeepsFinishedWork(t *testing.T) {
 
 // The proof under way may still finish an order that waits for it, so the step leaves its state and records the request.
 // Sent back by a program it closes without a further attempt; a person who sends it back takes the request away.
-func TestStopOfAnOrderThatWaitsForProofIsRecorded(t *testing.T) {
+func testStopOfAnOrderThatWaitsForProofIsRecorded(t *testing.T, mk Maker) {
 	for _, byPerson := range []bool{true, false} {
 		t.Run(map[bool]string{true: "a person", false: "a program"}[byPerson], func(t *testing.T) {
-			w := newWorld(t, 1)
+			w := newWorld(t, mk, 1)
 			a := w.take(copyA)
 			o := w.order(1)
 			r := w.place(o, 1)
@@ -144,18 +144,18 @@ func TestStopOfAnOrderThatWaitsForProofIsRecorded(t *testing.T) {
 }
 
 // Only a person who opens a closed order again takes the request away. A program cannot start another attempt that way.
-func TestOnlyAPersonOpensAStoppedOrderAgain(t *testing.T) {
-	w := newWorld(t, 1)
+func testOnlyAPersonOpensAStoppedOrderAgain(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	o := w.order(1)
 	var s stops
 	w.stop(o, 1, &s)
-	closed, before := w.orderRow(o).ClosedAt, w.db.Writes()
+	closed, before := w.orderRow(o).ClosedAt, w.written()
 	w.clock.advance(time.Minute)
 	if err := w.db.MoveOrder(org, o, core.OrderQueued); !errors.Is(err, runstate.ErrState) {
 		t.Errorf("MoveOrder = %v, want ErrState", err)
 	}
-	if row := w.orderRow(o); row.State != core.OrderCancelled || !row.ClosedAt.Equal(closed) || row.Opening != 1 || w.db.Writes() != before {
-		t.Errorf("a program left the order %s at opening %d, closed at %v, writes %+v", row.State, row.Opening, row.ClosedAt, w.db.Writes())
+	if row := w.orderRow(o); row.State != core.OrderCancelled || !row.ClosedAt.Equal(closed) || row.Opening != 1 || w.written() != before {
+		t.Errorf("a program left the order %s at opening %d, closed at %v, writes %+v", row.State, row.Opening, row.ClosedAt, w.written())
 	}
 	w.noAttempt(o)
 	w.must(w.db.MoveOrderByPerson(org, o, core.OrderQueued))
@@ -165,8 +165,8 @@ func TestOnlyAPersonOpensAStoppedOrderAgain(t *testing.T) {
 }
 
 // Between two attempts there is no run to signal: the step closes the order itself.
-func TestStopBetweenTwoAttemptsClosesTheOrder(t *testing.T) {
-	w := newWorld(t, 1)
+func testStopBetweenTwoAttemptsClosesTheOrder(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	a := w.take(copyA)
 	o := w.order(1)
 	r := w.place(o, 1)
@@ -179,29 +179,29 @@ func TestStopBetweenTwoAttemptsClosesTheOrder(t *testing.T) {
 	}
 	w.closedByRequest(o, core.OrderCancelled)
 	w.noAttempt(o)
-	before := w.db.Writes()
-	if again := w.stop(o, 1, &s); again != res || w.db.Writes() != before {
-		t.Errorf("a repeat answers %+v after %+v, and writes %+v", again, res, w.db.Writes())
+	before := w.written()
+	if again := w.stop(o, 1, &s); again != res || w.written() != before {
+		t.Errorf("a repeat answers %+v after %+v, and writes %+v", again, res, w.written())
 	}
 }
 
-func TestStopRepeatedWritesNothing(t *testing.T) {
-	w := newWorld(t, 1)
+func testStopRepeatedWritesNothing(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	a := w.take(copyA)
 	o := w.order(1)
 	r := w.place(o, 1)
 	w.begin(a, r)
 	var s stops
 	res := w.stop(o, 1, &s)
-	before := w.db.Writes()
-	if again := w.stop(o, 1, &s); again != res || w.db.Writes() != before || len(s) != 1 || w.runRow(r).SignalSeq != 1 {
+	before := w.written()
+	if again := w.stop(o, 1, &s); again != res || w.written() != before || len(s) != 1 || w.runRow(r).SignalSeq != 1 {
 		t.Errorf("a repeat answers %+v after %+v, stored %v, signal count %d", again, res, s, w.runRow(r).SignalSeq)
 	}
 }
 
 // A request names the opening it was made for: a late one never closes an order that was opened again.
-func TestStopForAnOlderOpeningChangesNothing(t *testing.T) {
-	w := newWorld(t, 1)
+func testStopForAnOlderOpeningChangesNothing(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	w.take(copyA)
 	o := w.order(1)
 	var s stops
@@ -210,32 +210,32 @@ func TestStopForAnOlderOpeningChangesNothing(t *testing.T) {
 	if row := w.orderRow(o); row.Opening != 2 || row.CloseCause != "" || row.CloseDetail != "" {
 		t.Fatalf("opened again, the order is at opening %d with cause %q; want 2 and none", row.Opening, row.CloseCause)
 	}
-	before := w.db.Writes()
+	before := w.written()
 	res := w.stop(o, 1, &s)
-	if res != (runstate.StopResult{State: core.OrderQueued, Stale: true}) || w.db.Writes() != before {
-		t.Errorf("StopOrder = %+v, writes %+v; want nothing changed", res, w.db.Writes())
+	if res != (runstate.StopResult{State: core.OrderQueued, Stale: true}) || w.written() != before {
+		t.Errorf("StopOrder = %+v, writes %+v; want nothing changed", res, w.written())
 	}
 	w.place(o, 2)
 }
 
-func TestStopWritesNothingWhenTheStopIsNotStored(t *testing.T) {
-	w := newWorld(t, 1)
+func testStopWritesNothingWhenTheStopIsNotStored(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	w.take(copyA)
 	o := w.order(1)
 	r := w.place(o, 1)
-	before, lost := w.db.Writes(), errors.New("no table")
+	before, lost := w.written(), errors.New("no table")
 	_, err := w.db.StopOrder(stopInput(o, 1), func(core.RunID) error { return lost })
-	if !errors.Is(err, lost) || w.db.Writes() != before || w.orderRow(o).CloseCause != "" || w.runRow(r).SignalSeq != 0 {
+	if !errors.Is(err, lost) || w.written() != before || w.orderRow(o).CloseCause != "" || w.runRow(r).SignalSeq != 0 {
 		t.Errorf("StopOrder = %v, the order has cause %q", err, w.orderRow(o).CloseCause)
 	}
 }
 
 // A draft that was refused is done again. A person who asks for that is younger than an older request to stop; a program
 // that does it is not, so the request closes the order.
-func TestSendingBackClearsTheRequestOnlyForAPerson(t *testing.T) {
+func testSendingBackClearsTheRequestOnlyForAPerson(t *testing.T, mk Maker) {
 	for _, byPerson := range []bool{true, false} {
 		t.Run(map[bool]string{true: "a person", false: "a program"}[byPerson], func(t *testing.T) {
-			w := newWorld(t, 1)
+			w := newWorld(t, mk, 1)
 			a := w.take(copyA)
 			o := w.order(1)
 			r := w.place(o, 1)
@@ -260,10 +260,10 @@ func TestSendingBackClearsTheRequestOnlyForAPerson(t *testing.T) {
 
 // The sign of life is that of the copy and not of the run. A run that was placed and never begun was not worked on, however
 // long the copy lived; a running one is paid up to the last sign.
-func TestACrashBeforeTheBeginHoldsNoTime(t *testing.T) {
+func testACrashBeforeTheBeginHoldsNoTime(t *testing.T, mk Maker) {
 	for _, begun := range []bool{false, true} {
 		t.Run(map[bool]string{false: "placed", true: "running"}[begun], func(t *testing.T) {
-			w := newWorld(t, 1)
+			w := newWorld(t, mk, 1)
 			a := w.take(copyA)
 			o := w.order(1)
 			r := w.place(o, 1)
@@ -292,8 +292,8 @@ func TestACrashBeforeTheBeginHoldsNoTime(t *testing.T) {
 	}
 }
 
-func TestStopRefusesAHalfRequest(t *testing.T) {
-	w := newWorld(t, 1)
+func testStopRefusesAHalfRequest(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	o := w.order(1)
 	full := stopInput(o, 1)
 	for name, breaks := range map[string]func(*runstate.StopInput){
@@ -315,8 +315,8 @@ func TestStopRefusesAHalfRequest(t *testing.T) {
 
 // A placed run that waits for its turn among the runs that are taken up alone was never begun: the pause holds no time,
 // however long the copy before lived.
-func TestAPauseBeforeTheBeginHoldsNoTime(t *testing.T) {
-	w := newWorld(t, 1)
+func testAPauseBeforeTheBeginHoldsNoTime(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	w.take(copyA)
 	o := w.order(1)
 	r := w.place(o, 1)
@@ -331,9 +331,25 @@ func TestAPauseBeforeTheBeginHoldsNoTime(t *testing.T) {
 	}
 }
 
+// A request that stands on an order keeps it from a place (FG41), whatever else would let it have one.
+func testPlaceRunRefusesAnOrderWithARequestToClose(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
+	w.take(copyA)
+	o := w.order(1)
+	w.must(w.db.KeepRequest(org, o, "person"))
+	before := w.written()
+	err := w.db.PlaceRun(runstate.RunRow{Org: org, ID: numbered[core.RunID](1), Order: o, Loop: core.LoopEngine, Manifest: []byte(`{}`)})
+	if !errors.Is(err, runstate.ErrState) {
+		t.Errorf("PlaceRun = %v, want ErrState", err)
+	}
+	if w.written() != before || w.orderRow(o).State != core.OrderQueued {
+		t.Errorf("the refused place wrote: %s", w.written())
+	}
+}
+
 // A stop before the begin ends a placed run: its wait for a place is nobody's time (FG42).
-func TestAnEndBeforeTheBeginHoldsNoTime(t *testing.T) {
-	w := newWorld(t, 1)
+func testAnEndBeforeTheBeginHoldsNoTime(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	a := w.take(copyA)
 	o := w.order(1)
 	r := w.place(o, 1)
@@ -347,8 +363,8 @@ func TestAnEndBeforeTheBeginHoldsNoTime(t *testing.T) {
 }
 
 // The present holder pauses its own interval of a run that it has not begun.
-func TestAPauseOfTheHoldersOwnIntervalBeforeTheBeginHoldsNoTime(t *testing.T) {
-	w := newWorld(t, 1)
+func testAPauseOfTheHoldersOwnIntervalBeforeTheBeginHoldsNoTime(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	a := w.take(copyA)
 	o := w.order(1)
 	r := w.place(o, 1)

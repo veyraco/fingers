@@ -1,4 +1,4 @@
-package mem_test
+package storetest
 
 import (
 	"errors"
@@ -22,8 +22,8 @@ func (w *world) sub(n uint64, parent core.OrderID, placer core.RunID) core.Order
 
 // The payments of a job tree come from all its orders and attempts, each with the line of its run, and nothing else comes with
 // them (FG58).
-func TestPaymentsOfTree(t *testing.T) {
-	w := newWorld(t, 1)
+func testPaymentsOfTree(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	f := w.take(copyA)
 	root := w.order(1)
 	first := w.place(root, 1)
@@ -91,8 +91,8 @@ func TestPaymentsOfTree(t *testing.T) {
 }
 
 // A sub-job whose placing run is not known, or is not one of the order above, is not taken in (FG49, FG58).
-func TestASubJobNamesTheRunThatPlacedIt(t *testing.T) {
-	w := newWorld(t, 1)
+func testASubJobNamesTheRunThatPlacedIt(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	parent, other := w.order(1), w.order(2)
 	r, stranger := w.place(parent, 1), w.place(other, 2)
 	sub := runstate.OrderRow{Org: org, ID: numbered[core.OrderID](3), State: core.OrderQueued, AttemptsAllowed: 1, ParentOrder: parent, Depth: 1}
@@ -136,8 +136,8 @@ func (w *world) along(r core.RunID, stops ...core.RunID) {
 // The end of a run takes the open sub-jobs along that the run placed: one that nobody works on is cancelled at once, a run is stopped
 // and its order is cancelled when it ends. Its own sub-jobs go the same way. Until all of them are closed the next attempt gets no
 // place (FG49, FG58).
-func TestTheEndOfARunTakesItsSubJobsAlong(t *testing.T) {
-	w := newWorld(t, 1)
+func testTheEndOfARunTakesItsSubJobsAlong(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	f := w.take(copyA)
 	root := w.order(1)
 	first := w.place(root, 1)
@@ -203,8 +203,8 @@ func TestTheEndOfARunTakesItsSubJobsAlong(t *testing.T) {
 }
 
 // A sub-job waits for the orders right below it too, and one that a person cancelled has no mark (FG49, FG58).
-func TestASubJobWaitsForWhatIsBelowIt(t *testing.T) {
-	w := newWorld(t, 1)
+func testASubJobWaitsForWhatIsBelowIt(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	f := w.take(copyA)
 	root := w.order(1)
 	first := w.place(root, 1)
@@ -229,9 +229,9 @@ func TestASubJobWaitsForWhatIsBelowIt(t *testing.T) {
 
 // A sub-job that a person cancelled while its run works or is parked is closed, but that run goes on. The next attempt waits until it
 // has ended, and the end of the placing run stops it. The order stays as the person closed it (FG49, FG58).
-func TestTheRunOfASubJobCancelledFromOutside(t *testing.T) {
+func testTheRunOfASubJobCancelledFromOutside(t *testing.T, mk Maker) {
 	for _, parked := range []bool{false, true} {
-		w := newWorld(t, 1)
+		w := newWorld(t, mk, 1)
 		f := w.take(copyA)
 		root := w.order(1)
 		first := w.place(root, 1)
@@ -279,8 +279,8 @@ func TestTheRunOfASubJobCancelledFromOutside(t *testing.T) {
 
 // Nothing opens a sub-job after the run that placed it has ended: it is neither taken in nor opened again, also not beside
 // the second attempt. The order above can be opened again (FG49, FG58, RC78).
-func TestNoSubJobOpensAfterItsPlacerHasEnded(t *testing.T) {
-	w := newWorld(t, 1)
+func testNoSubJobOpensAfterItsPlacerHasEnded(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
 	f := w.take(copyA)
 	root := w.order(1)
 	first := w.place(root, 1)

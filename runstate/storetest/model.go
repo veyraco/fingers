@@ -1,4 +1,4 @@
-package mem_test
+package storetest
 
 import (
 	"errors"
@@ -10,7 +10,6 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/runstate"
-	"github.com/veyraco/fingers/runstate/mem"
 )
 
 // The reference model. It keeps no rows: a run is a state and a sum of held time, a change
@@ -72,8 +71,8 @@ func (s *modelShard) grant(i int) runstate.ShardGrant {
 type model struct {
 	rng    *rand.Rand
 	clock  *testClock
-	db     *mem.Database
-	st     *mem.Store
+	db     Platform
+	st     runstate.Store
 	copies []core.CopyID
 	shards []modelShard
 	leases map[core.CopyID]time.Time
@@ -89,14 +88,15 @@ const (
 	modelOrders = 5
 )
 
-func newModel(seed uint64) *model {
+func newModel(t *testing.T, mk Maker, seed uint64) *model {
+	t.Helper()
 	clock := &testClock{}
-	db := mem.New(clock, modelShards)
+	h := mk(t, clock, modelShards)
 	return &model{
 		rng:    rand.New(rand.NewPCG(seed, 11)),
 		clock:  clock,
-		db:     db,
-		st:     db.Connect(host{Runtime: core.NewRuntime()}),
+		db:     h.Platform,
+		st:     h.Store,
 		copies: []core.CopyID{copyA, copyB, copyC},
 		shards: make([]modelShard, modelShards),
 		leases: map[core.CopyID]time.Time{},
@@ -491,7 +491,7 @@ func (m *model) compare() error {
 }
 
 func (m *model) compareRun(now time.Time, r *modelRun) error {
-	row, _ := m.db.Run(org, r.id)
+	row, _ := m.st.Run(ctx, org, r.id)
 	if row.State != r.state || row.ParkReason != r.reason && r.state == core.RunParked || row.Outcome != r.outcome || row.SignalSeq != r.seq || row.SignalApplied != r.ack {
 		return fmt.Errorf("the store has %+v, the model says %+v", row, *r)
 	}
@@ -555,11 +555,11 @@ func (m *model) compareSweeps(now time.Time) error {
 	return nil
 }
 
-func TestRandomStepsAgreeWithTheModel(t *testing.T) {
+func testRandomStepsAgreeWithTheModel(t *testing.T, mk Maker) {
 	const seeds, steps = 200, 400
 	ended, crashed := 0, 0
 	for seed := range uint64(seeds) {
-		m := newModel(seed)
+		m := newModel(t, mk, seed)
 		for i := range steps {
 			err := m.step()
 			if err == nil {

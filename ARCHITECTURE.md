@@ -36,6 +36,7 @@ platform that brings its own stores and services.
 | `stepclient` | What comes back over the step wire as values of `port`: errors and counts | `dialect`, `port` |
 | `journal` | Journal entries and the interfaces of their store and seal | `core` |
 | `runstate` | The interface of the run store | `core` |
+| `runstate/storetest` | The shared cases of a run store: every implementation runs them | `core`, `runstate` |
 | `toolcall` | The calls of one answer: planning, change rows, the order in which they run | `core`, `dialect`, `port`, `journal`, `runstate` |
 | `engine` | The turn loop: one task per run, and the owner of the runs of a shard. [One turn](docs/architecture/turn.md) | `core`, `dialect`, `port`, `journal`, `runstate`, `prompt`, `toolcall`, `engine/compact/facts`, `gen` |
 | `engine/compact` | The token-saving policy, `Saver` | `core`, `dialect`, `port` |
