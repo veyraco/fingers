@@ -613,6 +613,9 @@ func CountedTry(tries int16, counted, now core.Epoch) (next int16, under core.Ep
 // because nobody has worked in a run that had not begun, and waiting for a sandbox is never charged (FG42).
 func PauseEndOf(state core.RunState, open IntervalRow, shard ShardRow, endedAt, now time.Time) (time.Time, core.IntervalEnd) {
 	end, cause := PausedAt(open, shard, endedAt, now)
+	if state == core.RunPlaced {
+		end = open.StartedAt
+	}
 	return end, cause
 }
 
