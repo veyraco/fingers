@@ -760,7 +760,7 @@ func stopOrder(w *kernel.World, s setup, t *tally) {
 		in.at(begins, func() {
 			answers := in.usual(name)
 			if fails(i) {
-				answers = []fake.Answer{in.answer("look>1"), {Refuse: port.ErrBadRequest{Detail: "no"}}}
+				answers = []fake.Answer{in.answer("look>1"), {Refuse: port.ErrHandleRejected{}}}
 			}
 			for n := range answers {
 				answers[n].Wait = between(w, 0, 2*time.Second)
