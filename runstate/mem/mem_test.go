@@ -551,8 +551,14 @@ func TestSandboxSecondsAddUpBesideTheHeldTime(t *testing.T) {
 			t.Errorf("SpentSeconds = %d, %v; want %d", got, err, want)
 		}
 	}
+	w.clock.advance(12 * time.Second)
 	w.must(w.st.NoteSandboxSeconds(ctx, f, org, r, 5))
 	w.must(w.st.NoteSandboxSeconds(ctx, f, org, r, 7))
+	writes := w.db.Writes()
+	w.must(w.st.NoteSandboxSeconds(ctx, f, org, r, 7)) // the note again: the run has held 12 s, and all are noted
+	if w.db.Writes() != writes {
+		t.Errorf("the repeated note wrote: %+v", w.db.Writes())
+	}
 	if err := w.st.NoteSandboxSeconds(ctx, f, org, r, -1); !errors.Is(err, runstate.ErrInput) {
 		t.Errorf("a negative number of seconds: %v, want ErrInput", err)
 	}
@@ -561,9 +567,18 @@ func TestSandboxSecondsAddUpBesideTheHeldTime(t *testing.T) {
 	}
 	spent(0)
 	w.clock.advance(3 * time.Second)
+	w.must(w.st.Park(ctx, f, parkInput(o, r)))
+	w.clock.advance(time.Hour) // parked: the run holds nothing
+	w.must(w.db.ResumeRun(org, r, nil))
+	w.begin(f, r)
+	w.clock.advance(2 * time.Second)
+	w.must(w.st.NoteSandboxSeconds(ctx, f, org, r, 60))
+	if got := w.db.Intervals(org, r); len(got) != 2 || got[0].SandboxSeconds+got[1].SandboxSeconds != 17 {
+		t.Errorf("the intervals are %+v; want the 17 s the run has held, over both", got)
+	}
 	_, err := w.st.EndRun(ctx, f, doneInput(o, r))
 	w.must(err)
-	spent(3)
+	spent(17)
 }
 
 func TestSecondEndFindsTheFirst(t *testing.T) {

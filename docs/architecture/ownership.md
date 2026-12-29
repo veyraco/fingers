@@ -232,7 +232,7 @@ each in a turn of its own.
 | `CountTry` | F | A reading of a journal that can kill the copy is counted before it is made; one per epoch, never above `MaxTries` | Adds nothing | 0; per takeover of a running run, visit of a parked run and packing by the sweeper |
 | `ReturnTry` | F | A survived reading of a parked or an ended run leaves the number as it was | Nothing | 0; after each such reading |
 | `ClearTries` | F | A run that got further starts again from 0 | Nothing | 0; once after a count |
-| `NoteSandboxSeconds` | F | Only an open interval takes the note | **Adds again** | per use of a sandbox |
+| `NoteSandboxSeconds` | F | Only an open interval takes the note, and the notes of a run never pass the time it has held | **Adds again**, up to that bound | per use of a sandbox |
 
 With the order and the first place, which the platform writes, such a run makes 12 steps. The budget is 14 (FG28), and
 a test counts it on the store in memory. The 12 steps write 16 rows.

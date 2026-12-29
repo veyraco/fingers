@@ -1,6 +1,6 @@
 # Proposal FX-97-1: the comment of `BeginRun`, and a request to close an order
 
-**Status: open.** Two points about `runstate/api.go`.
+**Status: open.** Three points about `runstate/api.go`.
 
 ## 1. The comment of `Store.BeginRun`
 
@@ -32,3 +32,8 @@ word: `OrderRow` holds no cause to close it for, and `NoteSignal` counts signals
 Until then a platform that keeps such a request applies it itself, in the transaction of its `EndRun`.
 
 **Who is affected.** Every implementation of `runstate.Store`, and the platform that takes the requests in.
+
+## 3. The comment of `Store.NoteSandboxSeconds`
+
+It says that the call adds the time. `runstate/mem` adds at most the held time of the run less what is noted already,
+because the call names no sandbox and a repeat cannot be told apart. The comment should say so.

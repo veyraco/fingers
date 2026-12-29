@@ -419,14 +419,15 @@ func (s *Store) ClearTries(ctx context.Context, f core.Fence, org core.OrgID, id
 	return err
 }
 
-// NoteSandboxSeconds implements runstate.Store. It adds, so a repeat counts twice: the
-// number is a note beside the held time, and no limit is measured on it.
+// NoteSandboxSeconds implements runstate.Store. The call names no sandbox, so a repeat cannot be told apart: it adds at
+// most the whole seconds the run has held its place so far, less what is noted already. The number is a note beside the
+// held time, and no limit is measured on it.
 func (s *Store) NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID, seconds int32) error {
 	if seconds < 0 {
 		return fmt.Errorf("%w: a sandbox was open for less than no time", runstate.ErrInput)
 	}
 	_, err := step(ctx, s, "runstate/NoteSandboxSeconds", "runstate/NoteSandboxSeconds"+answer,
-		func(db *Database, _ time.Time) (nothing, error) {
+		func(db *Database, now time.Time) (nothing, error) {
 			r, err := db.fenced(f, org, id)
 			if err != nil {
 				return nothing{}, err
@@ -435,8 +436,12 @@ func (s *Store) NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.O
 			if iv == nil {
 				return nothing{}, noPlace(r)
 			}
-			if seconds > 0 {
-				iv.SandboxSeconds += int64(seconds)
+			held, noted := runstate.IntervalEndAt(iv.StartedAt, now).Sub(iv.StartedAt), int64(0)
+			for _, past := range r.intervals {
+				held, noted = held+past.Held(), noted+past.SandboxSeconds
+			}
+			if add := min(int64(seconds), runstate.WholeSeconds(held)-noted); add > 0 {
+				iv.SandboxSeconds += add
 				db.wrote(1)
 			}
 			return nothing{}, nil
