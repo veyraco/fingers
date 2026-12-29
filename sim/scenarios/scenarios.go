@@ -68,6 +68,7 @@ func situations() []situation {
 			"stopped while the shard was given away": 200,
 		}},
 		{"stop-order", time.Minute, stopOrder, map[string]int{"signalled": 4, "closed between two attempts": 4, "finished": 4}},
+		{"not-begun", 20 * time.Second, notBegun, map[string]int{"ended": 1, "paused": 1, "begun after a pause": 1}},
 		{"taken-away", 45 * time.Second, takenAway, map[string]int{
 			"parked for an emergency stop": 2, "parked for a right": 2, "with calls of the answer left": 4, "while the shard was given away": 200,
 			"finished": 10,

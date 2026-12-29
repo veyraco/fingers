@@ -294,14 +294,15 @@ func (a *attempt) intervals() error {
 		if iv.Open() && !(holds && last) || !iv.Open() && holds && last && a.row.Tries < runstate.AloneFrom {
 			return fmt.Errorf("the run is %s with the stretches %+v", a.row.State, list)
 		}
-		if iv.Cause == core.IntervalEnded && !iv.EndedAt.Equal(a.row.EndedAt) {
-			return fmt.Errorf("stretch %d ends at %v, and the run at %v", i+1, iv.EndedAt.Sub(Began), a.row.EndedAt.Sub(Began))
-		}
-		if iv.Cause == core.IntervalCrash && a.Claims.Unbegun(a.row.ID, iv.StartedAt) {
+		// Whoever closes the stretch of a run that had not begun, and with whatever cause: it holds no time.
+		if !iv.Open() && a.Claims.Unbegun(a.row.ID, iv.StartedAt) {
 			if !iv.EndedAt.Equal(iv.StartedAt) {
 				return fmt.Errorf("stretch %d is charged with %v for a run that had not begun", i+1, iv.EndedAt.Sub(iv.StartedAt))
 			}
 			continue
+		}
+		if iv.Cause == core.IntervalEnded && !iv.EndedAt.Equal(a.row.EndedAt) {
+			return fmt.Errorf("stretch %d ends at %v, and the run at %v", i+1, iv.EndedAt.Sub(Began), a.row.EndedAt.Sub(Began))
 		}
 		if iv.Cause != core.IntervalCrash || i == len(list)-1 {
 			continue

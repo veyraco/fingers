@@ -358,8 +358,8 @@ Held time is how long a run holds its place (FG41, FG42).
 - When a copy dies, its interval ends at its last sign of life: the later of its last journal entry and its last lease
   renewal. When a copy gives a shard away, the interval ends at the release. The next interval begins with the new
   holder. The gap counts for nobody.
-- The interval of a run that had its place and had not begun ends at its own start instead, in both cases and also when
-  it is paused: this time counts for nobody.
+- The interval of a run that had its place and had not begun ends at its own start instead, in both cases, also when it
+  is paused and also when the run ends before its begin (a stop): this time counts for nobody.
 - A run that waits for its turn among the runs that are taken up alone holds no time, and the engine's own clock of the
   run starts when the turn comes. The wait is caused by a fault of ours. See
   [ownership.md](ownership.md#a-run-that-gets-no-further).

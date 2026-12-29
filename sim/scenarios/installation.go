@@ -158,6 +158,24 @@ func install(w *kernel.World, s setup) *installation {
 // lease lets the engine and its hooks ask a keeper that can only be made after them.
 type lease struct{ *shard.Keeper }
 
+// store is the way of a copy to the run store: the faults of the scenario, and the record of its claims.
+func (in *installation) store(rt core.Runtime) runstate.Store {
+	var state runstate.Store = in.db.Connect(rt)
+	if in.planted {
+		state = unfenced{state, in.db}
+	}
+	if in.faults.state != nil { // behind the network and the storm: a fault of the store itself
+		state = in.faults.state(state)
+	}
+	if in.crosses {
+		state = onItsWay{state}
+	}
+	if in.storm {
+		state = repeated{state}
+	}
+	return in.claims.Watch(state, in.quiet())
+}
+
 // add starts an engine copy.
 func (in *installation) add(name string, id byte) *engineCopy {
 	rt := in.w.Runtime(name)
@@ -173,20 +191,7 @@ func (in *installation) add(name string, id byte) *engineCopy {
 	if in.faults.model != nil {
 		ports.Model = in.faults.model(ports.Model)
 	}
-	var state runstate.Store = in.db.Connect(rt)
-	if in.planted {
-		state = unfenced{state, in.db}
-	}
-	if in.faults.state != nil { // behind the network and the storm: a fault of the store itself
-		state = in.faults.state(state)
-	}
-	if in.crosses {
-		state = onItsWay{state}
-	}
-	if in.storm {
-		state = repeated{state}
-	}
-	state = looking{in.claims.Watch(state, in.quiet()), in.looks, name}
+	state := runstate.Store(looking{in.store(rt), in.looks, name})
 	sealer := journal.NewSealer(rt, ports.KeyRing)
 	broker := in.files.Watch(commands{ports.Sandbox, in})
 	if in.faults.broker != nil {

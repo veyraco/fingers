@@ -330,3 +330,41 @@ func TestAPauseBeforeTheBeginHoldsNoTime(t *testing.T) {
 		t.Errorf("SpentSeconds = %d, %v; want 0", spent, err)
 	}
 }
+
+// A stop before the begin ends a placed run: its wait for a place is nobody's time (FG42).
+func TestAnEndBeforeTheBeginHoldsNoTime(t *testing.T) {
+	w := newWorld(t, 1)
+	a := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.clock.advance(40 * time.Second)
+	res, err := w.st.EndRun(ctx, a, runstate.EndInput{Org: org, Run: r, Order: o, Outcome: core.OutcomeStopped, OrderState: core.OrderNotFinished})
+	w.must(err)
+	if res.IntervalSeconds != 0 || res.SpentSeconds != 0 {
+		t.Errorf("EndRun = %+v; want no held time", res)
+	}
+	w.noTime(o, r, core.IntervalEnded)
+}
+
+// The present holder pauses its own interval of a run that it has not begun.
+func TestAPauseOfTheHoldersOwnIntervalBeforeTheBeginHoldsNoTime(t *testing.T) {
+	w := newWorld(t, 1)
+	a := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.clock.advance(40 * time.Second)
+	w.must(w.st.PauseInterval(ctx, a, org, r, time.Time{}))
+	w.noTime(o, r, core.IntervalParked)
+}
+
+// noTime checks that the run has one closed interval, without held time, and that its order is told none.
+func (w *world) noTime(o core.OrderID, r core.RunID, cause core.IntervalEnd) {
+	w.t.Helper()
+	list := w.db.Intervals(org, r)
+	if len(list) != 1 || list[0].Cause != cause || !list[0].EndedAt.Equal(list[0].StartedAt) {
+		w.t.Errorf("intervals = %+v; want one of no length with the cause %v", list, cause)
+	}
+	if spent, err := w.st.SpentSeconds(ctx, org, o); err != nil || spent != 0 {
+		w.t.Errorf("SpentSeconds = %d, %v; want 0", spent, err)
+	}
+}
