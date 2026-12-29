@@ -110,6 +110,7 @@ func (db *Database) StopOrder(in runstate.StopInput, put func(core.RunID) error)
 				if err := put(r.row.ID); err != nil {
 					return runstate.StopResult{}, err
 				}
+				o.row.CloseCause, o.row.CloseDetail = in.Cause, in.Detail
 				r.row.SignalSeq++
 				db.wrote(2)
 			}
@@ -149,7 +150,7 @@ func (db *Database) PlaceRun(row runstate.RunRow) error {
 		if o.row.State != core.OrderQueued {
 			return nothing{}, fmt.Errorf("%w: the order is %s", runstate.ErrState, o.row.State)
 		}
-		if false && o.row.CloseCause != "" {
+		if o.row.CloseCause != "" {
 			return nothing{}, fmt.Errorf("%w: a request to close the order stands", runstate.ErrState)
 		}
 		if db.openBelow(o) {

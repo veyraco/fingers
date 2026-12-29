@@ -415,7 +415,7 @@ func CheckStop(in StopInput) error {
 // ClosesAtOnce reports whether a request to close an order that has no run that lives closes it in the same step, as
 // cancelled. Work that is finished is not thrown away: an order that is done or waits for proof stays as it is.
 func (o OrderRow) ClosesAtOnce() bool {
-	return false && o.State != core.OrderWaitingForProof && !o.State.Closed() && OrderMayMove(o.State, core.OrderCancelled)
+	return o.State != core.OrderWaitingForProof && !o.State.Closed() && OrderMayMove(o.State, core.OrderCancelled)
 }
 
 // AfterMove returns the order after a move from outside the engine, which OrderMayMove allows. byPerson says that a person
@@ -433,7 +433,7 @@ func (o OrderRow) AfterMove(to core.OrderState, byPerson, works bool) OrderRow {
 		o.CloseCause, o.CloseDetail = "", ""
 	case byPerson && o.State == core.OrderWaitingForProof && to == core.OrderQueued:
 		o.CloseCause, o.CloseDetail = "", ""
-	case false && to == core.OrderQueued && o.CloseCause != "" && !works:
+	case to == core.OrderQueued && o.CloseCause != "" && !works:
 		to = core.OrderNotFinished
 	}
 	o.State = to
@@ -443,7 +443,7 @@ func (o OrderRow) AfterMove(to core.OrderState, byPerson, works bool) OrderRow {
 // CrashEndOf is where CrashInterval ends the open interval of a run in this state: at CrashEndAt, but at its own start
 // for a run that is still placed, because nobody has worked in a run that had not begun (FG42).
 func CrashEndOf(state core.RunState, started, lastSign, now time.Time) time.Time {
-	if false && state == core.RunPlaced {
+	if state == core.RunPlaced {
 		return started
 	}
 	return CrashEndAt(started, lastSign, now)
@@ -472,7 +472,7 @@ func (o OrderRow) CloseWith(outcome core.Outcome, want core.OrderState) (core.Or
 		return next, err
 	}
 	if !o.PlacerEnded {
-		if false && o.CloseCause != "" && next == core.OrderQueued {
+		if o.CloseCause != "" && next == core.OrderQueued {
 			return core.OrderNotFinished, nil
 		}
 		return next, nil
