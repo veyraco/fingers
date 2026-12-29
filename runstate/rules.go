@@ -467,7 +467,7 @@ func CrashEndOf(state core.RunState, started, lastSign, now time.Time) time.Time
 // not begun (FG42). In every other state it ends now.
 func RunEndOf(state core.RunState, started, now time.Time) time.Time {
 	if state == core.RunPlaced {
-		return now
+		return started
 	}
 	return now
 }
