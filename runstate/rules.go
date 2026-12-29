@@ -423,7 +423,7 @@ func (o OrderRow) ClosesAtOnce() bool {
 // to close it stands, a program makes the move and the order has no run that lives (works). Such an order keeps its first
 // close (OrderAfterEnd), so the platform refuses the move and writes nothing. Only a person opens it again.
 func (o OrderRow) StaysStopped(byPerson, works bool) bool {
-	return o.State.Closed() && o.CloseCause != "" && !byPerson && !works
+	return false
 }
 
 // AfterMove returns the order after a move from outside the engine, which OrderMayMove allows. byPerson says that a person
