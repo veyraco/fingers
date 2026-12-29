@@ -219,7 +219,7 @@ each in a turn of its own.
 | `RunsOfShard` | F | Every run that needs its holder is found, also when a wake-up was lost | | 0 |
 | `Order`, `Run`, `SpentSeconds`, `ChangesOfOrder` | | Reads. An order or a run of another organization is not found. `Run` also answers for a shard that the caller does not hold: whoever packs the journal of an ended run asks it | | 0 |
 | `PaymentsOfTree` | | A read of the payments of a whole job tree, each with the line of its run. A row whose line is not known comes without one and is never left out | | 0; one read for an answer with a payment |
-| `BeginRun` | F | Only the holder starts a run, and only a placed one. It opens an interval when none is open | Returns the run | 1 |
+| `BeginRun` | F | Only the holder starts a run, and only a placed one. An open interval that is not the holder's own ends at its own start, and one opens when none is open ("Held time") | Returns the run | 1 |
 | `AckSignals` | F | The number only rises, and never above the signals that were counted, so no later stop is lost | Nothing | per signal |
 | `PlanChanges` | F | No changing call starts without its row; one row per key. All calls of a turn go in one step, and the flags of the run reach the order with them | `PlanExists` with the first row | 6 |
 | `SettleChange` | F | Done and refused are final; the first result stays. A result is kept for a change outside and for a command of the sandbox (`KeepsResult`); such a command that is done without one takes the first that comes | Nothing | 2 |
@@ -232,7 +232,7 @@ each in a turn of its own.
 | `CountTry` | F | A reading of a journal that can kill the copy is counted before it is made; one per epoch, never above `MaxTries` | Adds nothing | 0; per takeover of a running run, visit of a parked run and packing by the sweeper |
 | `ReturnTry` | F | A survived reading of a parked or an ended run leaves the number as it was | Nothing | 0; after each such reading |
 | `ClearTries` | F | A run that got further starts again from 0 | Nothing | 0; once after a count |
-| `NoteSandboxSeconds` | F | Only an open interval takes the note | **Adds again** | per use of a sandbox |
+| `NoteSandboxSeconds` | F | Only an open interval takes the note, and the notes of a run never pass the time it has held | **Adds again**, up to that bound | per use of a sandbox |
 
 With the order and the first place, which the platform writes, such a run makes 12 steps. The budget is 14 (FG28), and
 a test counts it on the store in memory. The 12 steps write 16 rows.
@@ -342,8 +342,9 @@ A parked run belongs to the platform. It makes each step below in a transaction 
 ## Held time
 
 What counts is described in [limits-and-clock.md](limits-and-clock.md). The store keeps it as intervals. A run that is
-placed or running has one open interval, with one exception: while it waits for its turn among the runs that are taken up
-alone it has none (`PauseInterval`). Any other run has none.
+placed or running has one open interval, with two exceptions: while it waits for its turn among the runs that are taken up
+alone it has none (`PauseInterval`), and a placed run that got its place on a free shard has none until it is begun. Any
+other run has none. No interval opens without a holder.
 
 - An interval that a crash ended stops at the last sign of life, but not before it began and not after the store's
   time. The sign may be the time of a journal entry, which a copy's own clock wrote.
@@ -354,6 +355,11 @@ alone it has none (`PauseInterval`). Any other run has none.
 - `PauseInterval` closes the open interval and opens none. The one of an earlier holder ends where `CrashInterval` would
   end it (`PausedAt`); one of the present holder, and any one when no time is given, ends now. `CrashInterval` and
   `BeginRun` open an interval when there is none, so the wait is in no interval.
+- A place and a takeover can cross: a run gets its place for one holder and another one begins it. In the move from
+  placed to running, `BeginRun` asks `CrashClosed` about the open interval. One that the present holder did not begin since
+  it took the shard ends at its own start, with no held time and as closed by a crash, and one of the present holder
+  opens. Nobody has worked in a run that had not begun. On a run that is running, `BeginRun` closes no interval: that is
+  the work of `CrashInterval` at the adoption, which knows the last sign of life.
 
 ## Takeover
 
@@ -492,3 +498,5 @@ decide nothing: whose turn it is, and whether an order may start again, is not t
 - Return in a repeated `EndRun` what the first one wrote, read back from the rows.
 - Allow `EndRun` of a run that is placed: a stop ends a run that still waits for its turn (`RunMayMove`).
 - Accept a placed or running run without an open interval, and do not repair it.
+- Open no interval for a free shard, and close in `BeginRun` the interval of a placed run that is not the present
+  holder's own ("Held time").

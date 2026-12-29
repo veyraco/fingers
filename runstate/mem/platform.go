@@ -73,7 +73,7 @@ func (db *Database) MoveOrder(org core.OrgID, id core.OrderID, to core.OrderStat
 }
 
 // PlaceRun gives a queued order a place (FG41): it writes the run of the next attempt and
-// opens its first interval. The caller sets the ids, the loop, the manifest and the job
+// opens its first interval, when a copy holds the shard of the run; on a free shard BeginRun opens it. The caller sets the ids, the loop, the manifest and the job
 // handle; everything else of the row is set here. One order has at most one run that has
 // not ended. An order gets no place yet while one below it is open or has a run that
 // has not ended (runstate.ErrOpenBelow).
@@ -113,7 +113,7 @@ func (db *Database) PlaceRun(row runstate.RunRow) error {
 			JobHandle:    row.JobHandle,
 			CreatedAt:    now,
 		})}
-		r.startInterval(now, db.shards[r.row.RunShard].Holder)
+		rows := 2 + db.startHeld(r, now)
 		db.runs[k] = r
 		o.runs = append(o.runs, r)
 		o.row.State, o.row.AttemptsUsed = core.OrderRunning, r.row.Attempt
@@ -121,10 +121,21 @@ func (db *Database) PlaceRun(row runstate.RunRow) error {
 		open := db.open[r.row.RunShard]
 		i, _ := slices.BinarySearchFunc(open, runstate.RunCursor{Org: row.Org, Run: row.ID}, compareCursor)
 		db.open[r.row.RunShard] = slices.Insert(open, i, r)
-		db.wrote(3)
+		db.wrote(rows)
 		return nothing{}, nil
 	})
 	return err
+}
+
+// startHeld opens the interval of a run that got a place and returns the number of rows it wrote. No interval opens
+// without a holder: the time on a free shard is nobody's (FG42).
+func (db *Database) startHeld(r *run, at time.Time) int64 {
+	holder := db.shards[r.row.RunShard].Holder
+	if holder.IsZero() {
+		return 0
+	}
+	r.startInterval(at, holder)
+	return 1
 }
 
 // placer returns the run that placed a sub-job, or the zero row.
@@ -210,7 +221,7 @@ func (o *order) newest() runstate.RunRow {
 	return runstate.RunRow{}
 }
 
-// ResumeRun gives a parked run a place again and opens its next interval (FG41, FG50). It
+// ResumeRun gives a parked run a place again and opens its next interval (FG41, FG50), on a free shard as PlaceRun does. It
 // brings a new job handle. A run that is parked with core.ParkNoProgress is refused: only a
 // person's answer lets it go on (GoOn).
 func (db *Database) ResumeRun(org core.OrgID, id core.RunID, jobHandle []byte) error {
@@ -250,10 +261,10 @@ func (db *Database) resume(org core.OrgID, id core.RunID, jobHandle []byte, goOn
 		}
 		r.row.State, r.row.ParkReason, r.row.DueAt = core.RunPlaced, 0, time.Time{}
 		r.row.JobHandle = bytes.Clone(jobHandle)
-		r.startInterval(now, db.shards[r.row.RunShard].Holder)
+		rows := 2 + db.startHeld(r, now)
 		r.order.row.State = core.OrderRunning
 		r.order.setDue(time.Time{}, 0)
-		db.wrote(3)
+		db.wrote(rows)
 		return nothing{}, nil
 	})
 	return err

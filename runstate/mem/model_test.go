@@ -252,9 +252,17 @@ func (m *model) place(now time.Time) error {
 	return agree("PlaceRun", m.db.PlaceRun(runstate.RunRow{Org: org, ID: id, Order: o.id}), want)
 }
 
+// open reports whether the run has an open stretch of held time: none opens without a holder.
+func (r *modelRun) open() bool { return r.holding() && !r.by.IsZero() }
+
+// own reports whether the present holder of the shard began the open stretch.
+func (m *model) own(r *modelRun, f core.Fence) bool {
+	return r.by == f.Copy && !r.since.Before(m.shards[f.Shard].taken)
+}
+
 // release ends the present stretch of held time.
 func (r *modelRun) release(at time.Time) {
-	if r.holding() {
+	if r.open() {
 		r.held += at.Sub(r.since)
 	}
 }
@@ -277,6 +285,10 @@ func (m *model) runStep(now time.Time, r *modelRun, f core.Fence) error {
 		want := refuse(r.holding())
 		_, err := m.st.BeginRun(ctx, f, org, r.id)
 		if want == nil {
+			// A run that had not begun holds no time of an earlier holder.
+			if r.state == core.RunPlaced && !m.own(r, f) {
+				r.since, r.by = now, f.Copy
+			}
 			r.state = core.RunRunning
 		}
 		return agree("BeginRun", err, want)
@@ -369,8 +381,10 @@ func (m *model) crash(now time.Time, r *modelRun, f core.Fence, refuse func(bool
 	// Between a while ago and a moment to come: a journal clock can run ahead.
 	lastSign := now.Add(time.Duration(m.rng.IntN(9000)-8000) * time.Millisecond)
 	want := refuse(r.holding())
-	repeat := r.by == f.Copy && !r.since.Before(m.shards[f.Shard].taken)
-	if want == nil && !repeat {
+	repeat := m.own(r, f)
+	if want == nil && r.by.IsZero() {
+		r.since, r.by = now, f.Copy // there is no interval: one opens and nothing is held
+	} else if want == nil && !repeat {
 		end := lastSign
 		if end.Before(r.since) {
 			end = r.since
@@ -487,7 +501,7 @@ func (m *model) compareRun(now time.Time, r *modelRun) error {
 		held += iv.Held()
 		end = iv.EndedAt
 	}
-	if r.holding() != intervals[len(intervals)-1].Open() {
+	if r.open() != (len(intervals) > 0 && intervals[len(intervals)-1].Open()) {
 		return fmt.Errorf("a run that is %s has the intervals %+v", r.state, intervals)
 	}
 	if held != r.held || held > now.Sub(r.placed) {
@@ -535,7 +549,7 @@ func (m *model) compareSweeps(now time.Time) error {
 }
 
 func TestRandomStepsAgreeWithTheModel(t *testing.T) {
-	const seeds, steps = 200, 300
+	const seeds, steps = 200, 400
 	ended, crashed := 0, 0
 	for seed := range uint64(seeds) {
 		m := newModel(seed)
