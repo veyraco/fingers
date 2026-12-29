@@ -1,6 +1,7 @@
 package scenarios
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -12,6 +13,8 @@ import (
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
+	"github.com/veyraco/fingers/journal"
+	journalmem "github.com/veyraco/fingers/journal/mem"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/shard"
@@ -64,6 +67,7 @@ func situations() []situation {
 			"stopped": 2, "stopped more than 2 s before the last call of an answer": 4, "finished": 100,
 			"stopped while the shard was given away": 200,
 		}},
+		{"stop-order", time.Minute, stopOrder, map[string]int{"signalled": 4, "closed between two attempts": 4, "finished": 4}},
 		{"taken-away", 45 * time.Second, takenAway, map[string]int{
 			"parked for an emergency stop": 2, "parked for a right": 2, "with calls of the answer left": 4, "while the shard was given away": 200,
 			"finished": 10,
@@ -712,6 +716,110 @@ func stop(w *kernel.World, s setup, t *tally) {
 		}
 		return nil
 	})
+}
+
+// stopOrder: requests to close orders come at any time, also between two attempts. Half of the jobs fail, so the platform
+// places them again. After a request no attempt begins, and the order is not tried again (FG11, FG42).
+func stopOrder(w *kernel.World, s setup, t *tally) {
+	s.tools = workshop()
+	in := install(w, s)
+	// The store of the signals takes no part in the schedule while the run store holds its step: see stop below.
+	hushed := false
+	in.kept = journalmem.New(hush{w.Runtime("store"), &hushed})
+	in.add("a", 1)
+	in.add("b", 2)
+	jobs, signalled := make([]*job, 8), make([]bool, 8)
+	fails := func(i int) bool { return i%2 == 0 }
+	// stop asks for the order of job i to close.
+	stop := func(i int) {
+		j := jobs[i]
+		if in.faults.signalOnly {
+			if !j.order().State.Closed() {
+				if j.row().State != core.RunEnded {
+					j.stop()
+				}
+				j.asked = in.db.Now()
+			}
+			return
+		}
+		res := must(in.db.StopOrder(runstate.StopInput{Org: in.org, Order: j.rc.Order, Opening: 1, Cause: "stopped"},
+			func(run core.RunID) error {
+				hushed = true
+				defer func() { hushed = false }()
+				ref := journal.Ref{Org: in.org, Run: run}
+				return in.kept.Put(context.Background(), ref, journal.Signal{ID: [16]byte{1}, Kind: journal.SignalStop})
+			}))
+		signalled[i] = signalled[i] || !res.Run.IsZero()
+		if j.asked.IsZero() && j.order().CloseCause != "" {
+			j.asked = in.db.Now()
+		}
+	}
+	for i := range jobs {
+		name := fmt.Sprintf("job%d", i)
+		begins := between(w, 0, 2*time.Second)
+		in.at(begins, func() {
+			answers := in.usual(name)
+			if fails(i) {
+				answers = []fake.Answer{in.answer("look>1"), {Refuse: port.ErrBadRequest{Detail: "no"}}}
+			}
+			for n := range answers {
+				answers[n].Wait = between(w, 0, 2*time.Second)
+			}
+			jobs[i] = in.place(core.PriorityOrdered, answers...)
+			jobs[i].repeats()
+		})
+		if i%4 == 0 { // right after the first attempt, before the platform places the next one
+			in.when(func() bool {
+				if jobs[i] == nil {
+					return false
+				}
+				row, ok := in.db.Run(in.org, jobs[i].runs[0])
+				return ok && row.State == core.RunEnded
+			}, between(w, 0, 500*time.Millisecond), func() { stop(i) })
+			continue
+		}
+		in.at(begins+between(w, 100*time.Millisecond, 8*time.Second), func() {
+			stop(i)
+			stop(i) // a repeat changes nothing
+		})
+	}
+	in.ends(time.Minute, func() error {
+		for i, j := range jobs {
+			row, order := j.row(), j.order()
+			finished := row.Outcome == core.OutcomeFinished && order.State == core.OrderDone
+			closed := order.State == core.OrderNotFinished || order.State == core.OrderCancelled
+			var good bool
+			switch {
+			case !j.asked.IsZero():
+				good = finished || closed
+			case fails(i):
+				good = order.State == core.OrderNotFinished
+			default:
+				good = finished
+			}
+			if row.State != core.RunEnded || !good {
+				return fmt.Errorf("job %d: attempt %d is %s with the outcome %s, its order is %s, asked to close: %t",
+					i, row.Attempt, row.State, row.Outcome, order.State, !j.asked.IsZero())
+			}
+			t.note("signalled", signalled[i])
+			t.note("closed between two attempts", order.State == core.OrderCancelled)
+			t.note("finished", finished)
+		}
+		return nil
+	})
+}
+
+// hush is a runtime whose points are left out while quiet is true. A step of the run store holds its lock while it stores the
+// stop, and a task that gives way there would leave the others standing at the lock.
+type hush struct {
+	core.Runtime
+	quiet *bool
+}
+
+func (h hush) Point(name string) {
+	if !*h.quiet {
+		h.Runtime.Point(name)
+	}
 }
 
 // takenAway: while two copies are busy with eight runs, each run loses its right at a time of its own, or an emergency stop comes

@@ -399,10 +399,63 @@ func HoldsPlaceBack(o, other OrderRow, newest RunRow) bool {
 // person cancelled, keep their result.
 func (o OrderRow) CancelledWithPlacer() bool { return o.PlacerEnded && o.State == core.OrderCancelled }
 
+// CheckStop refuses a request to close that breaks a rule by itself.
+func CheckStop(in StopInput) error {
+	switch {
+	case in.Org.IsZero() || in.Order.IsZero():
+		return refused("a request to close names its organization and order")
+	case in.Opening < 1:
+		return refused("a request to close names the opening of the order")
+	case in.Cause == "":
+		return refused("a request to close has a cause")
+	}
+	return nil
+}
+
+// ClosesAtOnce reports whether a request to close an order that has no run that lives closes it in the same step, as
+// cancelled. Work that is finished is not thrown away: an order that is done or waits for proof stays as it is.
+func (o OrderRow) ClosesAtOnce() bool {
+	return o.State != core.OrderWaitingForProof && !o.State.Closed() && OrderMayMove(o.State, core.OrderCancelled)
+}
+
+// AfterMove returns the order after a move from outside the engine, which OrderMayMove allows. byPerson says that a person
+// makes the move and not a program; works says that the order has a run that has not ended. The time of the close and the
+// due time are the caller's matter.
+//
+// A closed order that is opened again begins a new opening without a request to close. A person who sends an order that
+// waits for proof back to work takes the request away: this wish is younger. Any other move into the queue of an order with
+// a standing request and no run closes it as not finished, so no further attempt starts. While a run lives its end does
+// that (CloseWith).
+func (o OrderRow) AfterMove(to core.OrderState, byPerson, works bool) OrderRow {
+	switch {
+	case o.State.Closed() && !to.Closed():
+		o.Opening++
+		o.CloseCause, o.CloseDetail = "", ""
+	case byPerson && o.State == core.OrderWaitingForProof && to == core.OrderQueued:
+		o.CloseCause, o.CloseDetail = "", ""
+	case to == core.OrderQueued && o.CloseCause != "" && !works:
+		to = core.OrderNotFinished
+	}
+	o.State = to
+	return o
+}
+
+// CrashEndOf is where CrashInterval ends the open interval of a run in this state: at CrashEndAt, but at its own start
+// for a run that is still placed, because nobody has worked in a run that had not begun (FG42).
+func CrashEndOf(state core.RunState, started, lastSign, now time.Time) time.Time {
+	if state == core.RunPlaced {
+		return started
+	}
+	return CrashEndAt(started, lastSign, now)
+}
+
 // CloseWith returns the state of the order o whose run ends with an outcome and asks for the state want. It is OrderAfterEnd,
 // but an order whose placing run has ended (OrderRow.PlacerEnded) stays open for nobody: it is cancelled where it would go
 // on, wait or be tried again, and when its run was stopped. Done stays done, and a run that failed by itself or came to a limit
 // leaves it not finished (FG49).
+//
+// An order with a standing request to close (OrderRow.CloseCause) is not tried again: where it would go back into the
+// queue it closes as not finished. Done stays done, and an order that waits for proof stays as it is.
 //
 // The order of a parked run can be closed by a run that had done its work, finished or waiting for proof: its close entry
 // landed, the engine never heard so and parked it, and the end by that entry comes later. That order is parked, or not
@@ -415,8 +468,14 @@ func (o OrderRow) CloseWith(outcome core.Outcome, want core.OrderState) (core.Or
 		now = core.OrderRunning
 	}
 	next, err := OrderAfterEnd(now, want)
-	if err != nil || o.State.Closed() || !o.PlacerEnded {
+	if err != nil || o.State.Closed() {
 		return next, err
+	}
+	if !o.PlacerEnded {
+		if o.CloseCause != "" && next == core.OrderQueued {
+			return core.OrderNotFinished, nil
+		}
+		return next, nil
 	}
 	if !next.Closed() || outcome == core.OutcomeStopped {
 		return core.OrderCancelled, nil

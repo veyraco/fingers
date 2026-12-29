@@ -327,7 +327,7 @@ func (s *Store) CrashInterval(ctx context.Context, f core.Fence, in runstate.Cra
 			if runstate.CrashClosed(*iv, db.shards[f.Shard]) {
 				return nothing{}, nil
 			}
-			end := runstate.CrashEndAt(iv.StartedAt, in.EndedAt, now)
+			end := runstate.CrashEndOf(r.row.State, iv.StartedAt, in.EndedAt, now)
 			rows := r.closeInterval(end, core.IntervalCrash)
 			r.startInterval(now, f.Copy)
 			db.wrote(rows + 1)

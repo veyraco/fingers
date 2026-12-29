@@ -2,6 +2,7 @@ package checkers
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -78,9 +79,13 @@ func TestEveryRuleFindsItsFault(t *testing.T) {
 		"an ended run holds its place": {func(a *attempt) { a.held[1].EndedAt = time.Time{} }, "with the stretches"},
 		"the time after a death":       {func(a *attempt) { a.held[0].EndedAt = at(15) }, "last sign of life"},
 		"a crash takes the work away":  {func(a *attempt) { a.held[0].EndedAt = at(0) }, "last sign of life"},
-		"the end of the last stretch":  {func(a *attempt) { a.held[1].EndedAt = at(29) }, "and the run at"},
-		"an old save":                  {func(a *attempt) { a.row.CheckpointRef = "save-1" }, "last save was acknowledged as save-2"},
-		"no save":                      {func(a *attempt) { a.row.CheckpointRef = "" }, "which no save made"},
+		"time for a run not begun": {func(a *attempt) {
+			a.Claims = NewClaims()
+			a.Claims.unbegun[stretch{a.row.ID, at(0).UnixNano()}] = true
+		}, "had not begun"},
+		"the end of the last stretch": {func(a *attempt) { a.held[1].EndedAt = at(29) }, "and the run at"},
+		"an old save":                 {func(a *attempt) { a.row.CheckpointRef = "save-1" }, "last save was acknowledged as save-2"},
+		"no save":                     {func(a *attempt) { a.row.CheckpointRef = "" }, "which no save made"},
 	} {
 		a := good()
 		c.breaks(a)
@@ -101,6 +106,24 @@ func TestWhatIsNoFault(t *testing.T) {
 		change(a)
 		if err := a.check(); err != nil {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// After a request to close an order no attempt is placed, and the order does not stand in the queue.
+func TestARequestToCloseIsServed(t *testing.T) {
+	ended := runstate.RunRow{ID: theRun, State: core.RunEnded}
+	if err := errors.Join(notAfter(time.Time{}, at(9)), notAfter(at(9), at(9)), served(time.Time{}, core.OrderQueued, ended),
+		served(at(9), core.OrderCancelled, ended), served(at(9), core.OrderRunning, runstate.RunRow{ID: theRun, State: core.RunRunning}),
+	); err != nil {
+		t.Error(err)
+	}
+	if notAfter(at(9), at(10)) == nil {
+		t.Error("nobody saw an attempt that began after a request to close")
+	}
+	for _, newest := range []runstate.RunRow{{}, ended} {
+		if served(at(9), core.OrderQueued, newest) == nil {
+			t.Error("nobody saw an order that is queued again after a request to close")
 		}
 	}
 }

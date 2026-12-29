@@ -3,6 +3,7 @@ package checkers
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/port"
@@ -19,14 +20,33 @@ type Claim struct {
 
 // Claims writes down every claim of every copy (FG29). One Claims stands in front of the run stores of an installation.
 type Claims struct {
-	of map[core.RunShard][]Claim
+	// Intervals reads the stretches of held time of a run from the database that is watched. nil: nobody is told apart as
+	// not begun.
+	Intervals func(core.OrgID, core.RunID) []runstate.IntervalRow
+
+	of      map[core.RunShard][]Claim
+	unbegun map[stretch]bool
+}
+
+// stretch names one stretch of held time: the run, and when it began, in nanoseconds.
+type stretch struct {
+	run core.RunID
+	at  int64
 }
 
 // NewClaims returns an empty record.
-func NewClaims() *Claims { return &Claims{of: map[core.RunShard][]Claim{}} }
+func NewClaims() *Claims {
+	return &Claims{of: map[core.RunShard][]Claim{}, unbegun: map[stretch]bool{}}
+}
 
 // Of returns the claims of a shard in the order of their epochs.
 func (c *Claims) Of(s core.RunShard) []Claim { return c.of[s] }
+
+// Unbegun reports whether the stretch of a run that began at started was open, from a holder before, while the run had not
+// begun. No time of such a stretch belongs to anybody, whoever closes it after a crash.
+func (c *Claims) Unbegun(run core.RunID, started time.Time) bool {
+	return c != nil && c.unbegun[stretch{run, started.UnixNano()}]
+}
 
 // Watch returns a run store that notes its claims here (FG29). quiet is a way to the same database that has no part in the
 // schedule: the record must not add a step to what it watches.
@@ -57,6 +77,35 @@ func (s claiming) ClaimShards(ctx context.Context, by core.CopyID, most int) ([]
 		s.c.of[g.Shard] = append(s.c.of[g.Shard], one)
 	}
 	return grants, nil
+}
+
+// look writes the open stretch of a run down as unbegun when the run is still placed and the stretch is older than the claim
+// of this holder. It looks before the step, because a copy can die right after it, and the write stands.
+func (s claiming) look(f core.Fence, org core.OrgID, run core.RunID) {
+	if s.c.Intervals == nil {
+		return
+	}
+	row, err := s.quiet.Run(context.Background(), org, run)
+	list := s.c.Intervals(org, run)
+	if err != nil || row.State != core.RunPlaced || len(list) == 0 || !list[len(list)-1].Open() {
+		return
+	}
+	open := list[len(list)-1]
+	for _, c := range s.c.of[f.Shard] {
+		if c.Epoch == f.Epoch && c.TakenAt.After(open.StartedAt) {
+			s.c.unbegun[stretch{run, open.StartedAt.UnixNano()}] = true
+		}
+	}
+}
+
+func (s claiming) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (runstate.RunRow, error) {
+	s.look(f, org, run)
+	return s.Store.BeginRun(ctx, f, org, run)
+}
+
+func (s claiming) CrashInterval(ctx context.Context, f core.Fence, in runstate.CrashInput) error {
+	s.look(f, in.Org, in.Run)
+	return s.Store.CrashInterval(ctx, f, in)
 }
 
 // files is what is known of the saved files of one run.

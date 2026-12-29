@@ -43,6 +43,7 @@ func (db *Database) AddOrder(row runstate.OrderRow) error {
 			return nothing{}, err
 		}
 		row.CreatedAt, row.AttemptsUsed, row.PlacerEnded = now, 0, false
+		row.Opening, row.CloseCause, row.CloseDetail = 1, "", ""
 		db.orders[k] = &order{row: cloneOrder(row)}
 		db.wrote(1)
 		return nothing{}, nil
@@ -52,7 +53,19 @@ func (db *Database) AddOrder(row runstate.OrderRow) error {
 
 // MoveOrder changes the state of an order from outside the engine: released, cancelled
 // while it waits, proved, opened again (FG11). A sub-job whose placing run has ended is not opened again (runstate.CheckMove).
+// It is the move of a program: a standing request to close stays, and closes an order that would go into the queue
+// (runstate.OrderRow.AfterMove).
 func (db *Database) MoveOrder(org core.OrgID, id core.OrderID, to core.OrderState) error {
+	return db.move(org, id, to, false)
+}
+
+// MoveOrderByPerson is MoveOrder for a move that a person makes. A person who sends an order that waits for proof back to
+// work takes an older request to close away.
+func (db *Database) MoveOrderByPerson(org core.OrgID, id core.OrderID, to core.OrderState) error {
+	return db.move(org, id, to, true)
+}
+
+func (db *Database) move(org core.OrgID, id core.OrderID, to core.OrderState, byPerson bool) error {
 	_, err := locked(db, func(db *Database, now time.Time) (nothing, error) {
 		o := db.orders[orderKey{org, id}]
 		if o == nil {
@@ -61,8 +74,10 @@ func (db *Database) MoveOrder(org core.OrgID, id core.OrderID, to core.OrderStat
 		if err := runstate.CheckMove(o.row, db.placer(o.row), to); err != nil {
 			return nothing{}, err
 		}
-		o.row.State, o.row.ClosedAt = to, time.Time{}
-		if to.Closed() {
+		newest := o.newest()
+		o.row = o.row.AfterMove(to, byPerson, !newest.ID.IsZero() && newest.State != core.RunEnded)
+		o.row.ClosedAt = time.Time{}
+		if o.row.State.Closed() {
 			o.row.ClosedAt = now
 		}
 		o.setDue(time.Time{}, 0)
@@ -72,11 +87,50 @@ func (db *Database) MoveOrder(org core.OrgID, id core.OrderID, to core.OrderStat
 	return err
 }
 
+// StopOrder serves a request to close an order, in one step (runstate.StopInput). When a run of the order lives, put stores
+// the stop for it (journal.Signals; put must not call the database), the signal is counted and the request is written into
+// the order, so the end of the run closes it. When none lives, the order closes as cancelled at once, unless it is done or
+// waits for proof. A repeat writes nothing and gives the same answer, and neither does a request for another opening.
+// When put fails, nothing is written. After a sub-job was closed here, the platform calls WakeParent as after any end.
+func (db *Database) StopOrder(in runstate.StopInput, put func(core.RunID) error) (runstate.StopResult, error) {
+	if err := runstate.CheckStop(in); err != nil {
+		return runstate.StopResult{}, err
+	}
+	return locked(db, func(db *Database, now time.Time) (runstate.StopResult, error) {
+		o := db.orders[orderKey{in.Org, in.Order}]
+		if o == nil {
+			return runstate.StopResult{}, runstate.ErrNotFound
+		}
+		if in.Opening != o.row.Opening {
+			return runstate.StopResult{State: o.row.State, Stale: true}, nil
+		}
+		if n := len(o.runs); n > 0 && o.runs[n-1].row.State != core.RunEnded {
+			r := o.runs[n-1]
+			if o.row.CloseCause == "" {
+				if err := put(r.row.ID); err != nil {
+					return runstate.StopResult{}, err
+				}
+				o.row.CloseCause, o.row.CloseDetail = in.Cause, in.Detail
+				r.row.SignalSeq++
+				db.wrote(2)
+			}
+			return runstate.StopResult{Run: r.row.ID, State: o.row.State}, nil
+		}
+		if o.row.ClosesAtOnce() {
+			o.row.State, o.row.ClosedAt = core.OrderCancelled, now
+			o.row.CloseCause, o.row.CloseDetail = in.Cause, in.Detail
+			o.setDue(time.Time{}, 0)
+			db.wrote(1)
+		}
+		return runstate.StopResult{State: o.row.State}, nil
+	})
+}
+
 // PlaceRun gives a queued order a place (FG41): it writes the run of the next attempt and
 // opens its first interval, when a copy holds the shard of the run; on a free shard BeginRun opens it. The caller sets the ids, the loop, the manifest and the job
 // handle; everything else of the row is set here. One order has at most one run that has
 // not ended. An order gets no place yet while one below it is open or has a run that
-// has not ended (runstate.ErrOpenBelow).
+// has not ended (runstate.ErrOpenBelow), and none while a request to close it stands.
 func (db *Database) PlaceRun(row runstate.RunRow) error {
 	if row.Org.IsZero() || row.ID.IsZero() {
 		return fmt.Errorf("%w: a run names its organization and itself", runstate.ErrInput)
@@ -95,6 +149,9 @@ func (db *Database) PlaceRun(row runstate.RunRow) error {
 		}
 		if o.row.State != core.OrderQueued {
 			return nothing{}, fmt.Errorf("%w: the order is %s", runstate.ErrState, o.row.State)
+		}
+		if o.row.CloseCause != "" {
+			return nothing{}, fmt.Errorf("%w: a request to close the order stands", runstate.ErrState)
 		}
 		if db.openBelow(o) {
 			return nothing{}, runstate.ErrOpenBelow

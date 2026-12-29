@@ -103,6 +103,9 @@ func plantings() map[string][]planting {
 				tools: func(g port.ToolGateway, rt core.Runtime) port.ToolGateway { return tardy{g, rt} },
 			}}},
 		},
+		"stop-order": {{name: "a request to close that is only a signal", says: "after a request to close", in: setup{faults: faults{
+			signalOnly: true,
+		}}}},
 		"taken-away": {{name: "a call that is sent late", says: "a call of set began at", in: setup{faults: faults{
 			tools: func(g port.ToolGateway, rt core.Runtime) port.ToolGateway { return tardy{g, rt} },
 		}}}},
