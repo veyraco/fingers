@@ -26,12 +26,12 @@ func TestStore(t *testing.T) {
 	})
 }
 
-// PROOF, to be taken back: a store whose Run drops the manifest.
+// PROOF, to be taken back: a store whose Run loses what the manifest says.
 type dropsManifest struct{ runstate.Store }
 
 func (s dropsManifest) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
 	row, err := s.Store.Run(ctx, org, id)
-	row.Manifest = nil
+	row.Manifest = []byte("{}")
 	return row, err
 }
 
