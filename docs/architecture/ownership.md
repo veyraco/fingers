@@ -2,7 +2,8 @@
 
 **Status: the rules, the store in memory, the lease loop, the engine behind it and the takeover of a run are built.**
 `runstate/rules.go` holds the rules, `runstate/mem` a store in memory that follows them, `runstate/api.go` the interface,
-`shard` the lease loop, `engine/recovery` the takeover. A platform brings its own store on a transactional database.
+`shard` the lease loop, `engine/recovery` the takeover. A platform brings its own store on a transactional database, and
+holds it to the same promises with the cases of `runstate/storetest`; its package comment says how.
 Decisions: FG11, FG15, FG28 to FG30, FG33, FG41, FG42, FG45, FG48, FG50, FG55, FG58, FG59, FP5, RC5, RC8, RC23, RC80.
 
 ## Shards
