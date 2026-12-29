@@ -126,6 +126,10 @@ func (db *Database) StopOrder(in runstate.StopInput, put func(core.RunID) error)
 			o.row.CloseCause, o.row.CloseDetail = in.Cause, in.Detail
 			o.setDue(time.Time{}, 0)
 			db.wrote(1)
+		} else if o.row.State == core.OrderWaitingForProof && o.row.CloseCause == "" {
+			// The proof under way may still finish the order. The request stays for the case that it is sent back.
+			o.row.CloseCause, o.row.CloseDetail = in.Cause, in.Detail
+			db.wrote(1)
 		}
 		return runstate.StopResult{State: o.row.State}, nil
 	})
