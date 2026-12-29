@@ -26,6 +26,26 @@ func TestStore(t *testing.T) {
 	})
 }
 
+// PROOF, to be taken back: a store whose Run drops the manifest.
+type dropsManifest struct{ runstate.Store }
+
+func (s dropsManifest) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
+	row, err := s.Store.Run(ctx, org, id)
+	row.Manifest = nil
+	return row, err
+}
+
+func TestProofRunDropsManifest(t *testing.T) {
+	storetest.Run(t, func(t *testing.T, clock core.Clock, shards uint16) storetest.Harness {
+		db := mem.New(clock, shards)
+		return storetest.Harness{
+			Store:    dropsManifest{db.Connect(host{Runtime: core.NewRuntime()})},
+			Platform: db,
+			Writes:   func() storetest.Writes { return storetest.Writes(db.Writes()) },
+		}
+	})
+}
+
 // testClock is a clock that stands still.
 type testClock struct{}
 
