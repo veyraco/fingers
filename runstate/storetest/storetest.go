@@ -12,8 +12,9 @@
 //
 // The maker is called once for every store a case needs, and some cases need many: the random schedules make one for
 // each seed. A store that wants to be closed registers that with t.Cleanup. Everything a case waits for, it brings
-// about by moving the clock, so the store takes every time from it (leases, due times, held time) and keeps
-// microseconds. Some cases call the store from many goroutines at once.
+// about by moving the clock, so the store takes every time from it (leases, due times, held time), keeps
+// microseconds and returns every time in UTC (t.UTC()): the cases compare rows with ==, and the same instant in another
+// location is another value. Some cases call the store from many goroutines at once.
 //
 // The cases are subtests of the test that calls Run, so one of them is run alone with go test -run TestStore/CountTry.
 package storetest
@@ -68,6 +69,8 @@ type Platform interface {
 	// ChangePrimary makes the store behave as after a change of its place: for a while no shard is claimed (FG29).
 	ChangePrimary()
 
+	// Run returns the row of a run in any state, read on the platform's side; a case holds Store.Run against it.
+	Run(org core.OrgID, id core.RunID) (runstate.RunRow, bool)
 	// Intervals returns the intervals of held time of a run in their order (FG42).
 	Intervals(org core.OrgID, id core.RunID) []runstate.IntervalRow
 	// Shards returns who holds what, one row for every shard in the order of the shards.
@@ -80,7 +83,8 @@ type Writes struct {
 	Steps, Rows, Copy int64
 }
 
-// Harness is one empty store as the cases use it (FG33).
+// Harness is one empty store as the cases use it (FG33). Every time that its Store and its Platform return is in UTC
+// (t.UTC()).
 type Harness struct {
 	// Store is the store as one engine copy sees it.
 	Store runstate.Store

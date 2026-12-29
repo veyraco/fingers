@@ -206,8 +206,9 @@ func testRunIsReadInEveryState(t *testing.T, mk Maker) {
 	r := w.place(o, 1)
 	read := func(want core.RunState) {
 		t.Helper()
-		if row, err := w.st.Run(ctx, org, r); err != nil || row.State != want || !reflect.DeepEqual(row, w.runRow(r)) {
-			t.Errorf("Run = %+v, %v; want a run that is %s", row, err, want)
+		kept, found := w.db.Run(org, r)
+		if row, err := w.st.Run(ctx, org, r); err != nil || !found || row.State != want || !reflect.DeepEqual(row, kept) {
+			t.Errorf("Run = %+v, %v; want a run that is %s, the row %+v (found: %t)", row, err, want, kept, found)
 		}
 	}
 	read(core.RunPlaced)
