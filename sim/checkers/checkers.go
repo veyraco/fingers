@@ -255,9 +255,8 @@ func (a *attempt) times(key core.ToolKey) (n int) {
 }
 
 // intervals: no two stretches of held time overlap, only a run with a place has an open one (none while it waits to be
-// taken up alone, or while it has not begun and got its place on a free shard), and a stretch that another copy
-// closed ends with the last sign of life of the copy before, so that nobody pays for the time in between (FG42). The
-// begin of a run that had not begun ends such a stretch at its own start, which nobody pays for either.
+// taken up alone), and a stretch that another copy
+// closed ends with the last sign of life of the copy before, so that nobody pays for the time in between (FG42).
 func (a *attempt) intervals() error {
 	list := a.held
 	for i, iv := range list {
@@ -266,14 +265,13 @@ func (a *attempt) intervals() error {
 		}
 		// A run that waits for its turn among the runs that are taken up alone holds no stretch (PauseInterval).
 		holds, last := a.row.State == core.RunPlaced || a.row.State == core.RunRunning, i == len(list)-1
-		unbegun := a.row.State == core.RunPlaced && iv.Cause == core.IntervalParked
-		if iv.Open() && !(holds && last) || !iv.Open() && holds && last && a.row.Tries < runstate.AloneFrom && !unbegun {
+		if iv.Open() && !(holds && last) || !iv.Open() && holds && last && a.row.Tries < runstate.AloneFrom {
 			return fmt.Errorf("the run is %s with the stretches %+v", a.row.State, list)
 		}
 		if iv.Cause == core.IntervalEnded && !iv.EndedAt.Equal(a.row.EndedAt) {
 			return fmt.Errorf("stretch %d ends at %v, and the run at %v", i+1, iv.EndedAt.Sub(Began), a.row.EndedAt.Sub(Began))
 		}
-		if iv.Cause != core.IntervalCrash || i == len(list)-1 || iv.EndedAt.Equal(iv.StartedAt) {
+		if iv.Cause != core.IntervalCrash || i == len(list)-1 {
 			continue
 		}
 		var by *Claim
