@@ -347,13 +347,15 @@ gives it to one step of the platform, `mem.Database.StopOrder`, with the opening
 
 - While a run of the order lives, the step stores the stop for it, counts the signal and writes the request into the
   order. The stop is stored inside the step: a signal that is counted before it can be read would be lost.
-- When no run lives, the order closes as cancelled at once. An order that is done or waits for proof stays as it is.
+- When no run lives, the order closes as cancelled at once. An order that is done stays as it is. One that waits for proof keeps
+  its state, and the request is recorded: the proof under way may still finish it.
 - A repeat writes nothing and gives the same answer. So does a request for an opening that is over.
 - The order gets no further attempt: the end of its run closes it as not finished where it would go back into the queue
   (`CloseWith`), a move into the queue without a run does the same (`AfterMove`), and `PlaceRun` refuses it. A run that
   had done its work still counts.
-- Opening a closed order again begins a new opening without a request. A person who sends an order that waits for proof
-  back to work takes the request away (`MoveOrderByPerson`); a program that does so leaves it (`MoveOrder`).
+- Only a person takes a request away (`MoveOrderByPerson`): by opening a closed order again, or by sending an order that
+  waits for proof back to work. A program that does either leaves it (`MoveOrder`), and the order closes as not
+  finished. Every opening of a closed order begins a new opening.
 
 ## Held time
 
@@ -372,7 +374,8 @@ other run has none. No interval opens without a holder.
   although an earlier copy began it.
 - `PauseInterval` closes the open interval and opens none. The one of an earlier holder ends where `CrashInterval` would
   end it (`PausedAt`); one of the present holder, and any one when no time is given, ends now. `CrashInterval` and
-  `BeginRun` open an interval when there is none, so the wait is in no interval.
+  `BeginRun` open an interval when there is none, so the wait is in no interval. The one of a run that is still placed
+  ends at its own start (`PauseEndOf`).
 - A place and a takeover can cross: a run gets its place for one holder and another one begins it. In the move from
   placed to running, `BeginRun` asks `CrashClosed` about the open interval. One that the present holder did not begin since
   it took the shard ends at its own start, with no held time and as closed by a crash, and one of the present holder

@@ -133,7 +133,7 @@ type Store interface {
 	// that had not begun (CrashEndOf).
 	CrashInterval(ctx context.Context, f core.Fence, in CrashInput) error
 	// PauseInterval closes the open interval and opens none: the run waits for its turn among the runs that are taken up
-	// alone, and that time belongs to nobody. An interval that the holder before began ends at endedAt, its last renewal,
+	// alone, and that time belongs to nobody. The interval of a run that is still placed ends at its own start (PauseEndOf). An interval that the holder before began ends at endedAt, its last renewal,
 	// within the bounds of CrashEndAt, with core.IntervalCrash. One that the present holder began, and any one when endedAt
 	// is zero, ends now, with core.IntervalParked (PausedAt). CrashInterval and BeginRun open the next one. A placed or
 	// running run without an open interval stays as it is; a run in any other state is ErrState.
@@ -287,8 +287,8 @@ type OrderRow struct {
 	Opening int32
 	// CloseCause and CloseDetail are the standing request to close the order, in the words of whoever asked; the engine
 	// does not read them. An empty cause means that there is none. A request stands until it is served: an order that has
-	// it gets no further attempt (CloseWith). Reopening the order takes it away, and so does a person who sends an order
-	// that waits for proof back to work (AfterMove).
+	// it gets no further attempt (CloseWith). Only a person takes it away: by opening the closed order again, or by
+	// sending an order that waits for proof back to work (AfterMove).
 	CloseCause  string
 	CloseDetail string
 	Depth       int16 // capped (RC77)

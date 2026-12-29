@@ -89,8 +89,8 @@ func (db *Database) move(org core.OrgID, id core.OrderID, to core.OrderState, by
 
 // StopOrder serves a request to close an order, in one step (runstate.StopInput). When a run of the order lives, put stores
 // the stop for it (journal.Signals; put must not call the database), the signal is counted and the request is written into
-// the order, so the end of the run closes it. When none lives, the order closes as cancelled at once, unless it is done or
-// waits for proof. A repeat writes nothing and gives the same answer, and neither does a request for another opening.
+// the order, so the end of the run closes it. When none lives, the order closes as cancelled at once, unless it is done; one
+// that waits for proof keeps the request and its state. A repeat writes nothing and gives the same answer, and neither does a request for another opening.
 // When put fails, nothing is written. After a sub-job was closed here, the platform calls WakeParent as after any end.
 func (db *Database) StopOrder(in runstate.StopInput, put func(core.RunID) error) (runstate.StopResult, error) {
 	if err := runstate.CheckStop(in); err != nil {
@@ -120,6 +120,10 @@ func (db *Database) StopOrder(in runstate.StopInput, put func(core.RunID) error)
 			o.row.State, o.row.ClosedAt = core.OrderCancelled, now
 			o.row.CloseCause, o.row.CloseDetail = in.Cause, in.Detail
 			o.setDue(time.Time{}, 0)
+			db.wrote(1)
+		} else if o.row.State == core.OrderWaitingForProof && o.row.CloseCause == "" {
+			// The proof under way may still finish the order. The request stays for the case that it is sent back.
+			o.row.CloseCause, o.row.CloseDetail = in.Cause, in.Detail
 			db.wrote(1)
 		}
 		return runstate.StopResult{State: o.row.State}, nil

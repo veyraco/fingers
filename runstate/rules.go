@@ -413,7 +413,8 @@ func CheckStop(in StopInput) error {
 }
 
 // ClosesAtOnce reports whether a request to close an order that has no run that lives closes it in the same step, as
-// cancelled. Work that is finished is not thrown away: an order that is done or waits for proof stays as it is.
+// cancelled. Work that is finished is not thrown away: an order that is done or waits for proof stays in its state. The
+// one that waits for proof keeps the request (AfterMove).
 func (o OrderRow) ClosesAtOnce() bool {
 	return o.State != core.OrderWaitingForProof && !o.State.Closed() && OrderMayMove(o.State, core.OrderCancelled)
 }
@@ -422,19 +423,20 @@ func (o OrderRow) ClosesAtOnce() bool {
 // makes the move and not a program; works says that the order has a run that has not ended. The time of the close and the
 // due time are the caller's matter.
 //
-// A closed order that is opened again begins a new opening without a request to close. A person who sends an order that
-// waits for proof back to work takes the request away: this wish is younger. Any other move into the queue of an order with
-// a standing request and no run closes it as not finished, so no further attempt starts. While a run lives its end does
-// that (CloseWith).
+// A closed order that is opened again begins a new opening. Only a person takes a standing request to close away: by
+// opening a closed order again, or by sending an order that waits for proof back to work, for this wish is younger. A
+// program that moves an order with a standing request and no run into the queue closes it as not finished, as the end of
+// a stopped run does, so no further attempt starts. While a run lives its end does that (CloseWith).
 func (o OrderRow) AfterMove(to core.OrderState, byPerson, works bool) OrderRow {
+	reopens := o.State.Closed() && !to.Closed()
 	switch {
-	case o.State.Closed() && !to.Closed():
-		o.Opening++
-		o.CloseCause, o.CloseDetail = "", ""
-	case byPerson && o.State == core.OrderWaitingForProof && to == core.OrderQueued:
+	case byPerson && (reopens || o.State == core.OrderWaitingForProof && to == core.OrderQueued):
 		o.CloseCause, o.CloseDetail = "", ""
 	case to == core.OrderQueued && o.CloseCause != "" && !works:
-		to = core.OrderNotFinished
+		to, reopens = core.OrderNotFinished, false
+	}
+	if reopens {
+		o.Opening++
 	}
 	o.State = to
 	return o
@@ -584,6 +586,16 @@ func CountedTry(tries int16, counted, now core.Epoch) (next int16, under core.Ep
 		return tries, counted, true
 	}
 	return tries + 1, now, false
+}
+
+// PauseEndOf is PausedAt for a run in this state: the interval of a run that is still placed ends at its own start,
+// because nobody has worked in a run that had not begun, and waiting for a sandbox is never charged (FG42).
+func PauseEndOf(state core.RunState, open IntervalRow, shard ShardRow, endedAt, now time.Time) (time.Time, core.IntervalEnd) {
+	end, cause := PausedAt(open, shard, endedAt, now)
+	if state == core.RunPlaced {
+		end = open.StartedAt
+	}
+	return end, cause
 }
 
 // PausedAt is the rule of Store.PauseInterval: where the open interval of a run ends and why, at the store's time now.

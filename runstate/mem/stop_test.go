@@ -114,19 +114,50 @@ func TestARequestToCloseKeepsFinishedWork(t *testing.T) {
 }
 
 // A stop that finds no request standing leaves an order that waits for proof exactly as it is.
-func TestStopLeavesAnOrderThatWaitsForProof(t *testing.T) {
-	w := newWorld(t, 1)
-	a := w.take(copyA)
-	o := w.order(1)
-	r := w.place(o, 1)
-	w.begin(a, r)
-	w.end(a, proofInput(o, r))
-	var s stops
-	if res := w.stop(o, 1, &s); res != (runstate.StopResult{State: core.OrderWaitingForProof}) {
-		t.Errorf("StopOrder = %+v", res)
+// The proof under way may still finish an order that waits for it, so the step leaves its state and records the request.
+// Sent back by a program it closes without a further attempt; a person who sends it back takes the request away.
+func TestStopOfAnOrderThatWaitsForProofIsRecorded(t *testing.T) {
+	for _, byPerson := range []bool{true, false} {
+		t.Run(map[bool]string{true: "a person", false: "a program"}[byPerson], func(t *testing.T) {
+			w := newWorld(t, 1)
+			a := w.take(copyA)
+			o := w.order(1)
+			r := w.place(o, 1)
+			w.begin(a, r)
+			w.end(a, proofInput(o, r))
+			var s stops
+			if res := w.stop(o, 1, &s); res != (runstate.StopResult{State: core.OrderWaitingForProof}) {
+				t.Errorf("StopOrder = %+v", res)
+			}
+			if row := w.orderRow(o); row.State != core.OrderWaitingForProof || row.CloseCause == "" || len(s) != 0 {
+				t.Errorf("the order is %s with cause %q, stored %v; want the request recorded and nothing else", row.State, row.CloseCause, s)
+			}
+			if byPerson {
+				w.must(w.db.MoveOrderByPerson(org, o, core.OrderQueued))
+				w.place(o, 2)
+				return
+			}
+			w.must(w.db.MoveOrder(org, o, core.OrderQueued))
+			w.closedByRequest(o, core.OrderNotFinished)
+			w.noAttempt(o)
+		})
 	}
-	if row := w.orderRow(o); row.State != core.OrderWaitingForProof || row.CloseCause != "" || len(s) != 0 {
-		t.Errorf("the order is %s with cause %q, stored %v; want it untouched", row.State, row.CloseCause, s)
+}
+
+// Only a person who opens a closed order again takes the request away. A program cannot start another attempt that way.
+func TestOnlyAPersonOpensAStoppedOrderAgain(t *testing.T) {
+	w := newWorld(t, 1)
+	o := w.order(1)
+	var s stops
+	w.stop(o, 1, &s)
+	w.must(w.db.MoveOrder(org, o, core.OrderQueued))
+	if row := w.orderRow(o); row.State != core.OrderNotFinished || row.Opening != 1 {
+		t.Errorf("a program left the order %s at opening %d", row.State, row.Opening)
+	}
+	w.noAttempt(o)
+	w.must(w.db.MoveOrderByPerson(org, o, core.OrderQueued))
+	if row := w.orderRow(o); row.State != core.OrderQueued || row.CloseCause != "" || row.Opening != 2 {
+		t.Errorf("a person left the order %s with cause %q at opening %d", row.State, row.CloseCause, row.Opening)
 	}
 }
 
@@ -172,7 +203,7 @@ func TestStopForAnOlderOpeningChangesNothing(t *testing.T) {
 	o := w.order(1)
 	var s stops
 	w.stop(o, 1, &s)
-	w.must(w.db.MoveOrder(org, o, core.OrderQueued))
+	w.must(w.db.MoveOrderByPerson(org, o, core.OrderQueued))
 	if row := w.orderRow(o); row.Opening != 2 || row.CloseCause != "" || row.CloseDetail != "" {
 		t.Fatalf("opened again, the order is at opening %d with cause %q; want 2 and none", row.Opening, row.CloseCause)
 	}
@@ -276,5 +307,23 @@ func TestStopRefusesAHalfRequest(t *testing.T) {
 	}
 	if got := w.orderRow(o).State; got != core.OrderQueued {
 		t.Errorf("the order is %s", got)
+	}
+}
+
+// A placed run that waits for its turn among the runs that are taken up alone was never begun: the pause holds no time,
+// however long the copy before lived.
+func TestAPauseBeforeTheBeginHoldsNoTime(t *testing.T) {
+	w := newWorld(t, 1)
+	w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.clock.advance(40 * time.Second)
+	w.renew(copyA)
+	sign := w.db.Now()
+	w.clock.advance(3 * lease)
+	b := w.take(copyB)
+	w.must(w.st.PauseInterval(ctx, b, org, r, sign))
+	if spent, err := w.st.SpentSeconds(ctx, org, o); err != nil || spent != 0 {
+		t.Errorf("SpentSeconds = %d, %v; want 0", spent, err)
 	}
 }

@@ -103,6 +103,11 @@ func (s claiming) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, ru
 	return s.Store.BeginRun(ctx, f, org, run)
 }
 
+func (s claiming) PauseInterval(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, endedAt time.Time) error {
+	s.look(f, org, run)
+	return s.Store.PauseInterval(ctx, f, org, run, endedAt)
+}
+
 func (s claiming) CrashInterval(ctx context.Context, f core.Fence, in runstate.CrashInput) error {
 	s.look(f, in.Org, in.Run)
 	return s.Store.CrashInterval(ctx, f, in)
