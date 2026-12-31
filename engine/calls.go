@@ -551,7 +551,7 @@ func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) 
 	begun := l.rt.Steady()
 	// What a call of a sandbox waits because a machine was lost is not the tool's time (FG39).
 	var lost func() time.Duration
-	if h, ok := l.h.(interface{ lossTime() time.Duration }); ok && p.Sandbox && false { // PROOF: lost time is the tool's time
+	if h, ok := l.h.(interface{ lossTime() time.Duration }); ok && p.Sandbox {
 		since := h.lossTime()
 		lost = func() time.Duration { return min(h.lossTime()-since, lossAllowed) }
 	}

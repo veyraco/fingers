@@ -73,7 +73,7 @@ type box struct {
 	noted     bool                          // the row of the run says so
 	repeating bool                          // an older holder began it
 	rerun     bool                          // it ran to its end: a call without a result may be sent once more
-	ours      bool                          // the engine gave the spare sandbox up itself, so nobody is asked why
+	selfGone  bool                          // the engine gave the spare sandbox up itself, so nobody is asked why
 	// endedBy is the text for the calls of a spare sandbox that was lost and is not made good, empty when there is none;
 	// endedIn is that sandbox, counted by opened.
 	endedBy string
@@ -677,7 +677,7 @@ func (b *box) open(ctx context.Context) error {
 	now := b.s.d.RT.Steady()
 	old, had, was, paid := b.ref, b.ref.ID != "", b.bound, b.meter
 	b.ref, b.bound, b.maybe, b.doubt = ref, true, false, false
-	b.ours = false
+	b.selfGone = false
 	if was && old.ID == ref.ID {
 		b.confirmed()
 		b.mu.Unlock()

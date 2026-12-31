@@ -200,7 +200,7 @@ func (b *box) abandon(ctx, work context.Context) (bool, error) {
 		return false, nil
 	}
 	b.mu.Lock()
-	b.ours = true
+	b.selfGone = true
 	b.mu.Unlock()
 	b.note(work, seconds)
 	return true, nil

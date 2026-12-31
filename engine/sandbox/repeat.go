@@ -100,7 +100,7 @@ func (b *box) beforeAnother(ctx context.Context) error {
 	}
 	if len(calls) == 0 && !pending { // everything was stored: nothing is lost but the machine
 		b.mu.Lock()
-		b.toRepeat, b.ours, b.lostAt = false, false, 0
+		b.toRepeat, b.selfGone, b.lostAt = false, false, 0
 		b.mu.Unlock()
 		return nil
 	}
@@ -122,7 +122,7 @@ func (b *box) beforeAnother(ctx context.Context) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.noted, b.steady, b.ours, b.lostAt = true, true, false, now
+	b.noted, b.steady, b.selfGone, b.lostAt = true, true, false, now
 	return nil
 }
 
@@ -130,7 +130,7 @@ func (b *box) beforeAnother(ctx context.Context) error {
 // machine did not answer, or its code asked for an act that has to run on a machine that stays.
 func (b *box) cause(ctx context.Context) (port.SandboxCause, error) {
 	b.mu.Lock()
-	rc, ours := b.rc, b.ours
+	rc, ours := b.rc, b.selfGone
 	b.mu.Unlock()
 	if ours {
 		return port.SandboxCauseMachineTaken, nil
@@ -443,7 +443,7 @@ func (b *box) away(ctx context.Context, since time.Duration) error {
 func (b *box) giveUpSandbox(ctx, work context.Context) {
 	b.mu.Lock()
 	b.owe()
-	b.steady, b.ours = true, true // ours also when the release gets no answer
+	b.steady, b.selfGone = true, true // ours also when the release gets no answer
 	b.timeLost()
 	b.troubleSince(b.s.d.RT.Steady())
 	b.mu.Unlock()
