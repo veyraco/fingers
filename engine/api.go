@@ -178,7 +178,7 @@ type Hooks struct {
 type Lifecycle interface {
 	// Park gives the place back: the park entry first, then the fenced write. due is zero when only a wake resumes the
 	// run. With core.ParkJournalUnavailable there is no entry, because none can be written, and with core.ParkNoProgress
-	// there is none either, because the journal of the run is not read.
+	// and core.ParkHandleUnavailable there is none either, because the journal of the run is not read.
 	Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error
 	// Settle is asked by recovery about a run whose journal ends with a park or a close entry although its row does not say so:
 	// the copy before died in between (FG27, FG30). f is the fence of the new holder, and entries are the accepted ones with open
@@ -215,8 +215,8 @@ type Cause struct {
 	Kind  CauseKind
 	Limit Limit // with CauseLimit
 	Err   error // with CauseError; for records, never for the model or a person
-	// Unread means, with CauseStop, that the journal of the run is not to be read or written (core.ParkNoProgress): the run
-	// ends by its row alone.
+	// Unread means, with CauseStop, that the journal of the run is not to be read or written (core.ParkNoProgress,
+	// core.ParkHandleUnavailable): the run ends by its row alone.
 	Unread bool
 	// Incomplete means that the journal is known to have lost confirmed entries. What is left is not counted, so the end
 	// has no numbers (runstate.EndInput.Totals).

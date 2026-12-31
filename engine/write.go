@@ -364,6 +364,12 @@ type store struct {
 }
 
 func (s store) try(ctx context.Context, fn func(ctx context.Context) error) error {
+	return s.tryUnless(ctx, fn, nil)
+}
+
+// tryUnless is try with one more way out: after a failed try that would be made again, stop says whether the write is
+// given up, and with which error. A nil stop never gives up.
+func (s store) tryUnless(ctx context.Context, fn func(ctx context.Context) error, stop func(try int, err error) error) error {
 	rt := s.a.e.d.RT
 	for try := 0; ; try++ {
 		err := core.PointErr(rt, "engine/state")
@@ -384,6 +390,11 @@ func (s store) try(ctx context.Context, fn func(ctx context.Context) error) erro
 				return err
 			}
 			return ended
+		}
+		if stop != nil {
+			if given := stop(try, err); given != nil {
+				return given
+			}
 		}
 		if err := s.a.pause(try); err != nil {
 			return err
@@ -426,11 +437,37 @@ func (s store) AckSignals(ctx context.Context, f core.Fence, org core.OrgID, run
 	return s.try(ctx, func(ctx context.Context) error { return s.Store.AckSignals(ctx, f, org, run, seq) })
 }
 
-// BeginRun implements runstate.Store.
+// BeginRun implements runstate.Store. A job handle that does not open (runstate.ErrHandle) is not tried for ever: the run
+// gets the error after engine.Config.HandleFor of tries, and at once when the handle is lost, so that it gives its place
+// back. A stop does not wait for the handle: the run then ends by its row alone (a.byRow). A hand-over of the shard
+// leaves the run for the next holder. Every other error of the store is tried until it is over, as for every write.
 func (s store) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID) (row runstate.RunRow, err error) {
-	err = s.try(ctx, func(ctx context.Context) error {
+	rt := s.a.e.d.RT
+	var since time.Duration
+	failed := false // since holds the time of the first answer about the handle
+	err = s.tryUnless(ctx, func(ctx context.Context) error {
 		row, err = s.Store.BeginRun(ctx, f, org, run)
 		return err
+	}, func(try int, err error) error {
+		if !errors.Is(err, runstate.ErrHandle) {
+			return nil
+		}
+		switch {
+		case s.a.halt.stopped():
+			s.a.byRow = true
+			return ErrStopped
+		case s.a.leaving():
+			return errOldRow
+		case errors.Is(err, runstate.ErrHandleLost):
+			return err
+		}
+		if !failed {
+			failed, since = true, rt.Steady()
+		}
+		if rt.Steady()-since+min(pauseFrom<<min(try, 10), pauseTo) > s.a.e.c.HandleFor {
+			return err
+		}
+		return nil
 	})
 	return row, err
 }

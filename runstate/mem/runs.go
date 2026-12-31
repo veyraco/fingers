@@ -186,8 +186,8 @@ func (s *Store) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) e
 			if r.row.State == core.RunParked && r.row.ParkReason == in.Reason {
 				return nothing{}, nil
 			}
-			if err := r.mayMove(core.RunParked); err != nil {
-				return nothing{}, err
+			if !runstate.RunMayPark(r.row.State, in.Reason) {
+				return nothing{}, fmt.Errorf("%w: a run that is %s does not park for %s", runstate.ErrState, r.row.State, in.Reason)
 			}
 			o := r.order
 			if !runstate.OrderMayMove(o.row.State, in.OrderState) {

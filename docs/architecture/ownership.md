@@ -464,6 +464,10 @@ store counts the takeovers of a run since it last got further (`RunRow.Tries`):
 - A run that stands at `MaxTries` (5) is not taken up again. It parks with `core.ParkNoProgress`, by its row alone and
   without an entry: its journal is not read, and its change rows stay as they are. `recovery.Stats.NoProgress` counts
   these parks.
+- A run whose job handle the store cannot open (`runstate.ErrHandle`) parks with `core.ParkHandleUnavailable`, by its
+  row alone and without an entry, also while it is still placed. The engine tries for `Config.HandleFor` first, and not
+  at all when the handle is lost (`runstate.ErrHandleLost`); recovery parks it after its own tries. A stop ends such a
+  run by its row. A new handle (resume) lets it go on.
 - A parked run that stands at `MaxTries` because readings did not survive is looked at in the same way: by its row and
   the signals of the kind stop alone. Its park reason stays, other signals wait until it gets a place again.
 - An ended run that stands at `MaxTries` keeps its number, so its journal is never read again, neither for the packing

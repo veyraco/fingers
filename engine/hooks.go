@@ -66,7 +66,7 @@ func (l plainLifecycle) Park(ctx context.Context, r Run, why core.ParkReason, du
 	if why == core.ParkQuote { // as engine/lifecycle does it (RC80)
 		in.OrderState = core.OrderNotReleased
 	}
-	if why != core.ParkJournalUnavailable && why != core.ParkNoProgress {
+	if why != core.ParkJournalUnavailable && why != core.ParkNoProgress && why != core.ParkHandleUnavailable {
 		at, err := appendBody(r, journal.KindPark, &journalv1.Park{
 			Reason: uint32(why), DueAt: dueBody(due), Note: note, Earlier: in.Earlier.Texts(), EarlierCount: uint32(in.Earlier.Count),
 		})
