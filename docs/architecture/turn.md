@@ -56,7 +56,7 @@ anywhere. What happens then is in "How a stretch of a run ends". At each move th
 
 | Step | Phase | Work |
 | --- | --- | --- |
-| 1 Check | `check` | In this order: the shard and the proof of the lease; a hand-over; emergency stop; rights that were taken away; limits; messages of people. From memory only, except the entry for a message that arrived |
+| 1 Check | `check` | In this order: the shard and the proof of the lease; a hand-over; emergency stop; rights that were taken away; limits; messages of people. From memory only, except the entry for a message that arrived and the question about the rights, for which the host may wait |
 | 2 Build | `build` | The messages of the turn are encoded, each once, and added to the pieces. `ContextControl.BeforeStep` may compact; before each model step of a compaction the lease, an emergency stop and the rights are asked, as in step 3. Nothing that was sent before is encoded again |
 | 3 Send | `send` | One `port.ModelStepper.Step`, after another look at the lease, an emergency stop and the rights |
 | 4 Read | `read` | The stream becomes neutral events. Half a tool call never runs |
@@ -93,8 +93,21 @@ conversation reads the journal (`Run.Transcript`).
 | The copy holds the shard under the epoch of the run (`LeaseView.Fence`) | The run stops here and writes nothing more |
 | The lease can be proved (`LeaseView.Valid`) | The run waits, and looks again a moment later. The same before every model step and every tool call |
 | The shard goes to another copy | The run leaves without a further entry; the next holder begins the next turn |
-| Emergency stop, rights (`Definitions.Stopped`, `Access.StillAllowed`) | The run parks with the reason; an emergency stop goes first when both hold. The same before every try of a model step, those of a compaction among them, and twice before every tool call |
+| Emergency stop, rights (`Definitions.Stopped`, `Access.StillAllowed`) | The run parks with the reason; an emergency stop goes first when both hold. The same before every try of a model step, those of a compaction among them, and twice before every tool call. The host may wait before it answers about the rights: see below |
 | Limits | The attempt ends, see below |
+
+### An answer about the rights that comes late
+
+`Access.StillAllowed` gets a context, and the host may wait inside it, for example while it asks again about a change that
+may concern the run (`asked` in `engine/asked.go`).
+
+- No model step and no tool call that the question is about starts before the answer is there. The save of the files at the
+  end of a turn waits for an answer in the same way.
+- The copy keeps its lease in the meantime, and proves it again before anything goes on.
+- A stop of the run, a lost lease and a shard that goes to another copy end the context. The host returns at once then, and
+  the engine counts no answer that comes after that. A program that ends hands its shards over, so its waits end too.
+- An emergency stop that comes while a question is open is read again after the answer, and parks the run.
+- A host bounds the wait itself.
 
 ### Limits
 
