@@ -113,7 +113,7 @@ func (t *takeover) parkNoProgress(row *runstate.RunRow) error {
 		return err
 	}
 	h := newHeld(t, row)
-	if err := h.takeHandle(); err != nil {
+	if err := h.takeHandle(); errors.Is(err, engine.ErrLost) { // a park needs no handle
 		return err
 	}
 	err := t.r.d.Lifecycle.Park(t.ctx, h, core.ParkNoProgress, time.Time{}, "")
@@ -338,7 +338,10 @@ func (t *takeover) lost(h *held, changes []runstate.ChangeRow) (bool, error) {
 
 // owners asks the owners of the tools about the calls of a run.
 func (t *takeover) owners(h *held) (unanswered.Owners, error) {
-	err := h.know()
+	err := h.takeHandle() // no owner is asked without the handle
+	if err == nil {
+		err = h.know()
+	}
 	return unanswered.Owners{Tools: t.r.d.Tools, Run: h.rc, Try: func(what string, fn func(ctx context.Context) error) (bool, error) {
 		return t.tools(h, "recovery/"+what, fn)
 	}}, err
@@ -373,7 +376,7 @@ func (t *takeover) settle(c *runstate.ChangeRow, fate unanswered.Fate) error {
 // because none can be written.
 func (t *takeover) parkUnread(row *runstate.RunRow) error {
 	h := newHeld(t, row)
-	if err := h.takeHandle(); err != nil {
+	if err := h.takeHandle(); errors.Is(err, engine.ErrLost) { // a park needs no handle
 		return err
 	}
 	err := t.r.d.Lifecycle.Park(t.ctx, h, core.ParkJournalUnavailable, time.Time{}, "")

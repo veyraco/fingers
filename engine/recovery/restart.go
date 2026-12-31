@@ -2,6 +2,7 @@ package recovery
 
 import (
 	"context"
+	"errors"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/engine"
@@ -62,8 +63,11 @@ func (t *takeover) restart(h *held, changes []runstate.ChangeRow) error {
 	return nil
 }
 
-// fail ends the attempt of a run through the life cycle.
+// fail ends the attempt of a run through the life cycle. A job handle that does not open does not keep the run from ending.
 func (t *takeover) fail(h *held, cause engine.Cause) error {
+	if err := h.takeHandle(); errors.Is(err, engine.ErrLost) {
+		return err
+	}
 	if err := h.know(); err != nil {
 		return err
 	}
