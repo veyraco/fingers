@@ -62,7 +62,7 @@ func (a *actor) granted() error {
 	if stopped, why := a.e.d.Defs.Stopped(a.rc.Manifest); stopped {
 		return parks(core.ParkEmergencyStop, why)
 	}
-	if ok, why := a.e.d.Access.StillAllowed(a.rc); !ok {
+	if ok, why := a.e.d.Access.StillAllowed(context.Background(), a.rc); !ok {
 		return parks(core.ParkNeedsApprovalAgain, why)
 	}
 	return a.overSize()

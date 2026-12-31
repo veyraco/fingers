@@ -240,6 +240,10 @@ func (r *rig) may(m *member, what string) {
 	if !m.k.Valid() && r.broken == nil {
 		r.broken = fmt.Errorf("%s starts %s without a lease", m.name, what)
 	}
+	// The tests with late answers have one call in an answer, so no other call may start beside a question.
+	if r.host.Access.Waiting() > 0 && r.broken == nil {
+		r.broken = fmt.Errorf("%s starts %s before the answer about the rights", m.name, what)
+	}
 }
 
 type guardedModel struct {
