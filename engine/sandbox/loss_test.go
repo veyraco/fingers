@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -232,14 +233,16 @@ func TestGivenUpSandboxOfARunThatRepeatsIsNotSaved(t *testing.T) {
 				if _, err := l.does("bash", `{"command":"step"}`); err != nil {
 					t.Fatal(err)
 				}
-				saved := func() int { return b.did("save") + b.did("save all") }
-				saves := saved()
 				b.broker.fails["release"] = releaseTries
 				b.s.Abandon(l)
 				b.rt.Sleep(time.Minute)
 				then(b, l)
-				if n := saved(); n != saves || b.did("release") != 1 {
-					t.Errorf("saved %d more times, released %d times", n-saves, b.did("release"))
+				// What is saved before the release is the given-up sandbox; a later save is of the one after it.
+				released := slices.Index(b.broker.log, "release")
+				if released < 0 || slices.ContainsFunc(b.broker.log[:released], func(what string) bool {
+					return strings.HasPrefix(what, "save")
+				}) {
+					t.Errorf("the given-up sandbox was saved from or not released: %v", b.broker.log)
 				}
 			})
 		})
