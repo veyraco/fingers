@@ -34,6 +34,13 @@ save that always fails, a sandbox that is lost before the act, a takeover after 
 `engine/spare_test.go` has the table of `mayStartAgain`. The kit of brokers has a broker that says `Spare` when it may
 not.
 
+Seen failing in CI: in run 52894960111 the sandbox did not leave before an act, and `TestRunLeavesBeforeAnActOutside`
+and `TestActWaitsForAMachineThatStays` failed with the row and the act before the save.
+
+The schedules of the simulator were compared by a test that was taken out again: for each scenario one number over
+`World.Fingerprint` of seeds 1 to 200. The 17 numbers of run 52893430442 (the code before this change) and of run
+52896882395 (with it) are the same.
+
 ## Not covered
 
 - A sandbox that was taken back while commands mattered: making its commands again, `Redo` on the model steps, and a
