@@ -49,6 +49,10 @@ func (t *takeover) look(row runstate.RunRow) {
 // next such run waiting until this one has got further, has parked or has ended, at the latest for aloneFor. Only the run
 // in hand is counted, so a death of the copy adds nothing to the others. When the turn comes, a new interval of held time
 // opens, before anything of the journal is read.
+//
+// The store does not give the one row of a run that has not ended and whose job handle does not open (runstate.ErrHandle,
+// also ErrHandleLost). A park for that handle ends the turn all the same, so such a run is looked for in the list of the
+// shard, which carries no handle (listed). Every other failure to read the row keeps the next run waiting.
 func (t *takeover) lookAlone(row runstate.RunRow) {
 	rt := t.r.d.RT
 	for t.r.line.length() > 0 && !t.leaving() && t.holds() == nil {
@@ -64,9 +68,37 @@ func (t *takeover) lookAlone(row runstate.RunRow) {
 			now, err = t.r.d.State.Run(ctx, row.Org, row.ID)
 			return err
 		})
+		if errors.Is(err, runstate.ErrHandle) {
+			now, err = t.listed(row.Org, row.ID)
+		}
 		if err == nil && (now.State != core.RunRunning || now.Tries == 0) {
 			return
 		}
+	}
+}
+
+// listed returns a run as the list of its shard shows it, without its job handle. A run that is not listed needs no holder
+// (runstate.Store.RunsOfShard): it is not running, and the zero row says so. The pages are searched until the run is found,
+// so nothing depends on the order of the list. Each page is asked for once.
+func (t *takeover) listed(org core.OrgID, run core.RunID) (runstate.RunRow, error) {
+	var after runstate.RunCursor
+	for {
+		var page []runstate.RunRow
+		if err := t.once("recovery/state", func(ctx context.Context) (err error) {
+			page, err = t.r.d.State.RunsOfShard(ctx, t.f, after, pageOfRuns)
+			return err
+		}); err != nil {
+			return runstate.RunRow{}, err
+		}
+		for _, row := range page {
+			if row.Org == org && row.ID == run {
+				return row, nil
+			}
+		}
+		if len(page) < pageOfRuns {
+			return runstate.RunRow{}, nil
+		}
+		after = runstate.RunCursor{Org: page[len(page)-1].Org, Run: page[len(page)-1].ID}
 	}
 }
 
