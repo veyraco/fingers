@@ -1137,17 +1137,14 @@ func testAPlacedRunParksOnlyForItsHandle(t *testing.T, mk Maker) {
 		t.Errorf("a placed run parked for %s: %v, want ErrState", in.Reason, err)
 	}
 	in.Reason = core.ParkHandleUnavailable
+	w.clock.advance(40 * time.Second) // the wait for the handle, which is no held time
 	w.must(w.st.Park(ctx, f, in))
 	w.must(w.st.Park(ctx, f, in)) // the answer of the first one was lost
 	w.must(w.db.SetHandleFault(org, r, nil))
 	if row := w.runRow(r); row.State != core.RunParked || row.ParkReason != core.ParkHandleUnavailable {
 		t.Errorf("the run is %s for %s", row.State, row.ParkReason)
 	}
-	for _, iv := range w.db.Intervals(org, r) {
-		if iv.EndedAt.IsZero() {
-			t.Error("the parked run still has an open interval")
-		}
-	}
+	w.noTime(o, r, core.IntervalParked)
 	w.must(w.db.ResumeRun(org, r, []byte("handle 2")))
 	row, err := w.st.BeginRun(ctx, f, org, r)
 	w.must(err)
