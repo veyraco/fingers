@@ -122,6 +122,56 @@ func TestLostSteadySandboxKeepsTheRunSteady(t *testing.T) {
 	})
 }
 
+// A sandbox that stays and is lost while no call runs is noticed by the hold timer. The run stays off spare machines all
+// the same, so what ran there does not run again when the next machine is taken.
+func TestLostSteadySandboxNoticedByTheHoldTimer(t *testing.T) {
+	onBench(t, func(b *bench) {
+		l := b.losing()
+		b.broker.stays = true
+		if _, err := l.does("bash", `{"command":"step"}`); err != nil {
+			t.Fatal(err)
+		}
+		b.broker.stays = false
+		l.lose()
+		b.rt.Sleep(b.s.d.HoldLongest + time.Minute)
+		if _, err := l.does("write", `{"path":"notes","content":"x"}`); err != nil {
+			t.Fatal(err)
+		}
+		l.lose()
+		if _, err := l.does("write", `{"path":"more","content":"x"}`); err != nil {
+			t.Fatal(err)
+		}
+		boxes := b.host.Sandboxes.Of(l.rc.Run)
+		if len(boxes) < 2 || boxes[1].Ref.Spare || l.stays != 1 || l.commands() != 1 {
+			t.Errorf("noted %d times, %d commands, the run had the sandboxes %+v", l.stays, l.commands(), boxes)
+		}
+	})
+}
+
+// A spare sandbox that was given up is not worked in again, also when the broker did not answer the release: it is released
+// first, and the run goes on in another one.
+func TestGivenUpSandboxIsReleasedBeforeTheRunGoesOn(t *testing.T) {
+	onBench(t, func(b *bench) {
+		b.taking(time.Minute)
+		l := b.losing()
+		l.made[1] = []journal.ScriptCall{{Tool: "tasks__create", Effect: core.EffectNotRepeatable}}
+		b.when(l.sent(1), 10*time.Second, func() {
+			b.broker.fails["release"] = releaseTries
+			b.s.Abandon(l)
+		})
+		if _, err := l.does("bash", `{"command":"make items"}`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.does("write", `{"path":"notes","content":"x"}`); err != nil {
+			t.Fatal(err)
+		}
+		boxes := b.host.Sandboxes.Of(l.rc.Run)
+		if len(boxes) != 2 || boxes[1].Ref.Spare || len(boxes[0].Ran) != 1 {
+			t.Errorf("the run had the sandboxes %+v", boxes)
+		}
+	})
+}
+
 // A stream that breaks is no sign that a long command is lost: the two minutes count from the break.
 func TestBrokenStreamOfALongCommand(t *testing.T) {
 	onBench(t, func(b *bench) {
