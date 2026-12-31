@@ -15,6 +15,7 @@ that made them again and leaves the lost time out of the limits of the run.
 | `Save` takes the position of the files | `port/sandbox.go`, `fake`, `conformance/kits/sandbox` |
 | `Store.NoteSpare`, `Store.FaultSeconds`, `SpareRecord` | `runstate` |
 | The two notices | `prompt/sections.go`, `conformance/texts/engine` |
+| Why a sandbox is gone, and the words of a call that is written off | `port/sandbox.go`, `engine/sandbox/repeat.go`, `conformance/texts/engine` |
 
 What the engine does is in [sandbox.md](../architecture/sandbox.md).
 
@@ -43,16 +44,20 @@ Seen failing in CI:
 ## What is not covered
 
 - A command that ended and whose code only read through tools is not run again: no door is open for its code any more.
+  FX-106 gives it the question `journal.MayRepeat` by a door for old keys.
+- The adapter of the host has to fill `SandboxState.Cause` (SBX-54). Until it does, every cause is unknown and nothing
+  is run again after a loss that the broker reports.
+- A sandbox that an older holder gave back itself, and died before it noted a repeat, reads as closed: nothing is run
+  again.
 - After a repeat that ran commands and reached its end the model is told nothing. When there was nothing to run again,
   the notice about the replaced sandbox stays.
-- Every loss of a spare machine is repeated, also one for lack of memory. The port does not say why a sandbox is gone;
-  telling them apart needs a field in `port.SandboxState` that the adapter fills. A command is sent once more at most.
+- A command is sent once more at most.
 - Lost time is measured on the holder's steady clock; the store limits it to the held time. After a takeover, the time
   between the note of the repeat and the start of the repeat by the new holder is not counted.
 - The recorded time of a command that only the journal knows is the time of its answer divided by its calls.
 - The notices reach the model at the end of the turn and are lost when the holder dies before that.
 - The share of failed attempts and the active time of the month are counted by the host, which has to subtract
   `FaultSeconds`.
-- The journal has no line about the replaced machine: that needs a field in the journal schema and its generated code. It
-  is not built here and no job holds it yet.
+- The journal has no line about the replaced machine: that needs a field in the journal schema and its generated code.
+  FX-107 adds it.
 - A durable run store has to keep the new columns and the broker has to keep the position.

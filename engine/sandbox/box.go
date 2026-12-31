@@ -73,6 +73,11 @@ type box struct {
 	noted     bool                          // the row of the run says so
 	repeating bool                          // an older holder began it
 	rerun     bool                          // it ran to its end: a call without a result may be sent once more
+	ours      bool                          // the engine gave the spare sandbox up itself, so nobody is asked why
+	// endedBy is the text for the calls of a spare sandbox that was lost and is not made good, empty when there is none;
+	// endedIn is that sandbox, counted by opened.
+	endedBy string
+	endedIn uint64
 	// sentRepeat is the sandbox (opened) to which a command was last run again, zero when none was. A repeat that finds
 	// another one stops: what ran again there may have acted outside. stoppedRepeat is a repeat that an older holder
 	// began in a sandbox that is gone.
@@ -540,7 +545,7 @@ func (b *box) keepResults(ctx context.Context, sparing bool) error {
 			state = core.ChangeUnknown
 		default:
 			c.dropped = true
-			result = toolcall.StoredResult(says("engine/tool_result_dropped.txt", c.tool))
+			result = toolcall.StoredResult(says(b.droppedText(), c.tool))
 		}
 		b.mu.Unlock()
 		if kept {
@@ -557,6 +562,14 @@ func (b *box) keepResults(ctx context.Context, sparing bool) error {
 		b.mu.Unlock()
 	}
 	return nil
+}
+
+// droppedText is the text of a call of the present sandbox that does not run again. The caller holds the lock.
+func (b *box) droppedText() string {
+	if b.endedBy != "" && b.endedIn == b.opened {
+		return b.endedBy
+	}
+	return "engine/tool_result_dropped.txt"
 }
 
 // ready opens or confirms the sandbox and gives its broker the flags. The caller has the turn. What it asks the broker for
@@ -664,6 +677,7 @@ func (b *box) open(ctx context.Context) error {
 	now := b.s.d.RT.Steady()
 	old, had, was, paid := b.ref, b.ref.ID != "", b.bound, b.meter
 	b.ref, b.bound, b.maybe, b.doubt = ref, true, false, false
+	b.ours = false
 	if was && old.ID == ref.ID {
 		b.confirmed()
 		b.mu.Unlock()

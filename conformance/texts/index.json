@@ -2082,6 +2082,50 @@
    "sha256": "469ec18c2da271f028dfd5fb7715774060423c0ab6c56dccaa778aeeaeeb35b7"
   },
   {
+   "file": "engine/tool_result_lost_closed.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine/sandbox"
+   ],
+   "note": "The result of a sandbox call whose sandbox was closed.",
+   "bytes": 76,
+   "sha256": "54b161b5333cedccd3c7074fe4124e215230c3b4e5b9f4f8fafd216f97b19041"
+  },
+  {
+   "file": "engine/tool_result_lost_crash.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine/sandbox"
+   ],
+   "note": "The result of a sandbox call whose sandbox crashed.",
+   "bytes": 73,
+   "sha256": "f95611937f621cbd9d835dea682c66cdd953cd8c0be490ec8c4211c6b51f7f5e"
+  },
+  {
+   "file": "engine/tool_result_lost_memory.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine/sandbox"
+   ],
+   "note": "The result of a sandbox call whose sandbox used more memory than it may.",
+   "bytes": 76,
+   "sha256": "c674e537f1ea68f71922cf671d899358c7a1ea9c86902c9543a9536f61113c6c"
+  },
+  {
+   "file": "engine/tool_result_lost_unknown.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine/sandbox"
+   ],
+   "note": "The result of a sandbox call whose sandbox was lost for a cause that the host cannot tell.",
+   "bytes": 81,
+   "sha256": "8c62e002327a493e73ebf7c6d05e7cc539e8f3d0e8d23090afc4b0f7bb019a5a"
+  },
+  {
    "file": "engine/tool_calls_waiting.txt",
    "source": null,
    "decision": "GR679",

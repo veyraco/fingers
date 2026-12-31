@@ -199,6 +199,9 @@ func (b *box) abandon(ctx, work context.Context) (bool, error) {
 	case err != nil:
 		return false, nil
 	}
+	b.mu.Lock()
+	b.ours = true
+	b.mu.Unlock()
 	b.note(work, seconds)
 	return true, nil
 }

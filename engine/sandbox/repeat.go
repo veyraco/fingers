@@ -21,6 +21,9 @@ import (
 // its files since the newest stored ones are run again on a machine that stays, and nobody pays for the time (FG39).
 // Invariants:
 //
+//   - only a sandbox whose machine was taken away, or that the engine gave up itself, is made good. Any other loss ends
+//     its calls with words that name the cause: nothing is run again, no time is noted as lost, and the run takes no
+//     spare machine again, so what is written off is never run later;
 //   - exactly the calls after the position of the stored files are run again, in their order, under their keys, and no model
 //     is asked;
 //   - a command whose code called a tool is not run again (journal.MayRepeat; a command that has ended has no door for its
@@ -97,9 +100,16 @@ func (b *box) beforeAnother(ctx context.Context) error {
 	}
 	if len(calls) == 0 && !pending { // everything was stored: nothing is lost but the machine
 		b.mu.Lock()
-		b.toRepeat, b.lostAt = false, 0
+		b.toRepeat, b.ours, b.lostAt = false, false, 0
 		b.mu.Unlock()
 		return nil
+	}
+	cause, err := b.cause(ctx)
+	if err != nil {
+		return err
+	}
+	if cause != port.SandboxCauseMachineTaken {
+		return b.writeOff(ctx, work, cause)
 	}
 	// The time lost so far is stored with the note, so a later holder does not lose it.
 	b.mu.Lock()
@@ -112,8 +122,59 @@ func (b *box) beforeAnother(ctx context.Context) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.noted, b.steady, b.lostAt = true, true, now
+	b.noted, b.steady, b.ours, b.lostAt = true, true, false, now
 	return nil
+}
+
+// cause is why the spare sandbox of the run is lost. One that the engine gave up itself counts as taken away (FG39): its
+// machine did not answer, or its code asked for an act that has to run on a machine that stays.
+func (b *box) cause(ctx context.Context) (port.SandboxCause, error) {
+	b.mu.Lock()
+	rc, ours := b.rc, b.ours
+	b.mu.Unlock()
+	if ours {
+		return port.SandboxCauseMachineTaken, nil
+	}
+	var held port.SandboxState
+	err := bounded(b.s.d.RT, ctx, askFor, func(ctx context.Context) (err error) {
+		held, err = b.s.d.Broker.Find(ctx, rc)
+		return err
+	})
+	return held.Cause, err
+}
+
+// writeOff is the end of a spare sandbox that was lost and is not made good. The caller has the turn.
+func (b *box) writeOff(ctx context.Context, run engine.LostWork, cause port.SandboxCause) error {
+	// The row says that the run takes no spare machine again: a later loss would else run again what is written off here.
+	if err := run.NoteStays(ctx); err != nil {
+		return err
+	}
+	file := "engine/tool_result_lost_unknown.txt"
+	switch cause {
+	case port.SandboxCauseOutOfMemory:
+		file = "engine/tool_result_lost_memory.txt"
+	case port.SandboxCauseCrashed:
+		file = "engine/tool_result_lost_crash.txt"
+	case port.SandboxCauseClosed:
+		file = "engine/tool_result_lost_closed.txt"
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.toRepeat, b.rerun, b.steady, b.news = false, false, true, true
+	b.lostAt, b.trouble = 0, 0
+	b.endedBy, b.endedIn = file, b.opened
+	clear(b.log)
+	return nil
+}
+
+// ended returns the text for a call that was sent to the given sandbox, empty when that one was not written off.
+func (b *box) ended(in uint64) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.endedIn != in {
+		return ""
+	}
+	return b.endedBy
 }
 
 // repeat runs the lost commands again in the sandbox that the run has now, stores the files and notes the lost time. After
@@ -382,7 +443,7 @@ func (b *box) away(ctx context.Context, since time.Duration) error {
 func (b *box) giveUpSandbox(ctx, work context.Context) {
 	b.mu.Lock()
 	b.owe()
-	b.steady = true
+	b.steady, b.ours = true, true // ours also when the release gets no answer
 	b.timeLost()
 	b.troubleSince(b.s.d.RT.Steady())
 	b.mu.Unlock()

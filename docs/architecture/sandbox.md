@@ -91,7 +91,12 @@ A run is on such a machine only while everything since its last save can be done
 
 ### Commands that were lost
 
-When a machine that may be taken back is lost, or given up without a save:
+The broker says why a sandbox is gone (`SandboxState.Cause`). Only a machine that was taken away is made good, and
+so is a sandbox that the engine gave up itself. After memory that ran out, a crash, a sandbox that was closed, or a
+cause that the broker does not know, the calls of that sandbox end with words that name the cause: nothing runs again,
+no time is noted as lost, the model is told that the sandbox was replaced, and the run takes no such machine again.
+
+When a machine that may be taken back is taken away, or its sandbox given up without a save:
 
 - A spare sandbox that gives no answer is asked about every 5 seconds and given up 2 minutes after the loss of the call.
   A broken stream alone is no sign: the time counts from the break, and anew after a try that stayed attached.
@@ -120,7 +125,7 @@ its commands may have acted outside.
 | Failure | What the engine does |
 | --- | --- |
 | A command gets no answer, and the sandbox is still there | It asks again under the same key, for 30 seconds. Then nobody knows what became of the command, and nobody can be asked: its row says unknown, and the model reads that the command may have run. The run goes on (FG33). A command that does no harm when it runs again gets a plain error instead |
-| The sandbox is lost during a call | A reading call, or a change that gives the same state twice, runs again in the next sandbox. Any other call does not: it may have reached something outside. Its result says that it was not run again, and its row says so before the run gets another sandbox |
+| The sandbox is lost during a call | On a spare machine that was not taken away, see "Commands that were lost". Else: a reading call, or a change that gives the same state twice, runs again in the next sandbox. Any other call does not: it may have reached something outside. Its result says that it was not run again, and its row says so before the run gets another sandbox |
 | The copy dies during a command | The next copy asks under the key under which the call was planned first; the change row says which calls work in the sandbox (`ChangeRow.Sandbox`). The command runs once, and its result is found. When the sandbox is gone too, see below |
 | The sandbox cannot be opened, or does not take the flags | It tries for 30 seconds. Then the call has failed, and nothing ran |
 | Files cannot be saved | A command that waits goes first. The files are saved at the end of a later turn, and until then the sandbox is kept. When the last save fails, before the run parks or ends, the sandbox is not given back: it stays with the broker, and the row names the files that were saved before |

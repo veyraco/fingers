@@ -112,9 +112,14 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 	changes := p.Effect.Changes()
 	// An older holder planned the command and may have sent it, so it may run under this key (FG59).
 	sent := key.Epoch != r.Fence().Epoch && r.SentBefore(key)
+	var in uint64 // the sandbox the call was last sent to, counted by box.opened
 	dropped := func() (port.ToolResult, error) {
 		s.count(func(c *Stats) { c.NotRepeated++ })
-		return says("engine/tool_result_dropped.txt", p.Tool), nil
+		file := b.ended(in)
+		if file == "" {
+			file = "engine/tool_result_dropped.txt"
+		}
+		return says(file, p.Tool), nil
 	}
 	var c *command
 	if once(p.Effect) {
@@ -134,8 +139,7 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 		}
 	}
 	var (
-		started bool   // the broker was asked to run the call
-		in      uint64 // the sandbox it was asked for, counted by box.opened
+		started bool // the broker was asked to run the call
 		until   time.Duration
 		silent  time.Duration // since when the call to a spare sandbox has had no answer
 		spare   bool          // the sandbox of the last try stands on a machine that may be taken back
@@ -159,7 +163,8 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 			return dropped()
 		case err != nil:
 			return port.ToolResult{}, err
-		case c != nil && started && u.opened != in && !b.sendAgain(ctx, c, spare),
+		case (started && u.opened != in || !started && sent && u.moved) && b.ended(in) != "",
+			c != nil && started && u.opened != in && !b.sendAgain(ctx, c, spare),
 			c != nil && !started && sent && u.moved && !b.sendAgain(ctx, c, u.movedSpare):
 			b.leave(u, false)
 			return dropped()
