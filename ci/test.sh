@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# TEMPORARY, to be reverted: finds the package and the test that exhaust the runner.
+# TEMPORARY, to be reverted: shows failing tests and the peak memory of the race tests of the engine.
 
 # shellcheck source=ci/lib.sh
 . "$(dirname "$0")/lib.sh"
 go_env
-export GOTRACEBACK=all
 
-# A test binary that grows past 6 GB is stopped with the stacks of its tasks, before the runner stops answering.
+# Every second the memory of the test binaries is noted; one past 12.5 GB is stopped before the runner stops answering.
+peak="$(mktemp)"
 (
   while sleep 1; do
-    for pid in $(ps -eo pid=,rss=,comm= | awk '$2 > 6000000 && $3 ~ /\.test$/ {print $1}'); do
-      echo "WATCHDOG: stopping $pid"
-      ps -o pid=,rss=,comm= -p "$pid"
-      kill -QUIT "$pid"
-      sleep 20
+    ps -eo pid=,rss=,comm= | awk '$3 ~ /\.test$/ {print $1, $2, $3}' | while read -r pid rss name; do
+      echo "$rss $name" >>"$peak"
+      if [ "$rss" -gt 12500000 ]; then
+        echo "WATCHDOG: stopping $name at $rss kB"
+        kill -QUIT "$pid"
+        sleep 20
+      fi
     done
   done
 ) &
@@ -22,27 +24,35 @@ watch=$!
 log="$(mktemp)"
 bad=0
 
-# one <arguments of go test...> <package>
+# one <name> <arguments of go test...>
 one() {
-  local start=$SECONDS
-  echo "=== $* begins"
-  if go test -count=1 -v "$@" >"$log" 2>&1; then
-    echo "=== $* passed in $((SECONDS - start)) s"
+  local name="$1" start=$SECONDS
+  shift
+  : >"$peak"
+  echo "=== $name begins"
+  if go test -count=1 -v -timeout 270s "$@" >"$log" 2>&1; then
+    echo "=== $name passed in $((SECONDS - start)) s"
   else
     bad=1
-    echo "=== $* FAILED in $((SECONDS - start)) s"
+    echo "=== $name FAILED in $((SECONDS - start)) s"
     grep -E '^ *--- FAIL|^panic|^fatal|^SIGQUIT|test timed out' "$log" | head -40 || true
-    grep -E -A12 '_test\.go:[0-9]+:' "$log" | head -60 || true
+    grep -E -A3 '_test\.go:[0-9]+:' "$log" | cut -c1-300 | head -60 || true
     echo "--- the last tests that began"
     grep -E '^=== (RUN|CONT)' "$log" | tail -8 || true
-    echo "--- the tasks that ran"
-    grep -E -A30 '^goroutine .*\[(running|runnable)' "$log" | head -150 || true
   fi
+  echo "=== $name peak memory: $(sort -rn "$peak" | head -1) (kB)"
 }
 
-for p in $(go list ./engine/... ./sim/checkers/...); do one -timeout 120s "$p"; done
-for p in $(go list ./engine/... ./sim/checkers/...); do CGO_ENABLED=1 one -race -timeout 200s "$p"; done
-for p in $(go list ./sim/scenarios/...); do one -timeout 330s "$p"; done
+one "engine" ./engine
+one "engine/sandbox" ./engine/sandbox
+CGO_ENABLED=1 one "race engine/sandbox" -race ./engine/sandbox
+CGO_ENABLED=1 one "race engine" -race ./engine
+
+# The same package as main has it, to compare the memory.
+main="$(mktemp -d)"
+git fetch -q --depth 1 origin main
+git worktree add -q "$main/w" FETCH_HEAD
+cd "$main/w" && CGO_ENABLED=1 one "race engine of main" -race ./engine
 
 kill "$watch" || true
 [ "$bad" -eq 0 ] && echo "test: ok" || { echo "test: FAILED"; exit 1; }
