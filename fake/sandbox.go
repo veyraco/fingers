@@ -64,6 +64,7 @@ type sandbox struct {
 	seconds  int32 // set when it was given back
 	open     bool
 	released bool
+	cause    port.SandboxCause // why it does not run any more
 	files    map[string][]byte
 	saved    map[string][]byte // the files as the last Save left them, and what it took over from the one before
 	private  bool
@@ -84,6 +85,8 @@ type checkpoint struct {
 	run   core.RunID
 	name  string
 	files map[string][]byte
+	// position is what Save was given (port.SandboxBroker.Save).
+	position uint64
 }
 
 // NewSandboxes returns a broker that runs on rt, the runtime of its own machine. It knows the tools "write", "read"
@@ -134,12 +137,17 @@ func RunCommand(files map[string][]byte, p port.ToolPlan) port.ToolResult {
 	return result
 }
 
-// Lose ends the open sandbox of a run as a crash would: its files and its running commands are gone (FG39).
-func (b *Sandboxes) Lose(run core.RunID) {
+// Lose ends the open sandbox of a run as a host does that takes its machine away: its files and its running commands
+// are gone (FG39).
+func (b *Sandboxes) Lose(run core.RunID) { b.LoseAs(run, port.SandboxCauseMachineTaken) }
+
+// LoseAs is Lose for the given cause.
+func (b *Sandboxes) LoseAs(run core.RunID, cause port.SandboxCause) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, box := range b.boxes {
 		if box.ref.Run == run && box.open {
+			box.cause = cause
 			box.shut()
 		}
 	}
@@ -204,8 +212,8 @@ func (c sandboxBroker) Exec(ctx context.Context, sb port.SandboxRef, key core.To
 	})
 }
 
-func (c sandboxBroker) Save(ctx context.Context, sb port.SandboxRef, all bool) (string, error) {
-	return ask(ctx, c.rt, "sandbox/Save", func() (string, error) { return c.b.save(sb, all) })
+func (c sandboxBroker) Save(ctx context.Context, sb port.SandboxRef, all bool, position uint64) (string, error) {
+	return ask(ctx, c.rt, "sandbox/Save", func() (string, error) { return c.b.save(sb, all, position) })
 }
 
 func (c sandboxBroker) SetFlags(ctx context.Context, sb port.SandboxRef, private bool, hosts []string) error {
@@ -267,12 +275,12 @@ func (b *Sandboxes) holds(rc port.RunContext) (out port.SandboxState) {
 	defer b.mu.Unlock()
 	for _, box := range b.boxes {
 		if box.ref.Org == rc.Org && box.ref.Run == rc.Run {
-			out.Last, out.Open = box.ref, box.open
+			out.Last, out.Open, out.Cause = box.ref, box.open, box.cause
 		}
 	}
 	for _, c := range b.saves {
 		if c.org == rc.Org && c.run == rc.Run {
-			out.Checkpoint = c.name
+			out.Checkpoint, out.Position = c.name, c.position
 		}
 	}
 	return out
@@ -387,7 +395,7 @@ func (cmd *command) tell() {
 }
 
 // save stores the files. A command that still runs has changed nothing yet.
-func (b *Sandboxes) save(sb port.SandboxRef, all bool) (string, error) {
+func (b *Sandboxes) save(sb port.SandboxRef, all bool, position uint64) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	box, err := b.box(sb)
@@ -402,7 +410,7 @@ func (b *Sandboxes) save(sb port.SandboxRef, all bool) (string, error) {
 		maps.Copy(box.saved, box.files)
 	}
 	name := "checkpoint-" + strconv.Itoa(len(b.saves)+1)
-	b.saves = append(b.saves, checkpoint{org: box.ref.Org, run: box.ref.Run, name: name, files: maps.Clone(box.saved)})
+	b.saves = append(b.saves, checkpoint{org: box.ref.Org, run: box.ref.Run, name: name, files: maps.Clone(box.saved), position: position})
 	return name, nil
 }
 
@@ -423,6 +431,7 @@ func (b *Sandboxes) release(sb port.SandboxRef) (int32, error) {
 	// A second that has begun is a second.
 	box.seconds = int32((b.rt.Steady() - box.opened + time.Second - 1) / time.Second)
 	box.released = true
+	box.cause = port.SandboxCauseClosed
 	box.shut()
 	return box.seconds, nil
 }

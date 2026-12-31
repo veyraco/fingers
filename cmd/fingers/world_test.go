@@ -294,7 +294,7 @@ func (noBox) Exec(context.Context, port.SandboxRef, core.ToolKey, port.ToolPlan)
 	return port.ToolResult{}, errors.New("no tool of the test needs a sandbox")
 }
 
-func (noBox) Save(context.Context, port.SandboxRef, bool) (string, error)              { return "", nil }
+func (noBox) Save(context.Context, port.SandboxRef, bool, uint64) (string, error)      { return "", nil }
 func (noBox) SetFlags(context.Context, port.SandboxRef, bool, []string) error          { return nil }
 func (noBox) Release(context.Context, port.SandboxRef) (sandboxSeconds int32, _ error) { return 0, nil }
 

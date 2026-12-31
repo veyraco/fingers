@@ -63,6 +63,8 @@ type watched struct {
 	before func(sb port.SandboxRef) error // looked at in front of every command
 	binds  func()                         // called in front of every Bind
 	broken error
+	drops  time.Duration // the stream of the next command breaks after this long, and the command goes on
+	stays  bool          // every sandbox that is bound stays, though the run may start again
 }
 
 func (w *watched) did(what string) { w.log = append(w.log, what) }
@@ -112,7 +114,7 @@ func (w *watched) Bind(ctx context.Context, rc port.RunContext, from string, may
 	if w.binds != nil {
 		w.binds()
 	}
-	ref, err := w.SandboxBroker.Bind(ctx, rc, from, may)
+	ref, err := w.SandboxBroker.Bind(ctx, rc, from, may && !w.stays)
 	if err == nil {
 		w.did("bind")
 	}
@@ -127,6 +129,14 @@ func (w *watched) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey
 		w.broken = w.before(sb)
 	}
 	w.did(p.Tool)
+	if d := w.drops; d > 0 {
+		w.drops = 0
+		_ = bounded(w.rt, ctx, d, func(ctx context.Context) error {
+			_, err := w.SandboxBroker.Exec(ctx, sb, key, p)
+			return err
+		})
+		return port.ToolResult{}, errors.New("the stream broke")
+	}
 	result, err := w.SandboxBroker.Exec(ctx, sb, key, p)
 	if p.Tool == w.hangs {
 		w.hang()
@@ -140,7 +150,7 @@ func (w *watched) hang() {
 	}
 }
 
-func (w *watched) Save(ctx context.Context, sb port.SandboxRef, all bool) (string, error) {
+func (w *watched) Save(ctx context.Context, sb port.SandboxRef, all bool, position uint64) (string, error) {
 	what := "save"
 	if all {
 		what = "save all"
@@ -148,7 +158,7 @@ func (w *watched) Save(ctx context.Context, sb port.SandboxRef, all bool) (strin
 	if err := w.begin(ctx, what); err != nil {
 		return "", err
 	}
-	name, err := w.SandboxBroker.Save(ctx, sb, all)
+	name, err := w.SandboxBroker.Save(ctx, sb, all, position)
 	if err == nil {
 		w.did(what)
 	}

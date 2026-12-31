@@ -325,7 +325,7 @@ func TestSandboxBroker(t *testing.T) {
 	if n := len(f.requests("exec")); n != 1 {
 		t.Errorf("the host ran %d calls", n)
 	}
-	if ref, err := b.Save(t.Context(), sb, true); err != nil || ref != "" {
+	if ref, err := b.Save(t.Context(), sb, true, 0); err != nil || ref != "" {
 		t.Errorf("Save gives %q, %v", ref, err)
 	}
 	if err := b.SetFlags(t.Context(), sb, true, nil); err != nil {

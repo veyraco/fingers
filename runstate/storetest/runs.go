@@ -56,6 +56,7 @@ func testFencedWritesChangeNothing(t *testing.T, mk Maker) {
 		},
 		"ClearTries":         func(f core.Fence) error { return w.st.ClearTries(ctx, f, org, r) },
 		"NoteSandboxSeconds": func(f core.Fence) error { return w.st.NoteSandboxSeconds(ctx, f, org, r, 5) },
+		"NoteSpare":          func(f core.Fence) error { return w.st.NoteSpare(ctx, f, org, r, runstate.SpareRecord{}) },
 		"CrashInterval": func(f core.Fence) error {
 			return w.st.CrashInterval(ctx, f, runstate.CrashInput{Org: org, Run: r, DeadCopy: copyC, EndedAt: w.db.Now()})
 		},
@@ -999,4 +1000,52 @@ func testAJournalThatWasNotListedLeavesAMark(t *testing.T, mk Maker) {
 	if after := w.written(); !reflect.DeepEqual(before, after) {
 		t.Errorf("a repeat wrote: %+v, then %+v", before, after)
 	}
+}
+
+// What a run notes about machines that may be taken back never goes down, lost time is at most the held time, and the lost
+// time of an order is that of all its attempts.
+func testSpareNotesOnlyGrow(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	first := w.place(o, 1)
+	w.begin(f, first)
+	lost := func(want int64) {
+		t.Helper()
+		if got, err := w.st.FaultSeconds(ctx, org, o); err != nil || got != want {
+			t.Errorf("FaultSeconds = %d, %v; want %d", got, err, want)
+		}
+	}
+	noted := func(r core.RunID, want runstate.SpareRecord) {
+		t.Helper()
+		if got := w.runRow(r).SpareRecord; got != want {
+			t.Errorf("the run notes %+v, want %+v", got, want)
+		}
+	}
+	w.clock.advance(12 * time.Second)
+	w.must(w.st.NoteSpare(ctx, f, org, first, runstate.SpareRecord{Repeating: true}))
+	noted(first, runstate.SpareRecord{SpareUsed: true, Repeating: true})
+	w.must(w.st.NoteSpare(ctx, f, org, first, runstate.SpareRecord{FaultSeconds: 100, RedoThrough: 5}))
+	all := runstate.SpareRecord{SpareUsed: true, FaultSeconds: 12, RedoThrough: 5}
+	noted(first, all)
+	writes := w.written()
+	w.must(w.st.NoteSpare(ctx, f, org, first, runstate.SpareRecord{FaultSeconds: 3, RedoThrough: 2}))
+	noted(first, all)
+	if w.written() != writes {
+		t.Errorf("a note of less wrote: %+v", w.written())
+	}
+	below := runstate.SpareRecord{FaultSeconds: -1}
+	if err := w.st.NoteSpare(ctx, f, org, first, below); !errors.Is(err, runstate.ErrInput) {
+		t.Errorf("less than no time: %v, want ErrInput", err)
+	}
+	if _, err := w.st.FaultSeconds(ctx, core.OrgID{0xb2}, o); !errors.Is(err, runstate.ErrNotFound) {
+		t.Errorf("the order of another organization: %v, want ErrNotFound", err)
+	}
+	_, err := w.st.EndRun(ctx, f, runstate.EndInput{Org: org, Run: first, Order: o, Outcome: core.OutcomeFailed, OrderState: core.OrderQueued})
+	w.must(err)
+	second := w.place(o, 2)
+	w.begin(f, second)
+	w.clock.advance(4 * time.Second)
+	w.must(w.st.NoteSpare(ctx, f, org, second, runstate.SpareRecord{FaultSeconds: 3}))
+	lost(15)
 }

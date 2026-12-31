@@ -44,7 +44,7 @@ func TestSandboxBelongsToOneRun(t *testing.T) {
 		if r := b.exec(first, 2, "read", `{"path":"a.txt"}`); string(r.Body) != "one" {
 			t.Errorf("read %q", r.Body)
 		}
-		checkpoint, err := b.ports.Sandbox.Save(t.Context(), first, false)
+		checkpoint, err := b.ports.Sandbox.Save(t.Context(), first, false, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,18 +151,18 @@ func TestTheBrokerSaysWhatItHolds(t *testing.T) {
 		names := make([]string, 2)
 		for i := range names {
 			var err error
-			if names[i], err = b.ports.Sandbox.Save(t.Context(), first, i > 0); err != nil {
+			if names[i], err = b.ports.Sandbox.Save(t.Context(), first, i > 0, 0); err != nil {
 				t.Fatal(err)
 			}
 		}
 		b.host.Sandboxes.Lose(b.rc.Run)
-		holds("after the loss", b.rc, port.SandboxState{Last: first, Checkpoint: names[1]})
+		holds("after the loss", b.rc, port.SandboxState{Last: first, Checkpoint: names[1], Cause: port.SandboxCauseMachineTaken})
 		next := b.bind(b.rc, names[1])
 		holds("with the next sandbox", b.rc, port.SandboxState{Last: next, Open: true, Checkpoint: names[1]})
 		if _, err := b.ports.Sandbox.Release(t.Context(), next); err != nil {
 			t.Fatal(err)
 		}
-		holds("after the end", b.rc, port.SandboxState{Last: next, Checkpoint: names[1]})
+		holds("after the end", b.rc, port.SandboxState{Last: next, Checkpoint: names[1], Cause: port.SandboxCauseClosed})
 
 		stranger := b.rc
 		stranger.Org = core.OrgID{15: 8}
@@ -187,7 +187,7 @@ func TestSandboxKeepsAWholeOutput(t *testing.T) {
 		}
 		sb := b.bind(b.rc, "")
 		long(sb, 1, "first", "/tool-output/1.txt")
-		name, err := b.ports.Sandbox.Save(t.Context(), sb, true)
+		name, err := b.ports.Sandbox.Save(t.Context(), sb, true, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

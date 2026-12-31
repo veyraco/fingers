@@ -123,6 +123,7 @@ func Run(t *testing.T, mk Maker) {
 		{"HolderOfNamesTheHolderOfOneShard", testHolderOfNamesTheHolderOfOneShard},
 		{"NobodyTakesOverRightAfterAPrimaryChange", testNobodyTakesOverRightAfterAPrimaryChange},
 		{"HeldTimeRunsFromPlaceToPlace", testHeldTimeRunsFromPlaceToPlace},
+		{"SpareNotesOnlyGrow", testSpareNotesOnlyGrow},
 		{"CrashAfterAHandOverEndsTheIntervalOfAnEarlierCopy", testCrashAfterAHandOverEndsTheIntervalOfAnEarlierCopy},
 		{"TheIntervalEndsAtTheReleaseAfterAHandOver", testTheIntervalEndsAtTheReleaseAfterAHandOver},
 		{"CrashIsSeenWhenTheLastSignIsOlderThanTheInterval", testCrashIsSeenWhenTheLastSignIsOlderThanTheInterval},

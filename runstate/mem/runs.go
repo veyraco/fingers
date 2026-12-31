@@ -453,6 +453,58 @@ func (s *Store) NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.O
 	return err
 }
 
+// NoteSpare implements runstate.Store.
+func (s *Store) NoteSpare(ctx context.Context, f core.Fence, org core.OrgID, id core.RunID, note runstate.SpareRecord) error {
+	if note.FaultSeconds < 0 {
+		return fmt.Errorf("%w: a run lost less than no time", runstate.ErrInput)
+	}
+	_, err := step(ctx, s, "runstate/NoteSpare", "runstate/NoteSpare"+answer,
+		func(db *Database, now time.Time) (nothing, error) {
+			r, err := db.fenced(f, org, id)
+			if err != nil {
+				return nothing{}, err
+			}
+			iv := r.openInterval()
+			if iv == nil {
+				return nothing{}, noPlace(r)
+			}
+			held := runstate.IntervalEndAt(iv.StartedAt, now).Sub(iv.StartedAt)
+			for _, past := range r.intervals {
+				held += past.Held()
+			}
+			was := r.row.SpareRecord
+			next := runstate.SpareRecord{
+				SpareUsed:    true,
+				FaultSeconds: max(was.FaultSeconds, min(note.FaultSeconds, runstate.WholeSeconds(held))),
+				RedoThrough:  max(was.RedoThrough, note.RedoThrough),
+				Repeating:    note.Repeating,
+			}
+			if next != was {
+				r.row.SpareRecord = next
+				db.wrote(1)
+			}
+			return nothing{}, nil
+		})
+	return err
+}
+
+// FaultSeconds implements runstate.Store.
+func (s *Store) FaultSeconds(ctx context.Context, org core.OrgID, id core.OrderID) (int64, error) {
+	return step(ctx, s, "runstate/FaultSeconds", "runstate/FaultSeconds"+answer,
+		func(db *Database, _ time.Time) (int64, error) {
+			if db.orders[orderKey{org, id}] == nil {
+				return 0, runstate.ErrNotFound
+			}
+			var sum int64
+			for _, r := range db.runs {
+				if r.row.Org == org && r.row.Order == id {
+					sum += r.row.FaultSeconds
+				}
+			}
+			return sum, nil
+		})
+}
+
 // noPlace refuses a step that needs an open interval.
 func noPlace(r *run) error {
 	return fmt.Errorf("%w: the run is %s and holds no place", runstate.ErrState, r.row.State)

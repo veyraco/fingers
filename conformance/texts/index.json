@@ -49,6 +49,7 @@
   "bytes": "A byte count as a decimal number. In engine/arguments_too_large.txt: the size of the repaired and coerced arguments of the call, the bytes that would be handed to core.CanonicalJSON; above the cap on bytes that form is not written to its end, and the value is \"more than \" and the cap (DV-21).",
   "changes": "The changes, one per line, each after a hyphen and a space, the newest one last. The first line can be compaction_changes_left_out.txt.",
   "code": "The error code of the operating system, for example ENOENT.",
+  "commands": "the commands that were not run again, one to a line",
   "command": "The shell command as the person typed it.",
   "content": "The text the frame wraps, unchanged.",
   "conversation": "The serialized conversation: the serialize_* texts joined by an empty line.",
@@ -1992,6 +1993,28 @@
    "sha256": "66386869a88df83c0b4df71b664205e30032b233ccf1f48ea5b17122b10228ad"
   },
   {
+   "file": "engine/sandbox_output_changed.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine"
+   ],
+   "note": "A command that was run again after its sandbox was lost ended the same way and wrote other output.",
+   "bytes": 67,
+   "sha256": "882f7c5b218810e698b5cbd4e3a5cf34e722de33e07393a08d5fb139a2adb182"
+  },
+  {
+   "file": "engine/sandbox_repeat_stopped.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine"
+   ],
+   "note": "{{commands}}: the commands that were not run again after their sandbox was lost, one line for each.",
+   "bytes": 82,
+   "sha256": "8f382dba672d17a7b743f0db3fb0fb2307ab194f53697ef169de6d313e64b6e2"
+  },
+  {
    "file": "engine/sandbox_replaced.txt",
    "source": null,
    "decision": "GR649",
@@ -2057,6 +2080,50 @@
    "note": "The result of a call that is asked for again after the host had to drop its stored result. The call does not run a second time. Also that of a sandbox call whose sandbox was lost while it ran, when a second run could do harm.",
    "bytes": 75,
    "sha256": "469ec18c2da271f028dfd5fb7715774060423c0ab6c56dccaa778aeeaeeb35b7"
+  },
+  {
+   "file": "engine/tool_result_lost_closed.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine/sandbox"
+   ],
+   "note": "The result of a sandbox call whose sandbox was closed.",
+   "bytes": 76,
+   "sha256": "54b161b5333cedccd3c7074fe4124e215230c3b4e5b9f4f8fafd216f97b19041"
+  },
+  {
+   "file": "engine/tool_result_lost_crash.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine/sandbox"
+   ],
+   "note": "The result of a sandbox call whose sandbox crashed.",
+   "bytes": 73,
+   "sha256": "f95611937f621cbd9d835dea682c66cdd953cd8c0be490ec8c4211c6b51f7f5e"
+  },
+  {
+   "file": "engine/tool_result_lost_memory.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine/sandbox"
+   ],
+   "note": "The result of a sandbox call whose sandbox used more memory than it may.",
+   "bytes": 76,
+   "sha256": "c674e537f1ea68f71922cf671d899358c7a1ea9c86902c9543a9536f61113c6c"
+  },
+  {
+   "file": "engine/tool_result_lost_unknown.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine/sandbox"
+   ],
+   "note": "The result of a sandbox call whose sandbox was lost for a cause that the host cannot tell.",
+   "bytes": 81,
+   "sha256": "8c62e002327a493e73ebf7c6d05e7cc539e8f3d0e8d23090afc4b0f7bb019a5a"
   },
   {
    "file": "engine/tool_calls_waiting.txt",

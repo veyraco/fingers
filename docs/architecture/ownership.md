@@ -218,7 +218,7 @@ each in a turn of its own.
 | `Leases`, `ShardsOf` | | Reads. A dead copy's lease stays readable, for its last renewal. The grants of a copy stay readable, for a claim whose answer was lost | | 0 |
 | `HolderOf` | | A read of one shard, for `Wake` only. The answer is advice: it can be old, and no rule of safety rests on it | | 0 |
 | `RunsOfShard` | F | Every run that needs its holder is found, also when a wake-up was lost | | 0 |
-| `Order`, `Run`, `SpentSeconds`, `ChangesOfOrder` | | Reads. An order or a run of another organization is not found. `Run` also answers for a shard that the caller does not hold: whoever packs the journal of an ended run asks it | | 0 |
+| `Order`, `Run`, `SpentSeconds`, `FaultSeconds`, `ChangesOfOrder` | | Reads. An order or a run of another organization is not found. `Run` also answers for a shard that the caller does not hold: whoever packs the journal of an ended run asks it | | 0 |
 | `PaymentsOfTree` | | A read of the payments of a whole job tree, each with the line of its run. A row whose line is not known comes without one and is never left out | | 0; one read for an answer with a payment |
 | `BeginRun` | F | Only the holder starts a run, and only a placed one. An open interval that is not the holder's own ends at its own start, and one opens when none is open ("Held time") | Returns the run | 1 |
 | `AckSignals` | F | The number only rises, and never above the signals that were counted, so no later stop is lost | Nothing | per signal |
@@ -234,6 +234,7 @@ each in a turn of its own.
 | `ReturnTry` | F | A survived reading of a parked or an ended run leaves the number as it was | Nothing | 0; after each such reading |
 | `ClearTries` | F | A run that got further starts again from 0 | Nothing | 0; once after a count |
 | `NoteSandboxSeconds` | F | Only an open interval takes the note, and the notes of a run never pass the time it has held | **Adds again**, up to that bound | per use of a sandbox |
+| `NoteSpare` | F | Only an open interval takes the note; no number goes down and lost time is at most the held time | Nothing | when a spare machine is left or lost |
 
 With the order and the first place, which the platform writes, such a run makes 12 steps. The budget is 14 (FG28), and
 a test counts it on the store in memory. The 12 steps write 16 rows.

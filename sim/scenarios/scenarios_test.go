@@ -411,8 +411,8 @@ type late struct {
 	name string
 }
 
-func (l *late) Save(ctx context.Context, sb port.SandboxRef, all bool) (string, error) {
-	name, err := l.SandboxBroker.Save(ctx, sb, all)
+func (l *late) Save(ctx context.Context, sb port.SandboxRef, all bool, position uint64) (string, error) {
+	name, err := l.SandboxBroker.Save(ctx, sb, all, position)
 	if err != nil {
 		return "", err
 	}

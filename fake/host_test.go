@@ -467,7 +467,7 @@ func TestEveryPortHasItsPoints(t *testing.T) {
 		_, _ = p.Memory.Read(ctx, b.rc)
 		sb := b.bind(b.rc, "")
 		b.exec(sb, 3, "bash", `{}`)
-		_, _ = p.Sandbox.Save(ctx, sb, true)
+		_, _ = p.Sandbox.Save(ctx, sb, true, 0)
 		_ = p.Sandbox.SetFlags(ctx, sb, true, nil)
 		_, _ = p.Sandbox.Release(ctx, sb)
 		_ = p.External.Start(ctx, b.rc, port.ExternalStart{})

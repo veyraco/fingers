@@ -134,10 +134,13 @@ func (b *box) release() (int32, error) {
 	})
 }
 
+// savedAt is the position that save names; a broker has to give it back with the files (port.SandboxBroker.Save).
+const savedAt = 7<<16 | 3
+
 // save stores all files of the sandbox and returns their name.
 func (b *box) save() (string, bool) {
 	name, err := kits.Within(b.p.ctx, b.p.Runtime, kits.Patience, func(ctx context.Context) (string, error) {
-		return b.broker.Save(ctx, b.ref, true)
+		return b.broker.Save(ctx, b.ref, true, savedAt)
 	})
 	if err != nil || name == "" {
 		b.p.Wrong("saving all files gives the name %q and the error %v", name, err)
@@ -486,24 +489,28 @@ func whatItHolds(p *probe) {
 	if !ok {
 		return
 	}
-	p.holds("after its files were saved, for the next copy", p.Connect(), rc, port.SandboxState{Last: b.ref, Open: true, Checkpoint: name})
+	p.holds("after its files were saved, for the next copy", p.Connect(), rc, port.SandboxState{Last: b.ref, Open: true, Checkpoint: name, Position: savedAt})
 	p.holds("that never had a sandbox, beside one that has", broker, other, port.SandboxState{})
 	if _, err := b.release(); err != nil {
 		p.Wrong("giving the sandbox back: %v", err)
 		return
 	}
-	p.holds("after its sandbox was given back", broker, rc, port.SandboxState{Last: b.ref, Checkpoint: name})
+	p.holds("after its sandbox was given back", broker, rc, port.SandboxState{Last: b.ref, Checkpoint: name, Position: savedAt, Cause: port.SandboxCauseClosed})
 	if a := b.bash(3, "echo late", kits.Patience); !errors.Is(a.err, port.ErrSandboxGone) {
 		p.Wrong("a command in a sandbox that was given back gets the status %d and the error %v, want port.ErrSandboxGone", a.result.Status, a.err)
 	}
 }
 
 // holds checks what the broker says about a run. Whether the sandbox started from saved files is not a part of the question.
+// Nor is a cause while the sandbox is open, or one that the broker cannot tell; one that it names has to be the right one.
 func (p *probe) holds(what string, broker port.SandboxBroker, rc port.RunContext, want port.SandboxState) {
 	got, err := kits.Within(p.ctx, p.Runtime, kits.Patience, func(ctx context.Context) (port.SandboxState, error) {
 		return broker.Find(ctx, rc)
 	})
 	got.Last.Restored = want.Last.Restored
+	if got.Open || got.Cause == port.SandboxCauseUnknown {
+		got.Cause = want.Cause
+	}
 	if err != nil || got != want {
 		p.Wrong("a run %s: the broker holds %+v and says the error %v, want %+v", what, got, err, want)
 	}

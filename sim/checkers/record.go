@@ -206,11 +206,11 @@ type saving struct {
 	f *Files
 }
 
-func (s saving) Save(ctx context.Context, sb port.SandboxRef, all bool) (string, error) {
+func (s saving) Save(ctx context.Context, sb port.SandboxRef, all bool, position uint64) (string, error) {
 	r := s.f.run(sb.Run)
 	r.begun++
 	begun := r.begun
-	name, err := s.SandboxBroker.Save(ctx, sb, all)
+	name, err := s.SandboxBroker.Save(ctx, sb, all, position)
 	if err == nil {
 		r.acked, r.after = append(r.acked, name), max(r.after, begun)
 		s.f.Saves++

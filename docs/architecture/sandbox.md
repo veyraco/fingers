@@ -34,7 +34,7 @@ work there are the Rust library and tool host of this repository, which speak `t
     `Bind` is called with `mayStartAgain`, which the engine sets only for a `port.SpareSandboxBroker` that says
     `MayGiveSpare`. It may always ignore it. A broker without such machines needs no change.
 11. `Save` answers without an error only when the files are stored. A broker, or an adapter, that has only taken them in
-    returns an error.
+    returns an error. It keeps the position that it was given with the files and returns it as `SandboxState.Position`.
 
 `Exec` with another command under a key that was used runs nothing and gives `ToolDigestMismatch`.
 
@@ -89,12 +89,44 @@ A run is on such a machine only while everything since its last save can be done
 - A copy that takes a run over asks the broker (`Find`) before the first act outside, also when the older holder only
   read in the sandbox and so planned no change there.
 
+### Commands that were lost
+
+The broker says why a sandbox is gone (`SandboxState.Cause`). Only a machine that was taken away is made good, and
+so is a sandbox that the engine gave up itself. After memory that ran out, a crash, a sandbox that was closed, or a
+cause that the broker does not know, the calls of that sandbox end with words that name the cause: nothing runs again,
+no time is noted as lost, the model is told that the sandbox was replaced, and the run takes no such machine again.
+
+When a machine that may be taken back is taken away, or its sandbox given up without a save:
+
+- A spare sandbox that gives no answer is asked about every 5 seconds and given up 2 minutes after the loss of the call.
+  A broken stream alone is no sign: the time counts from the break, and anew after a try that stayed attached. A given-up
+  sandbox is not worked in again: the run goes on only when the broker has released it or says that it is gone.
+- The run notes that it owes a repeat before another sandbox is opened, with the lost time so far, and stays on a machine
+  that stays from then on. A later holder goes on with the repeat. While one is owed, no files are stored.
+- The changing commands after the position of the stored files run again, in their order, under their keys. No model is
+  asked. When the sandbox of the repeat is lost, the repeat stops: nothing runs a third time.
+- A command without a result is sent once more at most, and only after a spare sandbox. Before the engine asks what its
+  code called, the door of the command is cut: calls that wait are not served, no new one is taken, and the call that is
+  served ends first.
+- A command whose code called a tool is not run again; a call that failed in planning ran nothing and does not count. A
+  call that cannot be planned a second time stops the repeat. At most 10 commands and 5 minutes of recorded time run
+  again. Where the repeat stops, and where a command ends differently, the model is told which commands are lost, and as
+  many model steps as were lost are sent with `Redo`. The notice quotes the names of the planned calls of a command, 20
+  at most. Another output with the same end is said in one line.
+- The lost time is noted on the run (`FaultSeconds`) and taken out of the time limits. It counts from the start of the
+  earliest call without an answer. The time limit of a waiting call leaves out up to 7 minutes of it.
+- The code of a command that runs on such a machine gets no act outside: the call is refused without a change row and the
+  sandbox is given up.
+
+A sandbox that stays and is lost with changes that were not stored keeps the run off spare machines from then on, since
+its commands may have acted outside.
+
 ## When something fails
 
 | Failure | What the engine does |
 | --- | --- |
 | A command gets no answer, and the sandbox is still there | It asks again under the same key, for 30 seconds. Then nobody knows what became of the command, and nobody can be asked: its row says unknown, and the model reads that the command may have run. The run goes on (FG33). A command that does no harm when it runs again gets a plain error instead |
-| The sandbox is lost during a call | A reading call, or a change that gives the same state twice, runs again in the next sandbox. Any other call does not: it may have reached something outside. Its result says that it was not run again, and its row says so before the run gets another sandbox |
+| The sandbox is lost during a call | On a spare machine, see "Commands that were lost". On a machine that stays: a reading call, or a change that gives the same state twice, runs again in the next sandbox. Any other call does not: it may have reached something outside. Its result says that it was not run again, and its row says so before the run gets another sandbox |
 | The copy dies during a command | The next copy asks under the key under which the call was planned first; the change row says which calls work in the sandbox (`ChangeRow.Sandbox`). The command runs once, and its result is found. When the sandbox is gone too, see below |
 | The sandbox cannot be opened, or does not take the flags | It tries for 30 seconds. Then the call has failed, and nothing ran |
 | Files cannot be saved | A command that waits goes first. The files are saved at the end of a later turn, and until then the sandbox is kept. When the last save fails, before the run parks or ends, the sandbox is not given back: it stays with the broker, and the row names the files that were saved before |
