@@ -56,7 +56,9 @@ In run 52903824595 each of these tests failed with the behaviour that it must ca
 
 - A sandbox that was taken back while commands mattered: making its commands again, `Redo` on the model steps, and a
   stored mark that keeps a run off such machines after it was taken or moved, without an act outside.
-- A tool that a script inside the sandbox calls through the engine: this repository has no door for that yet.
+- A tool that acts outside and is called by a script inside a command, while that sandbox stands on a machine that may be
+  taken back: the run waits to leave the machine until no command runs, and the command waits for the answer to the call.
+  The two wait for each other until the time of the command ends. No test covers this case.
 - After three failed saves, the files written since the last save are lost.
 - When a broker stops saying `MayGiveSpare` while sandboxes on such machines are open, a copy that takes a run over does
   not ask for them before an act.
