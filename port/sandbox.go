@@ -20,7 +20,8 @@ type SandboxBroker interface {
 	// Bind gives the run a sandbox; restoreFrom names saved files to start from, or
 	// is empty. mayStartAgain says that everything the run does in the sandbox since its last
 	// save can be done a second time without an effect outside, so the broker may put the sandbox
-	// on a machine that the host may take back (SandboxRef.Spare). A broker may always ignore it.
+	// on a machine that the host may take back (SandboxRef.Spare). Only a SpareSandboxBroker is
+	// called with it set, and a broker may always ignore it.
 	Bind(ctx context.Context, rc RunContext, restoreFrom string, mayStartAgain bool) (SandboxRef, error)
 	// Find returns what the broker holds for the run of rc. It opens nothing and changes nothing. It answers for the
 	// organization and the run of rc only.
@@ -45,6 +46,15 @@ type SandboxBroker interface {
 	SetFlags(ctx context.Context, sb SandboxRef, private bool, hosts []string) error
 	// Release gives the sandbox back and returns the seconds it was open.
 	Release(ctx context.Context, sb SandboxRef) (sandboxSeconds int32, err error)
+}
+
+// SpareSandboxBroker is a SandboxBroker that may put sandboxes on machines that the host may take back (FG38). The engine
+// calls Bind with mayStartAgain set only on a broker that is one and says so. A broker that is none, also one that wraps one
+// and does not pass the method on, is only asked for machines that stay.
+type SpareSandboxBroker interface {
+	SandboxBroker
+	// MayGiveSpare reports whether an answer of this broker can ever have SandboxRef.Spare. It asks nobody.
+	MayGiveSpare() bool
 }
 
 // SandboxState is what a broker holds for one run (FG39). The model of a run is told that its sandbox was replaced exactly

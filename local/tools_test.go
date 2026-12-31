@@ -295,7 +295,7 @@ func TestSandboxBroker(t *testing.T) {
 	if _, err := b.Exec(t.Context(), port.SandboxRef{Org: testRun.Org, Run: testRun.Run, ID: sandboxID}, keyOf(1), p); !errors.Is(err, ErrNoSandbox) {
 		t.Errorf("a call before Bind: %v", err)
 	}
-	if _, err := b.Bind(t.Context(), testRun, "checkpoint"); err == nil {
+	if _, err := b.Bind(t.Context(), testRun, "checkpoint", false); err == nil {
 		t.Error("a checkpoint was taken as restored")
 	}
 	if state, err := b.Find(t.Context(), testRun); err != nil || state != (port.SandboxState{}) {

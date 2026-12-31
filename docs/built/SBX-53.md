@@ -11,6 +11,7 @@ A sandbox broker may put a sandbox on a machine that the host may take back. Thi
 | The inputs of `mayStartAgain`, the optional interface `engine.SpareSandbox` | `engine/spare.go` |
 | Save, release, then row and act | `toolcall/plan.go`, `toolcall/execute.go`, `engine/sandbox/spare.go` |
 | No time of keeping while a person is waited for | `engine/check.go`, `Sessions.Rest` |
+| `port.SpareSandboxBroker`: a broker says that it has such machines at all | `port/sandbox.go` |
 | A broker can be told to say `Spare` | `fake/sandbox.go` |
 | A sandbox bound without `mayStartAgain` is never spare | `conformance/kits/sandbox` |
 
@@ -22,7 +23,9 @@ What the engine does is in [sandbox.md](../architecture/sandbox.md).
   of the run store was needed.
 - A release that the broker does not confirm refuses the call. A call that does not run is better than an act from a
   machine that may still be running the sandbox.
-- A broker that never says `Spare` sees the calls it saw before, and the schedules of the simulator are the same.
+- A broker says with `MayGiveSpare` that it has such machines. Without that a copy that takes a run over would have to ask
+  every broker before the first act outside. With it, a broker without them sees the calls it saw before, and the schedules
+  of the simulator are the same. A host that wraps its broker has to pass the method on, else no run gets such a machine.
 
 ## How it is tested
 
@@ -39,4 +42,6 @@ not.
 - After three failed saves, the files written since the last save are lost.
 - A copy that takes over a run whose commands left no row (it only read files) does not ask the broker before an act. A
   sandbox that an older copy left holds nothing unsaved then; it is left when a later act finds it.
+- When a broker stops saying `MayGiveSpare` while sandboxes on such machines are open, a copy that takes a run over does
+  not ask for them before an act.
 - The new header needs a release of the `dialect` module before the host can use it.

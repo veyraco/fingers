@@ -31,7 +31,8 @@ work there are the Rust library and tool host of this repository, which speak `t
    guess).
 
 10. A broker may put a sandbox on a machine that the host may take back, and says so with `Spare`. It does that only when
-    `Bind` is called with `mayStartAgain`, and it may always ignore it. A broker that never says `Spare` needs no change.
+    `Bind` is called with `mayStartAgain`, which the engine sets only for a `port.SpareSandboxBroker` that says
+    `MayGiveSpare`. It may always ignore it. A broker without such machines needs no change.
 11. `Save` answers without an error only when the files are stored. A broker, or an adapter, that has only taken them in
     returns an error.
 

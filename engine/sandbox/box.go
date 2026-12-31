@@ -119,7 +119,8 @@ func (b *box) back(r engine.Run) {
 	defer b.mu.Unlock()
 	b.rc, b.left, b.sent, b.ended = r.Context(), r.Left, r.SentBefore, false
 	m, ok := r.(maybeSpare)
-	b.may, b.older = ok && m.MayStartAgain(), b.older || ok && m.MayHaveSandbox()
+	gives := b.s.gives()
+	b.may, b.older = gives && ok && m.MayStartAgain(), b.older || gives && ok && m.MayHaveSandbox()
 }
 
 // turn waits until nobody else opens, saves or gives back. It fails only when ctx has ended. pass gives the turn on.

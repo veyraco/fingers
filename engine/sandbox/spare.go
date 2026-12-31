@@ -25,6 +25,13 @@ const (
 
 var _ engine.SpareSandbox = (*Sessions)(nil)
 
+// gives reports whether the broker may hand out such machines at all. A broker that does not say so is never told that a
+// run may start again, so it has none to leave and nobody has to ask it.
+func (s *Sessions) gives() bool {
+	broker, ok := s.d.Broker.(port.SpareSandboxBroker)
+	return ok && broker.MayGiveSpare()
+}
+
 // maybeSpare is what a run can say about its sandbox: whether it may be given one on a machine that the host may take back,
 // and whether an older holder of the run may have left a sandbox open with work in it. A run that says neither has none of
 // an older holder and is given a machine that stays.
@@ -38,7 +45,7 @@ type maybeSpare interface {
 func (s *Sessions) OnSpare(r engine.Run) bool {
 	b := s.known(r)
 	if b == nil {
-		return mayHaveSandbox(r)
+		return s.gives() && mayHaveSandbox(r)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -55,7 +62,7 @@ func (b *box) onSpare() bool {
 	if !b.asked {
 		return b.older
 	}
-	return b.maybe || b.bound && b.ref.Spare
+	return b.maybe && b.s.gives() || b.bound && b.ref.Spare
 }
 
 // Leave implements engine.SpareSandbox.
@@ -115,7 +122,7 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 	b.mu.Lock()
 	spare := b.bound && b.ref.Spare
 	b.mu.Unlock()
-	if !spare || true { // PROOF: the run does not leave
+	if !spare {
 		return true, nil
 	}
 	stored := b.store(work)

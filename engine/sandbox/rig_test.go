@@ -99,6 +99,12 @@ func (w *watched) Find(ctx context.Context, rc port.RunContext) (port.SandboxSta
 	return state, err
 }
 
+// MayGiveSpare passes on what the broker behind says.
+func (w *watched) MayGiveSpare() bool {
+	b, ok := w.SandboxBroker.(port.SpareSandboxBroker)
+	return ok && b.MayGiveSpare()
+}
+
 func (w *watched) Bind(ctx context.Context, rc port.RunContext, from string, may bool) (port.SandboxRef, error) {
 	if err := w.begin(ctx, "bind"); err != nil {
 		return port.SandboxRef{}, err

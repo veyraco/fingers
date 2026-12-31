@@ -169,6 +169,13 @@ type sandboxBroker struct {
 	rt core.Runtime
 }
 
+// MayGiveSpare implements port.SpareSandboxBroker.
+func (c sandboxBroker) MayGiveSpare() bool {
+	c.b.mu.Lock()
+	defer c.b.mu.Unlock()
+	return c.b.spare
+}
+
 func (c sandboxBroker) Bind(
 	ctx context.Context, rc port.RunContext, restoreFrom string, mayStartAgain bool,
 ) (port.SandboxRef, error) {
