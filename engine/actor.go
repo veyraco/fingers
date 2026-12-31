@@ -545,6 +545,15 @@ func (a *actor) unanswered(p *past, rows []runstate.ChangeRow) (goesOn bool, err
 func (a *actor) know(ctx context.Context) error {
 	var line core.RunLine
 	err := a.state.try(ctx, func(ctx context.Context) (err error) {
+		// A parked run is here by its row from a list, which carries no job handle (runstate.Store), and it is not begun:
+		// its handle comes from the read of the one run.
+		if a.row.State == core.RunParked {
+			one, err := a.e.d.State.Run(ctx, a.ref.Org, a.ref.Run)
+			if err != nil {
+				return err
+			}
+			a.row.JobHandle = one.JobHandle
+		}
 		if a.order, err = a.e.d.State.Order(ctx, a.ref.Org, a.row.Order); err != nil {
 			return err
 		}

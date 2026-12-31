@@ -41,15 +41,31 @@ var _ engine.Run = (*held)(nil)
 func newHeld(t *takeover, row *runstate.RunRow) *held {
 	return &held{t: t, row: row, ref: journal.Ref{Org: row.Org, Run: row.ID}, rc: port.RunContext{
 		Org: row.Org, Run: row.ID, Order: row.Order, Attempt: uint16(row.Attempt), Loop: row.Loop, Shard: row.RunShard,
-		DataShard: row.ShardID, Handle: row.JobHandle, Manifest: port.ManifestRef{Org: row.Org, Hash: row.ManifestHash},
+		DataShard: row.ShardID, Manifest: port.ManifestRef{Org: row.Org, Hash: row.ManifestHash},
 	}}
 }
 
-// know completes the context of the run from its order. A manifest that cannot be read stays away: no owner is then asked
+// takeHandle puts the job handle of the run into its context. The row of a run here is from a list, which carries none
+// (runstate.Store), so the one run is read. It has to be called before the context leaves recovery: before the life cycle
+// ends or parks the run, and before an owner is asked about a call of it.
+func (h *held) takeHandle() error {
+	return h.t.write(func(ctx context.Context) error {
+		one, err := h.t.r.d.State.Run(ctx, h.ref.Org, h.ref.Run)
+		if err == nil {
+			h.rc.Handle = one.JobHandle
+		}
+		return err
+	})
+}
+
+// know completes the context of the run from its handle and its order. A manifest that cannot be read stays away: no owner is then asked
 // about a call of the run, and what became of the call counts as unknown.
 func (h *held) know() error {
 	if h.knows {
 		return nil
+	}
+	if err := h.takeHandle(); err != nil {
+		return err
 	}
 	o, err := h.t.order(h.row)
 	if err != nil {

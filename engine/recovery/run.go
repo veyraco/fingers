@@ -112,9 +112,15 @@ func (t *takeover) parkNoProgress(row *runstate.RunRow) error {
 	if err := t.closeInterval(row, nil); err != nil {
 		return err
 	}
-	err := t.r.d.Lifecycle.Park(t.ctx, newHeld(t, row), core.ParkNoProgress, time.Time{}, "")
+	h := newHeld(t, row)
+	if err := h.takeHandle(); err != nil {
+		return err
+	}
+	err := t.r.d.Lifecycle.Park(t.ctx, h, core.ParkNoProgress, time.Time{}, "")
 	if errors.Is(err, runstate.ErrState) { // the order was closed: nobody would wake the run
-		_, err = t.r.d.Lifecycle.Fail(t.ctx, newHeld(t, row), engine.Cause{Kind: engine.CauseStop, Unread: true})
+		gone := newHeld(t, row)
+		gone.rc.Handle = h.rc.Handle
+		_, err = t.r.d.Lifecycle.Fail(t.ctx, gone, engine.Cause{Kind: engine.CauseStop, Unread: true})
 		return err
 	}
 	if err == nil {
@@ -366,7 +372,11 @@ func (t *takeover) settle(c *runstate.ChangeRow, fate unanswered.Fate) error {
 // parkUnread parks a run whose journal does not answer, or cannot be read or written any more. There is no entry about it,
 // because none can be written.
 func (t *takeover) parkUnread(row *runstate.RunRow) error {
-	err := t.r.d.Lifecycle.Park(t.ctx, newHeld(t, row), core.ParkJournalUnavailable, time.Time{}, "")
+	h := newHeld(t, row)
+	if err := h.takeHandle(); err != nil {
+		return err
+	}
+	err := t.r.d.Lifecycle.Park(t.ctx, h, core.ParkJournalUnavailable, time.Time{}, "")
 	if err == nil {
 		t.r.count(func(s *Stats) { s.Parked++ })
 	}
