@@ -291,6 +291,8 @@ type Tool struct {
 	Scope  core.Scope
 	// Money says whether a call moves money. Zero is not known, as with a gateway that forgot it.
 	Money core.Money
+	// Counted says whether a call costs credits or is a call of an app. Zero is not known.
+	Counted core.Money
 	// Core puts the definition into the core set of the prompt (AD25).
 	Core bool
 	// Sandbox sends the calls to the SandboxBroker.

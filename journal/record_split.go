@@ -207,6 +207,7 @@ func splitToolCall(turn uint32, c *journalv1.ToolCall) *toolCallPart {
 		Scope:          c.GetScope(),
 		Target:         c.GetTarget(),
 		PlannedTool:    c.GetPlannedTool(),
+		Counted:        c.GetCounted(),
 	}
 }
 

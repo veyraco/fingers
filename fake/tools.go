@@ -352,7 +352,7 @@ func (g *Tools) planned(rc port.RunContext, name string, canonical []byte) (port
 	p := port.ToolPlan{
 		Tool: name, Effect: t.Effect, Scope: t.Scope, Target: target(canonical, t.Target), Canonical: canonical,
 		Digest: core.DigestOf(name, canonical), Approval: port.ApprovalNone, Sandbox: t.Sandbox, MaxBytes: t.Limit.MaxResultBytes,
-		Money: t.Money,
+		Money: t.Money, Counted: t.Counted,
 	}
 	g.mu.Lock()
 	held := g.held[name]

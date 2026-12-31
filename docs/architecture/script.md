@@ -27,7 +27,9 @@ the change row, the stop. In addition:
   and the yes counts for that call with those arguments, once;
 - the reading calls of one step run at most ten at once, changes run one after the other.
 
-The journal has an entry `script_calls` with every question before a change goes out, and one with each result.
+The journal has an entry `script_calls` with every question before a change goes out, and one with each result. A question
+without a result whose later plan says more than its entry (that it changes something, or that it is counted) gets a second
+entry under its number, and the later one holds.
 
 ## Limits
 

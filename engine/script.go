@@ -61,13 +61,10 @@ func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult
 	}
 	h := &scriptHost{
 		a: a, b: b, req: req, turn: turn, parent: parent, sent: map[uint16]bool{},
-		start: before.start, used: before.used, journaled: map[uint16]bool{},
+		start: before.start, used: before.used, journaled: before.journaled,
 	}
 	if len(before.questions) == 0 {
 		h.start = script.NewStart(a.e.d.RT.Now(), p.Key)
-	}
-	for _, q := range before.questions {
-		h.journaled[q.Number] = true
 	}
 	h.deps = a.loop.tools.Nested()
 	h.deps.Tools = &scriptGateway{ToolGateway: a.e.d.Tools, h: h}
@@ -103,8 +100,8 @@ func (h *scriptHost) elapsed() uint64 {
 
 // scriptPast is what the journal holds of the script of one call.
 type scriptPast struct {
-	questions []script.Past   // in their order
-	changing  map[uint16]bool // the numbers of those whose entry says that they change something
+	questions []script.Past                 // in their order
+	journaled map[uint16]journal.ScriptCall // by number: what the latest entry of a question says of its plan
 	start     script.Start
 	used      time.Duration // the wall time that it had used
 	next      int           // the first number of a question that no script of the turn has
@@ -119,7 +116,7 @@ func (a *actor) scriptPast(turn core.Turn, parent uint16) (out scriptPast, err e
 	if err != nil {
 		return out, err
 	}
-	out.changing = map[uint16]bool{}
+	out.journaled = map[uint16]journal.ScriptCall{}
 	at := map[uint32]int{} // the place of a question of parent, by its number
 	for _, e := range entries {
 		if e.Kind != journal.KindScriptCalls {
@@ -139,10 +136,13 @@ func (a *actor) scriptPast(turn core.Turn, parent uint16) (out scriptPast, err e
 			if m.GetParent() != uint32(parent) {
 				continue
 			}
-			at[call.GetNumber()] = len(out.questions)
-			if (journal.ScriptCall{Effect: core.EffectKind(call.GetEffect())}).Changes() {
-				out.changing[uint16(call.GetNumber())] = true
+			out.journaled[uint16(call.GetNumber())] = journal.ScriptCall{
+				Effect: core.EffectKind(call.GetEffect()), Counted: core.Money(call.GetCounted()),
 			}
+			if _, known := at[call.GetNumber()]; known {
+				continue // a second entry of the question: the same question, with what its plan said later
+			}
+			at[call.GetNumber()] = len(out.questions)
 			out.questions = append(out.questions, script.Past{
 				Number: uint16(call.GetNumber()), ExternalID: c.GetExternalId(), Tool: call.GetTool(),
 				Arguments: call.GetArguments(), ArgumentsError: call.GetArgumentsError(),
@@ -186,10 +186,10 @@ type scriptHost struct {
 	parent uint16
 
 	start     script.Start
-	used      time.Duration   // the wall time that the script had used before this run of it
-	begun     time.Duration   // this run of it, on the steady clock
-	paused    time.Duration   // of that, what it waited for a yes
-	journaled map[uint16]bool // the questions whose entry stands already
+	used      time.Duration                 // the wall time that the script had used before this run of it
+	begun     time.Duration                 // this run of it, on the steady clock
+	paused    time.Duration                 // of that, what it waited for a yes
+	journaled map[uint16]journal.ScriptCall // the questions whose entry stands already, and what it says of their plan
 
 	calls []port.ToolCall    // of the step on its way
 	keyed []toolcall.Planned // those of them that were planned
@@ -351,7 +351,7 @@ func (h *scriptHost) starting(_ context.Context, p toolcall.Planned) error {
 }
 
 // write is journal write 1 of the questions of a step: every question that has no entry yet, also one that failed in
-// planning. Every entry has the start values of the script and the wall time that it has used.
+// planning, and every one that its plan has outgrown (journal.ScriptCall.Outgrown). Every entry has the start values of the script and the wall time that it has used.
 func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 	h.keyed = keyed
 	next := func() *journalv1.ScriptCalls {
@@ -362,16 +362,25 @@ func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 	}
 	entry, size := next(), 0
 	for _, c := range h.calls {
-		if h.journaled[c.Number] {
+		var said journal.ScriptCall // of its plan; zero for one that failed in planning
+		for i := range keyed {
+			if k := &keyed[i]; k.Call.Number == c.Number {
+				said.Effect, said.Counted = k.Plan.Effect, k.Plan.Counted
+			}
+		}
+		// A question of an earlier run of the script that is planned now as more than its entry says gets a second entry, so
+		// that the next holder counts the change and no command is run again by what the first entry said.
+		if was, stands := h.journaled[c.Number]; stands && !was.Outgrown(said) {
 			continue
 		}
-		h.journaled[c.Number] = true
+		h.journaled[c.Number] = said
 		body := &journalv1.ToolCall{Number: uint32(c.Number)}
 		body.Tool, body.Arguments, body.ArgumentsError = script.Kept(c.Tool, c.Arguments)
 		for i := range keyed {
 			if k := &keyed[i]; k.Call.Number == c.Number {
 				body.Key, body.Digest = k.Key.String(), k.Plan.Digest[:]
 				body.Effect, body.Scope, body.Target = uint32(k.Plan.Effect), uint32(k.Plan.Scope), k.Plan.Target
+				body.Counted = uint32(k.Plan.Counted)
 				if k.Plan.Tool != body.Tool {
 					body.PlannedTool = k.Plan.Tool
 				}

@@ -241,6 +241,10 @@ message ToolCall {
   // call went through the general tool of the catalogue. Empty otherwise, and in an entry that
   // was written before the field, whose call counts under the written name.
   string planned_tool = 12;
+  // Whether the call costs credits or is a call of an app: the numbers of core.Money (1 no,
+  // 2 yes, 3 not known), from the plan. 0 is not known too, as in an entry that was written
+  // before the field. Whatever is not 1 counts as yes.
+  uint32 counted = 13;
 }
 
 // Results is entry kind 3: the tool results of one turn.

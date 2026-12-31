@@ -149,6 +149,7 @@ type toolCallPart struct {
 	Scope          uint32 `json:"scope,omitempty"`
 	Target         string `json:"target,omitempty"`
 	PlannedTool    string `json:"planned_tool,omitempty"`
+	Counted        uint32 `json:"counted,omitempty"`
 }
 
 type toolResultPart struct {
