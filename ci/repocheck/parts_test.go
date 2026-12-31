@@ -16,7 +16,11 @@ func partsTree(more ...string) fstest.MapFS {
 			names = append(names, list.name)
 		}
 		for _, p := range list.patterns {
-			fsys[strings.TrimSuffix(p, "/...")+"/a.go"] = &fstest.MapFile{Data: []byte("package a\n")}
+			dir, below := strings.CutSuffix(p, "/...")
+			if below {
+				dir += "/x" // a package of its own, which no exact pattern takes
+			}
+			fsys[dir+"/a.go"] = &fstest.MapFile{Data: []byte("package a\n")}
 		}
 	}
 	if fsys[workflowFile] == nil {
@@ -37,7 +41,7 @@ func TestPartsReportAPackageThatNoListNames(t *testing.T) {
 
 func TestPartsReportAPatternThatNamesNoPackage(t *testing.T) {
 	fsys := partsTree()
-	delete(fsys, "rpc/a.go")
+	delete(fsys, "rpc/x/a.go")
 	got, err := checkParts(fsys)
 	wantFindings(t, got, err, "rpc/... names no package")
 }
@@ -57,8 +61,8 @@ func TestEveryPackageIsRacedByTheClosestPattern(t *testing.T) {
 	)
 	want := map[string][]string{
 		"engine":      {"./engine"},
-		"lifecycle":   {"./engine/lifecycle", "./engine/lifecycle/new"},
-		"engine-more": {"./engine/new"},
+		"lifecycle":   {"./engine/lifecycle/new", "./engine/lifecycle/x"},
+		"engine-more": {"./engine/new", "./engine/x"},
 	}
 	for name, packages := range want {
 		got, err := partPackages(fsys, name)
