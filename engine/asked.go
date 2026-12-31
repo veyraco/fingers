@@ -26,7 +26,7 @@ func (a *actor) askRights() (ok bool, why string, err error) {
 	if left.Load() && a.halt.err() == nil {
 		return false, "", ErrLost
 	}
-	return ok, why, a.halt.err()
+	return ok, why, a.proved()
 }
 
 // lookOn looks every leaseLook, while a task of the run waits for the host, whether the copy still holds the shard and keeps
@@ -47,7 +47,7 @@ func (a *actor) lookOn(gone func()) (off func()) {
 	look = func() {
 		switch {
 		case a.holds() != nil: // the run is halted, which ends the context of the question
-		case a.e.leaves(a.shard):
+		case a.leaving():
 			gone()
 		default:
 			arm()
