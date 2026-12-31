@@ -442,7 +442,7 @@ func TestWhatTheWorkerSends(t *testing.T) {
 			_, err := r.copies[0].e.ExternalToolCall(context.Background(), rc.Org, rc.Run, engine.ExternalCall{
 				Origin: port.OriginSandboxScript, ID: "s1", Tool: "look", Arguments: []byte(arguments("4")),
 			})
-			if !errors.Is(err, engine.ErrNotBuilt) {
+			if !errors.Is(err, engine.ErrNoCommand) {
 				t.Errorf("the call of a script got %v", err)
 			}
 			h.ends(rc, fake.ExternalFinished, "")

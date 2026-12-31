@@ -259,6 +259,7 @@ func TestErrorCodes(t *testing.T) {
 	}{
 		{engine.ErrOldStart, connect.CodeFailedPrecondition}, {engine.ErrNoLoop, connect.CodeUnavailable},
 		{engine.ErrLost, connect.CodeAborted}, {engine.ErrNotBuilt, connect.CodeUnimplemented}, {errPrivate, connect.CodeInternal},
+		{engine.ErrNoCommand, connect.CodeUnavailable},
 	} {
 		for _, name := range []string{"ExternalToolCall", "MirrorSession", "EndExternalLoop"} {
 			r := newRig()
