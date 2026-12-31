@@ -115,10 +115,9 @@ func (v service) ExternalToolCall(ctx context.Context, req *connect.Request[engi
 	if !json.Valid(in.GetArguments()) {
 		return nil, invalid("the arguments are not JSON")
 	}
-	_ = parent
 	out, err := v.s.d.Engine.ExternalToolCall(ctx, org, run, engine.ExternalCall{
 		Origin: port.CallOrigin(in.GetOrigin()), StartID: in.GetStartId(), ID: in.GetExternalCallId(), Tool: in.GetTool(),
-		Arguments: in.GetArguments(), Parent: core.ToolKey{},
+		Arguments: in.GetArguments(), Parent: parent,
 	})
 	if err != nil {
 		return nil, v.failed("external tool call", err)

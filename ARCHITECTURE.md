@@ -6,7 +6,8 @@ program `fingers`, one copy on one machine whose stores are in memory. No run ag
 a job is done, the takeover of a run, compaction and token saving, the engine's side of the sandbox, and the loop of a
 provider's SDK. Built are also tool calls, the journal, the run store in memory, the leases (`shard`), the two request
 families, the prompt builder, sessions, the seven tools with their host, the service of a copy (`server`), managed RPC
-(`rpc`), and the commands `fingers`, `fingers-dev` and `fingers-sim`. Not built are the tool calls of a script in a sandbox. Each page under
+(`rpc`), and the commands `fingers`, `fingers-dev` and `fingers-sim`. The tool calls of a script in a sandbox are built
+([docs/built/FX-54.md](docs/built/FX-54.md)). Each page under
 [docs/architecture/](docs/architecture/) says what is not built.
 
 Codes such as FG29 name entries of Veyra's decision record, which is not public. They tie a type to its reason; you do

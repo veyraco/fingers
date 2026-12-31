@@ -103,7 +103,8 @@ func (h *scriptHost) elapsed() uint64 {
 
 // scriptPast is what the journal holds of the script of one call.
 type scriptPast struct {
-	questions []script.Past // in their order
+	questions []script.Past   // in their order
+	changing  map[uint16]bool // the numbers of those whose entry says that they change something
 	start     script.Start
 	used      time.Duration // the wall time that it had used
 	next      int           // the first number of a question that no script of the turn has
@@ -118,6 +119,7 @@ func (a *actor) scriptPast(turn core.Turn, parent uint16) (out scriptPast, err e
 	if err != nil {
 		return out, err
 	}
+	out.changing = map[uint16]bool{}
 	at := map[uint32]int{} // the place of a question of parent, by its number
 	for _, e := range entries {
 		if e.Kind != journal.KindScriptCalls {
@@ -138,6 +140,9 @@ func (a *actor) scriptPast(turn core.Turn, parent uint16) (out scriptPast, err e
 				continue
 			}
 			at[call.GetNumber()] = len(out.questions)
+			if (journal.ScriptCall{Effect: core.EffectKind(call.GetEffect())}).Changes() {
+				out.changing[uint16(call.GetNumber())] = true
+			}
 			out.questions = append(out.questions, script.Past{
 				Number: uint16(call.GetNumber()), ExternalID: c.GetExternalId(), Tool: call.GetTool(),
 				Arguments: call.GetArguments(), ArgumentsError: call.GetArgumentsError(),

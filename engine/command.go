@@ -25,8 +25,12 @@ import (
 
 var _ ScriptRecords = (*actor)(nil)
 
-// ScriptCalls implements ScriptRecords.
+// ScriptCalls implements ScriptRecords. A key of another organization or run is an error: an empty list would read as
+// "nothing was changed".
 func (a *actor) ScriptCalls(command core.ToolKey) ([]journal.ScriptCall, error) {
+	if command.Org != a.ref.Org || command.Run != a.ref.Run {
+		return nil, errors.New("engine: the command of these calls is of another run")
+	}
 	entries, _, err := a.read()
 	if err != nil {
 		return nil, err
@@ -45,7 +49,7 @@ type commandDoor struct {
 	// What follows belongs to the task of the run.
 	loaded bool
 	done   map[string]port.ToolResult // by the id that the code gave
-	open   map[string]uint16          // the number of a call that has an entry and no result
+	open   map[string]uint16          // the number of a call whose entry says that it changes something and has no result
 	count  int                        // the calls of the command so far
 	next   int                        // the number of the next one
 }
@@ -146,7 +150,7 @@ func (b *batch) shut(d *commandDoor) {
 // serve answers the calls that wait at the door of a command, on the task of the run. over says that the time of the
 // command has passed: no call starts any more.
 func (l *loop) serve(b *batch, d *commandDoor, over func() bool) {
-	for !over() || l != nil {
+	for !over() {
 		q := b.waiting(d)
 		if q == nil {
 			return
@@ -183,9 +187,13 @@ func (a *actor) scriptCalled(ctx context.Context, b *batch, d *commandDoor, in E
 		d.loaded, d.done, d.open = true, map[string]port.ToolResult{}, map[string]uint16{}
 		d.count, d.next = len(past.questions), past.next
 		for _, q := range past.questions {
-			if q.Result != nil {
+			// A call without a result is asked again under its number only when its entry says that it changes something.
+			// Any other one changed nothing, and its entry does not describe what is planned now: it gets a new number and
+			// a new entry.
+			switch {
+			case q.Result != nil:
 				d.done[q.ExternalID] = *q.Result
-			} else {
+			case past.changing[q.Number]:
 				d.open[q.ExternalID] = q.Number
 			}
 		}

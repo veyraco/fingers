@@ -10,7 +10,8 @@ type ScriptCall struct {
 	Number     uint16
 	ExternalID string
 	Tool       string
-	// Effect is zero for a call that failed in planning: nothing ran.
+	// Effect is zero for a call that failed in planning: nothing ran. Such a call without a result, like one that only
+	// reads, is asked under a new number when the code sends it again, so one ExternalID can stand twice in a list.
 	Effect core.EffectKind
 	// Answered says that the journal has its result. A call without one may have been made.
 	Answered bool

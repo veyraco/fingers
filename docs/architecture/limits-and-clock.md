@@ -4,8 +4,8 @@
 that exist hold today: the loop of a run, its life cycle, the takeover of runs, the engine's side of the sandbox, the
 external loop, managed RPC, the journal, the run store in memory, the leases and claims of `shard`, the request families,
 the prompt, tool calls and the check of their arguments, the tools and their host, and compaction and token saving. The
-limits of a run hold as defaults of `engine.Config`. A limit whose package is not built yet waits for it: the tool calls of a script
-in a sandbox.
+limits of a run hold as defaults of `engine.Config`. The limit on the tool calls of a script in a sandbox holds since
+[FX-54](../built/FX-54.md).
 A value marked "guess" waits for a measurement ([notes/bench](../notes/bench/README.md)).
 
 ## Limits
