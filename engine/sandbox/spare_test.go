@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 )
@@ -129,6 +130,8 @@ func TestActWaitsForAMachineThatStays(t *testing.T) {
 // A run that has acted outside is not given a machine that may be taken back again, also by the next copy, which learns it
 // from the rows.
 func TestNoMachineThatMayBeTakenAfterAnAct(t *testing.T) {
+	engine.ProofNoActed = true
+	t.Cleanup(func() { engine.ProofNoActed = false })
 	inOffice(t, 5, func(o *office) func() {
 		o.host.Sandboxes.Spare()
 		o.add("a", 1)
@@ -161,6 +164,8 @@ func TestNoMachineThatMayBeTakenAfterAnAct(t *testing.T) {
 // A copy that takes a run over leaves a sandbox that the older one left open before it acts, also when that one only read
 // there and so planned no change.
 func TestNextCopyLeavesASandboxThatWasOnlyRead(t *testing.T) {
+	engine.ProofOldTakenUp = true
+	t.Cleanup(func() { engine.ProofOldTakenUp = false })
 	inOffice(t, 5, func(o *office) func() {
 		o.host.Sandboxes.Spare()
 		copies := []*engineCopy{o.add("a", 1), o.add("b", 2)}
@@ -206,6 +211,8 @@ func ends(c *engineCopy, j *job) bool {
 // A stop ends the wait of the run for a broker that hangs while the run leaves its machine, before an act or before a wait
 // for a person: the run goes on within the stop grace, and nothing acts.
 func TestStopWhileTheMachineIsLeft(t *testing.T) {
+	engine.ProofSync = true
+	t.Cleanup(func() { engine.ProofSync = false })
 	for name, call := range map[string][2]string{"before an act": sends(), "before a person is asked": waits()} {
 		t.Run(name, func(t *testing.T) {
 			inOffice(t, 5, func(o *office) func() {
@@ -242,6 +249,8 @@ func TestStopWhileTheMachineIsLeft(t *testing.T) {
 // A person is waited for: the sandbox on a machine that may be taken back is stored and given back at once, while the run
 // still has its place.
 func TestNoHoldWhileAPersonIsAsked(t *testing.T) {
+	engine.ProofNoRest = true
+	t.Cleanup(func() { engine.ProofNoRest = false })
 	inOffice(t, 5, func(o *office) func() {
 		o.host.Sandboxes.Spare()
 		a := o.add("a", 1)
