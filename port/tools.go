@@ -141,6 +141,11 @@ type ToolPlan struct {
 	// Money says whether the call moves money. The owner of the tool says so; a gateway that does not know leaves it zero.
 	// Whatever is not core.MoneyNo counts as money: after a payment of an earlier attempt such a call waits for a person.
 	Money core.Money
+	// Counted says whether the call costs credits or is a call of an app, so that making it a second time would cost or act a
+	// second time, also when it only reads. It is not Money: a search that costs credits moves no money and waits for no
+	// person. The owner of the tool says so; a gateway that does not know leaves it zero, and whatever is not core.MoneyNo
+	// counts as yes.
+	Counted core.Money
 }
 
 // ToolStatus is how a tool call ended (FG32, RC26).

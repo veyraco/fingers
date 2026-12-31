@@ -875,3 +875,37 @@ func TestScriptTakenOverAndForgotten(t *testing.T) {
 		})
 	}
 }
+
+// A question whose first plan failed is asked again under its number after a takeover and is now a change. The journal says
+// so before the change goes out, so the holder after the next takeover counts it too.
+func TestScriptPlanFailedThenChangedCountsAfterATakeover(t *testing.T) {
+	play(t, 5, 40*time.Minute, []fake.Tool{scripted(), sets(time.Second), looks(0)}, func(r *rig) func() {
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		runs := 0
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			runs++
+			if runs == 1 { // the plan fails, and the holder dies behind the entry of the question
+				r.w.OnPoint("a", "tools/Plan", kernel.Fail().OnlyNth(1))
+				r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(1))
+			}
+			out := printed(ask(question("set", "a")))
+			if runs == 2 { // the change is made and its result is kept; the holder dies at the next question
+				r.w.OnPoint("b", "tools/Plan", kernel.KillHere().OnlyNth(1))
+			}
+			return out + printed(ask(question("look", "l"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"set", "look"}, "try"), r.says("Done.")))
+		r.when("journal script_calls", time.Minute, func() { r.add("b", 2, Hooks{}) })
+		r.when("answer set", 2*time.Minute, func() { r.add("c", 3, Hooks{}) })
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got := r.changes(); runs != 3 || got["a"] != 1 {
+				t.Errorf("%d runs of the script, the changes are %v", runs, got)
+			}
+			if n := j.changesCounted(); n != 1 {
+				t.Errorf("the run counts %d changes, want 1; the journal is %s", n, j.kinds())
+			}
+		}
+	})
+}

@@ -13,12 +13,30 @@ type ScriptCall struct {
 	// Effect is zero for a call that failed in planning: nothing ran. Such a call without a result, like one that only
 	// reads, is asked under a new number when the code sends it again, so one ExternalID can stand twice in a list.
 	Effect core.EffectKind
+	// Counted says whether the call costs credits or is a call of an app, as its plan said (port.ToolPlan.Counted). Zero is
+	// not known, and whatever is not core.MoneyNo counts as yes.
+	Counted core.Money
 	// Answered says that the journal has its result. A call without one may have been made.
 	Answered bool
 }
 
 // Changes reports whether the call was planned as one that changes something.
 func (c ScriptCall) Changes() bool { return c.Effect != 0 && c.Effect != core.EffectReads }
+
+// MayRepeat reports whether the engine may run a command a second time by itself, given the calls that its code made
+// (engine.ScriptRecords). It is the one question about this: nothing else decides it.
+//
+// Invariant: a command is repeated only when none of its calls changes something and none is counted. A call that is not
+// known to be uncounted counts, so an entry that was written before the mark stops the repeat. A call that failed in
+// planning (no Effect) never ran and stops nothing.
+func MayRepeat(calls []ScriptCall) bool {
+	for _, c := range calls {
+		if c.Changes() {
+			return false
+		}
+	}
+	return true
+}
 
 // ScriptCallsOf returns the calls that the code of one call of the model made, in the order of their first entry. The call
 // is named by its turn and its number, which are the parts of its key that stay over a takeover. entries have open bodies

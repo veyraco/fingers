@@ -374,3 +374,41 @@ func TestCommandCallAfterTheTimeOfTheCommand(t *testing.T) {
 		}
 	})
 }
+
+// What a tool says about credits and apps reaches the journal with the plan, and the one question whether the command may be
+// run again answers by it.
+func TestCommandCountedCall(t *testing.T) {
+	for name, c := range map[string]struct {
+		counted core.Money
+		repeat  bool
+	}{
+		"uncounted": {core.MoneyNo, true},
+		"counted":   {core.MoneyYes, false},
+		"not known": {core.MoneyNotKnown, false},
+		"no mark":   {0, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			look := looks(0)
+			look.Counted = c.counted
+			play(t, 3, 10*time.Minute, []fake.Tool{shell(), look}, func(r *rig) func() {
+				var repeat []bool
+				r.terminalFor("a", 1, func(in *inside) {
+					in.ask("1", "look", "l")
+					calls, err := in.run.(ScriptRecords).ScriptCalls(in.key)
+					if err != nil || len(calls) != 1 {
+						t.Errorf("the calls of the command are %v (%v)", calls, err)
+					}
+					repeat = append(repeat, journal.MayRepeat(calls))
+				})
+				j := r.place(nil)
+				check(r.script.Add(r.says("shell>x"), r.says(allDone)))
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if !slices.Equal(repeat, []bool{c.repeat}) {
+						t.Errorf("the command may be repeated: %v, want %v", repeat, c.repeat)
+					}
+				}
+			})
+		})
+	}
+}

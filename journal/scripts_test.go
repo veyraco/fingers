@@ -69,3 +69,30 @@ func TestAnOlderJournalHoldsNoScriptCalls(t *testing.T) {
 		}
 	}
 }
+
+// A command is run again by the engine only when no call of its code changes something and none is counted. A call that
+// nobody marked, as in an older entry, counts.
+func TestMayRepeat(t *testing.T) {
+	read := func(counted core.Money) journal.ScriptCall {
+		return journal.ScriptCall{Tool: "look", Effect: core.EffectReads, Counted: counted}
+	}
+	free := read(core.MoneyNo)
+	for name, c := range map[string]struct {
+		calls []journal.ScriptCall
+		want  bool
+	}{
+		"no call":                   {nil, true},
+		"an uncounted read":         {[]journal.ScriptCall{free}, true},
+		"a counted read":            {[]journal.ScriptCall{read(core.MoneyYes)}, false},
+		"a read, not known":         {[]journal.ScriptCall{read(core.MoneyNotKnown)}, false},
+		"a read without the mark":   {[]journal.ScriptCall{read(0)}, false},
+		"a number that has no name": {[]journal.ScriptCall{read(9)}, false},
+		"one counted among others":  {[]journal.ScriptCall{free, read(core.MoneyYes), free}, false},
+		"an uncounted change":       {[]journal.ScriptCall{{Effect: core.EffectRepeatable, Counted: core.MoneyNo}}, false},
+		"a call that had no plan":   {[]journal.ScriptCall{{Tool: "gone"}, free}, true},
+	} {
+		if got := journal.MayRepeat(c.calls); got != c.want {
+			t.Errorf("%s: may repeat is %v, want %v", name, got, c.want)
+		}
+	}
+}
