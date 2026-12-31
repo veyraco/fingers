@@ -220,8 +220,7 @@ func (b *box) repeat(ctx, work context.Context) error {
 			return err
 		}
 		recorded += call.Took
-		planned := slices.ContainsFunc(made, func(c journal.ScriptCall) bool { return c.Effect != 0 })
-		if planned || !journal.MayRepeat(made) || call.Unplanned || i >= repeatCommands || recorded > repeatLongest || rt.Steady()-began >= repeatLongest {
+		if !journal.MayRepeat(made) || call.Unplanned || i >= repeatCommands || recorded > repeatLongest || rt.Steady()-began >= repeatLongest {
 			lost = append(lost, listed(call.Plan, made))
 			continue
 		}

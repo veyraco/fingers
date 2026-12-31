@@ -129,6 +129,10 @@ func (a *actor) noteUsed(ctx context.Context) error {
 	if a.spareUsed.Load() {
 		return nil
 	}
+	defer a.takeNoting()()
+	if a.spareUsed.Load() { // another note was written while this one waited
+		return nil
+	}
 	return a.noteSpare(ctx, runstate.SpareRecord{})
 }
 

@@ -172,35 +172,18 @@ func TestGivenUpSandboxIsReleasedBeforeTheRunGoesOn(t *testing.T) {
 	})
 }
 
-// A spare sandbox that was given up and whose release got no answer holds files of calls that run again, so it is not
-// saved from when the run rests: it is only released.
-func TestGivenUpSandboxIsNotSavedAtRest(t *testing.T) {
-	onBench(t, func(b *bench) {
-		l := b.losing()
-		if _, err := l.does("bash", `{"command":"step"}`); err != nil {
-			t.Fatal(err)
-		}
-		saves := b.did("save")
-		b.broker.fails["release"] = releaseTries
-		b.s.Abandon(l)
-		b.rt.Sleep(time.Minute)
-		b.s.Rest(context.Background(), l)
-		boxes := b.host.Sandboxes.Of(l.rc.Run)
-		if n := b.did("save"); n != saves || b.did("release") != 1 || len(boxes) != 1 {
-			t.Errorf("saved %d more times, released %d times, the run had the sandboxes %+v", n-saves, b.did("release"), boxes)
-		}
-	})
-}
-
 // onlyStarts is a run that may be given a spare sandbox and cannot run its calls again, so that no repeat is owed for it.
 type onlyStarts struct{ *working }
 
 func (onlyStarts) MayStartAgain() bool  { return true }
 func (onlyStarts) MayHaveSandbox() bool { return false }
 
-// Also without an owed repeat a given-up sandbox is only released, by the hold timer and at the end of the run.
+// A spare sandbox that was given up and whose release got no answer holds files of calls that run again. It is only
+// released, also without an owed repeat that would block the save: when the run rests, by the hold timer and at the end of
+// the run.
 func TestGivenUpSandboxIsOnlyReleased(t *testing.T) {
 	for name, then := range map[string]func(b *bench, r onlyStarts){
+		"the run rests":      func(b *bench, r onlyStarts) { b.s.Rest(context.Background(), r) },
 		"the hold timer":     func(b *bench, _ onlyStarts) { b.rt.Sleep(b.s.d.HoldLongest + time.Minute) },
 		"the end of the run": func(b *bench, r onlyStarts) { must(b.s.Release(context.Background(), r)) },
 	} {
@@ -214,12 +197,13 @@ func TestGivenUpSandboxIsOnlyReleased(t *testing.T) {
 					Origin: port.OriginEngineLoop,
 				}))
 				must(b.s.Exec(context.Background(), r, p, r.key()))
-				saves := b.did("save")
+				saved := func() int { return b.did("save") + b.did("save all") }
+				saves := saved()
 				b.broker.fails["release"] = releaseTries
 				b.s.Abandon(r)
 				b.rt.Sleep(time.Minute)
 				then(b, r)
-				if n := b.did("save"); n != saves || b.did("release") != 1 {
+				if n := saved(); n != saves || b.did("release") != 1 {
 					t.Errorf("saved %d more times, released %d times", n-saves, b.did("release"))
 				}
 			})
