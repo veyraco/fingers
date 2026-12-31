@@ -135,21 +135,108 @@ func TestNoMachineThatMayBeTakenAfterAnAct(t *testing.T) {
 		o.add("b", 2)
 		j := o.place(7200)
 		j.says(0, sends())
-		j.says(10*time.Second, writes("notes", "closes at six"))
-		for range 3 {
-			j.says(0)
-		}
+		j.says(10*time.Second, writes("notes", "closes at six")) // lost with the copy that asked for it
+		j.says(0, writes("notes", "closes at seven"))
+		j.says(0)
+		before := -1 // the sandboxes of the run when the first copy was killed
 		o.after(func() bool { c := j.holder(); return c != nil && c.did("act") == 1 }, 2*time.Second, func() {
+			before = len(j.boxes())
 			o.w.Kill(j.holder().name)
 		})
 		return func() {
-			for _, b := range j.boxes() {
+			j.finished()
+			boxes := j.boxes()
+			if before < 0 || len(boxes) <= before {
+				t.Fatalf("the next copy opened no sandbox: %d at the kill, %+v in the end", before, boxes)
+			}
+			for _, b := range boxes {
 				if b.Ref.Spare {
 					t.Errorf("after the act the run had the sandbox %+v", b.Ref)
 				}
 			}
 		}
 	})
+}
+
+// A copy that takes a run over leaves a sandbox that the older one left open before it acts, also when that one only read
+// there and so planned no change.
+func TestNextCopyLeavesASandboxThatWasOnlyRead(t *testing.T) {
+	inOffice(t, 5, func(o *office) func() {
+		o.host.Sandboxes.Spare()
+		copies := []*engineCopy{o.add("a", 1), o.add("b", 2)}
+		j := o.place(7200)
+		j.says(0, reads("notes"))
+		j.says(10*time.Second, reads("notes")) // lost with the copy that asked for it
+		j.says(0, sends())
+		j.says(0, reads("notes"))
+		j.says(0)
+		killed := ""
+		o.after(func() bool { c := j.holder(); return c != nil && c.did("read") == 1 }, 2*time.Second, func() {
+			killed = j.holder().name
+			o.w.Kill(killed)
+		})
+		return func() {
+			j.finished()
+			next := copies[0]
+			if next.name == killed {
+				next = copies[1]
+			}
+			starts(t, next.broker.log, "save all", "release", "row", "act", "bind")
+			boxes := j.boxes()
+			if len(boxes) != 2 || !boxes[0].Ref.Spare || boxes[0].Open || len(boxes[0].Ran) != 1 || boxes[1].Ref.Spare {
+				t.Errorf("the run had the sandboxes %+v", boxes)
+			}
+		}
+	})
+}
+
+// ends reports whether the run task has come to the end of the run, where it asks for the sandbox to be given back.
+func ends(c *engineCopy, j *job) bool {
+	c.s.mu.Lock()
+	b := c.s.boxes[place{j.rc.Org, j.rc.Run}]
+	c.s.mu.Unlock()
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.ended
+}
+
+// A stop ends the wait of the run for a broker that hangs while the run leaves its machine, before an act or before a wait
+// for a person: the run goes on within the stop grace, and nothing acts.
+func TestStopWhileTheMachineIsLeft(t *testing.T) {
+	for name, call := range map[string][2]string{"before an act": sends(), "before a person is asked": waits()} {
+		t.Run(name, func(t *testing.T) {
+			inOffice(t, 5, func(o *office) func() {
+				o.host.Sandboxes.Spare()
+				a := o.add("a", 1)
+				a.broker.takes["save all"] = forEver
+				j := o.place(7200)
+				j.says(0, writes("notes", "closes at six"))
+				j.says(0, call)
+				j.says(0)
+				var stopped, ended time.Duration
+				o.after(func() bool { return len(j.boxes()) == 1 && len(j.boxes()[0].Ran) == 1 }, 5*time.Second, func() {
+					stopped = a.rt.Steady()
+					j.stops()
+					o.after(func() bool { return ends(a, j) }, 0, func() { ended = a.rt.Steady() })
+				})
+				return func() {
+					// The sweep finds the signal within a second, and the stop grace is two.
+					if ended == 0 || ended-stopped > 5*time.Second {
+						t.Errorf("stopped at %v, and the run came to its end at %v", stopped, ended)
+					}
+					if got := order(a.broker.log); slices.Contains(got, "row") || slices.Contains(got, "act") {
+						t.Errorf("after the stop the broker and the run did %q", got)
+					}
+					if row := j.row(); row.State != core.RunEnded || row.Outcome == core.OutcomeFinished {
+						t.Errorf("the run is %s with the outcome %s", row.State, row.Outcome)
+					}
+				}
+			})
+		})
+	}
 }
 
 // A person is waited for: the sandbox on a machine that may be taken back is stored and given back at once, while the run
@@ -163,10 +250,20 @@ func TestNoHoldWhileAPersonIsAsked(t *testing.T) {
 		j.says(0, waits())
 		j.says(0)
 		var at core.RunState
-		o.after(func() bool { return a.did("release") > 0 }, 0, func() { at = j.row().State })
+		var asked, released time.Duration
+		// The person is asked right after the answer of the write.
+		o.after(func() bool { return len(j.boxes()) == 1 && len(j.boxes()[0].Ran) == 1 }, 0, func() { asked = a.rt.Steady() })
+		o.after(func() bool { return a.did("release") > 0 }, 0, func() { at, released = j.row().State, a.rt.Steady() })
 		return func() {
 			if at != core.RunRunning {
 				t.Errorf("the sandbox was given back when the run was %s", at)
+			}
+			// Far below the time for which the sandbox of an idle run, and the place of a run that waits, are kept.
+			if asked == 0 || released-asked > 5*time.Second {
+				t.Errorf("the person was asked at %v, and the sandbox was given back at %v", asked, released)
+			}
+			if n := a.s.Stats().Idle; n != 0 {
+				t.Errorf("%d sandboxes were given back after the hold time", n)
 			}
 			starts(t, a.broker.log, "bind", "save all", "release")
 		}
