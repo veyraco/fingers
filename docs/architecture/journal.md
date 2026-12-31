@@ -32,8 +32,9 @@ Kind 10 carries what a session file holds and no other kind says. Any of the ele
 version 3, fits into it unchanged.
 
 A flags entry that holds only `machines_replaced` is the line "machine replaced" (FG39): the host took back the machine
-of the run's sandbox, or the engine gave up one that did not answer, and the run went on with another. It is for the
-people who look after the installation: no model, no export of a session and no run page reads it.
+of the run's sandbox, or the engine gave up one that did not answer or one whose command asked for an act that has to run
+on a machine that stays, and the run went on with another. It is for the people who look after the installation: no
+model, no export of a session and no run page reads it.
 
 Kind 11 is no part of the conversation: the model saw neither the calls nor their results. Its calls have the numbers from
 32,769 on, which no call of a model reaches, and their rows and keys are those of any other call.

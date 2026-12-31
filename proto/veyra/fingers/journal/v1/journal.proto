@@ -352,7 +352,8 @@ message Flags {
   bool private_read = 1;
   repeated string hosts = 2;
   // The host took back the machine of the run's sandbox, or the engine gave up one that did
-  // not answer, and the run went on with another: how often since the line before this one.
+  // not answer, or one whose command asked for an act that has to run on a machine that stays,
+  // and the run went on with another: how often since the line before this one.
   // It is for the people who look after the installation. No model and no run page reads it.
   uint32 machines_replaced = 3;
 }

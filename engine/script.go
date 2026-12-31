@@ -457,6 +457,9 @@ func (a *actor) recordScript(
 
 // keepScriptResult writes one result of a question.
 func (a *actor) keepScriptResult(entry *journalv1.ScriptCalls, result *journalv1.CallResult) error {
+	if err := a.writeReplaced(); err != nil { // in front of the sealing, which binds the position of the entry
+		return err
+	}
 	holder := &journalv1.Results{Turn: entry.Turn, Results: []*journalv1.CallResult{result}}
 	entry.Results = holder.Results
 	for {

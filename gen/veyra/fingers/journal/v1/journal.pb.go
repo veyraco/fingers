@@ -2106,7 +2106,8 @@ type Flags struct {
 	PrivateRead bool                   `protobuf:"varint,1,opt,name=private_read,json=privateRead,proto3" json:"private_read,omitempty"`
 	Hosts       []string               `protobuf:"bytes,2,rep,name=hosts,proto3" json:"hosts,omitempty"`
 	// The host took back the machine of the run's sandbox, or the engine gave up one that did
-	// not answer, and the run went on with another: how often since the line before this one.
+	// not answer, or one whose command asked for an act that has to run on a machine that stays,
+	// and the run went on with another: how often since the line before this one.
 	// It is for the people who look after the installation. No model and no run page reads it.
 	MachinesReplaced uint32 `protobuf:"varint,3,opt,name=machines_replaced,json=machinesReplaced,proto3" json:"machines_replaced,omitempty"`
 	unknownFields    protoimpl.UnknownFields

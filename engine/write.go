@@ -102,8 +102,8 @@ func (a *actor) Append(kind journal.Kind, plain []byte) (journal.Pos, error) {
 }
 
 // writeReplaced writes the line "machine replaced", which support reads: a flags entry that holds only the number of the
-// machines. It stands in front of the next entry that the run writes and so is not the last one of a journal, except when
-// a holder dies between the two. A holder that dies before that entry leaves no line.
+// machines. It stands in front of the next entry that the run writes, the results of tools included, and so is not the
+// last one of a journal, except when a holder dies between the two. A holder that dies before that entry leaves no line.
 func (a *actor) writeReplaced() error {
 	n := a.replaced.Swap(0)
 	if n == 0 {
@@ -215,6 +215,9 @@ func (a *actor) read() (entries []journal.Entry, last journal.Pos, err error) {
 // keepResults is journal write 2. The largest results move into objects until the entry is small enough: what the sealer
 // says about its size counts (GR670).
 func (a *actor) keepResults(m *journalv1.Results) error {
+	if err := a.writeReplaced(); err != nil { // in front of the sealing, which binds the position of the entry
+		return err
+	}
 	for {
 		plain, err := journal.EncodeBody(journal.KindResults, m)
 		if err != nil {
