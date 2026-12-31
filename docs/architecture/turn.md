@@ -317,8 +317,9 @@ rows are not written must not go on.
 - **While a copy leaves**, its runs go on, new turns included, until `Lose` is called for their shard. `Drain` only
   stops new runs.
 - **`Lose`** ends each run at the end of its turn while the copy still holds the shard, and before its next write when
-  it does not. It returns true when no task of the shard is left that could write. A takeover it finds in progress comes to
-  its end.
+  it does not. The one exception is a wait for the answer about the rights: when it is still open at the first look
+  (250 ms), it ends at once, inside a turn too, and the next holder goes on with the run. `Lose` returns true when no task of
+  the shard is left that could write. A takeover it finds in progress comes to its end.
 - **`Keep`** ends a `Lose` that still waits, which then returns false. The runs begin turns again, and a look through the
   shard serves what came in the meantime.
 - **`Suspend`** starts no run. Runs that are here ask the lease themselves.

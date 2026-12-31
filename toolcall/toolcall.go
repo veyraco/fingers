@@ -76,7 +76,9 @@ type Deps struct {
 	// Start is asked for each call as the last thing before it is handed to its tool, and before its yes is used up (AD21,
 	// RC93): between Check and here can lie a wait for the owner of an earlier change, a write of the row, the checks of the
 	// other calls of the group, and a place among the parallel reads. A call that gets the result of an earlier change does
-	// not start, so it is not asked for. Start must not wait, and it is asked by the task that called Run.
+	// not start, so it is not asked for. Start is asked by the task that called Run, and it may wait, as the engine does for
+	// the host's answer about the rights of the run: calls that run already go on meanwhile, and a stop or a loss ends the
+	// wait.
 	//
 	// After an error no further call starts. Calls that run go to their end and keep their results, and then Run returns the
 	// error. The call that was asked for has no result, its yes is not used, and its change row stays planned: it was never

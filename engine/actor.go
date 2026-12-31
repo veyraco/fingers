@@ -106,7 +106,7 @@ type actor struct {
 	began time.Duration // when the run got its place here, on the steady clock
 	// byRow says that a stop ends the run by its row alone: its journal is not read and no entry is written.
 	byRow  bool
-	leaves bool          // the shard was leaving when the run asked last; the lock of the engine guards it
+	leaves bool          // the run saw its shard leaving; the lock of the engine guards it
 	gaveUp bool          // the run ended here with ErrLost: the next holder goes on with it
 	stayed bool          // it gave its place up for a hand-over that was taken back, and goes on here under the same epoch
 	spent  time.Duration // the closed intervals of the order
@@ -189,13 +189,14 @@ func (a *actor) Progress(call uint16, text []byte) { a.loop.progress(call, text)
 
 func (a *actor) noteID() string { return fmt.Sprintf("notice-%d-%d", a.fence.Epoch, a.notes) }
 
-// leaving reports whether the shard goes to another copy, and notes the answer: a run that ends because of a yes to this
-// question has only left its place, also when the shard is kept before its task is over (gone).
+// leaving reports whether the shard goes to another copy, and notes a yes: a run that ends because of a yes to this
+// question has only left its place, also when the shard is kept before its task is over (gone). A later question never
+// takes the note back: a task that goes on, for example until the other calls of its step are over, asks again.
 func (a *actor) leaving() bool {
 	a.e.mu.Lock()
 	defer a.e.mu.Unlock()
-	a.leaves = a.shard.leaving
-	return a.leaves
+	a.leaves = a.leaves || a.shard.leaving
+	return a.shard.leaving
 }
 
 // life is the task of the run. A panic in it ends the attempt of this run and nothing else (DV-10).
