@@ -12,26 +12,30 @@ import (
 	"github.com/veyraco/fingers/port"
 )
 
-// replaced returns the numbers of the lines "machine replaced" of the journal of a run, and whether one is its last entry.
-func (j *job) replaced() (lines []uint32, last bool) {
+// replaced returns the numbers of the lines "machine replaced" of the journal of a run, and the kind of the entry behind
+// each of them, zero for a line that is the last one.
+func (j *job) replaced() (lines []uint32, behind []journal.Kind) {
 	rt := core.NewRuntime()
 	entries, _, err := journal.Load(context.Background(), j.o.kept, journal.NewSealer(rt, j.o.host.KeyRing.Connect(rt)),
 		journal.Ref{Org: j.rc.Org, Run: j.rc.Run})
 	check(err)
 	for _, e := range entries {
-		last = false
+		if len(behind) > 0 && behind[len(behind)-1] == 0 {
+			behind[len(behind)-1] = e.Kind
+		}
 		if e.Kind != journal.KindFlags {
 			continue
 		}
 		if n := must(journal.DecodeBody(e.Kind, e.Body)).(*journalv1.Flags).GetMachinesReplaced(); n > 0 {
-			lines, last = append(lines, n), true
+			lines, behind = append(lines, n), append(behind, 0)
 		}
 	}
-	return lines, last
+	return lines, behind
 }
 
 // A taken machine whose commands run again is one line of the journal, also when the holder dies in the middle and the next
-// one ends the repeat.
+// one ends the repeat. The line stands in front of the results of the call during which they ran again, so that a holder
+// that dies in the model call behind them has it written.
 func TestTheJournalSaysThatAMachineWasReplaced(t *testing.T) {
 	for name, dies := range map[string]bool{"one holder": false, "the holder dies in the repeat": true} {
 		t.Run(name, func(t *testing.T) {
@@ -49,8 +53,9 @@ func TestTheJournalSaysThatAMachineWasReplaced(t *testing.T) {
 				}
 				return func() {
 					j.finished()
-					if lines, last := j.replaced(); !slices.Equal(lines, []uint32{1}) || last {
-						t.Errorf("the journal says %v, as its last entry: %v", lines, last)
+					lines, behind := j.replaced()
+					if !slices.Equal(lines, []uint32{1}) || !slices.Equal(behind, []journal.Kind{journal.KindResults}) {
+						t.Errorf("the journal says %v, in front of entries of the kinds %v", lines, behind)
 					}
 				}
 			})
@@ -106,4 +111,30 @@ func TestStoredRunSaysThatItsMachineWasReplaced(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A taken machine is one line also when the broker gives the run another sandbox only at the third try.
+func TestTriesToBindAreNoReplacedMachines(t *testing.T) {
+	onBench(t, func(b *bench) {
+		l := b.losing()
+		if _, err := l.does("write", `{"path":"notes","content":"x"}`); err != nil {
+			t.Error(err)
+		}
+		check(b.s.EndOfTurn(context.Background(), l))
+		b.rt.Sleep(time.Minute) // the save behind the turn
+		b.host.Sandboxes.LoseAs(l.rc.Run, port.SandboxCauseMachineTaken)
+		box := b.s.known(l)
+		box.mu.Lock()
+		box.doubt = true // as a call without an answer leaves it
+		box.mu.Unlock()
+		b.broker.fails["bind"] = 2
+		if _, err := l.does("write", `{"path":"more","content":"y"}`); err != nil {
+			t.Error(err)
+		}
+		check(b.s.EndOfTurn(context.Background(), l))
+		boxes := b.host.Sandboxes.Of(l.rc.Run)
+		if len(boxes) != 2 || b.broker.fails["bind"] != 0 || l.replaced != 1 || l.notes != 0 {
+			t.Errorf("%d lines and %d repeats with the sandboxes %+v", l.replaced, l.notes, boxes)
+		}
+	})
 }
