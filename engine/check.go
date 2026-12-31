@@ -150,6 +150,7 @@ type spentTime struct{ used, most time.Duration }
 
 // times returns the held time of the order over all attempts, and that of this run (FG41, FG45). Both run on the steady
 // clock from the moment the run got its place here; calls that run together count once, because the place is what counts.
+// Time that was lost through a machine of the platform is taken out of both (runstate.SpareRecord.FaultSeconds).
 func (a *actor) times() [2]spentTime {
 	here := a.e.d.RT.Steady() - a.began
 	own := here
@@ -157,8 +158,8 @@ func (a *actor) times() [2]spentTime {
 		own += a.spent // every closed interval of the order is one of this run
 	}
 	return [2]spentTime{
-		{a.spent + here, time.Duration(a.order.CapActiveSeconds) * time.Second},
-		{own, time.Duration(a.order.LongestRunSeconds) * time.Second},
+		{max(a.spent+here-a.lost, 0), time.Duration(a.order.CapActiveSeconds) * time.Second},
+		{max(own-time.Duration(a.row.FaultSeconds)*time.Second, 0), time.Duration(a.order.LongestRunSeconds) * time.Second},
 	}
 }
 

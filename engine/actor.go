@@ -110,6 +110,7 @@ type actor struct {
 	gaveUp     bool          // the run ended here with ErrLost: the next holder goes on with it
 	stayed     bool          // it gave its place up for a hand-over that was taken back, and goes on here under the same epoch
 	spent      time.Duration // the closed intervals of the order
+	lost       time.Duration // of spent: what was lost through a machine of the platform
 	call       core.CallID   // the model call of the turn
 	asked      time.Duration
 	retryUntil time.Duration
@@ -550,6 +551,15 @@ func (a *actor) know(ctx context.Context) error {
 		}
 		seconds, err := a.e.d.State.SpentSeconds(ctx, a.ref.Org, a.row.Order)
 		a.spent = time.Duration(seconds) * time.Second
+		if err != nil {
+			return err
+		}
+		// What earlier attempts lost through a machine of the platform. The first attempt is the only run of its order.
+		lost := a.row.FaultSeconds
+		if a.row.Attempt > 1 {
+			lost, err = a.e.d.State.FaultSeconds(ctx, a.ref.Org, a.row.Order)
+		}
+		a.lost = time.Duration(lost) * time.Second
 		return err
 	})
 	if err != nil {

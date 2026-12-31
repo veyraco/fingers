@@ -33,11 +33,11 @@ func actsOutside(row runstate.ChangeRow) bool { return !row.Sandbox && row.Scope
 
 // MayStartAgain reports to the sandbox session whether everything that the run does in a sandbox since its last save can
 // be done a second time without an effect outside, and whether nobody is waiting for it: the order is not one that a person
-// waits for, and neither this attempt nor an earlier one has a row of an act outside. Only then may its sandbox stand on a
-// machine that the host may take back.
+// waits for, neither this attempt nor an earlier one has a row of an act outside, and the run has not had to leave such a
+// machine before. Only then may its sandbox stand on a machine that the host may take back.
 func (a *actor) MayStartAgain() bool {
 	p := a.rc.Priority
-	return (p == core.PriorityOrdered || p == core.PriorityBackground) && !a.acted.Load()
+	return (p == core.PriorityOrdered || p == core.PriorityBackground) && !a.acted.Load() && !a.row.SpareUsed
 }
 
 // MayHaveSandbox reports to the sandbox session whether an older holder of the run may have left a sandbox open. Any

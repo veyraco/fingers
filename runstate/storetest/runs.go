@@ -56,6 +56,7 @@ func testFencedWritesChangeNothing(t *testing.T, mk Maker) {
 		},
 		"ClearTries":         func(f core.Fence) error { return w.st.ClearTries(ctx, f, org, r) },
 		"NoteSandboxSeconds": func(f core.Fence) error { return w.st.NoteSandboxSeconds(ctx, f, org, r, 5) },
+		"NoteSpare":          func(f core.Fence) error { return w.st.NoteSpare(ctx, f, org, r, runstate.SpareRecord{}) },
 		"CrashInterval": func(f core.Fence) error {
 			return w.st.CrashInterval(ctx, f, runstate.CrashInput{Org: org, Run: r, DeadCopy: copyC, EndedAt: w.db.Now()})
 		},

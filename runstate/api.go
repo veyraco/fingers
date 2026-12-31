@@ -155,6 +155,14 @@ type Store interface {
 	// NoteSandboxSeconds adds the time a sandbox was open to the open interval of a run. It adds at most the held time of
 	// the run less what is noted already: the call names no sandbox, so a repeat cannot be told apart.
 	NoteSandboxSeconds(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, seconds int32) error
+	// NoteSpare writes the record of a run about machines that may be taken back, in one fenced step. It sets SpareUsed
+	// whatever the note says, raises FaultSeconds and RedoThrough to those of the note where they are larger, and takes
+	// Repeating from the note. FaultSeconds never gets larger than the whole seconds that the run has held its place. So a
+	// repeat of the call changes nothing, and no write lowers a number. The run needs an open interval.
+	NoteSpare(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, note SpareRecord) error
+	// FaultSeconds returns the sum of SpareRecord.FaultSeconds over all attempts of an order. An order that does not exist
+	// is an error, as for SpentSeconds.
+	FaultSeconds(ctx context.Context, org core.OrgID, order core.OrderID) (int64, error)
 }
 
 // LeaseInput is what an engine copy reports when it renews its lease (FG29, FG48).
@@ -233,6 +241,25 @@ type RunRow struct {
 	// ClearTries). A store keeps beside it the epoch under which it added the last time, and whether that addition was for
 	// a reading that ReturnTry may take back.
 	Tries int16
+	// SpareRecord is what the run keeps about machines that the host may take back (Store.NoteSpare).
+	SpareRecord
+}
+
+// SpareRecord is what a run keeps about sandboxes on machines that the host may take back (port.SandboxRef.Spare). The zero
+// value is that of a run that never had to leave one.
+type SpareRecord struct {
+	// SpareUsed says that the run left such a machine once, or lost one. No sandbox of the run stands on one again. It is
+	// never cleared.
+	SpareUsed bool
+	// FaultSeconds is the time that the run lost through a machine of the platform. It is part of the held time and is taken
+	// out of every limit that counts time for the customer. It only grows.
+	FaultSeconds int64
+	// RedoThrough is the last turn whose model step makes good what was lost (port.StepRequest.Redo); zero: none. It only
+	// grows.
+	RedoThrough core.Turn
+	// Repeating says that commands that were lost are being run again and the files are not stored since. A later holder
+	// goes on with it.
+	Repeating bool
 }
 
 // NotListed names an ended run whose journal no list names (FG34).
