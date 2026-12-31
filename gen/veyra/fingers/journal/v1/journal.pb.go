@@ -2100,12 +2100,18 @@ func (x *MadeChange) GetState() uint32 {
 }
 
 // Flags is entry kind 6: "private data was read" and the host list (FG51, W10).
+// The engine also writes it for a replaced machine (FG39).
 type Flags struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PrivateRead   bool                   `protobuf:"varint,1,opt,name=private_read,json=privateRead,proto3" json:"private_read,omitempty"`
-	Hosts         []string               `protobuf:"bytes,2,rep,name=hosts,proto3" json:"hosts,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	PrivateRead bool                   `protobuf:"varint,1,opt,name=private_read,json=privateRead,proto3" json:"private_read,omitempty"`
+	Hosts       []string               `protobuf:"bytes,2,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	// The host took back the machine of the run's sandbox, or the engine gave up one that did
+	// not answer, or one whose command asked for an act that has to run on a machine that stays,
+	// and the run went on with another: how often since the line before this one.
+	// It is for the people who look after the installation. No model and no run page reads it.
+	MachinesReplaced uint32 `protobuf:"varint,3,opt,name=machines_replaced,json=machinesReplaced,proto3" json:"machines_replaced,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Flags) Reset() {
@@ -2150,6 +2156,13 @@ func (x *Flags) GetHosts() []string {
 		return x.Hosts
 	}
 	return nil
+}
+
+func (x *Flags) GetMachinesReplaced() uint32 {
+	if x != nil {
+		return x.MachinesReplaced
+	}
+	return 0
 }
 
 // SdkEntries is entry kind 7: one batch of opaque SDK session entries (FG8).
@@ -3489,10 +3502,11 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
 	"\x04tool\x18\x02 \x01(\tR\x04tool\x12\x16\n" +
 	"\x06target\x18\x03 \x01(\tR\x06target\x12\x14\n" +
-	"\x05state\x18\x04 \x01(\rR\x05state\"@\n" +
+	"\x05state\x18\x04 \x01(\rR\x05state\"m\n" +
 	"\x05Flags\x12!\n" +
 	"\fprivate_read\x18\x01 \x01(\bR\vprivateRead\x12\x14\n" +
-	"\x05hosts\x18\x02 \x03(\tR\x05hosts\"f\n" +
+	"\x05hosts\x18\x02 \x03(\tR\x05hosts\x12+\n" +
+	"\x11machines_replaced\x18\x03 \x01(\rR\x10machinesReplaced\"f\n" +
 	"\n" +
 	"SdkEntries\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x18\n" +

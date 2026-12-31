@@ -84,6 +84,9 @@ type LostWork interface {
 	NoteRepeat(ctx context.Context, lost time.Duration) error
 	// NoteStays notes that no sandbox of the run stands on a machine that may be taken back any more.
 	NoteStays(ctx context.Context) error
+	// NoteReplaced notes that the machine of the sandbox was taken away and that the run goes on with another, although
+	// nothing has to run again. The journal gets its line in front of the next entry. NoteRepeated does this itself.
+	NoteReplaced()
 	// CutScript is called for a command whose sandbox is lost: the calls of its code that wait are not served, no new one
 	// is taken, and it returns when the call that is served has ended, its entry in the journal. resume takes calls again,
 	// for the command that is sent once more.
@@ -112,6 +115,10 @@ func (a *actor) NoteRepeat(ctx context.Context, lost time.Duration) error {
 // NoteStays implements LostWork.
 func (a *actor) NoteStays(ctx context.Context) error { return a.noteUsed(ctx) }
 
+// NoteReplaced implements LostWork. It only counts: a call of a tool runs beside the task of the run, and that task
+// alone writes the journal (writeReplaced).
+func (a *actor) NoteReplaced() { a.replaced.Add(1) }
+
 // noteUsed notes that the run stays off machines that may be taken back. When that is noted already nothing is written: a
 // note says whether a repeat is owed, and this one would say that none is.
 func (a *actor) noteUsed(ctx context.Context) error {
@@ -132,6 +139,7 @@ func (a *actor) NoteRepeated(ctx context.Context, lost time.Duration, redoThroug
 	}
 	a.ranLost.Add(int64(lost))
 	a.lost.Add(int64(lost))
+	a.NoteReplaced()
 	if uint32(redoThrough) > a.redo.Load() {
 		a.redo.Store(uint32(redoThrough))
 	}

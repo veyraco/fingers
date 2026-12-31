@@ -75,6 +75,7 @@ type box struct {
 	repeating  bool                          // an older holder began it
 	rerun      bool                          // it ran to its end: a call without a result may be sent once more
 	selfGone   bool                          // the engine gave the spare sandbox up itself, so nobody is asked why
+	lineOwed   bool                          // the taken machine ran nothing again: said once the run has another sandbox
 	lostSteady bool                          // a sandbox that stays was lost, and the next one waits for keepSteady
 	// endedBy is the text for the calls of a spare sandbox that was lost and is not made good, empty when there is none;
 	// endedIn is that sandbox, counted by opened.
@@ -698,6 +699,8 @@ func (b *box) open(ctx context.Context) error {
 	old, had, was, paid := b.ref, b.ref.ID != "", b.bound, b.meter
 	b.ref, b.bound, b.maybe, b.doubt = ref, true, false, false
 	b.selfGone = false
+	line, work := b.lineOwed && old.ID != ref.ID, b.runner
+	b.lineOwed = false
 	if was && old.ID == ref.ID {
 		b.confirmed()
 		b.mu.Unlock()
@@ -712,6 +715,9 @@ func (b *box) open(ctx context.Context) error {
 	b.dirty = !had
 	b.news = b.news || had && old.ID != ref.ID
 	b.mu.Unlock()
+	if line {
+		work.NoteReplaced()
+	}
 	b.s.count(func(c *Stats) {
 		c.Opened++
 		if was {

@@ -99,7 +99,11 @@ func (b *box) beforeAnother(ctx context.Context) error {
 		return err
 	}
 	if len(calls) == 0 && !pending { // everything was stored: nothing is lost but the machine
+		// The journal says it when the machine was taken. A broker that cannot say why leaves no line and holds up nothing.
+		// Bind may still fail and bring the run here again, so the line is only owed here.
+		cause, err := b.cause(ctx)
 		b.mu.Lock()
+		b.lineOwed = b.lineOwed || err == nil && cause == port.SandboxCauseMachineTaken
 		b.toRepeat, b.selfGone, b.lostAt = false, false, 0
 		b.mu.Unlock()
 		return nil

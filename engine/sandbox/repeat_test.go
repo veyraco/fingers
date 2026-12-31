@@ -149,6 +149,8 @@ type losing struct {
 	notes int           // how often the end of a repeat was noted
 	early time.Duration // the lost time that was noted before the repeat
 	stays int           // how often the run was noted as staying
+	// how often a replaced machine was noted without a repeat
+	replaced int
 }
 
 func (l *losing) MayStartAgain() bool  { return true }

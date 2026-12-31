@@ -210,8 +210,9 @@ type changePart struct {
 }
 
 type flagsPart struct {
-	PrivateRead bool     `json:"private_read,omitempty"`
-	Hosts       []string `json:"hosts,omitempty"`
+	PrivateRead      bool     `json:"private_read,omitempty"`
+	Hosts            []string `json:"hosts,omitempty"`
+	MachinesReplaced uint32   `json:"machines_replaced,omitempty"`
 }
 
 // sdkPart carries the entries of a vendor's SDK without looking into them.
