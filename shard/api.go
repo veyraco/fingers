@@ -58,7 +58,8 @@ type Owner interface {
 	//   - While it still answers for the shard, this is a planned hand-over. Every actor
 	//     ends its turn first, with the change it is in the middle of, and no turn starts.
 	//     A takeover that Adopt began is finished as far as the old holder's intervals are
-	//     closed.
+	//     closed. One wait does not let its turn end: a question about the rights of a run
+	//     that is still open at the first look (250 ms) ends with ErrLost, inside a turn too.
 	//   - When it no longer does, the shard is lost. Every actor stops before its next
 	//     write.
 	//
