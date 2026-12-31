@@ -11,6 +11,7 @@ import (
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
@@ -388,9 +389,9 @@ func TestCommandCountedCall(t *testing.T) {
 		"no mark":   {0, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			look := looks(0)
-			look.Counted = c.counted
-			play(t, 3, 10*time.Minute, []fake.Tool{shell(), look}, func(r *rig) func() {
+			look, sh := looks(0), shell()
+			look.Counted, sh.Counted = c.counted, c.counted
+			play(t, 3, 10*time.Minute, []fake.Tool{sh, look}, func(r *rig) func() {
 				var repeat []bool
 				r.terminalFor("a", 1, func(in *inside) {
 					in.ask("1", "look", "l")
@@ -406,6 +407,22 @@ func TestCommandCountedCall(t *testing.T) {
 					j.ended(core.OutcomeFinished)
 					if !slices.Equal(repeat, []bool{c.repeat}) {
 						t.Errorf("the command may be repeated: %v, want %v", repeat, c.repeat)
+					}
+					// The call of the model, the command itself, has the mark of its tool in the entry of its answer.
+					var marks []uint32
+					for _, e := range j.entries() {
+						if e.Kind != journal.KindAnswer {
+							continue
+						}
+						answer := must(journal.DecodeBody(e.Kind, e.Body)).(*journalv1.Answer)
+						for _, p := range answer.GetParts() {
+							if call := p.GetToolCall(); call != nil {
+								marks = append(marks, call.GetCounted())
+							}
+						}
+					}
+					if !slices.Equal(marks, []uint32{uint32(c.counted)}) {
+						t.Errorf("the answers have the marks %v, want %d", marks, c.counted)
 					}
 				}
 			})

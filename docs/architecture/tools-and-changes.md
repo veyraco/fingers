@@ -180,6 +180,10 @@ A run without a line, or a row without one, counts as another attempt: a person 
 gateway that forgets the field, and a tool that has no such mark, wait rather than pay. The change row keeps the value, because the
 tool can be changed or gone when the next attempt asks. A row from before the field is not known.
 
+`port.ToolPlan.Counted` says whether a call costs credits or is a call of an app, with the same values: no, yes, or not known,
+where zero is not known and counts as yes. `journal.MayRepeat` is the only question whether the engine may run a command a second
+time by itself: it says no when a call of the command changes something or is counted.
+
 A row of the own order that is still planned is closed at its owner first (`CloseKey`), once in the life of a run on a copy. When the
 owner says that the call never ran, the row does not count. A planned row of another order is not closed, because its run can be
 alive and the question would cut into its call; it counts, with an outcome that is not known.
