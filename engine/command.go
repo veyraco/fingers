@@ -48,7 +48,8 @@ func (a *actor) ScriptCalls(command core.ToolKey) ([]journal.ScriptCall, error) 
 // replayDoor answers the code of a command that has ended and is run again.
 //
 // Invariant: a call gets a result only when the record holds one for the same id, tool and arguments. Any other call is
-// refused and noted, because the engine never makes a call for a command that it runs again by itself.
+// refused and noted, because the engine never makes a call for a command that it runs again by itself. Arguments that are
+// too large for the record to keep cannot be told apart, so a call with such arguments is refused too.
 type replayDoor struct {
 	key    core.ToolKey
 	past   map[string]script.Past // the answered questions, by the id that the code gave
@@ -58,7 +59,7 @@ type replayDoor struct {
 func (d *replayDoor) answer(in ExternalCall) (ExternalResult, error) {
 	q, ok := d.past[in.ID]
 	tool, arguments, bad := script.Kept(in.Tool, in.Arguments) // as the record holds a question
-	if !ok || q.Tool != tool || q.ArgumentsError != bad || !bytes.Equal(q.Arguments, arguments) {
+	if !ok || bad != "" || q.Tool != tool || q.ArgumentsError != bad || !bytes.Equal(q.Arguments, arguments) {
 		d.missed.Store(true)
 		return ExternalResult{}, ErrNoCommand
 	}
