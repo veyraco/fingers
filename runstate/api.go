@@ -35,6 +35,10 @@ var ErrFenced = errors.New("runstate: shard is held by another epoch")
 
 // Store is the shared state as the engine uses it (FG28, FG29, FG33). Every method is one
 // atomic step, and every write of a run carries a Fence.
+//
+// A list carries no job handle: RunsOfShard, and every list of runs that is added to this contract, leaves RunRow.JobHandle
+// empty. A handle proves the rights of a run (W145) and a list crosses organizations, so a store does not read or open the
+// handles of a list. Whoever needs the handle of a listed run, recovery too, reads the one run with Run or BeginRun.
 type Store interface {
 	// leases and shards (FG29)
 
@@ -64,7 +68,7 @@ type Store interface {
 
 	// RunsOfShard returns the runs of one held shard that need the holder: placed, running,
 	// parked and due, and any with a signal not yet applied (FP5). They follow the cursor;
-	// at most limit are returned.
+	// at most limit are returned. Their RunRow.JobHandle is empty.
 	RunsOfShard(ctx context.Context, f core.Fence, after RunCursor, limit int) ([]RunRow, error)
 	// BeginRun moves a run from placed to running. In that move an open interval that the present holder did not begin since it
 	// took the shard (CrashClosed) ends at its own start, with core.IntervalCrash, and one of the holder opens. On a run that
@@ -224,7 +228,7 @@ type RunRow struct {
 	Loop          core.LoopKind
 	Manifest      []byte // the manifest document, JSON (AD20, RC116)
 	ManifestHash  [32]byte
-	JobHandle     []byte      // W145, opaque to the engine
+	JobHandle     []byte      // W145, opaque to the engine; Run and BeginRun give it, a list leaves it empty (Store)
 	LastEpoch     core.Epoch  // last accepted journal position; written at park and end only
 	LastNumber    core.Number // see LastEpoch
 	SignalSeq     int32       // raised by whoever stored a signal, after it was stored (FP5)
