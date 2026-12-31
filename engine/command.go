@@ -131,9 +131,6 @@ func (e *Engine) commandCall(ctx context.Context, org core.OrgID, run core.RunID
 	if !e.holdsShard(s) {
 		return ExternalResult{}, ErrLost
 	}
-	if d := a.replayed.Load(); d != nil && d.key == in.Parent {
-		return d.answer(in)
-	}
 	q := &commandCall{in: in, answers: e.d.RT.NewQueue(1)}
 	if b := a.loop.running.Load(); b == nil || !b.leave(q) {
 		return ExternalResult{}, ErrNoCommand
