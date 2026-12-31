@@ -40,7 +40,7 @@ type broker struct {
 func NewSandboxBroker(th *ToolHost) port.SandboxBroker { return &broker{runner: newRunner(th)} }
 
 // Bind implements port.SandboxBroker. Binding the same run again gives the same sandbox.
-func (b *broker) Bind(ctx context.Context, rc port.RunContext, restoreFrom string) (port.SandboxRef, error) {
+func (b *broker) Bind(ctx context.Context, rc port.RunContext, restoreFrom string, _ bool) (port.SandboxRef, error) {
 	if err := ctx.Err(); err != nil {
 		return port.SandboxRef{}, err
 	}

@@ -70,7 +70,9 @@ func inOfficeUntil(t *testing.T, seeds int, until time.Duration, build func(o *o
 		o := &office{t: t, w: w, db: statemem.New(store, 4), kept: journalmem.New(store), begun: map[string]int{}, ended: map[string]int{}}
 		o.ids = core.NewIDs(w.Runtime("ids"))
 		o.script = must(fake.NewScripted(nil))
-		tools := slices.DeleteFunc(fake.SampleTools(), func(t fake.Tool) bool { return !t.Core && t.Def.Name != "records__delete" })
+		tools := slices.DeleteFunc(fake.SampleTools(), func(t fake.Tool) bool {
+			return !t.Core && t.Def.Name != "records__delete" && t.Def.Name != "mcp__post__send"
+		})
 		for i := range tools {
 			tools[i].Core = true
 		}
@@ -136,9 +138,9 @@ func (o *office) add(name string, id byte) *engineCopy {
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	c.e = engine.New(engine.Deps{
 		RT: rt, Copy: c.id, Config: engine.Config{}, Lease: held, Journal: o.kept, Signals: o.kept,
-		Sealer: sealer, State: c.state,
+		Sealer: sealer, State: rowsNoted{c.state, c.broker},
 		Prompt: prompt.New(c.ports.Definitions, c.ports.Tools, families, 1<<20), Families: families,
-		Model: c.ports.Model, Tools: c.ports.Tools, Defs: c.ports.Definitions, Memory: c.ports.Memory, Objects: c.ports.Objects,
+		Model: c.ports.Model, Tools: actsNoted{c.ports.Tools, c.broker}, Defs: c.ports.Definitions, Memory: c.ports.Memory, Objects: c.ports.Objects,
 		Tokens: c.ports.Tokens, Access: c.ports.Access, Live: c.ports.Live, Steps: c.ports.Records, Updates: c.ports.Updates,
 		Hooks: engine.Hooks{Sandbox: c.s, Lifecycle: c.life, Recovery: taking{c}}, Orders: message{},
 	})
@@ -308,7 +310,7 @@ func (j *job) stops() {
 func (j *job) file(path string) string {
 	other := port.RunContext{Org: j.rc.Org, Run: j.rc.Run}
 	other.Run[0] ^= 0xff
-	must(j.o.host.Sandboxes.Connect(core.NewRuntime()).Bind(context.Background(), other, j.row().CheckpointRef))
+	must(j.o.host.Sandboxes.Connect(core.NewRuntime()).Bind(context.Background(), other, j.row().CheckpointRef, false))
 	return string(j.o.host.Sandboxes.Of(other.Run)[0].Files[path])
 }
 

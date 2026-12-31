@@ -83,6 +83,12 @@ type Deps struct {
 	// sent. A nil Start lets every call start.
 	Start func(ctx context.Context, p Planned) error
 
+	// Outside, when it is set, is asked before the change rows of calls that act outside of the platform are written. A
+	// nil answer of need means that nothing has to happen first: the rows are written beside the answer, as always.
+	// Otherwise the answer is written first, then need runs, and only then the rows. A refusal that is not empty ends the
+	// calls that act outside with that text: they get no row and nothing runs.
+	Outside func() (need func(ctx context.Context) (refusal string, err error))
+
 	repeats  repeats
 	approved map[core.Digest]int // the yeses that no call has used
 	earlier  earlierChanges
@@ -101,7 +107,7 @@ func (d *Deps) Nested() *Deps {
 	limits.RepeatWarning, limits.RepeatStop = math.MaxInt32, math.MaxInt32
 	return &Deps{
 		RT: d.RT, Tools: d.Tools, State: d.State, Limits: limits, Flags: d.Flags, Stopped: d.Stopped, earlier: d.earlier,
-		approved: d.approved,
+		approved: d.approved, Outside: d.Outside,
 	}
 }
 

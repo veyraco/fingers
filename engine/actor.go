@@ -42,6 +42,10 @@ type actor struct {
 	// commands of the sandbox, and those of changes outside it that this epoch planned. Those in doubtful may have been sent.
 	// See reconcile, answered and closeCommands.
 	commands []*runstate.ChangeRow
+
+	// What the sandbox session is told (spare.go).
+	takenUp bool        // an older holder had the run; set before the loop starts
+	acted   atomic.Bool // the order has a row of an act outside, or one is about to be written
 	// The call of script__run that asked a question row of commands, by the key of the row; no entry for a question that
 	// stands in no journal entry (see scriptOver).
 	parents map[core.ToolKey]uint16
@@ -465,6 +469,10 @@ func (a *actor) begin() error {
 			return a.lostJournal()
 		}
 	}
+	a.takenUp = a.taken != nil || p.begun
+	if slices.ContainsFunc(rows, actsOutside) {
+		a.acted.Store(true)
+	}
 	a.prepareLoop(rows)
 	for _, digest := range p.repeated {
 		a.loop.tools.Repeated(a.ref.Run, rows, digest)
@@ -629,7 +637,7 @@ func (a *actor) prepareLoop(rows []runstate.ChangeRow) {
 	}
 	l.bind(toolcall.Deps{
 		State: a.state, Limits: a.e.c.Tools, Script: scripts,
-		Flags: a.flags,
+		Flags: a.flags, Outside: a.outside,
 		SandboxExec: func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
 			return a.e.h.Sandbox.Exec(ctx, a, p, key)
 		},

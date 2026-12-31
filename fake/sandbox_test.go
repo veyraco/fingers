@@ -12,7 +12,7 @@ import (
 
 func (b *bench) bind(rc port.RunContext, from string) port.SandboxRef {
 	b.t.Helper()
-	sb, err := b.ports.Sandbox.Bind(b.t.Context(), rc, from)
+	sb, err := b.ports.Sandbox.Bind(b.t.Context(), rc, from, false)
 	if err != nil {
 		b.t.Fatalf("bind: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestSandboxBelongsToOneRun(t *testing.T) {
 
 		stranger := b.run()
 		stranger.Org = core.OrgID{15: 8}
-		if _, err := b.ports.Sandbox.Bind(t.Context(), stranger, checkpoint); !errors.Is(err, ErrNoCheckpoint) {
+		if _, err := b.ports.Sandbox.Bind(t.Context(), stranger, checkpoint, false); !errors.Is(err, ErrNoCheckpoint) {
 			t.Errorf("another organization opened the checkpoint: %v", err)
 		}
 	})

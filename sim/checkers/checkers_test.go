@@ -184,7 +184,7 @@ type opens struct {
 
 func (o *opens) Save(context.Context, port.SandboxRef, bool) (string, error) { return o.save, nil }
 
-func (o *opens) Bind(_ context.Context, rc port.RunContext, from string) (port.SandboxRef, error) {
+func (o *opens) Bind(_ context.Context, rc port.RunContext, from string, _ bool) (port.SandboxRef, error) {
 	return port.SandboxRef{Run: rc.Run, ID: o.box, Restored: from != ""}, nil
 }
 
@@ -199,7 +199,7 @@ func TestTheNextSandboxHasTheLastSave(t *testing.T) {
 		f, o, rc := NewFiles(), &opens{box: "box-1"}, port.RunContext{Run: theRun}
 		b := f.Watch(o)
 		bind := func(from string) port.SandboxRef {
-			sb, err := b.Bind(t.Context(), rc, from)
+			sb, err := b.Bind(t.Context(), rc, from, false)
 			if err != nil {
 				t.Fatal(err)
 			}

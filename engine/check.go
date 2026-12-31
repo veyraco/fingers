@@ -471,11 +471,13 @@ func (a *actor) approve(_ context.Context, p toolcall.Planned, earlier runstate.
 	a.box.asks, a.box.yes = &p.Plan.Digest, false
 	a.box.mu.Unlock()
 	a.update(p, phase, line)
-	err := a.wait(min(a.e.c.HoldLongest, a.left()/time.Duration(a.e.c.HoldPart)), func() bool {
+	come := func() bool {
 		a.box.mu.Lock()
 		defer a.box.mu.Unlock()
 		return a.box.yes
-	})
+	}
+	a.rest(come)
+	err := a.wait(min(a.e.c.HoldLongest, a.left()/time.Duration(a.e.c.HoldPart)), come)
 	a.box.mu.Lock()
 	a.box.asks = nil
 	yes := a.box.yes

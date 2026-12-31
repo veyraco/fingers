@@ -282,7 +282,7 @@ func (w *workshop) act(_, tool string, raw json.RawMessage) (text string, failed
 // noBox is the sandbox of tools that need none: a call of it is a fault of the test.
 type noBox struct{}
 
-func (noBox) Bind(_ context.Context, rc port.RunContext, _ string) (port.SandboxRef, error) {
+func (noBox) Bind(_ context.Context, rc port.RunContext, _ string, _ bool) (port.SandboxRef, error) {
 	return port.SandboxRef{Org: rc.Org, Run: rc.Run, ID: "none"}, nil
 }
 

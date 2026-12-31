@@ -106,7 +106,7 @@ func (p *probe) bind(what string, broker port.SandboxBroker, rc port.RunContext)
 // ask asks for a sandbox, which starts from saved files when from names some.
 func (p *probe) ask(broker port.SandboxBroker, rc port.RunContext, from string) (port.SandboxRef, error) {
 	return kits.Within(p.ctx, p.Runtime, kits.Patience, func(ctx context.Context) (port.SandboxRef, error) {
-		return broker.Bind(ctx, rc, from)
+		return broker.Bind(ctx, rc, from, false)
 	})
 }
 
@@ -121,6 +121,9 @@ func (p *probe) bound(what string, broker port.SandboxBroker, rc port.RunContext
 	if ref.ID == "" || ref.Org != rc.Org || ref.Run != rc.Run {
 		p.Wrong("%s: the sandbox %q does not name its run", what, ref.ID)
 		return nil, false
+	}
+	if ref.Spare { // the kit binds every sandbox for a run that may not start again
+		p.Wrong("%s: the sandbox %q of a run that may not start again stands on a machine that may be taken back", what, ref.ID)
 	}
 	return b, true
 }

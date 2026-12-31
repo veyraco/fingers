@@ -37,6 +37,9 @@ type StepRequest struct {
 	// Pool is the id of the pool the content was built for, empty when the engine knows of none. The hop sends it as
 	// Veyra-Pool. It is a claim of this side: the last hop checks it and answers ErrRouteMoved when it does not hold.
 	Pool string
+	// Redo says that this step makes good what a machine that the host took back lost. The
+	// last hop counts it in no budget. Only the engine may set it.
+	Redo bool
 }
 
 // StepStream is the answer of one model step (FG31, K7, MT8).

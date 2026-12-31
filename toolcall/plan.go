@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/port"
@@ -232,6 +234,9 @@ func (b *batch) write(ctx context.Context) error {
 	if len(changing) == 0 {
 		return b.d.WriteAnswer(ctx, keyed)
 	}
+	if need := b.outside(changing); need != nil {
+		return b.writeAfter(ctx, keyed, changing, need)
+	}
 	written := b.d.RT.NewQueue(1)
 	b.d.RT.Go("toolcall/rows", func() { written.Put(b.writeRows(ctx, changing)) })
 	answerErr := b.d.WriteAnswer(ctx, keyed)
@@ -242,6 +247,53 @@ func (b *batch) write(ctx context.Context) error {
 		return answerErr
 	}
 	return b.fenced(rowsErr, changing[0].at)
+}
+
+// acts reports whether a call changes something outside of the platform.
+func acts(it *item) bool {
+	return it.changes() && !it.Plan.Sandbox && it.Plan.Scope == core.ScopeOutside
+}
+
+// outside returns what has to happen before the rows of calls are written, nil when nothing has to.
+func (b *batch) outside(calls []*item) func(context.Context) (string, error) {
+	if b.d.Outside == nil || !slices.ContainsFunc(calls, acts) {
+		return nil
+	}
+	return b.d.Outside()
+}
+
+// writeAfter is write when something has to happen before an act outside has its row: the answer first, then need, then the
+// rows. When need refuses, the calls that act outside get its text and no row.
+func (b *batch) writeAfter(
+	ctx context.Context, keyed []Planned, changing []*item, need func(context.Context) (string, error),
+) error {
+	if err := b.d.WriteAnswer(ctx, keyed); err != nil {
+		return err
+	}
+	changing, err := b.first(ctx, changing, need)
+	if err != nil || len(changing) == 0 {
+		return err
+	}
+	return b.fenced(b.writeRows(ctx, changing), changing[0].at)
+}
+
+// first runs need and returns the calls that may get their rows.
+func (b *batch) first(
+	ctx context.Context, calls []*item, need func(context.Context) (string, error),
+) ([]*item, error) {
+	refusal, err := need(ctx)
+	if err != nil || refusal == "" {
+		return calls, err
+	}
+	var rest []*item
+	for _, it := range calls {
+		if acts(it) {
+			it.result = failure(strings.ReplaceAll(refusal, "{{name}}", it.Plan.Tool), nil)
+			continue
+		}
+		rest = append(rest, it)
+	}
+	return rest, nil
 }
 
 // fenced turns runstate.ErrFenced into the verdict and returns every other error.

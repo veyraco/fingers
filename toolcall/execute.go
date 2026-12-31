@@ -70,6 +70,11 @@ func (b *batch) change(ctx context.Context, calls []*item) error {
 			b.end(NeedApproval, it.at)
 			return nil
 		}
+		if need := b.outside(calls); need != nil {
+			if rest, err := b.first(ctx, calls, need); err != nil || len(rest) != len(calls) {
+				return err
+			}
+		}
 		if err := b.fenced(b.writeRows(ctx, calls), it.at); err != nil || b.verdict != Continue || it.result != nil {
 			return err
 		}
