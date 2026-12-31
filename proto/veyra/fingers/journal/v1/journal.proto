@@ -347,9 +347,14 @@ message MadeChange {
 }
 
 // Flags is entry kind 6: "private data was read" and the host list (FG51, W10).
+// The engine also writes it for a replaced machine (FG39).
 message Flags {
   bool private_read = 1;
   repeated string hosts = 2;
+  // The host took back the machine of the run's sandbox, or the engine gave up one that did
+  // not answer, and the run went on with another: how often since the line before this one.
+  // It is for the people who look after the installation. No model and no run page reads it.
+  uint32 machines_replaced = 3;
 }
 
 // SdkEntries is entry kind 7: one batch of opaque SDK session entries (FG8).
