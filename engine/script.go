@@ -362,10 +362,10 @@ func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 	}
 	entry, size := next(), 0
 	for _, c := range h.calls {
-		var next journal.ScriptCall // of its plan; zero for one that failed in planning
+		var said journal.ScriptCall // of its plan; zero for one that failed in planning
 		for i := range keyed {
 			if k := &keyed[i]; k.Call.Number == c.Number {
-				next.Effect, next.Counted = k.Plan.Effect, k.Plan.Counted
+				said.Effect, said.Counted = k.Plan.Effect, k.Plan.Counted
 			}
 		}
 		// A question of an earlier run of the script that is planned now as more than its entry says gets a second entry, so
@@ -373,7 +373,7 @@ func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 		if _, stands := h.journaled[c.Number]; stands {
 			continue
 		}
-		h.journaled[c.Number] = next
+		h.journaled[c.Number] = said
 		body := &journalv1.ToolCall{Number: uint32(c.Number)}
 		body.Tool, body.Arguments, body.ArgumentsError = script.Kept(c.Tool, c.Arguments)
 		for i := range keyed {
