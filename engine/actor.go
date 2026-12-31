@@ -470,12 +470,7 @@ func (a *actor) begin() error {
 		}
 	}
 	a.takenUp = a.taken != nil || p.begun
-	if ProofOldTakenUp {
-		a.takenUp = a.takenUp && slices.ContainsFunc(rows, func(c runstate.ChangeRow) bool {
-			return c.Sandbox && c.Key.Run == a.ref.Run
-		})
-	}
-	if !ProofNoActed && slices.ContainsFunc(rows, actsOutside) {
+	if slices.ContainsFunc(rows, actsOutside) {
 		a.acted.Store(true)
 	}
 	a.prepareLoop(rows)

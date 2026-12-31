@@ -47,6 +47,11 @@ The schedules of the simulator were compared by a test that was taken out again:
 `World.Fingerprint` of seeds 1 to 200. The 17 numbers of run 52893430442 (the code before this change) and of run
 52896882395 (with it) are the same.
 
+In run 52903824595 each of these tests failed with the behaviour that it must catch put back by a switch:
+`TestNextCopyLeavesASandboxThatWasOnlyRead`, `TestStopWhileTheMachineIsLeft` (both cases),
+`TestNoHoldWhileAPersonIsAsked` and `TestNoMachineThatMayBeTakenAfterAnAct`. The same run gave the 17 numbers of run
+52893430442 again.
+
 ## Not covered
 
 - A sandbox that was taken back while commands mattered: making its commands again, `Redo` on the model steps, and a

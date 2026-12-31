@@ -52,14 +52,7 @@ func (a *actor) outside() func(context.Context) (string, error) {
 	if !ok || !spare.OnSpare(a) {
 		return nil
 	}
-	return func(batch context.Context) (string, error) {
-		if ProofSync {
-			left, err := spare.Leave(batch, a)
-			if err != nil || left {
-				return "", err
-			}
-			return texts.Get("engine/tool_service_failed.txt"), nil
-		}
+	return func(context.Context) (string, error) {
 		var left bool
 		ended, failed := a.aside(a.e.d.RT.NewQueue(1), nil, func(ctx context.Context) (err error) {
 			left, err = spare.Leave(ctx, a)
@@ -79,11 +72,7 @@ func (a *actor) outside() func(context.Context) (string, error) {
 // it ends also when come reports true.
 func (a *actor) rest(come func() bool) {
 	spare, ok := a.e.h.Sandbox.(SpareSandbox)
-	if !ok || !spare.OnSpare(a) || ProofNoRest {
-		return
-	}
-	if ProofSync {
-		spare.Rest(a.halt.work, a)
+	if !ok || !spare.OnSpare(a) {
 		return
 	}
 	// The only error is a panic of the session, which aside has noted: the sandbox then stays for its hold time.
