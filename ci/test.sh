@@ -1,23 +1,32 @@
 #!/usr/bin/env bash
-# The test job: fast unit tests, property tests and in-process simulation. No database, no
+# The test jobs: fast unit tests, property tests and in-process simulation. No database, no
 # container, no network, no benchmark.
 #
-#   1. go test on every module
-#   2. go test -race on the packages whose safety rests on ordering
+#   ci/test.sh go            go test on every module
+#   ci/test.sh race <part>   go test -race on one part of the packages whose safety rests on ordering
+#   ci/test.sh               both, with every part one after the other
+#
+# The parts stand in ci/repocheck/parts.go, and CI runs them side by side (.github/workflows/ci.yml).
 
 # shellcheck source=ci/lib.sh
 . "$(dirname "$0")/lib.sh"
 go_env
 
+what="${1:-all}"
+case "$what:$#" in
+  all:0 | go:1) ;;
+  race:2) ;;
+  *)
+    problem "usage: ci/test.sh [go | race <part>]"
+    exit 2
+    ;;
+esac
+
 failed=()
 passed=0
 
-# The race pass records the largest memory and the time of each package (ci/measure).
-measured="$(mktemp)"
-GOBIN="$TOOLS_BIN" GOFLAGS='' go build -o "$TOOLS_BIN/measure" ./ci/measure
-
 # A test that hangs is stopped by go test, which names it; a job that runs into its own limit leaves no log. One
-# package gets this long, so that both passes end within the limit of the job.
+# package gets this long, so that a pass ends within the limit of its job.
 limit=6m
 
 # run_tests <name> <directory> <arguments of go test...>
@@ -37,17 +46,41 @@ run_tests() {
   rm -f "$log"
 }
 
-race=()
-for dir in core journal runstate shard toolcall engine sim fake local conformance/kits rpc server cmd/fingers; do
-  if [ -d "$dir" ]; then race+=("./$dir/..."); fi
-done
-limit=8m
-CGO_ENABLED=1 run_tests "go test -race" . -race -p 1 -exec "$TOOLS_BIN/measure $measured $ROOT" "${race[@]}"
+# race_part <name> runs one part of the race pass. The table at its end holds the largest memory and the time of
+# each package (ci/measure): by these numbers the parts are cut.
+race_part() {
+  local part="$1" packages measured
+  if ! packages="$(go run ./ci/repocheck part "$part")"; then
+    problem "no part of the race pass named $part"
+    failed+=("race $part")
+    return
+  fi
+  measured="$(mktemp)"
+  GOBIN="$TOOLS_BIN" GOFLAGS='' go build -o "$TOOLS_BIN/measure" ./ci/measure
+  # At most two packages at once: two of the large ones still fit the memory of the machine.
+  # shellcheck disable=SC2086  # one package a line, and no name holds a space
+  CGO_ENABLED=1 run_tests "go test -race ($part)" . -race -p 2 -exec "$TOOLS_BIN/measure $measured $ROOT" $packages
+  group "race pass, part $part: largest memory (MiB) and time (s) of each package"
+  sort -k1,1 -rn "$measured"
+  awk '/^MemTotal:/ { print "memory of the machine (MiB):", int($2 / 1024) }' /proc/meminfo 2>/dev/null || true
+  endgroup
+  rm -f "$measured"
+}
 
-group "race pass: largest memory (MiB) and time (s) of each package"
-sort -k1,1 -rn "$measured"
-free -m
-endgroup
+if [ "$what" = all ] || [ "$what" = go ]; then
+  while IFS= read -r m; do
+    run_tests "go test in $m" "$m" ./...
+  done < <(modules)
+fi
+
+limit=330s
+if [ "$what" = race ]; then
+  race_part "$2"
+elif [ "$what" = all ]; then
+  for part in engine lifecycle engine-more rest; do
+    race_part "$part"
+  done
+fi
 
 if [ "${#failed[@]}" -ne 0 ]; then
   echo "test: FAILED (${failed[*]})"
