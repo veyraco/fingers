@@ -64,6 +64,7 @@ type watched struct {
 	binds  func()                         // called in front of every Bind
 	broken error
 	drops  time.Duration // the stream of the next command breaks after this long, and the command goes on
+	stays  bool          // every sandbox that is bound stays, though the run may start again
 }
 
 func (w *watched) did(what string) { w.log = append(w.log, what) }
@@ -113,7 +114,7 @@ func (w *watched) Bind(ctx context.Context, rc port.RunContext, from string, may
 	if w.binds != nil {
 		w.binds()
 	}
-	ref, err := w.SandboxBroker.Bind(ctx, rc, from, may)
+	ref, err := w.SandboxBroker.Bind(ctx, rc, from, may && !w.stays)
 	if err == nil {
 		w.did("bind")
 	}

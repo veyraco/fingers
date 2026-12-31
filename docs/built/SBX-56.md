@@ -36,7 +36,9 @@ Seen failing in CI:
 - run 52924111245: the four tests of a whole run (lost commands, another exit code, a holder that dies, an act that waits)
   while a lost call was planned without its origin, so that nothing ran again;
 - run 52925714440, commit "PROOF(test)", taken back: the tests of the bench (ten commands and five minutes, a command
-  that called a tool, other output, a silent sandbox), the lost time in the two limits, and the record that only grows.
+  that called a tool, other output, a silent sandbox), the lost time in the two limits, and the record that only grows;
+- runs 52930504787 and 52931256718, a second commit "PROOF(test)", taken back: the tests of `engine/loss_test.go` (first
+  run) and of `engine/sandbox/loss_test.go` (second run).
 
 ## What is not covered
 

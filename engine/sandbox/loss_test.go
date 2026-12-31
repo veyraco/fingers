@@ -3,7 +3,6 @@ package sandbox
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -47,13 +46,19 @@ func (b *bench) when(what func() bool, later time.Duration, fn func()) {
 	})
 }
 
-// began reports whether the run has so many sandboxes and the last one has begun so many commands.
-func (l *losing) began(boxes, ran int) func() bool {
-	return func() bool {
-		of := l.b.host.Sandboxes.Of(l.rc.Run)
-		return len(of) == boxes && len(of[boxes-1].Ran) == ran
+// commands is how often the broker was asked to run a command. A command that is lost leaves no other trace.
+func (l *losing) commands() int {
+	n := 0
+	for _, what := range l.b.broker.log {
+		if what == "bash" {
+			n++
+		}
 	}
+	return n
 }
+
+// sent reports whether the broker was asked to run a command so many times.
+func (l *losing) sent(n int) func() bool { return func() bool { return l.commands() == n } }
 
 func (l *losing) lose() { l.b.host.Sandboxes.Lose(l.rc.Run) }
 
@@ -63,18 +68,14 @@ func TestCutCommandIsSentOnceMore(t *testing.T) {
 	onBench(t, func(b *bench) {
 		b.taking(time.Minute)
 		l := b.losing()
-		b.when(l.began(1, 1), time.Second, l.lose)
-		b.when(l.began(2, 1), time.Second, l.lose)
+		b.when(l.sent(1), time.Second, l.lose)
+		b.when(l.sent(2), time.Second, l.lose)
 		result, err := l.does("bash", `{"command":"step"}`)
 		if err != nil || string(result.Body) == "step" {
 			t.Errorf("the command ends with %q and %v", result.Body, err)
 		}
-		var ran []int
-		for _, box := range b.host.Sandboxes.Of(l.rc.Run) {
-			ran = append(ran, len(box.Ran))
-		}
-		if len(ran) < 2 || !slices.Equal(ran[:2], []int{1, 1}) || slices.ContainsFunc(ran[2:], func(n int) bool { return n != 0 }) {
-			t.Errorf("the sandboxes ran %v commands", ran)
+		if n := l.commands(); n != 2 {
+			t.Errorf("the command was sent %d times, want 2", n)
 		}
 	})
 }
@@ -84,11 +85,11 @@ func TestLostRepeatStops(t *testing.T) {
 	onBench(t, func(b *bench) {
 		b.taking(10 * time.Second)
 		l := b.losing()
-		b.when(l.began(2, 2), time.Second, l.lose)
+		b.when(l.sent(4), time.Second, l.lose)
 		told := l.loses("first", "second")
 		boxes := b.host.Sandboxes.Of(l.rc.Run)
-		if len(boxes) != 3 || len(boxes[2].Ran) != 1 {
-			t.Errorf("the run had the sandboxes %+v", boxes)
+		if n := l.commands(); n != 4 || len(boxes) != 3 {
+			t.Errorf("commands were sent %d times, the sandboxes %+v", n, boxes)
 		}
 		for _, name := range []string{"first", "second"} {
 			if !strings.Contains(told, name+`"}`) {
@@ -104,11 +105,12 @@ func TestLostRepeatStops(t *testing.T) {
 // A sandbox that stays and is lost with unsaved changes keeps the run off spare machines, so its commands never run again.
 func TestLostSteadySandboxKeepsTheRunSteady(t *testing.T) {
 	onBench(t, func(b *bench) {
-		l := &losing{working: b.run(), made: map[core.Turn][]journal.ScriptCall{}}
+		l := b.losing()
+		b.broker.stays = true // the broker gives a machine that stays, though the run may start again
 		if _, err := l.does("bash", `{"command":"step"}`); err != nil {
 			t.Fatal(err)
 		}
-		b.host.Sandboxes.Spare()
+		b.broker.stays = false
 		l.lose()
 		if _, err := l.does("write", `{"path":"notes","content":"x"}`); err != nil {
 			t.Fatal(err)
@@ -142,7 +144,7 @@ func TestCutCommandThatCalledIsNamed(t *testing.T) {
 		l := b.losing()
 		create := journal.ScriptCall{Tool: "tasks__create", Effect: core.EffectNotRepeatable}
 		l.made[1] = []journal.ScriptCall{create, create}
-		b.when(l.began(1, 1), 30*time.Second, l.lose)
+		b.when(l.sent(1), 30*time.Second, l.lose)
 		if _, err := l.does("bash", `{"command":"make items"}`); err != nil {
 			t.Fatal(err)
 		}
@@ -152,7 +154,7 @@ func TestCutCommandThatCalledIsNamed(t *testing.T) {
 			t.Errorf("the model is told:\n%s", told)
 		}
 		boxes := b.host.Sandboxes.Of(l.rc.Run)
-		if l.redo == 0 || len(boxes) != 2 || len(boxes[1].Ran) != 0 {
+		if l.redo == 0 || len(boxes) != 2 || l.commands() != 1 {
 			t.Errorf("redo through %d, the sandboxes %+v", l.redo, boxes)
 		}
 	})
@@ -163,7 +165,7 @@ func TestLostTimeCountsFromTheCall(t *testing.T) {
 	onBench(t, func(b *bench) {
 		b.taking(10 * time.Minute)
 		l := b.losing()
-		b.when(l.began(1, 1), 4*time.Minute, func() { b.s.Abandon(l) })
+		b.when(l.sent(1), 4*time.Minute, func() { b.s.Abandon(l) })
 		if _, err := l.does("bash", `{"command":"step"}`); err != nil {
 			t.Fatal(err)
 		}
