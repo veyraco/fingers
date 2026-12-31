@@ -64,6 +64,7 @@ type sandbox struct {
 	seconds  int32 // set when it was given back
 	open     bool
 	released bool
+	cause    port.SandboxCause // why it does not run any more
 	files    map[string][]byte
 	saved    map[string][]byte // the files as the last Save left them, and what it took over from the one before
 	private  bool
@@ -136,12 +137,17 @@ func RunCommand(files map[string][]byte, p port.ToolPlan) port.ToolResult {
 	return result
 }
 
-// Lose ends the open sandbox of a run as a crash would: its files and its running commands are gone (FG39).
-func (b *Sandboxes) Lose(run core.RunID) {
+// Lose ends the open sandbox of a run as a host does that takes its machine away: its files and its running commands
+// are gone (FG39).
+func (b *Sandboxes) Lose(run core.RunID) { b.LoseAs(run, port.SandboxCauseMachineTaken) }
+
+// LoseAs is Lose for the given cause.
+func (b *Sandboxes) LoseAs(run core.RunID, cause port.SandboxCause) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, box := range b.boxes {
 		if box.ref.Run == run && box.open {
+			box.cause = cause
 			box.shut()
 		}
 	}
@@ -269,7 +275,7 @@ func (b *Sandboxes) holds(rc port.RunContext) (out port.SandboxState) {
 	defer b.mu.Unlock()
 	for _, box := range b.boxes {
 		if box.ref.Org == rc.Org && box.ref.Run == rc.Run {
-			out.Last, out.Open = box.ref, box.open
+			out.Last, out.Open, out.Cause = box.ref, box.open, box.cause
 		}
 	}
 	for _, c := range b.saves {
@@ -425,6 +431,7 @@ func (b *Sandboxes) release(sb port.SandboxRef) (int32, error) {
 	// A second that has begun is a second.
 	box.seconds = int32((b.rt.Steady() - box.opened + time.Second - 1) / time.Second)
 	box.released = true
+	box.cause = port.SandboxCauseClosed
 	box.shut()
 	return box.seconds, nil
 }

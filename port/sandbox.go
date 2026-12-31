@@ -68,7 +68,23 @@ type SandboxState struct {
 	Open       bool       // Last still runs, with its files
 	Checkpoint string     // the newest saved files of the run; empty = none
 	Position   uint64     // what Save was given for Checkpoint; 0 without one
+	// Cause says why Last does not run any more. It means nothing while Open is true. An adapter that cannot tell
+	// leaves SandboxCauseUnknown, and then nothing is run again.
+	Cause SandboxCause
 }
+
+// SandboxCause is why a sandbox no longer runs (FG39). Only the commands of a sandbox whose machine was taken away are
+// run again, and only their time is not counted.
+type SandboxCause uint8
+
+// The causes.
+const (
+	SandboxCauseUnknown      SandboxCause = iota // not known
+	SandboxCauseMachineTaken                     // the host took the machine back, or moved its work
+	SandboxCauseOutOfMemory                      // the sandbox used more memory than it may
+	SandboxCauseCrashed                          // the sandbox crashed
+	SandboxCauseClosed                           // closed by us: given back, or closed by the broker's own rules
+)
 
 // SandboxRef names the sandbox bound to one run (FG38, U15). What lets traffic reach the
 // sandbox is kept on the other side.
