@@ -115,9 +115,6 @@ func (a *actor) NoteStays(ctx context.Context) error { return a.noteUsed(ctx) }
 // noteUsed notes that the run stays off machines that may be taken back. When that is noted already nothing is written: a
 // note says whether a repeat is owed, and this one would say that none is.
 func (a *actor) noteUsed(ctx context.Context) error {
-	if a.spareUsed.Load() {
-		return nil
-	}
 	return a.noteSpare(ctx, runstate.SpareRecord{})
 }
 
@@ -262,9 +259,7 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 		case failed != nil && inside[at]:
 			continue // its row says that it did not run in a sandbox
 		case failed != nil:
-			c.Plan, c.Unplanned = port.ToolPlan{Tool: made.Tool, Sandbox: true}, true
-			out = append(out, c)
-			continue
+			return nil, ErrNoCommand
 		case !plan.Sandbox:
 			continue
 		}

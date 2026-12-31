@@ -167,7 +167,7 @@ func (b *batch) cut(key core.ToolKey) (d *commandDoor, busy bool) {
 		return nil, false
 	}
 	rest := d.queue
-	d.queue, d.cut, busy = nil, true, d.busy
+	rest, busy = nil, d.busy
 	b.mu.Unlock()
 	for _, q := range rest {
 		q.answers.Put(commandAnswer{err: ErrNoCommand})
@@ -289,7 +289,7 @@ func (a *actor) scriptCalled(ctx context.Context, b *batch, d *commandDoor, in E
 	h.deps = a.loop.tools.Nested()
 	h.deps.Tools = &scriptGateway{ToolGateway: a.e.d.Tools, h: h}
 	h.deps.Check, h.deps.Start, h.deps.WriteAnswer = h.commandCheck, h.starting, h.write
-	h.deps.Outside = a.scriptOutside
+	h.deps.Outside = a.outside
 	out, err := h.deps.Run(ctx, a.rc, a.fence, turn, calls, a.loop.earlier)
 	if errors.Is(err, ErrLost) || a.halt.lost() || err == nil && out.Verdict == toolcall.Fenced {
 		return fault(ErrLost)
