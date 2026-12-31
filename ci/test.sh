@@ -9,19 +9,6 @@
 . "$(dirname "$0")/lib.sh"
 go_env
 
-# TEMPORARY, taken back by the next commit: name the test that does not end.
-for t in "3m ./engine/sandbox" "3m ./engine" "4m -race ./engine/sandbox" "5m -race ./engine"; do
-  echo "=== DIAG $t"
-  out="$(mktemp)"
-  # shellcheck disable=SC2086
-  CGO_ENABLED=1 timeout -s KILL 360 go test -count=1 -v -timeout $t >"$out" 2>&1 || echo "=== DIAG failed $t (exit $?)"
-  grep -E '^ *--- FAIL|^ok|^FAIL|_test\.go:[0-9]+' "$out" | head -n 80
-  grep -E '^=== (RUN|CONT)' "$out" | tail -n 3
-  grep -A150 -m1 -E '^panic:|^fatal error:' "$out" | head -n 150
-  grep -B3 -A14 -E '^goroutine [0-9]+ .*(running|runnable|semacquire|sync\.Mutex)' "$out" | head -n 200
-done
-exit 1
-
 failed=()
 passed=0
 
