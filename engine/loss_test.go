@@ -12,6 +12,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/sim/kernel"
 )
 
@@ -68,6 +69,105 @@ func TestStayingIsNotedOnce(t *testing.T) {
 	if err := a.noteUsed(context.Background()); err != nil {
 		t.Error(err)
 	}
+}
+
+// lateStays holds the note that a run stays off spare machines back for a while, and keeps what was written, in order.
+type lateStays struct {
+	runstate.Store
+	rt      core.Runtime
+	written *[]bool // whether each note says that a repeat is owed
+}
+
+func (s lateStays) NoteSpare(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, n runstate.SpareRecord) error {
+	if !n.Repeating {
+		s.rt.Sleep(time.Second)
+	}
+	*s.written = append(*s.written, n.Repeating)
+	return s.Store.NoteSpare(ctx, f, org, run, n)
+}
+
+// A note that a run stays does not overtake the note that a repeat is owed, which a later holder has to find.
+func TestStayingDoesNotOvertakeAnOwedRepeat(t *testing.T) {
+	play(t, 5, 10*time.Minute, []fake.Tool{shell()}, func(r *rig) func() {
+		var written []bool
+		var m **member
+		_, m = r.terminalFor("a", 1, func(c *inside) {
+			a, rt := c.run.(*actor), (*m).rt
+			a.e.d.State = lateStays{Store: a.e.d.State, rt: rt, written: &written}
+			rt.Go("stays", func() {
+				if err := a.NoteStays(c.ctx); err != nil {
+					t.Error(err)
+				}
+			})
+			rt.Sleep(100 * time.Millisecond)
+			if err := a.NoteRepeat(c.ctx, time.Second); err != nil {
+				t.Error(err)
+			}
+			rt.Sleep(5 * time.Second)
+		})
+		j := r.place(nil)
+		check(r.script.Add(r.says("shell>one"), r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if len(written) == 0 || !written[len(written)-1] {
+				t.Errorf("the notes say that a repeat is owed: %v", written)
+			}
+		}
+	})
+}
+
+// The door of a command that is run again answers from the record alone: the same id, tool and arguments get the first
+// result, and everything else is refused and noted. No call is made.
+func TestReplayedScriptGetsOnlyWhatIsRecorded(t *testing.T) {
+	look := tool("look", core.EffectReads, 0)
+	play(t, 5, 10*time.Minute, []fake.Tool{shell(), look}, func(r *rig) func() {
+		var first core.ToolKey
+		var said string
+		ran := 0
+		r.terminalFor("a", 1, func(c *inside) {
+			if ran++; ran == 1 {
+				first, said = c.key, c.ask("1", "look", "a")
+				return
+			}
+			run := c.run.(LostWork)
+			refused := func(id, tool, target string) {
+				if _, err := c.askUnder(first, id, tool, target); !errors.Is(err, ErrNoCommand) {
+					t.Errorf("%s %s %s: %v", id, tool, target, err)
+				}
+			}
+			same := func() {
+				out, err := c.askUnder(first, "1", "look", "a")
+				if err != nil || string(out.Result.Body) != said {
+					t.Errorf("the replayed call got %q and %v, the first one %q", out.Result.Body, err, said)
+				}
+			}
+			refused("1", "look", "a") // the command has ended and no door is open
+
+			end := must(run.ReplayScript(first))
+			same()
+			same()
+			if end() {
+				t.Error("a replay that asks what it asked before missed something")
+			}
+			refused("1", "look", "a")
+
+			for _, more := range [][3]string{{"2", "look", "a"}, {"1", "look", "b"}, {"1", "shell", "a"}} {
+				end = must(run.ReplayScript(first))
+				refused(more[0], more[1], more[2])
+				if !end() {
+					t.Errorf("%v: nothing was noted as missed", more)
+				}
+			}
+		})
+		j := r.place(nil)
+		check(r.script.Add(r.says("shell>one"), r.says("shell>two"), r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if ran != 2 || r.count("call look") != 1 {
+				t.Errorf("%d commands, the tool was called %d times", ran, r.count("call look"))
+			}
+		}
+	})
 }
 
 const dug = "the beds are dug"

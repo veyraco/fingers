@@ -116,12 +116,16 @@ type actor struct {
 	redo          atomic.Uint32 // model steps of turns up to this one make good what was lost (port.StepRequest.Redo)
 	spareUsed     atomic.Bool   // no sandbox of the run stands on a machine that may be taken back any more
 	replaced      atomic.Uint32 // machines that were replaced and that no line of the journal says yet (FG39)
-	call          core.CallID   // the model call of the turn
-	asked         time.Duration
-	retryUntil    time.Duration
-	sentPool      string // the pool that the request of the model call in flight was built for
-	moves         int    // the moves of the route that the model call of the turn has met
-	spans         turnTimes
+	// noting holds one token: whoever notes something about spare machines on the row has it from the look at spareUsed to
+	// the end of the write, so that a note cannot overtake another one (repeat.go).
+	noting     core.Queue
+	replayed   atomic.Pointer[replayDoor] // the door of a command that is run again (command.go)
+	call       core.CallID                // the model call of the turn
+	asked      time.Duration
+	retryUntil time.Duration
+	sentPool   string // the pool that the request of the model call in flight was built for
+	moves      int    // the moves of the route that the model call of the turn has met
+	spans      turnTimes
 }
 
 func newActor(e *Engine, s *shardRuns, row runstate.RunRow, f core.Fence) *actor {
@@ -130,6 +134,8 @@ func newActor(e *Engine, s *shardRuns, row runstate.RunRow, f core.Fence) *actor
 		bell: e.d.RT.NewQueue(1), images: map[string]bool{}, totals: &journalv1.Totals{}, began: e.d.RT.Steady(),
 		rc: port.RunContext{Org: row.Org, Run: row.ID, Order: row.Order, Attempt: uint16(row.Attempt), Shard: row.RunShard},
 	}
+	a.noting = e.d.RT.NewQueue(1)
+	a.noting.Put(struct{}{})
 	a.box.seen, a.box.idle, a.acked = map[[16]byte]bool{}, -1, row.SignalApplied
 	a.state = store{Store: e.d.State, a: a}
 	a.live = live{rt: e.d.RT, to: e.d.Live, run: row.ID, length: e.c.LiveFrame}

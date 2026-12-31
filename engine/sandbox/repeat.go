@@ -26,8 +26,9 @@ import (
 //     spare machine again, so what is written off is never run later;
 //   - exactly the calls after the position of the stored files are run again, in their order, under their keys, and no model
 //     is asked;
-//   - a command whose code called a tool is not run again (journal.MayRepeat; a command that has ended has no door for its
-//     code any more, so one that only read is not run again either). A call that failed in planning ran nothing;
+//   - a command whose code made a call that changes something or is counted is not run again (journal.MayRepeat). One whose
+//     code only read is run again with a door that answers from the record alone (engine.LostWork.ReplayScript); code that
+//     asks for anything else than it did the first time gets no answer, and its command is named as lost;
 //   - a command without a result is sent once more at most, only after a spare sandbox, and only when the calls of its
 //     code allow it, which is asked after the door of the command was cut;
 //   - when the sandbox of the repeat is lost, the repeat stops: nothing runs a third time;
@@ -219,19 +220,24 @@ func (b *box) repeat(ctx, work context.Context) error {
 			return err
 		}
 		recorded += call.Took
-		planned := slices.ContainsFunc(made, func(c journal.ScriptCall) bool { return c.Effect != 0 })
-		if planned || call.Unplanned || i >= repeatCommands || recorded > repeatLongest || rt.Steady()-began >= repeatLongest {
+		if !journal.MayRepeat(made) || call.Unplanned || i >= repeatCommands || recorded > repeatLongest || rt.Steady()-began >= repeatLongest {
 			lost = append(lost, listed(call.Plan, made))
 			continue
+		}
+		end, err := run.ReplayScript(call.Key)
+		if err != nil {
+			return err
 		}
 		b.mu.Lock()
 		b.sentRepeat = opened
 		b.mu.Unlock()
 		var result port.ToolResult
-		if err := bounded(rt, work, repeatLongest-(rt.Steady()-began), func(ctx context.Context) (err error) {
+		err = bounded(rt, work, repeatLongest-(rt.Steady()-began), func(ctx context.Context) (err error) {
 			result, err = b.s.d.Broker.Exec(ctx, ref, call.Key, call.Plan)
 			return err
-		}); err != nil {
+		})
+		missed := end()
+		if err != nil {
 			if errors.Is(err, port.ErrSandboxGone) || work.Err() != nil || rt.Steady()-began < repeatLongest {
 				b.mu.Lock()
 				b.doubt = true
@@ -242,8 +248,8 @@ func (b *box) repeat(ctx, work context.Context) error {
 			continue
 		}
 		switch {
-		case call.Exit.Differs(engine.OutcomeOf(result)):
-			lost = append(lost, listed(call.Plan, nil))
+		case missed || call.Exit.Differs(engine.OutcomeOf(result)):
+			lost = append(lost, listed(call.Plan, made))
 		case call.Body != nil && !bytes.Equal(call.Body, result.Body):
 			changed = true
 		}
