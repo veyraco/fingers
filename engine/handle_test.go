@@ -108,7 +108,10 @@ func TestAStopEndsARunWhoseHandleDoesNotOpen(t *testing.T) {
 					}
 				})
 				return func() {
-					j.ended(core.OutcomeStopped)
+					// Not job.ended: a run that ends by its row alone has no close entry.
+					if row := j.row(); row.State != core.RunEnded || row.Outcome != core.OutcomeStopped {
+						t.Errorf("the run is %s with the outcome %s, want stopped", row.State, row.Outcome)
+					}
 					if got := j.kinds(); got != "" {
 						t.Errorf("the journal is %q", got)
 					}

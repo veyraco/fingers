@@ -1102,8 +1102,8 @@ func testAHandleThatDoesNotOpenWritesNothing(t *testing.T, mk Maker) {
 			if lost {
 				why = runstate.ErrHandleLost
 			}
-			w.must(w.db.SetHandleFault(org, r, why))
 			before, intervals := w.runRow(r), w.db.Intervals(org, r)
+			w.must(w.db.SetHandleFault(org, r, why))
 			_, beginErr := w.st.BeginRun(ctx, f, org, r)
 			_, readErr := w.st.Run(ctx, org, r)
 			for name, err := range map[string]error{"BeginRun": beginErr, "Run": readErr} {
@@ -1111,13 +1111,14 @@ func testAHandleThatDoesNotOpenWritesNothing(t *testing.T, mk Maker) {
 					t.Errorf("%s: %v, want the answer %v", name, err, why)
 				}
 			}
-			if after := w.runRow(r); after.State != before.State || !slices.Equal(w.db.Intervals(org, r), intervals) {
-				t.Errorf("the run went from %s to %s, or its intervals changed", before.State, after.State)
-			}
 			page, err := w.st.RunsOfShard(ctx, f, runstate.RunCursor{}, 10)
 			w.must(err)
 			if len(page) != 1 {
 				t.Errorf("the list holds %d runs, want 1", len(page))
+			}
+			w.must(w.db.SetHandleFault(org, r, nil)) // Run gives the row only with a handle that opens
+			if after := w.runRow(r); after.State != before.State || !slices.Equal(w.db.Intervals(org, r), intervals) {
+				t.Errorf("the run went from %s to %s, or its intervals changed", before.State, after.State)
 			}
 		})
 	}
@@ -1138,6 +1139,7 @@ func testAPlacedRunParksOnlyForItsHandle(t *testing.T, mk Maker) {
 	in.Reason = core.ParkHandleUnavailable
 	w.must(w.st.Park(ctx, f, in))
 	w.must(w.st.Park(ctx, f, in)) // the answer of the first one was lost
+	w.must(w.db.SetHandleFault(org, r, nil))
 	if row := w.runRow(r); row.State != core.RunParked || row.ParkReason != core.ParkHandleUnavailable {
 		t.Errorf("the run is %s for %s", row.State, row.ParkReason)
 	}
