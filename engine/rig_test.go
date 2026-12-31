@@ -33,6 +33,7 @@ const shards = 4
 
 // rig is one installation in the simulator: the stores, the fake host, and the engine copies that work for it.
 type rig struct {
+	beside bool // calls of one answer run beside a question about the rights
 	t      *testing.T
 	w      *kernel.World
 	db     *statemem.Database
@@ -240,8 +241,9 @@ func (r *rig) may(m *member, what string) {
 	if !m.k.Valid() && r.broken == nil {
 		r.broken = fmt.Errorf("%s starts %s without a lease", m.name, what)
 	}
-	// The tests with late answers have one call in an answer, so no other call may start beside a question.
-	if r.host.Access.Waiting() > 0 && r.broken == nil {
+	// The tests with late answers have one call in an answer, so no other call may start beside a question; a test with calls
+	// that run side by side says so (beside).
+	if !r.beside && r.host.Access.Waiting() > 0 && r.broken == nil {
 		r.broken = fmt.Errorf("%s starts %s before the answer about the rights", m.name, what)
 	}
 }

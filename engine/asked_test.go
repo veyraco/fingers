@@ -8,6 +8,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/sim/kernel"
 )
 
 // The tests of this file are about an answer about the rights of a run that comes late (Access.StillAllowed, RC93): nothing
@@ -210,6 +211,89 @@ func TestTheSaveOfTheFilesDoesNotWait(t *testing.T) {
 			j.ended(core.OutcomeFinished)
 			if len(saves) == 0 || from == 0 || saves[0]-from >= 10*time.Second {
 				t.Errorf("the question was late from %v on, and the files were saved at %v", from, saves)
+			}
+		}
+	})
+}
+
+// An answer can come in a moment in which the lease of the copy cannot be proved and the shard is not lost: what waited for
+// it starts only when the lease is proved again (FG29).
+func TestALateAnswerWaitsForTheProofOfTheLease(t *testing.T) {
+	play(t, 5, 5*time.Minute, nil, func(r *rig) func() {
+		m := r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says(allDone), r.says(allDone)))
+		r.host.Access.Late(10 * time.Second)
+		lapsed := false
+		// The first question is the one at the start of the turn. The one that is open 11 s later stands in front of the model step,
+		// behind the look at the lease there.
+		r.whenAsked("", 11*time.Second, func(rt core.Runtime) {
+			r.host.Access.Late(0)
+			// Four renewals hang for longer than the copy trusts its last one, and it is the only copy: the shard stays with it.
+			for n := range 4 {
+				r.w.OnPoint("a", "runstate/RenewLease", kernel.Delay(8*time.Second).OnlyNth(n+1))
+			}
+			rt.Sleep(8500 * time.Millisecond)
+			if _, holds := m.k.Fence(j.row().RunShard); !holds || m.k.Valid() || r.host.Access.Waiting() != 1 {
+				t.Errorf("holds %t, proved %t, %d open questions", holds, m.k.Valid(), r.host.Access.Waiting())
+			}
+			rt.Sleep(time.Second) // the answer has come
+			if n := r.count("model"); n != 0 || m.k.Valid() {
+				t.Errorf("%d model steps began, and the lease is proved: %t", n, m.k.Valid())
+			}
+			lapsed = true
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if !lapsed {
+				t.Error("the lease never lapsed")
+			}
+		}
+	})
+}
+
+// A question that ends because the shard leaves notes it for the run, although the task of the run goes on until its other
+// calls are over. When the shard is kept before that, the run goes on at once under the same epoch, and its time counts on.
+func TestARunWhoseQuestionSawTheHandoverGoesOnWhenTheShardIsKept(t *testing.T) {
+	look := looks(40 * time.Second)
+	look.Limit.Timeout = 2 * look.Takes
+	play(t, 5, 5*time.Minute, []fake.Tool{look}, func(r *rig) func() {
+		r.beside = true
+		m := r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("look>a", "look>b"), r.says(allDone), r.says(allDone)))
+		r.host.Access.Late(10 * time.Second)
+		var h *handing
+		went := false
+		// The first call runs, and the question in front of the second one is open.
+		r.whenAsked("call look", time.Second, func(rt core.Runtime) {
+			from, first := r.w.Now(), m.e.actors()[0]
+			began := first.began
+			h = m.lose(j)
+			rt.Sleep(2 * time.Second)
+			if n := r.host.Access.Waiting(); n != 0 {
+				t.Errorf("%d questions stand open 2 s after the shard began to leave", n)
+			}
+			if !h.keep() {
+				t.Error("the shard could not be kept while a call ran")
+			}
+			for now := m.e.actors(); len(now) == 0 || now[0] == first; now = m.e.actors() {
+				rt.Sleep(100 * time.Millisecond)
+			}
+			// The call had at most 39 s left, and the sweep comes every second.
+			if took := r.w.Now() - from; took > 42*time.Second {
+				t.Errorf("the run went on after %v", took)
+			}
+			if got := m.e.actors()[0].began; got != began {
+				t.Errorf("the run counts its time from %v, not from %v", got, began)
+			}
+			went = true
+		})
+		return func() {
+			h.kept(t)
+			j.ended(core.OutcomeFinished)
+			if epoch := j.row().LastEpoch; !went || epoch != 1 {
+				t.Errorf("the run went on: %t, under epoch %d", went, epoch)
 			}
 		}
 	})
