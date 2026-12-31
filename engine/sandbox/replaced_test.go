@@ -95,6 +95,7 @@ func TestStoredRunSaysThatItsMachineWasReplaced(t *testing.T) {
 				check(b.s.EndOfTurn(context.Background(), l))
 				b.rt.Sleep(time.Minute) // the save behind the turn
 				b.host.Sandboxes.LoseAs(l.rc.Run, c.cause)
+				b.rt.Sleep(b.s.d.HoldLongest + time.Minute) // the hold timer notices it while no call waits
 				if _, err := l.does("write", `{"path":"more","content":"y"}`); err != nil {
 					t.Error(err)
 				}
