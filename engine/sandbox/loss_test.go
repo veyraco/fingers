@@ -192,17 +192,20 @@ func TestNamesInTheNotice(t *testing.T) {
 	})
 }
 
-// A call of a lost command that cannot be planned a second time stops the repeat and is named; the run goes on.
+// A call of a lost command that cannot be planned a second time stops the repeat and is named; the run goes on. Only a
+// holder that did not see the command plans it again, so the first one dies.
 func TestCallThatCannotBePlannedAgain(t *testing.T) {
 	inOffice(t, 5, func(o *office) func() {
-		spares(o, 1)
+		spares(o, 1, 2)
 		j := o.place(7200)
 		j.says(0, runs("slow a"))
 		j.says(30*time.Second, reads("notes"))
+		j.says(0, reads("notes"))
 		j.says(0)
 		o.after(func() bool { return o.ended["slow a"] == 1 }, time.Second, func() {
 			o.gone = "bash"
 			o.host.Sandboxes.Lose(j.rc.Run)
+			o.w.Kill(j.holder().name)
 		})
 		return func() {
 			messages := j.finished()
