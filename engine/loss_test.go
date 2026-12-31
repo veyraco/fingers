@@ -10,6 +10,7 @@ import (
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/engine/script"
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
@@ -71,49 +72,82 @@ func TestStayingIsNotedOnce(t *testing.T) {
 	}
 }
 
-// lateStays holds the note that a run stays off spare machines back for a while, and keeps what was written, in order.
+// lateStays holds one kind of note about spare machines back for a while, and keeps what was written, in order.
 type lateStays struct {
 	runstate.Store
 	rt      core.Runtime
 	written *[]bool // whether each note says that a repeat is owed
+	late    bool    // the notes that are held back: those that say this
 }
 
 func (s lateStays) NoteSpare(ctx context.Context, f core.Fence, org core.OrgID, run core.RunID, n runstate.SpareRecord) error {
-	if !n.Repeating {
+	if n.Repeating == s.late {
 		s.rt.Sleep(time.Second)
 	}
 	*s.written = append(*s.written, n.Repeating)
 	return s.Store.NoteSpare(ctx, f, org, run, n)
 }
 
-// A note that a run stays does not overtake the note that a repeat is owed, which a later holder has to find.
+// A note that a run stays neither overtakes nor follows the note that a repeat is owed, which a later holder has to find.
+// Either of the two can ask for its turn first.
 func TestStayingDoesNotOvertakeAnOwedRepeat(t *testing.T) {
-	play(t, 5, 10*time.Minute, []fake.Tool{shell()}, func(r *rig) func() {
-		var written []bool
-		var m **member
-		_, m = r.terminalFor("a", 1, func(c *inside) {
-			a, rt := c.run.(*actor), (*m).rt
-			a.e.d.State = lateStays{Store: a.e.d.State, rt: rt, written: &written}
-			rt.Go("stays", func() {
-				if err := a.NoteStays(c.ctx); err != nil {
-					t.Error(err)
+	stays := func(ctx context.Context, a *actor) error { return a.NoteStays(ctx) }
+	owes := func(ctx context.Context, a *actor) error { return a.NoteRepeat(ctx, time.Second) }
+	for name, c := range map[string]struct {
+		first, second func(ctx context.Context, a *actor) error
+		late          bool   // the first note is held back: what it says of a repeat
+		want          []bool // the notes that are written
+	}{
+		"the run is noted as staying first": {first: stays, second: owes, late: false, want: []bool{false, true}},
+		"the repeat is noted first":         {first: owes, second: stays, late: true, want: []bool{true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 5, 10*time.Minute, []fake.Tool{shell()}, func(r *rig) func() {
+				var written []bool
+				var m **member
+				_, m = r.terminalFor("a", 1, func(in *inside) {
+					a, rt := in.run.(*actor), (*m).rt
+					a.e.d.State = lateStays{Store: a.e.d.State, rt: rt, written: &written, late: c.late}
+					rt.Go("first", func() {
+						if err := c.first(in.ctx, a); err != nil {
+							t.Error(err)
+						}
+					})
+					rt.Sleep(100 * time.Millisecond)
+					if err := c.second(in.ctx, a); err != nil {
+						t.Error(err)
+					}
+					rt.Sleep(5 * time.Second)
+				})
+				j := r.place(nil)
+				check(r.script.Add(r.says("shell>one"), r.says(allDone)))
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if !slices.Equal(written, c.want) {
+						t.Errorf("the notes say of an owed repeat %v, want %v", written, c.want)
+					}
 				}
 			})
-			rt.Sleep(100 * time.Millisecond)
-			if err := a.NoteRepeat(c.ctx, time.Second); err != nil {
-				t.Error(err)
-			}
-			rt.Sleep(5 * time.Second)
 		})
-		j := r.place(nil)
-		check(r.script.Add(r.says("shell>one"), r.says(allDone)))
-		return func() {
-			j.ended(core.OutcomeFinished)
-			if len(written) == 0 || !written[len(written)-1] {
-				t.Errorf("the notes say that a repeat is owed: %v", written)
-			}
-		}
-	})
+	}
+}
+
+// Arguments above the size that the record keeps are all recorded alike, so two of them cannot be told apart and a
+// replayed call with such arguments gets no result.
+func TestReplayedScriptRefusesArgumentsTooLargeToCompare(t *testing.T) {
+	large := func(target string) []byte {
+		return []byte(`{"target":"` + target + `"}` + strings.Repeat(" ", 512<<10))
+	}
+	tool, arguments, bad := script.Kept("look", large("a"))
+	d := &replayDoor{past: map[string]script.Past{"1": {
+		Tool: tool, Arguments: arguments, ArgumentsError: bad, Result: &port.ToolResult{},
+	}}}
+	if _, err := d.answer(ExternalCall{ID: "1", Tool: "look", Arguments: large("b")}); !errors.Is(err, ErrNoCommand) {
+		t.Errorf("a call with other large arguments: %v", err)
+	}
+	if !d.missed.Load() {
+		t.Error("nothing was noted as missed")
+	}
 }
 
 // The door of a command that is run again answers from the record alone: the same id, tool and arguments get the first
