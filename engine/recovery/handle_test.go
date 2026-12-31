@@ -145,3 +145,21 @@ func TestRecoveryReadsTheJobHandle(t *testing.T) {
 		})
 	})
 }
+
+// The owners of the tools are not asked without the job handle. A run that needs their answer and whose handle does not
+// open parks for it, and is not taken up again and again.
+func TestARunThatNeedsItsHandleParks(t *testing.T) {
+	play(t, 1, 2*time.Minute, []fake.Tool{sets(10 * time.Second)}, func(r *rig) func() error {
+		r.add("a", 1)
+		j := r.place(core.PriorityOrdered, r.answer("set>item:blue"))
+		r.when(func() bool { return len(j.changes()) == 1 }, time.Second, func() {
+			r.w.Kill("a")
+			j.lose(func(int) bool { return true })
+			check(r.db.SetHandleFault(r.org, j.run(), runstate.ErrHandle))
+			r.add("b", 2)
+		})
+		return func() error {
+			return errors.Join(j.parked(core.ParkHandleUnavailable), r.sound())
+		}
+	})
+}

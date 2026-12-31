@@ -58,7 +58,7 @@ func TestARunWhoseHandleDoesNotOpenParks(t *testing.T) {
 					j.resume()
 				})
 				return func() {
-					j.ended(core.OutcomeDone)
+					j.ended(core.OutcomeFinished)
 					if n := m.e.Stats().HandleParks; n != 1 {
 						t.Errorf("%d parks for a handle are counted", n)
 					}
@@ -81,7 +81,7 @@ func TestAHandleThatOpensAgainKeepsTheRun(t *testing.T) {
 			check(r.db.SetHandleFault(r.org, j.rc.Run, nil))
 		})
 		return func() {
-			j.ended(core.OutcomeDone)
+			j.ended(core.OutcomeFinished)
 			if n := m.e.Stats().HandleParks; n != 0 {
 				t.Errorf("%d parks for a handle are counted", n)
 			}
@@ -128,7 +128,7 @@ func TestAnotherErrorOfTheStoreParksNothing(t *testing.T) {
 		j := r.place(nil)
 		check(r.script.Add(r.says("done")))
 		return func() {
-			j.ended(core.OutcomeDone)
+			j.ended(core.OutcomeFinished)
 			if n := m.e.Stats().HandleParks; n != 0 || begins != 3 {
 				t.Errorf("%d parks for a handle, %d tries to begin", n, begins)
 			}
