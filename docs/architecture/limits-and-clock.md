@@ -274,6 +274,7 @@ These are the numbers of `engine/sandbox`. [sandbox.md](sandbox.md) says what ha
 | Longest other call to the broker, without those that run a tool | 10 s, guess | `askFor` | |
 | Tries of a release | 5, guess | `releaseTries` | |
 | Look whether a waiting call has been given up, or the lease can be proved again | 1 s, guess | `look` | No task can wait for a context or a lease |
+| Saving the files before an act outside, on a machine that may be taken back | 3 tries, 1 min in all | `leaveSaves`, `leaveFor` | No act begins on such a machine |
 | The end of a sandbox when its run parks or ends | 60 s in all, guess | `endFor` | A broker that hangs keeps no run from ending |
 | Part of it that is left when the broker is cut off | 5 s, guess | `endRest` | To notice it and to note the seconds |
 | Memory of a run that parked or ended, or has no sandbox | 10 min, guess | `forgetFor` | |

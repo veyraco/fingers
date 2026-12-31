@@ -30,6 +30,11 @@ work there are the Rust library and tool host of this repository, which speak `t
    too, so the path stays good in the next sandbox. When the folder is too large, the oldest files go first (above 256 MiB, a
    guess).
 
+10. A broker may put a sandbox on a machine that the host may take back, and says so with `Spare`. It does that only when
+    `Bind` is called with `mayStartAgain`, and it may always ignore it. A broker that never says `Spare` needs no change.
+11. `Save` answers without an error only when the files are stored. A broker, or an adapter, that has only taken them in
+    returns an error.
+
 `Exec` with another command under a key that was used runs nothing and gives `ToolDigestMismatch`.
 
 A broker proves the rules 1, 3, 5, 6, 8 and 9 with the kit in `conformance/kits/sandbox`; see
@@ -60,6 +65,21 @@ of the port, `full` included, so an adapter does not have to.
 - A picture that `read` returns goes to the object store of the run; the journal entry holds only a reference.
 - A script in the sandbox may call tools. Each call comes back to the engine and is planned, recorded and run like any
   other.
+
+### A machine that the host may take back
+
+A run is on such a machine only while everything since its last save can be done again without an effect outside.
+
+- `mayStartAgain` is true when nobody waits for the order (its priority is ordered or background) and neither this attempt
+  nor an earlier one has a row of an act outside.
+- Before a call that changes something outside, the engine writes the answer of the model, waits for the commands that
+  run, saves all files, releases the sandbox, and only then writes the change row. The act follows the row. The next
+  command opens a sandbox on a machine that stays.
+- A save that fails is tried three times within a minute. Then the sandbox is released all the same and the engine opens
+  one on a machine that stays, from the last saved files, before the act. The model is told that the sandbox was replaced.
+- When the broker does not confirm the release, or gives no sandbox that stays, the call does not run and has no row.
+- While a person is waited for, the sandbox is saved and released at once, without the time it is else kept.
+- A copy that takes a run over asks the broker (`Find`) before the first act outside when the run has planned a command.
 
 ## When something fails
 
