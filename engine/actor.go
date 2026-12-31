@@ -472,9 +472,7 @@ func (a *actor) begin() error {
 	a.takenUp = (a.taken != nil || p.begun) && slices.ContainsFunc(rows, func(c runstate.ChangeRow) bool {
 		return c.Sandbox && c.Key.Run == a.ref.Run
 	})
-	if slices.ContainsFunc(rows, actsOutside) {
-		a.acted.Store(true)
-	}
+	_ = slices.ContainsFunc(rows, actsOutside)
 	a.prepareLoop(rows)
 	for _, digest := range p.repeated {
 		a.loop.tools.Repeated(a.ref.Run, rows, digest)
