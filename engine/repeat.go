@@ -215,10 +215,15 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 	}
 	for at, c := range found {
 		call := calls[at].call
-		plan, failed := toolcall.PlanCall(ctx, a.e.d.Tools, a.rc, a.loop.tools.Limits, &catalogue, port.ToolCall{
+		// Planned as the loop planned it: the gateway looks at where a call comes from.
+		made := port.ToolCall{
 			Number: uint16(call.GetNumber()), ProviderID: call.GetProviderId(), Tool: call.GetTool(),
-			Arguments: bytes.Clone(call.GetArguments()),
-		})
+			Arguments: bytes.Clone(call.GetArguments()), Origin: port.OriginEngineLoop,
+		}
+		if a.rc.Loop == core.LoopSDK {
+			made.Origin, made.ExternalID = port.OriginSDKLoop, made.ProviderID
+		}
+		plan, failed := toolcall.PlanCall(ctx, a.e.d.Tools, a.rc, a.loop.tools.Limits, &catalogue, made)
 		if failed != nil {
 			return nil, fmt.Errorf("engine: the call %s cannot be planned a second time: %s", c.Key, failed.Body)
 		}

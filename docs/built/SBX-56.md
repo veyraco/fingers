@@ -29,6 +29,8 @@ What the engine does is in [sandbox.md](../architecture/sandbox.md).
 ## What is not covered
 
 - A command that ended and whose code only read through tools is not run again: no door is open for its code any more.
+- After a repeat that ran commands and reached its end the model is told nothing. When there was nothing to run again,
+  the notice about the replaced sandbox stays.
 - Every loss of a spare machine is repeated. The port does not say why a sandbox is gone.
 - Lost time is measured on the holder's steady clock; the store limits it to the held time. After a takeover it counts
   from the start of the repeat by the new holder.

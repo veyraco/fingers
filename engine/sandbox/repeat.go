@@ -172,7 +172,9 @@ func (b *box) repeat(ctx, work context.Context) error {
 	// Also after a stop: what was not run again is not run again later either.
 	b.toRepeat = false
 	b.mu.Unlock()
-	b.store(ctx, work)
+	if len(calls) > 0 {
+		b.store(ctx, work)
+	}
 	var redo core.Turn
 	if lost != nil {
 		redo = lossTurn + (lossTurn - core.Turn(stored>>16))
@@ -190,7 +192,12 @@ func (b *box) repeat(ctx, work context.Context) error {
 	defer b.mu.Unlock()
 	b.noted, b.repeating, b.lostAt = false, false, 0
 	b.rerun = lost == nil
-	b.news = lost != nil
+	switch {
+	case lost != nil:
+		b.news = true
+	case len(calls) > 0: // the files are as they were, so there is nothing to tell about another sandbox
+		b.news = false
+	}
 	if lost != nil {
 		b.notes = append(b.notes, prompt.SandboxCommandsLost(strings.Join(lost, "\n")))
 	}

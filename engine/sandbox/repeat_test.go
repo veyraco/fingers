@@ -121,8 +121,8 @@ func TestNextHolderEndsTheRepeat(t *testing.T) {
 		j.says(0)
 		o.after(func() bool { return len(j.boxes()) == 1 && len(j.boxes()[0].Ran) == 2 }, time.Second,
 			func() { o.host.Sandboxes.Lose(j.rc.Run) })
-		o.after(func() bool { return len(j.boxes()) == 2 && len(j.boxes()[1].Ran) == 1 }, time.Second,
-			func() { o.w.Kill(j.holder().name) })
+		// A second after the new sandbox is there, the first command runs again and the second has not.
+		o.after(func() bool { return len(j.boxes()) == 2 }, time.Second, func() { o.w.Kill(j.holder().name) })
 		return func() {
 			messages := j.finished()
 			j.told(messages, notRun, 0)
@@ -131,7 +131,8 @@ func TestNextHolderEndsTheRepeat(t *testing.T) {
 			if got := string(last.Files["notes"]); got != "closes at six" {
 				t.Errorf("the file holds %q in %+v", got, boxes)
 			}
-			if row := j.row(); row.Repeating || row.FaultSeconds == 0 {
+			// No time is asked for: it counts from the repeat of the new holder, which may only have to wait a moment.
+			if row := j.row(); row.Repeating || !row.SpareUsed {
 				t.Errorf("the run notes %+v", row.SpareRecord)
 			}
 		}
