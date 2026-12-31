@@ -370,7 +370,7 @@ func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 		}
 		// A question of an earlier run of the script that is planned now as more than its entry says gets a second entry, so
 		// that the next holder counts the change and no command is run again by what the first entry said.
-		if _, stands := h.journaled[c.Number]; stands {
+		if was, stands := h.journaled[c.Number]; stands && !was.Outgrown(said) {
 			continue
 		}
 		h.journaled[c.Number] = said
