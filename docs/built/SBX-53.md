@@ -11,6 +11,7 @@ A sandbox broker may put a sandbox on a machine that the host may take back. Thi
 | The inputs of `mayStartAgain`, the optional interface `engine.SpareSandbox` | `engine/spare.go` |
 | Save, release, then row and act | `toolcall/plan.go`, `toolcall/execute.go`, `engine/sandbox/spare.go` |
 | No time of keeping while a person is waited for | `engine/check.go`, `Sessions.Rest` |
+| Leaving and that release run in a task of their own, so a stop or a loss ends the wait | `engine/spare.go` (`actor.aside`) |
 | `port.SpareSandboxBroker`: a broker says that it has such machines at all | `port/sandbox.go` |
 | A broker can be told to say `Spare` | `fake/sandbox.go` |
 | A sandbox bound without `mayStartAgain` is never spare | `conformance/kits/sandbox` |
@@ -21,6 +22,10 @@ What the engine does is in [sandbox.md](../architecture/sandbox.md).
 
 - That a run has acted outside is read from its change rows, which are written after the machine was left. No new field
   of the run store was needed.
+- Every copy that takes a run over counts an older sandbox as possible, whether or not the run has a row of a command:
+  a tool that only reads opens one and writes no row.
+- A wait for leaving that was given up gives no row and no act. The broker call goes on and keeps the turn of the
+  sandbox until it is over. A sandbox whose files were not stored is not released then.
 - A release that the broker does not confirm refuses the call. A call that does not run is better than an act from a
   machine that may still be running the sandbox.
 - A broker says with `MayGiveSpare` that it has such machines. Without that a copy that takes a run over would have to ask
@@ -30,7 +35,8 @@ What the engine does is in [sandbox.md](../architecture/sandbox.md).
 ## How it is tested
 
 `engine/sandbox/spare_test.go` runs whole runs in the simulator and checks the order of save, release, row and act, a
-save that always fails, a sandbox that is lost before the act, a takeover after an act, and a wait for a person.
+save that always fails, a sandbox that is lost before the act, a takeover after an act and one after a read, a wait for a
+person, and a stop while the broker hangs.
 `engine/spare_test.go` has the table of `mayStartAgain`. The kit of brokers has a broker that says `Spare` when it may
 not.
 
@@ -47,8 +53,6 @@ The schedules of the simulator were compared by a test that was taken out again:
   stored mark that keeps a run off such machines after it was taken or moved, without an act outside.
 - A tool that a script inside the sandbox calls through the engine: this repository has no door for that yet.
 - After three failed saves, the files written since the last save are lost.
-- A copy that takes over a run whose commands left no row (it only read files) does not ask the broker before an act. A
-  sandbox that an older copy left holds nothing unsaved then; it is left when a later act finds it.
 - When a broker stops saying `MayGiveSpare` while sandboxes on such machines are open, a copy that takes a run over does
   not ask for them before an act.
 - The new header needs a release of the `dialect` module before the host can use it.

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"sync/atomic"
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
@@ -10,7 +11,9 @@ import (
 
 // SpareSandbox is a SandboxSession whose sandboxes may stand on a machine that the host may take back
 // (port.SandboxRef.Spare, FG38, FG39). A session
-// that is none has no such sandboxes. Both methods are called on the task of the run.
+// that is none has no such sandboxes. OnSpare is called on the task of the run; Leave and Rest run in a task of their
+// own, which the run waits for as for a tool (actor.aside). Their context ends when the run is stopped or lost, or
+// no longer waits.
 type SpareSandbox interface {
 	// OnSpare reports whether the run has, or may have, an open sandbox on such a machine. It asks nobody.
 	OnSpare(r Run) bool
@@ -37,8 +40,8 @@ func (a *actor) MayStartAgain() bool {
 	return (p == core.PriorityOrdered || p == core.PriorityBackground) && !a.acted.Load()
 }
 
-// MayHaveSandbox reports to the sandbox session whether an older holder of the run may have left a sandbox open with work
-// in it: it did, when it planned a command there.
+// MayHaveSandbox reports to the sandbox session whether an older holder of the run may have left a sandbox open. Any
+// older holder may have: a sandbox that a tool only read in has no row that would tell.
 func (a *actor) MayHaveSandbox() bool { return a.takenUp }
 
 // outside is toolcall.Deps.Outside: before an act outside has its row, the run leaves a machine that the host may take
@@ -49,11 +52,70 @@ func (a *actor) outside() func(context.Context) (string, error) {
 	if !ok || !spare.OnSpare(a) {
 		return nil
 	}
-	return func(ctx context.Context) (string, error) {
-		left, err := spare.Leave(ctx, a)
-		if err != nil || left {
-			return "", err
+	return func(context.Context) (string, error) {
+		var left bool
+		ended, failed := a.aside(a.e.d.RT.NewQueue(1), nil, func(ctx context.Context) (err error) {
+			left, err = spare.Leave(ctx, a)
+			return err
+		})
+		if !ended {
+			return "", a.halt.err() // the wait was given up: no row, and nothing acts
+		}
+		if failed != nil || left {
+			return "", failed
 		}
 		return texts.Get("engine/tool_service_failed.txt"), nil
 	}
+}
+
+// rest is called when a person is about to be waited for: no hold time on a machine that may be taken back. The wait for
+// it ends also when come reports true.
+func (a *actor) rest(come func() bool) {
+	spare, ok := a.e.h.Sandbox.(SpareSandbox)
+	if !ok || !spare.OnSpare(a) {
+		return
+	}
+	// The only error is a panic of the session, which aside has noted: the sandbox then stays for its hold time.
+	_, _ = a.aside(a.bell, come, func(ctx context.Context) error {
+		spare.Rest(ctx, a)
+		return nil
+	})
+}
+
+// aside runs do in a task of its own and waits for it as for a tool: until it has ended, until the stop grace after a
+// stop, until a loss, or until come, which may be nil, reports true. ended reports whether do has ended, and only then
+// is failed what do returned, or its panic. A do that was given up goes on, with a context that has ended. Whatever
+// can end the wait rings wake.
+func (a *actor) aside(
+	wake core.Queue, come func() bool, do func(context.Context) error,
+) (ended bool, failed error) {
+	rt := a.e.d.RT
+	ctx, cancel := context.WithCancel(a.halt.work)
+	defer cancel()
+	var done, over atomic.Bool
+	var result error
+	giveUp := func() {
+		over.Store(true)
+		wake.Put(nil)
+	}
+	defer a.halt.on(func(why halted) {
+		if why == byStop {
+			rt.After(a.e.c.StopGrace, giveUp)
+			return
+		}
+		giveUp()
+	})()
+	rt.Go("engine/spare", func() {
+		result = guarded(func() error { return do(ctx) })
+		a.e.caught(result)
+		done.Store(true)
+		wake.Put(nil)
+	})
+	for !done.Load() {
+		if over.Load() || come != nil && come() {
+			return false, nil
+		}
+		wake.Take(-1)
+	}
+	return true, result
 }

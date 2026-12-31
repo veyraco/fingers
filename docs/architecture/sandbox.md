@@ -80,7 +80,11 @@ A run is on such a machine only while everything since its last save can be done
   one on a machine that stays, from the last saved files, before the act. The model is told that the sandbox was replaced.
 - When the broker does not confirm the release, or gives no sandbox that stays, the call does not run and has no row.
 - While a person is waited for, the sandbox is saved and released at once, without the time it is else kept.
-- A copy that takes a run over asks the broker (`Find`) before the first act outside when the run has planned a command.
+- Leaving, and the release before a person is waited for, run in a task of their own, which the run waits for as for a
+  tool: a stop ends the wait after the stop grace, a loss at once, and the second also ends with the yes. When the wait
+  to leave was given up, the call has no row and nothing acts.
+- A copy that takes a run over asks the broker (`Find`) before the first act outside, also when the older holder only
+  read in the sandbox and so planned no change there.
 
 ## When something fails
 

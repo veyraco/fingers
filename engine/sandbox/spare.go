@@ -125,7 +125,10 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 	if !spare {
 		return true, nil
 	}
-	stored := b.store(work)
+	stored := b.store(ctx, work)
+	if err := ctx.Err(); err != nil && !stored {
+		return false, err // nobody waits any more: the sandbox is not given back with its files unsaved
+	}
 	released, err := b.abandon(ctx, work)
 	if err != nil || !released {
 		return false, err
@@ -142,20 +145,20 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 	return true, nil
 }
 
-// store saves all files, leaveSaves times at most and within leaveFor, and reports whether they are stored. The caller has
-// the turn.
-func (b *box) store(ctx context.Context) bool {
+// store saves all files, leaveSaves times at most and within leaveFor, and reports whether they are stored. No further try
+// begins once ctx, that of the wait for it, has ended. The caller has the turn.
+func (b *box) store(ctx, work context.Context) bool {
 	rt := b.s.d.RT
 	b.mu.Lock()
 	ref := b.ref
 	b.mu.Unlock()
 	until := rt.Steady() + leaveFor
-	for try := 0; try < leaveSaves && ctx.Err() == nil && rt.Steady() < until; try++ {
+	for try := 0; try < leaveSaves && ctx.Err() == nil && work.Err() == nil && rt.Steady() < until; try++ {
 		if try > 0 {
 			rt.Sleep(pause(try - 1))
 		}
 		var name string
-		err := bounded(rt, ctx, max(until-rt.Steady(), 0), func(ctx context.Context) (err error) {
+		err := bounded(rt, work, max(until-rt.Steady(), 0), func(ctx context.Context) (err error) {
 			name, err = b.s.d.Broker.Save(ctx, ref, true)
 			return err
 		})
@@ -222,7 +225,7 @@ func (s *Sessions) Rest(ctx context.Context, r engine.Run) {
 	b.mu.Lock()
 	rest := b.running == 0 && b.bound && b.ref.Spare
 	b.mu.Unlock()
-	if rest && b.store(work) {
+	if rest && b.store(ctx, work) {
 		_, _ = b.abandon(ctx, work) // a copy that lost the run leaves the sandbox to the next holder
 	}
 }
