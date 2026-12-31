@@ -155,8 +155,11 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 func (b *box) store(ctx, work context.Context) bool {
 	rt := b.s.d.RT
 	b.mu.Lock()
-	ref, at := b.ref, b.position
+	ref, at, given := b.ref, b.position, b.selfGone
 	b.mu.Unlock()
+	if given { // given up and not released yet: it is only released
+		return false
+	}
 	until := rt.Steady() + leaveFor
 	for try := 0; try < leaveSaves && ctx.Err() == nil && work.Err() == nil && rt.Steady() < until; try++ {
 		if try > 0 {
