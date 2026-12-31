@@ -70,6 +70,58 @@ func TestAnOlderJournalHoldsNoScriptCalls(t *testing.T) {
 	}
 }
 
+// A question whose plan said later that it changes something, or that it is counted, has a second entry under its number.
+// It is one call of the list, as the second entry has it, and the mark is read from the journal.
+func TestASecondEntryOfAQuestion(t *testing.T) {
+	second := asked(100, "a", "look", core.EffectReads)
+	second.Call.Counted = uint32(core.MoneyYes)
+	first := asked(100, "a", "look", core.EffectReads)
+	first.Call.Counted = uint32(core.MoneyNo)
+	calls, err := journal.ScriptCallsOf([]journal.Entry{
+		scriptEntry(t, &journalv1.ScriptCalls{Turn: 1, Parent: 1, Calls: []*journalv1.ScriptCall{first}}),
+		scriptEntry(t, &journalv1.ScriptCalls{Turn: 1, Parent: 1, Calls: []*journalv1.ScriptCall{second}}),
+	}, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []journal.ScriptCall{
+		{Number: 100, ExternalID: "a", Tool: "look", Effect: core.EffectReads, Counted: core.MoneyYes},
+	}
+	if !slices.Equal(calls, want) || journal.MayRepeat(calls) {
+		t.Errorf("the calls are %v, want %v", calls, want)
+	}
+}
+
+// What a later plan of a question has to say for a second entry to be written.
+func TestOutgrown(t *testing.T) {
+	plan := func(effect core.EffectKind, counted core.Money) journal.ScriptCall {
+		return journal.ScriptCall{Effect: effect, Counted: counted}
+	}
+	failed := journal.ScriptCall{}
+	read, counted := plan(core.EffectReads, core.MoneyNo), plan(core.EffectReads, core.MoneyYes)
+	change := plan(core.EffectRepeatable, core.MoneyNo)
+	for name, c := range map[string]struct {
+		was, next journal.ScriptCall
+		want      bool
+	}{
+		"a read, then a change":            {read, change, true},
+		"no plan, then a change":           {failed, change, true},
+		"a read, then counted":             {read, counted, true},
+		"no plan, then counted":            {failed, counted, true},
+		"no plan, then an uncounted read":  {failed, read, false},
+		"a counted read, then a change":    {counted, change, true},
+		"a counted read, then the same":    {counted, counted, false},
+		"a read without the mark, counted": {plan(core.EffectReads, 0), counted, false},
+		"a change, then counted":           {change, counted, false},
+		"a change, then a read":            {change, read, false},
+		"a read, then no plan":             {read, failed, false},
+	} {
+		if got := c.was.Outgrown(c.next); got != c.want {
+			t.Errorf("%s: outgrown is %v, want %v", name, got, c.want)
+		}
+	}
+}
+
 // A command is run again by the engine only when no call of its code changes something and none is counted. A call that
 // nobody marked, as in an older entry, counts.
 func TestMayRepeat(t *testing.T) {

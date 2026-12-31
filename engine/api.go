@@ -386,7 +386,8 @@ type ExternalCall struct {
 }
 
 // ScriptRecords is what a Run whose journal can be read answers besides (TL18): which calls the code of a command made. A
-// command whose code made a call that changes something must not be run a second time.
+// command whose code made a call that changes something or is counted must not be run a second time by the engine:
+// journal.MayRepeat over these calls is the one question about that.
 type ScriptRecords interface {
 	ScriptCalls(command core.ToolKey) ([]journal.ScriptCall, error)
 }

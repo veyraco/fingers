@@ -193,7 +193,7 @@ func (a *actor) scriptCalled(ctx context.Context, b *batch, d *commandDoor, in E
 			switch {
 			case q.Result != nil:
 				d.done[q.ExternalID] = *q.Result
-			case past.changing[q.Number]:
+			case past.journaled[q.Number].Changes():
 				d.open[q.ExternalID] = q.Number
 			}
 		}
@@ -219,8 +219,12 @@ func (a *actor) scriptCalled(ctx context.Context, b *batch, d *commandDoor, in E
 	calls := []port.ToolCall{{
 		Number: number, ExternalID: in.ID, Tool: in.Tool, Arguments: in.Arguments, Origin: port.OriginSandboxScript,
 	}}
+	journaled := map[uint16]journal.ScriptCall{}
+	if again {
+		journaled[number] = journal.ScriptCall{Effect: core.EffectRepeatable} // its entry says that it changes something
+	}
 	h := &scriptHost{
-		a: a, b: b, turn: turn, parent: parent, sent: map[uint16]bool{}, journaled: map[uint16]bool{number: again},
+		a: a, b: b, turn: turn, parent: parent, sent: map[uint16]bool{}, journaled: journaled,
 		calls: calls, begun: a.e.d.RT.Steady(),
 	}
 	h.deps = a.loop.tools.Nested()
