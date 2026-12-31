@@ -1297,7 +1297,11 @@ type ToolCall struct {
 	// The tool that ran, when the call was planned under another name than the model wrote: the
 	// call went through the general tool of the catalogue. Empty otherwise, and in an entry that
 	// was written before the field, whose call counts under the written name.
-	PlannedTool   string `protobuf:"bytes,12,opt,name=planned_tool,json=plannedTool,proto3" json:"planned_tool,omitempty"`
+	PlannedTool string `protobuf:"bytes,12,opt,name=planned_tool,json=plannedTool,proto3" json:"planned_tool,omitempty"`
+	// Whether the call costs credits or is a call of an app: the numbers of core.Money (1 no,
+	// 2 yes, 3 not known), from the plan. 0 is not known too, as in an entry that was written
+	// before the field. Whatever is not 1 counts as yes.
+	Counted       uint32 `protobuf:"varint,13,opt,name=counted,proto3" json:"counted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1414,6 +1418,13 @@ func (x *ToolCall) GetPlannedTool() string {
 		return x.PlannedTool
 	}
 	return ""
+}
+
+func (x *ToolCall) GetCounted() uint32 {
+	if x != nil {
+		return x.Counted
+	}
+	return 0
 }
 
 // Results is entry kind 3: the tool results of one turn.
@@ -3409,7 +3420,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\tReasoning\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\fR\x04text\x12\x16\n" +
 	"\x06opaque\x18\x02 \x01(\fR\x06opaque\x12\x1a\n" +
-	"\bredacted\x18\x03 \x01(\bR\bredacted\"\xcf\x02\n" +
+	"\bredacted\x18\x03 \x01(\bR\bredacted\"\xe9\x02\n" +
 	"\bToolCall\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\rR\x06number\x12\x1f\n" +
 	"\vprovider_id\x18\x02 \x01(\tR\n" +
@@ -3424,7 +3435,8 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x0farguments_error\x18\n" +
 	" \x01(\tR\x0eargumentsError\x12\x1c\n" +
 	"\tnamespace\x18\v \x01(\tR\tnamespace\x12!\n" +
-	"\fplanned_tool\x18\f \x01(\tR\vplannedTool\"\xd2\x01\n" +
+	"\fplanned_tool\x18\f \x01(\tR\vplannedTool\x12\x18\n" +
+	"\acounted\x18\r \x01(\rR\acounted\"\xd2\x01\n" +
 	"\aResults\x12\x12\n" +
 	"\x04turn\x18\x01 \x01(\rR\x04turn\x12>\n" +
 	"\aresults\x18\x02 \x03(\v2$.veyra.fingers.journal.v1.CallResultR\aresults\x12!\n" +
