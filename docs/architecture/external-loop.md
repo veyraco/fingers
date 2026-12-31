@@ -60,8 +60,8 @@ since the last batch. When there are none, it is the text `engine/loop_continues
   Only the mark that the engine sets on its own result in the journal says so (`CallResult.aborted`). A tool that answers with
   the text `loop/aborted.txt` has used its yes, whatever its status and its label are. An entry from before the mark counts as
   the answer of a tool, so a person may be asked once more.
-- **A script names the call whose code asks** (`parent_key`, TL18). The loop of an SDK leaves it empty. The engine does not read it
-  yet.
+- **A script names the call whose code asks** (`parent_key`, TL18). The loop of an SDK leaves it empty. The engine serves the
+  call while that command runs; else the answer is `unavailable`.
 
 ## The mirrored session
 

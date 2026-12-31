@@ -1,6 +1,7 @@
 # Proposal FX-29-2: tool calls of a script in the sandbox
 
-**Status: open.** `Engine.ExternalToolCall` refuses such calls with `ErrNotBuilt` until this is decided.
+**Status: decided, the first way** (entries of their own in the journal, kind `script_calls`). Built: [FX-54](../built/FX-54.md). The
+text below is the proposal as it was written.
 
 ## The question
 

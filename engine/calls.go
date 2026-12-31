@@ -177,7 +177,7 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 			}
 			b.tell(aborted)
 			return nil, nil
-		case b.fault != nil && isEnding(b.fault): // of a call of the code of a command (asked)
+		case b.fault != nil && isEnding(b.fault): // of a call of the code of a command (scriptCalled)
 			b.tell(nil)
 			return b.fault, nil
 		case b.fault != nil:

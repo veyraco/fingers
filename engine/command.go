@@ -154,15 +154,15 @@ func (l *loop) serve(b *batch, d *commandDoor, over func() bool) {
 		func() {
 			answer := commandAnswer{err: ErrNoCommand} // what the caller gets when answering ends in a panic
 			defer func() { q.answers.Put(answer) }()
-			answer.result, answer.err = l.h.asked(b.ctx, b, d, q.in)
+			answer.result, answer.err = l.h.scriptCalled(b.ctx, b, d, q.in)
 		}()
 	}
 	b.shut(d)
 }
 
-// asked runs one call of the code of a command. What ends the run is kept in batch.fault, and the code is told to stop;
+// scriptCalled runs one call of the code of a command. What ends the run is kept in batch.fault, and the code is told to stop;
 // the run ends when the command has.
-func (a *actor) asked(ctx context.Context, b *batch, d *commandDoor, in ExternalCall) (ExternalResult, error) {
+func (a *actor) scriptCalled(ctx context.Context, b *batch, d *commandDoor, in ExternalCall) (ExternalResult, error) {
 	told := ExternalResult{Result: *errorResult(texts.Get("loop/aborted.txt")), Stop: true}
 	fault := func(err error) (ExternalResult, error) {
 		b.fault = err
