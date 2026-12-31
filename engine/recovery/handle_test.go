@@ -222,9 +222,10 @@ func TestAParkForTheHandleEndsTheTurn(t *testing.T) {
 							return fmt.Errorf("the next run was taken up after %s, want the wait of %s", asked-died, aloneFor)
 						}
 						return r.sound()
-					case parked == 0 || asked-parked > 10*time.Second || asked-died >= aloneFor:
-						return fmt.Errorf("the first run parked %s after the death, and the next one was taken up %s after it",
-							parked-died, asked-died)
+					// The park is seen by polling every 100 ms, hence the second of slack below it.
+					case parked == 0 || asked < parked-time.Second || asked-parked > 10*time.Second || asked-died >= aloneFor:
+						return fmt.Errorf("the first run parked %s after the death, and the next one was taken up %s after it, "+
+							"want not before that park and soon after it", parked-died, asked-died)
 					}
 					return errors.Join(first.parked(core.ParkHandleUnavailable), next.ended(core.OutcomeFinished, core.OrderDone), r.sound())
 				}
