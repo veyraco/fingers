@@ -9,18 +9,6 @@
 . "$(dirname "$0")/lib.sh"
 go_env
 
-# TEMPORARY, to be reverted: the test of a call that cannot be planned again, seen failing with its fix taken back on
-# the runner only. The test binary gets 8 GB of address space, so that a fault cannot take the runner with it.
-echo "=== PROOF begins"
-sed -i 's|c.Plan, c.Unplanned = port.ToolPlan{Tool: made.Tool, Sandbox: true}, true|return nil, context.Canceled|' engine/repeat.go
-grep -n 'return nil, context.Canceled' engine/repeat.go
-proof="$(mktemp -d)"
-go test -c -o "$proof/sandbox.test" ./engine/sandbox
-(cd engine/sandbox && ulimit -v 8000000 && "$proof/sandbox.test" -test.timeout=90s -test.run='^TestCallThatCannotBePlannedAgain$' 2>&1) |
-  cut -c1-300 | head -60 || true
-git checkout -q engine/repeat.go
-echo "=== PROOF ends"
-
 failed=()
 passed=0
 

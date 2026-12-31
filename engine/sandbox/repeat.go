@@ -127,10 +127,11 @@ func (b *box) beforeAnother(ctx context.Context) error {
 }
 
 // cause is why the spare sandbox of the run is lost. One that the engine gave up itself counts as taken away (FG39): its
-// machine did not answer, or its code asked for an act that has to run on a machine that stays.
+// machine did not answer, or its code asked for an act that has to run on a machine that stays. So does one whose repeat an
+// older holder noted: that holder asked, and the newest sandbox of the run is by now the one of the repeat.
 func (b *box) cause(ctx context.Context) (port.SandboxCause, error) {
 	b.mu.Lock()
-	rc, ours := b.rc, b.selfGone
+	rc, ours := b.rc, b.selfGone || b.repeating
 	b.mu.Unlock()
 	if ours {
 		return port.SandboxCauseMachineTaken, nil

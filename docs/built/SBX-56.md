@@ -39,7 +39,12 @@ Seen failing in CI:
 - run 52925714440, commit "PROOF(test)", taken back: the tests of the bench (ten commands and five minutes, a command
   that called a tool, other output, a silent sandbox), the lost time in the two limits, and the record that only grows;
 - runs 52930504787 and 52931256718, a second commit "PROOF(test)", taken back: the tests of `engine/loss_test.go` (first
-  run) and of `engine/sandbox/loss_test.go` (second run).
+  run) and of `engine/sandbox/loss_test.go` (second run);
+- run 52941116062: the test that only a taken machine is made good, before the cause of a loss was asked;
+- run 52943545480: a script that acts outside from a spare machine and the lost time in the limit of a call, both with
+  their fix taken back;
+- run 52944240716: a call that cannot be planned again, with its fix taken back on the runner, and the next holder that
+  ends a repeat, before a noted repeat counted as a taken machine.
 
 ## What is not covered
 

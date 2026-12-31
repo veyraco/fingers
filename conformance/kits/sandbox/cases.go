@@ -495,18 +495,22 @@ func whatItHolds(p *probe) {
 		p.Wrong("giving the sandbox back: %v", err)
 		return
 	}
-	p.holds("after its sandbox was given back", broker, rc, port.SandboxState{Last: b.ref, Checkpoint: name, Position: savedAt})
+	p.holds("after its sandbox was given back", broker, rc, port.SandboxState{Last: b.ref, Checkpoint: name, Position: savedAt, Cause: port.SandboxCauseClosed})
 	if a := b.bash(3, "echo late", kits.Patience); !errors.Is(a.err, port.ErrSandboxGone) {
 		p.Wrong("a command in a sandbox that was given back gets the status %d and the error %v, want port.ErrSandboxGone", a.result.Status, a.err)
 	}
 }
 
 // holds checks what the broker says about a run. Whether the sandbox started from saved files is not a part of the question.
+// Nor is a cause while the sandbox is open, or one that the broker cannot tell; one that it names has to be the right one.
 func (p *probe) holds(what string, broker port.SandboxBroker, rc port.RunContext, want port.SandboxState) {
 	got, err := kits.Within(p.ctx, p.Runtime, kits.Patience, func(ctx context.Context) (port.SandboxState, error) {
 		return broker.Find(ctx, rc)
 	})
 	got.Last.Restored = want.Last.Restored
+	if got.Open || got.Cause == port.SandboxCauseUnknown {
+		got.Cause = want.Cause
+	}
 	if err != nil || got != want {
 		p.Wrong("a run %s: the broker holds %+v and says the error %v, want %+v", what, got, err, want)
 	}

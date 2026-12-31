@@ -156,13 +156,13 @@ func TestTheBrokerSaysWhatItHolds(t *testing.T) {
 			}
 		}
 		b.host.Sandboxes.Lose(b.rc.Run)
-		holds("after the loss", b.rc, port.SandboxState{Last: first, Checkpoint: names[1]})
+		holds("after the loss", b.rc, port.SandboxState{Last: first, Checkpoint: names[1], Cause: port.SandboxCauseMachineTaken})
 		next := b.bind(b.rc, names[1])
 		holds("with the next sandbox", b.rc, port.SandboxState{Last: next, Open: true, Checkpoint: names[1]})
 		if _, err := b.ports.Sandbox.Release(t.Context(), next); err != nil {
 			t.Fatal(err)
 		}
-		holds("after the end", b.rc, port.SandboxState{Last: next, Checkpoint: names[1]})
+		holds("after the end", b.rc, port.SandboxState{Last: next, Checkpoint: names[1], Cause: port.SandboxCauseClosed})
 
 		stranger := b.rc
 		stranger.Org = core.OrgID{15: 8}
