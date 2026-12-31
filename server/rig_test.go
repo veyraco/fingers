@@ -38,6 +38,7 @@ type rig struct {
 	wakes    []engine.WakeReason
 	woken    []core.RunShard // the shard of each wake
 	external int
+	called   engine.ExternalCall // the last tool call that reached the engine
 	sweeps   []time.Duration
 	refuses  bool   // Engine.Drain was called
 	accepts  uint64 // the last stored batch; a later one is not stored
@@ -144,8 +145,11 @@ func (e rigEngine) Stats() engine.Stats {
 	return engine.Stats{Phases: map[string]int{"model": 2, "tools": 1}}
 }
 
-func (e rigEngine) ExternalToolCall(context.Context, core.OrgID, core.RunID, engine.ExternalCall) (engine.ExternalResult, error) {
+func (e rigEngine) ExternalToolCall(
+	_ context.Context, _ core.OrgID, _ core.RunID, in engine.ExternalCall,
+) (engine.ExternalResult, error) {
 	e.r.external++
+	e.r.called = in
 	return e.r.result, e.r.err
 }
 

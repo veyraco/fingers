@@ -14,6 +14,7 @@ import (
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/sim/kernel"
 )
 
 // shell returns a sandbox tool whose commands change something.
@@ -155,6 +156,14 @@ func TestCommandCallRefusals(t *testing.T) {
 				told["shell"] = c.ask("2", "shell", "b")
 				told["list"] = c.ask("3", "list", "c")
 				told["script"] = c.ask("4", fake.ScriptTool, "d")
+				foreignRun, foreignOrg := c.key, c.key
+				foreignRun.Run[0]++
+				foreignOrg.Org[0]++
+				for _, key := range []core.ToolKey{foreignRun, foreignOrg} {
+					if calls, err := c.run.(ScriptRecords).ScriptCalls(key); err == nil {
+						t.Errorf("a key of another run or organization was answered from this journal: %v", calls)
+					}
+				}
 				other := c.key
 				other.Call++
 				wrong("the key of no running command", other)
@@ -286,6 +295,81 @@ func TestCommandCallTakenOver(t *testing.T) {
 			want := []string{"ok", "ok", texts.Get("engine/script_call_limit.txt")}
 			if got := r.changes(); runs != 2 || !slices.Equal(told, want) || got["a"] != 1 || got["b"] != 1 || len(got) != 2 {
 				t.Errorf("%d runs of the command, the code was told %q, the changes are %v", runs, told, got)
+			}
+		}
+	})
+}
+
+// A call that failed in planning changed nothing, and its entry does not describe what a later copy sends under the same id.
+// When the holder dies before the result is written, the next copy therefore asks the call under a new number, with a new
+// entry: the change that it makes stands in the journal.
+func TestCommandCallPlanFailedThenTakenOver(t *testing.T) {
+	play(t, 5, 30*time.Minute, []fake.Tool{shell(), sets(time.Second)}, func(r *rig) func() {
+		runs := 0
+		var told []string
+		var changed []bool
+		add := func(name string, id byte) {
+			m := new(*member)
+			box := &terminal{m: m, code: func(c *inside) {
+				runs++
+				if runs == 1 { // the plan fails, and the holder dies behind the entry of the call
+					r.w.OnPoint("a", "tools/Plan", kernel.Fail().OnlyNth(1))
+					r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(1))
+				}
+				told = append(told, c.ask("1", "set", "a"))
+				changed = append(changed, c.changed(t))
+			}}
+			*m = r.add(name, id, Hooks{Sandbox: box})
+		}
+		add("a", 1)
+		j := r.place(func(*runstate.OrderRow) {})
+		check(r.script.Add(r.says("shell>x"), r.says(allDone)))
+		r.when("journal script_calls", time.Minute, func() { add("b", 2) })
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got := r.changes(); runs != 2 || !slices.Equal(told, []string{"ok"}) || got["a"] != 1 || r.count("call set") != 1 {
+				t.Errorf("%d runs of the command, the code was told %q, the changes are %v", runs, told, got)
+			}
+			if !slices.Equal(changed, []bool{true}) {
+				t.Errorf("the journal says that the command changed something: %v", changed)
+			}
+		}
+	})
+}
+
+// No call of a script starts after the time of its command has passed: a call that still waits at the door is answered with
+// ErrNoCommand, its tool is not called and the journal holds nothing of it.
+func TestCommandCallAfterTheTimeOfTheCommand(t *testing.T) {
+	short := shell()
+	short.Limit.Timeout = 5 * time.Second
+	slow := looks(2 * time.Minute)
+	slow.Limit.Timeout = 5 * time.Minute
+	play(t, 3, 30*time.Minute, []fake.Tool{short, slow, sets(0)}, func(r *rig) func() {
+		runs := 0
+		var first, second string
+		var m **member
+		_, m = r.terminalFor("a", 1, func(c *inside) {
+			if runs++; runs > 1 {
+				return
+			}
+			rt := (*m).rt
+			done := rt.NewQueue(1)
+			rt.Go("second", func() {
+				rt.Sleep(time.Second) // the first call is served by now
+				second = c.ask("2", "set", "b")
+				done.Put(true)
+			})
+			first = c.ask("1", "look", "a")
+			done.Take(-1)
+		})
+		r.place(nil)
+		check(r.script.Add(r.says("shell>x"), r.says(allDone)))
+		return func() {
+			if first != "ok" || second != "error: "+ErrNoCommand.Error() {
+				t.Errorf("the calls were answered %q and %q", first, second)
+			}
+			if r.count("call set") != 0 || r.count("journal script_calls") != 2 { // the entry of the first call and its result
+				t.Errorf("a call started after the time of the command:\n%s", strings.Join(r.log, "\n"))
 			}
 		}
 	})
