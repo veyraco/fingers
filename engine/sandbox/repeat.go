@@ -175,7 +175,7 @@ func (b *box) repeat(ctx, work context.Context) error {
 	b.store(ctx, work)
 	var redo core.Turn
 	if lost != nil {
-		redo = lossTurn + max(lossTurn-core.Turn(stored>>16), 0)
+		redo = lossTurn + (lossTurn - core.Turn(stored>>16))
 	}
 	b.mu.Lock()
 	lostFor := rt.Steady() - b.lostAt
@@ -189,7 +189,7 @@ func (b *box) repeat(ctx, work context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.noted, b.repeating, b.lostAt = false, false, 0
-	b.stopped, b.rerun = lost != nil, lost == nil
+	b.rerun = lost == nil
 	b.news = lost != nil
 	if lost != nil {
 		b.notes = append(b.notes, prompt.SandboxCommandsLost(strings.Join(lost, "\n")))

@@ -49,6 +49,7 @@
   "bytes": "A byte count as a decimal number. In engine/arguments_too_large.txt: the size of the repaired and coerced arguments of the call, the bytes that would be handed to core.CanonicalJSON; above the cap on bytes that form is not written to its end, and the value is \"more than \" and the cap (DV-21).",
   "changes": "The changes, one per line, each after a hyphen and a space, the newest one last. The first line can be compaction_changes_left_out.txt.",
   "code": "The error code of the operating system, for example ENOENT.",
+  "commands": "the commands that were not run again, one to a line",
   "command": "The shell command as the person typed it.",
   "content": "The text the frame wraps, unchanged.",
   "conversation": "The serialized conversation: the serialize_* texts joined by an empty line.",
@@ -1999,8 +2000,8 @@
     "engine"
    ],
    "note": "A command that was run again after its sandbox was lost ended the same way and wrote other output.",
-   "bytes": 0,
-   "sha256": ""
+   "bytes": 67,
+   "sha256": "882f7c5b218810e698b5cbd4e3a5cf34e722de33e07393a08d5fb139a2adb182"
   },
   {
    "file": "engine/sandbox_repeat_stopped.txt",
@@ -2010,8 +2011,8 @@
     "engine"
    ],
    "note": "{{commands}}: the commands that were not run again after their sandbox was lost, one line for each.",
-   "bytes": 0,
-   "sha256": ""
+   "bytes": 82,
+   "sha256": "8f382dba672d17a7b743f0db3fb0fb2307ab194f53697ef169de6d313e64b6e2"
   },
   {
    "file": "engine/sandbox_replaced.txt",

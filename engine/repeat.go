@@ -216,7 +216,7 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 	for at, c := range found {
 		call := calls[at].call
 		plan, failed := toolcall.PlanCall(ctx, a.e.d.Tools, a.rc, a.loop.tools.Limits, &catalogue, port.ToolCall{
-			Number: uint16(call.GetNumber()), ExternalID: call.GetProviderId(), Tool: call.GetTool(),
+			Number: uint16(call.GetNumber()), ProviderID: call.GetProviderId(), Tool: call.GetTool(),
 			Arguments: bytes.Clone(call.GetArguments()),
 		})
 		if failed != nil {

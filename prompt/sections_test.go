@@ -309,8 +309,9 @@ func TestLimitNotice(t *testing.T) {
 
 func TestNoticesAreTheirFiles(t *testing.T) {
 	for file, b := range map[string]dialect.Block{
-		"memory_late.txt":      MemoryLate(),
-		"sandbox_replaced.txt": SandboxReplaced(),
+		"memory_late.txt":            MemoryLate(),
+		"sandbox_replaced.txt":       SandboxReplaced(),
+		"sandbox_output_changed.txt": SandboxOutputChanged(),
 	} {
 		want, err := os.ReadFile("../conformance/texts/engine/" + file)
 		if err != nil {
