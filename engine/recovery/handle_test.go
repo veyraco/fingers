@@ -167,3 +167,68 @@ func TestARunThatNeedsItsHandleParks(t *testing.T) {
 		}
 	})
 }
+
+// Two runs are taken up alone. A park of the first one for its handle ends its turn, although the store does not give its
+// row any more: the next one is taken up at once. With another failure to read the row it waits for aloneFor.
+func TestAParkForTheHandleEndsTheTurn(t *testing.T) {
+	for name, c := range map[string]struct {
+		fault error
+		parks bool
+	}{
+		"a handle that does not open":  {runstate.ErrHandle, true},
+		"a handle that never opens":    {runstate.ErrHandleLost, true},
+		"a store that does not answer": {errAway, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 40*time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() error {
+				r.add("a", 1)
+				step := func() fake.Answer { return slow(r.answer("look>1"), 45*time.Second) }
+				first := r.place(core.PriorityPersonWaiting, step())
+				next := r.place(core.PriorityBackground, step())
+				r.at(3*time.Second, func() {
+					r.w.Kill("a")
+					r.relieves()
+				})
+				tried := func(n int16) func() bool {
+					return func() bool { return first.row().Tries >= n && next.row().Tries >= n }
+				}
+				kill := func() { r.w.Kill(r.copies[len(r.copies)-1].name) }
+				var died, parked, asked time.Duration
+				// The second and the third copy die with both runs in hand, so the fourth takes each of them up alone.
+				r.when(tried(1), 2*time.Second, kill)
+				r.when(tried(2), 2*time.Second, func() {
+					rt := r.w.Runtime("test")
+					died = rt.Steady()
+					r.onAsk = func(_ string, run core.RunID) {
+						if run == next.run() && asked == 0 {
+							asked = rt.Steady()
+							if !c.parks {
+								check(r.db.SetHandleFault(first.rc.Org, first.run(), nil))
+							}
+						}
+					}
+					check(r.db.SetHandleFault(first.rc.Org, first.run(), c.fault))
+					if c.parks {
+						r.when(first.is(core.RunParked), 0, func() { parked = rt.Steady() })
+					}
+					kill()
+				})
+				return func() error {
+					switch {
+					case asked == 0:
+						return errors.New("the next run was never taken up")
+					case !c.parks:
+						if asked-died < aloneFor {
+							return fmt.Errorf("the next run was taken up after %s, want the wait of %s", asked-died, aloneFor)
+						}
+						return r.sound()
+					case parked == 0 || asked-parked > 10*time.Second || asked-died >= aloneFor:
+						return fmt.Errorf("the first run parked %s after the death, and the next one was taken up %s after it",
+							parked-died, asked-died)
+					}
+					return errors.Join(first.parked(core.ParkHandleUnavailable), next.ended(core.OutcomeFinished, core.OrderDone), r.sound())
+				}
+			})
+		})
+	}
+}
