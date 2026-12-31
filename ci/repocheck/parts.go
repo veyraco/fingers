@@ -22,9 +22,6 @@ import (
 // workflowFile runs the parts.
 const workflowFile = ".github/workflows/ci.yml"
 
-// dialectModule is the one module below the root that the race pass leaves alone.
-const dialectModule = "dialect/go.mod"
-
 // racePart is one job of the race pass.
 type racePart struct {
 	name     string
