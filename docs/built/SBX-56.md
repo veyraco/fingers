@@ -26,6 +26,13 @@ What the engine does is in [sandbox.md](../architecture/sandbox.md).
 - `engine/repeat_test.go`: lost time in the two time limits, the comparison of two ends.
 - `runstate/storetest`: the record never goes down, is at most the held time and adds up over the attempts.
 
+Seen failing in CI:
+
+- run 52924111245: the four tests of a whole run (lost commands, another exit code, a holder that dies, an act that waits)
+  while a lost call was planned without its origin, so that nothing ran again;
+- run 52925714440, commit "PROOF(test)", taken back: the tests of the bench (ten commands and five minutes, a command
+  that called a tool, other output, a silent sandbox), the lost time in the two limits, and the record that only grows.
+
 ## What is not covered
 
 - A command that ended and whose code only read through tools is not run again: no door is open for its code any more.
