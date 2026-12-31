@@ -51,7 +51,7 @@ func run(args []string) int {
 
 	var exit *exec.ExitError
 	if errors.As(runErr, &exit) && exit.ExitCode() >= 0 {
-		return 0
+		return exit.ExitCode()
 	}
 	if runErr != nil {
 		fmt.Fprintln(os.Stderr, "measure:", runErr)

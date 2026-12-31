@@ -139,7 +139,7 @@ func checkParts(fsys fs.FS) ([]finding, error) {
 		}
 		for _, p := range list.patterns {
 			switch {
-			case written[p] && len(p) == 0:
+			case written[p]:
 				out = append(out, finding{Path: "ci/repocheck/parts.go", Text: "the pattern " + p + " is written twice"})
 			case !a.used[p]:
 				out = append(out, finding{Path: "ci/repocheck/parts.go", Text: "the pattern " + p + " names no package"})
