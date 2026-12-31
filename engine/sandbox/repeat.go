@@ -318,9 +318,9 @@ func listed(p port.ToolPlan, made []journal.ScriptCall) string {
 	return line
 }
 
-// again reports whether a command whose sandbox was lost may be sent once more, and notes that it is. spare says that the
+// sendAgain reports whether a command whose sandbox was lost may be sent once more, and notes that it is. spare says that the
 // lost sandbox stood on a machine that may be taken back.
-func (b *box) again(ctx context.Context, c *command, spare bool) bool {
+func (b *box) sendAgain(ctx context.Context, c *command, spare bool) bool {
 	b.mu.Lock()
 	no := !b.rerun || b.runner == nil
 	_ = spare

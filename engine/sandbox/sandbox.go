@@ -159,8 +159,8 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 			return dropped()
 		case err != nil:
 			return port.ToolResult{}, err
-		case c != nil && started && u.opened != in && !b.again(ctx, c, spare),
-			c != nil && !started && sent && u.moved && !b.again(ctx, c, u.movedSpare):
+		case c != nil && started && u.opened != in && !b.sendAgain(ctx, c, spare),
+			c != nil && !started && sent && u.moved && !b.sendAgain(ctx, c, u.movedSpare):
 			b.leave(u, false)
 			return dropped()
 		}
