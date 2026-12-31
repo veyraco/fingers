@@ -66,6 +66,9 @@ type Platform interface {
 	// LeftBehind returns, sorted, the ended runs that still have an order to take along.
 	LeftBehind(org core.OrgID) []core.RunID
 
+	// SetHandleFault makes the job handle of a run one that the store cannot open (runstate.ErrHandle, ErrHandleLost);
+	// with nil it opens again. A new handle (ResumeRun) opens.
+	SetHandleFault(org core.OrgID, id core.RunID, why error) error
 	// ChangePrimary makes the store behave as after a change of its place: for a while no shard is claimed (FG29).
 	ChangePrimary()
 
@@ -130,6 +133,9 @@ func Run(t *testing.T, mk Maker) {
 		{"RepeatedCrashChangesNothingWhenTheLastSignRunsAhead", testRepeatedCrashChangesNothingWhenTheLastSignRunsAhead},
 		{"SandboxSecondsAddUpBesideTheHeldTime", testSandboxSecondsAddUpBesideTheHeldTime},
 		{"SecondEndFindsTheFirst", testSecondEndFindsTheFirst},
+		{"AHandleThatDoesNotOpenWritesNothing", testAHandleThatDoesNotOpenWritesNothing},
+		{"APlacedRunParksOnlyForItsHandle", testAPlacedRunParksOnlyForItsHandle},
+		{"AnEndedRunNeedsNoHandle", testAnEndedRunNeedsNoHandle},
 		{"ParkedRunStopsWithoutAPlace", testParkedRunStopsWithoutAPlace},
 		{"OrderClosedOutsideStaysAsItWasClosed", testOrderClosedOutsideStaysAsItWasClosed},
 		{"NextAttemptCountsOnTheSameOrder", testNextAttemptCountsOnTheSameOrder},

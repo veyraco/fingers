@@ -40,6 +40,7 @@ func TestStoredNumbersDoNotMove(t *testing.T) {
 		"ParkHostHolds":           {int(ParkHostHolds), 16},
 		"ParkEarlierPayment":      {int(ParkEarlierPayment), 17},
 		"ParkNoProgress":          {int(ParkNoProgress), 18},
+		"ParkHandleUnavailable":   {int(ParkHandleUnavailable), 20},
 		"OrderNotReleased":        {int(OrderNotReleased), 1},
 		"OrderQueued":             {int(OrderQueued), 2},
 		"OrderRunning":            {int(OrderRunning), 3},
@@ -130,7 +131,7 @@ func TestEveryStoredNumberHasAName(t *testing.T) {
 	if got := ParkReason(0).String(); got != "unknown(0)" {
 		t.Errorf("zero is no park reason, got %q", got)
 	}
-	if got := (ParkQuote + 1).String(); got != "unknown(20)" {
+	if got := (ParkHandleUnavailable + 1).String(); got != "unknown(21)" {
 		t.Errorf("the number after the last park reason is none, got %q", got)
 	}
 }

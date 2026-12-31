@@ -285,7 +285,8 @@ func (a *actor) settle(why error) (Verdict, error) {
 	switch {
 	case errors.Is(why, errJournal):
 		err = why
-	case a.halt.stopped() && (a.row.ParkReason == core.ParkNoProgress || a.byRow): // by the row alone: the journal is not read
+	// By the row alone: the journal is not read.
+	case a.halt.stopped() && (a.byRow || a.row.ParkReason == core.ParkNoProgress || a.row.ParkReason == core.ParkHandleUnavailable):
 		if verdict, err = fail(Cause{Kind: CauseStop, Unread: true}); err == nil {
 			a.stopDone()
 		}
@@ -308,9 +309,11 @@ func (a *actor) settle(why error) (Verdict, error) {
 		}
 		if errors.Is(err, runstate.ErrState) {
 			// Somebody closed the order in the meantime. Nobody would wake the run any more, so it ends.
-			verdict, err = fail(Cause{Kind: CauseStop})
+			verdict, err = fail(Cause{Kind: CauseStop, Unread: a.byRow})
 		} else if err == nil && end.park == core.ParkEarlierPayment {
 			a.e.count(func(s *Stats) { s.EarlierPayments++ })
+		} else if err == nil && end.park == core.ParkHandleUnavailable {
+			a.e.count(func(s *Stats) { s.HandleParks++ })
 		}
 		a.earlier = runstate.EarlierChanges{}
 	case onPurpose:
@@ -400,6 +403,9 @@ func (a *actor) alone() error {
 // left for the next holder of the shard before it was begun, or its journal holds its close entry and the run was ended by it.
 var errOldRow = errors.New("engine: the run has parked or ended")
 
+// errNoHandle says why nothing is written into the journal of a run whose job handle does not open.
+var errNoHandle = errors.New("engine: the job handle does not open, so the journal is not written")
+
 // begin takes the run up: a new one, one that was parked, or one that recovery hands over. A run whose journal holds a close
 // entry is not taken up: it is ended by that entry (actor.endByEntry) before anything is written into its journal, a step is
 // taken or a call is made. So it is also when every confirmation of the entry was lost and a person says go on.
@@ -414,6 +420,9 @@ func (a *actor) begin() error {
 	switch {
 	case errors.Is(err, runstate.ErrState):
 		return errOldRow
+	case errors.Is(err, runstate.ErrHandle): // the run gives its place back and nothing of its journal is written
+		a.byRow, a.shut = true, errNoHandle
+		return parks(core.ParkHandleUnavailable, "")
 	case err != nil:
 		return err
 	}
@@ -1305,7 +1314,7 @@ func (a *actor) scriptOver(key core.ToolKey, r *callResult) bool {
 // visit looks at a parked run for which signals came (FG54). A stop ends it without a place. Other messages stay where they
 // are: the run applies them when somebody gives it a place again.
 func (a *actor) visit() (Verdict, error) {
-	if a.row.ParkReason == core.ParkNoProgress {
+	if a.row.ParkReason == core.ParkNoProgress || a.row.ParkReason == core.ParkHandleUnavailable {
 		return a.visitUnread()
 	}
 	// The reading may be what killed the copies before, so it is counted before it is made (FG30), and the count is taken
@@ -1370,11 +1379,12 @@ func (a *actor) visit() (Verdict, error) {
 	return Continue, nil
 }
 
-// errNotRead says why nothing is written into the journal of a run that parked with core.ParkNoProgress.
-var errNotRead = errors.New("engine: the journal of a run that was taken over too often is not read")
+// errNotRead says why nothing is written into the journal of a run that is looked at by its row alone.
+var errNotRead = errors.New("engine: the journal of this run is not read")
 
-// visitUnread looks at a run that parked with core.ParkNoProgress, or whose journal was read too often. Its journal is not read, because reading it may be what
-// killed the copies before. Only the stop of a person is looked for; every other signal waits for the answer "go on".
+// visitUnread looks at a run that parked with core.ParkNoProgress or core.ParkHandleUnavailable, or whose journal was read
+// too often. Its journal is not read: reading it may be what killed the copies before, and it may be closed by the same
+// cause as the handle. Only the stop of a person is looked for; every other signal waits until the run has a place again.
 func (a *actor) visitUnread() (Verdict, error) {
 	a.shut = errNotRead
 	var all []journal.Signal

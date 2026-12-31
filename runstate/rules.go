@@ -188,6 +188,13 @@ func RunMayMove(from, to core.RunState) bool {
 	return false
 }
 
+// RunMayPark reports whether a run in the state from may park for the reason why (Store.Park). Parking is a move of
+// RunMayMove, with one exception (FG29): a placed run whose job handle cannot be opened parks with
+// core.ParkHandleUnavailable, because it cannot be begun.
+func RunMayPark(from core.RunState, why core.ParkReason) bool {
+	return RunMayMove(from, core.RunParked) || from == core.RunPlaced && why == core.ParkHandleUnavailable
+}
+
 // OrderMayMove reports whether an order may go from one state to the other (FG11, RC80).
 // It covers the whole life of an order, also the moves a platform makes outside the engine.
 //
@@ -462,9 +469,9 @@ func CrashEndOf(state core.RunState, started, lastSign, now time.Time) time.Time
 	return CrashEndAt(started, lastSign, now)
 }
 
-// RunEndOf is where EndRun ends the open interval of a run in this state, at the store's time now: the interval of a run
-// that is still placed ends at its own start, as with CrashEndOf and PauseEndOf, because nobody has worked in a run that had
-// not begun (FG42). In every other state it ends now.
+// RunEndOf is where EndRun and Park end the open interval of a run in this state, at the store's time now: the interval of a
+// run that is still placed ends at its own start, as with CrashEndOf and PauseEndOf, because nobody has worked in a run that
+// had not begun (FG42). In every other state it ends now.
 func RunEndOf(state core.RunState, started, now time.Time) time.Time {
 	if state == core.RunPlaced {
 		return started

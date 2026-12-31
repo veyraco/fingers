@@ -139,10 +139,14 @@ const (
 	// ParkQuote means the work grew above the size that was approved, and the run waits for its new quote (RC80). It parked at
 	// journal.SignalSizeGrew, and its order is not released until somebody answered.
 	ParkQuote ParkReason = 19
+	// ParkHandleUnavailable means the store of runs cannot open the job handle of the run (runstate.ErrHandle). The park is
+	// made by the row alone: the journal is neither read nor written, because it may be closed by the same cause. It names
+	// no due time; the host decides when the run goes on, with a new handle.
+	ParkHandleUnavailable ParkReason = 20
 )
 
 // Valid reports whether r is one of the reasons above.
-func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkQuote }
+func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkHandleUnavailable }
 
 // String returns the name used in logs.
 func (r ParkReason) String() string {
@@ -150,7 +154,7 @@ func (r ParkReason) String() string {
 		"provider_down", "usage_quota_down", "needs_approval_again", "change_unknown", "idle",
 		"journal_unavailable", "emergency_stop", "organization_move", "service_down", "model_connection",
 		"host_holds", "earlier_payment", "no_progress",
-		"quote")
+		"quote", "handle_unavailable")
 }
 
 // Money says whether a change moves money. A tool without the mark, a row that is older than the mark and a gateway that

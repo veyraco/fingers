@@ -632,7 +632,7 @@ func TestRepeatedEndNamesTheFiles(t *testing.T) {
 }
 
 // Every reason of FG50 parks a run: the entry, the row, the order, the due time, and no place. All of them go on after a
-// resume. Only an unwritable journal has no entry.
+// resume. A journal that is not written or not read gets no entry.
 func TestParkReasons(t *testing.T) {
 	due := time.Date(2031, 5, 1, 12, 0, 0, 0, time.UTC)
 	kinds := map[core.ParkReason]core.DueKind{
@@ -660,7 +660,7 @@ func TestParkReasons(t *testing.T) {
 					}))
 				}
 				want := "open park open close"
-				if why == core.ParkJournalUnavailable || why == core.ParkNoProgress {
+				if why == core.ParkJournalUnavailable || why == core.ParkNoProgress || why == core.ParkHandleUnavailable {
 					want = "open open close"
 				}
 				r.when(j.is(core.RunParked), 10*time.Second, func() {

@@ -67,6 +67,9 @@ func (s *Store) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, id c
 			if err != nil {
 				return runstate.RunRow{}, err
 			}
+			if r.noHandle != nil && r.row.State != core.RunEnded {
+				return runstate.RunRow{}, r.noHandle
+			}
 			var rows int64
 			if r.row.State != core.RunRunning {
 				if err := r.mayMove(core.RunRunning); err != nil {
@@ -103,7 +106,15 @@ func (s *Store) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstat
 			if r == nil {
 				return runstate.RunRow{}, runstate.ErrNotFound
 			}
-			return cloneRun(r.row), nil
+			row := cloneRun(r.row)
+			switch {
+			case r.noHandle == nil:
+			case row.State == core.RunEnded:
+				row.JobHandle = nil // an ended run may carry none (runstate.Store)
+			default:
+				return runstate.RunRow{}, r.noHandle
+			}
+			return row, nil
 		})
 }
 
@@ -175,8 +186,8 @@ func (s *Store) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) e
 			if r.row.State == core.RunParked && r.row.ParkReason == in.Reason {
 				return nothing{}, nil
 			}
-			if err := r.mayMove(core.RunParked); err != nil {
-				return nothing{}, err
+			if !runstate.RunMayPark(r.row.State, in.Reason) {
+				return nothing{}, fmt.Errorf("%w: a run that is %s does not park for %s", runstate.ErrState, r.row.State, in.Reason)
 			}
 			o := r.order
 			if !runstate.OrderMayMove(o.row.State, in.OrderState) {
@@ -187,7 +198,11 @@ func (s *Store) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) e
 			if in.Reason == core.ParkSubJob && !db.waits(o) {
 				due = now
 			}
-			rows := r.closeInterval(now, core.IntervalParked)
+			end := now
+			if iv := r.openInterval(); iv != nil {
+				end = runstate.RunEndOf(r.row.State, iv.StartedAt, now)
+			}
+			rows := r.closeInterval(end, core.IntervalParked)
 			r.row.State, r.row.ParkReason, r.row.DueAt = core.RunParked, in.Reason, due
 			r.settle(in.LastEpoch, in.LastNumber, in.CheckpointRef)
 			o.row.State = in.OrderState

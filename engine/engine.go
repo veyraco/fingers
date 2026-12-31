@@ -92,6 +92,7 @@ func (c Config) withDefaults() Config {
 	or(&c.StopGrace, 2*time.Second)
 	or(&c.ToolMargin, 30*time.Second)
 	or(&c.JournalFor, 30*time.Second)
+	or(&c.HandleFor, time.Minute)
 	or(&c.UpdateEntries, 100)
 	or(&c.ScriptCalls, 200)
 	return c

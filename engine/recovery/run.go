@@ -26,7 +26,10 @@ func (t *takeover) look(row runstate.RunRow) {
 		}
 		// A position that stays taken has an entry that does not count and cannot be replaced: no end of the run can be
 		// written behind what is left of its journal.
-		if errors.Is(err, errJournal) || errors.Is(err, journal.ErrBody) || try == runTries && errors.Is(err, journal.ErrTaken) {
+		switch {
+		case errors.Is(err, runstate.ErrHandle): // the owners of its calls cannot be asked, now or ever
+			err = t.parkNoHandle(&row)
+		case errors.Is(err, errJournal) || errors.Is(err, journal.ErrBody) || try == runTries && errors.Is(err, journal.ErrTaken):
 			err = t.parkUnread(&row)
 		}
 		switch {
@@ -125,6 +128,20 @@ func (t *takeover) parkNoProgress(row *runstate.RunRow) error {
 	}
 	if err == nil {
 		t.r.count(func(s *Stats) { s.NoProgress++ })
+	}
+	return err
+}
+
+// parkNoHandle parks a run whose job handle did not open in the tries that recovery makes (takeHandle). There is no entry
+// about it (core.ParkHandleUnavailable), and its rows stay as they are. The held time of the holder before has ended by now.
+func (t *takeover) parkNoHandle(row *runstate.RunRow) error {
+	err := t.r.d.Lifecycle.Park(t.ctx, newHeld(t, row), core.ParkHandleUnavailable, time.Time{}, "")
+	if errors.Is(err, runstate.ErrState) { // the order was closed: nobody would wake the run
+		_, err = t.r.d.Lifecycle.Fail(t.ctx, newHeld(t, row), engine.Cause{Kind: engine.CauseStop, Unread: true})
+		return err
+	}
+	if err == nil {
+		t.r.count(func(s *Stats) { s.NoHandle++ })
 	}
 	return err
 }

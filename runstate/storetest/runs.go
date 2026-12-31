@@ -1089,3 +1089,83 @@ func testSpareNotesOnlyGrow(t *testing.T, mk Maker) {
 	w.must(w.st.NoteSpare(ctx, f, org, second, runstate.SpareRecord{FaultSeconds: 3}))
 	lost(15)
 }
+
+// A handle that cannot be opened is told apart from one that never will be, and neither answer writes anything
+// (runstate.ErrHandle). The list of the shard still shows the run.
+func testAHandleThatDoesNotOpenWritesNothing(t *testing.T, mk Maker) {
+	for name, lost := range map[string]bool{"not now": false, "never": true} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, mk, 1)
+			f := w.take(copyA)
+			r := w.place(w.order(1), 1)
+			why := runstate.ErrHandle
+			if lost {
+				why = runstate.ErrHandleLost
+			}
+			before, intervals := w.runRow(r), w.db.Intervals(org, r)
+			w.must(w.db.SetHandleFault(org, r, why))
+			_, beginErr := w.st.BeginRun(ctx, f, org, r)
+			_, readErr := w.st.Run(ctx, org, r)
+			for name, err := range map[string]error{"BeginRun": beginErr, "Run": readErr} {
+				if !errors.Is(err, runstate.ErrHandle) || errors.Is(err, runstate.ErrHandleLost) != lost {
+					t.Errorf("%s: %v, want the answer %v", name, err, why)
+				}
+			}
+			page, err := w.st.RunsOfShard(ctx, f, runstate.RunCursor{}, 10)
+			w.must(err)
+			if len(page) != 1 {
+				t.Errorf("the list holds %d runs, want 1", len(page))
+			}
+			w.must(w.db.SetHandleFault(org, r, nil)) // Run gives the row only with a handle that opens
+			if after := w.runRow(r); after.State != before.State || !slices.Equal(w.db.Intervals(org, r), intervals) {
+				t.Errorf("the run went from %s to %s, or its intervals changed", before.State, after.State)
+			}
+		})
+	}
+}
+
+// A run that was never begun is parked for its handle and for no other reason, and a resume brings it a new one.
+func testAPlacedRunParksOnlyForItsHandle(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.must(w.db.SetHandleFault(org, r, runstate.ErrHandle))
+	in := parkInput(o, r)
+	in.LastEpoch, in.LastNumber = 0, 0
+	if err := w.st.Park(ctx, f, in); !errors.Is(err, runstate.ErrState) {
+		t.Errorf("a placed run parked for %s: %v, want ErrState", in.Reason, err)
+	}
+	in.Reason = core.ParkHandleUnavailable
+	w.clock.advance(40 * time.Second) // the wait for the handle, which is no held time
+	w.must(w.st.Park(ctx, f, in))
+	w.must(w.st.Park(ctx, f, in)) // the answer of the first one was lost
+	w.must(w.db.SetHandleFault(org, r, nil))
+	if row := w.runRow(r); row.State != core.RunParked || row.ParkReason != core.ParkHandleUnavailable {
+		t.Errorf("the run is %s for %s", row.State, row.ParkReason)
+	}
+	w.noTime(o, r, core.IntervalParked)
+	w.must(w.db.ResumeRun(org, r, []byte("handle 2")))
+	row, err := w.st.BeginRun(ctx, f, org, r)
+	w.must(err)
+	if string(row.JobHandle) != "handle 2" {
+		t.Errorf("the job handle after the resume is %q", row.JobHandle)
+	}
+}
+
+// An ended run may carry no handle, and reading it does not fail for that.
+func testAnEndedRunNeedsNoHandle(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
+	f := w.take(copyA)
+	o := w.order(1)
+	r := w.place(o, 1)
+	w.begin(f, r)
+	_, err := w.st.EndRun(ctx, f, doneInput(o, r))
+	w.must(err)
+	w.must(w.db.SetHandleFault(org, r, runstate.ErrHandleLost))
+	row, err := w.st.Run(ctx, org, r)
+	w.must(err)
+	if row.State != core.RunEnded {
+		t.Errorf("the run is %s", row.State)
+	}
+}

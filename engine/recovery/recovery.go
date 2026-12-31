@@ -112,8 +112,10 @@ type Stats struct {
 	Panics    uint64
 	// NoProgress counts the runs that parked with core.ParkNoProgress. The fault is ours, so the host makes an alarm of it.
 	NoProgress uint64
-	LastPanic  string // the last one, with its stack
-	Waiting    int    // runs whose turn has not come
+	// NoHandle counts the runs that recovery parked with core.ParkHandleUnavailable.
+	NoHandle  uint64
+	LastPanic string // the last one, with its stack
+	Waiting   int    // runs whose turn has not come
 }
 
 // Recovery takes over the runs of one engine copy (FG30). It implements engine.Recovery, for any number of shards at the

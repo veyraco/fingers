@@ -97,6 +97,7 @@ type Config struct {
 	StopGrace     time.Duration // 2 s: how long a running tool may still answer after a stop (FG54)
 	ToolMargin    time.Duration // 30 s: how long the engine waits past the time limit of a tool
 	JournalFor    time.Duration // 30 s: how long a journal entry is tried again
+	HandleFor     time.Duration // 60 s (estimate): how long a job handle that does not open is tried (runstate.ErrHandle)
 	UpdateEntries int           // 100: the calls of one run that get entries on the task (RC87)
 	ScriptCalls   int           // 200: the calls that the scripts of one command in the sandbox may make (TL18)
 	Tools         toolcall.Limits
@@ -177,7 +178,7 @@ type Hooks struct {
 type Lifecycle interface {
 	// Park gives the place back: the park entry first, then the fenced write. due is zero when only a wake resumes the
 	// run. With core.ParkJournalUnavailable there is no entry, because none can be written, and with core.ParkNoProgress
-	// there is none either, because the journal of the run is not read.
+	// and core.ParkHandleUnavailable there is none either, because the journal of the run is not read.
 	Park(ctx context.Context, r Run, why core.ParkReason, due time.Time, note string) error
 	// Settle is asked by recovery about a run whose journal ends with a park or a close entry although its row does not say so:
 	// the copy before died in between (FG27, FG30). f is the fence of the new holder, and entries are the accepted ones with open
@@ -214,8 +215,8 @@ type Cause struct {
 	Kind  CauseKind
 	Limit Limit // with CauseLimit
 	Err   error // with CauseError; for records, never for the model or a person
-	// Unread means, with CauseStop, that the journal of the run is not to be read or written (core.ParkNoProgress): the run
-	// ends by its row alone.
+	// Unread means, with CauseStop, that the journal of the run is not to be read or written (core.ParkNoProgress,
+	// core.ParkHandleUnavailable): the run ends by its row alone.
 	Unread bool
 	// Incomplete means that the journal is known to have lost confirmed entries. What is left is not counted, so the end
 	// has no numbers (runstate.EndInput.Totals).
@@ -579,6 +580,7 @@ type Stats struct {
 	StopsApplied                          uint64
 	EarlierPayments                       uint64        // parks with core.ParkEarlierPayment; a run that parks again counts again
 	LongestStop                           time.Duration // from reading a stop to the last thing that ran
+	HandleParks                           uint64        // parks with core.ParkHandleUnavailable
 }
 
 // EventKind names one kind of event of the loop (FG24). The names that String returns are those of the scenarios
