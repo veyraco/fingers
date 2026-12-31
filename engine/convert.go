@@ -54,7 +54,6 @@ func answerBody(turn core.Turn, a *answer, call core.CallID, c port.ConnectionRe
 				if k := &planned[i]; uint32(k.Call.Number) == number {
 					call.Key, call.Digest = k.Key.String(), k.Plan.Digest[:]
 					call.Effect, call.Scope, call.Target = uint32(k.Plan.Effect), uint32(k.Plan.Scope), k.Plan.Target
-					call.Counted = uint32(k.Plan.Counted)
 					if k.Plan.Tool != call.Tool {
 						call.PlannedTool = k.Plan.Tool
 					}
