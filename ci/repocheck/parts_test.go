@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"testing"
@@ -37,6 +38,43 @@ func TestPartsAcceptATreeWhereEveryPackageHasItsPlace(t *testing.T) {
 func TestPartsReportAPackageThatNoListNames(t *testing.T) {
 	got, err := checkParts(partsTree("newthing/a_test.go", "package a\n", "cmd/new/main.go", "package main\n"))
 	wantFindings(t, got, err, "cmd/new: in no part", "newthing: in no part")
+}
+
+// A list of packages that are not raced names each of them, so a new one below it is not left out unseen.
+func TestPartsReportAPackageBelowOneThatIsNotRaced(t *testing.T) {
+	var files, want []string
+	for _, dir := range []string{"ee/new", "port/new", "prompt/new", "session/new", "stepclient/new"} {
+		files = append(files, dir+"/a.go", "package a\n")
+		want = append(want, dir+": in no part")
+	}
+	got, err := checkParts(partsTree(files...))
+	wantFindings(t, got, err, want...)
+}
+
+func TestPartsReportAModuleNestedInTheTree(t *testing.T) {
+	got, err := checkParts(partsTree("newthing/go.mod", "module n\n", "newthing/a.go", "package a\n"))
+	wantFindings(t, got, err, "newthing/go.mod: a module of its own")
+}
+
+// The first of two equal patterns takes the package, and the packages that are not raced come first: a part
+// copied into that list would not be raced any more.
+func TestPartsReportAPatternWrittenTwice(t *testing.T) {
+	fsys := partsTree()
+	listed := notRaced
+	t.Cleanup(func() { notRaced = listed })
+	notRaced = append(slices.Clone(listed), "engine")
+	got, err := checkParts(fsys)
+	wantFindings(t, got, err, "engine is written twice")
+}
+
+func TestPartWithNoNamePrintsTheNamesOfTheParts(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if status := run([]string{"part"}, tree(), &stdout, &stderr); status != 0 {
+		t.Fatalf("status = %d, want 0; stderr %q", status, stderr.String())
+	}
+	if want := "engine\nlifecycle\nengine-more\nrest\n"; stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
 }
 
 func TestPartsReportAPatternThatNamesNoPackage(t *testing.T) {
