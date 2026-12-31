@@ -26,6 +26,7 @@ func (c ScriptCall) Changes() bool { return c.Effect != 0 && c.Effect != core.Ef
 // Invariant: the entry of a call stands before the call goes out, so a change that was made is in this list, also when its
 // result is not.
 func ScriptCallsOf(entries []Entry, turn core.Turn, parent uint16) ([]ScriptCall, error) {
+	return nil, nil // PROOF: taken back by the next commit
 	var out []ScriptCall
 	at := map[uint32]int{} // the place in out, by the number of the call
 	for _, e := range entries {
