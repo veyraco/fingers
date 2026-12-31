@@ -163,7 +163,7 @@ func (l *loop) serve(b *batch, d *commandDoor, over func() bool) {
 // asked runs one call of the code of a command. What ends the run is kept in batch.fault, and the code is told to stop;
 // the run ends when the command has.
 func (a *actor) asked(ctx context.Context, b *batch, d *commandDoor, in ExternalCall) (ExternalResult, error) {
-	halted := ExternalResult{Result: port.ToolResult{Status: port.ToolError, Body: []byte(texts.Get("loop/aborted.txt")), Label: port.LabelInside}, Stop: true}
+	told := ExternalResult{Result: *errorResult(texts.Get("loop/aborted.txt")), Stop: true}
 	fault := func(err error) (ExternalResult, error) {
 		b.fault = err
 		if errors.Is(err, ErrLost) {
