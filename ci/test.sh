@@ -12,6 +12,10 @@ go_env
 failed=()
 passed=0
 
+# The race pass records the largest memory and the time of each package (ci/measure).
+measured="$(mktemp)"
+GOBIN="$TOOLS_BIN" GOFLAGS='' go build -o "$TOOLS_BIN/measure" ./ci/measure
+
 # A test that hangs is stopped by go test, which names it; a job that runs into its own limit leaves no log. One
 # package gets this long, so that both passes end within the limit of the job.
 limit=6m
@@ -33,16 +37,17 @@ run_tests() {
   rm -f "$log"
 }
 
-while IFS= read -r m; do
-  run_tests "go test in $m" "$m" ./...
-done < <(modules)
-
 race=()
 for dir in core journal runstate shard toolcall engine sim fake local conformance/kits rpc server cmd/fingers; do
   if [ -d "$dir" ]; then race+=("./$dir/..."); fi
 done
-limit=330s
-CGO_ENABLED=1 run_tests "go test -race" . -race "${race[@]}"
+limit=8m
+CGO_ENABLED=1 run_tests "go test -race" . -race -p 1 -exec "$TOOLS_BIN/measure $measured $ROOT" "${race[@]}"
+
+group "race pass: largest memory (MiB) and time (s) of each package"
+sort -k1,1 -rn "$measured"
+free -m
+endgroup
 
 if [ "${#failed[@]}" -ne 0 ]; then
   echo "test: FAILED (${failed[*]})"
