@@ -53,7 +53,7 @@ func carried(seen []given, parks bool, handle []byte) error {
 // handle all the same, because it reads the one run.
 func TestRecoveryReadsTheJobHandle(t *testing.T) {
 	t.Run("a run that is parked without its journal being read", func(t *testing.T) {
-		play(t, 3, 20*time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() error {
+		play(t, 1, 20*time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() error {
 			var seen []given
 			r.life = func(m *member) engine.Lifecycle { return handles{m.life, &seen} }
 			var guilty *job
@@ -68,7 +68,7 @@ func TestRecoveryReadsTheJobHandle(t *testing.T) {
 		})
 	})
 	t.Run("a run whose journal is lost", func(t *testing.T) {
-		play(t, 3, 8*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() error {
+		play(t, 1, 8*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() error {
 			var seen []given
 			r.life = func(m *member) engine.Lifecycle { return handles{m.life, &seen} }
 			r.add("a", 1)

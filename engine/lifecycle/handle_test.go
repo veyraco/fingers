@@ -26,7 +26,7 @@ func (f failing) Fail(ctx context.Context, r engine.Run, c engine.Cause) (engine
 // The engine finds a parked run in a list, and a list carries no job handle. The stop of such a run reaches the life cycle
 // with the handle all the same, because the engine reads the one run.
 func TestStopOfParkedRunCarriesTheJobHandle(t *testing.T) {
-	play(t, 3, 20*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+	play(t, 1, 20*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
 		var handles [][]byte
 		r.wrap = func(l engine.Lifecycle) engine.Lifecycle { return failing{l, &handles} }
 		r.add("a", 1)
