@@ -69,7 +69,7 @@ func (t *takeover) lookAlone(row runstate.RunRow) {
 			return err
 		})
 		if errors.Is(err, runstate.ErrHandle) {
-			return
+			now, err = t.listed(row.Org, row.ID)
 		}
 		if err == nil && (now.State != core.RunRunning || now.Tries == 0) {
 			return
