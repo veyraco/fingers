@@ -142,7 +142,7 @@ never the text itself.
 | Check | Script | What it proves |
 | --- | --- | --- |
 | `lint` | `ci/lint.sh` | The scripts pass shellcheck, every rule of `ci/check-public.sh` rejects its samples, the tree follows the rules above, and the texts under `conformance/texts/` equal their index. Generated files are up to date, the Go code is formatted and passes `go vet` and staticcheck, the Protobuf files pass `buf lint` and break no contract of the newest root tag, and the rules of the Go tree hold, the module layout among them |
-| `test` | `ci/test.sh` | The Go tests of every module pass, and once more under the race detector where safety rests on ordering. The recorded files under `conformance/` match their formats |
+| `test` | `ci/test.sh` | The Go tests of every module pass (job `test (go)`), and once more under the race detector where safety rests on ordering (jobs `test (race <part>)`, side by side). The recorded files under `conformance/` match their formats. The job `test` gathers these jobs and is the one that `main` requires |
 | `build` | `ci/build.sh` | Every package compiles for Linux and macOS, and the commands build as static Linux binaries. The Rust twin of a benchmark, `bench/<name>/rs`, passes the checks of `tools/`, builds, and does the same work as its Go program; it is skipped when nothing it depends on changed |
 | `tools` | `ci/tools.sh` | The Rust workspace under `tools/` is formatted, has no clippy warning, uses only permissively licensed crates without known vulnerabilities, passes its tests and builds for `x86_64-unknown-linux-gnu`. It succeeds at once when nothing it depends on changed |
 
@@ -159,7 +159,11 @@ Rules for workflows:
 - Actions are pinned to a full commit id, with the version in a comment.
 - A newer push to a pull request cancels the run it replaces. A run on `main` is neither cancelled nor replaced
   by the next one: every push to `main` has its own run. No job is defined twice.
-- The scripts find modules, commands and benchmarks by themselves. A new package needs no change under `ci/`.
+- The scripts find modules, commands and benchmarks by themselves. A new package below a directory that
+  `ci/repocheck/parts.go` names with everything below it (`/...`) needs no change under `ci/`. Any other new
+  package, also one below a directory that is named alone, gets a line there, in a part of the race pass or among
+  the packages that are not raced; the lint job fails until it has one. It also fails for a module nested in the
+  tree other than `dialect`.
 
 `.github/workflows/bench.yml` runs one benchmark and is started by hand.
 

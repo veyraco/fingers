@@ -44,18 +44,55 @@ jobs:
           include-hidden-files: true
           retention-days: 3
 
-  test:
-    name: test
+  # The test job is cut into the plain pass and the parts of the race pass, side by side. The job "test"
+  # gathers them: the ruleset of main requires it by this name.
+  test-go:
+    name: test (go)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: ci/test.sh
+      - run: ci/test.sh go
         env:
           GOMAXPROCS: "4"
           GOMEMLIMIT: 5GiB
+
+  test-race:
+    name: test (race ${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      # Every part reports, also when another one has failed.
+      fail-fast: false
+      matrix:
+        # The parts of ci/repocheck/parts.go; the lint job compares the two lists.
+        part: [engine, lifecycle, engine-more, rest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ci/test.sh race "$PART"
+        env:
+          PART: ${{ matrix.part }}
+          GOMAXPROCS: "4"
+          GOMEMLIMIT: 5GiB
+
+  test:
+    name: test
+    needs: [test-go, test-race]
+    # A skipped required check counts as passed, so this job always runs and fails unless every part passed.
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "plain pass: $PLAIN, race parts: $RACE"
+          [ "$PLAIN" = success ] && [ "$RACE" = success ]
+        env:
+          PLAIN: ${{ needs.test-go.result }}
+          RACE: ${{ needs.test-race.result }}
 
   build:
     name: build

@@ -6,6 +6,9 @@
 //	go run ./ci/repocheck state     the rule on package-level state
 //	go run ./ci/repocheck docs      the comments of the contract files
 //	go run ./ci/repocheck layout    what the archives of the Go modules hold
+//	go run ./ci/repocheck parts     the parts of the race pass take every package
+//	go run ./ci/repocheck part          prints the names of the parts (ci/test.sh)
+//	go run ./ci/repocheck part <name>   prints the packages of one part (ci/test.sh)
 //
 // It reads source files only: nothing is compiled, and no tool besides the Go
 // standard library is needed. Each check prints one line per broken rule and ends
@@ -41,6 +44,7 @@ var checks = map[string]func(fsys fs.FS) ([]finding, error){
 	"clock":   checkClock,
 	"docs":    checkDocs,
 	"layout":  checkLayout,
+	"parts":   checkParts,
 	"state":   checkState,
 }
 
@@ -50,6 +54,23 @@ func main() {
 
 // run runs one check on a tree and returns the exit status.
 func run(args []string, fsys fs.FS, stdout, stderr io.Writer) int {
+	if len(args) == 1 && args[0] == "part" {
+		for _, name := range partNames() {
+			fmt.Fprintln(stdout, name)
+		}
+		return 0
+	}
+	if len(args) == 2 && args[0] == "part" {
+		packages, err := partPackages(fsys, args[1])
+		if err != nil {
+			fmt.Fprintf(stderr, "repocheck part: %v\n", err)
+			return 2
+		}
+		for _, p := range packages {
+			fmt.Fprintln(stdout, p)
+		}
+		return 0
+	}
 	if len(args) != 1 || checks[args[0]] == nil {
 		names := make([]string, 0, len(checks))
 		for name := range checks {
