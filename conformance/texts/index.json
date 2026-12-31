@@ -2009,7 +2009,7 @@
    "users": [
     "engine"
    ],
-   "note": "The commands that were not run again after their sandbox was lost, one line for each.",
+   "note": "{{commands}}: the commands that were not run again after their sandbox was lost, one line for each.",
    "bytes": 0,
    "sha256": ""
   },
