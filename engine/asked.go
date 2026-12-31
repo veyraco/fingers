@@ -2,13 +2,13 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"sync/atomic"
 )
 
 // askRights asks the host whether the run may still act and waits for as long as the host takes (Access.StillAllowed, RC93).
-// What waits for the answer starts only after it. The wait ends with a stop, with a lost lease and when the shard goes to
+// What waits for the answer starts only after it: a model step and a tool call, which is what leaves the run. The save of
+// the run's own files into its own store is no act for a person and does not wait. The wait ends with a stop, with a lost lease and when the shard goes to
 // another copy, as every shard of a program that ends does; err says which, and the answer then counts for nothing. Time has
 // passed, so the lease is proved again before anything goes on (FG29).
 func (a *actor) askRights() (ok bool, why string, err error) {
@@ -58,19 +58,4 @@ func (a *actor) lookOn(gone func()) (off func()) {
 		over = true
 		cancel()
 	}
-}
-
-// endOfTurn has the sandbox save the files of a turn, after the answer of a question about the rights that is open then: no
-// save leaves in front of it. A no does not park the run here but at its next step; the files are the run's own and are saved
-// then too. After a stop nothing is saved here: the sandbox is given back next, and that saves.
-func (a *actor) endOfTurn(ctx context.Context) error {
-	if _, none := a.e.h.Sandbox.(noSandbox); none {
-		return nil
-	}
-	if _, _, err := a.askRights(); errors.Is(err, ErrStopped) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	return a.e.h.Sandbox.EndOfTurn(ctx, a)
 }

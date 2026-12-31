@@ -1631,7 +1631,7 @@ func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
 			return goAsUsual, err
 		}
 	}
-	return goAsUsual, a.endOfTurn(ctx)
+	return goAsUsual, a.e.h.Sandbox.EndOfTurn(ctx, a)
 }
 
 // done implements host. What Finish wants to tell the model waits in the injected notices, which check adds.

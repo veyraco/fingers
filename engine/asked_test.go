@@ -193,8 +193,9 @@ func (s saving) EndOfTurn(context.Context, Run) error {
 	return nil
 }
 
-// The files of a turn are saved only after the answer of a question that is open then.
-func TestNoSaveBeforeTheAnswer(t *testing.T) {
+// The save of the run's own files is no act for a person: it does not wait for the answer of a question that is open or
+// about to be asked, so that nothing is lost.
+func TestTheSaveOfTheFilesDoesNotWait(t *testing.T) {
 	play(t, 5, 3*time.Minute, []fake.Tool{looks(2 * time.Second)}, func(r *rig) func() {
 		var saves []time.Duration
 		r.add("a", 1, Hooks{Sandbox: saving{r: r, at: &saves}})
@@ -207,7 +208,7 @@ func TestNoSaveBeforeTheAnswer(t *testing.T) {
 		})
 		return func() {
 			j.ended(core.OutcomeFinished)
-			if len(saves) == 0 || from == 0 || saves[0]-from < 10*time.Second {
+			if len(saves) == 0 || from == 0 || saves[0]-from >= 10*time.Second {
 				t.Errorf("the question was late from %v on, and the files were saved at %v", from, saves)
 			}
 		}

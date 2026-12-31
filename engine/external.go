@@ -414,7 +414,7 @@ func (x *external) work(ctx context.Context, an *answer) (more bool, err error) 
 	if err := x.halt.err(); err != nil {
 		return false, err
 	}
-	return more, x.endOfTurn(ctx)
+	return more, x.e.h.Sandbox.EndOfTurn(ctx, x.actor)
 }
 
 // leave gives the open calls of a loop that is over a result, so that no later loop has them. None of them runs. Their

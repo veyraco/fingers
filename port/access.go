@@ -9,9 +9,9 @@ type Access interface {
 	// StillAllowed reports whether the run's principal still has the rights the run
 	// started with, and the reason when it does not.
 	//
-	// The host may wait inside it, for example while it asks again about a change that may concern the run. No model step,
-	// tool call or save that the question is about starts before the answer is there, and the copy keeps its lease in the
-	// meantime. A host bounds the wait itself. Several calls for one run can wait at the same time.
+	// The host may wait inside it, for example while it asks again about a change that may concern the run. No model step and
+	// no tool call that the question is about starts before the answer is there, and the copy keeps its lease in the
+	// meantime. The engine goes on saving the run's own files into the store of the run: that is no act for a person. A host bounds the wait itself. Several calls for one run can wait at the same time.
 	//
 	// ctx ends with a stop of the run, with a lost lease and when the shard of the run goes to another copy, as every shard
 	// of a program that ends does. The host returns at once then. The engine counts no answer that comes after that.

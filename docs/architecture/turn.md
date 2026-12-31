@@ -101,8 +101,10 @@ conversation reads the journal (`Run.Transcript`).
 `Access.StillAllowed` gets a context, and the host may wait inside it, for example while it asks again about a change that
 may concern the run (`askRights` in `engine/asked.go`).
 
-- No model step and no tool call that the question is about starts before the answer is there. The save of the files at the
-  end of a turn waits for an answer in the same way.
+- No model step and no tool call that the question is about starts before the answer is there. These are what leaves the run.
+- The save of the run's own files into the store of the run goes on: it is no act for a person, and nothing is lost that
+  way. The save gives no file and no memory to the organization: the engine hands the broker the sandbox and a position and
+  gets back the name of the stored files (`port.Sandbox.Save`).
 - The copy keeps its lease in the meantime, and proves it again before anything goes on.
 - A stop of the run, a lost lease and a shard that goes to another copy end the context. The host returns at once then, and
   the engine counts no answer that comes after that. A program that ends hands its shards over, so its waits end too.
