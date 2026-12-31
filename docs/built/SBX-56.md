@@ -50,8 +50,7 @@ Seen failing in CI:
 
 ## What is not covered
 
-- A command that ended and whose code only read through tools is not run again: no door is open for its code any more.
-  FX-106 gives it the question `journal.MayRepeat` by a door for old keys.
+- A command that ended and whose code only read through tools was not run again here. [FX-106](FX-106.md) added that.
 - The adapter of the host has to fill `SandboxState.Cause` (SBX-54). Until it does, every cause is unknown and nothing
   is run again after a loss that the broker reports.
 - A sandbox that an older holder gave back itself, and died before it noted a repeat, reads as closed: nothing is run

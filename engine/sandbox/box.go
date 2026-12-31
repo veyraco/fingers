@@ -825,7 +825,9 @@ func (b *box) saveLater() {
 func (b *box) save(ctx context.Context, all, last bool) (safe, gone bool) {
 	rt := b.s.d.RT
 	b.mu.Lock()
-	if !b.bound || b.toRepeat || !all && !b.dirty { // half a repeat would pass for all
+	// Nothing is stored of half a repeat, which would pass for all, nor of a sandbox that the engine gave up and that still
+	// waits for its release: its calls are run again from the files that are stored.
+	if !b.bound || b.toRepeat || b.selfGone || !all && !b.dirty {
 		b.mu.Unlock()
 		return true, false
 	}

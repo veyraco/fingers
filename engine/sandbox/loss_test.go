@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -170,6 +171,82 @@ func TestGivenUpSandboxIsReleasedBeforeTheRunGoesOn(t *testing.T) {
 			t.Errorf("the run had the sandboxes %+v", boxes)
 		}
 	})
+}
+
+// onlyStarts is a run that may be given a spare sandbox and cannot run its calls again, so that no repeat is owed for it.
+type onlyStarts struct{ *working }
+
+func (onlyStarts) MayStartAgain() bool  { return true }
+func (onlyStarts) MayHaveSandbox() bool { return false }
+
+// A spare sandbox that was given up and whose release got no answer holds files of calls that run again. It is only
+// released. By the hold timer and at the end of the run an owed repeat blocks the save too, so this run owes none.
+func TestGivenUpSandboxIsOnlyReleased(t *testing.T) {
+	for name, then := range map[string]func(b *bench, r onlyStarts){
+		"the run rests":      func(b *bench, r onlyStarts) { b.s.Rest(context.Background(), r) },
+		"the hold timer":     func(b *bench, _ onlyStarts) { b.rt.Sleep(b.s.d.HoldLongest + time.Minute) },
+		"the end of the run": func(b *bench, r onlyStarts) { must(b.s.Release(context.Background(), r)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			onBench(t, func(b *bench) {
+				b.host.Sandboxes.Spare()
+				r := onlyStarts{b.run()}
+				r.turn++
+				p := must(b.ports.Tools.Plan(context.Background(), r.rc, port.ToolCall{
+					Number: 1, ProviderID: "call_1", Tool: "bash", Arguments: []byte(`{"command":"step"}`),
+					Origin: port.OriginEngineLoop,
+				}))
+				must(b.s.Exec(context.Background(), r, p, r.key()))
+				saved := func() int { return b.did("save") + b.did("save all") }
+				saves := saved()
+				b.broker.fails["release"] = releaseTries
+				b.s.Abandon(r)
+				b.rt.Sleep(time.Minute)
+				then(b, r)
+				if n := saved(); n != saves || b.did("release") != 1 {
+					t.Errorf("saved %d more times, released %d times", n-saves, b.did("release"))
+				}
+			})
+		})
+	}
+}
+
+// The engine's runs can run their calls again and owe a repeat when their sandbox is given up. An owed repeat does not
+// block the save that is made when a run rests or leaves before an act outside: there the check on a given-up sandbox is
+// all that keeps it from being saved from.
+func TestGivenUpSandboxOfARunThatRepeatsIsNotSaved(t *testing.T) {
+	for name, then := range map[string]func(b *bench, l *losing){
+		"the run rests": func(b *bench, l *losing) { b.s.Rest(context.Background(), l) },
+		"the run leaves before an act outside": func(b *bench, l *losing) {
+			if left, err := b.s.Leave(context.Background(), l); err != nil || !left {
+				b.t.Errorf("the run left: %v, %v", left, err)
+			}
+			boxes := b.host.Sandboxes.Of(l.rc.Run)
+			if len(boxes) != 2 || boxes[1].Ref.Spare || len(boxes[1].Ran) != 1 {
+				b.t.Errorf("the command did not run again in a sandbox that stays: %+v", boxes)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			onBench(t, func(b *bench) {
+				l := b.losing()
+				if _, err := l.does("bash", `{"command":"step"}`); err != nil {
+					t.Fatal(err)
+				}
+				b.broker.fails["release"] = releaseTries
+				b.s.Abandon(l)
+				b.rt.Sleep(time.Minute)
+				then(b, l)
+				// What is saved before the release is the given-up sandbox; a later save is of the one after it.
+				released := slices.Index(b.broker.log, "release")
+				if released < 0 || slices.ContainsFunc(b.broker.log[:released], func(what string) bool {
+					return strings.HasPrefix(what, "save")
+				}) {
+					t.Errorf("the given-up sandbox was saved from or not released: %v", b.broker.log)
+				}
+			})
+		})
+	}
 }
 
 // A stream that breaks is no sign that a long command is lost: the two minutes count from the break.

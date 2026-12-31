@@ -155,8 +155,11 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 func (b *box) store(ctx, work context.Context) bool {
 	rt := b.s.d.RT
 	b.mu.Lock()
-	ref, at := b.ref, b.position
+	ref, at, given := b.ref, b.position, b.selfGone
 	b.mu.Unlock()
+	if given { // given up and not released yet: it is only released
+		return false
+	}
 	until := rt.Steady() + leaveFor
 	for try := 0; try < leaveSaves && ctx.Err() == nil && work.Err() == nil && rt.Steady() < until; try++ {
 		if try > 0 {
@@ -232,9 +235,9 @@ func (s *Sessions) Rest(ctx context.Context, r engine.Run) {
 		return
 	}
 	b.mu.Lock()
-	rest := b.running == 0 && b.bound && b.ref.Spare
+	rest, given := b.running == 0 && b.bound && b.ref.Spare, b.selfGone
 	b.mu.Unlock()
-	if rest && b.store(ctx, work) {
+	if rest && (given || b.store(ctx, work)) {
 		_, _ = b.abandon(ctx, work) // a copy that lost the run leaves the sandbox to the next holder
 	}
 }

@@ -151,6 +151,10 @@ type losing struct {
 	stays int           // how often the run was noted as staying
 	// how often a replaced machine was noted without a repeat
 	replaced int
+
+	replayed []core.Turn        // the commands whose door for a replay was opened
+	open     int                // of those doors, the ones that were not ended
+	missed   map[core.Turn]bool // the command whose code asks for something that the record does not answer
 }
 
 func (l *losing) MayStartAgain() bool  { return true }
@@ -158,6 +162,15 @@ func (l *losing) MayHaveSandbox() bool { return false }
 
 func (l *losing) ScriptCalls(key core.ToolKey) ([]journal.ScriptCall, error) {
 	return l.made[key.Turn], nil
+}
+
+func (l *losing) ReplayScript(key core.ToolKey) (func() bool, error) {
+	l.replayed = append(l.replayed, key.Turn)
+	l.open++
+	return func() bool {
+		l.open--
+		return l.missed[key.Turn]
+	}, nil
 }
 
 // SandboxCalls says nothing: the box knows the calls that it saw end by itself.
@@ -273,6 +286,55 @@ func TestCommandThatCalledAToolIsNotRunAgain(t *testing.T) {
 		}
 		if !strings.Contains(told, `(its code called: "tasks__create", "tasks__create")`) || !strings.Contains(told, "show them") {
 			t.Errorf("the model is told:\n%s", told)
+		}
+	})
+}
+
+// A command whose code only read through tools, with no call that is counted, is run again, each with its door for a
+// replay. A counted read stops the repeat, as a change does.
+func TestCommandThatOnlyReadIsRunAgain(t *testing.T) {
+	for name, c := range map[string]struct {
+		counted core.Money
+		ran     int
+	}{
+		"not counted": {counted: core.MoneyNo, ran: 3},
+		"counted":     {ran: 1}, // nobody knows that it is not
+	} {
+		t.Run(name, func(t *testing.T) {
+			onBench(t, func(b *bench) {
+				l := b.losing()
+				l.made[2] = []journal.ScriptCall{
+					{Tool: "tasks__list", Effect: core.EffectReads, Counted: c.counted, Answered: true},
+				}
+				told := l.loses("make a list", "count the items", "show them")
+				if ran := l.ran(); ran != c.ran {
+					t.Errorf("%d commands ran again, want %d", ran, c.ran)
+				}
+				if named := strings.Contains(told, notRun); named != (c.ran < 3) {
+					t.Errorf("the model is told:\n%s", told)
+				}
+				if len(l.replayed) != c.ran || l.open != 0 {
+					t.Errorf("doors were opened for %v, %d are still open", l.replayed, l.open)
+				}
+			})
+		})
+	}
+}
+
+// A command whose code asks, when it is run again, for something that the record does not answer is named as lost, and
+// nothing after it runs.
+func TestRepeatThatAsksForMoreIsNamed(t *testing.T) {
+	onBench(t, func(b *bench) {
+		l := b.losing()
+		l.made[2] = []journal.ScriptCall{{Tool: "tasks__list", Effect: core.EffectReads, Counted: core.MoneyNo}}
+		l.missed = map[core.Turn]bool{2: true}
+		told := l.loses("make a list", "count the items", "show them")
+		if ran := l.ran(); ran != 2 {
+			t.Errorf("%d commands ran again, want 2", ran)
+		}
+		if strings.Contains(told, `make a list"}`) || !strings.Contains(told, `count the items"} (its code called: "tasks__list")`) ||
+			!strings.Contains(told, `show them"}`) || l.open != 0 {
+			t.Errorf("%d doors are open, the model is told:\n%s", l.open, told)
 		}
 	})
 }

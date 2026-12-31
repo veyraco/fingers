@@ -91,6 +91,9 @@ type LostWork interface {
 	// is taken, and it returns when the call that is served has ended, its entry in the journal. resume takes calls again,
 	// for the command that is sent once more.
 	CutScript(ctx context.Context, command core.ToolKey) (resume func(), err error)
+	// ReplayScript is called before a command that has ended is run again: until end is called, its code gets the results
+	// that the record has for its calls, and no call is made. missed says that the code asked for something else.
+	ReplayScript(command core.ToolKey) (end func() (missed bool), err error)
 	// NoteRepeated notes the end of it: the time that was lost, and the last turn whose model step makes good what was
 	// lost (zero: none).
 	NoteRepeated(ctx context.Context, lost time.Duration, redoThrough core.Turn) error
@@ -101,6 +104,7 @@ var _ LostWork = (*actor)(nil)
 // NoteRepeat implements LostWork.
 func (a *actor) NoteRepeat(ctx context.Context, lost time.Duration) error {
 	lost = max(lost, 0)
+	defer a.takeNoting()()
 	note := runstate.SpareRecord{
 		Repeating: true, FaultSeconds: int64((time.Duration(a.ranLost.Load()) + lost) / time.Second),
 	}
@@ -125,12 +129,23 @@ func (a *actor) noteUsed(ctx context.Context) error {
 	if a.spareUsed.Load() {
 		return nil
 	}
+	defer a.takeNoting()()
+	if a.spareUsed.Load() { // another note was written while this one waited
+		return nil
+	}
 	return a.noteSpare(ctx, runstate.SpareRecord{})
+}
+
+// takeNoting waits for the token of the notes about spare machines and returns what gives it back.
+func (a *actor) takeNoting() (give func()) {
+	a.noting.Take(-1)
+	return func() { a.noting.Put(struct{}{}) }
 }
 
 // NoteRepeated implements LostWork.
 func (a *actor) NoteRepeated(ctx context.Context, lost time.Duration, redoThrough core.Turn) error {
 	lost = max(lost, 0)
+	defer a.takeNoting()()
 	note := runstate.SpareRecord{
 		FaultSeconds: int64((time.Duration(a.ranLost.Load()) + lost) / time.Second), RedoThrough: redoThrough,
 	}

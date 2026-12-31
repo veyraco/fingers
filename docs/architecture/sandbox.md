@@ -100,7 +100,8 @@ When a machine that may be taken back is taken away, or its sandbox given up wit
 
 - A spare sandbox that gives no answer is asked about every 5 seconds and given up 2 minutes after the loss of the call.
   A broken stream alone is no sign: the time counts from the break, and anew after a try that stayed attached. A given-up
-  sandbox is not worked in again: the run goes on only when the broker has released it or says that it is gone.
+  sandbox is not worked in again: the run goes on only when the broker has released it or says that it is gone. Nothing
+  is saved from it, also not when the run rests or ends or the hold time passes: it is only released.
 - The run notes that it owes a repeat before another sandbox is opened, with the lost time so far, and stays on a machine
   that stays from then on. A later holder goes on with the repeat. While one is owed, no files are stored.
 - The changing commands after the position of the stored files run again, in their order, under their keys. No model is
@@ -108,7 +109,10 @@ When a machine that may be taken back is taken away, or its sandbox given up wit
 - A command without a result is sent once more at most, and only after a spare sandbox. Before the engine asks what its
   code called, the door of the command is cut: calls that wait are not served, no new one is taken, and the call that is
   served ends first.
-- A command whose code called a tool is not run again; a call that failed in planning ran nothing and does not count. A
+- A command whose code made a call that changes something or is counted is not run again; a call that failed in planning
+  ran nothing and does not count. A command whose code only read runs again, and its code gets the results that the
+  record holds for the same id, tool and arguments: no call is made. Code that asks for anything else is refused, and
+  its command is named as lost. A
   call that cannot be planned a second time stops the repeat. At most 10 commands and 5 minutes of recorded time run
   again. Where the repeat stops, and where a command ends differently, the model is told which commands are lost, and as
   many model steps as were lost are sent with `Redo`. The notice quotes the names of the planned calls of a command, 20

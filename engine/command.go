@@ -1,12 +1,15 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/engine/script"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/toolcall"
@@ -18,6 +21,10 @@ import (
 // command and rings the queue on which the task waits; the task answers it and waits on. A call is planned, checked and run
 // as a call of the model is. Its entry (journal.KindScriptCalls, under the turn and number of the command) stands before it
 // goes out.
+//
+// A command that has ended and is run again, because its files are lost (repeat.go), has a door too (ReplayScript). It
+// answers from the record alone: nothing is planned, nothing goes out and no entry is written, so it needs no turn of the
+// task of the run and is open whatever that task waits for.
 //
 // Invariants: one command runs one changing call of a script at a time. A script never waits for a person: a call that needs
 // a yes is refused. A script has no door to the sandbox or to another script. A command makes Config.ScriptCalls calls at
@@ -36,6 +43,49 @@ func (a *actor) ScriptCalls(command core.ToolKey) ([]journal.ScriptCall, error) 
 		return nil, err
 	}
 	return journal.ScriptCallsOf(entries, command.Turn, command.Call)
+}
+
+// replayDoor answers the code of a command that has ended and is run again.
+//
+// Invariant: a call gets a result only when the record holds one for the same id, tool and arguments. Any other call is
+// refused and noted, because the engine never makes a call for a command that it runs again by itself. Arguments that are
+// too large for the record to keep cannot be told apart, so a call with such arguments is refused too.
+type replayDoor struct {
+	key    core.ToolKey
+	past   map[string]script.Past // the answered questions, by the id that the code gave
+	missed atomic.Bool            // the code asked for something that the record does not answer
+}
+
+func (d *replayDoor) answer(in ExternalCall) (ExternalResult, error) {
+	q, ok := d.past[in.ID]
+	tool, arguments, bad := script.Kept(in.Tool, in.Arguments) // as the record holds a question
+	if !ok || bad != "" || q.Tool != tool || q.ArgumentsError != bad || !bytes.Equal(q.Arguments, arguments) {
+		d.missed.Store(true)
+		return ExternalResult{}, ErrNoCommand
+	}
+	return ExternalResult{Result: *q.Result}, nil
+}
+
+// ReplayScript implements LostWork.
+func (a *actor) ReplayScript(command core.ToolKey) (end func() (missed bool), err error) {
+	if command.Org != a.ref.Org || command.Run != a.ref.Run {
+		return nil, errors.New("engine: the command of these calls is of another run")
+	}
+	past, err := a.scriptPast(command.Turn, command.Call)
+	if err != nil {
+		return nil, err
+	}
+	d := &replayDoor{key: command, past: map[string]script.Past{}}
+	for _, q := range past.questions {
+		if q.Result != nil {
+			d.past[q.ExternalID] = q
+		}
+	}
+	a.replayed.Store(d)
+	return func() bool {
+		a.replayed.CompareAndSwap(d, nil)
+		return d.missed.Load()
+	}, nil
 }
 
 // commandDoor takes the calls of the code of one running command.
@@ -81,6 +131,9 @@ func (e *Engine) commandCall(ctx context.Context, org core.OrgID, run core.RunID
 	}
 	if !e.holdsShard(s) {
 		return ExternalResult{}, ErrLost
+	}
+	if d := a.replayed.Load(); d != nil && d.key == in.Parent {
+		return d.answer(in)
 	}
 	q := &commandCall{in: in, answers: e.d.RT.NewQueue(1)}
 	if b := a.loop.running.Load(); b == nil || !b.leave(q) {
