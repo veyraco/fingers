@@ -114,7 +114,8 @@ func TestScriptActsOutsideFromSpare(t *testing.T) {
 		check(r.script.Add(r.says("shell>one"), r.says(allDone)))
 		return func() {
 			j.ended(core.OutcomeFinished)
-			if want := texts.Get("engine/tool_service_failed.txt"); !strings.HasPrefix(want, told) && !strings.HasPrefix(told, want) {
+			want := strings.ReplaceAll(texts.Get("engine/tool_service_failed.txt"), "{{name}}", send.Def.Name)
+			if strings.TrimSpace(told) != strings.TrimSpace(want) {
 				t.Errorf("the code was told %q", told)
 			}
 			if told == "ok" || box.abandoned != 1 || len(r.changes()) != 0 || r.count("call set") != 0 {
@@ -130,17 +131,19 @@ func TestLostTimeIsNotTheToolsTime(t *testing.T) {
 	short.Limit.Timeout = time.Minute
 	play(t, 2, 10*time.Minute, []fake.Tool{short}, func(r *rig) func() {
 		m := new(*member)
+		// The steady clock of the simulation begins at zero, so a time does not say whether it was taken.
 		var began, ended time.Duration
+		var running, over bool
 		box := &onSpare{terminal: &terminal{m: m, code: func(*inside) {
-			began = (*m).rt.Steady()
+			began, running = (*m).rt.Steady(), true
 			(*m).rt.Sleep(2 * time.Minute)
-			ended = (*m).rt.Steady()
+			ended, over = (*m).rt.Steady(), true
 		}}}
 		box.lost = func() time.Duration {
 			switch {
-			case began == 0:
+			case !running:
 				return 0
-			case ended == 0:
+			case !over:
 				return (*m).rt.Steady() - began
 			}
 			return ended - began

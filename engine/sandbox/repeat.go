@@ -167,8 +167,8 @@ func (b *box) writeOff(ctx context.Context, run engine.LostWork, cause port.Sand
 	return nil
 }
 
-// ended returns the text for a call that was sent to the given sandbox, empty when that one was not written off.
-func (b *box) ended(in uint64) string {
+// endedText returns the text for a call that was sent to the given sandbox, empty when that one was not written off.
+func (b *box) endedText(in uint64) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.endedIn != in {

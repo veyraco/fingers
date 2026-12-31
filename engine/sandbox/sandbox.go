@@ -115,7 +115,7 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 	var in uint64 // the sandbox the call was last sent to, counted by box.opened
 	dropped := func() (port.ToolResult, error) {
 		s.count(func(c *Stats) { c.NotRepeated++ })
-		file := b.ended(in)
+		file := b.endedText(in)
 		if file == "" {
 			file = "engine/tool_result_dropped.txt"
 		}
@@ -163,7 +163,7 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 			return dropped()
 		case err != nil:
 			return port.ToolResult{}, err
-		case (started && u.opened != in || !started && sent && u.moved) && b.ended(in) != "",
+		case (started && u.opened != in || !started && sent && u.moved) && b.endedText(in) != "",
 			c != nil && started && u.opened != in && !b.sendAgain(ctx, c, spare),
 			c != nil && !started && sent && u.moved && !b.sendAgain(ctx, c, u.movedSpare):
 			b.leave(u, false)
