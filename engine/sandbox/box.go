@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -63,17 +64,18 @@ type box struct {
 	checkpoint string // the newest saved files
 
 	// What follows serves a repeat (repeat.go). Positions are those of engine.Position.
-	runner    engine.LostWork               // the run, when its lost calls can be run again
-	stored    uint64                        // up to which call the newest saved files hold what was done
-	position  uint64                        // the same for the files of ref
-	log       map[uint64]engine.SandboxCall // the changing calls after stored that this box saw end
-	lastTurn  core.Turn                     // the newest turn of a call
-	lostAt    time.Duration                 // since when time is lost, on the steady clock; 0 = none is
-	toRepeat  bool                          // a repeat is owed
-	noted     bool                          // the row of the run says so
-	repeating bool                          // an older holder began it
-	rerun     bool                          // it ran to its end: a call without a result may be sent once more
-	selfGone  bool                          // the engine gave the spare sandbox up itself, so nobody is asked why
+	runner     engine.LostWork               // the run, when its lost calls can be run again
+	stored     uint64                        // up to which call the newest saved files hold what was done
+	position   uint64                        // the same for the files of ref
+	log        map[uint64]engine.SandboxCall // the changing calls after stored that this box saw end
+	lastTurn   core.Turn                     // the newest turn of a call
+	lostAt     time.Duration                 // since when time is lost, on the steady clock; 0 = none is
+	toRepeat   bool                          // a repeat is owed
+	noted      bool                          // the row of the run says so
+	repeating  bool                          // an older holder began it
+	rerun      bool                          // it ran to its end: a call without a result may be sent once more
+	selfGone   bool                          // the engine gave the spare sandbox up itself, so nobody is asked why
+	lostSteady bool                          // a sandbox that stays was lost, and the next one waits for keepSteady
 	// endedBy is the text for the calls of a spare sandbox that was lost and is not made good, empty when there is none;
 	// endedIn is that sandbox, counted by opened.
 	endedBy string
@@ -615,7 +617,7 @@ func (b *box) open(ctx context.Context) error {
 		return err
 	}
 	b.mu.Lock()
-	bound, sure := b.bound, b.bound && !b.doubt
+	bound, sure := b.bound, b.bound && !b.doubt && !b.selfGone
 	b.mu.Unlock()
 	if sure {
 		return nil
@@ -625,6 +627,7 @@ func (b *box) open(ctx context.Context) error {
 	}
 	b.mu.Lock()
 	doubtful := b.bound && b.ref.Spare && b.runner != nil
+	given := b.selfGone
 	stays := b.bound && b.doubt && !b.ref.Spare && b.runner != nil && b.may && !b.steady
 	b.mu.Unlock()
 	if stays {
@@ -637,13 +640,30 @@ func (b *box) open(ctx context.Context) error {
 		bound = false
 	}
 	if doubtful {
-		if alive, err := b.alive(ctx); alive || err != nil {
+		if given {
+			// The engine gave this sandbox up, so nothing is done in it any more: the run goes on only when the broker has
+			// released it or says that it is gone.
+			if gone, err := b.abandon(ctx, ctx); !gone {
+				return cmp.Or(err, errKept)
+			}
+		} else if alive, err := b.alive(ctx); alive || err != nil {
 			return err
 		}
 		b.mu.Lock()
 		b.owe()
 		b.mu.Unlock()
 		bound = false
+	}
+	b.mu.Lock()
+	lost := b.lostSteady
+	b.mu.Unlock()
+	if lost { // the loss was noticed while nothing opened a sandbox, by the hold timer or by the end of the run
+		if err := b.keepSteady(ctx); err != nil {
+			return err
+		}
+		b.mu.Lock()
+		b.lostSteady = false
+		b.mu.Unlock()
 	}
 	if err := b.beforeAnother(ctx); err != nil {
 		return err
@@ -897,6 +917,8 @@ func (b *box) lose() (seconds int32) {
 	b.mu.Lock()
 	if b.ref.Spare {
 		b.owe()
+	} else {
+		b.lostSteady = true
 	}
 	b.bound, b.dirty, b.doubt = false, false, false
 	seconds = b.meter.own()

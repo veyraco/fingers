@@ -26,7 +26,7 @@ What the engine does is in [sandbox.md](../architecture/sandbox.md).
   a silent sandbox.
 - `engine/sandbox/loss_test.go`: one more sending at most, a lost repeat, a lost sandbox that stays, a broken stream of a
   long command, a cut command that had called, the start of the lost time, names in the notice, a call that cannot be
-  planned again.
+  planned again, a lost sandbox that stays and that the hold timer notices, a given-up sandbox whose release got no answer.
 - `engine/loss_test.go`: the cut door, one note for a run that stays, a script that acts outside from a spare machine, the
   lost time in the limit of a call.
 - `engine/repeat_test.go`: lost time in the two time limits, the comparison of two ends.
@@ -44,7 +44,9 @@ Seen failing in CI:
 - run 52943545480: a script that acts outside from a spare machine and the lost time in the limit of a call, both with
   their fix taken back;
 - run 52944240716: a call that cannot be planned again, with its fix taken back on the runner, and the next holder that
-  ends a repeat, before a noted repeat counted as a taken machine.
+  ends a repeat, before a noted repeat counted as a taken machine;
+- run 52951376705: a lost sandbox that stays and that the hold timer notices, and a given-up sandbox whose release got no
+  answer (only these tests, by a temporary change of `ci/test.sh` that is taken back).
 
 ## What is not covered
 

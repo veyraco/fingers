@@ -33,8 +33,16 @@ run_tests() {
   rm -f "$log"
 }
 
-limit=100s
-run_tests "go test of the sandbox, temporary" . -v -run 'TestLostSteady|TestGivenUpSandbox' ./engine/sandbox/
+while IFS= read -r m; do
+  run_tests "go test in $m" "$m" ./...
+done < <(modules)
+
+race=()
+for dir in core journal runstate shard toolcall engine sim fake local conformance/kits rpc server cmd/fingers; do
+  if [ -d "$dir" ]; then race+=("./$dir/..."); fi
+done
+limit=330s
+CGO_ENABLED=1 run_tests "go test -race" . -race "${race[@]}"
 
 if [ "${#failed[@]}" -ne 0 ]; then
   echo "test: FAILED (${failed[*]})"
