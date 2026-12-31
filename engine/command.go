@@ -45,6 +45,8 @@ type commandDoor struct {
 
 	queue []*commandCall // guarded by batch.mu
 	rang  bool           // guarded by batch.mu: a ring is in bell and was not heard yet
+	cut   bool           // guarded by batch.mu: the sandbox of the command is lost, so no call is taken
+	busy  bool           // guarded by batch.mu: the task of the run serves a call
 
 	// What follows belongs to the task of the run.
 	loaded bool
@@ -110,7 +112,7 @@ func (b *batch) leave(q *commandCall) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	d := b.door
-	if d == nil || b.over || d.key != q.in.Parent {
+	if d == nil || b.over || d.cut || d.key != q.in.Parent {
 		return false
 	}
 	d.queue = append(d.queue, q)
@@ -130,6 +132,7 @@ func (b *batch) waiting(d *commandDoor) *commandCall {
 	}
 	q := d.queue[0]
 	d.queue = d.queue[1:]
+	d.busy = true
 	return q
 }
 
@@ -147,6 +150,59 @@ func (b *batch) shut(d *commandDoor) {
 	}
 }
 
+// served notes that the call that was served has ended.
+func (b *batch) served(d *commandDoor) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	d.busy = false
+}
+
+// cut drops the calls that wait at the door of a command and takes no new one. It returns that door, nil when the command
+// has none, and whether a call of it is still served.
+func (b *batch) cut(key core.ToolKey) (d *commandDoor, busy bool) {
+	b.mu.Lock()
+	d = b.door
+	if d == nil || d.key != key {
+		b.mu.Unlock()
+		return nil, false
+	}
+	rest := d.queue
+	d.queue, d.cut, busy = nil, true, d.busy
+	b.mu.Unlock()
+	for _, q := range rest {
+		q.answers.Put(commandAnswer{err: ErrNoCommand})
+	}
+	return d, busy
+}
+
+// takeAgain opens a door that was cut.
+func (b *batch) takeAgain(d *commandDoor) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	d.cut = false
+}
+
+// CutScript implements LostWork.
+func (a *actor) CutScript(ctx context.Context, command core.ToolKey) (func(), error) {
+	b := a.loop.running.Load()
+	if b == nil {
+		return func() {}, nil
+	}
+	for {
+		d, busy := b.cut(command)
+		switch {
+		case d == nil:
+			return func() {}, nil
+		case !busy:
+			return func() { b.takeAgain(d) }, nil
+		}
+		a.e.d.RT.Sleep(100 * time.Millisecond)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+}
+
 // serve answers the calls that wait at the door of a command, on the task of the run. over says that the time of the
 // command has passed: no call starts any more.
 func (l *loop) serve(b *batch, d *commandDoor, over func() bool) {
@@ -157,7 +213,10 @@ func (l *loop) serve(b *batch, d *commandDoor, over func() bool) {
 		}
 		func() {
 			answer := commandAnswer{err: ErrNoCommand} // what the caller gets when answering ends in a panic
-			defer func() { q.answers.Put(answer) }()
+			defer func() {
+				b.served(d)
+				q.answers.Put(answer)
+			}()
 			answer.result, answer.err = l.h.scriptCalled(b.ctx, b, d, q.in)
 		}()
 	}

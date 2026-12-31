@@ -517,7 +517,7 @@ func (g *scriptGateway) Execute(_ context.Context, rc port.RunContext, p port.To
 		begun := l.rt.Steady()
 		v, inTime := l.await(answers, limit, func(ctx context.Context) (port.ToolResult, error) {
 			return g.ToolGateway.Execute(ctx, rc, p, key)
-		}, nil)
+		}, nil, nil)
 		r, _, err = l.outcome(planned, limit, l.rt.Steady()-begun, v, inTime)
 		return err
 	})

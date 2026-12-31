@@ -93,17 +93,27 @@ A run is on such a machine only while everything since its last save can be done
 
 When a machine that may be taken back is lost, or given up without a save:
 
-- A spare sandbox that gives no answer is asked about every 5 seconds and given up after 2 minutes.
-- The run notes that it owes a repeat before another sandbox is opened, and stays on a machine that stays from then on.
-  A later holder goes on with the repeat. While one is owed, no files are stored.
+- A spare sandbox that gives no answer is asked about every 5 seconds and given up 2 minutes after the loss of the call.
+  A broken stream alone is no sign: the time counts from the break, and anew after a try that stayed attached.
+- The run notes that it owes a repeat before another sandbox is opened, with the lost time so far, and stays on a machine
+  that stays from then on. A later holder goes on with the repeat. While one is owed, no files are stored.
 - The changing commands after the position of the stored files run again, in their order, under their keys. No model is
-  asked.
-- A command whose code called a tool is not run again. At most 10 commands and 5 minutes of recorded time run again.
-  Where the repeat stops, and where a command ends differently, the model is told which commands are lost, and as many
-  model steps as were lost are sent with `Redo`. Another output with the same end is said in one line.
-- The lost time is noted on the run (`FaultSeconds`) and taken out of the time limits.
+  asked. When the sandbox of the repeat is lost, the repeat stops: nothing runs a third time.
+- A command without a result is sent once more at most, and only after a spare sandbox. Before the engine asks what its
+  code called, the door of the command is cut: calls that wait are not served, no new one is taken, and the call that is
+  served ends first.
+- A command whose code called a tool is not run again; a call that failed in planning ran nothing and does not count. A
+  call that cannot be planned a second time stops the repeat. At most 10 commands and 5 minutes of recorded time run
+  again. Where the repeat stops, and where a command ends differently, the model is told which commands are lost, and as
+  many model steps as were lost are sent with `Redo`. The notice quotes the names of the planned calls of a command, 20
+  at most. Another output with the same end is said in one line.
+- The lost time is noted on the run (`FaultSeconds`) and taken out of the time limits. It counts from the start of the
+  earliest call without an answer. The time limit of a waiting call leaves out up to 7 minutes of it.
 - The code of a command that runs on such a machine gets no act outside: the call is refused without a change row and the
   sandbox is given up.
+
+A sandbox that stays and is lost with changes that were not stored keeps the run off spare machines from then on, since
+its commands may have acted outside.
 
 ## When something fails
 

@@ -30,6 +30,8 @@ import (
 // office is one installation in the simulator with whole engines and their life cycles: the sessions are what is tested, and
 // how the life cycle uses them.
 type office struct {
+	gone string // a tool that cannot be planned any more
+
 	t      *testing.T
 	w      *kernel.World
 	db     *statemem.Database
@@ -140,7 +142,7 @@ func (o *office) add(name string, id byte) *engineCopy {
 		RT: rt, Copy: c.id, Config: engine.Config{}, Lease: held, Journal: o.kept, Signals: o.kept,
 		Sealer: sealer, State: rowsNoted{c.state, c.broker},
 		Prompt: prompt.New(c.ports.Definitions, c.ports.Tools, families, 1<<20), Families: families,
-		Model: c.ports.Model, Tools: actsNoted{c.ports.Tools, c.broker}, Defs: c.ports.Definitions, Memory: c.ports.Memory, Objects: c.ports.Objects,
+		Model: c.ports.Model, Tools: refusing{actsNoted{c.ports.Tools, c.broker}, o}, Defs: c.ports.Definitions, Memory: c.ports.Memory, Objects: c.ports.Objects,
 		Tokens: c.ports.Tokens, Access: c.ports.Access, Live: c.ports.Live, Steps: c.ports.Records, Updates: c.ports.Updates,
 		Hooks: engine.Hooks{Sandbox: c.s, Lifecycle: c.life, Recovery: taking{c}}, Orders: message{},
 	})

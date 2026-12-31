@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,7 +24,10 @@ import (
 //   - exactly the calls after the position of the stored files are run again, in their order, under their keys, and no model
 //     is asked;
 //   - a command whose code called a tool is not run again (journal.MayRepeat; a command that has ended has no door for its
-//     code any more, so one that only read is not run again either);
+//     code any more, so one that only read is not run again either). A call that failed in planning ran nothing;
+//   - a command without a result is sent once more at most, only after a spare sandbox, and only when the calls of its
+//     code allow it, which is asked after the door of the command was cut;
+//   - when the sandbox of the repeat is lost, the repeat stops: nothing runs a third time;
 //   - at most repeatCommands commands and repeatLongest of recorded time; where it stops, the model is told what is lost and
 //     the steps that make it good are not counted;
 //   - before another sandbox is opened the run's row says that a repeat is owed, so a later holder goes on with it;
@@ -35,6 +39,9 @@ const (
 	awayLongest    = 2 * time.Minute // how long a call of a spare sandbox that got no answer waits before the sandbox is given up
 	awayLook       = 5 * time.Second // how often the broker is asked about it in that time
 	listedBytes    = 200             // how much of a command's arguments the notice shows
+	listedCalls    = 20              // how many calls of a command's code the notice names
+
+	stoppedRepeat = ^uint64(0) // box.sentRepeat of a repeat whose sandbox an older holder lost
 )
 
 // lostRecords reads the calls that changed files after the stored ones: what the journal has, and on top of it what this box
@@ -79,7 +86,7 @@ func (b *box) owe() { b.toRepeat = b.toRepeat || b.runner != nil }
 func (b *box) beforeAnother(ctx context.Context) error {
 	b.mu.Lock()
 	owed, noted, stored, work := b.toRepeat, b.noted, b.stored, b.runner
-	pending := b.repeating || b.lostAt != 0 || len(b.commands) > 0
+	pending := b.repeating || len(b.unanswered) > 0 || len(b.commands) > 0
 	b.mu.Unlock()
 	if !owed || noted || work == nil {
 		return nil
@@ -90,19 +97,22 @@ func (b *box) beforeAnother(ctx context.Context) error {
 	}
 	if len(calls) == 0 && !pending { // everything was stored: nothing is lost but the machine
 		b.mu.Lock()
-		b.toRepeat = false
+		b.toRepeat, b.lostAt = false, 0
 		b.mu.Unlock()
 		return nil
 	}
-	if err := work.NoteRepeat(ctx); err != nil {
+	// The time lost so far is stored with the note, so a later holder does not lose it.
+	b.mu.Lock()
+	b.timeLost()
+	now := b.s.d.RT.Steady()
+	lost := now - b.lostAt
+	b.mu.Unlock()
+	if err := work.NoteRepeat(ctx, lost); err != nil {
 		return err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.noted, b.steady = true, true
-	if b.lostAt == 0 {
-		b.lostAt = b.s.d.RT.Steady()
-	}
+	b.noted, b.steady, b.lostAt = true, true, now
 	return nil
 }
 
@@ -124,6 +134,8 @@ func (b *box) repeat(ctx, work context.Context) error {
 	if b.lostAt == 0 {
 		b.lostAt = rt.Steady()
 	}
+	stopped := b.sentRepeat != 0 && b.sentRepeat != b.opened
+	opened := b.opened
 	b.mu.Unlock()
 	var recorded time.Duration
 	var changed bool
@@ -132,7 +144,7 @@ func (b *box) repeat(ctx, work context.Context) error {
 	began := rt.Steady()
 	for i, call := range calls {
 		covered = engine.Position(call.Key)
-		if lost != nil { // the repeat has stopped: the rest is only named
+		if stopped || lost != nil { // the repeat has stopped: the rest is only named
 			lost = append(lost, listed(call.Plan, nil))
 			continue
 		}
@@ -141,10 +153,14 @@ func (b *box) repeat(ctx, work context.Context) error {
 			return err
 		}
 		recorded += call.Took
-		if len(made) > 0 || i >= repeatCommands || recorded > repeatLongest || rt.Steady()-began >= repeatLongest {
+		planned := slices.ContainsFunc(made, func(c journal.ScriptCall) bool { return c.Effect != 0 })
+		if planned || call.Unplanned || i >= repeatCommands || recorded > repeatLongest || rt.Steady()-began >= repeatLongest {
 			lost = append(lost, listed(call.Plan, made))
 			continue
 		}
+		b.mu.Lock()
+		b.sentRepeat = opened
+		b.mu.Unlock()
 		var result port.ToolResult
 		if err := bounded(rt, work, repeatLongest-(rt.Steady()-began), func(ctx context.Context) (err error) {
 			result, err = b.s.d.Broker.Exec(ctx, ref, call.Key, call.Plan)
@@ -166,6 +182,11 @@ func (b *box) repeat(ctx, work context.Context) error {
 			changed = true
 		}
 	}
+	cut, err := b.cutCommands(work, run, calls, stopped || lost != nil)
+	if err != nil {
+		return err
+	}
+	lost = append(lost, cut...)
 	b.mu.Lock()
 	lossTurn := max(b.lastTurn, core.Turn(covered>>16))
 	b.position = max(b.position, covered)
@@ -190,7 +211,8 @@ func (b *box) repeat(ctx, work context.Context) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.noted, b.repeating, b.lostAt = false, false, 0
+	b.noted, b.repeating, b.lostAt, b.sentRepeat = false, false, 0, 0
+	b.troubleOver()
 	b.rerun = lost == nil
 	switch {
 	case lost != nil:
@@ -205,6 +227,59 @@ func (b *box) repeat(ctx, work context.Context) error {
 		b.notes = append(b.notes, prompt.SandboxOutputChanged())
 	}
 	return nil
+}
+
+// cutCommands decides about the commands that lost their sandbox before they had a result, before the end of the repeat
+// is noted: it returns the lines of those that are not run again, because the repeat stopped or because of what their code
+// called. The others stay for Exec, which sends them once more. The caller has the turn.
+func (b *box) cutCommands(
+	ctx context.Context, run engine.LostWork, repeated []engine.SandboxCall, stopped bool,
+) (lost []string, err error) {
+	type pending struct {
+		key  core.ToolKey
+		plan port.ToolPlan
+	}
+	var open []pending
+	b.mu.Lock()
+	for _, c := range b.commands {
+		if c.result != "" || c.kept || c.dropped ||
+			slices.ContainsFunc(repeated, func(r engine.SandboxCall) bool { return r.Key == c.key }) {
+			continue
+		}
+		plan := c.plan
+		if plan.Tool == "" { // one of an older holder, of which only the name is known
+			plan.Tool = c.tool
+		}
+		open = append(open, pending{c.key, plan})
+	}
+	b.mu.Unlock()
+	for _, c := range open {
+		resume, made, err := b.scriptCalls(ctx, run, c.key)
+		if err != nil {
+			return nil, err
+		}
+		if stopped || !journal.MayRepeat(made) {
+			lost = append(lost, listed(c.plan, made))
+			continue
+		}
+		resume()
+	}
+	return lost, nil
+}
+
+// scriptCalls cuts the door of a command whose sandbox is lost, so that nothing that the code there left is served any
+// more, and returns then what its code called. resume opens the door again for the command when it is sent once more.
+func (b *box) scriptCalls(
+	ctx context.Context, run engine.LostWork, key core.ToolKey,
+) (resume func(), made []journal.ScriptCall, err error) {
+	if err := bounded(b.s.d.RT, ctx, repeatLongest, func(ctx context.Context) (err error) {
+		resume, err = run.CutScript(ctx, key)
+		return err
+	}); err != nil {
+		return nil, nil, err
+	}
+	made, err = run.ScriptCalls(key)
+	return resume, made, err
 }
 
 // takeNotes returns once what the model has to be told after a repeat.
@@ -223,32 +298,45 @@ func listed(p port.ToolPlan, made []journal.ScriptCall) string {
 		args = strings.ToValidUTF8(args[:listedBytes], "") + "..."
 	}
 	line := "- " + p.Tool + " " + args
-	if len(made) > 0 {
-		names := make([]string, len(made))
-		for i, c := range made {
-			names[i] = c.Tool
+	// The name of a call that failed in planning is whatever the code wrote, so only planned calls are named.
+	var names []string
+	planned := 0
+	for _, c := range made {
+		if c.Effect == 0 {
+			continue
 		}
+		if planned++; planned <= listedCalls {
+			names = append(names, strconv.Quote(c.Tool))
+		}
+	}
+	if planned > listedCalls {
+		names = append(names, "and "+strconv.Itoa(planned-listedCalls)+" more")
+	}
+	if planned > 0 {
 		line += " (its code called: " + strings.Join(names, ", ") + ")"
 	}
 	return line
 }
 
-// mayRunAgain reports whether the command of a key, which lost its spare sandbox before it had a result, may be sent once
-// more: the repeat of what came before it did not stop, and its code called nothing that forbids it.
-func (b *box) mayRunAgain(key core.ToolKey) bool {
+// again reports whether a command whose sandbox was lost may be sent once more, and notes that it is. spare says that the
+// lost sandbox stood on a machine that may be taken back.
+func (b *box) again(ctx context.Context, c *command, spare bool) bool {
 	b.mu.Lock()
-	rerun, work := b.rerun, b.runner
+	no := !spare || c.again || c.dropped || !b.rerun || b.runner == nil
+	work := b.runner
 	b.mu.Unlock()
-	if !rerun || work == nil {
+	if no {
 		return false
 	}
-	made, err := work.ScriptCalls(key)
+	resume, made, err := b.scriptCalls(ctx, work, c.key)
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if err != nil || !journal.MayRepeat(made) {
-		b.mu.Lock()
-		defer b.mu.Unlock()
 		b.news = true
 		return false
 	}
+	c.again = true
+	resume()
 	return true
 }
 
@@ -295,9 +383,8 @@ func (b *box) giveUpSandbox(ctx, work context.Context) {
 	b.mu.Lock()
 	b.owe()
 	b.steady = true
-	if b.lostAt == 0 {
-		b.lostAt = b.s.d.RT.Steady()
-	}
+	b.timeLost()
+	b.troubleSince(b.s.d.RT.Steady())
 	b.mu.Unlock()
 	_, _ = b.abandon(ctx, work) // a copy that lost the run leaves it to the next holder
 }

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"sync/atomic"
+	"time"
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
@@ -31,6 +32,9 @@ type SpareSandbox interface {
 	// Rest is called when the run is about to wait for a person: a sandbox on such a machine is saved and given back
 	// at once, without the hold time. It does not keep the run from getting another one.
 	Rest(ctx context.Context, r Run)
+	// Lost is how long, in all, calls of the run have waited because a machine was lost. It only grows. The time limit
+	// of a call does not count it. It asks nobody.
+	Lost(r Run) time.Duration
 }
 
 // actsOutside reports whether a change row is that of an act outside of the platform. A command of the sandbox is none:
@@ -65,7 +69,7 @@ func (a *actor) outside() func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		// spare_used is written before the change row, also for a run that has no such sandbox now.
 		if !on {
-			return "", a.noteSpare(ctx, runstate.SpareRecord{})
+			return "", a.noteUsed(ctx)
 		}
 		var left bool
 		ended, failed := a.aside(a.e.d.RT.NewQueue(1), nil, func(ctx context.Context) (err error) {
@@ -79,7 +83,7 @@ func (a *actor) outside() func(context.Context) (string, error) {
 			return "", failed
 		}
 		if left {
-			return "", a.noteSpare(ctx, runstate.SpareRecord{})
+			return "", a.noteUsed(ctx)
 		}
 		return texts.Get("engine/tool_service_failed.txt"), nil
 	}
@@ -98,6 +102,19 @@ func (a *actor) scriptOutside() func(context.Context) (string, error) {
 		spare.Abandon(a)
 		return texts.Get("engine/tool_service_failed.txt"), nil
 	}
+}
+
+// lossAllowed is the most that the time limit of one call leaves out for a lost machine: the wait for its answer and the
+// repeat (engine/sandbox/repeat.go).
+const lossAllowed = 7 * time.Minute
+
+// lossTime is SpareSandbox.Lost of the run.
+func (a *actor) lossTime() time.Duration {
+	spare, ok := a.e.h.Sandbox.(SpareSandbox)
+	if !ok || !spare.Gives() {
+		return 0
+	}
+	return spare.Lost(a)
 }
 
 // rest is called when a person is about to be waited for: no hold time on a machine that may be taken back. The wait for

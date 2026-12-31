@@ -549,16 +549,29 @@ func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) 
 
 	l.h.starting(c.plan)
 	begun := l.rt.Steady()
+	// What a call of a sandbox waits because a machine was lost is not the tool's time (FG39).
+	var lost func() time.Duration
+	if h, ok := l.h.(interface{ lossTime() time.Duration }); ok && p.Sandbox {
+		since := h.lossTime()
+		lost = func() time.Duration { return min(h.lossTime()-since, lossAllowed) }
+	}
+	spent := func() time.Duration {
+		took := l.rt.Steady() - begun
+		if lost != nil {
+			took -= lost()
+		}
+		return took
+	}
 	// A command that changes something runs alone, on the task of the run, which can so serve the calls of its code.
 	var rang func()
 	if p.Sandbox && p.Effect.Changes() {
 		door := b.open(key, answers)
 		defer b.shut(door)
 		rang = func() {
-			l.serve(b, door, func() bool { return limit >= 0 && l.rt.Steady()-begun >= limit })
+			l.serve(b, door, func() bool { return limit >= 0 && spent() >= limit })
 		}
 	}
-	v, inTime := l.await(answers, limit, do, rang)
+	v, inTime := l.await(answers, limit, do, rang, lost)
 	took := l.rt.Steady() - begun
 	b.mu.Lock()
 	c.running, c.took = false, took
@@ -620,8 +633,10 @@ func (b *batch) waiter() (answers core.Queue, ok bool) {
 
 // await runs a call to a tool in a task of its own and waits for what comes first: the answer, the time limit, or nil from
 // giveUp. A limit below zero is none. rang answers the door of a command when it rings; it is nil for a call without one.
+// lost, which may be nil, is the time of the call that its limit does not count.
 func (l *loop) await(
 	answers core.Queue, limit time.Duration, do func(context.Context) (port.ToolResult, error), rang func(),
+	lost func() time.Duration,
 ) (any, bool) {
 	ctx, cancel := context.WithCancel(l.halt.work)
 	defer cancel()
@@ -634,14 +649,23 @@ func (l *loop) await(
 		})
 		answers.Put(answer)
 	})
+	remaining := func() time.Duration {
+		left := limit - (l.rt.Steady() - begun)
+		if lost != nil {
+			left += lost()
+		}
+		return max(left, 0)
+	}
 	for left := limit; ; {
 		v, ok := answers.Take(left)
-		if _, bell := v.(doorBell); !bell {
+		switch _, bell := v.(doorBell); {
+		case bell:
+			rang()
+		case ok || limit < 0 || remaining() == 0:
 			return v, ok
 		}
-		rang()
 		if limit >= 0 {
-			left = max(limit-(l.rt.Steady()-begun), 0)
+			left = remaining()
 		}
 	}
 }

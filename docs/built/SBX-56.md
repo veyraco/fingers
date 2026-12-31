@@ -23,6 +23,11 @@ What the engine does is in [sandbox.md](../architecture/sandbox.md).
 - `engine/sandbox/repeat_test.go`, in the simulator: order and keys, no model call, another exit code, the three marked
   steps, a holder that dies in the middle, ten commands, five minutes, a command whose code called a tool, other output,
   a silent sandbox.
+- `engine/sandbox/loss_test.go`: one more sending at most, a lost repeat, a lost sandbox that stays, a broken stream of a
+  long command, a cut command that had called, the start of the lost time, names in the notice, a call that cannot be
+  planned again.
+- `engine/loss_test.go`: the cut door, one note for a run that stays, a script that acts outside from a spare machine, the
+  lost time in the limit of a call.
 - `engine/repeat_test.go`: lost time in the two time limits, the comparison of two ends.
 - `runstate/storetest`: the record never goes down, is at most the held time and adds up over the attempts.
 
@@ -38,12 +43,14 @@ Seen failing in CI:
 - A command that ended and whose code only read through tools is not run again: no door is open for its code any more.
 - After a repeat that ran commands and reached its end the model is told nothing. When there was nothing to run again,
   the notice about the replaced sandbox stays.
-- Every loss of a spare machine is repeated. The port does not say why a sandbox is gone.
-- Lost time is measured on the holder's steady clock; the store limits it to the held time. After a takeover it counts
-  from the start of the repeat by the new holder.
+- Every loss of a spare machine is repeated, also one for lack of memory. The port does not say why a sandbox is gone;
+  telling them apart needs a field in `port.SandboxState` that the adapter fills. A command is sent once more at most.
+- Lost time is measured on the holder's steady clock; the store limits it to the held time. After a takeover, the time
+  between the note of the repeat and the start of the repeat by the new holder is not counted.
 - The recorded time of a command that only the journal knows is the time of its answer divided by its calls.
 - The notices reach the model at the end of the turn and are lost when the holder dies before that.
 - The share of failed attempts and the active time of the month are counted by the host, which has to subtract
   `FaultSeconds`.
-- The journal has no line about the replaced machine: that needs a field in the journal schema.
+- The journal has no line about the replaced machine: that needs a field in the journal schema and its generated code. It
+  is not built here and no job holds it yet.
 - A durable run store has to keep the new columns and the broker has to keep the position.

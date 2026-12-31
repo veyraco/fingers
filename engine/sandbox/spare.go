@@ -142,7 +142,7 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 	b.mu.Lock()
 	b.news = true // files since the last stored ones are lost, until a repeat makes them again
 	b.owe()
-	b.lostAt = b.s.d.RT.Steady()
+	b.timeLost()
 	b.mu.Unlock()
 	if err := b.ready(ctx, work); err != nil {
 		return false, nil

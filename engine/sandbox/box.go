@@ -73,12 +73,23 @@ type box struct {
 	noted     bool                          // the row of the run says so
 	repeating bool                          // an older holder began it
 	rerun     bool                          // it ran to its end: a call without a result may be sent once more
-	notes     []dialect.Block               // what the model is told at the end of the turn
-	dirty     bool                          // a command may have changed files since then
-	running   int                           // the commands that run
-	armed     uint64                        // counts the timers; only the newest one counts
-	disarm    func() bool
-	ended     bool // the run stopped working here, and nothing shows yet that it came back; see back
+	// sentRepeat is the sandbox (opened) to which a command was last run again, zero when none was. A repeat that finds
+	// another one stops: what ran again there may have acted outside. stoppedRepeat is a repeat that an older holder
+	// began in a sandbox that is gone.
+	sentRepeat uint64
+	// unanswered holds, for each call to a spare sandbox that has no answer yet, when it was first sent. The lost time
+	// counts from the earliest one (FG39).
+	unanswered map[uint64]time.Duration
+	calls      uint64          // counts the keys of unanswered
+	trouble    time.Duration   // since when a call waits because of a lost machine; 0 = none does
+	troubled   time.Duration   // how long calls waited for that before
+	beforeGone bool            // the sandbox named by before stood on a machine that may be taken back
+	notes      []dialect.Block // what the model is told at the end of the turn
+	dirty      bool            // a command may have changed files since then
+	running    int             // the commands that run
+	armed      uint64          // counts the timers; only the newest one counts
+	disarm     func() bool
+	ended      bool // the run stopped working here, and nothing shows yet that it came back; see back
 }
 
 // meter is the time for which the run pays a sandbox (MT4). A sandbox that stays with the broker when its run parks or ends is
@@ -117,6 +128,8 @@ type command struct {
 	over    bool   // it was given up without a result
 	dropped bool   // its row says, or is about to say, that it did not run again; nothing else may be said of it then
 	kept    bool   // its row says what became of it
+	again   bool   // it was sent a second time after its spare sandbox was lost; never a third time
+	plan    port.ToolPlan
 }
 
 // use is the right to run one command in a sandbox.
@@ -124,6 +137,8 @@ type use struct {
 	ref    port.SandboxRef
 	opened uint64
 	moved  bool // it is not the sandbox that an older holder of the run had
+	// movedSpare says that the one of the older holder stood on a machine that may be taken back.
+	movedSpare bool
 }
 
 // back notes that the run works here: one that was parked comes back with another handle and another clock, and its next end is
@@ -206,7 +221,7 @@ func (b *box) enter(ctx context.Context, changes bool, c *command) (use, error) 
 	if c != nil && !slices.Contains(b.commands, c) { // from here on it may be sent
 		b.commands = append(b.commands, c)
 	}
-	return use{b.ref, b.opened, b.moved()}, nil
+	return use{b.ref, b.opened, b.moved(), b.beforeGone}, nil
 }
 
 // moved reports whether the run no longer has the sandbox that the broker named when this box asked. The caller holds the lock.
@@ -245,7 +260,7 @@ func (b *box) find(ctx context.Context) error {
 		return err
 	}
 	b.mu.Lock()
-	b.asked, b.before = true, held.Last.ID
+	b.asked, b.before, b.beforeGone = true, held.Last.ID, held.Last.Spare
 	b.stored, b.position = held.Position, held.Position
 	// The broker knows the newest saved files; the row names those of the last park. An answer with neither is that of a broker
 	// that has no record of the run.
@@ -264,10 +279,14 @@ func (b *box) find(ctx context.Context) error {
 		open = true
 	default: // it does not exist any more, and the next one is another: the model is told (FG39)
 		b.news = true
-		if held.Last.Spare {
+		switch {
+		case held.Last.Spare:
 			b.owe()
+		case b.repeating: // the repeat of an older holder ran commands in a sandbox that is gone
+			b.sentRepeat = stoppedRepeat
 		}
 	}
+	gone := !open && held.Last.ID != "" && !held.Last.Spare
 	behind := open && b.runner != nil && !b.repeating
 	b.mu.Unlock()
 	if behind { // the files of the open sandbox hold more than the stored ones
@@ -282,6 +301,14 @@ func (b *box) find(ctx context.Context) error {
 			b.mu.Lock()
 			b.position = max(b.position, engine.Position(calls[len(calls)-1].Key))
 			b.mu.Unlock()
+		}
+	}
+	if gone { // a sandbox that stays was lost: what ran there since the last save must never run on a spare one
+		if err := b.keepSteady(ctx); err != nil {
+			b.mu.Lock()
+			b.asked = false
+			b.mu.Unlock()
+			return err
 		}
 	}
 	if open {
@@ -318,9 +345,7 @@ func (b *box) run(ctx context.Context, u use, key core.ToolKey, p port.ToolPlan,
 		if c != nil {
 			c.result = toolcall.StoredResult(result)
 		}
-		if !b.toRepeat {
-			b.lostAt = 0
-		}
+		b.troubleOver()
 		if p.Effect.Changes() && u.opened == b.opened {
 			b.saw(engine.SandboxCall{
 				Key: key, Plan: p, Exit: engine.OutcomeOf(result), Body: result.Body, Took: b.s.d.RT.Steady() - began,
@@ -329,6 +354,55 @@ func (b *box) run(ctx context.Context, u use, key core.ToolKey, p port.ToolPlan,
 		b.mu.Unlock()
 	}
 	return result, err
+}
+
+// keepSteady is called when a sandbox that is not spare is lost. When calls changed files there after the stored ones,
+// they may have acted outside, so the run notes that it stays off machines that may be taken back, before the next
+// binding. The caller has the turn.
+func (b *box) keepSteady(ctx context.Context) error {
+	b.mu.Lock()
+	needed, stored, work := b.runner != nil && b.may && !b.steady, b.stored, b.runner
+	b.mu.Unlock()
+	if !needed {
+		return nil
+	}
+	calls, err := b.lostRecords(ctx, stored)
+	if err != nil || len(calls) == 0 {
+		return err
+	}
+	if err := work.NoteStays(ctx); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	b.steady = true
+	b.mu.Unlock()
+	return nil
+}
+
+// timeLost notes that time is lost from the earliest call without an answer on, or from now. The caller holds the lock.
+func (b *box) timeLost() {
+	at := b.s.d.RT.Steady()
+	for _, since := range b.unanswered {
+		at = min(at, since)
+	}
+	if b.lostAt == 0 || at < b.lostAt {
+		b.lostAt = at
+	}
+}
+
+// troubleSince notes that calls wait because of a lost machine, troubleOver that they do not any more. The caller holds
+// the lock of both.
+func (b *box) troubleSince(at time.Duration) {
+	if b.trouble == 0 {
+		b.trouble = at
+	}
+}
+
+func (b *box) troubleOver() {
+	if b.trouble != 0 {
+		b.troubled += b.s.d.RT.Steady() - b.trouble
+		b.trouble = 0
+	}
 }
 
 // saw notes a changing call that ended in the sandbox of the run. The caller holds the lock.
@@ -538,7 +612,17 @@ func (b *box) open(ctx context.Context) error {
 	}
 	b.mu.Lock()
 	doubtful := b.bound && b.ref.Spare && b.runner != nil
+	stays := b.bound && b.doubt && !b.ref.Spare && b.runner != nil && b.may && !b.steady
 	b.mu.Unlock()
+	if stays {
+		if alive, err := b.alive(ctx); alive || err != nil {
+			return err
+		}
+		if err := b.keepSteady(ctx); err != nil {
+			return err
+		}
+		bound = false
+	}
 	if doubtful {
 		if alive, err := b.alive(ctx); alive || err != nil {
 			return err

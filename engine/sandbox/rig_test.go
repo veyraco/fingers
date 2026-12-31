@@ -63,6 +63,7 @@ type watched struct {
 	before func(sb port.SandboxRef) error // looked at in front of every command
 	binds  func()                         // called in front of every Bind
 	broken error
+	drops  time.Duration // the stream of the next command breaks after this long, and the command goes on
 }
 
 func (w *watched) did(what string) { w.log = append(w.log, what) }
@@ -127,6 +128,14 @@ func (w *watched) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey
 		w.broken = w.before(sb)
 	}
 	w.did(p.Tool)
+	if d := w.drops; d > 0 {
+		w.drops = 0
+		_ = bounded(w.rt, ctx, d, func(ctx context.Context) error {
+			_, err := w.SandboxBroker.Exec(ctx, sb, key, p)
+			return err
+		})
+		return port.ToolResult{}, errors.New("the stream broke")
+	}
 	result, err := w.SandboxBroker.Exec(ctx, sb, key, p)
 	if p.Tool == w.hangs {
 		w.hang()

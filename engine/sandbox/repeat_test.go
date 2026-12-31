@@ -146,7 +146,9 @@ type losing struct {
 	owed  bool
 	lost  time.Duration
 	redo  core.Turn
-	notes int // how often the end of a repeat was noted
+	notes int           // how often the end of a repeat was noted
+	early time.Duration // the lost time that was noted before the repeat
+	stays int           // how often the run was noted as staying
 }
 
 func (l *losing) MayStartAgain() bool  { return true }
@@ -159,13 +161,20 @@ func (l *losing) ScriptCalls(key core.ToolKey) ([]journal.ScriptCall, error) {
 // SandboxCalls says nothing: the box knows the calls that it saw end by itself.
 func (l *losing) SandboxCalls(context.Context, uint64) ([]engine.SandboxCall, error) { return nil, nil }
 
-func (l *losing) NoteRepeat(context.Context) error {
-	l.owed = true
+func (l *losing) NoteRepeat(_ context.Context, lost time.Duration) error {
+	l.owed, l.early = true, lost
 	return nil
 }
 
+func (l *losing) NoteStays(context.Context) error {
+	l.stays++
+	return nil
+}
+
+func (l *losing) CutScript(context.Context, core.ToolKey) (func(), error) { return func() {}, nil }
+
 func (l *losing) NoteRepeated(_ context.Context, lost time.Duration, redo core.Turn) error {
-	l.owed, l.lost, l.redo = false, lost, redo
+	l.owed, l.lost, l.redo = false, l.early+lost, redo
 	l.notes++
 	return nil
 }
@@ -260,7 +269,7 @@ func TestCommandThatCalledAToolIsNotRunAgain(t *testing.T) {
 		if ran := l.ran(); ran != 1 {
 			t.Errorf("%d commands ran again, want 1", ran)
 		}
-		if !strings.Contains(told, "(its code called: tasks__create, tasks__create)") || !strings.Contains(told, "show them") {
+		if !strings.Contains(told, `(its code called: "tasks__create", "tasks__create")`) || !strings.Contains(told, "show them") {
 			t.Errorf("the model is told:\n%s", told)
 		}
 	})

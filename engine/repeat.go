@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"time"
 
@@ -34,6 +33,9 @@ type SandboxCall struct {
 	Body []byte
 	// Took is the recorded time of the call, an estimate where only the times of the entries are known.
 	Took time.Duration
+	// Unplanned says that the call cannot be planned a second time (a right was taken away, the tool left the catalogue):
+	// Plan holds its name only, and it is not run again.
+	Unplanned bool
 }
 
 // Outcome is how a command ended: its exit code where the tool host gave one, and whether the result was an error. The zero
@@ -77,8 +79,15 @@ type LostWork interface {
 	// SandboxCalls returns the calls of the run with a result that are after the position, in their order.
 	SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, error)
 	// NoteRepeat notes, before another sandbox is opened, that the run lost one and runs commands again: a later holder
-	// goes on with it, and no sandbox of the run stands on a machine that may be taken back again.
-	NoteRepeat(ctx context.Context) error
+	// goes on with it, and no sandbox of the run stands on a machine that may be taken back again. lost is the time that
+	// was lost until now.
+	NoteRepeat(ctx context.Context, lost time.Duration) error
+	// NoteStays notes that no sandbox of the run stands on a machine that may be taken back any more.
+	NoteStays(ctx context.Context) error
+	// CutScript is called for a command whose sandbox is lost: the calls of its code that wait are not served, no new one
+	// is taken, and it returns when the call that is served has ended, its entry in the journal. resume takes calls again,
+	// for the command that is sent once more.
+	CutScript(ctx context.Context, command core.ToolKey) (resume func(), err error)
 	// NoteRepeated notes the end of it: the time that was lost, and the last turn whose model step makes good what was
 	// lost (zero: none).
 	NoteRepeated(ctx context.Context, lost time.Duration, redoThrough core.Turn) error
@@ -87,8 +96,29 @@ type LostWork interface {
 var _ LostWork = (*actor)(nil)
 
 // NoteRepeat implements LostWork.
-func (a *actor) NoteRepeat(ctx context.Context) error {
-	return a.noteSpare(ctx, runstate.SpareRecord{Repeating: true})
+func (a *actor) NoteRepeat(ctx context.Context, lost time.Duration) error {
+	lost = max(lost, 0)
+	note := runstate.SpareRecord{
+		Repeating: true, FaultSeconds: int64((time.Duration(a.ranLost.Load()) + lost) / time.Second),
+	}
+	if err := a.noteSpare(ctx, note); err != nil {
+		return err
+	}
+	a.ranLost.Add(int64(lost))
+	a.lost.Add(int64(lost))
+	return nil
+}
+
+// NoteStays implements LostWork.
+func (a *actor) NoteStays(ctx context.Context) error { return a.noteUsed(ctx) }
+
+// noteUsed notes that the run stays off machines that may be taken back. When that is noted already nothing is written: a
+// note says whether a repeat is owed, and this one would say that none is.
+func (a *actor) noteUsed(ctx context.Context) error {
+	if a.spareUsed.Load() {
+		return nil
+	}
+	return a.noteSpare(ctx, runstate.SpareRecord{})
 }
 
 // NoteRepeated implements LostWork.
@@ -189,8 +219,12 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 	if err != nil {
 		return nil, unavailable(err)
 	}
+	inside := map[uint64]bool{} // the calls whose rows say that they did not run in a sandbox
 	for _, row := range rows {
 		at := Position(row.Key)
+		if c, ok := calls[at]; ok && c.key == row.Key && !row.Sandbox {
+			inside[at] = true
+		}
 		c, ok := calls[at]
 		if _, have := found[at]; have || !ok || c.key != row.Key || !row.Sandbox || row.State != core.ChangeDone {
 			continue
@@ -224,10 +258,14 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 			made.Origin, made.ExternalID = port.OriginSDKLoop, made.ProviderID
 		}
 		plan, failed := toolcall.PlanCall(ctx, a.e.d.Tools, a.rc, a.loop.tools.Limits, &catalogue, made)
-		if failed != nil {
-			return nil, fmt.Errorf("engine: the call %s cannot be planned a second time: %s", c.Key, failed.Body)
-		}
-		if !plan.Sandbox {
+		switch {
+		case failed != nil && inside[at]:
+			continue // its row says that it did not run in a sandbox
+		case failed != nil:
+			c.Plan, c.Unplanned = port.ToolPlan{Tool: made.Tool, Sandbox: true}, true
+			out = append(out, c)
+			continue
+		case !plan.Sandbox:
 			continue
 		}
 		c.Plan = plan
