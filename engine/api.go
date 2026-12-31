@@ -381,6 +381,14 @@ type ExternalCall struct {
 	ID        string // unique within the run; the same id again returns the first result
 	Tool      string
 	Arguments []byte // JSON
+	// Parent is, for a script in the sandbox, the key of the command whose code asks (TL18). It is zero for the SDK loop.
+	Parent core.ToolKey
+}
+
+// ScriptRecords is what a Run whose journal can be read answers besides (TL18): which calls the code of a command made. A
+// command whose code made a call that changes something must not be run a second time.
+type ScriptRecords interface {
+	ScriptCalls(command core.ToolKey) ([]journal.ScriptCall, error)
 }
 
 // ExternalResult is what the caller of an ExternalCall gets (FG8).
@@ -410,6 +418,9 @@ type ExternalOutcome struct {
 // ended or parked, or the copy is still reading its journal. The worker asks again, and gives its loop up when that lasts
 // (docs/architecture/external-loop.md).
 var ErrNoLoop = errors.New("engine: no external loop of this run is served here")
+
+// ErrNoCommand is returned for a call of a script whose command does not run here now.
+var ErrNoCommand = errors.New("engine: the command of this script does not run here")
 
 // ErrOldStart means that a request names a start that is over (FG8): a later one stands in the journal, or the loop of this one
 // has ended. Its loop ends without a report.

@@ -92,6 +92,8 @@ const (
 // The run's own task calls every method, one at a time. An error ends the loop; ErrStopped, ErrLost and the errors of
 // ending mean what they say, and any other one is a failure of the run.
 type host interface {
+	// asked answers a call of the code of a running command (command.go).
+	asked(ctx context.Context, b *batch, d *commandDoor, in ExternalCall) (ExternalResult, error)
 	// opening returns the messages that the run begins with.
 	opening(ctx context.Context) ([]message, error)
 	// check is step 1. It returns the messages of the turn: those that waited, and what check adds to them.

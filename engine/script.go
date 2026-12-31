@@ -305,6 +305,11 @@ func (h *scriptHost) check(_ context.Context, p toolcall.Planned) (string, bool,
 	case !h.req.Allows(p.Plan.Tool):
 		return texts.Get("engine/script_tool_not_named.txt"), false, nil
 	}
+	return h.hooked(p)
+}
+
+// hooked asks of a call of a script what is asked of every call of the run.
+func (h *scriptHost) hooked(p toolcall.Planned) (string, bool, error) {
 	l := &h.a.loop
 	refused, err := h.a.before(l.halt.work, p)
 	switch why := l.halt.why(); {
@@ -498,7 +503,7 @@ func (g *scriptGateway) Execute(_ context.Context, rc port.RunContext, p port.To
 		begun := l.rt.Steady()
 		v, inTime := l.await(answers, limit, func(ctx context.Context) (port.ToolResult, error) {
 			return g.ToolGateway.Execute(ctx, rc, p, key)
-		})
+		}, nil)
 		r, _, err = l.outcome(planned, limit, l.rt.Steady()-begun, v, inTime)
 		return err
 	})

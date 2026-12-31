@@ -1,0 +1,278 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/veyraco/fingers/conformance/texts"
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/toolcall"
+)
+
+// This file serves the tool calls of the code that runs in a sandbox, while the command that started the code runs (TL18).
+//
+// The task of the run waits for the command, and it alone writes the journal. So a request is left at the door of the
+// command and rings the queue on which the task waits; the task answers it and waits on. A call is planned, checked and run
+// as a call of the model is. Its entry (journal.KindScriptCalls, under the turn and number of the command) stands before it
+// goes out.
+//
+// Invariants: one command runs one changing call of a script at a time. A script never waits for a person: a call that needs
+// a yes is refused. A script has no door to the sandbox or to another script. A command makes Config.ScriptCalls calls at
+// most, counted from the journal. The same id under the same command gets the first result.
+
+var _ ScriptRecords = (*actor)(nil)
+
+// ScriptCalls implements ScriptRecords.
+func (a *actor) ScriptCalls(command core.ToolKey) ([]journal.ScriptCall, error) {
+	entries, _, err := a.read()
+	if err != nil {
+		return nil, err
+	}
+	return journal.ScriptCallsOf(entries, command.Turn, command.Call)
+}
+
+// commandDoor takes the calls of the code of one running command.
+type commandDoor struct {
+	key  core.ToolKey // of the command
+	bell core.Queue   // the one on which the task of the run waits for the command
+
+	queue []*commandCall // guarded by batch.mu
+	rang  bool           // guarded by batch.mu: a ring is in bell and was not heard yet
+
+	// What follows belongs to the task of the run.
+	loaded bool
+	done   map[string]port.ToolResult // by the id that the code gave
+	open   map[string]uint16          // the number of a call that has an entry and no result
+	count  int                        // the calls of the command so far
+	next   int                        // the number of the next one
+}
+
+// doorBell is what the door puts into the queue of the command.
+type doorBell struct{}
+
+// commandCall is one request at a door.
+type commandCall struct {
+	in      ExternalCall
+	answers core.Queue
+}
+
+type commandAnswer struct {
+	result ExternalResult
+	err    error
+}
+
+// commandCall leaves a call of a script at the door of its command and waits for the answer.
+func (e *Engine) commandCall(ctx context.Context, org core.OrgID, run core.RunID, in ExternalCall) (ExternalResult, error) {
+	if in.ID == "" || in.Tool == "" || in.Parent.Org != org || in.Parent.Run != run {
+		return ExternalResult{}, ErrNoCommand
+	}
+	s, a := e.actorOf(journal.Ref{Org: org, Run: run})
+	if a == nil {
+		return ExternalResult{}, e.notHere(ctx, org, run)
+	}
+	if !e.holdsShard(s) {
+		return ExternalResult{}, ErrLost
+	}
+	q := &commandCall{in: in, answers: e.d.RT.NewQueue(1)}
+	if b := a.loop.running.Load(); b == nil || !b.leave(q) {
+		return ExternalResult{}, ErrNoCommand
+	}
+	for {
+		if v, ok := q.answers.Take(time.Second); ok {
+			answer := v.(commandAnswer)
+			return answer.result, answer.err
+		}
+		// A caller that gives up takes nothing back: the same request again finds the result.
+		if err := ctx.Err(); err != nil {
+			return ExternalResult{}, err
+		}
+	}
+}
+
+// open opens the door of a command that starts.
+func (b *batch) open(key core.ToolKey, bell core.Queue) *commandDoor {
+	d := &commandDoor{key: key, bell: bell}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.door = d
+	return d
+}
+
+// leave puts a call at the door of its command. It reports false when that command does not run.
+func (b *batch) leave(q *commandCall) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	d := b.door
+	if d == nil || b.over || d.key != q.in.Parent {
+		return false
+	}
+	d.queue = append(d.queue, q)
+	if !d.rang {
+		d.rang = d.bell.Put(doorBell{})
+	}
+	return true
+}
+
+// waiting takes the next call from a door. Without one the next call rings again.
+func (b *batch) waiting(d *commandDoor) *commandCall {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(d.queue) == 0 {
+		d.rang = false
+		return nil
+	}
+	q := d.queue[0]
+	d.queue = d.queue[1:]
+	return q
+}
+
+// shut closes a door. The calls that wait at it are not run.
+func (b *batch) shut(d *commandDoor) {
+	b.mu.Lock()
+	if b.door == d {
+		b.door = nil
+	}
+	rest := d.queue
+	d.queue = nil
+	b.mu.Unlock()
+	for _, q := range rest {
+		q.answers.Put(commandAnswer{err: ErrNoCommand})
+	}
+}
+
+// serve answers the calls that wait at the door of a command, on the task of the run. over says that the time of the
+// command has passed: no call starts any more.
+func (l *loop) serve(b *batch, d *commandDoor, over func() bool) {
+	for !over() {
+		q := b.waiting(d)
+		if q == nil {
+			return
+		}
+		func() {
+			answer := commandAnswer{err: ErrNoCommand} // what the caller gets when answering ends in a panic
+			defer func() { q.answers.Put(answer) }()
+			answer.result, answer.err = l.h.asked(b.ctx, b, d, q.in)
+		}()
+	}
+	b.shut(d)
+}
+
+// asked runs one call of the code of a command. What ends the run is kept in batch.fault, and the code is told to stop;
+// the run ends when the command has.
+func (a *actor) asked(ctx context.Context, b *batch, d *commandDoor, in ExternalCall) (ExternalResult, error) {
+	halted := ExternalResult{Result: port.ToolResult{Status: port.ToolError, Body: []byte(texts.Get("loop/aborted.txt")), Label: port.LabelInside}, Stop: true}
+	fault := func(err error) (ExternalResult, error) {
+		b.fault = err
+		if errors.Is(err, ErrLost) {
+			return ExternalResult{}, ErrLost // the next holder answers
+		}
+		return told, nil
+	}
+	if b.fault != nil || a.halt.stopped() {
+		return told, nil
+	}
+	turn, parent := d.key.Turn, d.key.Call
+	if !d.loaded {
+		past, err := a.scriptPast(turn, parent)
+		if err != nil {
+			return fault(err)
+		}
+		d.loaded, d.done, d.open = true, map[string]port.ToolResult{}, map[string]uint16{}
+		d.count, d.next = len(past.questions), past.next
+		for _, q := range past.questions {
+			if q.Result != nil {
+				d.done[q.ExternalID] = *q.Result
+			} else {
+				d.open[q.ExternalID] = q.Number
+			}
+		}
+	}
+	if r, ok := d.done[in.ID]; ok {
+		return ExternalResult{Result: r}, nil
+	}
+	number, again := d.open[in.ID]
+	if !again {
+		if d.count >= a.e.c.ScriptCalls || d.next > 1<<16-1 {
+			return ExternalResult{Result: *errorResult(texts.Get("engine/script_call_limit.txt"))}, nil
+		}
+		number = uint16(d.next)
+		d.next++
+		d.count++
+		d.open[in.ID] = number
+	}
+	near, err := a.limits(turn - 1)
+	if err != nil {
+		return fault(err)
+	}
+	a.injected = append(a.injected, near...)
+	calls := []port.ToolCall{{
+		Number: number, ExternalID: in.ID, Tool: in.Tool, Arguments: in.Arguments, Origin: port.OriginSandboxScript,
+	}}
+	h := &scriptHost{
+		a: a, b: b, turn: turn, parent: parent, sent: map[uint16]bool{}, journaled: map[uint16]bool{number: again},
+		calls: calls, begun: a.e.d.RT.Steady(),
+	}
+	h.deps = a.loop.tools.Nested()
+	h.deps.Tools = &scriptGateway{ToolGateway: a.e.d.Tools, h: h}
+	h.deps.Check, h.deps.Start, h.deps.WriteAnswer = h.commandCheck, h.starting, h.write
+	out, err := h.deps.Run(ctx, a.rc, a.fence, turn, calls, a.loop.earlier)
+	if errors.Is(err, ErrLost) || a.halt.lost() || err == nil && out.Verdict == toolcall.Fenced {
+		return fault(ErrLost)
+	}
+	if written := a.recordScript(ctx, turn, parent, out.Results, h.sent, false, 0); written != nil {
+		return fault(written)
+	}
+	answered := func(r port.ToolResult) (ExternalResult, error) {
+		delete(d.open, in.ID)
+		d.done[in.ID] = r
+		return ExternalResult{Result: r}, nil
+	}
+	have := map[uint16]bool{}
+	for _, r := range out.Results {
+		have[r.Call.Number] = true
+	}
+	if err == nil && out.Verdict == toolcall.Continue && len(out.Results) == 1 {
+		return answered(out.Results[0].Result)
+	}
+	at := uint16(0) // the call whose end is not known stays as toolcall left it
+	if err == nil && out.Verdict == toolcall.UnknownChange {
+		at = number
+	}
+	end, onPurpose := errors.AsType[*ending](err)
+	if settled := h.settle(have, at, at != 0 || onPurpose && end.park != 0 || errors.Is(err, errJournal)); settled != nil {
+		return fault(settled)
+	}
+	switch {
+	case err != nil:
+		return fault(err)
+	case out.Verdict == toolcall.Stopped:
+		return told, nil
+	case out.Verdict == toolcall.UnknownChange:
+		return fault(parks(core.ParkChangeUnknown, "nobody can say whether the change by "+in.Tool+" was made"))
+	case out.Verdict == toolcall.NeedApproval && len(h.keyed) == 1:
+		// A rule of the engine has added a person to the plan (U18). The code is told, and the journal keeps it.
+		refused := *errorResult(texts.Get("engine/script_needs_yes.txt"))
+		made := []toolcall.Result{{Planned: h.keyed[0], Result: refused}}
+		if written := a.recordScript(ctx, turn, parent, made, nil, false, 0); written != nil {
+			return fault(written)
+		}
+		return answered(refused)
+	}
+	return fault(errors.New("engine: an unknown verdict: " + out.Verdict.String()))
+}
+
+// commandCheck is toolcall.Deps.Check for a call of the code of a command.
+func (h *scriptHost) commandCheck(_ context.Context, p toolcall.Planned) (string, bool, error) {
+	switch {
+	case p.Plan.Sandbox:
+		return texts.Get("engine/script_no_command.txt"), false, nil
+	case p.Plan.Script:
+		return texts.Get("engine/script_no_nesting.txt"), false, nil
+	case p.Plan.Approval != port.ApprovalNone:
+		return texts.Get("engine/script_needs_yes.txt"), false, nil
+	}
+	return h.hooked(p)
+}

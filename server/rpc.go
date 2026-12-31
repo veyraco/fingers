@@ -91,6 +91,7 @@ func (v service) ExternalToolCall(ctx context.Context, req *connect.Request[engi
 	if err != nil {
 		return nil, err
 	}
+	var parent core.ToolKey
 	switch in.GetOrigin() {
 	case enginev1.CallOrigin_CALL_ORIGIN_SDK_LOOP:
 		if in.GetStartId() == "" || len(in.GetParentKey()) > 0 {
@@ -104,6 +105,7 @@ func (v service) ExternalToolCall(ctx context.Context, req *connect.Request[engi
 		if key.Org != org || key.Run != run {
 			return nil, invalid("parent_key is a call of another run")
 		}
+		parent = key
 	default:
 		return nil, invalid("unknown origin")
 	}
@@ -115,7 +117,7 @@ func (v service) ExternalToolCall(ctx context.Context, req *connect.Request[engi
 	}
 	out, err := v.s.d.Engine.ExternalToolCall(ctx, org, run, engine.ExternalCall{
 		Origin: port.CallOrigin(in.GetOrigin()), StartID: in.GetStartId(), ID: in.GetExternalCallId(), Tool: in.GetTool(),
-		Arguments: in.GetArguments(),
+		Arguments: in.GetArguments(), Parent: parent,
 	})
 	if err != nil {
 		return nil, v.failed("external tool call", err)
@@ -223,6 +225,7 @@ func invalid(why string) error { return connect.NewError(connect.CodeInvalidArgu
 //	ErrOldStart  failed_precondition  the loop ends without a report, and nothing is sent again
 //	ErrNoLoop    unavailable          the same request is sent again, here
 //	ErrLost      aborted              the same request is sent again, to the holder of the run
+//	ErrNoCommand unavailable          sent again while the command runs
 //
 // The text of any other error can hold what a tool or a person wrote, so only its type is logged.
 func (v service) failed(what string, err error) error {
@@ -232,6 +235,7 @@ func (v service) failed(what string, err error) error {
 	}{
 		{engine.ErrOldStart, connect.CodeFailedPrecondition}, {engine.ErrNoLoop, connect.CodeUnavailable},
 		{engine.ErrLost, connect.CodeAborted}, {engine.ErrNotBuilt, connect.CodeUnimplemented},
+		{engine.ErrNoCommand, connect.CodeUnavailable},
 		{context.Canceled, connect.CodeCanceled}, {context.DeadlineExceeded, connect.CodeDeadlineExceeded},
 	} {
 		if errors.Is(err, known.err) {
