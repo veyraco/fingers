@@ -34,7 +34,7 @@ var _ ExternalRequests = (*Engine)(nil)
 // ExternalToolCall implements ExternalRequests.
 func (e *Engine) ExternalToolCall(ctx context.Context, org core.OrgID, run core.RunID, in ExternalCall) (ExternalResult, error) {
 	if in.Origin == port.OriginSandboxScript {
-		return ExternalResult{}, notBuilt("tool calls of a script in the sandbox") // PROOF: taken back by the next commit
+		return e.commandCall(ctx, org, run, in)
 	}
 	x, err := e.external(ctx, org, run)
 	if err != nil {

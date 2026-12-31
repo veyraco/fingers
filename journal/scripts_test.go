@@ -50,7 +50,7 @@ func TestScriptCallsOfACommand(t *testing.T) {
 		{Number: 103, ExternalID: "e", Tool: "nosuch"},
 	}
 	if !slices.Equal(got, want) {
-		t.Errorf("the calls are %+v", got)
+		t.Fatalf("the calls are %+v", got)
 	}
 	if got[0].Changes() || !got[1].Changes() || got[2].Changes() {
 		t.Error("only the set changes something")
