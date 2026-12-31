@@ -67,6 +67,9 @@ func (s *Store) BeginRun(ctx context.Context, f core.Fence, org core.OrgID, id c
 			if err != nil {
 				return runstate.RunRow{}, err
 			}
+			if r.noHandle != nil && r.row.State != core.RunEnded {
+				return runstate.RunRow{}, r.noHandle
+			}
 			var rows int64
 			if r.row.State != core.RunRunning {
 				if err := r.mayMove(core.RunRunning); err != nil {
@@ -103,7 +106,15 @@ func (s *Store) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstat
 			if r == nil {
 				return runstate.RunRow{}, runstate.ErrNotFound
 			}
-			return cloneRun(r.row), nil
+			row := cloneRun(r.row)
+			switch {
+			case r.noHandle == nil:
+			case row.State == core.RunEnded:
+				row.JobHandle = nil // an ended run may carry none (runstate.Store)
+			default:
+				return runstate.RunRow{}, r.noHandle
+			}
+			return row, nil
 		})
 }
 

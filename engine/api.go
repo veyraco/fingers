@@ -97,6 +97,7 @@ type Config struct {
 	StopGrace     time.Duration // 2 s: how long a running tool may still answer after a stop (FG54)
 	ToolMargin    time.Duration // 30 s: how long the engine waits past the time limit of a tool
 	JournalFor    time.Duration // 30 s: how long a journal entry is tried again
+	HandleFor     time.Duration // 60 s (estimate): how long a job handle that does not open is tried (runstate.ErrHandle)
 	UpdateEntries int           // 100: the calls of one run that get entries on the task (RC87)
 	ScriptCalls   int           // 200: the calls that the scripts of one command in the sandbox may make (TL18)
 	Tools         toolcall.Limits
@@ -579,6 +580,7 @@ type Stats struct {
 	StopsApplied                          uint64
 	EarlierPayments                       uint64        // parks with core.ParkEarlierPayment; a run that parks again counts again
 	LongestStop                           time.Duration // from reading a stop to the last thing that ran
+	HandleParks                           uint64        // parks with core.ParkHandleUnavailable
 }
 
 // EventKind names one kind of event of the loop (FG24). The names that String returns are those of the scenarios

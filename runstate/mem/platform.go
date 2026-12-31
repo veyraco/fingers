@@ -326,7 +326,7 @@ func (db *Database) resume(org core.OrgID, id core.RunID, jobHandle []byte, goOn
 			r.lent = false
 		}
 		r.row.State, r.row.ParkReason, r.row.DueAt = core.RunPlaced, 0, time.Time{}
-		r.row.JobHandle = bytes.Clone(jobHandle)
+		r.row.JobHandle, r.noHandle = bytes.Clone(jobHandle), nil
 		rows := 2 + db.startHeld(r, now)
 		r.order.row.State = core.OrderRunning
 		r.order.setDue(time.Time{}, 0)
@@ -454,6 +454,20 @@ func (db *Database) Writes() Writes {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	return db.writes
+}
+
+// SetHandleFault makes the handle of a run one that the store cannot open: why is runstate.ErrHandle,
+// runstate.ErrHandleLost, or nil, with which it opens again. A new handle (ResumeRun, GoOn) opens.
+func (db *Database) SetHandleFault(org core.OrgID, id core.RunID, why error) error {
+	_, err := locked(db, func(db *Database, _ time.Time) (nothing, error) {
+		r := db.runs[runKey{org, id}]
+		if r == nil {
+			return nothing{}, runstate.ErrNotFound
+		}
+		r.noHandle = why
+		return nothing{}, nil
+	})
+	return err
 }
 
 // Run returns a run whatever its state is, for checks.

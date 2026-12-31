@@ -19,6 +19,7 @@ package runstate
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/veyraco/fingers/core"
@@ -33,12 +34,26 @@ const ContractVersion = 1
 // stops every actor of that shard before its next write.
 var ErrFenced = errors.New("runstate: shard is held by another epoch")
 
+// ErrHandle means that the store cannot open the job handle of a run now. It is the answer of Store.BeginRun and Store.Run,
+// and nothing is written with it. The engine tries again for engine.Config.HandleFor and then parks the run by its row with
+// core.ParkHandleUnavailable. A store gives it for a handle alone: every error of the store itself stays what it is.
+var ErrHandle = errors.New("runstate: the job handle cannot be opened")
+
+// ErrHandleLost means that the job handle of a run will never open. It is also ErrHandle. The engine does not try again.
+// A store says so only when it knows; whatever is unclear is ErrHandle.
+var ErrHandleLost = fmt.Errorf("%w: it will never open", ErrHandle)
+
 // Store is the shared state as the engine uses it (FG28, FG29, FG33). Every method is one
 // atomic step, and every write of a run carries a Fence.
 //
 // A list carries no job handle: RunsOfShard, and every list of runs that is added to this contract, leaves RunRow.JobHandle
 // empty. A handle proves the rights of a run (W145) and a list crosses organizations, so a store does not read or open the
 // handles of a list. Whoever needs the handle of a listed run, recovery too, reads the one run with Run or BeginRun.
+//
+// An ended run may carry no handle: a store need not keep or open it, and Run gives such a run without one and without an
+// error. For a run that has not ended and whose handle cannot be opened, Run and BeginRun return ErrHandle or
+// ErrHandleLost, and BeginRun writes nothing. Such a run is parked with core.ParkHandleUnavailable, also while it is
+// still placed, which no other reason is (RunMayPark). ResumeRun brings it a new handle.
 type Store interface {
 	// leases and shards (FG29)
 
@@ -228,7 +243,7 @@ type RunRow struct {
 	Loop          core.LoopKind
 	Manifest      []byte // the manifest document, JSON (AD20, RC116)
 	ManifestHash  [32]byte
-	JobHandle     []byte      // W145, opaque to the engine; Run and BeginRun give it, a list leaves it empty (Store)
+	JobHandle     []byte      // W145, opaque to the engine; Run and BeginRun give it; empty in a list, maybe in an ended run (Store)
 	LastEpoch     core.Epoch  // last accepted journal position; written at park and end only
 	LastNumber    core.Number // see LastEpoch
 	SignalSeq     int32       // raised by whoever stored a signal, after it was stored (FP5)

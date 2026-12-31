@@ -27,7 +27,7 @@ passed=0
 
 # A test that hangs is stopped by go test, which names it; a job that runs into its own limit leaves no log. One
 # package gets this long, so that a pass ends within the limit of its job.
-limit=6m
+limit=8m
 
 # run_tests <name> <directory> <arguments of go test...>
 run_tests() {
