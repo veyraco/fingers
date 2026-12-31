@@ -819,6 +819,46 @@ func testSweepGoesPageByPage(t *testing.T, mk Maker) {
 	}
 }
 
+// A list carries no job handle (runstate.Store): the runs of a shard belong to many organizations, and a handle proves the
+// rights of a run. Whoever needs it reads the one run, with Run or with BeginRun.
+func testAListCarriesNoJobHandle(t *testing.T, mk Maker) {
+	w := newWorld(t, mk, 1)
+	f := w.take(copyA)
+	const handle = "the job handle"
+	placed, running, parked := numbered[core.RunID](1), numbered[core.RunID](2), numbered[core.RunID](3)
+	for i, id := range []core.RunID{placed, running, parked} {
+		o := w.order(uint64(i + 1))
+		w.must(w.db.PlaceRun(runstate.RunRow{
+			Org: org, ID: id, Order: o, Loop: core.LoopEngine, Manifest: []byte(`{"format":1}`), JobHandle: []byte(handle),
+		}))
+	}
+	begun, err := w.st.BeginRun(ctx, f, org, running)
+	w.must(err)
+	if string(begun.JobHandle) != handle {
+		t.Errorf("BeginRun gives the job handle %q", begun.JobHandle)
+	}
+	w.begin(f, parked)
+	in := parkInput(numbered[core.OrderID](3), parked)
+	in.DueAt = w.db.Now()
+	w.must(w.st.Park(ctx, f, in))
+
+	page, err := w.st.RunsOfShard(ctx, f, runstate.RunCursor{}, 10)
+	w.must(err)
+	if len(page) != 3 {
+		t.Fatalf("the list holds %d runs, want 3", len(page))
+	}
+	for _, row := range page {
+		if len(row.JobHandle) != 0 {
+			t.Errorf("the list carries the job handle %q of the %s run %s", row.JobHandle, row.State, row.ID)
+		}
+	}
+	for _, id := range []core.RunID{placed, running, parked} {
+		if got := w.runRow(id).JobHandle; string(got) != handle {
+			t.Errorf("the run %s read alone has the job handle %q", id, got)
+		}
+	}
+}
+
 func testNothingCrossesOrganizations(t *testing.T, mk Maker) {
 	w := newWorld(t, mk, 1)
 	f := w.take(copyA)

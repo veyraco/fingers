@@ -28,7 +28,8 @@ type held struct {
 	ref journal.Ref
 	rc  port.RunContext // complete after know
 
-	knows bool
+	knows   bool
+	handled bool // the job handle is in the context (takeHandle)
 	// lost is set by restart. An open entry that is written from then on carries the mark of the loss, so that an end that is
 	// cut off behind it is still an end because of the loss (journal.LostPart).
 	lost    bool
@@ -41,12 +42,46 @@ var _ engine.Run = (*held)(nil)
 func newHeld(t *takeover, row *runstate.RunRow) *held {
 	return &held{t: t, row: row, ref: journal.Ref{Org: row.Org, Run: row.ID}, rc: port.RunContext{
 		Org: row.Org, Run: row.ID, Order: row.Order, Attempt: uint16(row.Attempt), Loop: row.Loop, Shard: row.RunShard,
-		DataShard: row.ShardID, Handle: row.JobHandle, Manifest: port.ManifestRef{Org: row.Org, Hash: row.ManifestHash},
+		DataShard: row.ShardID, Manifest: port.ManifestRef{Org: row.Org, Hash: row.ManifestHash},
 	}}
 }
 
-// know completes the context of the run from its order. A manifest that cannot be read stays away: no owner is then asked
-// about a call of the run, and what became of the call counts as unknown.
+// takeHandle puts the job handle of the run into its context. The row of a run here is from a list, which carries none
+// (runstate.Store), so the one run is read. It has to be called before the context leaves recovery: before the life cycle
+// ends or parks the run, and before an owner is asked about a call of it.
+//
+// A store may be unable to open the handle for as long as anybody can wait, and the workers of recovery serve all shards
+// and organizations. So the read is tried closeTries times only, and the caller decides what the error means: a park or an
+// end of the run goes on without the handle, and no owner is asked without it. The silence does not count as one of the
+// journals (takeover.ask), because it says nothing about the other runs. An error that wraps engine.ErrLost is that of a
+// lost shard.
+func (h *held) takeHandle() error {
+	for try := 0; !h.handled; try++ {
+		err := h.t.once("recovery/state", func(ctx context.Context) error {
+			one, err := h.t.r.d.State.Run(ctx, h.ref.Org, h.ref.Run)
+			if err == nil {
+				h.rc.Handle, h.handled = one.JobHandle, true
+			}
+			return err
+		})
+		switch {
+		case err == nil:
+			return nil
+		case errors.Is(err, runstate.ErrFenced):
+			return fmt.Errorf("%w: %w", engine.ErrLost, err)
+		}
+		if lost := h.t.pause(try); lost != nil {
+			return lost
+		}
+		if try+1 == closeTries {
+			return err
+		}
+	}
+	return nil
+}
+
+// know completes the context of the run from its order; the handle is not part of it (takeHandle). A manifest that cannot
+// be read stays away: no owner is then asked about a call of the run, and what became of the call counts as unknown.
 func (h *held) know() error {
 	if h.knows {
 		return nil

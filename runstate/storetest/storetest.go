@@ -136,6 +136,7 @@ func Run(t *testing.T, mk Maker) {
 		{"PlanAndSettleChanges", testPlanAndSettleChanges},
 		{"SignalsAreAcknowledgedOnlyWhenCounted", testSignalsAreAcknowledgedOnlyWhenCounted},
 		{"SweepGoesPageByPage", testSweepGoesPageByPage},
+		{"AListCarriesNoJobHandle", testAListCarriesNoJobHandle},
 		{"NothingCrossesOrganizations", testNothingCrossesOrganizations},
 		{"CallerCannotChangeTheStoreThroughARow", testCallerCannotChangeTheStoreThroughARow},
 		{"OnlyOneWinsWhenTasksRace", testOnlyOneWinsWhenTasksRace},

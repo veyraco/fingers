@@ -55,6 +55,8 @@ type rig struct {
 	plan func(call port.ToolCall) (port.ToolCall, error)
 	// The journals do not let recovery read, or write.
 	noRead, noWrite bool
+	// mute keeps the journal of a run from answering recovery.
+	mute func(run core.RunID) bool
 	// refuses keeps the journals from taking one kind of entry of a copy in recovery. appended is told of every entry that
 	// they took.
 	refuses  func(by string, kind journal.Kind) bool
@@ -325,7 +327,7 @@ func (s shaky) Read(ctx context.Context, ref journal.Ref, from journal.Pos, yiel
 	if s.r.onRead != nil {
 		s.r.onRead(s.by, ref.Run)
 	}
-	if s.r.noRead {
+	if s.r.noRead || s.r.mute != nil && s.r.mute(ref.Run) {
 		return errAway
 	}
 	return s.Store.Read(ctx, ref, from, yield)

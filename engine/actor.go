@@ -542,8 +542,42 @@ func (a *actor) unanswered(p *past, rows []runstate.ChangeRow) (goesOn bool, err
 	return true, nil
 }
 
+// handleTries is how often the job handle of a parked run is read before the run goes on without it.
+const handleTries = 3
+
+// parkedHandle reads the job handle of a parked run. Such a run is here by its row from a list, which carries none
+// (runstate.Store), and it is not begun. A store may be unable to open the handle, and a person's stop has to be applied all
+// the same: after handleTries reads the run goes on without it. The error is that of a lost shard.
+func (a *actor) parkedHandle(ctx context.Context) error {
+	rt := a.e.d.RT
+	for try := range handleTries {
+		err := core.PointErr(rt, "engine/state")
+		if err == nil {
+			err = bounded(rt, ctx, callFor, func(ctx context.Context) error {
+				one, err := a.e.d.State.Run(ctx, a.ref.Org, a.ref.Run)
+				if err == nil {
+					a.row.JobHandle = one.JobHandle
+				}
+				return err
+			})
+		}
+		if err == nil {
+			return nil
+		}
+		if err := a.pause(try); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // know reads what does not change while the run is here.
 func (a *actor) know(ctx context.Context) error {
+	if a.row.State == core.RunParked {
+		if err := a.parkedHandle(ctx); err != nil {
+			return err
+		}
+	}
 	var line core.RunLine
 	err := a.state.try(ctx, func(ctx context.Context) (err error) {
 		if a.order, err = a.e.d.State.Order(ctx, a.ref.Org, a.row.Order); err != nil {
