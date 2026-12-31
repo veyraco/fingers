@@ -41,3 +41,25 @@ func TestStopOfParkedRunCarriesTheJobHandle(t *testing.T) {
 		}
 	})
 }
+
+// The job handle of a run may stay closed, when a key is destroyed for instance. A person's stop of a parked run is applied
+// all the same: the run ends, and the life cycle gets no handle.
+func TestStopOfParkedRunWhoseJobHandleDoesNotOpen(t *testing.T) {
+	play(t, 1, 5*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+		var handles [][]byte
+		r.wrap = func(l engine.Lifecycle) engine.Lifecycle { return failing{l, &handles} }
+		r.add("a", 1)
+		j := r.place(core.LoopEngine, nil)
+		check(r.script.Add(r.says("setprice>a")))
+		r.when(j.is(core.RunParked), time.Minute, func() {
+			r.runsAway = true
+			j.send(journal.SignalStop, 1, "")
+		})
+		return func() {
+			j.ended(core.OutcomeStopped, core.OrderNotFinished, "open answer park steer close")
+			if len(handles) != 1 || len(handles[0]) != 0 {
+				t.Errorf("the life cycle got the job handles %q, want one empty", handles)
+			}
+		}
+	})
+}

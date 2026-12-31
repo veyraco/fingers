@@ -11,6 +11,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/fake"
+	"github.com/veyraco/fingers/runstate"
 )
 
 // given is what recovery gave the life cycle: how the run ends here, and the job handle of its context.
@@ -49,6 +50,20 @@ func carried(seen []given, parks bool, handle []byte) error {
 	return nil
 }
 
+// sealed is a run store that never opens the job handle of one organization, as one whose key is destroyed does.
+type sealed struct {
+	runstate.Store
+	org core.OrgID
+}
+
+// Run implements runstate.Store.
+func (s sealed) Run(ctx context.Context, org core.OrgID, run core.RunID) (runstate.RunRow, error) {
+	if org == s.org {
+		return runstate.RunRow{}, errAway
+	}
+	return s.Store.Run(ctx, org, run)
+}
+
 // Recovery finds the runs of a shard in a list, and a list carries no job handle. Whatever it gives the life cycle has the
 // handle all the same, because it reads the one run.
 func TestRecoveryReadsTheJobHandle(t *testing.T) {
@@ -81,6 +96,52 @@ func TestRecoveryReadsTheJobHandle(t *testing.T) {
 				r.add("b", 2)
 			})
 			return func() error { return errors.Join(carried(seen, false, j.rc.Handle), r.sound()) }
+		})
+	})
+	t.Run("a run whose journal does not answer", func(t *testing.T) {
+		play(t, 1, 2*time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() error {
+			var seen []given
+			r.life = func(m *member) engine.Lifecycle { return handles{m.life, &seen} }
+			r.config = Config{JournalFor: 15 * time.Second}
+			r.add("a", 1)
+			j := r.place(core.PriorityOrdered, slow(r.answer("look>1"), time.Hour))
+			r.mute = func(run core.RunID) bool { return run == j.run() }
+			r.at(3*time.Second, func() {
+				r.w.Kill("a")
+				r.add("b", 2)
+			})
+			return func() error {
+				return errors.Join(j.parked(core.ParkJournalUnavailable), carried(seen, true, j.rc.Handle), r.sound())
+			}
+		})
+	})
+	// One worker looks after the runs of all shards and organizations of a copy, so a read of a handle that does not end
+	// would hold up every other run.
+	t.Run("a run whose journal does not answer and whose handle does not open", func(t *testing.T) {
+		play(t, 1, 2*time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() error {
+			var seen []given
+			r.life = func(m *member) engine.Lifecycle { return handles{m.life, &seen} }
+			r.config = Config{AtOnce: 1, JournalFor: 15 * time.Second}
+			broken := r.org
+			r.recStates = func(_ core.Runtime, s runstate.Store) runstate.Store { return sealed{s, broken} }
+			r.add("a", 1)
+			j := r.place(core.PriorityOrdered, slow(r.answer("look>1"), time.Hour))
+			r.org = core.OrgID{2}
+			other := r.place(core.PriorityBackground, slow(r.answer(allDone), 10*time.Second))
+			r.org = broken
+			r.mute = func(run core.RunID) bool { return run == j.run() }
+			r.at(3*time.Second, func() {
+				r.w.Kill("a")
+				r.add("b", 2)
+			})
+			return func() error {
+				return errors.Join(
+					j.parked(core.ParkJournalUnavailable),
+					other.ended(core.OutcomeFinished, core.OrderDone),
+					carried(seen, true, nil),
+					r.sound(),
+				)
+			}
 		})
 	})
 }

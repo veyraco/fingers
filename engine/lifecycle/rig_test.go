@@ -60,6 +60,7 @@ type rig struct {
 	scripts port.ScriptRunner // runs the scripts of script__run; nil: there is none
 
 	rowsAway bool // the rows of ended runs cannot be read just now; a test may change it at any time
+	runsAway bool // no run can be read alone; a test may change it at any time
 
 	copies []*member
 	calls  int
@@ -205,6 +206,7 @@ func (s doubted) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput)
 	return s.Store.EndRun(ctx, f, in)
 }
 
+// ChangesOfOrder implements runstate.Store.
 func (s doubted) ChangesOfOrder(ctx context.Context, org core.OrgID, id core.OrderID) ([]runstate.ChangeRow, error) {
 	rows, err := s.Store.ChangesOfOrder(ctx, org, id)
 	return append(rows, s.r.doubt...), err
@@ -219,6 +221,9 @@ func (s doubted) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) 
 }
 
 func (s doubted) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
+	if s.r.runsAway {
+		return runstate.RunRow{}, errors.New("the run cannot be read")
+	}
 	row, err := s.Store.Run(ctx, org, id)
 	if err == nil && s.r.rowsAway && row.State == core.RunEnded {
 		return runstate.RunRow{}, errors.New("the row cannot be read")
