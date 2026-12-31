@@ -99,7 +99,7 @@ conversation reads the journal (`Run.Transcript`).
 ### An answer about the rights that comes late
 
 `Access.StillAllowed` gets a context, and the host may wait inside it, for example while it asks again about a change that
-may concern the run (`asked` in `engine/asked.go`).
+may concern the run (`askRights` in `engine/asked.go`).
 
 - No model step and no tool call that the question is about starts before the answer is there. The save of the files at the
   end of a turn waits for an answer in the same way.

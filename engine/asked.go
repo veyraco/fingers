@@ -7,11 +7,11 @@ import (
 	"sync/atomic"
 )
 
-// asked asks the host whether the run may still act and waits for as long as the host takes (Access.StillAllowed, RC93).
+// askRights asks the host whether the run may still act and waits for as long as the host takes (Access.StillAllowed, RC93).
 // What waits for the answer starts only after it. The wait ends with a stop, with a lost lease and when the shard goes to
 // another copy, as every shard of a program that ends does; err says which, and the answer then counts for nothing. Time has
 // passed, so the lease is proved again before anything goes on (FG29).
-func (a *actor) asked() (ok bool, why string, err error) {
+func (a *actor) askRights() (ok bool, why string, err error) {
 	ctx, cancel := context.WithCancel(a.halt.work)
 	defer cancel()
 	var left atomic.Bool
@@ -67,7 +67,7 @@ func (a *actor) endOfTurn(ctx context.Context) error {
 	if _, none := a.e.h.Sandbox.(noSandbox); none {
 		return nil
 	}
-	if _, _, err := a.asked(); errors.Is(err, ErrStopped) {
+	if _, _, err := a.askRights(); errors.Is(err, ErrStopped) {
 		return nil
 	} else if err != nil {
 		return err
