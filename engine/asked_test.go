@@ -258,7 +258,7 @@ func TestARunWhoseQuestionSawTheHandoverGoesOnWhenTheShardIsKept(t *testing.T) {
 	look := looks(40 * time.Second)
 	look.Limit.Timeout = 2 * look.Takes
 	play(t, 5, 5*time.Minute, []fake.Tool{look}, func(r *rig) func() {
-		r.beside = true
+		r.sideBySide = true
 		m := r.add("a", 1, Hooks{})
 		j := r.place(nil)
 		check(r.script.Add(r.says("look>a", "look>b"), r.says(allDone), r.says(allDone)))
