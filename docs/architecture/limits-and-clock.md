@@ -211,7 +211,7 @@ These are the numbers of `engine`. `Config` is `engine.Config`, and a value ther
 | Tries of a journal entry, of an object and of a definition | 30 s, guess | `Config.JournalFor` | Then the run parks |
 | Longest try of one call to a store | 10 s, guess | `callFor` | The length of a lease |
 | Pause between two tries | 100 ms, doubling up to 2 s, guess | `pauseFrom`, `pauseTo` | |
-| Look at the lease while it cannot be proved | 250 ms, guess | `leaseLook` | No task can wait for a lease |
+| Look at the lease while it cannot be proved, and at the lease and a hand-over while a question about the rights is open | 250 ms, guess | `leaseLook` | No task can wait for a lease |
 | Look whether the runs of a shard are gone | 50 ms, guess | `leaveLook` | A hand-over should be short |
 | A run in progress that nobody took over is started again | 10 s after the shard came, guess | `leftOver` | It gives recovery time |
 | Times the owner of a call is asked what became of it | 3, once after a stop, guess | `closeTries` | |

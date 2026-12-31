@@ -587,7 +587,9 @@ func (e *Engine) Leaving(id core.RunShard) bool {
 }
 
 // Lose implements shard.Owner. In a planned hand-over the runs end their turn, with the call they are in the middle of;
-// when the copy does not hold the shard any more, they stop before their next write. It returns false when Keep came first.
+// when the copy does not hold the shard any more, they stop before their next write. One wait does not let its turn end: a
+// question about the rights of a run that is still open at the first look (250 ms) ends with ErrLost, inside a turn too
+// (askRights). It returns false when Keep came first.
 func (e *Engine) Lose(id core.RunShard) (gone bool) {
 	s := e.shard(id)
 	if s == nil {

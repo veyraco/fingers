@@ -71,7 +71,7 @@ func situations() []situation {
 		{"not-begun", 20 * time.Second, notBegun, map[string]int{"ended": 1, "paused": 1, "begun after a pause": 1}},
 		{"taken-away", 45 * time.Second, takenAway, map[string]int{
 			"parked for an emergency stop": 2, "parked for a right": 2, "with calls of the answer left": 4, "while the shard was given away": 200,
-			"finished": 10,
+			"finished": 10, "the answer came late": 5,
 		}},
 		{"kept", keptUntil, keptShards, map[string]int{"kept": 5, "given away after a wait": 10, "served when the shard was kept": 20}},
 		{"sandbox-hold", 14 * time.Minute, sandboxHold, map[string]int{"another sandbox": 4, "died": 4, "finished": 2}},
@@ -833,6 +833,10 @@ func takenAway(w *kernel.World, s setup, t *tally) {
 	in := install(w, s)
 	in.add("a", 1)
 	in.add("b", 2)
+	if w.Rand().IntN(3) == 0 { // the answer about the rights comes late, and a shard can change hands while it is open
+		in.host.Access.Late(between(w, 20*time.Millisecond, 400*time.Millisecond))
+		t.note("the answer came late", true)
+	}
 	jobs, taken := make([]*job, 8), make([]time.Duration, 8)
 	why, reached := core.ParkNeedsApprovalAgain, "parked for a right"
 	all := w.Rand().IntN(2) == 0

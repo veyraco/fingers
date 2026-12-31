@@ -214,8 +214,11 @@ func (c tokenMint) ForRun(ctx context.Context, rc port.RunContext) ([]byte, time
 
 // Access knows which runs lost their rights (RC93, GR70).
 type Access struct {
-	mu    sync.Mutex
-	taken map[core.RunID]string
+	mu      sync.Mutex
+	taken   map[core.RunID]string
+	delay   time.Duration
+	deaf    bool
+	waiting int
 }
 
 // NewAccess returns an Access under which every run may act.
@@ -235,6 +238,49 @@ func (a *Access) GiveBack(run core.RunID) {
 	delete(a.taken, run)
 }
 
+// Late makes every later answer come after d. The answer is that of the moment in which it comes. A question whose
+// context ends first is answered with no at once.
+func (a *Access) Late(d time.Duration) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.delay = d
+}
+
+// Deaf makes late answers take their whole time, also when the context of the question has ended.
+func (a *Access) Deaf() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.deaf = true
+}
+
+// Waiting returns how many late questions are open.
+func (a *Access) Waiting() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.waiting
+}
+
+// late waits for the answer of one question, and reports false when its context ended first.
+func (a *Access) late(ctx context.Context, rt core.Runtime) bool {
+	a.mu.Lock()
+	d := a.delay
+	if d > 0 {
+		a.waiting++
+	}
+	if a.deaf {
+		ctx = context.WithoutCancel(ctx)
+	}
+	a.mu.Unlock()
+	if d <= 0 {
+		return true
+	}
+	err := pause(ctx, rt, d)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.waiting--
+	return err == nil
+}
+
 // Connect returns the answers as one engine copy has them in memory.
 func (a *Access) Connect(rt core.Runtime) port.Access { return accessView{a, rt} }
 
@@ -243,8 +289,11 @@ type accessView struct {
 	rt core.Runtime
 }
 
-func (c accessView) StillAllowed(rc port.RunContext) (ok bool, reason string) {
+func (c accessView) StillAllowed(ctx context.Context, rc port.RunContext) (ok bool, reason string) {
 	c.rt.Point("access/StillAllowed")
+	if !c.a.late(ctx, c.rt) {
+		return false, "the question was not answered"
+	}
 	c.a.mu.Lock()
 	defer c.a.mu.Unlock()
 	reason, taken := c.a.taken[rc.Run]

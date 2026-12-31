@@ -56,7 +56,7 @@ anywhere. What happens then is in "How a stretch of a run ends". At each move th
 
 | Step | Phase | Work |
 | --- | --- | --- |
-| 1 Check | `check` | In this order: the shard and the proof of the lease; a hand-over; emergency stop; rights that were taken away; limits; messages of people. From memory only, except the entry for a message that arrived |
+| 1 Check | `check` | In this order: the shard and the proof of the lease; a hand-over; emergency stop; rights that were taken away; limits; messages of people. From memory only, except the entry for a message that arrived and the question about the rights, for which the host may wait |
 | 2 Build | `build` | The messages of the turn are encoded, each once, and added to the pieces. `ContextControl.BeforeStep` may compact; before each model step of a compaction the lease, an emergency stop and the rights are asked, as in step 3. Nothing that was sent before is encoded again |
 | 3 Send | `send` | One `port.ModelStepper.Step`, after another look at the lease, an emergency stop and the rights |
 | 4 Read | `read` | The stream becomes neutral events. Half a tool call never runs |
@@ -93,8 +93,23 @@ conversation reads the journal (`Run.Transcript`).
 | The copy holds the shard under the epoch of the run (`LeaseView.Fence`) | The run stops here and writes nothing more |
 | The lease can be proved (`LeaseView.Valid`) | The run waits, and looks again a moment later. The same before every model step and every tool call |
 | The shard goes to another copy | The run leaves without a further entry; the next holder begins the next turn |
-| Emergency stop, rights (`Definitions.Stopped`, `Access.StillAllowed`) | The run parks with the reason; an emergency stop goes first when both hold. The same before every try of a model step, those of a compaction among them, and twice before every tool call |
+| Emergency stop, rights (`Definitions.Stopped`, `Access.StillAllowed`) | The run parks with the reason; an emergency stop goes first when both hold. The same before every try of a model step, those of a compaction among them, and twice before every tool call. The host may wait before it answers about the rights: see below |
 | Limits | The attempt ends, see below |
+
+### An answer about the rights that comes late
+
+`Access.StillAllowed` gets a context, and the host may wait inside it, for example while it asks again about a change that
+may concern the run (`askRights` in `engine/asked.go`).
+
+- No model step and no tool call that the question is about starts before the answer is there. These are what leaves the run.
+- The save of the run's own files into the store of the run goes on: it is no act for a person, and nothing is lost that
+  way. The save gives no file and no memory to the organization: the engine hands the broker the sandbox and a position and
+  gets back the name of the stored files (`port.Sandbox.Save`).
+- The copy keeps its lease in the meantime, and proves it again before anything goes on.
+- A stop of the run, a lost lease and a shard that goes to another copy end the context. The host returns at once then, and
+  the engine counts no answer that comes after that. A program that ends hands its shards over, so its waits end too.
+- An emergency stop that comes while a question is open is read again after the answer, and parks the run.
+- A host bounds the wait itself.
 
 ### Limits
 
@@ -302,8 +317,9 @@ rows are not written must not go on.
 - **While a copy leaves**, its runs go on, new turns included, until `Lose` is called for their shard. `Drain` only
   stops new runs.
 - **`Lose`** ends each run at the end of its turn while the copy still holds the shard, and before its next write when
-  it does not. It returns true when no task of the shard is left that could write. A takeover it finds in progress comes to
-  its end.
+  it does not. The one exception is a wait for the answer about the rights: when it is still open at the first look
+  (250 ms), it ends at once, inside a turn too, and the next holder goes on with the run. `Lose` returns true when no task of
+  the shard is left that could write. A takeover it finds in progress comes to its end.
 - **`Keep`** ends a `Lose` that still waits, which then returns false. The runs begin turns again, and a look through the
   shard serves what came in the meantime.
 - **`Suspend`** starts no run. Runs that are here ask the lease themselves.

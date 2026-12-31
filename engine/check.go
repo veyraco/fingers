@@ -53,16 +53,25 @@ func (a *actor) allowed() error {
 
 // granted implements host: an emergency stop and the access of the person the run acts for (AD21, RC93). It is asked at the
 // start of a turn, twice for each call of a tool, and before each try of a model step, also of one that a compaction makes (Ready).
-// Both answers lie in memory. An emergency stop goes first when both hold.
+// The emergency stop lies in memory. The host may wait before it answers about the access (askRights), so the stop is looked at
+// again after it. An emergency stop goes first when both hold.
 //
 // Here the run that grew above its approved size stops too (journal.SignalSizeGrew, RC80): what runs ends, nothing new starts,
 // and the run parks until a person has answered the new quote. Whether the shard goes to another copy is not asked
-// here: a turn that began ends in the copy that leaves.
+// here: a turn that began ends in the copy that leaves. The one exception is a wait for the answer about the access: when it
+// is still open at the first look (250 ms) at a shard that leaves, it ends with ErrLost, inside a turn too.
 func (a *actor) granted() error {
 	if stopped, why := a.e.d.Defs.Stopped(a.rc.Manifest); stopped {
 		return parks(core.ParkEmergencyStop, why)
 	}
-	if ok, why := a.e.d.Access.StillAllowed(a.rc); !ok {
+	ok, why, err := a.askRights()
+	if err != nil {
+		return err
+	}
+	if stopped, stop := a.e.d.Defs.Stopped(a.rc.Manifest); stopped { // it came during the wait
+		return parks(core.ParkEmergencyStop, stop)
+	}
+	if !ok {
 		return parks(core.ParkNeedsApprovalAgain, why)
 	}
 	return a.overSize()
@@ -79,7 +88,8 @@ func (a *actor) overSize() error {
 	return nil
 }
 
-// check is step 1. Everything in it is in memory, except the entry for a message that arrived.
+// check is step 1. Everything in it is in memory, except the entry for a message that arrived and the question about the
+// rights, for which the host may wait.
 func (a *actor) check(ctx context.Context, first bool, waiting []message) ([]message, error) {
 	if err := a.allowed(); err != nil {
 		return nil, err

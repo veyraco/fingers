@@ -417,11 +417,11 @@ func TestAccessTokensTenancyAndRecords(t *testing.T) {
 	b.host.Tenancy = NewTenancy(4)
 	b.ports = b.host.Connect(b.copy)
 	b.play(func() {
-		if ok, _ := b.ports.Access.StillAllowed(b.rc); !ok {
+		if ok, _ := b.ports.Access.StillAllowed(t.Context(), b.rc); !ok {
 			t.Error("a new run may not act")
 		}
 		b.host.Access.TakeAway(b.rc.Run, "the person left")
-		if ok, reason := b.ports.Access.StillAllowed(b.rc); ok || reason != "the person left" {
+		if ok, reason := b.ports.Access.StillAllowed(t.Context(), b.rc); ok || reason != "the person left" {
 			t.Errorf("after the rights were taken away: %t, %q", ok, reason)
 		}
 
@@ -478,7 +478,7 @@ func TestEveryPortHasItsPoints(t *testing.T) {
 		_, _, _ = p.KeyRing.DataKey(ctx, b.org)
 		_, _ = p.KeyRing.DataKeyVersion(ctx, b.org, 1)
 		_, _, _ = p.Tokens.ForRun(ctx, b.rc)
-		p.Access.StillAllowed(b.rc)
+		p.Access.StillAllowed(t.Context(), b.rc)
 		_, _ = p.Proof.Check(ctx, b.rc, port.DoneRule{})
 		p.Live.Watched(b.rc.Run)
 		p.Live.Publish(b.rc.Run, nil)

@@ -71,4 +71,5 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-92-1.md](proposal-FX-92-1.md) | The mark of a lost part in the open entry of a restart | Ordered with the job and applied by FX-92 |
 | [proposal-FX-97-1.md](proposal-FX-97-1.md) | The comment of `runstate.Store.BeginRun`, and a word for a person's request to close an order | Accepted and applied by FX-98 |
 | [proposal-FX-107-1.md](proposal-FX-107-1.md) | A field of the flags entry that says that a machine was replaced | Ordered with the job and applied by FX-107 |
+| [proposal-FX-110-1.md](proposal-FX-110-1.md) | A context for `port.Access.StillAllowed`, so that a host may wait inside it | Ordered with the job and applied by FX-110 |
 | [proposal-FX-108-1.md](proposal-FX-108-1.md) | A list of runs carries no job handle | Ordered with the job and applied by FX-108 |

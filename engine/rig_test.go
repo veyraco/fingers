@@ -33,18 +33,19 @@ const shards = 4
 
 // rig is one installation in the simulator: the stores, the fake host, and the engine copies that work for it.
 type rig struct {
-	t      *testing.T
-	w      *kernel.World
-	db     *statemem.Database
-	kept   *journalmem.Store
-	host   *fake.Host
-	script *fake.Scripted
-	limits *fake.Limits
-	code   map[string]fake.ScriptCode // the scripts that the runner of the simulator knows, by their code
-	runner *fake.Scripts
-	ids    *core.IDSource
-	clock  core.Runtime // of the host
-	org    core.OrgID
+	sideBySide bool // calls of one answer run beside a question about the rights
+	t          *testing.T
+	w          *kernel.World
+	db         *statemem.Database
+	kept       *journalmem.Store
+	host       *fake.Host
+	script     *fake.Scripted
+	limits     *fake.Limits
+	code       map[string]fake.ScriptCode // the scripts that the runner of the simulator knows, by their code
+	runner     *fake.Scripts
+	ids        *core.IDSource
+	clock      core.Runtime // of the host
+	org        core.OrgID
 
 	config Config
 	log    []string // what happened to journals, rows and tools, in the order in which it was confirmed
@@ -239,6 +240,11 @@ func (s loggedRows) Park(ctx context.Context, f core.Fence, in runstate.ParkInpu
 func (r *rig) may(m *member, what string) {
 	if !m.k.Valid() && r.broken == nil {
 		r.broken = fmt.Errorf("%s starts %s without a lease", m.name, what)
+	}
+	// The tests with late answers have one call in an answer, so no other call may start beside a question; a test with calls
+	// that run side by side says so (sideBySide).
+	if !r.sideBySide && r.host.Access.Waiting() > 0 && r.broken == nil {
+		r.broken = fmt.Errorf("%s starts %s before the answer about the rights", m.name, what)
 	}
 }
 

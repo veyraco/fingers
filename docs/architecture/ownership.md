@@ -178,8 +178,10 @@ holder looks into the journal first. A stop ends the run, and a run that has end
   stops. That is wanted: an engine that hangs loses its shards.
 - `Load` counts the runs of an adopted shard as soon as they are listed. The next claim is judged by that number.
 - `Lose` returns when no actor of the shard will write again. While `Fence` still answers, the actors end their turn
-  first; when it no longer does, they stop before their next write. The answer can change while `Lose` runs. It returns true
-  when the engine has nothing of the shard any more, and false when `Keep` came first.
+  first; when it no longer does, they stop before their next write. One wait does not let its turn end: a question about
+  the rights of a run that is still open at the first look (250 ms) ends with `ErrLost`, inside a turn too. The answer of
+  `Fence` can change while `Lose` runs. `Lose` returns true when the engine has nothing of the shard any more, and false
+  when `Keep` came first.
 - `Keep` returns at once, like `Adopt`. After true the engine has the shard as before: runs that had given their place up take it
   again and their time goes on counting, and a recovery that the hand-over broke off begins again. It answers false when no
   `Lose` runs or when the last actor has ended.
