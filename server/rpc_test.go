@@ -233,6 +233,10 @@ func TestBadRequests(t *testing.T) {
 	if _, err := door.ExternalToolCall(t.Context(), connect.NewRequest(good)); err != nil || r.external != 1 {
 		t.Errorf("a script that names a call of its own run: %v", err)
 	}
+	parent := core.ToolKey{Org: testOrg, Run: testRun}
+	if in := r.called; in.Parent != parent || in.Origin != port.OriginSandboxScript || in.ID != "call-1" {
+		t.Errorf("the engine got %+v", in)
+	}
 }
 
 // TestGap: a batch behind a gap is an answer with the number of the last stored batch, not an error, and nothing is logged.
@@ -259,6 +263,7 @@ func TestErrorCodes(t *testing.T) {
 	}{
 		{engine.ErrOldStart, connect.CodeFailedPrecondition}, {engine.ErrNoLoop, connect.CodeUnavailable},
 		{engine.ErrLost, connect.CodeAborted}, {engine.ErrNotBuilt, connect.CodeUnimplemented}, {errPrivate, connect.CodeInternal},
+		{engine.ErrNoCommand, connect.CodeUnavailable},
 	} {
 		for _, name := range []string{"ExternalToolCall", "MirrorSession", "EndExternalLoop"} {
 			r := newRig()

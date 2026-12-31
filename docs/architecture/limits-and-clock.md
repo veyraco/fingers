@@ -4,8 +4,8 @@
 that exist hold today: the loop of a run, its life cycle, the takeover of runs, the engine's side of the sandbox, the
 external loop, managed RPC, the journal, the run store in memory, the leases and claims of `shard`, the request families,
 the prompt, tool calls and the check of their arguments, the tools and their host, and compaction and token saving. The
-limits of a run hold as defaults of `engine.Config`. A limit whose package is not built yet waits for it: the tool calls of a script
-in a sandbox.
+limits of a run hold as defaults of `engine.Config`. The limit on the tool calls of a script in a sandbox holds since
+[FX-54](../built/FX-54.md).
 A value marked "guess" waits for a measurement ([notes/bench](../notes/bench/README.md)).
 
 ## Limits
@@ -26,7 +26,7 @@ All are configuration with these defaults.
 | Turns of a run | 200 | FG45, guess |
 | Same call, same arguments, same result | Warning at the 3rd, stop at the 5th | FG47, guess |
 | Returns to the model after a failed proof check | 2 | FG12, guess |
-| Tool calls of one script in a sandbox | 200 | TL18 |
+| Tool calls that the code of one command in a sandbox makes | 200 | TL18 |
 | Wait for the memory core | 300 ms | FG25 |
 | Length of a live frame | 50 ms | FG24, guess |
 | Repeats of a model call | Growing random waits up to 5 minutes, only before the first byte of an answer | RC74, guess |

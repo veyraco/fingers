@@ -2303,6 +2303,28 @@
    "sha256": "b9e0ef4b046538f8fc619dc764a694207bf9e029e008cdcb49b53a23be716b71"
   },
   {
+   "file": "engine/script_needs_yes.txt",
+   "source": null,
+   "decision": "TL18",
+   "users": [
+    "engine"
+   ],
+   "note": "The answer to a call of a script in the sandbox that needs a yes.",
+   "bytes": 84,
+   "sha256": "455958d1f6389b281ff00547eeff1ef63b3e29591ff9d09d1e3da019542bdec9"
+  },
+  {
+   "file": "engine/script_no_command.txt",
+   "source": null,
+   "decision": "TL18",
+   "users": [
+    "engine"
+   ],
+   "note": "The answer to a call of a script in the sandbox for a tool that works in the sandbox.",
+   "bytes": 62,
+   "sha256": "5a22d893e8c334ae73f1c5dcad1301111f0907ba5119043a885a87a1b5cac18b"
+  },
+  {
    "file": "engine/script_call_limit.txt",
    "source": null,
    "decision": "TL28",

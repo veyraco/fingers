@@ -1,6 +1,6 @@
 # The external loop
 
-**Status: built** (FX-29), except for the tool calls of scripts in a sandbox. Code: [`engine/external`](../../engine/external/doc.go)
+**Status: built** (FX-29; the tool calls of scripts in a sandbox since FX-54). Code: [`engine/external`](../../engine/external/doc.go)
 and [`engine/external.go`](../../engine/external.go). Decisions: FG8, RC82.
 
 Some model connections can be used only through a vendor's own SDK, which brings its own loop. A worker outside the
@@ -60,8 +60,8 @@ since the last batch. When there are none, it is the text `engine/loop_continues
   Only the mark that the engine sets on its own result in the journal says so (`CallResult.aborted`). A tool that answers with
   the text `loop/aborted.txt` has used its yes, whatever its status and its label are. An entry from before the mark counts as
   the answer of a tool, so a person may be asked once more.
-- **A script names the call whose code asks** (`parent_key`, TL18). The loop of an SDK leaves it empty. The engine does not read it
-  yet.
+- **A script names the call whose code asks** (`parent_key`, TL18). The loop of an SDK leaves it empty. The engine serves the
+  call while that command runs; else the answer is `unavailable`.
 
 ## The mirrored session
 
@@ -173,8 +173,7 @@ The loop uses the first model of the manifest and never another one. `Definition
 every call, so the off switch of a provider acts at the next call. No connection of a subscription may be opened before
 that switch, and the one-step move to an API key, work on the host's side (MT14).
 
-## Not built
+## Scripts in a sandbox
 
-Tool calls of a script in the sandbox are to come in through the same request, at most 200 for each script. They are
-refused with `engine.ErrNotBuilt` until the journal has a form for them:
-[proposal FX-29-2](../notes/proposal-FX-29-2.md).
+The code of a running sandbox command calls tools through the same request, with the key of its command as
+`parent_key`, at most 200 for each command: [FX-54](../built/FX-54.md).

@@ -58,8 +58,11 @@ of the port, `full` included, so an adapter does not have to.
   also on another copy. While the broker does not take them, no command starts.
 - Every result of a sandbox is content from outside, whatever the broker says about it.
 - A picture that `read` returns goes to the object store of the run; the journal entry holds only a reference.
-- A script in the sandbox may call tools. Each call comes back to the engine and is planned, recorded and run like any
-  other.
+- A script in the sandbox may call tools. Each call comes back to the engine while its command runs and is planned,
+  recorded and run like any other. Only a command that changes something has this door; a command that only reads has none.
+  The call stands in the journal under the turn and number of the command before it goes out, so the engine can say
+  whether a command changed something (`engine.ScriptRecords`). A call that needs the yes of a person is refused, and so
+  are sandbox tools and `script__run`. The same id under the same command gets the first result.
 
 ## When something fails
 

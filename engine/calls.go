@@ -64,6 +64,9 @@ func (c *call) alone() bool { return c.changes() || c.planned && c.plan.Plan.Scr
 // between it and the tools. It tells the events in the order of the scenarios, gives a running tool up two seconds after
 // a stop (DV-02), and gives every call one result.
 type batch struct {
+	door  *commandDoor // of the command that runs now, guarded by mu
+	fault error        // ends the run; set and read by the task of the run
+
 	l     *loop
 	a     *answer
 	calls []*call
@@ -174,6 +177,11 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 			}
 			b.tell(aborted)
 			return nil, nil
+		case b.fault != nil && isEnding(b.fault): // of a call of the code of a command (scriptCalled)
+			b.tell(nil)
+			return b.fault, nil
+		case b.fault != nil:
+			return nil, b.fault
 		case err != nil:
 			return nil, err
 		}
@@ -410,6 +418,10 @@ func (l *loop) planned(ctx context.Context, keyed []toolcall.Planned) error {
 
 // allow is asked for each planned call when the turn of its group has come (GR615).
 func (l *loop) allow(_ context.Context, p toolcall.Planned) (refusal string, endRun bool, err error) {
+	// What a call of the code of a command found to end the run holds for the calls behind that command.
+	if b := l.running.Load(); b != nil && b.fault != nil {
+		return "", false, b.fault
+	}
 	if l.phase() == phaseAnswer {
 		l.enter(phaseTools)
 	}
@@ -537,7 +549,16 @@ func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) 
 
 	l.h.starting(c.plan)
 	begun := l.rt.Steady()
-	v, inTime := l.await(answers, limit, do)
+	// A command that changes something runs alone, on the task of the run, which can so serve the calls of its code.
+	var rang func()
+	if p.Sandbox && p.Effect.Changes() {
+		door := b.open(key, answers)
+		defer b.shut(door)
+		rang = func() {
+			l.serve(b, door, func() bool { return limit >= 0 && l.rt.Steady()-begun >= limit })
+		}
+	}
+	v, inTime := l.await(answers, limit, do, rang)
 	took := l.rt.Steady() - begun
 	b.mu.Lock()
 	c.running, c.took = false, took
@@ -587,7 +608,7 @@ func (l *loop) outcome(
 // waiter returns the queue on which the answer of one tool is awaited. giveUp ends the wait on it. ok is false when
 // nobody waits for a tool any more.
 func (b *batch) waiter() (answers core.Queue, ok bool) {
-	answers = b.l.rt.NewQueue(2)
+	answers = b.l.rt.NewQueue(3) // the answer, the end of the wait, and one ring of a door
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.over {
@@ -598,10 +619,13 @@ func (b *batch) waiter() (answers core.Queue, ok bool) {
 }
 
 // await runs a call to a tool in a task of its own and waits for what comes first: the answer, the time limit, or nil from
-// giveUp. A limit below zero is none.
-func (l *loop) await(answers core.Queue, limit time.Duration, do func(context.Context) (port.ToolResult, error)) (any, bool) {
+// giveUp. A limit below zero is none. rang answers the door of a command when it rings; it is nil for a call without one.
+func (l *loop) await(
+	answers core.Queue, limit time.Duration, do func(context.Context) (port.ToolResult, error), rang func(),
+) (any, bool) {
 	ctx, cancel := context.WithCancel(l.halt.work)
 	defer cancel()
+	begun := l.rt.Steady()
 	l.rt.Go("engine/tool", func() {
 		var answer toolAnswer
 		answer.err = guarded(func() (err error) {
@@ -610,7 +634,16 @@ func (l *loop) await(answers core.Queue, limit time.Duration, do func(context.Co
 		})
 		answers.Put(answer)
 	})
-	return answers.Take(limit)
+	for left := limit; ; {
+		v, ok := answers.Take(left)
+		if _, bell := v.(doorBell); !bell {
+			return v, ok
+		}
+		rang()
+		if limit >= 0 {
+			left = max(limit-(l.rt.Steady()-begun), 0)
+		}
+	}
 }
 
 // after asks the host about a result. The task is one of toolcall, so a panic must not leave it.
