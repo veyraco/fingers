@@ -557,8 +557,8 @@ func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) 
 	}
 	spent := func() time.Duration {
 		took := l.rt.Steady() - begun
-		if lost == nil {
-			took -= 0
+		if lost != nil {
+			took -= lost()
 		}
 		return took
 	}
@@ -652,7 +652,7 @@ func (l *loop) await(
 	remaining := func() time.Duration {
 		left := limit - (l.rt.Steady() - begun)
 		if lost != nil {
-			left += 0
+			left += lost()
 		}
 		return max(left, 0)
 	}

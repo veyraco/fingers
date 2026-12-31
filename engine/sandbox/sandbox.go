@@ -188,8 +188,8 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 			lostCall := s.d.RT.Steady()
 			// A try that stayed attached for longer than the door waits by itself had an answer in between, so the time
 			// without one counts anew.
-			if silent == 0 {
-				silent = began
+			if silent == 0 || lostCall-began > tryFor+awayLook {
+				silent = lostCall
 			}
 			b.mu.Lock()
 			if b.runner != nil {

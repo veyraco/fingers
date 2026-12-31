@@ -361,7 +361,7 @@ func (b *box) run(ctx context.Context, u use, key core.ToolKey, p port.ToolPlan,
 // binding. The caller has the turn.
 func (b *box) keepSteady(ctx context.Context) error {
 	b.mu.Lock()
-	needed, stored, work := false, b.stored, b.runner
+	needed, stored, work := b.runner != nil && b.may && !b.steady, b.stored, b.runner
 	b.mu.Unlock()
 	if !needed {
 		return nil
@@ -383,7 +383,7 @@ func (b *box) keepSteady(ctx context.Context) error {
 func (b *box) timeLost() {
 	at := b.s.d.RT.Steady()
 	for _, since := range b.unanswered {
-		_ = since
+		at = min(at, since)
 	}
 	if b.lostAt == 0 || at < b.lostAt {
 		b.lostAt = at

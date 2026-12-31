@@ -134,7 +134,7 @@ func (b *box) repeat(ctx, work context.Context) error {
 	if b.lostAt == 0 {
 		b.lostAt = rt.Steady()
 	}
-	stopped := false
+	stopped := b.sentRepeat != 0 && b.sentRepeat != b.opened
 	opened := b.opened
 	b.mu.Unlock()
 	var recorded time.Duration
@@ -153,7 +153,7 @@ func (b *box) repeat(ctx, work context.Context) error {
 			return err
 		}
 		recorded += call.Took
-		planned := len(made) > 0
+		planned := slices.ContainsFunc(made, func(c journal.ScriptCall) bool { return c.Effect != 0 })
 		if planned || call.Unplanned || i >= repeatCommands || recorded > repeatLongest || rt.Steady()-began >= repeatLongest {
 			lost = append(lost, listed(call.Plan, made))
 			continue
@@ -239,9 +239,6 @@ func (b *box) cutCommands(
 		key  core.ToolKey
 		plan port.ToolPlan
 	}
-	if b != nil {
-		return nil, nil
-	}
 	var open []pending
 	b.mu.Lock()
 	for _, c := range b.commands {
@@ -305,8 +302,11 @@ func listed(p port.ToolPlan, made []journal.ScriptCall) string {
 	var names []string
 	planned := 0
 	for _, c := range made {
+		if c.Effect == 0 {
+			continue
+		}
 		if planned++; planned <= listedCalls {
-			names = append(names, c.Tool)
+			names = append(names, strconv.Quote(c.Tool))
 		}
 	}
 	if planned > listedCalls {
@@ -322,8 +322,7 @@ func listed(p port.ToolPlan, made []journal.ScriptCall) string {
 // lost sandbox stood on a machine that may be taken back.
 func (b *box) sendAgain(ctx context.Context, c *command, spare bool) bool {
 	b.mu.Lock()
-	no := !b.rerun || b.runner == nil
-	_ = spare
+	no := !spare || c.again || c.dropped || !b.rerun || b.runner == nil
 	work := b.runner
 	b.mu.Unlock()
 	if no {
