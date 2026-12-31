@@ -26,28 +26,28 @@ const (
 var _ engine.SpareSandbox = (*Sessions)(nil)
 
 // maybeSpare is what a run can say about its sandbox: whether it may be given one on a machine that the host may take back,
-// and whether an older holder had the run, so that it may have left such a sandbox. A run that says neither has none of an
-// older holder and is given a machine that stays.
+// and whether an older holder of the run may have left a sandbox open with work in it. A run that says neither has none of
+// an older holder and is given a machine that stays.
 type maybeSpare interface {
 	MayStartAgain() bool
-	TakenUp() bool
+	MayHaveSandbox() bool
 }
 
-// OnSpare implements engine.SpareSandbox. A run that an older holder had, of which the broker was not asked yet, may be on
-// such a machine.
+// OnSpare implements engine.SpareSandbox. A run whose older holder may have left a sandbox, and of which the broker was not
+// asked yet, may be on such a machine.
 func (s *Sessions) OnSpare(r engine.Run) bool {
 	b := s.known(r)
 	if b == nil {
-		return takenUp(r)
+		return mayHaveSandbox(r)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.onSpare()
 }
 
-func takenUp(r engine.Run) bool {
+func mayHaveSandbox(r engine.Run) bool {
 	m, ok := r.(maybeSpare)
-	return ok && m.TakenUp()
+	return ok && m.MayHaveSandbox()
 }
 
 // onSpare is OnSpare for a box. The caller holds the lock.

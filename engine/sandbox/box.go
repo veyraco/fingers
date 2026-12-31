@@ -38,7 +38,7 @@ type box struct {
 	parked bool   // the run was parked before this box: what is noted of an older sandbox is not known
 
 	may    bool // the run says that the broker may use a machine that the host may take back
-	older  bool // an older holder had the run
+	older  bool // an older holder of the run may have left a sandbox
 	steady bool // the run has left such a machine, or has to, and never goes back
 
 	ref    port.SandboxRef // the sandbox the run has, or had last
@@ -119,7 +119,7 @@ func (b *box) back(r engine.Run) {
 	defer b.mu.Unlock()
 	b.rc, b.left, b.sent, b.ended = r.Context(), r.Left, r.SentBefore, false
 	m, ok := r.(maybeSpare)
-	b.may, b.older = ok && m.MayStartAgain(), b.older || ok && m.TakenUp()
+	b.may, b.older = ok && m.MayStartAgain(), b.older || ok && m.MayHaveSandbox()
 }
 
 // turn waits until nobody else opens, saves or gives back. It fails only when ctx has ended. pass gives the turn on.

@@ -8,6 +8,22 @@ import (
 	"github.com/veyraco/fingers/runstate"
 )
 
+// SpareSandbox is a SandboxSession whose sandboxes may stand on a machine that the host may take back
+// (port.SandboxRef.Spare, FG38, FG39). A session
+// that is none has no such sandboxes. Both methods are called on the task of the run.
+type SpareSandbox interface {
+	// OnSpare reports whether the run has, or may have, an open sandbox on such a machine. It asks nobody.
+	OnSpare(r Run) bool
+	// Leave is called before an act outside of the platform, before its change row is written. When it returns true,
+	// the run has no sandbox on such a machine and will get none. It saves all files, waits until they are stored and
+	// gives the sandbox back; when the files cannot be stored it gives the sandbox back all the same and opens one on a
+	// machine that stays, from the last saved files, before it returns. After false the act must not happen.
+	Leave(ctx context.Context, r Run) (left bool, err error)
+	// Rest is called when the run is about to wait for a person: a sandbox on such a machine is saved and given back
+	// at once, without the hold time. It does not keep the run from getting another one.
+	Rest(ctx context.Context, r Run)
+}
+
 // actsOutside reports whether a change row is that of an act outside of the platform. A command of the sandbox is none:
 // what it sends out is stopped on the way.
 func actsOutside(row runstate.ChangeRow) bool { return !row.Sandbox && row.Scope == core.ScopeOutside }
@@ -21,8 +37,9 @@ func (a *actor) MayStartAgain() bool {
 	return (p == core.PriorityOrdered || p == core.PriorityBackground) && !a.acted.Load()
 }
 
-// TakenUp reports to the sandbox session whether an older holder had the run.
-func (a *actor) TakenUp() bool { return a.takenUp }
+// MayHaveSandbox reports to the sandbox session whether an older holder of the run may have left a sandbox open with work
+// in it: it did, when it planned a command there.
+func (a *actor) MayHaveSandbox() bool { return a.takenUp }
 
 // outside is toolcall.Deps.Outside: before an act outside has its row, the run leaves a machine that the host may take
 // back. The act is remembered first, so that no sandbox that is opened from here on stands on such a machine.

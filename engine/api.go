@@ -365,21 +365,6 @@ type SandboxSession interface {
 	Release(ctx context.Context, r Run) (checkpoint string, err error)
 }
 
-// SpareSandbox is a SandboxSession whose sandboxes may stand on a machine that the host may take back
-// (port.SandboxRef.Spare). A session that is none has no such sandboxes. Both methods are called on the task of the run.
-type SpareSandbox interface {
-	// OnSpare reports whether the run has, or may have, an open sandbox on such a machine. It asks nobody.
-	OnSpare(r Run) bool
-	// Leave is called before an act outside of the platform, before its change row is written. When it returns true,
-	// the run has no sandbox on such a machine and will get none. It saves all files, waits until they are stored and
-	// gives the sandbox back; when the files cannot be stored it gives the sandbox back all the same and opens one on a
-	// machine that stays, from the last saved files, before it returns. After false the act must not happen.
-	Leave(ctx context.Context, r Run) (left bool, err error)
-	// Rest is called when the run is about to wait for a person: a sandbox on such a machine is saved and given back
-	// at once, without the hold time. It does not keep the run from getting another one.
-	Rest(ctx context.Context, r Run)
-}
-
 // ExternalLoopServer drives a run whose loop is the SDK of a provider (FG8).
 type ExternalLoopServer interface {
 	// Run drives the whole run. An error is the reason why the run parks or closes, and the engine does that.

@@ -44,7 +44,7 @@ type actor struct {
 	commands []*runstate.ChangeRow
 
 	// What the sandbox session is told (spare.go).
-	takenUp bool        // an older holder had the run; set before the loop starts
+	takenUp bool        // an older holder planned a command of the sandbox; set before the loop starts
 	acted   atomic.Bool // the order has a row of an act outside, or one is about to be written
 	// The call of script__run that asked a question row of commands, by the key of the row; no entry for a question that
 	// stands in no journal entry (see scriptOver).
@@ -469,7 +469,9 @@ func (a *actor) begin() error {
 			return a.lostJournal()
 		}
 	}
-	a.takenUp = a.taken != nil || p.begun
+	a.takenUp = (a.taken != nil || p.begun) && slices.ContainsFunc(rows, func(c runstate.ChangeRow) bool {
+		return c.Sandbox && c.Key.Run == a.ref.Run
+	})
 	if slices.ContainsFunc(rows, actsOutside) {
 		a.acted.Store(true)
 	}

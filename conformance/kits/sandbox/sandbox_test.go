@@ -210,12 +210,13 @@ const (
 	opensToAnswer  = "opens a sandbox when it is asked what it holds"
 	hidesOutput    = "does not say where the whole output is"
 	losesOutput    = "does not save the whole outputs"
+	sparesAnyway   = "puts every sandbox on a machine that may be taken back"
 )
 
 func (b *broken) Bind(ctx context.Context, rc port.RunContext, restoreFrom string, may bool) (port.SandboxRef, error) {
 	named := func(name string) (port.SandboxRef, error) {
 		b.of[rc.Run], b.last[rc.Run] = name, name
-		return port.SandboxRef{Org: rc.Org, Run: rc.Run, ID: name}, nil
+		return port.SandboxRef{Org: rc.Org, Run: rc.Run, ID: name, Spare: b.fault == sparesAnyway}, nil
 	}
 	name, known := b.of[rc.Run]
 	switch {
@@ -341,6 +342,7 @@ func TestBrokenBrokersFail(t *testing.T) {
 	useful := map[string]bool{}
 	for _, f := range []struct{ fault, found string }{
 		{sharesOne, "two runs"},
+		{sparesAnyway, "two runs"},
 		{usesAgain, "a sandbox that was given back"},
 		{keepsFiles, "a sandbox that was given back"},
 		{runsAfterwards, "a sandbox that was given back"},

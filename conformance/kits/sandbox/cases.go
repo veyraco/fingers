@@ -122,6 +122,9 @@ func (p *probe) bound(what string, broker port.SandboxBroker, rc port.RunContext
 		p.Wrong("%s: the sandbox %q does not name its run", what, ref.ID)
 		return nil, false
 	}
+	if ref.Spare { // the kit binds every sandbox for a run that may not start again
+		p.Wrong("%s: the sandbox %q of a run that may not start again stands on a machine that may be taken back", what, ref.ID)
+	}
 	return b, true
 }
 
