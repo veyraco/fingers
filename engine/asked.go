@@ -26,7 +26,7 @@ func (a *actor) askRights() (ok bool, why string, err error) {
 	if left.Load() && a.halt.err() == nil {
 		return false, "", ErrLost
 	}
-	return ok, why, a.proved()
+	return ok, why, a.halt.err()
 }
 
 // lookOn looks every leaseLook, while a task of the run waits for the host, whether the copy still holds the shard and keeps
