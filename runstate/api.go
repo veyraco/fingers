@@ -246,7 +246,7 @@ type RunRow struct {
 }
 
 // SpareRecord is what a run keeps about sandboxes on machines that the host may take back (port.SandboxRef.Spare). The zero
-// value is that of a run that never had to leave one.
+// value is that of a run that never had to leave one (FG39).
 type SpareRecord struct {
 	// SpareUsed says that the run left such a machine once, or lost one. No sandbox of the run stands on one again. It is
 	// never cleared.

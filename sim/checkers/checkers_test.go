@@ -209,7 +209,7 @@ func TestTheNextSandboxHasTheLastSave(t *testing.T) {
 		}
 		sb := bind("")
 		for _, o.save = range []string{"save-1", "save-2"} {
-			if _, err := b.Save(t.Context(), sb, false); err != nil {
+			if _, err := b.Save(t.Context(), sb, false, 0); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -44,7 +44,7 @@ func TestSandboxBelongsToOneRun(t *testing.T) {
 		if r := b.exec(first, 2, "read", `{"path":"a.txt"}`); string(r.Body) != "one" {
 			t.Errorf("read %q", r.Body)
 		}
-		checkpoint, err := b.ports.Sandbox.Save(t.Context(), first, false)
+		checkpoint, err := b.ports.Sandbox.Save(t.Context(), first, false, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,7 +151,7 @@ func TestTheBrokerSaysWhatItHolds(t *testing.T) {
 		names := make([]string, 2)
 		for i := range names {
 			var err error
-			if names[i], err = b.ports.Sandbox.Save(t.Context(), first, i > 0); err != nil {
+			if names[i], err = b.ports.Sandbox.Save(t.Context(), first, i > 0, 0); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -187,7 +187,7 @@ func TestSandboxKeepsAWholeOutput(t *testing.T) {
 		}
 		sb := b.bind(b.rc, "")
 		long(sb, 1, "first", "/tool-output/1.txt")
-		name, err := b.ports.Sandbox.Save(t.Context(), sb, true)
+		name, err := b.ports.Sandbox.Save(t.Context(), sb, true, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

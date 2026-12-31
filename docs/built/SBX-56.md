@@ -34,7 +34,7 @@ What the engine does is in [sandbox.md](../architecture/sandbox.md).
   from the start of the repeat by the new holder.
 - The recorded time of a command that only the journal knows is the time of its answer divided by its calls.
 - The notices reach the model at the end of the turn and are lost when the holder dies before that.
-- The share of failed attempts and the agent hours of the month are counted by the host, which has to subtract
+- The share of failed attempts and the active time of the month are counted by the host, which has to subtract
   `FaultSeconds`.
 - The journal has no line about the replaced machine: that needs a field in the journal schema.
 - A durable run store has to keep the new columns and the broker has to keep the position.
