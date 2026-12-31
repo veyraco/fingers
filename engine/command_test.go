@@ -230,10 +230,12 @@ func TestCommandCallFlags(t *testing.T) {
 
 // A change of a script of which nobody can say whether it was made parks the run, and nothing behind the command runs.
 func TestCommandCallUnknownChange(t *testing.T) {
-	pay := tool("pay", core.EffectNotRepeatable, 2*time.Minute)
+	pay := tool("pay", core.EffectNotRepeatable, 0)
+	pay.Scope = core.ScopeOutside
 	pay.Limit.Timeout = 10 * time.Second
 	play(t, 3, 20*time.Minute, []fake.Tool{shell(), pay, looks(0), sets(0)}, func(r *rig) func() {
 		var told []string
+		r.host.Owner.Silence("pay", fake.SilentUnchanged) // the system outside gives no answer, so nobody can know
 		r.terminalFor("a", 1, func(c *inside) {
 			told = append(told, c.ask("1", "pay", "shop"), c.ask("2", "look", "l"))
 		})
