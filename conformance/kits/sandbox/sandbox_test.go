@@ -265,8 +265,8 @@ func (b *broken) Find(ctx context.Context, rc port.RunContext) (port.SandboxStat
 	return state, err
 }
 
-func (b *broken) Save(ctx context.Context, sb port.SandboxRef, all bool) (string, error) {
-	return b.SandboxBroker.Save(ctx, b.real[sb.ID], all)
+func (b *broken) Save(ctx context.Context, sb port.SandboxRef, all bool, position uint64) (string, error) {
+	return b.SandboxBroker.Save(ctx, b.real[sb.ID], all, position)
 }
 
 func (b *broken) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey, p port.ToolPlan) (port.ToolResult, error) {

@@ -1992,6 +1992,28 @@
    "sha256": "66386869a88df83c0b4df71b664205e30032b233ccf1f48ea5b17122b10228ad"
   },
   {
+   "file": "engine/sandbox_output_changed.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine"
+   ],
+   "note": "A command that was run again after its sandbox was lost ended the same way and wrote other output.",
+   "bytes": 0,
+   "sha256": ""
+  },
+  {
+   "file": "engine/sandbox_repeat_stopped.txt",
+   "source": null,
+   "decision": "FG39",
+   "users": [
+    "engine"
+   ],
+   "note": "The commands that were not run again after their sandbox was lost, one line for each.",
+   "bytes": 0,
+   "sha256": ""
+  },
+  {
    "file": "engine/sandbox_replaced.txt",
    "source": null,
    "decision": "GR649",

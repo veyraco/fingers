@@ -3,11 +3,13 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
@@ -59,11 +61,24 @@ type box struct {
 	sent      func(key core.ToolKey) bool // engine.Run.SentBefore
 
 	checkpoint string // the newest saved files
-	dirty      bool   // a command may have changed files since then
-	running    int    // the commands that run
-	armed      uint64 // counts the timers; only the newest one counts
-	disarm     func() bool
-	ended      bool // the run stopped working here, and nothing shows yet that it came back; see back
+
+	// What follows serves a repeat (repeat.go). Positions are those of engine.Position.
+	runner    engine.LostWork               // the run, when its lost calls can be run again
+	stored    uint64                        // up to which call the newest saved files hold what was done
+	position  uint64                        // the same for the files of ref
+	log       map[uint64]engine.SandboxCall // the changing calls after stored that this box saw end
+	lastTurn  core.Turn                     // the newest turn of a call
+	lostAt    time.Duration                 // since when time is lost, on the steady clock; 0 = none is
+	toRepeat  bool                          // a repeat is owed
+	noted     bool                          // the row of the run says so
+	repeating bool                          // an older holder began it
+	rerun     bool                          // it ran to its end: a call without a result may be sent once more
+	notes     []dialect.Block               // what the model is told at the end of the turn
+	dirty     bool                          // a command may have changed files since then
+	running   int                           // the commands that run
+	armed     uint64                        // counts the timers; only the newest one counts
+	disarm    func() bool
+	ended     bool // the run stopped working here, and nothing shows yet that it came back; see back
 }
 
 // meter is the time for which the run pays a sandbox (MT4). A sandbox that stays with the broker when its run parks or ends is
@@ -120,6 +135,9 @@ func (b *box) back(r engine.Run) {
 	b.rc, b.left, b.sent, b.ended = r.Context(), r.Left, r.SentBefore, false
 	m, ok := r.(maybeSpare)
 	gives := b.s.gives()
+	if lost, is := r.(engine.LostWork); is && gives {
+		b.runner = lost
+	}
 	b.may, b.older = gives && ok && m.MayStartAgain(), b.older || gives && ok && m.MayHaveSandbox()
 }
 
@@ -228,6 +246,7 @@ func (b *box) find(ctx context.Context) error {
 	}
 	b.mu.Lock()
 	b.asked, b.before = true, held.Last.ID
+	b.stored, b.position = held.Position, held.Position
 	// The broker knows the newest saved files; the row names those of the last park. An answer with neither is that of a broker
 	// that has no record of the run.
 	if held.Last.ID != "" || held.Checkpoint != "" {
@@ -245,8 +264,26 @@ func (b *box) find(ctx context.Context) error {
 		open = true
 	default: // it does not exist any more, and the next one is another: the model is told (FG39)
 		b.news = true
+		if held.Last.Spare {
+			b.owe()
+		}
 	}
+	behind := open && b.runner != nil && !b.repeating
 	b.mu.Unlock()
+	if behind { // the files of the open sandbox hold more than the stored ones
+		calls, err := b.lostRecords(ctx, held.Position)
+		if err != nil {
+			b.mu.Lock()
+			b.asked = false
+			b.mu.Unlock()
+			return err
+		}
+		if len(calls) > 0 {
+			b.mu.Lock()
+			b.position = max(b.position, engine.Position(calls[len(calls)-1].Key))
+			b.mu.Unlock()
+		}
+	}
 	if open {
 		b.s.count(func(c *Stats) { c.Opened++ })
 	}
@@ -272,17 +309,44 @@ func (b *box) leave(u use, failed bool) {
 func (b *box) run(ctx context.Context, u use, key core.ToolKey, p port.ToolPlan, c *command) (result port.ToolResult, err error) {
 	failed := true // also after a panic of the broker
 	defer func() { b.leave(u, failed) }()
+	began := b.s.d.RT.Steady()
 	result, err = b.s.d.Broker.Exec(ctx, u.ref, key, p)
 	failed = err != nil && ctx.Err() == nil
 	if err == nil {
 		result.Label = port.LabelOutsideContent // whatever the broker says: a job's code wrote it (FG51)
+		b.mu.Lock()
 		if c != nil {
-			b.mu.Lock()
 			c.result = toolcall.StoredResult(result)
-			b.mu.Unlock()
 		}
+		if !b.toRepeat {
+			b.lostAt = 0
+		}
+		if p.Effect.Changes() && u.opened == b.opened {
+			b.saw(engine.SandboxCall{
+				Key: key, Plan: p, Exit: engine.OutcomeOf(result), Body: result.Body, Took: b.s.d.RT.Steady() - began,
+			})
+		}
+		b.mu.Unlock()
 	}
 	return result, err
+}
+
+// saw notes a changing call that ended in the sandbox of the run. The caller holds the lock.
+func (b *box) saw(c engine.SandboxCall) {
+	if b.runner == nil {
+		return
+	}
+	if b.log == nil {
+		b.log = map[uint64]engine.SandboxCall{}
+	}
+	at := engine.Position(c.Key)
+	b.log[at], b.position = c, max(b.position, at)
+}
+
+// keptUpTo notes that the files are stored as they were at a position. The caller holds the lock.
+func (b *box) keptUpTo(at uint64) {
+	b.stored = max(b.stored, at)
+	maps.DeleteFunc(b.log, func(k uint64, _ engine.SandboxCall) bool { return k <= b.stored })
 }
 
 // command returns the command of a key. sent notes it at once: an older holder may have sent it, and the run may get another
@@ -317,7 +381,7 @@ func (b *box) giveUp(c *command) (dropped bool) {
 func (b *box) forget() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.commands, b.inherited = nil, true
+	b.commands, b.inherited, b.rerun = nil, true, false
 }
 
 // inherit notes the commands that an older holder sent and whose results are missing, once and only when the run had a sandbox
@@ -385,7 +449,8 @@ func (b *box) confirmed() {
 // answered, and of one that lost its sandbox that it did not run again. It comes before the run gets another sandbox. A copy
 // that dies after that leaves a run whose newest sandbox never saw these commands, and only the rows keep the next holder from
 // sending them there. The caller has the turn, and the run has no sandbox any more.
-func (b *box) keepResults(ctx context.Context) error {
+// With sparing set, a command without a result is left as it is: a repeat decides about it.
+func (b *box) keepResults(ctx context.Context, sparing bool) error {
 	b.mu.Lock()
 	commands := slices.Clone(b.commands)
 	b.mu.Unlock()
@@ -394,6 +459,9 @@ func (b *box) keepResults(ctx context.Context) error {
 		kept, state, result := c.kept, core.ChangeDone, c.result
 		switch {
 		case kept || result != "":
+		case sparing && !c.over:
+			b.mu.Unlock()
+			continue
 		case c.over && !c.dropped: // its call ends with "nobody knows", and so does its row
 			state = core.ChangeUnknown
 		default:
@@ -424,7 +492,10 @@ func (b *box) ready(ctx, work context.Context) error {
 		if err := b.open(work); err != nil {
 			return err
 		}
-		return b.tell(work)
+		if err := b.tell(work); err != nil {
+			return err
+		}
+		return b.repeat(work, work)
 	})
 }
 
@@ -466,6 +537,22 @@ func (b *box) open(ctx context.Context) error {
 		return err
 	}
 	b.mu.Lock()
+	doubtful := b.bound && b.ref.Spare && b.runner != nil
+	b.mu.Unlock()
+	if doubtful {
+		if alive, err := b.alive(ctx); alive || err != nil {
+			return err
+		}
+		b.mu.Lock()
+		b.owe()
+		b.mu.Unlock()
+		bound = false
+	}
+	if err := b.beforeAnother(ctx); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	sparing := b.toRepeat
 	owing := slices.ContainsFunc(b.commands, func(c *command) bool { return !c.kept })
 	b.mu.Unlock()
 	if owing {
@@ -474,7 +561,7 @@ func (b *box) open(ctx context.Context) error {
 				return err
 			}
 		}
-		if err := b.keepResults(ctx); err != nil {
+		if err := b.keepResults(ctx, sparing); err != nil {
 			return err
 		}
 	}
@@ -500,6 +587,7 @@ func (b *box) open(ctx context.Context) error {
 	}
 	b.meter = meter{since: now, last: now}
 	b.opened++
+	b.position = b.stored
 	b.owed = b.private || len(b.hosts) > 0
 	// What was not saved is lost with a sandbox, and a new one has nothing to save. Only the first one that this copy gets may
 	// have files that another copy did not save.
@@ -613,11 +701,11 @@ func (b *box) saveLater() {
 func (b *box) save(ctx context.Context, all, last bool) (safe, gone bool) {
 	rt := b.s.d.RT
 	b.mu.Lock()
-	if !b.bound || !all && !b.dirty {
+	if !b.bound || b.toRepeat || !all && !b.dirty { // half a repeat would pass for all
 		b.mu.Unlock()
 		return true, false
 	}
-	ref, dirty := b.ref, b.dirty || last
+	ref, dirty, at := b.ref, b.dirty || last, b.position
 	b.dirty = b.running > 0 // a command that still runs can change files after they were read
 	b.mu.Unlock()
 	saved := false
@@ -634,13 +722,14 @@ func (b *box) save(ctx context.Context, all, last bool) (safe, gone bool) {
 	for try := 0; ctx.Err() == nil; try++ {
 		var name string
 		err := bounded(rt, ctx, moveFor, func(ctx context.Context) (err error) {
-			name, err = b.s.d.Broker.Save(ctx, ref, all)
+			name, err = b.s.d.Broker.Save(ctx, ref, all, at)
 			return err
 		})
 		b.mu.Lock()
 		makesWay := !last && len(b.waits) > 0
 		if err == nil {
 			b.meter.last = rt.Steady()
+			b.keptUpTo(at)
 			if name != "" { // a broker on a person's machine keeps the files where they are
 				b.checkpoint = name
 			}
@@ -674,7 +763,7 @@ func (b *box) giveBack(ctx context.Context, tries int) (seconds int32, err error
 		return 0, err
 	}
 	b.meter.last = b.s.d.RT.Steady()
-	b.bound, b.dirty = false, false
+	b.bound, b.dirty, b.ref.Spare = false, false, false
 	return b.meter.seconds(seconds), nil
 }
 
@@ -708,6 +797,9 @@ func (b *box) release(ctx context.Context, ref port.SandboxRef, tries int) (seco
 // to save or to give back. It returns the seconds that are still to be noted, what this copy saw of it up to its last call.
 func (b *box) lose() (seconds int32) {
 	b.mu.Lock()
+	if b.ref.Spare {
+		b.owe()
+	}
 	b.bound, b.dirty, b.doubt = false, false, false
 	seconds = b.meter.own()
 	b.mu.Unlock()

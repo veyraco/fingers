@@ -140,7 +140,7 @@ func (w *watched) hang() {
 	}
 }
 
-func (w *watched) Save(ctx context.Context, sb port.SandboxRef, all bool) (string, error) {
+func (w *watched) Save(ctx context.Context, sb port.SandboxRef, all bool, position uint64) (string, error) {
 	what := "save"
 	if all {
 		what = "save all"
@@ -148,7 +148,7 @@ func (w *watched) Save(ctx context.Context, sb port.SandboxRef, all bool) (strin
 	if err := w.begin(ctx, what); err != nil {
 		return "", err
 	}
-	name, err := w.SandboxBroker.Save(ctx, sb, all)
+	name, err := w.SandboxBroker.Save(ctx, sb, all, position)
 	if err == nil {
 		w.did(what)
 	}

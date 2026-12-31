@@ -4,6 +4,7 @@
 //	sandbox.go  Sessions, which implements engine.SandboxSession for every run of one engine copy
 //	box.go      the sandbox of one run: who may use it, how it is opened, saved, replaced and given back
 //	spare.go    how a run leaves a machine that the host may take back
+//	repeat.go   how lost commands are run again after such a machine was taken
 //
 // What a copy knows of the sandbox of a run ends with the copy. So it asks the broker once, under each epoch it did not know,
 // before it gives the run a sandbox or gives one back (port.SandboxBroker.Find, FG39).
@@ -125,7 +126,7 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 			return dropped()
 		case err != nil:
 			return port.ToolResult{}, err
-		case gone:
+		case gone && !b.lostSpare(): // a spare sandbox: the repeat decides
 			return dropped()
 		}
 	}
@@ -133,8 +134,12 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 		started bool   // the broker was asked to run the call
 		in      uint64 // the sandbox it was asked for, counted by box.opened
 		until   time.Duration
+		silent  time.Duration // when the first call to a spare sandbox got no answer
 	)
 	for try := 0; ; try++ {
+		b.mu.Lock()
+		b.lastTurn = max(b.lastTurn, key.Turn)
+		b.mu.Unlock()
 		u, err := b.enter(ctx, changes, c)
 		switch {
 		case err != nil && changes && !started && !sent && ctx.Err() == nil:
@@ -144,7 +149,7 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 			return dropped()
 		case err != nil:
 			return port.ToolResult{}, err
-		case c != nil && (started && u.opened != in || sent && u.moved):
+		case c != nil && (started && u.opened != in || sent && u.moved) && !b.mayRunAgain(key):
 			b.leave(u, false)
 			return dropped()
 		}
@@ -157,6 +162,23 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 		if ctx.Err() != nil {
 			b.giveUp(c)
 			return port.ToolResult{}, ctx.Err()
+		}
+		if u.ref.Spare {
+			b.mu.Lock()
+			if b.lostAt == 0 && b.runner != nil {
+				b.lostAt = began
+			}
+			b.mu.Unlock()
+			if !errors.Is(err, port.ErrSandboxGone) {
+				if silent == 0 {
+					silent = began
+				}
+				if err := b.away(ctx, silent); err != nil {
+					b.giveUp(c)
+					return port.ToolResult{}, err
+				}
+				continue
+			}
 		}
 		now := s.d.RT.Steady()
 		if until == 0 || now-began > tryFor {
@@ -208,6 +230,11 @@ func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
 	b.forget()
 	if b.takeNews() {
 		if err := r.Inject(prompt.SandboxReplaced()); err != nil {
+			return err
+		}
+	}
+	for _, note := range b.takeNotes() {
+		if err := r.Inject(note); err != nil {
 			return err
 		}
 	}
@@ -279,6 +306,9 @@ func (s *Sessions) box(r engine.Run) (*box, error) {
 		b.mu.Lock()
 		b.startTimer()
 		b.mu.Unlock()
+		if row.Repeating { // an older holder began to run lost commands again and did not end
+			b.toRepeat, b.repeating, b.steady = true, true, true
+		}
 	}
 	b.back(r)
 	return b, nil

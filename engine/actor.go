@@ -105,18 +105,22 @@ type actor struct {
 
 	began time.Duration // when the run got its place here, on the steady clock
 	// byRow says that a stop ends the run by its row alone: its journal is not read and no entry is written.
-	byRow      bool
-	leaves     bool          // the shard was leaving when the run asked last; the lock of the engine guards it
-	gaveUp     bool          // the run ended here with ErrLost: the next holder goes on with it
-	stayed     bool          // it gave its place up for a hand-over that was taken back, and goes on here under the same epoch
-	spent      time.Duration // the closed intervals of the order
-	lost       time.Duration // of spent: what was lost through a machine of the platform
-	call       core.CallID   // the model call of the turn
-	asked      time.Duration
-	retryUntil time.Duration
-	sentPool   string // the pool that the request of the model call in flight was built for
-	moves      int    // the moves of the route that the model call of the turn has met
-	spans      turnTimes
+	byRow  bool
+	leaves bool          // the shard was leaving when the run asked last; the lock of the engine guards it
+	gaveUp bool          // the run ended here with ErrLost: the next holder goes on with it
+	stayed bool          // it gave its place up for a hand-over that was taken back, and goes on here under the same epoch
+	spent  time.Duration // the closed intervals of the order
+	// Time that was lost through a machine of the platform (runstate.SpareRecord.FaultSeconds), in nanoseconds: of spent
+	// over all attempts, and of this run. A repeat adds to both from the task of a tool (repeat.go).
+	lost, ranLost atomic.Int64
+	redo          atomic.Uint32 // model steps of turns up to this one make good what was lost (port.StepRequest.Redo)
+	spareUsed     atomic.Bool   // no sandbox of the run stands on a machine that may be taken back any more
+	call          core.CallID   // the model call of the turn
+	asked         time.Duration
+	retryUntil    time.Duration
+	sentPool      string // the pool that the request of the model call in flight was built for
+	moves         int    // the moves of the route that the model call of the turn has met
+	spans         turnTimes
 }
 
 func newActor(e *Engine, s *shardRuns, row runstate.RunRow, f core.Fence) *actor {
@@ -559,7 +563,10 @@ func (a *actor) know(ctx context.Context) error {
 		if a.row.Attempt > 1 {
 			lost, err = a.e.d.State.FaultSeconds(ctx, a.ref.Org, a.row.Order)
 		}
-		a.lost = time.Duration(lost) * time.Second
+		a.lost.Store(int64(time.Duration(lost) * time.Second))
+		a.ranLost.Store(int64(time.Duration(a.row.FaultSeconds) * time.Second))
+		a.redo.Store(uint32(a.row.RedoThrough))
+		a.spareUsed.Store(a.row.SpareUsed)
 		return err
 	})
 	if err != nil {

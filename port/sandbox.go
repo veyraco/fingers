@@ -40,7 +40,11 @@ type SandboxBroker interface {
 	// checkpoint reference (FG39). It answers without an error only when the files are stored:
 	// a broker or its adapter that has only taken them in returns an error. The engine lets a
 	// run act outside only after such an answer.
-	Save(ctx context.Context, sb SandboxRef, all bool) (checkpoint string, err error)
+	//
+	// position says up to which call the files hold what the run's sandbox calls did: the turn of the newest call that
+	// changes files and has ended, times 65536, plus its number; 0 when there is none. It never goes back. A broker keeps
+	// it with the checkpoint and returns it as SandboxState.Position, and does not read into it. It is below 1<<48.
+	Save(ctx context.Context, sb SandboxRef, all bool, position uint64) (checkpoint string, err error)
 	// SetFlags gives the broker a copy of the run's "private data was read" flag
 	// and host list (FG51).
 	SetFlags(ctx context.Context, sb SandboxRef, private bool, hosts []string) error
@@ -63,7 +67,7 @@ type SandboxState struct {
 	Last       SandboxRef // the newest sandbox of the run; an empty ID means that it never had one
 	Open       bool       // Last still runs, with its files
 	Checkpoint string     // the newest saved files of the run; empty = none
-	Position   uint64     // the journal position of Checkpoint; 0 without one
+	Position   uint64     // what Save was given for Checkpoint; 0 without one
 }
 
 // SandboxRef names the sandbox bound to one run (FG38, U15). What lets traffic reach the

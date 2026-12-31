@@ -40,6 +40,9 @@ type maybeSpare interface {
 	MayHaveSandbox() bool
 }
 
+// Gives implements engine.SpareSandbox.
+func (s *Sessions) Gives() bool { return s.gives() }
+
 // OnSpare implements engine.SpareSandbox. A run whose older holder may have left a sandbox, and of which the broker was not
 // asked yet, may be on such a machine.
 func (s *Sessions) OnSpare(r engine.Run) bool {
@@ -137,7 +140,9 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 		return true, nil
 	}
 	b.mu.Lock()
-	b.news = true // files since the last stored ones are lost
+	b.news = true // files since the last stored ones are lost, until a repeat makes them again
+	b.owe()
+	b.lostAt = b.s.d.RT.Steady()
 	b.mu.Unlock()
 	if err := b.ready(ctx, work); err != nil {
 		return false, nil
@@ -150,7 +155,7 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 func (b *box) store(ctx, work context.Context) bool {
 	rt := b.s.d.RT
 	b.mu.Lock()
-	ref := b.ref
+	ref, at := b.ref, b.position
 	b.mu.Unlock()
 	until := rt.Steady() + leaveFor
 	for try := 0; try < leaveSaves && ctx.Err() == nil && work.Err() == nil && rt.Steady() < until; try++ {
@@ -159,12 +164,13 @@ func (b *box) store(ctx, work context.Context) bool {
 		}
 		var name string
 		err := bounded(rt, work, max(until-rt.Steady(), 0), func(ctx context.Context) (err error) {
-			name, err = b.s.d.Broker.Save(ctx, ref, true)
+			name, err = b.s.d.Broker.Save(ctx, ref, true, at)
 			return err
 		})
 		if err == nil {
 			b.mu.Lock()
 			b.meter.last, b.dirty = rt.Steady(), false
+			b.keptUpTo(at)
 			if name != "" {
 				b.checkpoint = name
 			}

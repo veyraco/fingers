@@ -84,6 +84,8 @@ type checkpoint struct {
 	run   core.RunID
 	name  string
 	files map[string][]byte
+	// position is what Save was given (port.SandboxBroker.Save).
+	position uint64
 }
 
 // NewSandboxes returns a broker that runs on rt, the runtime of its own machine. It knows the tools "write", "read"
@@ -204,8 +206,8 @@ func (c sandboxBroker) Exec(ctx context.Context, sb port.SandboxRef, key core.To
 	})
 }
 
-func (c sandboxBroker) Save(ctx context.Context, sb port.SandboxRef, all bool) (string, error) {
-	return ask(ctx, c.rt, "sandbox/Save", func() (string, error) { return c.b.save(sb, all) })
+func (c sandboxBroker) Save(ctx context.Context, sb port.SandboxRef, all bool, position uint64) (string, error) {
+	return ask(ctx, c.rt, "sandbox/Save", func() (string, error) { return c.b.save(sb, all, position) })
 }
 
 func (c sandboxBroker) SetFlags(ctx context.Context, sb port.SandboxRef, private bool, hosts []string) error {
@@ -272,7 +274,7 @@ func (b *Sandboxes) holds(rc port.RunContext) (out port.SandboxState) {
 	}
 	for _, c := range b.saves {
 		if c.org == rc.Org && c.run == rc.Run {
-			out.Checkpoint = c.name
+			out.Checkpoint, out.Position = c.name, c.position
 		}
 	}
 	return out
@@ -387,7 +389,7 @@ func (cmd *command) tell() {
 }
 
 // save stores the files. A command that still runs has changed nothing yet.
-func (b *Sandboxes) save(sb port.SandboxRef, all bool) (string, error) {
+func (b *Sandboxes) save(sb port.SandboxRef, all bool, position uint64) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	box, err := b.box(sb)
@@ -402,7 +404,7 @@ func (b *Sandboxes) save(sb port.SandboxRef, all bool) (string, error) {
 		maps.Copy(box.saved, box.files)
 	}
 	name := "checkpoint-" + strconv.Itoa(len(b.saves)+1)
-	b.saves = append(b.saves, checkpoint{org: box.ref.Org, run: box.ref.Run, name: name, files: maps.Clone(box.saved)})
+	b.saves = append(b.saves, checkpoint{org: box.ref.Org, run: box.ref.Run, name: name, files: maps.Clone(box.saved), position: position})
 	return name, nil
 }
 

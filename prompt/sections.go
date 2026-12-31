@@ -365,6 +365,15 @@ func MemoryLate() dialect.Block { return notice("engine/memory_late.txt") }
 // SandboxReplaced returns the block for a run whose sandbox was replaced by a new one (GR649).
 func SandboxReplaced() dialect.Block { return notice("engine/sandbox_replaced.txt") }
 
+// SandboxCommandsLost returns the block that names the commands that were not run again after their sandbox was lost, one
+// per line.
+func SandboxCommandsLost(commands string) dialect.Block {
+	return dialect.Block{Kind: dialect.BlockNotice, Text: []byte(fill("engine/sandbox_repeat_stopped.txt", "commands", commands))}
+}
+
+// SandboxOutputChanged returns the block for a command that ended the same way when it was run again and wrote other output.
+func SandboxOutputChanged() dialect.Block { return notice("engine/sandbox_output_changed.txt") }
+
 // FinishSmaller returns the block for a run whose person keeps the approved size (RC80). bound is the size in the words of
 // the host, for example "5 files".
 func FinishSmaller(bound string) dialect.Block {

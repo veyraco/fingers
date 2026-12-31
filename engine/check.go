@@ -158,8 +158,8 @@ func (a *actor) times() [2]spentTime {
 		own += a.spent // every closed interval of the order is one of this run
 	}
 	return [2]spentTime{
-		{max(a.spent+here-a.lost, 0), time.Duration(a.order.CapActiveSeconds) * time.Second},
-		{max(own-time.Duration(a.row.FaultSeconds)*time.Second, 0), time.Duration(a.order.LongestRunSeconds) * time.Second},
+		{max(a.spent+here-time.Duration(a.lost.Load()), 0), time.Duration(a.order.CapActiveSeconds) * time.Second},
+		{max(own-time.Duration(a.ranLost.Load()), 0), time.Duration(a.order.LongestRunSeconds) * time.Second},
 	}
 }
 

@@ -149,7 +149,7 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 	}
 	stream, err := a.e.d.Model.Step(ctx, port.StepRequest{
 		Handle: a.rc.Handle, Org: a.rc.Org, Run: a.rc.Run, RootOrder: a.rc.RootOrder, Call: a.call,
-		Try: uint8(min(try, 255)), Pool: a.sentPool, Conn: a.conn, Family: a.model.Family, MaxOutput: a.model.MaxOutput,
+		Try: uint8(min(try, 255)), Pool: a.sentPool, Redo: uint32(a.loop.turn) <= a.redo.Load(), Conn: a.conn, Family: a.model.Family, MaxOutput: a.model.MaxOutput,
 		Options: dialect.StepOptions{CacheKey: a.rc.Run.String()}, Content: content,
 	})
 	if err != nil {

@@ -103,7 +103,7 @@ func (b *broker) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey,
 }
 
 // Save implements port.SandboxBroker. The files are on the disk of the user already.
-func (b *broker) Save(ctx context.Context, sb port.SandboxRef, _ bool) (string, error) {
+func (b *broker) Save(ctx context.Context, sb port.SandboxRef, _ bool, _ uint64) (string, error) {
 	return "", b.check(ctx, sb)
 }
 
