@@ -218,10 +218,10 @@ func (s saving) Save(ctx context.Context, sb port.SandboxRef, all bool) (string,
 	return name, err
 }
 
-func (s saving) Bind(ctx context.Context, rc port.RunContext, from string) (port.SandboxRef, error) {
+func (s saving) Bind(ctx context.Context, rc port.RunContext, from string, may bool) (port.SandboxRef, error) {
 	r := s.f.run(rc.Run)
 	allowed := r.allows(from)
-	sb, err := s.SandboxBroker.Bind(ctx, rc, from)
+	sb, err := s.SandboxBroker.Bind(ctx, rc, from, may)
 	if err != nil || r.seen[sb.ID] {
 		return sb, err
 	}

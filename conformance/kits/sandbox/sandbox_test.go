@@ -129,8 +129,8 @@ type counted struct {
 	open   map[string]bool
 }
 
-func (c *counted) Bind(ctx context.Context, rc port.RunContext, restoreFrom string) (port.SandboxRef, error) {
-	ref, err := c.SandboxBroker.Bind(ctx, rc, restoreFrom)
+func (c *counted) Bind(ctx context.Context, rc port.RunContext, restoreFrom string, may bool) (port.SandboxRef, error) {
+	ref, err := c.SandboxBroker.Bind(ctx, rc, restoreFrom, may)
 	if err == nil {
 		c.given++
 		c.open[ref.ID] = true
@@ -212,7 +212,7 @@ const (
 	losesOutput    = "does not save the whole outputs"
 )
 
-func (b *broken) Bind(ctx context.Context, rc port.RunContext, restoreFrom string) (port.SandboxRef, error) {
+func (b *broken) Bind(ctx context.Context, rc port.RunContext, restoreFrom string, may bool) (port.SandboxRef, error) {
 	named := func(name string) (port.SandboxRef, error) {
 		b.of[rc.Run], b.last[rc.Run] = name, name
 		return port.SandboxRef{Org: rc.Org, Run: rc.Run, ID: name}, nil
@@ -240,7 +240,7 @@ func (b *broken) Bind(ctx context.Context, rc port.RunContext, restoreFrom strin
 	b.count++
 	own := rc
 	own.Run = core.RunID{0: 1, 15: byte(b.count)}
-	ref, err := b.SandboxBroker.Bind(ctx, own, restoreFrom)
+	ref, err := b.SandboxBroker.Bind(ctx, own, restoreFrom, may)
 	if err != nil {
 		return ref, err
 	}
@@ -252,7 +252,7 @@ func (b *broken) Find(ctx context.Context, rc port.RunContext) (port.SandboxStat
 	name, known := b.last[rc.Run]
 	switch {
 	case !known && b.fault == opensToAnswer:
-		ref, err := b.Bind(ctx, rc, "")
+		ref, err := b.Bind(ctx, rc, "", false)
 		return port.SandboxState{Last: ref, Open: true}, err
 	case !known, b.of[rc.Run] == "" && b.fault == forgetsLast:
 		return port.SandboxState{}, nil

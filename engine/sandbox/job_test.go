@@ -308,7 +308,7 @@ func (j *job) stops() {
 func (j *job) file(path string) string {
 	other := port.RunContext{Org: j.rc.Org, Run: j.rc.Run}
 	other.Run[0] ^= 0xff
-	must(j.o.host.Sandboxes.Connect(core.NewRuntime()).Bind(context.Background(), other, j.row().CheckpointRef))
+	must(j.o.host.Sandboxes.Connect(core.NewRuntime()).Bind(context.Background(), other, j.row().CheckpointRef, false))
 	return string(j.o.host.Sandboxes.Of(other.Run)[0].Files[path])
 }
 

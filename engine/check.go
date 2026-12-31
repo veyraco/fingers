@@ -471,6 +471,9 @@ func (a *actor) approve(_ context.Context, p toolcall.Planned, earlier runstate.
 	a.box.asks, a.box.yes = &p.Plan.Digest, false
 	a.box.mu.Unlock()
 	a.update(p, phase, line)
+	if spare, ok := a.e.h.Sandbox.(SpareSandbox); ok { // a person is waited for: no hold time on a machine that may be taken
+		spare.Rest(a.halt.work, a)
+	}
 	err := a.wait(min(a.e.c.HoldLongest, a.left()/time.Duration(a.e.c.HoldPart)), func() bool {
 		a.box.mu.Lock()
 		defer a.box.mu.Unlock()

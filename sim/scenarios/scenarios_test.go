@@ -401,8 +401,8 @@ func (g greedy) ClaimShards(ctx context.Context, by core.CopyID, _ int) ([]runst
 // empty is a broker that opens every sandbox without the saved files (FG38).
 type empty struct{ port.SandboxBroker }
 
-func (e empty) Bind(ctx context.Context, rc port.RunContext, _ string) (port.SandboxRef, error) {
-	return e.SandboxBroker.Bind(ctx, rc, "")
+func (e empty) Bind(ctx context.Context, rc port.RunContext, _ string, may bool) (port.SandboxRef, error) {
+	return e.SandboxBroker.Bind(ctx, rc, "", may)
 }
 
 // late is a broker that answers a save with the name of the save before it (FG39).

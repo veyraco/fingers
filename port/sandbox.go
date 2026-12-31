@@ -18,8 +18,10 @@ var ErrSandboxGone = errors.New("port: the sandbox is gone")
 // side must keep.
 type SandboxBroker interface {
 	// Bind gives the run a sandbox; restoreFrom names saved files to start from, or
-	// is empty.
-	Bind(ctx context.Context, rc RunContext, restoreFrom string) (SandboxRef, error)
+	// is empty. mayStartAgain says that everything the run does in the sandbox since its last
+	// save can be done a second time without an effect outside, so the broker may put the sandbox
+	// on a machine that the host may take back (SandboxRef.Spare). A broker may always ignore it.
+	Bind(ctx context.Context, rc RunContext, restoreFrom string, mayStartAgain bool) (SandboxRef, error)
 	// Find returns what the broker holds for the run of rc. It opens nothing and changes nothing. It answers for the
 	// organization and the run of rc only.
 	Find(ctx context.Context, rc RunContext) (SandboxState, error)
@@ -34,7 +36,9 @@ type SandboxBroker interface {
 	// gone.
 	Exec(ctx context.Context, sb SandboxRef, key core.ToolKey, p ToolPlan) (ToolResult, error)
 	// Save stores the changed files, or all files when all is set, and returns the
-	// checkpoint reference (FG39).
+	// checkpoint reference (FG39). It answers without an error only when the files are stored:
+	// a broker or its adapter that has only taken them in returns an error. The engine lets a
+	// run act outside only after such an answer.
 	Save(ctx context.Context, sb SandboxRef, all bool) (checkpoint string, err error)
 	// SetFlags gives the broker a copy of the run's "private data was read" flag
 	// and host list (FG51).
@@ -49,6 +53,7 @@ type SandboxState struct {
 	Last       SandboxRef // the newest sandbox of the run; an empty ID means that it never had one
 	Open       bool       // Last still runs, with its files
 	Checkpoint string     // the newest saved files of the run; empty = none
+	Position   uint64     // the journal position of Checkpoint; 0 without one
 }
 
 // SandboxRef names the sandbox bound to one run (FG38, U15). What lets traffic reach the
@@ -58,4 +63,7 @@ type SandboxRef struct {
 	Run      core.RunID
 	ID       string // the broker's id of the sandbox
 	Restored bool   // the sandbox started from saved files
+	// Spare says that the sandbox stands on a machine that the host may take back. Before an
+	// act outside, and while a person is waited for, the engine saves and gives it back.
+	Spare bool
 }

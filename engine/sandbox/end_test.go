@@ -427,7 +427,7 @@ func TestBackToAKeptSandbox(t *testing.T) {
 				}
 				other := r.rc
 				other.Run[0] ^= 0xff // it starts from the files that the end names
-				must(b.ports.Sandbox.Bind(context.Background(), other, checkpoint))
+				must(b.ports.Sandbox.Bind(context.Background(), other, checkpoint, false))
 				if got := string(b.host.Sandboxes.Of(other.Run)[0].Files["a"]); got != "one" {
 					t.Errorf("the files that the end names have %q", got)
 				}

@@ -108,7 +108,7 @@ func (r Request) Header() (http.Header, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := make(http.Header, 14)
+	h := make(http.Header, 15)
 	if r.Options.OutputSchema != nil {
 		schema, err := formatOutputSchema(r.Options.OutputSchema)
 		if err != nil {
@@ -131,11 +131,15 @@ func (r Request) Header() (http.Header, error) {
 	if r.Pool != "" {
 		h.Set(HeaderPool, r.Pool)
 	}
+	if r.Redo {
+		h.Set(HeaderRedo, "1")
+	}
 	return h, nil
 }
 
 // ParseRequest reads the headers written by Header. Every header must be there once, except Veyra-Output-Schema, which is
-// there only when the step asks for a form of the answer, and Veyra-Pool, which is there only when the caller knows one.
+// there only when the step asks for a form of the answer, Veyra-Pool, which is there only when the caller knows one, and
+// Veyra-Redo, which is there only on a step that is made again.
 func ParseRequest(h http.Header) (Request, error) {
 	p := headerReader{h: h}
 	r := Request{
@@ -160,6 +164,11 @@ func ParseRequest(h http.Header) (Request, error) {
 	}
 	if len(h.Values(HeaderPool)) > 0 {
 		r.Pool = p.name(HeaderPool)
+	}
+	if len(h.Values(HeaderRedo)) > 0 {
+		if r.Redo = p.get(HeaderRedo) == "1"; !r.Redo && p.err == nil {
+			p.fail(HeaderRedo)
+		}
 	}
 	if text := p.get(HeaderSections); p.err == nil {
 		r.Sections, p.err = parseSections(text)

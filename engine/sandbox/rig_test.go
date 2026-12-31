@@ -99,14 +99,14 @@ func (w *watched) Find(ctx context.Context, rc port.RunContext) (port.SandboxSta
 	return state, err
 }
 
-func (w *watched) Bind(ctx context.Context, rc port.RunContext, from string) (port.SandboxRef, error) {
+func (w *watched) Bind(ctx context.Context, rc port.RunContext, from string, may bool) (port.SandboxRef, error) {
 	if err := w.begin(ctx, "bind"); err != nil {
 		return port.SandboxRef{}, err
 	}
 	if w.binds != nil {
 		w.binds()
 	}
-	ref, err := w.SandboxBroker.Bind(ctx, rc, from)
+	ref, err := w.SandboxBroker.Bind(ctx, rc, from, may)
 	if err == nil {
 		w.did("bind")
 	}

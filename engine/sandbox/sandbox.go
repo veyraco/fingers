@@ -3,6 +3,7 @@
 //
 //	sandbox.go  Sessions, which implements engine.SandboxSession for every run of one engine copy
 //	box.go      the sandbox of one run: who may use it, how it is opened, saved, replaced and given back
+//	spare.go    how a run leaves a machine that the host may take back
 //
 // What a copy knows of the sandbox of a run ends with the copy. So it asks the broker once, under each epoch it did not know,
 // before it gives the run a sandbox or gives one back (port.SandboxBroker.Find, FG39).

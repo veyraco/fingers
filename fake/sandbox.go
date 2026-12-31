@@ -32,6 +32,15 @@ type Sandboxes struct {
 	run    SandboxCommand
 	takes  func(p port.ToolPlan) time.Duration
 	nextID int
+	spare  bool // a run that may start again gets a sandbox on a machine that the host may take back
+}
+
+// Spare makes the broker put the sandbox of a run that may start again on a machine that the host may take back. A new
+// broker never does.
+func (b *Sandboxes) Spare() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.spare = true
 }
 
 // SandboxCommand runs one command on the files of a sandbox and may change them (FG38). It is a plain function: it
@@ -160,8 +169,10 @@ type sandboxBroker struct {
 	rt core.Runtime
 }
 
-func (c sandboxBroker) Bind(ctx context.Context, rc port.RunContext, restoreFrom string) (port.SandboxRef, error) {
-	return ask(ctx, c.rt, "sandbox/Bind", func() (port.SandboxRef, error) { return c.b.bind(rc, restoreFrom) })
+func (c sandboxBroker) Bind(
+	ctx context.Context, rc port.RunContext, restoreFrom string, mayStartAgain bool,
+) (port.SandboxRef, error) {
+	return ask(ctx, c.rt, "sandbox/Bind", func() (port.SandboxRef, error) { return c.b.bind(rc, restoreFrom, mayStartAgain) })
 }
 
 func (c sandboxBroker) Find(ctx context.Context, rc port.RunContext) (port.SandboxState, error) {
@@ -212,7 +223,7 @@ func (c sandboxBroker) Release(ctx context.Context, sb port.SandboxRef) (int32, 
 
 // bind gives a run its sandbox. A run whose sandbox is open gets the same one again: after a takeover the next
 // holder finds it, with its files and its running commands. A sandbox that was given back is never used again.
-func (b *Sandboxes) bind(rc port.RunContext, restoreFrom string) (port.SandboxRef, error) {
+func (b *Sandboxes) bind(rc port.RunContext, restoreFrom string, mayStartAgain bool) (port.SandboxRef, error) {
 	if rc.Org.IsZero() || rc.Run.IsZero() {
 		return port.SandboxRef{}, errors.New("fake: a sandbox belongs to one run of one organization")
 	}
@@ -233,7 +244,10 @@ func (b *Sandboxes) bind(rc port.RunContext, restoreFrom string) (port.SandboxRe
 	}
 	b.nextID++
 	box := &sandbox{
-		ref:    port.SandboxRef{Org: rc.Org, Run: rc.Run, ID: "sandbox-" + strconv.Itoa(b.nextID), Restored: restoreFrom != ""},
+		ref: port.SandboxRef{
+			Org: rc.Org, Run: rc.Run, ID: "sandbox-" + strconv.Itoa(b.nextID), Restored: restoreFrom != "",
+			Spare: b.spare && mayStartAgain,
+		},
 		opened: b.rt.Steady(), open: true, files: files, saved: maps.Clone(files), commands: map[core.ToolKey]*command{},
 	}
 	b.boxes = append(b.boxes, box)

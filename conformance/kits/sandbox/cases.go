@@ -106,7 +106,7 @@ func (p *probe) bind(what string, broker port.SandboxBroker, rc port.RunContext)
 // ask asks for a sandbox, which starts from saved files when from names some.
 func (p *probe) ask(broker port.SandboxBroker, rc port.RunContext, from string) (port.SandboxRef, error) {
 	return kits.Within(p.ctx, p.Runtime, kits.Patience, func(ctx context.Context) (port.SandboxRef, error) {
-		return broker.Bind(ctx, rc, from)
+		return broker.Bind(ctx, rc, from, false)
 	})
 }
 

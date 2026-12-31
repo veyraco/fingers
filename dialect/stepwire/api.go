@@ -47,6 +47,9 @@ const (
 	// HeaderPool is the id of the pool for which the body was built. It is a claim from the sandbox side that
 	// the last hop checks. It is there only when the caller knows a pool.
 	HeaderPool = "Veyra-Pool"
+	// HeaderRedo is there, with the value 1, only when the step makes good what a machine that the host took back lost.
+	// The last hop takes it from the engine only, never from a sandbox.
+	HeaderRedo = "Veyra-Redo"
 	// HeaderOutputSchema is the form of the answer (dialect.StepOptions.OutputSchema): base64url without padding of the
 	// JSON without spaces between its parts. It is there only when the step asks for a form.
 	HeaderOutputSchema = "Veyra-Output-Schema"
@@ -78,6 +81,8 @@ type Request struct {
 	Sections   []SectionLength
 	// Pool is the pool for which the sections were built, empty when the caller knows none (Veyra-Pool).
 	Pool string
+	// Redo says that the step makes good what a machine that the host took back lost (Veyra-Redo).
+	Redo bool
 }
 
 // SectionLength is the name of one content section and its length in bytes (FP2).

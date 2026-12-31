@@ -37,6 +37,10 @@ type box struct {
 	before string // the sandbox that the broker named then, empty when the run never had one
 	parked bool   // the run was parked before this box: what is noted of an older sandbox is not known
 
+	may    bool // the run says that the broker may use a machine that the host may take back
+	older  bool // an older holder had the run
+	steady bool // the run has left such a machine, or has to, and never goes back
+
 	ref    port.SandboxRef // the sandbox the run has, or had last
 	bound  bool            // ref is open, as far as this copy knows
 	maybe  bool            // the broker was asked for a sandbox and gave no answer
@@ -114,6 +118,8 @@ func (b *box) back(r engine.Run) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.rc, b.left, b.sent, b.ended = r.Context(), r.Left, r.SentBefore, false
+	m, ok := r.(maybeSpare)
+	b.may, b.older = ok && m.MayStartAgain(), b.older || ok && m.TakenUp()
 }
 
 // turn waits until nobody else opens, saves or gives back. It fails only when ctx has ended. pass gives the turn on.
@@ -472,12 +478,12 @@ func (b *box) open(ctx context.Context) error {
 		}
 	}
 	b.mu.Lock()
-	rc, from := b.rc, b.checkpoint
+	rc, from, may := b.rc, b.checkpoint, b.may && !b.steady
 	b.maybe = true
 	b.mu.Unlock()
 	var ref port.SandboxRef
 	if err := bounded(b.s.d.RT, ctx, moveFor, func(ctx context.Context) (err error) {
-		ref, err = b.s.d.Broker.Bind(ctx, rc, from)
+		ref, err = b.s.d.Broker.Bind(ctx, rc, from, may)
 		return err
 	}); err != nil {
 		return err

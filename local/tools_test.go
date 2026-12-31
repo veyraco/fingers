@@ -301,7 +301,7 @@ func TestSandboxBroker(t *testing.T) {
 	if state, err := b.Find(t.Context(), testRun); err != nil || state != (port.SandboxState{}) {
 		t.Errorf("before Bind the broker holds %+v, %v", state, err)
 	}
-	sb, err := b.Bind(t.Context(), testRun, "")
+	sb, err := b.Bind(t.Context(), testRun, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,10 +311,10 @@ func TestSandboxBroker(t *testing.T) {
 	if state, err := b.Find(t.Context(), port.RunContext{Org: testRun.Org, Run: core.RunID{9}}); err != nil || state != (port.SandboxState{}) {
 		t.Errorf("for another run the broker holds %+v, %v", state, err)
 	}
-	if again, err := b.Bind(t.Context(), testRun, ""); err != nil || again != sb {
+	if again, err := b.Bind(t.Context(), testRun, "", false); err != nil || again != sb {
 		t.Errorf("the second Bind gives %+v, %v", again, err)
 	}
-	if _, err := b.Bind(t.Context(), port.RunContext{Org: testRun.Org, Run: core.RunID{9}}, ""); !errors.Is(err, ErrNoSandbox) {
+	if _, err := b.Bind(t.Context(), port.RunContext{Org: testRun.Org, Run: core.RunID{9}}, "", false); !errors.Is(err, ErrNoSandbox) {
 		t.Errorf("another run: %v", err)
 	}
 	for _, want := range []port.ToolStatus{port.ToolOK, port.ToolReplayed} {
