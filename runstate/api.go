@@ -132,7 +132,9 @@ type Store interface {
 
 	// Park parks a run: run parked, interval closed, order state, due time. With core.ParkSubJob the
 	// run waits for all open orders whose parent is its order. The step reads them before it changes
-	// its own row; when none is open, the due time of the run is now (FG49).
+	// its own row; when none is open, the due time of the run is now (FG49). A placed run parks only for
+	// core.ParkHandleUnavailable (RunMayPark); its interval ends at its own start, with no held time and the cause
+	// core.IntervalParked (RunEndOf). In every other state the interval ends now.
 	Park(ctx context.Context, f core.Fence, in ParkInput) error
 	// EndRun ends a run: run ended, interval closed, order state and evidence. A repeated end changes
 	// nothing, so a failure is noted once. The interval of a run that is still placed (stopped before anybody began it) ends

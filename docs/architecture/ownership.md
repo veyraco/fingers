@@ -266,7 +266,8 @@ The fence is looked at before the run: a copy that lost its shard learns that an
 ## States
 
 A run: placed → running → parked or ended; parked → placed again, or ended. A parked run ends without a place (FP5). A
-placed run is begun before it parks or ends.
+placed run is begun before it parks, except for `core.ParkHandleUnavailable` (`RunMayPark`), and a stop may end it while
+it is placed.
 
 An order, with the moves a platform makes outside the engine:
 
@@ -376,6 +377,8 @@ other run has none. No interval opens without a holder.
   that of the copy and not of the run, and nobody has worked in a run that had not begun (`CrashEndOf`).
 - `EndRun` on a run that is still placed, one that was stopped before anybody began it, ends the interval at its own
   start, with no held time and the cause "ended" (`RunEndOf`). In every other state it ends the interval now.
+- `Park` on a run that is still placed, one whose job handle does not open, ends the interval at its own start, with no
+  held time and the cause "parked" (`RunEndOf`). In every other state it ends the interval now.
 - Lengths are added first and cut to whole seconds once.
 - A release leaves the intervals open. The next holder ends them at the time of the release with `CrashInterval`, and
   the gap counts for nobody. When the new holder dies before it has done so, the holder after it closes the interval
@@ -536,5 +539,8 @@ decide nothing about the queue: whose turn it is, and whether an order may start
 - Accept a placed or running run without an open interval, and do not repair it.
 - Open no interval for a free shard, and close in `BeginRun` the interval of a placed run that is not the present
   holder's own ("Held time").
-- Charge nothing for a run that had not begun: `EndRun`, `PauseInterval` and `CrashInterval` each end the interval of a
-  placed run at its own start (`RunEndOf`, `PauseEndOf`, `CrashEndOf`).
+- Charge nothing for a run that had not begun: `EndRun`, `Park`, `PauseInterval` and `CrashInterval` each end the
+  interval of a placed run at its own start (`RunEndOf`, `PauseEndOf`, `CrashEndOf`).
+- Answer `ErrHandle` or `ErrHandleLost` from `BeginRun` and `Run` for a run that has not ended and whose job handle does
+  not open, and write nothing with it. Give an ended run without a handle and without an error.
+- Let `Park` accept a placed run for `core.ParkHandleUnavailable` (reason 20) and for no other reason (`RunMayPark`).

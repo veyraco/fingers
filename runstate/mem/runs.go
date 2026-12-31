@@ -198,7 +198,11 @@ func (s *Store) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) e
 			if in.Reason == core.ParkSubJob && !db.waits(o) {
 				due = now
 			}
-			rows := r.closeInterval(now, core.IntervalParked)
+			end := now
+			if iv := r.openInterval(); iv != nil {
+				end = runstate.RunEndOf(r.row.State, iv.StartedAt, now)
+			}
+			rows := r.closeInterval(end, core.IntervalParked)
 			r.row.State, r.row.ParkReason, r.row.DueAt = core.RunParked, in.Reason, due
 			r.settle(in.LastEpoch, in.LastNumber, in.CheckpointRef)
 			o.row.State = in.OrderState
