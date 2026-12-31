@@ -365,6 +365,9 @@ Held time is how long a run holds its place (FG41, FG42).
   run starts when the turn comes. The wait is caused by a fault of ours. See
   [ownership.md](ownership.md#a-run-that-gets-no-further).
 
+Time that was lost because a machine of the platform was taken away (`FaultSeconds`) is part of the held time and is
+taken out of the time of the order and of the longest run. See [sandbox.md](sandbox.md#commands-that-were-lost).
+
 ## The steady clock
 
 Leases, waits and limits inside the engine are measured on `core.Clock.Steady`. It never goes back, and it goes on

@@ -1,0 +1,40 @@
+# The engine repeats commands and takes out the lost time
+
+A machine that the host may take back can go away with files that were not stored yet. The engine now runs the commands
+that made them again and leaves the lost time out of the limits of the run.
+
+## What was built
+
+| What | Where |
+| --- | --- |
+| The calls to repeat, how two ends of a command differ, the note on the run | `engine/repeat.go` |
+| The repeat, the two minutes of a silent sandbox, the notice | `engine/sandbox/repeat.go` |
+| Lost time out of the held time of the order and of the run | `engine/check.go`, `engine/actor.go` |
+| `StepRequest.Redo` on the steps that make good what was lost | `engine/step.go` |
+| `spare_used` before the change row; a changing call of a script on a spare machine is refused | `engine/spare.go` |
+| `Save` takes the position of the files | `port/sandbox.go`, `fake`, `conformance/kits/sandbox` |
+| `Store.NoteSpare`, `Store.FaultSeconds`, `SpareRecord` | `runstate` |
+| The two notices | `prompt/sections.go`, `conformance/texts/engine` |
+
+What the engine does is in [sandbox.md](../architecture/sandbox.md).
+
+## How it is tested
+
+- `engine/sandbox/repeat_test.go`, in the simulator: order and keys, no model call, another exit code, the three marked
+  steps, a holder that dies in the middle, ten commands, five minutes, a command whose code called a tool, other output,
+  a silent sandbox.
+- `engine/repeat_test.go`: lost time in the two time limits, the comparison of two ends.
+- `runstate/storetest`: the record never goes down, is at most the held time and adds up over the attempts.
+
+## What is not covered
+
+- A command that ended and whose code only read through tools is not run again: no door is open for its code any more.
+- Every loss of a spare machine is repeated. The port does not say why a sandbox is gone.
+- Lost time is measured on the holder's steady clock; the store limits it to the held time. After a takeover it counts
+  from the start of the repeat by the new holder.
+- The recorded time of a command that only the journal knows is the time of its answer divided by its calls.
+- The notices reach the model at the end of the turn and are lost when the holder dies before that.
+- The share of failed attempts and the agent hours of the month are counted by the host, which has to subtract
+  `FaultSeconds`.
+- The journal has no line about the replaced machine: that needs a field in the journal schema.
+- A durable run store has to keep the new columns and the broker has to keep the position.

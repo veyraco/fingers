@@ -34,7 +34,7 @@ work there are the Rust library and tool host of this repository, which speak `t
     `Bind` is called with `mayStartAgain`, which the engine sets only for a `port.SpareSandboxBroker` that says
     `MayGiveSpare`. It may always ignore it. A broker without such machines needs no change.
 11. `Save` answers without an error only when the files are stored. A broker, or an adapter, that has only taken them in
-    returns an error.
+    returns an error. It keeps the position that it was given with the files and returns it as `SandboxState.Position`.
 
 `Exec` with another command under a key that was used runs nothing and gives `ToolDigestMismatch`.
 
@@ -88,6 +88,22 @@ A run is on such a machine only while everything since its last save can be done
   to leave was given up, the call has no row and nothing acts.
 - A copy that takes a run over asks the broker (`Find`) before the first act outside, also when the older holder only
   read in the sandbox and so planned no change there.
+
+### Commands that were lost
+
+When a machine that may be taken back is lost, or given up without a save:
+
+- A spare sandbox that gives no answer is asked about every 5 seconds and given up after 2 minutes.
+- The run notes that it owes a repeat before another sandbox is opened, and stays on a machine that stays from then on.
+  A later holder goes on with the repeat. While one is owed, no files are stored.
+- The changing commands after the position of the stored files run again, in their order, under their keys. No model is
+  asked.
+- A command whose code called a tool is not run again. At most 10 commands and 5 minutes of recorded time run again.
+  Where the repeat stops, and where a command ends differently, the model is told which commands are lost, and as many
+  model steps as were lost are sent with `Redo`. Another output with the same end is said in one line.
+- The lost time is noted on the run (`FaultSeconds`) and taken out of the time limits.
+- The code of a command that runs on such a machine gets no act outside: the call is refused without a change row and the
+  sandbox is given up.
 
 ## When something fails
 
