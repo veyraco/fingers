@@ -146,7 +146,7 @@ func (b *batch) shut(d *commandDoor) {
 // serve answers the calls that wait at the door of a command, on the task of the run. over says that the time of the
 // command has passed: no call starts any more.
 func (l *loop) serve(b *batch, d *commandDoor, over func() bool) {
-	for !over() {
+	for !over() || l != nil {
 		q := b.waiting(d)
 		if q == nil {
 			return
