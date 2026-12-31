@@ -112,9 +112,15 @@ func (t *takeover) parkNoProgress(row *runstate.RunRow) error {
 	if err := t.closeInterval(row, nil); err != nil {
 		return err
 	}
-	err := t.r.d.Lifecycle.Park(t.ctx, newHeld(t, row), core.ParkNoProgress, time.Time{}, "")
+	h := newHeld(t, row)
+	if err := h.takeHandle(); errors.Is(err, engine.ErrLost) { // a park needs no handle
+		return err
+	}
+	err := t.r.d.Lifecycle.Park(t.ctx, h, core.ParkNoProgress, time.Time{}, "")
 	if errors.Is(err, runstate.ErrState) { // the order was closed: nobody would wake the run
-		_, err = t.r.d.Lifecycle.Fail(t.ctx, newHeld(t, row), engine.Cause{Kind: engine.CauseStop, Unread: true})
+		gone := newHeld(t, row)
+		gone.rc.Handle = h.rc.Handle
+		_, err = t.r.d.Lifecycle.Fail(t.ctx, gone, engine.Cause{Kind: engine.CauseStop, Unread: true})
 		return err
 	}
 	if err == nil {
@@ -332,7 +338,10 @@ func (t *takeover) lost(h *held, changes []runstate.ChangeRow) (bool, error) {
 
 // owners asks the owners of the tools about the calls of a run.
 func (t *takeover) owners(h *held) (unanswered.Owners, error) {
-	err := h.know()
+	err := h.takeHandle() // no owner is asked without the handle
+	if err == nil {
+		err = h.know()
+	}
 	return unanswered.Owners{Tools: t.r.d.Tools, Run: h.rc, Try: func(what string, fn func(ctx context.Context) error) (bool, error) {
 		return t.tools(h, "recovery/"+what, fn)
 	}}, err
@@ -366,7 +375,11 @@ func (t *takeover) settle(c *runstate.ChangeRow, fate unanswered.Fate) error {
 // parkUnread parks a run whose journal does not answer, or cannot be read or written any more. There is no entry about it,
 // because none can be written.
 func (t *takeover) parkUnread(row *runstate.RunRow) error {
-	err := t.r.d.Lifecycle.Park(t.ctx, newHeld(t, row), core.ParkJournalUnavailable, time.Time{}, "")
+	h := newHeld(t, row)
+	if err := h.takeHandle(); errors.Is(err, engine.ErrLost) { // a park needs no handle
+		return err
+	}
+	err := t.r.d.Lifecycle.Park(t.ctx, h, core.ParkJournalUnavailable, time.Time{}, "")
 	if err == nil {
 		t.r.count(func(s *Stats) { s.Parked++ })
 	}

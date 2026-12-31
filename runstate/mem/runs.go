@@ -34,7 +34,9 @@ func (s *Store) RunsOfShard(ctx context.Context, f core.Fence, after runstate.Ru
 					break
 				}
 				if runstate.NeedsHolder(r.row, now) {
-					page = append(page, cloneRun(r.row))
+					row := cloneRun(r.row)
+					row.JobHandle = nil // a list carries none (runstate.Store)
+					page = append(page, row)
 				}
 			}
 			return page, nil

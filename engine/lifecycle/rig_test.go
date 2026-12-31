@@ -53,12 +53,14 @@ type rig struct {
 	doubt     []runstate.ChangeRow                                     // changes of earlier attempts
 	ends      []runstate.EndInput                                      // what every end handed to the store
 	sweeps    time.Duration                                            // how often a copy sweeps; 0 is every second
+	wrap      func(engine.Lifecycle) engine.Lifecycle                  // what the engine gets in place of the life cycle
 	history   func(context.Context, core.OrgID) (int, error)           // the history days of the host; nil: none
 
 	written journal.Store     // in place of kept, for the entries of the engine
 	scripts port.ScriptRunner // runs the scripts of script__run; nil: there is none
 
 	rowsAway bool // the rows of ended runs cannot be read just now; a test may change it at any time
+	runsAway bool // no run can be read alone; a test may change it at any time
 
 	copies []*member
 	calls  int
@@ -151,12 +153,16 @@ func (r *rig) add(name string, id byte) *member {
 		written = r.written
 	}
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
+	var life engine.Lifecycle = m.life
+	if r.wrap != nil {
+		life = r.wrap(life)
+	}
 	m.e = engine.New(engine.Deps{
 		RT: rt, Copy: m.id, Config: engine.Config{}, Lease: held, Journal: written, Signals: r.kept,
 		Sealer: sealer, State: state, Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families,
 		Model: m.ports.Model, Tools: m.ports.Tools, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
 		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
-		Hooks:  engine.Hooks{Lifecycle: m.life, Recovery: recovering{r, m, sealer}, External: loopOfSDK{r: r, m: m}},
+		Hooks:  engine.Hooks{Lifecycle: life, Recovery: recovering{r, m, sealer}, External: loopOfSDK{r: r, m: m}},
 		Orders: orders{}, Scripts: r.scripts,
 	})
 	m.k = shard.New(rt, r.db.Connect(rt), m.id, shard.Config{Address: name, Zone: "zone-1"}, m.e)
@@ -200,6 +206,7 @@ func (s doubted) EndRun(ctx context.Context, f core.Fence, in runstate.EndInput)
 	return s.Store.EndRun(ctx, f, in)
 }
 
+// ChangesOfOrder implements runstate.Store.
 func (s doubted) ChangesOfOrder(ctx context.Context, org core.OrgID, id core.OrderID) ([]runstate.ChangeRow, error) {
 	rows, err := s.Store.ChangesOfOrder(ctx, org, id)
 	return append(rows, s.r.doubt...), err
@@ -214,6 +221,9 @@ func (s doubted) Park(ctx context.Context, f core.Fence, in runstate.ParkInput) 
 }
 
 func (s doubted) Run(ctx context.Context, org core.OrgID, id core.RunID) (runstate.RunRow, error) {
+	if s.r.runsAway {
+		return runstate.RunRow{}, errors.New("the run cannot be read")
+	}
 	row, err := s.Store.Run(ctx, org, id)
 	if err == nil && s.r.rowsAway && row.State == core.RunEnded {
 		return runstate.RunRow{}, errors.New("the row cannot be read")
