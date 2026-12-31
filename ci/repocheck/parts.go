@@ -15,11 +15,15 @@ import (
 //
 // A pattern is a package directory ("engine"), or a directory with everything below it ("engine/..."). Each
 // package of the root module belongs to the one list whose pattern names it most closely, so a package added
-// below a listed directory is taken without a change here, and one added anywhere else is reported: nothing is
-// left out without a word. The module dialect has no place in the race pass.
+// below a directory that is listed with everything below it is taken without a change here, and one added
+// anywhere else is reported: nothing is left out without a word. The module dialect has no place in the race
+// pass; any other module nested in the tree is reported, because its packages would be in no part.
 
 // workflowFile runs the parts.
 const workflowFile = ".github/workflows/ci.yml"
+
+// dialectModule is the one module below the root that the race pass leaves alone.
+const dialectModule = "dialect/go.mod"
 
 // racePart is one job of the race pass.
 type racePart struct {
@@ -38,10 +42,11 @@ var raceParts = []racePart{
 	}},
 }
 
-// notRaced are the packages that the race pass leaves to the plain pass.
+// notRaced are the packages that the race pass leaves to the plain pass. Only the trees of benchmarks, of CI, of
+// generated code and of tools are taken whole; every other package is named.
 var notRaced = []string{
-	"bench/...", "ci/...", "cmd/fingers-dev", "cmd/fingers-sim", "conformance", "conformance/texts", "ee/...",
-	"gen/...", "port/...", "prompt/...", "session/...", "stepclient/...", "tools/...",
+	"bench/...", "ci/...", "cmd/fingers-dev", "cmd/fingers-sim", "conformance", "conformance/texts", "ee/saving",
+	"gen/...", "port", "prompt", "session", "stepclient", "tools/...",
 }
 
 // partMatrix finds the line of the workflow that names the parts it runs.
@@ -69,6 +74,23 @@ func packageDirs(fsys fs.FS) ([]string, error) {
 	}
 	slices.Sort(dirs)
 	return dirs, nil
+}
+
+// nestedModules returns the go.mod files below the root of the tree, in order.
+func nestedModules(fsys fs.FS) ([]string, error) {
+	var out []string
+	err := fs.WalkDir(fsys, ".", func(file string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && file != "." && skippedDir(d.Name()):
+			return fs.SkipDir
+		case !d.IsDir() && d.Name() == rootModule && file != rootModule:
+			out = append(out, file)
+		}
+		return nil
+	})
+	return out, err
 }
 
 // closeness reports how closely a pattern names a directory: 0 when it does not, and more for a longer
@@ -117,6 +139,7 @@ func assign(dirs []string) assignment {
 // checkParts compares the parts of the race pass with the packages of the tree and with the workflow:
 //
 //   - every package is raced by one part, or is listed as not raced;
+//   - no module but dialect is nested in the tree;
 //   - no pattern is written twice, and every pattern takes a package, so that a moved package is noticed;
 //   - the workflow runs exactly these parts.
 func checkParts(fsys fs.FS) ([]finding, error) {
@@ -130,13 +153,19 @@ func checkParts(fsys fs.FS) ([]finding, error) {
 		out = append(out, finding{Path: dir, Text: "in no part of the race pass and not listed as not raced (ci/repocheck/parts.go)"})
 	}
 
+	modules, err := nestedModules(fsys)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range modules {
+		if file != dialectModule {
+			out = append(out, finding{Path: file, Text: "a module of its own, whose packages no part of the race pass takes (ci/repocheck/parts.go)"})
+		}
+	}
+
 	written := map[string]bool{}
-	var names []string
 	lists := append(slices.Clone(raceParts), racePart{"", notRaced})
 	for _, list := range lists {
-		if list.name != "" {
-			names = append(names, list.name)
-		}
 		for _, p := range list.patterns {
 			switch {
 			case written[p]:
@@ -158,10 +187,19 @@ func checkParts(fsys fs.FS) ([]finding, error) {
 			run = append(run, strings.TrimSpace(name))
 		}
 	}
-	if !slices.Equal(run, names) {
+	if names := partNames(); !slices.Equal(run, names) {
 		out = append(out, finding{Path: workflowFile, Text: fmt.Sprintf("runs the parts %q, and ci/repocheck/parts.go has %q", run, names)})
 	}
 	return out, nil
+}
+
+// partNames returns the names of the parts, in order.
+func partNames() []string {
+	names := make([]string, 0, len(raceParts))
+	for _, part := range raceParts {
+		names = append(names, part.name)
+	}
+	return names
 }
 
 // partPackages returns the arguments of "go test" for one part.

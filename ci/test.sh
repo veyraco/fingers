@@ -77,9 +77,15 @@ limit=330s
 if [ "$what" = race ]; then
   race_part "$2"
 elif [ "$what" = all ]; then
-  for part in engine lifecycle engine-more rest; do
-    race_part "$part"
-  done
+  # The names come from ci/repocheck/parts.go, so that a part added there is run here too.
+  if parts="$(go run ./ci/repocheck part)"; then
+    for part in $parts; do
+      race_part "$part"
+    done
+  else
+    problem "the names of the parts of the race pass cannot be read"
+    failed+=("race")
+  fi
 fi
 
 if [ "${#failed[@]}" -ne 0 ]; then

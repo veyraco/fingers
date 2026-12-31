@@ -160,8 +160,10 @@ Rules for workflows:
 - A newer push to a pull request cancels the run it replaces. A run on `main` is neither cancelled nor replaced
   by the next one: every push to `main` has its own run. No job is defined twice.
 - The scripts find modules, commands and benchmarks by themselves. A new package below a directory that
-  `ci/repocheck/parts.go` names needs no change under `ci/`. A package in a new directory gets a line there, in a
-  part of the race pass or among the packages that are not raced; the lint job fails until it has one.
+  `ci/repocheck/parts.go` names with everything below it (`/...`) needs no change under `ci/`. Any other new
+  package, also one below a directory that is named alone, gets a line there, in a part of the race pass or among
+  the packages that are not raced; the lint job fails until it has one. It also fails for a module nested in the
+  tree other than `dialect`.
 
 `.github/workflows/bench.yml` runs one benchmark and is started by hand.
 
