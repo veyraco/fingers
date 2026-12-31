@@ -55,7 +55,7 @@ func (b *box) lostRecords(ctx context.Context, after uint64) ([]engine.SandboxCa
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for at, seen := range map[uint64]engine.SandboxCall(nil) {
+	for at, seen := range b.log {
 		if at <= after {
 			continue
 		}
@@ -283,7 +283,7 @@ func (b *box) away(ctx context.Context, since time.Duration) error {
 		b.mu.Lock()
 		b.doubt = true
 		b.mu.Unlock()
-	} else if rt.Steady()-since >= 2*awayLongest {
+	} else if rt.Steady()-since >= awayLongest {
 		b.giveUpSandbox(ctx, work)
 	}
 	return nil

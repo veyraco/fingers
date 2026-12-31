@@ -475,7 +475,7 @@ func (s *Store) NoteSpare(ctx context.Context, f core.Fence, org core.OrgID, id 
 			was := r.row.SpareRecord
 			next := runstate.SpareRecord{
 				SpareUsed:    true,
-				FaultSeconds: min(note.FaultSeconds, runstate.WholeSeconds(held)),
+				FaultSeconds: max(was.FaultSeconds, min(note.FaultSeconds, runstate.WholeSeconds(held))),
 				RedoThrough:  max(was.RedoThrough, note.RedoThrough),
 				Repeating:    note.Repeating,
 			}
