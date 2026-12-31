@@ -70,3 +70,4 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-90-1.md](proposal-FX-90-1.md) | The numbers of the end of a run in `runstate.EndInput` and in the close entry | Ordered with the job and applied by FX-90 |
 | [proposal-FX-92-1.md](proposal-FX-92-1.md) | The mark of a lost part in the open entry of a restart | Ordered with the job and applied by FX-92 |
 | [proposal-FX-97-1.md](proposal-FX-97-1.md) | The comment of `runstate.Store.BeginRun`, and a word for a person's request to close an order | Accepted and applied by FX-98 |
+| [proposal-FX-107-1.md](proposal-FX-107-1.md) | A field of the flags entry that says that a machine was replaced | Ordered with the job and applied by FX-107 |

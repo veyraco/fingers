@@ -115,6 +115,7 @@ type actor struct {
 	lost, ranLost atomic.Int64
 	redo          atomic.Uint32 // model steps of turns up to this one make good what was lost (port.StepRequest.Redo)
 	spareUsed     atomic.Bool   // no sandbox of the run stands on a machine that may be taken back any more
+	replaced      atomic.Uint32 // machines that were replaced and that no line of the journal says yet (FG39)
 	call          core.CallID   // the model call of the turn
 	asked         time.Duration
 	retryUntil    time.Duration

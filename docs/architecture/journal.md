@@ -17,7 +17,7 @@ A turn makes two writes: the model's answer, before any tool that changes someth
 | 3 | results | The tool results of one turn |
 | 4 | steer | The stop and steer messages that were applied |
 | 5 | compacted | The summary and the facts added by code |
-| 6 | flags | "Private data was read" and the hosts reached |
+| 6 | flags | "Private data was read" and the hosts reached; or, alone, how many machines were replaced |
 | 7 | sdk | One batch of opaque session entries of a vendor's SDK, and the calls whose results it does not hold |
 | 8 | park | Reason, due time, saved files |
 | 9 | close | Outcome, evidence, totals, what the rows of the run and its order get in the step after it, and the numbers, the limit and the failure that the end hands over |
@@ -30,6 +30,10 @@ bytes are stored once per run under their hash.
 
 Kind 10 carries what a session file holds and no other kind says. Any of the eleven entry types of a session file,
 version 3, fits into it unchanged.
+
+A flags entry that holds only `machines_replaced` is the line "machine replaced" (FG39): the host took back the machine
+of the run's sandbox, or the engine gave up one that did not answer, and the run went on with another. It is for the
+people who look after the installation: no model, no export of a session and no run page reads it.
 
 Kind 11 is no part of the conversation: the model saw neither the calls nor their results. Its calls have the numbers from
 32,769 on, which no call of a model reaches, and their rows and keys are those of any other call.
@@ -54,6 +58,7 @@ unpacked without a difference.
 | `SessionEntries.pictures` | Every line is whole. The export puts the pictures back into their lines, and refuses an entry whose picture the host does not have |
 | `Close.order_state` and the fields behind it | The entry is older than them. What the rows get then follows from the outcome |
 | `Close.report`, `limit`, `failure` | The numbers of the end, the limit that ended the attempt and the error that did are not known |
+| `Flags.machines_replaced` | No machine was replaced, or the version did not say it |
 
 An older version refuses a journal with a kind that it does not know, and keeps the bytes of a field that it does not know.
 

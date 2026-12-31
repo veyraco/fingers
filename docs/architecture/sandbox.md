@@ -115,6 +115,8 @@ When a machine that may be taken back is taken away, or its sandbox given up wit
   at most. Another output with the same end is said in one line.
 - The lost time is noted on the run (`FaultSeconds`) and taken out of the time limits. It counts from the start of the
   earliest call without an answer. The time limit of a waiting call leaves out up to 7 minutes of it.
+- The journal gets the line "machine replaced" once the run goes on with another sandbox, in front of its next entry,
+  also when everything was stored and nothing runs again ([journal.md](journal.md)).
 - The code of a command that runs on such a machine gets no act outside: the call is refused without a change row and the
   sandbox is given up.
 

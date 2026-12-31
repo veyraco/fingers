@@ -89,11 +89,36 @@ func (a *actor) Append(kind journal.Kind, plain []byte) (journal.Pos, error) {
 			return journal.Pos{}, err
 		}
 	}
+	if kind != journal.KindOpen { // the line stands behind the open entry of the holder that writes it
+		if err := a.writeReplaced(); err != nil {
+			return journal.Pos{}, err
+		}
+	}
 	body, err := a.seal(kind, plain)
 	if err != nil {
 		return journal.Pos{}, err
 	}
 	return a.write(kind, body)
+}
+
+// writeReplaced writes the line "machine replaced", which support reads: a flags entry that holds only the number of the
+// machines. It stands in front of the next entry that the run writes and so is not the last one of a journal, except when
+// a holder dies between the two. A holder that dies before that entry leaves no line.
+func (a *actor) writeReplaced() error {
+	n := a.replaced.Swap(0)
+	if n == 0 {
+		return nil
+	}
+	plain, err := journal.EncodeBody(journal.KindFlags, &journalv1.Flags{MachinesReplaced: n})
+	if err != nil {
+		return err
+	}
+	body, err := a.seal(journal.KindFlags, plain)
+	if err != nil {
+		return err
+	}
+	_, err = a.write(journal.KindFlags, body)
+	return err
 }
 
 func (a *actor) append(kind journal.Kind, m proto.Message) (journal.Pos, error) {

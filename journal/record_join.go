@@ -62,7 +62,7 @@ func joinBody(lines []recordLine) (proto.Message, error) {
 		}, nil
 	case KindFlags:
 		p := orEmpty(lines[0].Flags)
-		return &journalv1.Flags{PrivateRead: p.PrivateRead, Hosts: p.Hosts}, nil
+		return &journalv1.Flags{PrivateRead: p.PrivateRead, Hosts: p.Hosts, MachinesReplaced: p.MachinesReplaced}, nil
 	case KindSDK:
 		p := orEmpty(lines[0].SDK)
 		return &journalv1.SdkEntries{Sequence: p.Sequence, Entries: p.Entries, OpenCallIds: p.OpenCallIDs}, nil

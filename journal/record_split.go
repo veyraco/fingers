@@ -49,7 +49,9 @@ func split(body proto.Message) []recordLine {
 			}),
 		}}}
 	case *journalv1.Flags:
-		return []recordLine{{Type: lineMeta, Flags: &flagsPart{PrivateRead: m.GetPrivateRead(), Hosts: m.GetHosts()}}}
+		return []recordLine{{Type: lineMeta, Flags: &flagsPart{
+			PrivateRead: m.GetPrivateRead(), Hosts: m.GetHosts(), MachinesReplaced: m.GetMachinesReplaced(),
+		}}}
 	case *journalv1.SdkEntries:
 		return []recordLine{{Type: lineMeta, SDK: &sdkPart{
 			Sequence: m.GetSequence(), Entries: m.GetEntries(), OpenCallIDs: m.GetOpenCallIds(),
