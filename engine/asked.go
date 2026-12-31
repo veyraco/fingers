@@ -8,9 +8,11 @@ import (
 
 // askRights asks the host whether the run may still act and waits for as long as the host takes (Access.StillAllowed, RC93).
 // What waits for the answer starts only after it: a model step and a tool call, which is what leaves the run. The save of
-// the run's own files into its own store is no act for a person and does not wait. The wait ends with a stop, with a lost lease and when the shard goes to
-// another copy, as every shard of a program that ends does; err says which, and the answer then counts for nothing. Time has
-// passed, so the lease is proved again before anything goes on (FG29).
+// the run's own files into its own store is no act for a person and does not wait.
+//
+// The wait ends with a stop, with a lost lease and when the shard goes to another copy, as every shard of a program that
+// ends does; err says which, and the answer then counts for nothing. Time has passed, so the lease is proved again before
+// anything goes on (FG29).
 func (a *actor) askRights() (ok bool, why string, err error) {
 	ctx, cancel := context.WithCancel(a.halt.work)
 	defer cancel()
