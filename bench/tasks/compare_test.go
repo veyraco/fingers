@@ -75,9 +75,6 @@ func TestPassesThatDoNotFitAreNotCompared(t *testing.T) {
 	} {
 		// In either program.
 		for _, sides := range [][2][]namedPass{{passes, {whole}}, {{whole}, passes}} {
-			if why == "not of one command" && len(sides[0]) == 1 && len(sides[1]) == 1 {
-				continue
-			}
 			if err := comparePasses(sides[0], sides[1], io.Discard); err == nil || !strings.Contains(err.Error(), why) {
 				t.Errorf("%s: %v", why, err)
 			}
@@ -167,7 +164,6 @@ func TestJobsOfAFolder(t *testing.T) {
 	if _, err := check(); err == nil || !strings.Contains(err.Error(), "passes on the untouched start folder") {
 		t.Errorf("a job that passes untouched: %v", err)
 	}
-	args[8] = filepath.Join(dir, "none.json")
 	if err := run(context.Background(), args, io.Discard, io.Discard); err == nil {
 		t.Error("a folder with such a job was run")
 	}

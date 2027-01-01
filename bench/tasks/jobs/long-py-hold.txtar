@@ -1,0 +1,255 @@
+{
+  "kind": "long",
+  "languages": ["python"],
+  "steps": 60,
+  "seconds": 900,
+  "order": "Tickets of this help desk can now be put on hold. The event `hold` is allowed for a ticket in the state new or working and puts it into the state on_hold; the event `resume` is allowed only for a ticket on hold and puts it back into the state that it was held from. No other event is allowed for a ticket on hold. The age of a ticket that is not done is the day asked about minus the day it was opened, less all days that it was on hold: a hold from day 3 to day 5 takes off 2 days, and a hold that has not ended takes off the days up to the day asked about. A ticket is overdue when its age is above the limit; a ticket on hold can be overdue too. The counts of the report list the states in the order new, working, on_hold, done. `python3 -m desk` takes the two events like the others, and README.md says the rules. Do not change events.txt or test_desk.py.",
+  "check": {
+    "run": ["sh", "-c", "python3 -m unittest -q test_desk check_desk"],
+    "files": [{"path": "README.md", "matches": ["(?i)on_hold", "(?i)resume"]}],
+    "unchanged": ["events.txt", "test_desk.py"]
+  }
+}
+-- start/README.md --
+# Desk
+
+`python3 -m desk FILE DAY` prints how many tickets are in each state and which are overdue on day DAY.
+
+A line of the file is `day ticket event`. The events are `open` (a new ticket), `start` (new to working) and `close`
+(working to done).
+-- start/events.txt --
+1 T1 open
+1 T2 open
+2 T1 start
+6 T3 open
+9 T1 close
+-- start/desk/__init__.py --
+-- start/desk/states.py --
+"""The states of a ticket and what an event does."""
+
+NEW, WORKING, DONE = "new", "working", "done"
+STATES = (NEW, WORKING, DONE)
+
+# (state, event) -> next state
+MOVES = {
+    (NEW, "start"): WORKING,
+    (WORKING, "close"): DONE,
+}
+
+
+def move(state, event):
+    """The state after an event, or ValueError when the event is not allowed."""
+    try:
+        return MOVES[(state, event)]
+    except KeyError:
+        raise ValueError("%s is not allowed for a ticket that is %s" % (event, state))
+-- start/desk/events.py --
+"""Reading event lines."""
+
+EVENTS = ("open", "start", "close")
+
+
+def parse(text):
+    """The events of a text as (day, ticket, event), in their order."""
+    out = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        day, ticket, event = line.split()
+        if event not in EVENTS:
+            raise ValueError("unknown event %s" % event)
+        out.append((int(day), ticket, event))
+    return out
+-- start/desk/book.py --
+"""The tickets that the events make."""
+
+from . import states
+
+
+class Ticket:
+    def __init__(self, opened):
+        self.opened = opened
+        self.state = states.NEW
+
+    def age(self, day):
+        return day - self.opened
+
+
+def replay(events):
+    """The tickets by their names."""
+    tickets = {}
+    for day, name, event in events:
+        if event == "open":
+            if name in tickets:
+                raise ValueError("%s is open already" % name)
+            tickets[name] = Ticket(day)
+            continue
+        if name not in tickets:
+            raise ValueError("no ticket %s" % name)
+        tickets[name].state = states.move(tickets[name].state, event)
+    return tickets
+-- start/desk/report.py --
+"""What the desk shows."""
+
+from . import states
+
+LIMIT = 5
+
+
+def counts(tickets):
+    return [(s, sum(1 for t in tickets.values() if t.state == s)) for s in states.STATES]
+
+
+def overdue(tickets, day):
+    return sorted(n for n, t in tickets.items() if t.state != states.DONE and t.age(day) > LIMIT)
+
+
+def text(tickets, day):
+    lines = ["%s %d" % pair for pair in counts(tickets)]
+    lines.append("overdue: " + (", ".join(overdue(tickets, day)) or "none"))
+    return "\n".join(lines) + "\n"
+-- start/desk/__main__.py --
+import pathlib
+import sys
+
+from . import book, events, report
+
+path, day = sys.argv[1], int(sys.argv[2])
+tickets = book.replay(events.parse(pathlib.Path(path).read_text()))
+sys.stdout.write(report.text(tickets, day))
+-- start/test_desk.py --
+import unittest
+from desk import book, events
+
+
+class Desk(unittest.TestCase):
+    def test_flow(self):
+        t = book.replay(events.parse("1 A open\n2 A start\n3 A close\n"))
+        self.assertEqual(t["A"].state, "done")
+-- check/check_desk.py --
+import subprocess
+import sys
+import unittest
+from desk import book, events, report
+
+
+def tickets(text):
+    return book.replay(events.parse(text))
+
+
+class CheckDesk(unittest.TestCase):
+    def test_hold_and_resume(self):
+        t = tickets("1 A open\n2 A start\n3 A hold\n5 A resume\n")
+        self.assertEqual(t["A"].state, "working")
+        self.assertEqual(t["A"].age(8), 5)
+        t = tickets("1 A open\n3 A hold\n5 A resume\n6 A hold\n")
+        self.assertEqual((t["A"].state, t["A"].age(10)), ("on_hold", 3))
+        t = tickets("1 A open\n3 A hold\n5 A resume\n")
+        self.assertEqual(t["A"].state, "new")
+
+    def test_refused(self):
+        for bad in ("1 A open\n2 A resume\n", "1 A open\n2 A hold\n3 A hold\n", "1 A open\n2 A hold\n3 A start\n",
+                    "1 A open\n2 A start\n3 A close\n4 A hold\n", "1 A open\n2 A hold\n3 A close\n"):
+            with self.assertRaises(ValueError, msg=bad):
+                tickets(bad)
+
+    def test_report(self):
+        t = tickets("1 A open\n1 B open\n2 B hold\n1 C open\n")
+        self.assertEqual(report.counts(t), [("new", 2), ("working", 0), ("on_hold", 1), ("done", 0)])
+        self.assertEqual(report.overdue(t, 9), ["A", "C"])
+
+    def test_program(self):
+        out = subprocess.run([sys.executable, "-m", "desk", "events.txt", "10"], capture_output=True, text=True, check=True)
+        self.assertEqual(out.stdout, "new 2\nworking 0\non_hold 0\ndone 1\noverdue: T2\n")
+-- solution/README.md --
+# Desk
+
+`python3 -m desk FILE DAY` prints how many tickets are in each state and which are overdue on day DAY.
+
+A line of the file is `day ticket event`. The events are `open` (a new ticket), `start` (new to working), `close`
+(working to done), `hold` (new or working to on_hold) and `resume` (back to the state held from). Days on hold do not
+count for the age of a ticket.
+-- solution/desk/states.py --
+"""The states of a ticket and what an event does."""
+
+NEW, WORKING, ON_HOLD, DONE = "new", "working", "on_hold", "done"
+STATES = (NEW, WORKING, ON_HOLD, DONE)
+
+# (state, event) -> next state; resume is decided by the ticket
+MOVES = {
+    (NEW, "start"): WORKING,
+    (WORKING, "close"): DONE,
+    (NEW, "hold"): ON_HOLD,
+    (WORKING, "hold"): ON_HOLD,
+}
+
+
+def move(state, event):
+    """The state after an event, or ValueError when the event is not allowed."""
+    try:
+        return MOVES[(state, event)]
+    except KeyError:
+        raise ValueError("%s is not allowed for a ticket that is %s" % (event, state))
+-- solution/desk/events.py --
+"""Reading event lines."""
+
+EVENTS = ("open", "start", "close", "hold", "resume")
+
+
+def parse(text):
+    """The events of a text as (day, ticket, event), in their order."""
+    out = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        day, ticket, event = line.split()
+        if event not in EVENTS:
+            raise ValueError("unknown event %s" % event)
+        out.append((int(day), ticket, event))
+    return out
+-- solution/desk/book.py --
+"""The tickets that the events make."""
+
+from . import states
+
+
+class Ticket:
+    def __init__(self, opened):
+        self.opened = opened
+        self.state = states.NEW
+        self.held_from = None
+        self.held_since = 0
+        self.held = 0
+
+    def age(self, day):
+        held = self.held
+        if self.state == states.ON_HOLD:
+            held += day - self.held_since
+        return day - self.opened - held
+
+    def apply(self, day, event):
+        if event == "resume":
+            if self.state != states.ON_HOLD:
+                raise ValueError("resume is only for a ticket on hold")
+            self.held += day - self.held_since
+            self.state = self.held_from
+            return
+        before = self.state
+        self.state = states.move(self.state, event)
+        if event == "hold":
+            self.held_from, self.held_since = before, day
+
+
+def replay(events):
+    """The tickets by their names."""
+    tickets = {}
+    for day, name, event in events:
+        if event == "open":
+            if name in tickets:
+                raise ValueError("%s is open already" % name)
+            tickets[name] = Ticket(day)
+            continue
+        if name not in tickets:
+            raise ValueError("no ticket %s" % name)
+        tickets[name].apply(day, event)
+    return tickets

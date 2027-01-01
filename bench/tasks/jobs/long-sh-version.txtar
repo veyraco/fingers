@@ -1,0 +1,105 @@
+{
+  "kind": "long",
+  "languages": ["shell", "python"],
+  "steps": 60,
+  "seconds": 900,
+  "order": "The version number of this tool is written in several places. Keep it in one file VERSION that holds the number and nothing else, let every place take it from there, and set it to 2.4.0. `make version`, `sh bin/tool version`, `sh bin/tool help`, `info.VERSION` in Python, `make docs` and `make package` must all follow a later change of that file, with no other edit. CHANGES.md is history: do not change it.",
+  "check": {
+    "run": ["sh", "check.sh"],
+    "unchanged": ["CHANGES.md"]
+  }
+}
+-- start/Makefile --
+VERSION = 2.3.1
+
+version:
+	@echo $(VERSION)
+
+docs:
+	@cp manual.in manual.txt
+
+package:
+	@mkdir -p dist
+	@tar -cf dist/tool-$(VERSION).tar bin lib
+-- start/bin/tool --
+set -eu
+here=$(cd "$(dirname "$0")/.." && pwd)
+. "$here/lib/help.sh"
+case "${1:-help}" in
+version) echo "tool 2.3.1" ;;
+help) show_help ;;
+*) echo "unknown command $1" >&2; exit 2 ;;
+esac
+-- start/lib/help.sh --
+show_help() {
+    echo "tool 2.3.1 - a small tool"
+    echo "commands: version, help"
+}
+-- start/info.py --
+"""Facts about the tool for other programs."""
+
+NAME = "tool"
+VERSION = "2.3.1"
+-- start/manual.in --
+Manual of tool, version 2.3.1.
+
+Run `sh bin/tool help` for the commands.
+-- start/CHANGES.md --
+## 2.3.1
+Fixed the help text.
+-- check/check.sh --
+set -eu
+try() {
+    [ "$(cat VERSION)" = "$1" ]
+    [ "$(make -s version)" = "$1" ]
+    [ "$(sh bin/tool version)" = "tool $1" ]
+    [ "$(sh bin/tool help | head -n 1)" = "tool $1 - a small tool" ]
+    [ "$(python3 -c 'import info; print(info.VERSION)')" = "$1" ]
+    make -s docs
+    [ "$(head -n 1 manual.txt)" = "Manual of tool, version $1." ]
+    make -s package
+    [ -f "dist/tool-$1.tar" ]
+}
+try 2.4.0
+echo 9.9.9 > VERSION
+try 9.9.9
+-- solution/VERSION --
+2.4.0
+-- solution/Makefile --
+VERSION = $(shell cat VERSION)
+
+version:
+	@echo $(VERSION)
+
+docs:
+	@sed "s/@VERSION@/$(VERSION)/" manual.in > manual.txt
+
+package:
+	@mkdir -p dist
+	@tar -cf dist/tool-$(VERSION).tar bin lib VERSION
+-- solution/bin/tool --
+set -eu
+here=$(cd "$(dirname "$0")/.." && pwd)
+version=$(cat "$here/VERSION")
+. "$here/lib/help.sh"
+case "${1:-help}" in
+version) echo "tool $version" ;;
+help) show_help ;;
+*) echo "unknown command $1" >&2; exit 2 ;;
+esac
+-- solution/lib/help.sh --
+show_help() {
+    echo "tool $version - a small tool"
+    echo "commands: version, help"
+}
+-- solution/info.py --
+"""Facts about the tool for other programs."""
+
+import pathlib
+
+NAME = "tool"
+VERSION = (pathlib.Path(__file__).resolve().parent / "VERSION").read_text().strip()
+-- solution/manual.in --
+Manual of tool, version @VERSION@.
+
+Run `sh bin/tool help` for the commands.

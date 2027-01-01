@@ -1,0 +1,345 @@
+{
+  "kind": "long",
+  "languages": ["go"],
+  "steps": 60,
+  "seconds": 900,
+  "order": "An order line may now carry a discount as a third field, \"sku,quantity,discount\": a whole percent from 0 to 100. A line with two fields has the discount 0. Carry it through the whole module: order.Line gets a field Discount int; order.Parse reads it and refuses a wrong one as it refuses the other fields; store.Encode writes it only when it is not 0 and store.Decode reads it back; pricing.Total takes it off each line, and the amount taken off a line is rounded down to a whole cent; render.Receipt shows \" (-N%)\" right after the quantity of a line with a discount N; and FORMAT.md says the rule. Do not change go.mod or the package catalog.",
+  "check": {
+    "run": ["go", "test", "./..."],
+    "files": [{"path": "FORMAT.md", "matches": ["(?i)discount"]}],
+    "unchanged": ["go.mod", "catalog/**"]
+  }
+}
+-- start/go.mod --
+module task
+
+go 1.24
+-- start/FORMAT.md --
+# Orders
+
+An order is a text with one line `sku,quantity` for each product. Blank lines are skipped. The quantity is a whole
+number above zero, and the sku is one of the catalog.
+-- start/money/money.go --
+// Package money holds amounts in whole cents.
+package money
+
+import "fmt"
+
+// Cents is an amount of money.
+type Cents int64
+
+// String writes an amount such as "12.05".
+func (c Cents) String() string { return fmt.Sprintf("%d.%02d", c/100, c%100) }
+-- start/catalog/catalog.go --
+// Package catalog holds what can be ordered.
+package catalog
+
+import "task/money"
+
+// Prices is the price of one unit of every product.
+var Prices = map[string]money.Cents{"lamp": 1299, "desk": 8995, "cable": 199}
+-- start/order/order.go --
+// Package order reads orders.
+package order
+
+// Line is one product of an order.
+type Line struct {
+	SKU      string
+	Quantity int
+}
+
+// Order is the lines of an order in their order.
+type Order []Line
+-- start/order/parse.go --
+package order
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"task/catalog"
+)
+
+// Parse reads the text of an order.
+func Parse(text string) (Order, error) {
+	var out Order
+	for number, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		fields := strings.Split(line, ",")
+		if len(fields) != 2 {
+			return nil, fmt.Errorf("line %d: want sku,quantity", number+1)
+		}
+		l, err := parseLine(fields)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", number+1, err)
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+func parseLine(fields []string) (Line, error) {
+	sku := strings.TrimSpace(fields[0])
+	if _, ok := catalog.Prices[sku]; !ok {
+		return Line{}, fmt.Errorf("unknown sku %q", sku)
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(fields[1]))
+	if err != nil || n < 1 {
+		return Line{}, fmt.Errorf("wrong quantity %q", fields[1])
+	}
+	return Line{SKU: sku, Quantity: n}, nil
+}
+-- start/store/store.go --
+// Package store keeps orders as text.
+package store
+
+import (
+	"fmt"
+	"strings"
+
+	"task/order"
+)
+
+// Encode writes an order in the form that Decode reads.
+func Encode(o order.Order) string {
+	var b strings.Builder
+	for _, l := range o {
+		fmt.Fprintf(&b, "%s,%d\n", l.SKU, l.Quantity)
+	}
+	return b.String()
+}
+
+// Decode reads a stored order.
+func Decode(text string) (order.Order, error) { return order.Parse(text) }
+-- start/pricing/total.go --
+// Package pricing says what an order costs.
+package pricing
+
+import (
+	"task/catalog"
+	"task/money"
+	"task/order"
+)
+
+// Line is what one line costs.
+func Line(l order.Line) money.Cents {
+	return catalog.Prices[l.SKU] * money.Cents(l.Quantity)
+}
+
+// Total is what the order costs.
+func Total(o order.Order) money.Cents {
+	var sum money.Cents
+	for _, l := range o {
+		sum += Line(l)
+	}
+	return sum
+}
+-- start/render/receipt.go --
+// Package render writes orders for people.
+package render
+
+import (
+	"fmt"
+	"strings"
+
+	"task/order"
+	"task/pricing"
+)
+
+// Receipt is one line "<quantity> x <sku> <cost of the line>" for each line and a last line "total <sum>".
+func Receipt(o order.Order) string {
+	var b strings.Builder
+	for _, l := range o {
+		fmt.Fprintf(&b, "%d x %s %s\n", l.Quantity, l.SKU, pricing.Line(l))
+	}
+	fmt.Fprintf(&b, "total %s\n", pricing.Total(o))
+	return b.String()
+}
+-- check/accept/zz_check_test.go --
+package accept
+
+import (
+	"testing"
+
+	"task/order"
+	"task/pricing"
+	"task/render"
+	"task/store"
+)
+
+func TestCheckDiscount(t *testing.T) {
+	o, err := order.Parse("lamp,3,10\ncable,2\ndesk,1,100\ncable,1,0\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o[0].Discount != 10 || o[1].Discount != 0 {
+		t.Fatalf("%+v", o)
+	}
+	// 3897 less 389 (389.7 rounded down) is 3508.
+	if got := pricing.Total(o); got != 3508+398+199 {
+		t.Fatalf("total %d", got)
+	}
+	want := "3 (-10%) x lamp 35.08\n2 x cable 3.98\n1 (-100%) x desk 0.00\n1 x cable 1.99\ntotal 41.05\n"
+	if got := render.Receipt(o); got != want {
+		t.Fatalf("receipt %q", got)
+	}
+	text := store.Encode(o)
+	if text != "lamp,3,10\ncable,2\ndesk,1,100\ncable,1\n" {
+		t.Fatalf("stored %q", text)
+	}
+	back, err := store.Decode(text)
+	if err != nil || pricing.Total(back) != pricing.Total(o) {
+		t.Fatal(back, err)
+	}
+	for _, bad := range []string{"lamp,1,101", "lamp,1,-1", "lamp,1,x", "lamp,1,2.5", "lamp,1,1,1", "lamp"} {
+		if _, err := order.Parse(bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+-- solution/FORMAT.md --
+# Orders
+
+An order is a text with one line `sku,quantity` or `sku,quantity,discount` for each product. Blank lines are skipped.
+The quantity is a whole number above zero, the sku is one of the catalog, and the discount is a whole percent from 0
+to 100; without it there is none.
+-- solution/order/order.go --
+// Package order reads orders.
+package order
+
+// Line is one product of an order.
+type Line struct {
+	SKU      string
+	Quantity int
+	Discount int
+}
+
+// Order is the lines of an order in their order.
+type Order []Line
+-- solution/order/parse.go --
+package order
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"task/catalog"
+)
+
+// Parse reads the text of an order.
+func Parse(text string) (Order, error) {
+	var out Order
+	for number, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		fields := strings.Split(line, ",")
+		if len(fields) != 2 && len(fields) != 3 {
+			return nil, fmt.Errorf("line %d: want sku,quantity[,discount]", number+1)
+		}
+		l, err := parseLine(fields)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", number+1, err)
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+func parseLine(fields []string) (Line, error) {
+	sku := strings.TrimSpace(fields[0])
+	if _, ok := catalog.Prices[sku]; !ok {
+		return Line{}, fmt.Errorf("unknown sku %q", sku)
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(fields[1]))
+	if err != nil || n < 1 {
+		return Line{}, fmt.Errorf("wrong quantity %q", fields[1])
+	}
+	l := Line{SKU: sku, Quantity: n}
+	if len(fields) == 3 {
+		l.Discount, err = strconv.Atoi(strings.TrimSpace(fields[2]))
+		if err != nil || l.Discount < 0 || l.Discount > 100 {
+			return Line{}, fmt.Errorf("wrong discount %q", fields[2])
+		}
+	}
+	return l, nil
+}
+-- solution/store/store.go --
+// Package store keeps orders as text.
+package store
+
+import (
+	"fmt"
+	"strings"
+
+	"task/order"
+)
+
+// Encode writes an order in the form that Decode reads.
+func Encode(o order.Order) string {
+	var b strings.Builder
+	for _, l := range o {
+		fmt.Fprintf(&b, "%s,%d", l.SKU, l.Quantity)
+		if l.Discount != 0 {
+			fmt.Fprintf(&b, ",%d", l.Discount)
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// Decode reads a stored order.
+func Decode(text string) (order.Order, error) { return order.Parse(text) }
+-- solution/pricing/total.go --
+// Package pricing says what an order costs.
+package pricing
+
+import (
+	"task/catalog"
+	"task/money"
+	"task/order"
+)
+
+// Line is what one line costs.
+func Line(l order.Line) money.Cents {
+	full := catalog.Prices[l.SKU] * money.Cents(l.Quantity)
+	return full - full*money.Cents(l.Discount)/100
+}
+
+// Total is what the order costs.
+func Total(o order.Order) money.Cents {
+	var sum money.Cents
+	for _, l := range o {
+		sum += Line(l)
+	}
+	return sum
+}
+-- solution/render/receipt.go --
+// Package render writes orders for people.
+package render
+
+import (
+	"fmt"
+	"strings"
+
+	"task/order"
+	"task/pricing"
+)
+
+// Receipt is one line "<quantity> x <sku> <cost of the line>" for each line and a last line "total <sum>".
+func Receipt(o order.Order) string {
+	var b strings.Builder
+	for _, l := range o {
+		off := ""
+		if l.Discount != 0 {
+			off = fmt.Sprintf(" (-%d%%)", l.Discount)
+		}
+		fmt.Fprintf(&b, "%d%s x %s %s\n", l.Quantity, off, l.SKU, pricing.Line(l))
+	}
+	fmt.Fprintf(&b, "total %s\n", pricing.Total(o))
+	return b.String()
+}
