@@ -271,6 +271,9 @@ func (l *Lifecycle) endAgain(
 	if closed.GetOrderState() == 0 {
 		e = older(closed, order)
 	}
+	if order.Kind == core.OrderKindAnswer {
+		e.evidence = port.Evidence{} // an answer has none, whatever proof its order names
+	}
 	if saved := closed.GetCheckpointRef(); saved != "" {
 		row.CheckpointRef = saved
 	}
