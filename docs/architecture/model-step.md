@@ -170,8 +170,8 @@ step wire uses them, so a code means the same to the engine whoever carries the 
 | `connection_removed` | `ErrConnectionRemoved` | Goes on with the next model of the manifest at once, as after `provider_off`. After the last one the run parks |
 | any other, or a limit that the release does not know | `ErrBadRequest` | Does not ask again; the attempt ends |
 
-- **`stepclient` does not copy `plan` and `resets_at_ms` into `ErrCapReached` yet.** It does so when it requires the next
-  release of `dialect`. Until then a used-up account that comes through it parks without a due time.
+- **`stepclient` hands `plan` and `resets_at_ms` on in `ErrCapReached`**, so that a used-up plan that comes through it
+  parks with a due time.
 - **An unknown code must become an error that is not repeated.** The engine asks again after every error that says nothing
   else.
 - **Work and cost do not move to another connection because a person has to look after this one.** So the run parks after

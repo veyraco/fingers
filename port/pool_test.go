@@ -33,3 +33,12 @@ func TestManifestKeepsThePoolRecord(t *testing.T) {
 		t.Errorf("got %+v, want %+v from %s", back.Pools, doc.Pools, text)
 	}
 }
+
+// The switch for a route without effort is stored under its name of the step wire. The round trip above can set it only
+// where dialect has it, so the name is held here for the required release too.
+func TestTheStoredNameOfNoEffort(t *testing.T) {
+	f, ok := reflect.TypeFor[switchesJSON]().FieldByName("NoEffort")
+	if !ok || f.Tag.Get("json") != "no_effort,omitempty" {
+		t.Errorf("the switch is stored as %q (found: %v), want no_effort", f.Tag.Get("json"), ok)
+	}
+}

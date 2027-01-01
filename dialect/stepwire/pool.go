@@ -47,6 +47,8 @@ type wireSwitches struct {
 	NoMaxOutput       bool `json:"no_max_output,omitempty"`
 	NoCacheRetention  bool `json:"no_cache_retention,omitempty"`
 	ToolsAsNamespaces bool `json:"tools_as_namespaces,omitempty"`
+
+	NoEffort bool `json:"no_effort,omitempty"`
 }
 
 // holds reports whether the record can travel as it is: it names a pool and a family, it has a window and a largest

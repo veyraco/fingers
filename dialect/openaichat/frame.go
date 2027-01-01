@@ -22,6 +22,7 @@ const noReasoning = "none"
 //
 //   - The usage is asked for in every stream, but for a provider that sends it without being asked.
 //   - ForceTool and NoTools are written only next to tools, because providers refuse a choice without them.
+//   - With Switches.NoEffort nothing of Reasoning is written, in no form.
 //   - Reasoning is written in the form of Switches.ThinkingFormat. "none" switches the thinking off; a form that knows
 //     on and off only takes every other value for on.
 //   - CacheKey is written where Switches.CacheKey says so, cut to 64 characters.
@@ -31,6 +32,9 @@ const noReasoning = "none"
 // Values that this family does not know are refused by EncodePrefix, and options that a model lacks by CheckOptions, not
 // here: Frame writes them, so that none is dropped without a sign.
 func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.Buffers {
+	if o.Switches.NoEffort {
+		o.Reasoning = ""
+	}
 	buffers, tools := 1, false
 	for _, s := range c.Sections {
 		buffers += len(s.Data) + 4 // the key, and the lead with what it splits

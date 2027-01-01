@@ -44,6 +44,7 @@ func (Family) Assemble(p dialect.Prefix, pieces [][]byte) dialect.Content {
 // Frame writes the request body: generationConfig, toolConfig, tools, systemInstruction, contents.
 //
 //   - maxOutputTokens is o.MaxOutput. A temperature is written only for a model that takes one.
+//   - With Switches.NoEffort the reasoning level counts as empty.
 //   - An empty reasoning level leaves thinking to the provider. A model with AdaptiveThinking gets a thinkingLevel of
 //     "low", "medium" or "high": "off", "none" and "minimal" become "low", "xhigh" and "max" become "high". Not every
 //     model takes every one of them; the image models have no "low". Another model gets a thinkingBudget, 0 for off,
@@ -54,6 +55,9 @@ func (Family) Assemble(p dialect.Prefix, pieces [][]byte) dialect.Content {
 //
 // The model, the stream and CacheKey are no part of the body.
 func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.Buffers {
+	if o.Switches.NoEffort {
+		o.Reasoning = ""
+	}
 	hasTools, hasSystem := false, false
 	for _, s := range c.Sections {
 		hasTools = hasTools || s.Name == dialect.SectionTools

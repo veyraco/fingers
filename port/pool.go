@@ -2,8 +2,7 @@ package port
 
 import (
 	"encoding/json"
-
-	"github.com/veyraco/fingers/dialect"
+	"reflect"
 )
 
 // poolJSON is the stored form of a PoolRecord. Its names are those of the step wire.
@@ -16,8 +15,9 @@ type poolJSON struct {
 	ImagesIn  bool         `json:"images_in"`
 }
 
-// switchesJSON is dialect.Switches with its names in JSON. The two types convert into each other only while they hold
-// the same fields in the same order, so a switch cannot be added without a name here.
+// switchesJSON is dialect.Switches with its names in JSON. A switch travels by the name of its field, so that this package
+// builds against the release of dialect that it requires and against the folder beside it. A switch without a name here
+// is lost on the way; TestManifestKeepsThePoolRecord fails for one.
 type switchesJSON struct {
 	UsageInStream    string `json:"usage_in_stream,omitempty"`
 	ReasoningField   string `json:"reasoning_field,omitempty"`
@@ -46,14 +46,25 @@ type switchesJSON struct {
 	NoMaxOutput       bool `json:"no_max_output,omitempty"`
 	NoCacheRetention  bool `json:"no_cache_retention,omitempty"`
 	ToolsAsNamespaces bool `json:"tools_as_namespaces,omitempty"`
+
+	NoEffort bool `json:"no_effort,omitempty"`
+}
+
+// sameSwitches sets every field of to, a pointer to one of the two types, from the field of from with the same name.
+func sameSwitches(to, from any) {
+	dst, src := reflect.ValueOf(to).Elem(), reflect.ValueOf(from)
+	for i := range dst.NumField() {
+		if v := src.FieldByName(dst.Type().Field(i).Name); v.IsValid() {
+			dst.Field(i).Set(v)
+		}
+	}
 }
 
 // MarshalJSON writes the record as a manifest carries it.
 func (p PoolRecord) MarshalJSON() ([]byte, error) {
-	return json.Marshal(poolJSON{
-		Pool: p.Pool, Family: p.Family, Switches: switchesJSON(p.Switches),
-		Window: p.Window, MaxOutput: p.MaxOutput, ImagesIn: p.ImagesIn,
-	})
+	w := poolJSON{Pool: p.Pool, Family: p.Family, Window: p.Window, MaxOutput: p.MaxOutput, ImagesIn: p.ImagesIn}
+	sameSwitches(&w.Switches, p.Switches)
+	return json.Marshal(w)
 }
 
 // UnmarshalJSON reads the record from a manifest. Names it does not know are ignored.
@@ -63,8 +74,8 @@ func (p *PoolRecord) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*p = PoolRecord{
-		Pool: w.Pool, Family: w.Family, Switches: dialect.Switches(w.Switches),
-		Window: w.Window, MaxOutput: w.MaxOutput, ImagesIn: w.ImagesIn,
+		Pool: w.Pool, Family: w.Family, Window: w.Window, MaxOutput: w.MaxOutput, ImagesIn: w.ImagesIn,
 	}
+	sameSwitches(&p.Switches, w.Switches)
 	return nil
 }

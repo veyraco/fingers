@@ -30,6 +30,7 @@ const (
 //     newest models refuse a request that turns it off. A model with AdaptiveThinking gets an effort. Another gets a
 //     budget, which leaves 1,024 tokens of max_tokens for the answer; below the least budget of the provider, and for a
 //     forced tool, which it refuses beside a budget, thinking is off.
+//   - With Switches.NoEffort the request is that of an empty Reasoning without EffortInMessages.
 //   - With EffortInMessages the effort of this step is one more message at the end, behind every mark, so that a change
 //     of the level keeps the cache. The level in output_config is part of the cached prompt and never changes. It is the
 //     lowest one, because an organization can have a cap and the provider refuses every level above it.
@@ -43,6 +44,7 @@ const (
 //
 // CacheKey is no part of the body; Headers writes it. LongCache says nothing here: this format has marks.
 func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.Buffers {
+	o = withoutEffort(o)
 	hasTools, hasSystem := false, false
 	for _, s := range c.Sections {
 		hasTools = hasTools || s.Name == dialect.SectionTools
@@ -76,6 +78,15 @@ func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.B
 		}
 	}
 	return append(body, []byte{'}'})
+}
+
+// withoutEffort returns o as a route that takes no effort gets it (Switches.NoEffort): no level, and so no budget and
+// no switch for thinking, and no effort in the messages. Every other o is returned as it is.
+func withoutEffort(o dialect.CallOptions) dialect.CallOptions {
+	if o.Switches.NoEffort {
+		o.Reasoning, o.Switches.EffortInMessages = "", false
+	}
+	return o
 }
 
 // comma returns what stands before a member of the body: nothing before the first one.
@@ -278,6 +289,7 @@ const (
 // The key goes out as "x-session-affinity", and as "x-session-id" where Switches.SessionHeaders is "openrouter". Headers
 // has no error to give, so it takes a form it does not know for the plain one; EncodePrefix refuses such a record.
 func Headers(o dialect.CallOptions, c dialect.Content, set func(name, value string)) {
+	o = withoutEffort(o)
 	hasTools := false
 	for _, s := range c.Sections {
 		hasTools = hasTools || s.Name == dialect.SectionTools
