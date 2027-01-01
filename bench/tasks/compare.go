@@ -18,7 +18,7 @@ import (
 
 const (
 	resamples = 10000 // how often the jobs are drawn again
-	seed      = 1     // fixed and printed, so that the same files give the same answer
+	seed      = 2     // fixed and printed, so that the same files give the same answer
 )
 
 const noDifferenceSeen = "no difference seen"
