@@ -276,18 +276,16 @@ func (t *talk) Send(_ context.Context, m rpc.Message) error {
 	}
 	t.mu.Lock()
 	t.memory = memory // nil is none, also when the conversation holds one: that is the memory of another run then
+	chosen := t.model
 	t.mu.Unlock()
-	t.leftOut(content)
+	t.leftOut(chosen, content)
 	go t.carryOn(run, content, memory)
 	return nil
 }
 
-// leftOut says that a picture among these parts does not reach the model, when the model takes none. The request holds a
-// sentence in its place, and nothing is refused: a person who watches must not believe that the model saw it.
-func (t *talk) leftOut(parts []dialect.ContentPart) {
-	t.mu.Lock()
-	m := t.model
-	t.mu.Unlock()
+// leftOut says that a picture among these parts does not reach m, the model that gets them, when it takes none. The request
+// holds a sentence in its place, and nothing is refused: a person who watches must not believe that the model saw it.
+func (t *talk) leftOut(m model, parts []dialect.ContentPart) {
 	if !m.Images && slices.ContainsFunc(parts, func(p dialect.ContentPart) bool { return p.Kind == dialect.ContentImage }) {
 		t.link.Notice("warn", "picture_omitted", "The model "+m.alias()+" takes no pictures: it gets a note in place of the picture.")
 	}
@@ -786,7 +784,7 @@ func (t *talk) toolEnd(run *activeRun, e engine.Event, body []byte, content []di
 		"toolCallId": e.Call, "toolName": e.Tool, "result": object{"content": parts, "details": argumentsOf(details)},
 		"isError": e.Failed, "durationMs": e.Took.Milliseconds(),
 	})
-	t.leftOut(content)
+	t.leftOut(run.model, content) // not t.model: set_model during a run is for the next one
 }
 
 func (t *talk) messageStart(run *activeRun, m model, level string, e engine.Event) {
