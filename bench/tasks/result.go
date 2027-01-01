@@ -9,8 +9,14 @@ import (
 	"strings"
 )
 
+// resultForm is the version of the form of a result file. It rises when results of before and after a change must not
+// be set beside each other. A file without it is of the first form. 2: the order says that only the working folder may
+// be changed, and every run has an empty TMPDIR of its own.
+const resultForm = 2
+
 // results is one pass of a harness over the set.
 type results struct {
+	Form    int      `json:"form"`
 	Set     string   `json:"set"` // the hash of the job files
 	Command []string `json:"command"`
 	Jobs    []result `json:"jobs"`
@@ -23,7 +29,8 @@ type total struct {
 	Solved        int      `json:"solved"`
 	CostPerSolved *float64 `json:"cost_usd_per_solved_job"` // all that was spent, the failed jobs too, for each solved one
 	Steps         *int     `json:"steps"`
-	Seconds       float64  `json:"seconds"`
+	Seconds       float64  `json:"seconds"`        // of all jobs together
+	MiddleSeconds float64  `json:"seconds_middle"` // the middle value of the time of the jobs
 	CachedShare   *float64 `json:"cached_input_share"`
 }
 

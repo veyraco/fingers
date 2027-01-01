@@ -32,17 +32,20 @@ type harness struct {
 
 // result is what became of one job.
 type result struct {
-	ID          string   `json:"id"`
-	Kind        string   `json:"kind"`
-	Solved      bool     `json:"solved"`
-	Why         string   `json:"why,omitempty"`          // why it is not solved
-	Exit        int      `json:"exit"`                   // of the command; it does not decide the job
-	ReportError string   `json:"report_error,omitempty"` // why what the harness told cannot be read
-	Steps       *int     `json:"steps"`
-	Seconds     float64  `json:"seconds"`
-	Usage       []tokens `json:"usage,omitempty"`
-	Cost        *float64 `json:"cost_usd"` // what the job cost, solved or not; null: not known
-	CachedShare *float64 `json:"cached_input_share"`
+	ID     string `json:"id"`
+	Kind   string `json:"kind"`
+	Solved bool   `json:"solved"`
+	Why    string `json:"why,omitempty"` // why it is not solved
+	// WorkCheckPassed is set when something beside the folder of the job was found changed: whether the check of the
+	// work itself would have passed. The job counts as not solved whatever it says.
+	WorkCheckPassed *bool    `json:"work_check_passed,omitempty"`
+	Exit            int      `json:"exit"`                   // of the command; it does not decide the job
+	ReportError     string   `json:"report_error,omitempty"` // why what the harness told cannot be read
+	Steps           *int     `json:"steps"`
+	Seconds         float64  `json:"seconds"`
+	Usage           []tokens `json:"usage,omitempty"`
+	Cost            *float64 `json:"cost_usd"` // what the job cost, solved or not; null: not known
+	CachedShare     *float64 `json:"cached_input_share"`
 }
 
 // capped keeps the first answerBytes of what is written to it.
