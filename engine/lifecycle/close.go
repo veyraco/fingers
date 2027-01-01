@@ -136,7 +136,7 @@ func (l *Lifecycle) end(
 		FailureFingerprint: e.failure, JournalNotListed: notListed, Flags: flags,
 	}
 	e.numbers(&in)
-	if e.state == core.OrderDone {
+	if e.state == core.OrderDone && e.evidence != (port.Evidence{}) { // an answer has none
 		if in.Evidence, err = evidenceBody(e.evidence); err != nil {
 			return engine.Ended, err
 		}

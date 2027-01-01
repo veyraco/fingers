@@ -2186,7 +2186,9 @@
    "users": [
     "engine"
    ],
-   "note": "The result of a changing call of an answer, which becomes a card."
+   "note": "The result of a changing call of an answer, which becomes a card.",
+   "bytes": 121,
+   "sha256": "b145361b9d8bf1cba933e845b4d34494662692820351be5b73665462f6470211"
   },
   {
    "file": "engine/answer_not_run.txt",
@@ -2195,7 +2197,9 @@
    "users": [
     "engine"
    ],
-   "note": "The result of a call that an answer does not make: in its last step, behind a card, or of the sandbox."
+   "note": "The result of a call that an answer does not make: in its last step, behind a card, or of the sandbox.",
+   "bytes": 82,
+   "sha256": "5e49b133b7cab5ebb8f0e5031e4d8d7bfd9b8829d8dc10fc3fc6d921ccb0a185"
   },
   {
    "file": "engine/answer_unfinished.txt",

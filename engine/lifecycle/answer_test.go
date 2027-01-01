@@ -123,7 +123,7 @@ func TestTheLastStepOfAnAnswerHasNoTools(t *testing.T) {
 
 // An answer has 90 seconds: one that has used them begins no further step and is not done.
 func TestAnAnswerHasItsTime(t *testing.T) {
-	slow := looks()
+	slow := tool("look", core.EffectReads)
 	slow.Takes = 100 * time.Second
 	play(t, 1, 10*time.Minute, []fake.Tool{slow}, func(r *rig) func() {
 		r.add("a", 1)
