@@ -28,8 +28,8 @@ func TestSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.jobs) != 40 {
-		t.Errorf("the set has %d jobs, not 40", len(s.jobs))
+	if len(s.jobs) != 48 {
+		t.Errorf("the set has %d jobs, not 48", len(s.jobs))
 	}
 	for _, kind := range kinds {
 		if !slices.ContainsFunc(s.jobs, func(j *job) bool { return j.Kind == kind }) {
