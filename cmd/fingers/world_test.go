@@ -172,6 +172,8 @@ type workshop struct {
 	ends map[string]bool
 	// details is the data beside the text of every result.
 	details string
+	// shows is the content of every result in place of its text, for a result with a picture; nil: the text.
+	shows []dialect.ContentPart
 
 	mu  sync.Mutex
 	ran []string // "<tool> <arguments>"
@@ -234,6 +236,9 @@ func (w *workshop) Execute(_ context.Context, _ port.RunContext, p port.ToolPlan
 	r := port.ToolResult{Status: port.ToolOK, Label: port.LabelInside, Body: []byte(text), EndRun: w.ends[call]}
 	if w.details != "" {
 		r.Details = []byte(w.details)
+	}
+	if w.shows != nil {
+		r.Body, r.Content = nil, w.shows
 	}
 	if failed {
 		r.Status = port.ToolError

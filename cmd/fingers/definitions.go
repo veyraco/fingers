@@ -27,7 +27,7 @@ func (m model) alias() string { return m.Provider + "/" + m.ID }
 // record is what the catalogue of a platform would say about the model.
 func (m model) record() dialect.ModelRecord {
 	record := dialect.ModelRecord{
-		Family: m.Family, Model: m.ID, Window: m.Window, CompactAt: m.CompactAt, MaxOutput: m.MaxOutput,
+		Family: m.Family, Model: m.ID, Window: m.Window, CompactAt: m.CompactAt, MaxOutput: m.MaxOutput, Images: m.Images,
 	}
 	switch m.Family {
 	case dialect.OpenAIChat:
