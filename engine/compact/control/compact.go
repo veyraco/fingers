@@ -431,6 +431,7 @@ func (c *Control) ask(ctx context.Context, r engine.ContextRun, q question, repo
 		if err := r.Ready(0); err != nil {
 			return a, err
 		}
+		c.state(r).calls = append(c.state(r).calls, called(id, q, port.Usage{}, dialect.Usage{}))
 		req.Try = 1
 		stream, err = c.d.Model.Step(ctx, req)
 	}

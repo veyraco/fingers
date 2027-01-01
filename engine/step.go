@@ -184,7 +184,7 @@ func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
 			return false, a.forAPerson(port.ErrAuthFailed(renewed))
 		}
 		a.renewed = a.conn
-		return true, a.waits(0)
+		return a.afterWait(ctx, err, try)
 	}
 	if end := a.forAPerson(err); end != nil {
 		return false, end
