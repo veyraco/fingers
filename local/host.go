@@ -97,7 +97,7 @@ type answer struct {
 }
 
 // StartToolHost starts the program bin as the tool host of the folder cwd, which is its workspace: no
-// file tool leaves it. The end of ctx ends the host, and so does Close.
+// file tool leaves it, and none touches a path of protected. The end of ctx ends the host, and so does Close.
 //
 // A command that a model runs can come from a text of somebody else, and it has the user of this program.
 // So the keys of the model providers are kept from it in two ways. The host gets only the variables of
@@ -107,7 +107,7 @@ type answer struct {
 // it cover a key that also stands somewhere else, such as in a file or in the shell that started this program.
 //
 // The host runs as the user of this program, and never as root (GR691): from root nothing can be hidden.
-func StartToolHost(ctx context.Context, bin, cwd string) (*ToolHost, error) {
+func StartToolHost(ctx context.Context, bin, cwd string, protected ...string) (*ToolHost, error) {
 	cwd, err := filepath.Abs(cwd)
 	if err != nil {
 		return nil, fmt.Errorf("local: the folder of the tool host: %w", err)
@@ -115,7 +115,7 @@ func StartToolHost(ctx context.Context, bin, cwd string) (*ToolHost, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	cmd, err := hostCommand(os.Geteuid(), bin, cwd)
+	cmd, err := hostCommand(os.Geteuid(), bin, cwd, protected)
 	if err != nil {
 		return nil, err
 	}
@@ -147,12 +147,16 @@ func StartToolHost(ctx context.Context, bin, cwd string) (*ToolHost, error) {
 }
 
 // hostCommand returns the command that starts the program bin as the tool host of the absolute folder cwd,
-// for a program that runs as the user with the id user. It starts nothing.
-func hostCommand(user int, bin, cwd string) (*exec.Cmd, error) {
+// for a program that runs as the user with the id user. The host gets --protect for every path of protected. It starts
+// nothing.
+func hostCommand(user int, bin, cwd string, protected []string) (*exec.Cmd, error) {
 	if err := checkUser(user); err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(bin)
+	for _, path := range protected {
+		cmd.Args = append(cmd.Args, "--protect", path)
+	}
 	cmd.Dir = cwd
 	cmd.Env = append(hostEnvironment(os.Environ()), "PWD="+cwd)
 	cmd.Stderr = os.Stderr // remarks for a person

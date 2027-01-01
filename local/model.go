@@ -2,6 +2,7 @@ package local
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -63,6 +64,12 @@ type Connection struct {
 	// Record is what the catalogue says about the model: its switches, its window and its largest
 	// output. Record.Family and Record.Model are not read here.
 	Record dialect.ModelRecord
+	// Agent is what the request calls the program in User-Agent; empty: "fingers".
+	Agent string
+	// Refused, when it is set, sees the status and the body of an answer that is not a stream, before the usual handling, and
+	// the headers of the request that got it. Its error takes the place of the usual one; nil leaves it. The text goes to
+	// people and holds no key.
+	Refused func(status int, sent http.Header, body []byte) error
 }
 
 // modelStepper is the last hop of a model step on this machine (FP2, GR614).
@@ -182,7 +189,7 @@ func (m *modelStepper) Step(ctx context.Context, req port.StepRequest) (port.Ste
 	header := http.Header{
 		"Content-Type": {"application/json"},
 		"Accept":       {"text/event-stream"},
-		"User-Agent":   {"fingers"},
+		"User-Agent":   {cmp.Or(conn.Agent, "fingers")},
 	}
 	switch conn.Family {
 	case dialect.OpenAIChat:
@@ -195,6 +202,10 @@ func (m *modelStepper) Step(ctx context.Context, req port.StepRequest) (port.Ste
 	switch {
 	case conn.Authorize != nil:
 		if err := conn.Authorize(header); err != nil {
+			// A way that is down for a moment is tried again; everything else needs a person.
+			if _, down := errors.AsType[port.ErrProviderDown](err); down {
+				return nil, err
+			}
 			return nil, refuse("%v", err)
 		}
 	case conn.KeyEnv != "":
@@ -229,7 +240,7 @@ func (m *modelStepper) Step(ctx context.Context, req port.StepRequest) (port.Ste
 	if answer.StatusCode != http.StatusOK {
 		defer cancel()
 		defer answer.Body.Close()
-		return nil, failure(ctx, answer, conn.KeyEnv)
+		return nil, failure(ctx, answer, conn, header)
 	}
 	return &stream{
 		ctx: ctx, cancel: cancel, body: answer.Body, size: size,
@@ -335,10 +346,16 @@ func length(body net.Buffers) (n int64) {
 }
 
 // failure is the typed error for an answer that is not a stream.
-func failure(ctx context.Context, answer *http.Response, keyEnv string) error {
+func failure(ctx context.Context, answer *http.Response, conn Connection, sent http.Header) error {
+	keyEnv := conn.KeyEnv
 	text, err := io.ReadAll(io.LimitReader(answer.Body, maxErrorBody))
 	if err != nil && ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if conn.Refused != nil {
+		if err := conn.Refused(answer.StatusCode, sent, text); err != nil {
+			return err
+		}
 	}
 	status := strconv.Itoa(answer.StatusCode)
 	if answer.StatusCode == http.StatusUnauthorized || answer.StatusCode == http.StatusForbidden {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/dialect/openairesponses"
 	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/port"
 )
@@ -35,6 +36,10 @@ func (m model) record() dialect.ModelRecord {
 		}
 	case dialect.AnthropicMessages:
 		record.CacheMarks, record.CacheDefault = true, 5*time.Minute
+	case openairesponses.Name:
+		if m.SignIn != "" { // what the provider asks of a program that uses a plan
+			record.Switches = dialect.Switches{NoMaxOutput: true, NoCacheRetention: true, ToolsAsNamespaces: true}
+		}
 	}
 	return record
 }

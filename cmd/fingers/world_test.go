@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -37,9 +38,10 @@ type said struct {
 	usage  dialect.Usage
 	status int // not 0: the call fails with it
 	fault  string
-	silent bool // nothing comes until the caller gives up
-	broken bool // the connection breaks after the text; the provider told the use of the input before it
-	stuck  bool // after the text nothing comes until the caller gives up; the provider told the use of the input before it
+	silent bool   // nothing comes until the caller gives up
+	broken bool   // the connection breaks after the text; the provider told the use of the input before it
+	raw    string // not empty: the stream as it is, in place of text and calls
+	stuck  bool   // after the text nothing comes until the caller gives up; the provider told the use of the input before it
 }
 
 // untilGone is the rest of an answer that never comes: it ends when the caller gives up.
@@ -78,7 +80,7 @@ func (p *provider) RoundTrip(r *http.Request) (*http.Response, error) {
 		return nil, r.Context().Err()
 	}
 	reply := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Request: r}
-	text := a.stream()
+	text := cmp.Or(a.raw, a.stream())
 	if a.status != 0 {
 		reply.StatusCode, text = a.status, a.fault
 		reply.Header.Set("Content-Type", "application/json")
@@ -173,6 +175,8 @@ type workshop struct {
 
 	mu  sync.Mutex
 	ran []string // "<tool> <arguments>"
+	// protected are the paths that the tools were told to leave alone.
+	protected []string
 }
 
 func newWorkshop(folder string) *workshop {
@@ -365,7 +369,8 @@ func partsOf(p *provider, w *workshop) parts {
 	return parts{
 		runtime: func() core.Runtime { return bubbleRuntime{core.NewRuntime(), time.Now()} },
 		models:  func(conns map[string]local.Connection) port.ModelStepper { return local.NewModelStepperOver(conns, p) },
-		tools: func(_, _ string) (func() (port.ToolGateway, port.SandboxBroker), func() error, error) {
+		tools: func(_, _ string, protected ...string) (func() (port.ToolGateway, port.SandboxBroker), func() error, error) {
+			w.protected = protected
 			return func() (port.ToolGateway, port.SandboxBroker) { return w, noBox{} }, func() error { return nil }, nil
 		},
 	}

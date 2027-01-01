@@ -187,10 +187,10 @@ func TestTooLongRequest(t *testing.T) {
 func TestHostCommand(t *testing.T) {
 	t.Setenv("FINGERS_TEST_API_KEY", "the key")
 	t.Setenv("LC_ALL", "C")
-	if cmd, err := hostCommand(0, "/bin/host", "/work"); !errors.Is(err, ErrRoot) || cmd != nil {
+	if cmd, err := hostCommand(0, "/bin/host", "/work", nil); !errors.Is(err, ErrRoot) || cmd != nil {
 		t.Errorf("root: %v, %v", cmd, err)
 	}
-	cmd, err := hostCommand(501, "/bin/host", "/work")
+	cmd, err := hostCommand(501, "/bin/host", "/work", []string{"/keys", "/keys.lock"})
 	if err != nil {
 		t.Fatalf("an ordinary user: %v", err)
 	}
@@ -198,6 +198,9 @@ func TestHostCommand(t *testing.T) {
 		if strings.Contains(v, "the key") {
 			t.Error("the host gets the key")
 		}
+	}
+	if want := []string{"/bin/host", "--protect", "/keys", "--protect", "/keys.lock"}; !slices.Equal(cmd.Args, want) {
+		t.Errorf("the arguments are %q, want %q", cmd.Args, want)
 	}
 	if !slices.Contains(cmd.Env, "LC_ALL=C") || !slices.Contains(cmd.Env, "PWD=/work") {
 		t.Errorf("the host gets %q", cmd.Env)

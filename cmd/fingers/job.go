@@ -12,6 +12,7 @@ import (
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/anthropic"
 	"github.com/veyraco/fingers/dialect/openaichat"
+	"github.com/veyraco/fingers/dialect/openairesponses"
 	"github.com/veyraco/fingers/ee/saving"
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/engine/compact"
@@ -127,7 +128,10 @@ func (o orderText) Message(context.Context, port.RunContext) ([]dialect.ContentP
 }
 
 // families are the request families that this program speaks.
-var families = map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}, dialect.AnthropicMessages: anthropic.Family{}}
+var families = map[string]dialect.Family{
+	dialect.OpenAIChat: openaichat.Family{}, dialect.AnthropicMessages: anthropic.Family{},
+	openairesponses.Name: openairesponses.Family{},
+}
 
 // newJob wires the copy of a job. Nothing runs before start.
 func (m *machine) newJob(s jobSpec) (*job, error) {
