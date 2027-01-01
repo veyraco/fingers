@@ -64,6 +64,7 @@ type actor struct {
 	order runstate.OrderRow
 	// carded is the turn in which a call of an answer became a card; zero: none.
 	carded core.Turn
+	host   moving // the procedure of the host
 	rc     port.RunContext
 	fence  core.Fence
 	ref    journal.Ref
@@ -786,6 +787,9 @@ func (a *actor) start(ctx context.Context) error {
 		a.first = append(a.first, message{id: "memory-late", block: prompt.MemoryLate()})
 	}
 	a.first = append(a.first, message{id: a.rc.Order.String(), block: order})
+	if a.asks() {
+		a.host.due = port.MomentStart
+	}
 	return nil
 }
 
@@ -832,8 +836,9 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 	a.told, a.totals, a.core = toldLimits(p.notices, a.e.c.NoticeAt), p.totals, p.core
 	a.returned = returned(p.notices)
 	a.changes, a.changed = int(p.totals.GetChanges()), int(p.totals.GetChanges())
-	if p.answer != nil {
-		a.usage, a.stop = p.answer.usage, p.answer.stop
+	a.usage, a.stop, a.host = p.usage, p.stop, p.host
+	if a.host.made == 0 && p.answer == nil && a.asks() {
+		a.host.due = port.MomentStart
 	}
 	if a.taken == nil {
 		if err := a.openEpoch(journalv1.OpenReason_OPEN_REASON_RESUME, nil); err != nil {
@@ -863,6 +868,12 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 		return err
 	}
 	a.loop.turn, a.call = p.turn, p.call
+	// A hand over is carried out when the run parked for it: the row then names the park entry or a later one. Else the run
+	// parks again.
+	if m := a.host.pending; m != nil && port.MoveKind(m.GetKind()) == port.MoveHandOver && p.handedAt != (journal.Pos{}) &&
+		!(journal.Pos{Epoch: a.row.LastEpoch, Number: a.row.LastNumber}).Before(p.handedAt) {
+		a.host.pending = nil
+	}
 	if err := a.reconcile(ctx, p, rows); err != nil {
 		return err
 	}
@@ -1146,7 +1157,7 @@ func latest(rows []runstate.ChangeRow, key core.ToolKey) bool {
 func waitsFor(entries []journal.Entry) (orders []core.OrderID, err error) {
 	for _, e := range entries {
 		switch e.Kind {
-		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindScriptCalls:
+		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindScriptCalls, journal.KindMove:
 		default:
 			continue
 		}
@@ -1530,9 +1541,12 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 	if an.recorded {
 		return nil
 	}
-	a.spans.model = a.e.d.RT.Steady() - a.asked
 	body := answerBody(a.loop.turn, an, a.call, a.conn, planned, noticesBody(a.unsaved))
-	body.Pool = a.sentPool
+	if body.Pool = a.sentPool; an.host != 0 { // no model was asked
+		body.CallId, body.ConnectionId, body.Pool, body.HostMove = nil, nil, "", an.host
+	} else {
+		a.spans.model = a.e.d.RT.Steady() - a.asked
+	}
 	if _, err := a.append(journal.KindAnswer, body); err != nil {
 		return err
 	}
@@ -1545,9 +1559,20 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 			return err
 		}
 	}
-	a.usage, a.stop = an.usage, an.stop
 	count(a.totals, an)
+	if an.host != 0 {
+		a.host.pending, a.host.last = nil, true
+		a.host.turns++
+		return nil
+	}
+	a.host.pending, a.host.last, a.host.heard = nil, false, false
+	a.usage, a.stop = an.usage, an.stop
 	a.turnRecord(an)
+	a.host.ended, a.host.formed, a.host.forming = len(an.callIDs()) == 0, a.host.forming, false
+	a.host.text = nil
+	if a.host.ended {
+		a.host.answered, a.host.text = true, textOf(an)
+	}
 	return nil
 }
 
@@ -1714,6 +1739,9 @@ func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
 			return goAsUsual, err
 		}
 	}
+	if an.host != 0 && len(an.callIDs()) > 0 && a.asks() {
+		a.host.due = port.MomentCallsDone
+	}
 	if a.answers() && a.carded != 0 { // behind a card, of this step or of a copy before, the run ends
 		return goDone, a.e.h.Sandbox.EndOfTurn(ctx, a)
 	}
@@ -1728,6 +1756,38 @@ func (a *actor) done(ctx context.Context, _ bool) ([]message, Verdict, error) {
 	if err := a.closeQuestions(); err != nil {
 		return nil, Ended, err
 	}
+	if a.formDue() {
+		text := texts.Get("engine/final_form.txt")
+		a.injected = append(a.injected, a.notice(dialect.Block{Kind: dialect.BlockNotice, Text: []byte(text)}, journalv1.NoticeKind_NOTICE_KIND_OTHER))
+		a.host.forming = true
+		return nil, Continue, nil
+	}
+	// An answer of the model goes to the host first. Behind calls of the host, and behind its check, the proof is next.
+	if !a.host.last && a.asks() {
+		m, err := a.nextMove(port.MomentAnswer)
+		if err != nil {
+			return nil, Ended, err
+		}
+		if err := a.shows(m); err != nil {
+			return nil, Ended, err
+		}
+		switch port.MoveKind(m.GetKind()) {
+		case port.MoveCheck, port.MoveNothingToDo: // carried out here
+			a.host.pending = nil
+		default: // the next turn carries it out
+			return nil, Continue, nil
+		}
+	}
 	verdict, err := a.proofStep(ctx)
 	return nil, verdict, err
+}
+
+// textOf is the text of an answer.
+func textOf(an *answer) (out []byte) {
+	for _, p := range an.parts {
+		if p.Kind == dialect.AnswerText {
+			out = append(out, p.Text...)
+		}
+	}
+	return out
 }

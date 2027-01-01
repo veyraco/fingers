@@ -18,6 +18,7 @@ import (
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
+	"github.com/veyraco/fingers/sim/kernel"
 )
 
 // returning gives the work back to the model as the life cycle of the product does: with the notice about a failed proof.
@@ -91,7 +92,6 @@ func TestEffortAndEffortAfterReturn(t *testing.T) {
 		"effort":              {&port.RunSettings{Effort: "low"}, []string{"low", "low", "low"}},
 		"after a return":      {&port.RunSettings{Effort: "low", EffortAfterReturn: "high"}, []string{"low", "low", "high"}},
 		"after a return only": {&port.RunSettings{EffortAfterReturn: "high"}, []string{"", "", "high"}},
-		"a form in a job":     {&port.RunSettings{OutputSchema: formSchema}, []string{"", "", ""}},
 	} {
 		for _, model := range []port.ConnectionRef{fake.ModelOpenAI(), fake.ModelAnthropic()} {
 			t.Run(name+" "+model.Model, func(t *testing.T) {
@@ -129,6 +129,70 @@ func TestEffortAndEffortAfterReturn(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A job with a form gives its final answer in a step without tools, which takes the form: when the model ends early it is
+// asked for it once, also after its work was given back, and at the step limit the last step is that one.
+func TestOutputFormOfAJob(t *testing.T) {
+	for name, c := range map[string]struct {
+		limit   uint32
+		says    []string
+		noTools []bool
+	}{
+		"ends early": {
+			says: []string{"read>1", "done", "done", "done", "done"}, noTools: []bool{false, false, true, false, true},
+		},
+		"at the step limit": {limit: 2, says: []string{"read>1", "done"}, noTools: []bool{false, true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, 3*time.Minute, []fake.Tool{tool("read", core.EffectReads, 10*time.Millisecond)}, func(r *rig) func() {
+				r.set = &port.RunSettings{StepLimit: c.limit, OutputSchema: formSchema}
+				r.defs = func(d port.Definitions) port.Definitions { return forming{d} }
+				if c.limit == 0 { // the work is given back once
+					addReturning(r, "a", 1)
+					missingThenProved(r)
+				} else {
+					r.add("a", 1, Hooks{})
+				}
+				j := r.place(nil)
+				for _, say := range c.says {
+					check(r.script.Add(r.says(say)))
+				}
+				return func() {
+					j.ended(core.OutcomeFinished)
+					var noTools []bool
+					for i, req := range r.script.Requests() {
+						noTools = append(noTools, req.Options.NoTools)
+						if (req.Options.OutputSchema != nil) != req.Options.NoTools {
+							t.Errorf("request %d: %+v", i+1, req.Options)
+						}
+					}
+					if !slices.Equal(noTools, c.noTools) {
+						t.Errorf("the steps without tools are %v, want %v", noTools, c.noTools)
+					}
+				}
+			})
+		})
+	}
+}
+
+// A copy that takes the run over reads from the journal that the answer took the form, and asks for it no second time.
+func TestOutputFormIsNotAskedTwice(t *testing.T) {
+	play(t, 5, 10*time.Minute, nil, func(r *rig) func() {
+		r.set = &port.RunSettings{OutputSchema: formSchema}
+		r.defs = func(d port.Definitions) port.Definitions { return forming{d} }
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(3)) // behind the entry of the formed answer
+		r.when("journal open", time.Minute, func() { r.add("b", 2, Hooks{}) })
+		check(r.script.Add(r.says(allDone), r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if n := len(r.script.Requests()); n != 2 {
+				t.Errorf("the model was asked %d times: %s", n, j.kinds())
+			}
+		}
+	})
 }
 
 // A copy that takes the run up reads from the journal that the work was given back.

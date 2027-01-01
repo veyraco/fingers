@@ -24,6 +24,7 @@ A turn makes two writes: the model's answer, before any tool that changes someth
 | 10 | session | Session entries kept byte for byte, and the large pictures that were taken out of them |
 | 11 | script_calls | Tool calls that code in the sandbox or a script made while a call of the model ran, and their results; they stand under the turn and number of that call |
 | 12 | (reserved) | Reserved for ever: it was the start of an external loop. A journal that holds an accepted entry of this kind is refused with an error when it is read, and nothing of it is run or changed. No new kind takes the number |
+| 13 | move | One move of a host's procedure, written before it is carried out: its calls, opening, points or question, and the notices that stood in front of it. The calls of a move are then in an `answer` entry that names the move and no model |
 
 The transcript is neutral, so a run can go on with a model of another request family. Images are references: the
 bytes are stored once per run under their hash.
@@ -235,7 +236,7 @@ there are several, each of them says how many in `lines`, so a lost or repeated 
 
 | Type | Comes from | Holds |
 | --- | --- | --- |
-| `meta` | the header; kinds 1, 3, 6, 8, 10, 11 | What is not a message of the run: `open`, `results`, `flags`, `park`, `session` or `script_calls`. The `open` part of a first entry has the parts of the run's opening with their texts, earlier messages among them |
+| `meta` | the header; kinds 1, 3, 6, 8, 10, 11, 13 | What is not a message of the run: `open`, `results`, `flags`, `park`, `session`, `script_calls` or `move`. The `open` part of a first entry has the parts of the run's opening with their texts, earlier messages among them |
 | `message` | kinds 1 and 2 | The memory core, the order, and each answer of the model |
 | `tool_call` | kind 2 | One call. The answer marks its place with a part of the type `tool_call`, in the same order |
 | `tool_result` | kind 3 | One result. Kind 3 adds a `meta` line when flags or notices came with the results |

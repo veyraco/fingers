@@ -196,7 +196,9 @@ func (h *held) Totals() *journalv1.Totals {
 				out.Output += u.GetOutput()
 			}
 		case *journalv1.Answer:
-			out.Turns++
+			if m.GetHostMove() == 0 { // the calls of the host are no turn of a model
+				out.Turns++
+			}
 			out.Input += m.GetUsage().GetInput()
 			out.CachedInput += m.GetUsage().GetCachedInput()
 			out.CacheWrite += m.GetUsage().GetCacheWrite()
@@ -238,6 +240,9 @@ func (h *held) Flags() runstate.Flags {
 			GetHosts() []string
 		}); ok {
 			out = out.Join(runstate.Flags{PrivateRead: m.GetPrivateRead(), Hosts: m.GetHosts()})
+		}
+		if m, ok := body.(*journalv1.Move); ok && len(m.GetOpening()) > 0 { // what the host put in front may be private
+			out = out.Join(runstate.Flags{PrivateRead: true})
 		}
 	}
 	return out

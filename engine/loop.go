@@ -52,7 +52,7 @@ func (p phase) follows(next phase) bool {
 	case phaseCheck:
 		return next == phaseBuild
 	case phaseBuild:
-		return next == phaseSend
+		return next == phaseSend || next == phaseAnswer // the second one: the host stands for the step of the model
 	case phaseSend:
 		return next == phaseRead || next == phaseSend // the next try
 	case phaseRead:
@@ -107,6 +107,9 @@ type host interface {
 	build(ctx context.Context) ([]message, error)
 	// send is step 3. The reply has its id also when there is an error.
 	send(ctx context.Context, try int) (reply, error)
+	// move carries out what the host of the run wants before the next step of the model (port.Procedure). The answer that
+	// it returns stands for that step; without one the model is asked.
+	move(ctx context.Context) (*answer, error)
 	// unasked returns the id of the answer that a stop left unasked.
 	unasked(ctx context.Context) string
 	// again says whether a step that failed is sent once more, and waits until then. Nothing of the answer arrived, or
@@ -246,8 +249,13 @@ func (l *loop) turns(ctx context.Context) (Verdict, error) {
 			if err = l.begin(ctx); err != nil {
 				return Ended, err
 			}
-			if a, err = l.ask(ctx); err != nil {
+			if a, err = l.h.move(ctx); err != nil {
 				return Ended, err
+			}
+			if a == nil {
+				if a, err = l.ask(ctx); err != nil {
+					return Ended, err
+				}
 			}
 		}
 		more, next := false, goAsUsual

@@ -26,6 +26,8 @@ func (k Kind) String() string {
 		return "steer"
 	case KindCompacted:
 		return "compacted"
+	case KindMove:
+		return "move"
 	case KindFlags:
 		return "flags"
 	case KindPark:
@@ -53,6 +55,8 @@ func newBody(kind Kind) proto.Message {
 		return new(journalv1.Steer)
 	case KindCompacted:
 		return new(journalv1.Compacted)
+	case KindMove:
+		return new(journalv1.Move)
 	case KindFlags:
 		return new(journalv1.Flags)
 	case KindPark:

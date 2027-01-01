@@ -2235,6 +2235,17 @@
    "sha256": "5e49b133b7cab5ebb8f0e5031e4d8d7bfd9b8829d8dc10fc3fc6d921ccb0a185"
   },
   {
+   "file": "engine/final_form.txt",
+   "source": null,
+   "decision": "FG18",
+   "users": [
+    "engine"
+   ],
+   "note": "In front of the step that a job with a form of the final answer is asked for when its model ended early: the step has no tools and takes the form.",
+   "bytes": 100,
+   "sha256": "d916002b38c4e019ac1c8c746bdd6c3172e0b04c1f5533e01663edd6890bc071"
+  },
+  {
    "file": "engine/answer_unfinished.txt",
    "source": null,
    "decision": "FG12",

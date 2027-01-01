@@ -35,6 +35,7 @@ stateDiagram-v2
     start --> answer: the last turn is not complete
     check --> build
     build --> send
+    build --> answer: a move of the host stands for the step
     send --> send: the step failed, next try
     send --> read
     read --> send: broke before its first part, or the conversation is too long
@@ -65,6 +66,11 @@ anywhere. What happens then is in "How a stretch of a run ends". At each move th
 
 A turn makes two journal writes however many calls it has. A changing call adds two writes of the run store: its plan,
 and what became of it. Taking the place, giving it back and closing the run are written once each.
+
+With a `port.Procedure` a step can be the host's instead of the model's: the run goes from `build` to `answer` with the
+calls of a move, no request is sent, and the entry of the move stands in the journal before. Such a turn counts against
+no step limit. The step limit is one of the model: when its steps are used up, a move that is written, or that the host
+may still be asked for, is carried out first, and the run ends at the limit only where the model would be asked again.
 
 ## The order of the prompt
 
