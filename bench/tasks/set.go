@@ -131,7 +131,7 @@ func load(files fs.FS, dir string) (set, error) {
 }
 
 // marker is a line "-- <area>/<path> --" that begins a file of a job file.
-var marker = regexp.MustCompile(`(?m)^-- (start|check|solution)/(\S+) --\n`)
+var marker = regexp.MustCompile(`(?m)^-- (start|check|solution)/(.+) --\n`)
 
 func parseJob(id string, data []byte) (*job, error) {
 	marks := marker.FindAllSubmatchIndex(data, -1)
