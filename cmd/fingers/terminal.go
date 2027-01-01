@@ -484,7 +484,8 @@ func chat(ctx context.Context, cfg config, in io.Reader, out, errs io.Writer) er
 	return onThisMachine.chat(ctx, &cfg, link, lines)
 }
 
-// chat takes every line as a message until the input or ctx ends, but for the line that adds a picture (picture.go). A failed answer is told, and the conversation goes on.
+// chat takes every line as a message until the input or ctx ends, but for the line that adds a picture (picture.go). A failed
+// answer is told, and the conversation goes on.
 func (p parts) chat(ctx context.Context, cfg *config, link *terminal, lines *typed) error {
 	link.each = true
 	first := cfg.Models[0]
