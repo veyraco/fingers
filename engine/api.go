@@ -65,6 +65,7 @@ type Deps struct {
 	Tools    port.ToolGateway
 	Defs     port.Definitions
 	Memory   port.MemoryCore
+	Opening  port.Opening // what stands before the order of a run; nil: nothing
 	Objects  port.Objects
 	Scripts  port.ScriptRunner // runs the code of script__run; nil: the call fails
 	Tokens   port.Tokens       // for the hooks; the loop itself calls no owner that needs one

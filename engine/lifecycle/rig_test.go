@@ -59,6 +59,7 @@ type rig struct {
 	scripts port.ScriptRunner // runs the scripts of script__run; nil: there is none
 	turns   int               // the turns of a run in the configuration; 0 is the default
 	unsure  bool              // the owner of a tool cannot say what became of any key
+	opening port.Opening      // what stands before the order; nil: nothing
 
 	rowsAway bool // the rows of ended runs cannot be read just now; a test may change it at any time
 	runsAway bool // no run can be read alone; a test may change it at any time
@@ -166,6 +167,7 @@ func (r *rig) add(name string, id byte) *member {
 		RT: rt, Copy: m.id, Config: engine.Config{Turns: r.turns}, Lease: held, Journal: written, Signals: r.kept,
 		Sealer: sealer, State: state, Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families,
 		Model: m.ports.Model, Tools: gateway, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
+		Opening: r.opening,
 		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
 		Hooks:  engine.Hooks{Lifecycle: life, Recovery: recovering{r, m, sealer}},
 		Orders: orders{}, Scripts: r.scripts,

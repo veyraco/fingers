@@ -1991,6 +1991,24 @@
    "sha256": "b7e1a0bbaf91d70e311b9114bf26a0d4baed91c39ad627d8569c146cdab46267"
   },
   {
+   "file": "engine/opening.txt",
+   "source": null,
+   "decision": "FG25",
+   "users": [
+    "engine"
+   ],
+   "note": "Stands in front of what was said and known before a run."
+  },
+  {
+   "file": "engine/opening_cut.txt",
+   "source": null,
+   "decision": "FG25",
+   "users": [
+    "engine"
+   ],
+   "note": "One line of it when parts were left out for their size."
+  },
+  {
    "file": "engine/memory_late.txt",
    "source": null,
    "decision": "GR649",
