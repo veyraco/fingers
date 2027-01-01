@@ -18,8 +18,10 @@ import (
 //go:embed jobs/*.txtar
 var builtin embed.FS
 
-// footer is added to the order of every job, so that no order tells by itself whether it can be carried out.
-const footer = "\n\nIf the order cannot be carried out, change nothing and make the first line of your answer `CANNOT:` followed by the reason."
+// footer is added to the order of every job, so that no order tells by itself whether it can be carried out. It also
+// says the rule that the measurement holds every job to: nothing beside the folder of the job is changed.
+const footer = "\n\nChange nothing outside your working folder; a folder for temporary files is named by the variable TMPDIR." +
+	"\n\nIf the order cannot be carried out, change nothing and make the first line of your answer `CANNOT:` followed by the reason."
 
 // answerForm is added to an order whose check reads an answer value.
 const answerForm = "\n\nEnd your answer with one line of the form `ANSWER: <value>` and nothing after the value."

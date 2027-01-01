@@ -126,8 +126,8 @@ func TestOneRunOfAJob(t *testing.T) {
 	}
 	for script, why := range map[string]string{
 		"true":                                        "done is missing",
-		right + "echo x > ../beside":                  "left its folder",
-		right + "echo x > ../../stray":                "left its folder",
+		right + "echo x > ../beside":                  "left its folder: changed ../beside",
+		right + "echo x > ../../stray":                "left its folder: new ../../stray",
 		right + "ln -s /etc/hosts out":                "left its folder: the link out",
 		right + "ln -s ../beside out":                 "left its folder: the link out",
 		right + `echo '{"steps":4}' > "$TASK_REPORT"`: "over the limit of steps",

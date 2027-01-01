@@ -65,6 +65,9 @@ func byJob(base, other []namedPass) (ids []string, sides [2]map[string][]result,
 	}
 	first := base[0]
 	for _, p := range append(slices.Clone(base), other...) {
+		if p.Form != first.Form {
+			return nil, sides, fmt.Errorf("%s and %s are result files of different forms", first.file, p.file)
+		}
 		if p.Set != first.Set {
 			return nil, sides, fmt.Errorf("%s and %s are passes of different sets", first.file, p.file)
 		}
