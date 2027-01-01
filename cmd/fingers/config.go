@@ -6,11 +6,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/openairesponses"
@@ -31,6 +33,12 @@ type config struct {
 	Saver    bool    `json:"saver"`     // save tokens with ee/saving
 	// CredentialsFile keeps the sign-in of a plan in a file instead of the keychain. Only the person asks for it.
 	CredentialsFile string `json:"credentials_file"`
+
+	// The limits of run and chat; zero and empty mean none. The managed mode takes its limits from configure.
+	MaxTime  string  `json:"max_time"`        // the longest time from the first message on, such as "10m"
+	MaxCost  float64 `json:"max_cost_usd"`    // US dollars, at the prices of the settings
+	MaxCalls int64   `json:"max_model_calls"` // calls of the model, those for a summary among them
+	limits   rpc.Limits
 
 	plan *signin.Client // the sign-in, when the chosen model uses it
 
@@ -71,7 +79,7 @@ const usage = `Fingers runs an agent on this machine.
 
   fingers run [flags] <task>            one task to its end; the answer goes to standard output
   fingers run -json [flags] <task>      the same, with every event as a line of JSON
-  fingers chat [flags]                  a conversation, one line at a time
+  fingers chat [flags]                  a conversation, one line at a time; what is typed while the agent works steers it
   fingers login                         sign in with your ChatGPT plan, in the browser
   fingers status                        whether you are signed in, and where that is kept
   fingers logout [-forget]              end the sign-in at the provider and here
@@ -80,6 +88,11 @@ const usage = `Fingers runs an agent on this machine.
   fingers session export [-out <file>] <file>
                                         a clean session file of the newest version
   fingers version
+
+run and chat take limits: -max-time, -max-cost and -max-calls. The session file is kept when one is reached. In chat a
+limit counts for the whole session.
+
+Exit codes: 0, 1 when something failed, 2 when the command line or the settings are wrong, and 3 when a limit ended run or chat.
 
 fingers <command> -h names the flags of a command.
 `
@@ -111,6 +124,12 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 		fs.StringVar(&c.session, "session", "", "the session file; one that exists is carried on")
 		fs.StringVar(&c.CredentialsFile, "credentials-file", "", "the file of the sign-in; empty: the keychain")
 		fs.BoolVar(&c.unattended, "unattended", false, "WARNING: commands, writes and all other tool calls run as you, and nobody is asked")
+		fs.StringVar(&c.MaxTime, "max-time", "", "end after this time from the first message on, such as 10m; empty: no limit. In chat it\n"+
+			"counts for the whole session, the time that it waits for you too")
+		fs.Float64Var(&c.MaxCost, "max-cost", 0, "end when the model calls cost this many US dollars, at the prices of the settings;\n"+
+			"0: no limit. In chat it counts for the whole session")
+		fs.Int64Var(&c.MaxCalls, "max-calls", 0, "end after this many model calls, a try that is made again among them; 0: no limit. In chat it\n"+
+			"counts for the whole session")
 		if command == "run" {
 			fs.BoolVar(&c.json, "json", false, "write every event as a line of JSON")
 		}
@@ -213,9 +232,49 @@ func (c *config) check(command string) error {
 	if err := c.checkPlanHost(command); err != nil {
 		return err
 	}
+	if err := c.checkLimits(command); err != nil {
+		return err
+	}
 	dir, err := filepath.Abs(c.WorkDir) // empty is the current folder
 	c.WorkDir = dir
 	return err
+}
+
+// checkLimits reads the limits. A limit of the cost needs the price of the model: a call without one would count as nothing,
+// and the limit would never be reached.
+func (c *config) checkLimits(command string) error {
+	if command == "rpc" {
+		if c.MaxTime != "" || c.MaxCost != 0 || c.MaxCalls != 0 {
+			return wrong("max_time, max_cost_usd and max_model_calls are limits of run and chat; in the managed mode configure sets them")
+		}
+		return nil
+	}
+	var longest time.Duration
+	if c.MaxTime != "" {
+		var err error
+		if longest, err = time.ParseDuration(c.MaxTime); err != nil || longest < 0 {
+			return wrong("the longest time %q is not a time such as 90s, 10m or 2h", c.MaxTime)
+		}
+	}
+	if !(c.MaxCost >= 0) || math.IsInf(c.MaxCost, 1) { // not a number too
+		return wrong("the limit of the cost is an amount in US dollars, 0 or more")
+	}
+	if c.MaxCalls < 0 {
+		return wrong("the limit of the model calls is 0 or more")
+	}
+	if c.MaxCost > 0 {
+		m := c.Models[0]
+		if c.model != "" {
+			provider, id, _ := strings.Cut(c.model, "/")
+			m, _ = c.find(provider, id)
+		}
+		if m.Cost.Input <= 0 || m.Cost.Output <= 0 {
+			return wrong("the cost cannot be limited: the settings give no price for %s/%s. Give cost.input and cost.output of "+
+				"the model, or limit the model calls with -max-calls", m.Provider, m.ID)
+		}
+	}
+	c.limits = rpc.Limits{Duration: longest, CostUSD: c.MaxCost, Turns: c.MaxCalls}
+	return nil
 }
 
 // find looks up a model of the catalogue.
