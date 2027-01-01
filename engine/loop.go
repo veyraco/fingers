@@ -425,7 +425,7 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 				err = a.fault
 			case a.fault != nil && a.begun && isA[port.ErrRenewed](a.fault): // no second request under a renewed credential
 				a.fault = port.ErrAuthFailed{Started: true}
-			case a.fault != nil && (!a.begun || !errors.Is(a.fault, errAnswerSize)): // an answer too large would be so again
+			case a.fault != nil && a.begun && !errors.Is(a.fault, errAnswerSize): // an answer too large would be so again
 				err = a.fault
 			}
 		}
