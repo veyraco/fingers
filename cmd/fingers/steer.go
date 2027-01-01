@@ -46,7 +46,7 @@ func (t *terminal) askRouted(ctx context.Context, shown string, args ...any) (ye
 		t.say("\n")
 		return false, ctx.Err()
 	case line, ok := <-q.answer:
-		return ok && isYes(line), nil
+		return ok && t.decide(line), nil
 	}
 }
 

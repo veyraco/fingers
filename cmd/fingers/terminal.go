@@ -68,7 +68,8 @@ func (t *typed) forget() {
 // The rules:
 //
 //   - A call that only reads in the working folder runs. Every other one, also one of a tool that is not known here, needs a y
-//     typed after the question was shown. Anything else is a no, and so is a program without a person in front of it.
+//     typed after the question was shown. Anything else is a no, and so is a program without a person in front of it. A line
+//     that is no clear answer is told as not sent: it does not become a message.
 //   - The question shows the whole call as it will run. No character of it can move the cursor, hide or turn the text.
 //   - The results of a run go to out, everything else to errs.
 type terminal struct {
@@ -80,6 +81,7 @@ type terminal struct {
 	hide       func([]byte) []byte
 	words      func(string) string // of a sign-in, for the codes of a stream error; nil: none
 	meter      *rpc.Meter          // the limits of the person; nil: none
+	spent      spending            // against the meter, for the notices (limits.go)
 	routed     bool                // chat reads the lines, also the answer to a question (steer.go)
 
 	asking sync.Mutex // one question at a time
@@ -140,13 +142,21 @@ func (t *terminal) ask(ctx context.Context, call rpc.ToolCall) (yes bool, err er
 		t.say("\n")
 		return false, ctx.Err()
 	case line, ok := <-t.person.lines:
-		return ok && isYes(line), nil
+		return ok && t.decide(line), nil
 	}
 }
 
-func isYes(line string) bool {
-	line = strings.ToLower(strings.TrimSpace(line))
-	return line == "y" || line == "yes"
+// decide reads the line that answers a question. Only y and yes are a yes. A line that is neither that nor a clear no (n, no,
+// or nothing) is a no too, and the person is told that it went nowhere: it may have been meant as a message.
+func (t *terminal) decide(line string) bool {
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "y", "yes":
+		return true
+	case "", "n", "no":
+		return false
+	}
+	t.say("fingers: taken as no, and not sent: %s\n", visible(line))
+	return false
 }
 
 // visible writes every character that a terminal does not show as itself as its number: control characters, the ones that turn
