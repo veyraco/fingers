@@ -497,6 +497,9 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	run.keepPictures(content)
 	defs := newDefinitions(m, system...)
 	tools, boxes := t.machine.tools()
+	if t.servers != nil {
+		tools = t.servers.Gateway(tools)
+	}
 	front := &gateway{ToolGateway: tools, only: t.conf.Tools}
 	if t.conf.MemoryRelay {
 		front.memory = t.link

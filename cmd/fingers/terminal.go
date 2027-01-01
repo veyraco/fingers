@@ -424,6 +424,7 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 		// The servers go after the talk, which ends what still runs.
 		end = func() error {
 			err := t.Close()
+			t.servers.Close()
 			return err
 		}
 	}
