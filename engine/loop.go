@@ -84,6 +84,7 @@ const (
 	goAsUsual going = iota
 	goAgain         // one more turn, also when the model asked for nothing
 	goHome          // the run ends here
+	goDone          // the run is through, whatever the model asks for: an answer that made a card
 )
 
 // host is what the loop leaves to whoever runs it. A job on a server is one host (actor.go); the scenarios of
@@ -275,7 +276,10 @@ func (l *loop) turns(ctx context.Context) (Verdict, error) {
 			return Ended, nil
 		}
 		a = nil
-		if !l.halt.stopped() {
+		if next == goDone {
+			more = false
+		}
+		if !l.halt.stopped() && next != goDone {
 			if l.waiting, err = l.h.steer(ctx); err != nil {
 				return Ended, err
 			}

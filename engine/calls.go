@@ -461,7 +461,7 @@ func (l *loop) allow(_ context.Context, p toolcall.Planned) (refusal string, end
 		return text, refused.EndRun, toolcall.ErrDeclined // toolcall knows the final text, and tell ends the call with it
 	}
 	r := errorResult(text)
-	r.EndRun = refused.EndRun
+	r.EndRun, r.Details = refused.EndRun, refused.details
 	b.end(c, r)
 	return text, refused.EndRun, nil
 }

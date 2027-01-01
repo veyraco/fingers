@@ -62,12 +62,14 @@ type actor struct {
 
 	row   runstate.RunRow
 	order runstate.OrderRow
-	rc    port.RunContext
-	fence core.Fence
-	ref   journal.Ref
-	state store
-	loop  loop
-	live  live
+	// carded is the turn in which a call of an answer became a card; zero: none.
+	carded core.Turn
+	rc     port.RunContext
+	fence  core.Fence
+	ref    journal.Ref
+	state  store
+	loop   loop
+	live   live
 
 	conn   port.ConnectionRef
 	pools  map[port.ConnectionRef]port.PoolRecord // the pool behind a pair, where one is known; replaced, never written to
@@ -274,6 +276,9 @@ func (a *actor) settle(why error) (Verdict, error) {
 		cause.Incomplete = errors.Is(a.shut, journal.ErrChain) // a parked run whose journal lost entries (actor.unread)
 		return l.Fail(ctx, a, cause)
 	}
+	if end, ok := errors.AsType[*ending](why); a.answers() && (ok && end.park != 0 || errors.Is(why, ErrNotBuilt)) {
+		why = fmt.Errorf("engine: an answer does not wait: %v", why) // not wrapped: nothing below may take it for a park
+	}
 	verdict, err := Parked, error(nil)
 	end, onPurpose := errors.AsType[*ending](why)
 	switch {
@@ -461,6 +466,11 @@ func (a *actor) begin() error {
 	a.flagsRead.Store(&runstate.Flags{PrivateRead: p.private, Hosts: p.hosts})
 	if a.awaits, err = waitsFor(entries); err != nil {
 		return unavailable(err)
+	}
+	if a.answers() { // a card of the copy before ends this run too: it gets one step without tools and no other card
+		if _, a.carded, err = cardsOf(entries); err != nil {
+			return err
+		}
 	}
 	if err := a.catchUp(ctx, entries, p); err != nil {
 		return err
@@ -1619,6 +1629,11 @@ func (a *actor) before(ctx context.Context, p toolcall.Planned) (*Refusal, error
 	if err := a.granted(); err != nil {
 		return nil, err
 	}
+	if a.answers() {
+		if refused := a.answerRule(p); refused != nil {
+			return refused, nil
+		}
+	}
 	if _, missing := a.e.h.Sandbox.(noSandbox); missing && p.Plan.Sandbox {
 		return nil, parks(core.ParkAnswer, "the sandbox is not built, and "+p.Plan.Tool+" works in it")
 	}
@@ -1639,7 +1654,11 @@ func (a *actor) starting(p toolcall.Planned) {
 
 // after implements host.
 func (a *actor) after(ctx context.Context, p toolcall.Planned, r port.ToolResult, _ time.Duration) (port.ToolResult, error) {
-	return a.e.h.Calls.After(ctx, a, p, r)
+	r, err := a.e.h.Calls.After(ctx, a, p, r)
+	if err == nil && a.answers() {
+		r = answerResult(r)
+	}
+	return r, err
 }
 
 // turned implements host.
@@ -1657,6 +1676,9 @@ func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
 		if _, _, err := a.modelError(port.ErrTooLong{Started: true}, 1); err != nil {
 			return goAsUsual, err
 		}
+	}
+	if a.answers() && a.carded == a.loop.turn {
+		return goDone, a.e.h.Sandbox.EndOfTurn(ctx, a)
 	}
 	return goAsUsual, a.e.h.Sandbox.EndOfTurn(ctx, a)
 }

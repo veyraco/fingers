@@ -2180,6 +2180,24 @@
    "sha256": "156c0ef4518343f1c446d07e381225127e7bfc82507ae363b9b1d30e1d4d700c"
   },
   {
+   "file": "engine/answer_card.txt",
+   "source": null,
+   "decision": "U18",
+   "users": [
+    "engine"
+   ],
+   "note": "The result of a changing call of an answer, which becomes a card."
+  },
+  {
+   "file": "engine/answer_not_run.txt",
+   "source": null,
+   "decision": "U18",
+   "users": [
+    "engine"
+   ],
+   "note": "The result of a call that an answer does not make: in its last step, behind a card, or of the sandbox."
+  },
+  {
    "file": "engine/answer_unfinished.txt",
    "source": null,
    "decision": "FG12",
