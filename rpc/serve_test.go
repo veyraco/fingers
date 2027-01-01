@@ -381,6 +381,38 @@ func TestModelError(t *testing.T) {
 	})
 }
 
+// A failed answer does not fail a run when it was thrown away and asked again in the same turn. The failure of a turn that
+// ended stands, whatever a later turn of the run answers.
+func TestFailedAnswerThatWasAskedAgain(t *testing.T) {
+	answers := []object{failing("529 overloaded"), say("Done.")}
+	bubble(t, "asked again in its turn", func(t *testing.T) {
+		c := begin(t, &script{answers: answers, again: map[int]bool{1: true}})
+		c.configure(nil)
+		c.send(c.prompt("1", "Go."))
+		c.result("completed", "completed")
+		c.end()
+	})
+	bubble(t, "alone", func(t *testing.T) {
+		c := begin(t, &script{answers: answers[:1]})
+		c.configure(nil)
+		c.send(c.prompt("1", "Go."))
+		c.result("failed", "model_error")
+		c.end()
+	})
+	bubble(t, "in a turn that ended", func(t *testing.T) {
+		c := begin(t, &script{answers: answers, waits: map[int]bool{1: true}})
+		c.configure(nil)
+		c.send(c.prompt("1", "Go."))
+		m := c.prompt("2", "And?")
+		m["streamingBehavior"] = "steer"
+		c.send(m)
+		if r := c.result("failed", "model_error"); r["turns"] != 2.0 {
+			t.Errorf("the result is %s", toJSON(t, r))
+		}
+		c.end()
+	})
+}
+
 func TestMessagesDuringARun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := begin(t, &script{answers: []object{say("One."), say("Two.")}, waits: map[int]bool{1: true}})

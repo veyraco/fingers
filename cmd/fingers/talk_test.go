@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -892,7 +893,8 @@ func TestCancel(t *testing.T) {
 }
 
 // TestBrokenAnswerIsAskedAgain: the command line shows only the answer that counts. The text of one that broke is not written,
-// and after the third break the run ends with the error of the provider.
+// and after the third break the run ends with the error of the provider. As JSON events the tries of a step have one start and
+// one end, however often an answer broke.
 func TestBrokenAnswerIsAskedAgain(t *testing.T) {
 	broken := said{text: "Half", broken: true}
 	for _, c := range []struct {
@@ -900,9 +902,11 @@ func TestBrokenAnswerIsAskedAgain(t *testing.T) {
 		answers []said
 		asked   int
 		fails   bool
+		events  []string // of the tries
 	}{
-		{"once", []said{broken, {text: "Done."}}, 2, false},
-		{"three times", []said{broken}, maxTries, true}, // the provider gives its last answer again
+		{"once", []said{broken, {text: "Done."}}, 2, false, []string{"start", "end true 1"}},
+		// the provider gives its last answer again
+		{"three times", []said{broken}, maxTries, true, []string{"start", "end false 3"}},
 	} {
 		bubble(t, c.name, func(t *testing.T) {
 			w := newWorkshop(t.TempDir())
@@ -919,6 +923,24 @@ func TestBrokenAnswerIsAskedAgain(t *testing.T) {
 				t.Errorf("the run ends with %v, want the error of the provider", got.err)
 			case !c.fails && (got.err != nil || !strings.Contains(got.out, "Done.")):
 				t.Errorf("the run ends with %v and wrote %q", got.err, got.out)
+			}
+		})
+		bubble(t, c.name+", as events", func(t *testing.T) {
+			w := newWorkshop(t.TempDir())
+			cfg := settingsOf(w.folder)
+			cfg.json, cfg.unattended = true, true
+			ran := task(t, cfg, &provider{answers: c.answers}, w, "Go.")
+			var events []string
+			for _, o := range linesOf(t, ran.out) {
+				switch o["type"] {
+				case "auto_retry_start":
+					events = append(events, "start")
+				case "auto_retry_end":
+					events = append(events, fmt.Sprintf("end %v %v", o["success"], o["attempt"]))
+				}
+			}
+			if !slices.Equal(events, c.events) {
+				t.Errorf("the events of the tries are %q, want %q", events, c.events)
 			}
 		})
 	}
