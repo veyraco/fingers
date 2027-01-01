@@ -311,9 +311,6 @@ func (s *server) answered(raw json.RawMessage) {
 			s.run.failed = "unknown error"
 		}
 		s.run.lastErr = s.run.failed
-	} else if m.StopReason != stopAborted {
-		// An answer after a failed one: that one was thrown away and asked again, so the run did not fail by it.
-		s.run.failed, s.run.lastErr = "", ""
 	}
 	turn := totalsOf(m.Usage)
 	priced := true
