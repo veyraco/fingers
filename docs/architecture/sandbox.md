@@ -116,8 +116,9 @@ A run is on such a machine only while everything since its last save can be done
 The context of a call, and of a command that runs again, says why it ended (`context.Cause`). `port.ErrStopped`: a
 person stopped the run, and the adapter may cancel the command under the key. `port.ErrLost`: this copy lost the run,
 and the adapter must not cancel, because the next holder asks with the same key. Every other cause, such as the time
-limit of the call, says nothing about the run, and the command is not cancelled for it. A run that is stopped or lost
-sends no further repeated command.
+limit of the call, says nothing about the run, and the command is not cancelled for it. This holds for a broker that
+another copy of the engine can ask under the same key. A broker on one machine that no other copy can reach (package
+`local`) may end the command whenever the context ends. A run that is stopped or lost sends no further repeated command.
 
 ### Commands that were lost
 

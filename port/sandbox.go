@@ -45,6 +45,9 @@ type SandboxBroker interface {
 	//   - anything else, for example the time limit of the one call: it says nothing about the run, and the command is not
 	//     cancelled for it.
 	//
+	// This holds for a broker that another copy of the engine can ask under the same key. A broker on one machine that
+	// no other copy can reach (package local) may end the command whenever the context ends.
+	//
 	// The cause is the one that came first. A context that ended for a loss never says ErrStopped. A stop that reached this
 	// copy before the loss stays a stop: it is stored, and the next holder ends the run as stopped.
 	//
