@@ -173,8 +173,8 @@ const (
 // Error is a failed model step (RC74, FG31).
 type Error struct {
 	Code Code
-	// AnswerStarted says whether a byte of the answer had been delivered. Only a step
-	// that failed before the first byte is repeated.
+	// AnswerStarted says whether a byte of the answer had been delivered. The engine
+	// withdraws such an answer before it asks the step again.
 	AnswerStarted bool
 	// RetryAfter is when to ask again, for CodeBusy; whole milliseconds.
 	RetryAfter time.Duration

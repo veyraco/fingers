@@ -56,7 +56,7 @@ func (p phase) follows(next phase) bool {
 	case phaseSend:
 		return next == phaseRead || next == phaseSend // the next try
 	case phaseRead:
-		return next == phaseAnswer || next == phaseSend // a try that broke before the first part, or a compaction
+		return next == phaseAnswer || next == phaseSend // a try that broke, or a compaction
 	case phaseAnswer:
 		return next == phaseTools || next == phaseResults
 	case phaseTools:

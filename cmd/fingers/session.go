@@ -809,8 +809,10 @@ func (t *talk) toolEnd(run *activeRun, e engine.Event, body []byte, content []di
 
 func (t *talk) messageStart(run *activeRun, m model, level string, e engine.Event) {
 	if e.Block == nil || e.Block.Kind == dialect.BlockAnswer { // an answer arrives piece by piece
-		if run.retries > 0 {
-			t.endRetry(run, !strings.HasPrefix(e.Message, "failed-"))
+		// The tries of a step end with the end of an answer that counts (messageEnd): this one can break too. The empty
+		// answer that holds the failure of the run says that they are over.
+		if run.retries > 0 && strings.HasPrefix(e.Message, "failed-") {
+			t.endRetry(run, false)
 		}
 		message := answerMessage(m, level, &dialect.Block{}, dialect.Usage{}, dialect.StopEnd, "", time.Now())
 		run.open = true
@@ -884,6 +886,12 @@ func (t *talk) messageEnd(run *activeRun, m model, level string, e engine.Event)
 		run.withdrawn = e.Stop == dialect.StopWindow && e.Err != ""
 		if person, ok := t.link.(*terminal); ok && run.withdrawn {
 			person.withdraw()
+		}
+		if run.retries > 0 && !run.withdrawn {
+			if e.Err != "" {
+				run.retryErr = e.Err
+			}
+			t.endRetry(run, e.Err == "")
 		}
 		t.finishAnswer(run, e.Turn, message, keep)
 		return

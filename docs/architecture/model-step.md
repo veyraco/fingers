@@ -25,7 +25,7 @@ the last one holds the key of the provider and makes the count of record.
 4. **Give the stream back unchanged**, then the usage: new input, cached input, cache write and output tokens, a mark
    when they are an estimate, and the state of the limits.
 5. **Fail with a type.** Every error says whether a byte of the answer had been delivered.
-6. **Never repeat a step.** The engine alone does, and only before the first byte of an answer.
+6. **Never repeat a step.** The engine alone does, also when the answer had begun: it withdraws what came first.
 7. **Stop when the stream is closed.** Closing it cancels the call at the provider; the call is still counted.
 
 `dialect/stepwire` is the form of all this over HTTP/2: `POST /model/v1/step`, its headers, the usage trailer and the
@@ -183,8 +183,9 @@ step wire uses them, so a code means the same to the engine whoever carries the 
   (`met` of `OnModelError`), and the run parks with the note of that error. A cheaper model that only writes summaries is the
   exception: the run's own model takes its place ([compaction.md](compaction.md)).
 - **The other codes** have the error of their own name; [turn.md](turn.md) says what follows from each.
-- **When such an error comes inside an answer that has begun**, and it is not `cut`, the attempt ends like after every broken
-  answer, and no other attempt begins by itself.
+- **When such an error comes inside an answer that has begun**, and it is not `cut`, the answer is withdrawn and the step
+  is asked again, as for an error before the answer ([turn.md](turn.md)). After `cap_reached`, `auth_failed` and
+  `unknown_model` the run parks.
 - **A stream that ends with `ErrCut` has a count**, as one that ends with `io.EOF` has (`port.StepStream.Usage`). The client
   reads both trailers.
 - **AI credits** (`port.Usage.AICredits`) are not known unless `Known` is set. The journal keeps the difference between "not
