@@ -282,7 +282,7 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 			Number: uint16(call.GetNumber()), ProviderID: call.GetProviderId(), Tool: call.GetTool(),
 			Arguments: bytes.Clone(call.GetArguments()), Origin: port.OriginEngineLoop,
 		}
-		if id := call.GetProviderId(); calls[at].host || len(id) > 5 && id[:5] == "host_" {
+		if calls[at].host {
 			made.Origin = port.OriginHost
 		}
 		plan, failed := toolcall.PlanCall(ctx, a.e.d.Tools, a.rc, a.loop.tools.Limits, &catalogue, made)
