@@ -18,6 +18,7 @@ import (
 	"github.com/veyraco/fingers/dialect/openairesponses"
 	"github.com/veyraco/fingers/local/mcp"
 	"github.com/veyraco/fingers/local/signin"
+	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/rpc"
 )
 
@@ -44,6 +45,11 @@ type config struct {
 	MaxCalls int64   `json:"max_model_calls"` // calls of the model, those for a summary among them
 	limits   rpc.Limits
 
+	// ModelIdle is how long run and chat let a model say nothing before the try counts as broken, such as "10m"; empty:
+	// 120 s. It holds for the answers and for the calls that write a summary (engine.Idle).
+	ModelIdle string        `json:"model_idle"`
+	idle      time.Duration // ModelIdle as check read it; zero: the engine's own 120 s
+
 	plan *signin.Client // the sign-in, when the chosen model uses it
 
 	model    string   // run and chat: "<provider>/<id>"
@@ -57,7 +63,9 @@ type config struct {
 	// is said at every start.
 	unattended bool
 	selfCheck  bool // run and chat: the model checks its work once before the end
-	rest       []string
+	// effort is the level of -effort, for run and chat; empty: the flag was not given.
+	effort string
+	rest   []string
 }
 
 // model is one model of the catalogue. It names the variable with the key and never holds the key.
@@ -75,8 +83,8 @@ type model struct {
 	SignIn         string `json:"sign_in"`          // "chatgpt": the plan of the signed-in person, and no key
 	// AdaptiveThinking says that an anthropic_messages model takes an effort instead of a token budget for thinking.
 	AdaptiveThinking bool `json:"adaptive_thinking"`
-	// Effort is the thinking level of run and chat: low, medium, high, xhigh or max; empty leaves it to the provider. The
-	// managed mode takes the level that it is told.
+	// Effort is the level of effort of run and chat: one of port.Efforts; empty leaves it to the provider. The flag
+	// -effort and the level that a session keeps come before it. The managed mode takes the level that it is told.
 	Effort string   `json:"effort"`
 	Images bool     `json:"images"` // the model takes pictures
 	Cost   rpc.Cost `json:"cost"`   // list prices, US dollars for a million tokens; zero: not known
@@ -101,6 +109,10 @@ message. Only a model whose settings say "images": true takes them.
 
 run and chat use the tool servers that the setting "mcp_servers" of the file of -config names, and no other ones
 (docs/built/FX-152.md). Every call of them waits for a yes as a command does.
+
+With -effort, run and chat say how hard the model thinks; a session file keeps the level until the flag is given again.
+
+With -model-idle, run and chat wait longer, or less long, than 120 s for a model that says nothing.
 
 With -check, run and chat send the model back once before the end, to check its work against what was asked.
 
@@ -145,6 +157,9 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 			"0: no limit. In chat it counts for the whole session")
 		fs.Int64Var(&c.MaxCalls, "max-calls", 0, "end after this many model calls, a try that is made again among them; 0: no limit. In chat it\n"+
 			"counts for the whole session")
+		fs.StringVar(&c.effort, "effort", "", "the level of effort of the model: "+effortNames()+"; empty: that of the\n"+
+			"session, else that of the model in the settings, else the provider's own")
+		fs.StringVar(&c.ModelIdle, "model-idle", "", "ask again when the model sends nothing for this long, such as 10m; empty: 120s")
 		fs.BoolVar(&c.selfCheck, "check", false, "before it ends, the model checks its work once against what was asked; costs one answer more, or more")
 		if command == "run" {
 			fs.BoolVar(&c.json, "json", false, "write every event as a line of JSON")
@@ -200,6 +215,9 @@ func (c *config) check(command string) error {
 		}
 		return nil
 	}
+	if c.effort != "" && !slices.Contains(port.Efforts, c.effort) {
+		return wrong("the level of -effort is %s", effortNames())
+	}
 	if command == "run" && strings.TrimSpace(strings.Join(c.rest, " ")) == "" {
 		return wrong("a run needs a task")
 	}
@@ -239,8 +257,8 @@ func (c *config) check(command string) error {
 			return wrong("the model %s needs base_url", name)
 		case m.KeyEnv != "" && !variable.MatchString(m.KeyEnv):
 			return wrong("key_env of %s is the name of an environment variable, in capital letters, and never the key itself", name)
-		case !slices.Contains([]string{"", "low", "medium", "high", "xhigh", "max"}, m.Effort):
-			return wrong("the effort of %s is low, medium, high, xhigh or max", name)
+		case m.Effort != "" && !slices.Contains(port.Efforts, m.Effort):
+			return wrong("the effort of %s is %s", name, effortNames())
 		default:
 			names[name] = true
 		}
@@ -252,6 +270,9 @@ func (c *config) check(command string) error {
 		return err
 	}
 	if err := c.checkLimits(command); err != nil {
+		return err
+	}
+	if err := c.checkIdle(command); err != nil {
 		return err
 	}
 	if err := c.checkPictures(); err != nil {
@@ -282,6 +303,22 @@ func (c *config) checkServers(command string) error {
 	}
 	if err := mcp.CheckFile(c.file, c.WorkDir); err != nil {
 		return wrong("%v", err)
+	}
+	return nil
+}
+
+// checkIdle reads the limit on the silence of a model. Zero is refused and not read as "no limit": a stream that never
+// says a byte again would hold the run for ever.
+func (c *config) checkIdle(command string) error {
+	if c.ModelIdle == "" {
+		return nil
+	}
+	if command == "rpc" {
+		return wrong("model_idle is a setting of run and chat; the managed mode keeps 120s")
+	}
+	var err error
+	if c.idle, err = time.ParseDuration(c.ModelIdle); err != nil || c.idle <= 0 {
+		return wrong("the time %q that a model may say nothing is not a time above 0, such as 120s or 10m", c.ModelIdle)
 	}
 	return nil
 }

@@ -93,6 +93,8 @@ type terminal struct {
 	fault   string // why it failed
 	aborted bool
 	broken  error // of out
+	// toldEffort says that the person read that the level of effort was left out.
+	toldEffort bool
 
 	question *question // the open one of a routed terminal
 	gone     bool      // of a routed terminal: the input has ended, so nobody answers any more
@@ -456,6 +458,9 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 	}
 	if err == nil {
 		err = t.Replace(ctx, header, entries)
+	}
+	if err == nil {
+		err = t.startEffort(cfg.effort, m.Effort)
 	}
 	if err != nil {
 		return nil, nil, errors.Join(err, end())

@@ -44,7 +44,8 @@ type StepRequest struct {
 
 // StepStream is the answer of one model step (FG31, K7, MT8).
 type StepStream interface {
-	// Read returns the provider's stream bytes, unchanged.
+	// Read returns the provider's stream bytes, unchanged. The end of the context that Step was given must also end a Read
+	// that waits: a limit on silence ends a call in this way (engine.Idle).
 	Read(p []byte) (int, error)
 	// Usage returns the count of record. It is valid after Read returned io.EOF or an ErrCut.
 	Usage() (Usage, bool)

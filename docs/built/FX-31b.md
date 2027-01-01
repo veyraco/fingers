@@ -38,6 +38,8 @@ settings, no extension and no package. A member that the file format does not kn
 cost is not known. Other members: `work_dir` (for `run` and `chat`; the managed mode works in `configure.workspace`), `shell`, `env`, `saver`, and for a model `compact_at`, `max_tokens_field` and `images` (the model takes pictures; without it none is sent; the host of the managed mode sets it too, see [FX-151](FX-151.md)).
 The limits `max_time`, `max_cost_usd` and `max_model_calls` of `run` and `chat` are described in [FX-150](FX-150.md).
 `-unattended` is a flag and no setting, so that somebody says it at every start.
+`-effort` of `run` and `chat`, or `effort` of a model, sets the level of effort; a session keeps its level until the flag is given
+again ([FX-179](FX-179.md)).
 
 ## What was built
 
