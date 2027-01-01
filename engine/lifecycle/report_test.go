@@ -32,6 +32,8 @@ func reportOf(t *testing.T, bodies ...proto.Message) *journalv1.RunReport {
 			kind = journal.KindCompacted
 		case *journalv1.ScriptCalls:
 			kind = journal.KindScriptCalls
+		case *journalv1.Withdrawn:
+			kind = journal.KindWithdrawn
 		}
 		entries = append(entries, journal.Entry{Kind: kind, Body: must(journal.EncodeBody(kind, m))})
 	}
@@ -57,8 +59,8 @@ func handed(e ending) (in runstate.EndInput) {
 
 func encoded(v any) string { return string(must(json.Marshal(v))) }
 
-// Every connection and model has a line of its own, and the calls for summaries count in them without being turns. A count
-// that the journal does not hold is marked, and never read as a 0.
+// Every connection and model has a line of its own, and the calls for summaries and those of withdrawn answers count in
+// them without being turns. A count that the journal does not hold is marked, and never read as a 0.
 func TestReportOfModels(t *testing.T) {
 	credits := uint64(5)
 	full := &journalv1.Usage{Input: 100, CachedInput: 40, CacheWrite: 8, CacheWriteLong: 3, Output: 10, Reasoning: 4}
@@ -70,6 +72,9 @@ func TestReportOfModels(t *testing.T) {
 			{ConnectionId: []byte{15: 1}, Model: "small", Usage: &journalv1.Usage{Input: 3, Output: 2}},
 		}},
 		answered(3, "silent", nil),
+		&journalv1.Withdrawn{Call: &journalv1.ModelCall{
+			ConnectionId: []byte{15: 2}, Model: "large", Usage: &journalv1.Usage{Input: 9, Output: 2},
+		}},
 	)})
 	if got.Totals == nil || *got.Totals != (runstate.RunTotals{Turns: 4}) {
 		t.Fatalf("the totals are %+v", got.Totals)
@@ -78,8 +83,8 @@ func TestReportOfModels(t *testing.T) {
 	want := []runstate.ModelLine{
 		// The credits are known for one of the two calls only.
 		{Connection: [16]byte{15: 1}, Model: "small", Calls: 2, Input: 10, Output: 3, Estimated: true},
-		{Connection: [16]byte{15: 2}, Model: "large", Calls: 2, Input: 101, CachedInput: 40, CacheWrite: 8, CacheWriteLong: 3,
-			Output: 11, Reasoning: &reasoning},
+		{Connection: [16]byte{15: 2}, Model: "large", Calls: 3, Input: 110, CachedInput: 40, CacheWrite: 8, CacheWriteLong: 3,
+			Output: 13, Reasoning: &reasoning},
 		{Connection: [16]byte{15: 3}, Model: "silent", Calls: 1, Estimated: true},
 	}
 	if encoded(got.ModelUse) != encoded(want) {

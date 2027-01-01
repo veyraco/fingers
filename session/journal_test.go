@@ -193,6 +193,22 @@ func TestJournalBecomesSession(t *testing.T) {
 	}
 }
 
+// TestWithdrawnAnswerIsNotExported: the model never saw an answer that was withdrawn, so the session of a journal with
+// such an entry is the session of the same journal without it.
+func TestWithdrawnAnswerIsNotExported(t *testing.T) {
+	withdrawn := body{journal.KindWithdrawn, &journalv1.Withdrawn{Turn: 2, Call: &journalv1.ModelCall{
+		Model: "m", Usage: &journalv1.Usage{Input: 3, Output: 1},
+	}}}
+	with := exported(t, start("do it"), textAnswer(1, "first"), withdrawn, textAnswer(2, "done"))
+	without := exported(t, start("do it"), textAnswer(1, "first"), textAnswer(2, "done"))
+	if len(with) != len(without) {
+		t.Errorf("%d entries with the withdrawn answer, %d without it", len(with), len(without))
+	}
+	if got, want := sayBlocks(t, project(t, with)), sayBlocks(t, project(t, without)); !reflect.DeepEqual(got, want) {
+		t.Errorf("got\n %s\nwant\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+}
+
 // TestCompactedJournal: after a compaction the session gives the system text and tools as they are at
 // that place, the order, the summary and the turns that stayed. An order among those comes once.
 func TestCompactedJournal(t *testing.T) {

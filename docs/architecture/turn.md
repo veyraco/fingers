@@ -374,7 +374,7 @@ the text that was thrown away; an answer that broke and one that turned out not 
 
 ## Records
 
-- `port.StepRecord`: one per answer and one per result.
+- `port.StepRecord`: one per answer and one per result. An answer that was withdrawn has one too, marked `Repeated`.
 - `port.TimingRecord`: one per turn, with the time of the model, of the tools and of the place. A turn in which the
   run left its place has one for each stretch.
 - `port.UpdateEntry`: for every call that changes something named, one entry when it starts and one with its result,
