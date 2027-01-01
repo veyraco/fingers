@@ -664,8 +664,18 @@ fn a_cursor_of_grep_without_a_line_is_refused() {
     let scratch = Scratch::new();
     scratch.file("a.txt", "hit 1\nhit 2\nhit 3\nhit 4\n");
     scratch.file("b.txt", "hit\n");
-    // A row as an answer shows it, a line number alone and a path alone.
-    for row in ["a.txt:3: hit 3", "3", "a.txt"] {
+    // A row as an answer shows it, a line number alone, a path alone, and rows whose text ends like a cursor, in
+    // both forms.
+    let rows = [
+        "a.txt:3: hit 3",
+        "3",
+        "a.txt",
+        "a.txt:3: port:8080",
+        "  3: port:8080",
+        "a.txt:3: at x.js:10:5",
+        "  3: at x.js:10:5",
+    ];
+    for row in rows {
         for path in [".", "a.txt"] {
             let args = json!({"pattern": "hit", "path": path, "after": row});
             let refused = error_of(scratch.run("grep", args));
