@@ -65,7 +65,7 @@ type Prefix struct {
 	Encoded   dialect.Prefix // fixed bytes and the offset of the first cache mark
 	Form      ToolForm       // Deferred | GeneralPair (FG20, RC91)
 	ToolNames []string       // the tools in the order they are sent, fixed for the run
-	Hash      [32]byte       // the hash of Encoded
+	Hash      [32]byte       // the hash of Encoded; with a profile that is not plain, of Encoded.Hash and what the profile says
 
 	model dialect.ModelRecord
 	life  time.Duration // the lifetime that the marks in Encoded ask for; 0 is the provider's default

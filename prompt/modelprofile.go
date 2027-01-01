@@ -46,7 +46,8 @@ type modelProfile struct {
 	Lines []string `json:"lines,omitempty"`
 	// Edit is the form of the edit tool; empty is editReplace.
 	Edit editShape `json:"edit,omitempty"`
-	// NoLongCache never asks for the long lifetime of the provider's cache, whatever the definitions ask (WI36).
+	// NoLongCache never puts the long lifetime of the provider's cache on the cache marks of a request, whatever the
+	// definitions ask (WI36). The retention field of a route (dialect.StepOptions.LongCache) is not affected.
 	NoLongCache bool `json:"no_long_cache,omitempty"`
 
 	// Reason says what was measured, or which page of the provider says so.
