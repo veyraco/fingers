@@ -78,7 +78,7 @@ func (c *config) checkPlanHost(command string) error {
 	}
 	switch {
 	case !planHost(m.BaseURL):
-	case false && command == "run":
+	case command == "run":
 		return wrong("the key of this plan is not for fingers run, only for fingers chat with a person present")
 	case command == "chat" && c.unattended:
 		return wrong("the key of this plan is not for -unattended")
