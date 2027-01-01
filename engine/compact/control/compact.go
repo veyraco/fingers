@@ -416,15 +416,19 @@ func (c *Control) ask(ctx context.Context, r engine.ContextRun, q question, repo
 		return a, err
 	}
 	rc := r.Context()
+	// The request and the reader state one largest output. A reader that has to hold an answer to it by itself
+	// (dialect.Switches) then cuts where the request says.
+	stated := q.model
+	stated.MaxOutput = outputOf(q.model)
 	stream, err := c.d.Model.Step(ctx, port.StepRequest{
 		Handle: rc.Handle, Org: rc.Org, Run: rc.Run, RootOrder: rc.RootOrder, Call: id, Conn: q.conn, Family: q.model.Family,
-		MaxOutput: outputOf(q.model), Options: q.options, Content: q.content, Pool: r.Pool(q.conn),
+		MaxOutput: stated.MaxOutput, Options: q.options, Content: q.content, Pool: r.Pool(q.conn),
 	})
 	if err != nil {
 		return a, c.why(r, taken(r, q.conn, err))
 	}
 	defer stream.Close()
-	a, usage, counted, err := read(stream, family.NewReader(q.model))
+	a, usage, counted, err := read(stream, family.NewReader(stated))
 	s := c.state(r) // every call that was made is in the entry of the compaction, also one that broke off
 	s.calls = append(s.calls, called(id, q, usage, counted))
 	if err != nil {

@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -84,48 +83,35 @@ func (v service) Wake(ctx context.Context, req *connect.Request[enginev1.WakeReq
 	return connect.NewResponse(out), nil
 }
 
-// ExternalToolCall implements EngineService.
+// ExternalToolCall implements EngineService. The operation carries two kinds of call, told apart by their origin: one of the
+// code in a sandbox goes its own way (script.go), one of the loop of a provider's SDK the one here.
 func (v service) ExternalToolCall(ctx context.Context, req *connect.Request[enginev1.ExternalToolCallRequest]) (*connect.Response[enginev1.ExternalToolCallResponse], error) {
 	in := req.Msg
 	org, run, err := ids(in.GetOrganizationId(), in.GetRunId())
 	if err != nil {
 		return nil, err
 	}
-	var parent core.ToolKey
 	switch in.GetOrigin() {
+	case enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT:
+		return v.scriptToolCall(ctx, org, run, in)
 	case enginev1.CallOrigin_CALL_ORIGIN_SDK_LOOP:
 		if in.GetStartId() == "" || len(in.GetParentKey()) > 0 {
 			return nil, invalid("a call of a loop has a start_id and no parent_key")
 		}
-	case enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT:
-		key, err := core.ToolKeyFromBytes(in.GetParentKey())
-		if err != nil || in.GetStartId() != "" {
-			return nil, invalid("a call of a script has a parent_key and no start_id")
-		}
-		if key.Org != org || key.Run != run {
-			return nil, invalid("parent_key is a call of another run")
-		}
-		parent = key
 	default:
 		return nil, invalid("unknown origin")
 	}
-	if in.GetExternalCallId() == "" || in.GetTool() == "" {
-		return nil, invalid("a call needs its id and a tool")
-	}
-	if !json.Valid(in.GetArguments()) {
-		return nil, invalid("the arguments are not JSON")
+	if err := callForm(in); err != nil {
+		return nil, err
 	}
 	out, err := v.s.d.Engine.ExternalToolCall(ctx, org, run, engine.ExternalCall{
 		Origin: port.CallOrigin(in.GetOrigin()), StartID: in.GetStartId(), ID: in.GetExternalCallId(), Tool: in.GetTool(),
-		Arguments: in.GetArguments(), Parent: parent,
+		Arguments: in.GetArguments(),
 	})
 	if err != nil {
 		return nil, v.failed("external tool call", err)
 	}
-	return connect.NewResponse(&enginev1.ExternalToolCallResponse{
-		Status: enginev1.ToolStatus(out.Result.Status), Result: textOf(out.Result), Label: enginev1.TrustLabel(out.Result.Label),
-		Truncated: out.Result.Truncated, Stop: out.Stop,
-	}), nil
+	return callAnswer(out.Result, out.Stop), nil
 }
 
 // textOf is a result for a caller that takes bytes only. In the place of a picture stands the text that the engine uses for a

@@ -74,3 +74,4 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-107-1.md](proposal-FX-107-1.md) | A field of the flags entry that says that a machine was replaced | Ordered with the job and applied by FX-107 |
 | [proposal-FX-110-1.md](proposal-FX-110-1.md) | A context for `port.Access.StillAllowed`, so that a host may wait inside it | Ordered with the job and applied by FX-110 |
 | [proposal-FX-108-1.md](proposal-FX-108-1.md) | A list of runs carries no job handle | Ordered with the job and applied by FX-108 |
+| [proposal-FX-164-1.md](proposal-FX-164-1.md) | The switches `no_max_output`, `no_cache_retention` and `tools_as_namespaces` in the model record of `port/pool.go` | Applied by FX-164, to be confirmed |

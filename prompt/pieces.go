@@ -196,6 +196,9 @@ func (ps *Pieces) encode(l *log) error {
 				continue // nothing that this model can be told
 			}
 		}
+		if b.Kind == dialect.BlockAnswer && !ps.prefix.model.Switches.ToolsAsNamespaces {
+			b = withoutNamespaces(b)
+		}
 		piece, err := ps.prefix.Family.EncodePiece(b)
 		if err != nil {
 			return fmt.Errorf("prompt: encode a block of kind %d: %w", b.Kind, err)
@@ -206,6 +209,22 @@ func (ps *Pieces) encode(l *log) error {
 	l.forget(ps.prefix.model)
 	dropImageBytes(l.blocks)
 	return nil
+}
+
+// withoutNamespaces returns an answer whose calls name no namespace, for a model that does not take its tools in
+// namespaces (dialect.Switches.ToolsAsNamespaces): a run that changed its connection has calls in its history that an
+// earlier provider named one for, and a piece of a family does not know the model. The block is not changed; its parts
+// are copied when one of them has a namespace.
+func withoutNamespaces(b dialect.Block) dialect.Block {
+	named := func(p dialect.AnswerPart) bool { return p.Namespace != "" }
+	if !slices.ContainsFunc(b.Parts, named) {
+		return b
+	}
+	b.Parts = slices.Clone(b.Parts)
+	for i := range b.Parts {
+		b.Parts[i].Namespace = ""
+	}
+	return b
 }
 
 // forget drops the blocks in front of the last answer. All blocks are encoded. The rest moves to a slice of its own, because

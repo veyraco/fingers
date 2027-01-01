@@ -93,7 +93,7 @@ const (
 // ending mean what they say, and any other one is a failure of the run.
 type host interface {
 	// scriptCalled answers a call of the code of a running command (command.go).
-	scriptCalled(ctx context.Context, b *batch, d *commandDoor, in ExternalCall) (ExternalResult, error)
+	scriptCalled(ctx context.Context, b *batch, d *commandDoor, in ScriptToolCall) (ScriptToolResult, error)
 	// opening returns the messages that the run begins with.
 	opening(ctx context.Context) ([]message, error)
 	// check is step 1. It returns the messages of the turn: those that waited, and what check adds to them.
