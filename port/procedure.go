@@ -2,7 +2,7 @@ package port
 
 import "context"
 
-// Procedure lets the host do work before, between and after the steps of the model. It is optional: a run without one
+// Procedure lets the host do work before, between and after the steps of the model (FG21). It is optional: a run without one
 // sends the same requests and writes the same journal as if this port did not exist.
 //
 // The engine asks for one move at a time and carries it out before it asks for the next. It writes the move into the
@@ -23,7 +23,7 @@ const MaxMoves = 8
 // MaxMoveCalls is the most calls of one move.
 const MaxMoveCalls = 10
 
-// MomentKind says where the run stands when the host is asked. The numbers are stored.
+// MomentKind says where the run stands when the host is asked (FG21). The numbers are stored.
 type MomentKind uint8
 
 // The moments.
@@ -36,7 +36,7 @@ const (
 	MomentAnswer MomentKind = 3
 )
 
-// Moment is what the host is told when it is asked for a move.
+// Moment is what the host is told when it is asked for a move (FG21).
 type Moment struct {
 	Run    RunContext
 	Kind   MomentKind
@@ -50,7 +50,7 @@ type Moment struct {
 	Answered bool
 }
 
-// MoveResult is the result of one call of a move.
+// MoveResult is the result of one call of a move (FG21).
 type MoveResult struct {
 	Tool   string
 	Status ToolStatus
@@ -58,7 +58,7 @@ type MoveResult struct {
 	Body   []byte
 }
 
-// MoveKind says what a move is. The numbers are stored. A move is exactly one of these.
+// MoveKind says what a move is (FG21). The numbers are stored. A move is exactly one of these.
 type MoveKind uint8
 
 // The moves.
@@ -78,7 +78,7 @@ const (
 	MoveNothingToDo MoveKind = 6
 )
 
-// Move is what the host wants next. Only the fields of its kind are set; anything else is a fault of the host.
+// Move is what the host wants next (FG21). Only the fields of its kind are set; anything else is a fault of the host.
 type Move struct {
 	Kind  MoveKind
 	Calls []HostCall // MoveCalls: 1 to MaxMoveCalls
@@ -90,7 +90,7 @@ type Move struct {
 	Question  []byte   // MoveHandOver: UTF-8 text
 }
 
-// HostCall is one call that a move asks for.
+// HostCall is one call that a move asks for (FG21).
 type HostCall struct {
 	Tool      string
 	Arguments []byte // JSON

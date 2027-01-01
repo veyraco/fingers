@@ -57,7 +57,7 @@ func (r *rig) sent() string {
 	if len(requests) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%s", requests[len(requests)-1])
+	return sentBytes(requests[len(requests)-1])
 }
 
 // The calls of a move run before the first step of the model, the host gets their results, and the model then reads them.
