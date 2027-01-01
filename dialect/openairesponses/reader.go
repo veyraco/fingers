@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/internal/served"
@@ -24,13 +25,28 @@ import (
 // was cut for another reason than its largest output, and there every call that is not done, that the provider calls
 // incomplete or whose arguments are not one JSON object.
 //
+// With Switches.ToolsAsNamespaces the start of a call carries the namespace the provider names for it.
+//
+// With Switches.NoMaxOutput the request says no largest output, so the reader holds the answer to ModelRecord.MaxOutput
+// itself, where that is not 0. Text, refusal, reasoning text and arguments count, by their decoded bytes, four to a
+// token; sealed reasoning is not counted. What is past the limit is dropped, cut between two characters, and so is every
+// item after it: a call that the cut reached has no end. The stream is still read to its end. Only then, on
+// "response.completed", the answer stops as one that reached its largest output; without that event it is broken, as
+// always.
+//
 // Events of a type that this family does not know are passed over. The reader is a dialect.ServedReader: who serves is
 // what "model" and "service_tier" of the response say; the last statement counts.
-func (Family) NewReader(dialect.ModelRecord) dialect.StreamReader {
-	r := &reader{}
+func (Family) NewReader(m dialect.ModelRecord) dialect.StreamReader {
+	r := &reader{namespaces: m.Switches.ToolsAsNamespaces}
+	if m.Switches.NoMaxOutput && m.MaxOutput > 0 {
+		r.limited, r.left = true, uint64(m.MaxOutput)*bytesPerToken
+	}
 	r.onEvent = r.event
 	return r
 }
+
+// bytesPerToken is the estimate by which the reader counts an answer that it holds to a largest output itself.
+const bytesPerToken = 4
 
 type reader struct {
 	split   sse.Splitter
@@ -43,6 +59,11 @@ type reader struct {
 	refused bool           // the model wrote a refusal in place of an answer
 	text    []byte         // the last string with escapes
 
+	namespaces bool   // calls carry their namespace
+	limited    bool   // the reader holds the answer to its largest output
+	left       uint64 // the bytes the answer may still hold, when limited
+	over       bool   // something was dropped
+
 	stopped bool // the response ended with its count and its stop
 	err     error
 }
@@ -52,6 +73,7 @@ type call struct {
 	output     uint64 // the provider's index of the item
 	id         []byte
 	name       []byte
+	namespace  []byte // of the provider; kept only under Switches.ToolsAsNamespaces
 	arguments  []byte
 	started    bool
 	done       bool
@@ -138,6 +160,9 @@ func (r *reader) dispatch(name string, data []byte, f fields) {
 	if len(f.response) > 0 {
 		r.hear(f.response) // before the events, so that who serves comes out with them
 	}
+	if r.over && (name == "response.output_item.added" || name == "response.output_item.done") {
+		return // behind the cut
+	}
 	switch name {
 	case "response.output_item.added":
 		if string(member(f.item, "type")) == `"function_call"` {
@@ -145,7 +170,9 @@ func (r *reader) dispatch(name string, data []byte, f fields) {
 		}
 	case "response.function_call_arguments.delta":
 		if text := r.str(f.delta); len(text) > 0 {
-			r.arguments(r.call(f.output, nil), text)
+			if !r.over {
+				r.arguments(r.call(f.output, nil), text)
+			}
 		}
 	case "response.output_item.done":
 		r.done(f.output, f.item)
@@ -162,7 +189,11 @@ func (r *reader) dispatch(name string, data []byte, f fields) {
 		}
 	case "response.completed":
 		r.count(member(f.response, "usage"))
-		r.complete()
+		if r.over {
+			r.cut([]byte(`"max_output_tokens"`))
+		} else {
+			r.complete()
+		}
 	case "response.incomplete":
 		r.count(member(f.response, "usage"))
 		r.cut(member(member(f.response, "incomplete_details"), "reason"))
@@ -181,9 +212,29 @@ func (r *reader) dispatch(name string, data []byte, f fields) {
 
 // words sends a piece of answer text or of reasoning text.
 func (r *reader) words(kind dialect.EventKind, text []byte) {
-	if len(text) > 0 {
+	if text = r.fit(text); len(text) > 0 {
 		r.emit(dialect.Event{Kind: kind, Text: text})
 	}
+}
+
+// fit returns the part of a piece of the answer that its largest output leaves room for: all of it when the reader does
+// not hold the answer to a limit, nothing once something was dropped.
+func (r *reader) fit(text []byte) []byte {
+	switch {
+	case !r.limited:
+		return text
+	case r.over:
+		return nil
+	case uint64(len(text)) <= r.left:
+		r.left -= uint64(len(text))
+		return text
+	}
+	n := int(r.left)
+	for n > 0 && !utf8.RuneStart(text[n]) {
+		n--
+	}
+	r.over = true
+	return text[:n]
 }
 
 // hear keeps what the response says about who serves the answer.
@@ -212,6 +263,9 @@ func (r *reader) call(output, item []byte) int {
 	if len(c.name) == 0 {
 		c.name = slices.Clone(r.str(member(item, "name")))
 	}
+	if r.namespaces && len(c.namespace) == 0 {
+		c.namespace = slices.Clone(r.str(member(item, "namespace")))
+	}
 	return at
 }
 
@@ -222,7 +276,7 @@ func (r *reader) start(i int) {
 		return
 	}
 	c.started = true
-	r.emit(dialect.Event{Kind: dialect.EventToolCallStart, Index: i, CallID: c.id, Tool: c.name})
+	r.emit(dialect.Event{Kind: dialect.EventToolCallStart, Index: i, CallID: c.id, Tool: c.name, Namespace: c.namespace})
 	if len(c.arguments) > 0 {
 		r.emit(dialect.Event{Kind: dialect.EventToolCallArgs, Index: i, Text: c.arguments})
 	}
@@ -230,6 +284,9 @@ func (r *reader) start(i int) {
 
 // arguments adds a piece of arguments to a call.
 func (r *reader) arguments(i int, text []byte) {
+	if text = r.fit(text); len(text) == 0 {
+		return
+	}
 	c := &r.calls[i]
 	c.arguments = append(c.arguments, text...)
 	if c.started {
@@ -248,6 +305,9 @@ func (r *reader) done(output, item []byte) {
 			if text := r.str(member(item, "arguments")); len(text) > 0 {
 				r.arguments(i, text)
 			}
+		}
+		if r.over {
+			return // the cut reached its arguments
 		}
 		r.calls[i].done = true
 		r.calls[i].incomplete = string(member(item, "status")) == `"incomplete"`

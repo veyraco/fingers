@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/dialect/texts"
 )
 
 // The keys of the two sections in the body.
@@ -14,6 +15,18 @@ const (
 	keyTools = "tools"
 	keyInput = "input"
 )
+
+// The one namespace that holds the tools of a request under Switches.ToolsAsNamespaces. A call that names it keeps it
+// in the history; no other name of a namespace is written.
+const (
+	namespace     = "fingers"
+	namespaceTail = "}]"
+)
+
+// namespaceHead opens the namespace, up to the list of its tools. Its description is a text the model sees.
+var namespaceHead = string(append(dialect.AppendJSONString(
+	[]byte(`[{"type":"namespace","name":"`+namespace+`","description":`),
+	texts.Get("namespace_description.txt")), `,"tools":`...))
 
 // maxCacheKey is the longest cache key the format takes, in characters.
 const maxCacheKey = 64
@@ -55,6 +68,10 @@ func (Family) Assemble(p dialect.Prefix, pieces [][]byte) dialect.Content {
 //
 // A switch or an option that is not set leaves its key out:
 //
+//   - Switches.NoMaxOutput leaves out "max_output_tokens"; the reader then holds the answer to the limit.
+//   - Switches.NoCacheRetention leaves out "prompt_cache_retention", whatever LongCache asks.
+//   - Switches.ToolsAsNamespaces writes the tools as one namespace that holds them, under their own names. A request
+//     without tools has none, and a forced choice names the function as without the switch.
 //   - ForceTool and NoTools are written only next to tools, because providers refuse a choice without them.
 //   - Reasoning is "reasoning": {"effort"}, with the value as the record gives it.
 //   - CacheKey is written where Switches.CacheKey says so, cut to 64 characters; LongCache asks to keep it for a day.
@@ -65,7 +82,7 @@ func (Family) Assemble(p dialect.Prefix, pieces [][]byte) dialect.Content {
 func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.Buffers {
 	buffers, tools := 1, false
 	for _, s := range c.Sections {
-		buffers += len(s.Data) + 5 // the key, and the lead with what it splits
+		buffers += len(s.Data) + 5 // the key, and the lead with what it splits or the head of the namespace
 		tools = tools || s.Name == dialect.SectionTools
 	}
 	head := make([]byte, 0, 512)
@@ -83,9 +100,16 @@ func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.B
 		head = append(append(append(head, `,"`...), key...), `":`...)
 		out = append(out, head[from:len(head):len(head)])
 		from = len(head)
-		if key == keyInput && len(lead) > 0 {
+		switch {
+		case key == keyInput && len(lead) > 0:
 			out = appendLed(out, s.Data, lead, o.Switches.NoDeveloperRole)
-		} else {
+		case key == keyTools && o.Switches.ToolsAsNamespaces:
+			head = append(head, namespaceHead...)
+			out = append(out, head[from:len(head):len(head)])
+			from = len(head)
+			out = append(out, s.Data...)
+			head = append(head, namespaceTail...) // it goes out with what follows the section
+		default:
 			out = append(out, s.Data...)
 		}
 	}
@@ -152,7 +176,7 @@ func appendOptions(dst []byte, o dialect.CallOptions, tools bool) []byte {
 		dst = append(dst, `,"stream":true`...)
 	}
 	dst = append(dst, `,"store":false`...)
-	if o.MaxOutput > 0 {
+	if o.MaxOutput > 0 && !s.NoMaxOutput {
 		dst = append(dst, `,"max_output_tokens":`...)
 		dst = strconv.AppendUint(dst, uint64(o.MaxOutput), 10)
 	}
@@ -176,7 +200,7 @@ func appendOptions(dst []byte, o dialect.CallOptions, tools bool) []byte {
 		dst = append(dst, `,"prompt_cache_key":`...)
 		dst = dialect.AppendJSONString(dst, firstCharacters(o.CacheKey, maxCacheKey))
 	}
-	if o.LongCache {
+	if o.LongCache && !s.NoCacheRetention {
 		dst = append(dst, `,"prompt_cache_retention":"24h"`...)
 	}
 	if o.Stop != nil && len(*o.Stop) > 0 {

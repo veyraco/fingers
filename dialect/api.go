@@ -79,7 +79,8 @@ type Family interface {
 	// calls CheckOptions before.
 	Frame(o CallOptions, lead []byte, c Content) net.Buffers
 	// NewReader decodes the provider stream into neutral events. The model record
-	// carries the provider's switches (where usage arrives, the name of the reasoning field).
+	// carries the provider's switches (where usage arrives, the name of the reasoning field)
+	// and, for Switches.NoMaxOutput, the largest output that the reader holds the answer to.
 	NewReader(m ModelRecord) StreamReader
 }
 
@@ -248,6 +249,21 @@ type Switches struct {
 	// CostInUsage says that the provider puts what the request cost, in US dollars, into the field "cost" of its
 	// usage (MT10). Only openai_chat reads it.
 	CostInUsage bool
+
+	// The three switches below are read by openai_responses only. With all of them off a request of that family is what
+	// it is without them, byte for byte, and so is the reading of its answer (FG31, FP2).
+
+	// NoMaxOutput says that the provider refuses a largest output in the request. Frame writes none, and the reader holds
+	// the answer to ModelRecord.MaxOutput itself: what is past it is dropped, and the answer ends as one that reached the
+	// largest output, once the provider has said that the answer is whole.
+	NoMaxOutput bool
+	// NoCacheRetention says that the provider refuses a stated lifetime of its cache: Frame writes none, whatever
+	// StepOptions.LongCache asks.
+	NoCacheRetention bool
+	// ToolsAsNamespaces says that the provider takes functions only inside a namespace: the tools of a request are
+	// written as one namespace, and a call of it keeps that namespace (AnswerPart.Namespace). The name of the tool stays
+	// the caller's own.
+	ToolsAsNamespaces bool
 }
 
 // Prefix is the fixed start of every request of the runs that share a manifest and a
@@ -520,6 +536,9 @@ type Event struct {
 	CallID []byte
 	// Tool is the name of the called tool (EventToolCallStart).
 	Tool []byte
+	// Namespace is the provider's namespace of the called tool, where it names one (EventToolCallStart). It goes into
+	// AnswerPart.Namespace.
+	Namespace []byte
 	// Usage is the provider's count (EventUsage).
 	Usage Usage
 	// Stop is why the answer ended (EventStop).
