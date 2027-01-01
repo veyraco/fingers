@@ -46,6 +46,8 @@ type switchesJSON struct {
 	NoMaxOutput       bool `json:"no_max_output,omitempty"`
 	NoCacheRetention  bool `json:"no_cache_retention,omitempty"`
 	ToolsAsNamespaces bool `json:"tools_as_namespaces,omitempty"`
+
+	NoEffort bool `json:"no_effort,omitempty"`
 }
 
 // sameSwitches sets every field of to, a pointer to one of the two types, from the field of from with the same name.
