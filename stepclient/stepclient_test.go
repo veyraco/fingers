@@ -135,13 +135,13 @@ func TestTheErrorOfAHopReachesTheEngine(t *testing.T) {
 	} {
 		hop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			if !c.said.AnswerStarted {
-				w.Header().Set(stepwire.HeaderError, c.said.Value())
+				w.Header().Set(stepwire.ErrorField, c.said.Value())
 				w.WriteHeader(c.said.Status())
 				return
 			}
-			w.Header().Set("Trailer", stepwire.HeaderError)
+			w.Header().Set("Trailer", stepwire.ErrorField)
 			_, _ = io.WriteString(w, "the start of an answer")
-			w.Header().Set(stepwire.HeaderError, c.said.Value())
+			w.Header().Set(stepwire.ErrorField, c.said.Value())
 		}))
 		response, err := http.Post(hop.URL+stepwire.Path, "application/octet-stream", nil)
 		if err != nil {
@@ -151,9 +151,9 @@ func TestTheErrorOfAHopReachesTheEngine(t *testing.T) {
 		if err := errors.Join(err, response.Body.Close()); err != nil {
 			t.Fatal(err)
 		}
-		text := response.Header.Get(stepwire.HeaderError)
+		text := response.Header.Get(stepwire.ErrorField)
 		if c.said.AnswerStarted {
-			text = response.Trailer.Get(stepwire.HeaderError)
+			text = response.Trailer.Get(stepwire.ErrorField)
 		}
 		hop.Close()
 		e, err := stepwire.ParseError(text)

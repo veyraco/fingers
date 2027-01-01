@@ -377,7 +377,7 @@ type withdrawn struct {
 	gone *bool
 }
 
-func (w withdrawn) Catalogue(ctx context.Context, m port.Manifest) (port.ToolCatalogue, error) {
+func (w withdrawn) Catalogue(ctx context.Context, m port.ManifestRef) (port.ToolCatalogue, error) {
 	catalogue, err := w.ToolGateway.Catalogue(ctx, m)
 	if !*w.gone {
 		return catalogue, err
