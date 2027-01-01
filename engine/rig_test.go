@@ -63,7 +63,7 @@ type rig struct {
 	// defs, when it is set, stands in front of the definitions of every copy that is added after it
 	defs func(port.Definitions) port.Definitions
 	// gateway, when it is set, stands in front of the tool gateway of every copy that is added after it
-	gateway func(port.Tools) port.Tools
+	gateway func(port.ToolGateway) port.ToolGateway
 	// wrap, when it is set, stands in front of every request family of every copy that is added after it
 	wrap func(dialect.Family) dialect.Family
 }

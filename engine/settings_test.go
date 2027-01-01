@@ -310,7 +310,7 @@ func TestCoreToolsThatLeaveAToolOutOfReach(t *testing.T) {
 	tools := []fake.Tool{tool("read", core.EffectReads, time.Millisecond), tool("look", core.EffectReads, time.Millisecond)}
 	play(t, 2, time.Minute, tools, func(r *rig) func() {
 		r.set = &port.RunSettings{CoreTools: []string{"look"}}
-		r.gateway = func(g port.Tools) port.Tools { return unpaired{g} }
+		r.gateway = func(g port.ToolGateway) port.ToolGateway { return unpaired{g} }
 		r.add("a", 1, Hooks{})
 		j := r.place(nil, fake.ModelOpenAI())
 		check(r.script.Add(r.says("done")))
