@@ -73,6 +73,32 @@ func TestWhatCannotBeReadBesideTheFolderIsNamedByARelativePath(t *testing.T) {
 	}
 }
 
+// A link in the folder that leads out keeps the work from being judged, also when something beside the folder changed:
+// the result names both and says nothing about a check that did not run.
+func TestALinkThatLeadsOutLeavesTheWorkUnjudged(t *testing.T) {
+	j, err := made(t, oneJob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := fake(t, j, fromReport, "echo yes > done; echo x > ../beside; ln -s /etc/hosts out")
+	const why = "left its folder: changed ../beside, the link out"
+	if res.Solved || res.Why != why || res.WorkCheckPassed != nil {
+		t.Errorf("solved %v, %q, the check of the work %v", res.Solved, res.Why, res.WorkCheckPassed)
+		if res.WorkCheckPassed != nil {
+			t.Logf("the check of the work: %v", *res.WorkCheckPassed)
+		}
+	}
+}
+
+// The temporary folders that are looked at are the one of this process and /tmp, which programs name in full.
+func TestTheTemporaryFolderAndTmpAreLookedAt(t *testing.T) {
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	if got, want := temporaryFolders(), []string{temp, "/tmp"}; !slices.Equal(got, want) {
+		t.Errorf("looked at %q, want %q", got, want)
+	}
+}
+
 // Every run gets an empty TMPDIR of its own outside the folder that is checked, and it is gone after the run.
 func TestEveryRunHasATemporaryFolderOfItsOwn(t *testing.T) {
 	j, err := made(t, oneJob)
