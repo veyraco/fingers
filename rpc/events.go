@@ -444,6 +444,13 @@ func (s *server) tellLimit() {
 
 const modelFailed = "The model provider returned an error: "
 
+// Notice tells the caller something that a person should see, as a record "notice". It is for what only the session knows.
+func (l *Link) Notice(level, code, text string) {
+	l.s.mu.Lock()
+	defer l.s.mu.Unlock()
+	l.s.notice(level, code, text)
+}
+
 // notice tells the caller something that a person should see. The caller of notice holds mu.
 func (s *server) notice(level, code, text string) {
 	s.write("notice", struct {

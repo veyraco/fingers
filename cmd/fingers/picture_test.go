@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/veyraco/fingers/rpc"
 )
 
 // pictureOf encodes an empty picture of this size.
@@ -214,7 +216,8 @@ func TestChatPicture(t *testing.T) {
 		}
 		sent := p.requests()
 		if len(sent) != 3 || strings.Contains(sent[1], "Look at this.") || strings.Contains(sent[1], encoded) ||
-			!strings.Contains(sent[2], "Look at this.") || !strings.Contains(sent[2], encoded) {
+			!strings.Contains(sent[2], "Look at this.") || !strings.Contains(sent[2], encoded) ||
+			!strings.Contains(errs.String(), "does not steer") {
 			t.Errorf("the message with the picture is one of its own, after the run: %d requests, %s", len(sent), errs)
 		}
 	})
@@ -238,6 +241,34 @@ func TestChatPicture(t *testing.T) {
 		}
 		if !strings.Contains(errs.String(), "not sent: 1 picture") {
 			t.Errorf("the held picture was dropped in silence: %s", errs)
+		}
+	})
+}
+
+// TestPictureLeftOut: the managed mode refuses no picture for a model that takes none, and says that the model did not get it.
+func TestPictureLeftOut(t *testing.T) {
+	encoded := base64.StdEncoding.EncodeToString(pictureOf(t, "png", 5, 7))
+	bubble(t, "told", func(t *testing.T) {
+		p := &provider{answers: []said{{text: "I see a note."}}}
+		talk := openTest(t, otherDoor{key: "own"}, rpc.Configure{}, p, newWorkshop(t.TempDir()), nil)
+		err := talk.Send(t.Context(), rpc.Message{
+			Mode: rpc.Prompt, Text: "Look.", Images: []rpc.Image{{Type: "image/png", Data: encoded}},
+			Accepted: func(rpc.Disposition, *rpc.Memory) *rpc.Memory { return nil },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-talk.settled()
+		door, ok := talk.link.(otherDoor)
+		if !ok {
+			t.Fatal("another door")
+		}
+		told, ok := door.errs.(*syncText)
+		if !ok || !strings.Contains(told.String(), "takes no pictures: it gets a note") {
+			t.Errorf("nothing was told about the picture: %v", door.errs)
+		}
+		if sent := p.requests(); len(sent) != 1 || strings.Contains(sent[0], encoded) || !strings.Contains(sent[0], "image omitted") {
+			t.Errorf("want the note in place of the picture: %q", sent)
 		}
 	})
 }

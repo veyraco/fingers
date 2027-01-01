@@ -169,6 +169,9 @@ func (t *terminal) say(format string, args ...any) {
 	fmt.Fprintf(t.errs, format, args...)
 }
 
+// Notice implements door.
+func (t *terminal) Notice(_, _, text string) { t.say("fingers: %s\n", visible(text)) }
+
 // Emit implements door.
 func (t *terminal) Emit(e rpc.Event) {
 	var fields struct {

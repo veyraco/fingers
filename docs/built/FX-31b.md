@@ -35,7 +35,7 @@ settings, no extension and no package. A member that the file format does not kn
 ```
 
 `key_env` names the variable with the key and never holds the key. The prices are US dollars for a million tokens; without them the
-cost is not known. Other members: `work_dir` (for `run` and `chat`; the managed mode works in `configure.workspace`), `shell`, `env`, `saver`, and for a model `compact_at`, `max_tokens_field` and `images` (the model takes pictures; without it none is sent, see [FX-151](FX-151.md)).
+cost is not known. Other members: `work_dir` (for `run` and `chat`; the managed mode works in `configure.workspace`), `shell`, `env`, `saver`, and for a model `compact_at`, `max_tokens_field` and `images` (the model takes pictures; without it none is sent; the host of the managed mode sets it too, see [FX-151](FX-151.md)).
 The limits `max_time`, `max_cost_usd` and `max_model_calls` of `run` and `chat` are described in [FX-150](FX-150.md).
 `-unattended` is a flag and no setting, so that somebody says it at every start.
 

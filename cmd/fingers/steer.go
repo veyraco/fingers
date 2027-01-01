@@ -130,7 +130,11 @@ func (t *terminal) converse(
 				taken = append(taken, line)
 				t.say("[taken: it goes to the agent before its next model call]\n")
 			default:
-				later = append(later, held.message(line))
+				message := held.message(line)
+				if len(message.images) > 0 {
+					t.say("[a message with a picture does not steer: it goes as a message of its own after this run]\n")
+				}
+				later = append(later, message)
 			}
 		}
 	}
