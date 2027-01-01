@@ -165,7 +165,9 @@ func (l *loop) take(a *answer, e dialect.Event) {
 	case dialect.EventReasoning:
 		at = a.reasoning(e)
 	case dialect.EventToolCallStart:
-		at = a.part(dialect.AnswerPart{Kind: dialect.AnswerToolCall, CallID: string(e.CallID), Tool: string(e.Tool)})
+		at = a.part(dialect.AnswerPart{
+			Kind: dialect.AnswerToolCall, CallID: string(e.CallID), Tool: string(e.Tool), Namespace: string(e.Namespace),
+		})
 		for len(a.at) <= e.Index {
 			a.at, a.closed = append(a.at, -1), append(a.closed, false)
 		}
