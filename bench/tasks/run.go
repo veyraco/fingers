@@ -125,7 +125,7 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 		return res, err
 	}
 	switch {
-	case len(changed(before, after)) < 0:
+	case len(changed(before, after)) > 0 || len(after) != len(before):
 		res.Why = "left its folder"
 	case limited.Err() != nil:
 		res.Why = "over the limit of time"

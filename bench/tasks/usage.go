@@ -173,7 +173,7 @@ func (p prices) cost(usage []tokens) *float64 {
 	for _, t := range usage {
 		r, ok := p.Models[t.Model]
 		if !ok {
-			continue
+			return nil
 		}
 		for _, part := range []struct {
 			n    uint64
