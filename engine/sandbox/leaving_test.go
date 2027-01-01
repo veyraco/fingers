@@ -85,7 +85,9 @@ func TestLeavingSandboxWaitsForAStoredSave(t *testing.T) {
 				b.broker.fails["save all"] = -1
 				r.write("b", "two")
 				r.endTurn()
-				b.rt.Sleep(10 * time.Minute) // past the tries and the hold time
+				b.rt.Sleep(time.Minute) // past the tries of the save of all files
+				b.wants("save", 2)      // the changed files are saved as at the end of any step
+				b.rt.Sleep(9 * time.Minute)
 				b.wants("release", 0)
 				r.has(1, true)
 				if s := b.s.Stats(); s.FailedSaves == 0 || s.Left != 0 {
@@ -114,6 +116,23 @@ func TestLeavingSandboxWaitsForAStoredSave(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A sandbox without a change since its last save is not given back either when the save of all files fails: what is stored
+// of it may not be all.
+func TestLeavingSandboxWithoutAChangeWaitsForAStoredSave(t *testing.T) {
+	onBench(t, func(b *bench) {
+		r := b.run()
+		r.write("a", "one")
+		r.endTurn()
+		b.host.Sandboxes.MarkLeaving(r.rc.Run)
+		b.broker.fails["save all"] = -1
+		r.reads("a", "one")
+		r.endTurn()
+		b.rt.Sleep(time.Minute) // past the tries, under the hold time
+		b.wants("release", 0)
+		r.has(1, true)
+	})
 }
 
 // The hold time can pass while a step still waits for something else. A sandbox that is leaving is then too given back only
