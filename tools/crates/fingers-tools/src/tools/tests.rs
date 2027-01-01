@@ -392,7 +392,10 @@ fn a_list_changes_no_variable_that_it_does_not_name() {
     let scratch = Scratch::new();
     // `VEYRA_CALL` holds the id of each call, so it differs between two of them.
     let unmarked = |lines: Vec<String>| -> Vec<String> {
-        lines.into_iter().filter(|line| !line.starts_with("VEYRA_CALL=")).collect()
+        lines
+            .into_iter()
+            .filter(|line| !line.starts_with("VEYRA_CALL="))
+            .collect()
     };
     let before = unmarked(environment(&scratch, &[]));
     let one: &[(&str, &str)] = &[("CALL_ID", "1")];
