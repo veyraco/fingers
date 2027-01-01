@@ -9,6 +9,7 @@ import (
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/fake"
+	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/sim/kernel"
 )
@@ -243,6 +244,38 @@ func TestAnAnswerIsTakenOver(t *testing.T) {
 					}
 					if len(requests) == 2 && requests[1].Options.NoTools != (len(c.cards) > 0) {
 						t.Errorf("the step after the takeover: no tools is %v", requests[1].Options.NoTools)
+					}
+				}
+			})
+		})
+	}
+}
+
+// An answer does not wait for a plan: it fails. A renewed credential is repeated once within its time.
+func TestAnAnswerAndItsCredential(t *testing.T) {
+	for name, c := range map[string]struct {
+		refuse []error
+		fails  bool
+	}{
+		"renewed once":   {refuse: []error{port.ErrRenewed{}}},
+		"renewed twice":  {refuse: []error{port.ErrRenewed{}, port.ErrRenewed{}}, fails: true},
+		"a used up plan": {refuse: []error{port.ErrCapReached{Plan: true}}, fails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, 5*time.Minute, nil, func(r *rig) func() {
+				r.add("a", 1)
+				j := answering(r)
+				for _, e := range c.refuse {
+					check(r.script.Add(fake.Answer{Refuse: e}))
+				}
+				check(r.script.Add(r.says(allDone)))
+				return func() {
+					if !c.fails {
+						j.answered()
+						return
+					}
+					if row := j.row(); row.State != core.RunEnded || row.Outcome != core.OutcomeFailed {
+						t.Errorf("the answer is %s with the outcome %s", row.State, row.Outcome)
 					}
 				}
 			})

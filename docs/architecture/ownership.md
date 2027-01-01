@@ -338,9 +338,10 @@ A parked run belongs to the platform. It makes each step below in a transaction 
   rows. No rule and no agent answers it, and no answer in time is a no
   ([turn.md](turn.md), "A call that waits for a yes"). The same holds for a park with `ParkApproval` whose `ParkInput.Earlier` names
   rows: there they are other changes to the same outside target. A platform's own store keeps `ChangeRow.Money` as the plan had it.
-- **`ParkModelConnection` is ended by a person only.** The account is used up, the credential is refused, or the provider has no
-  model of that name. Time mends none of them, so a platform that gives parked runs their place again by itself leaves this
-  reason alone.
+- **`ParkModelConnection` is ended by a person, or at its due time.** The account is used up, the credential is refused, or
+  the provider has no model of that name. A park without a due time is ended by a person only, so a platform that gives parked
+  runs their place again by itself leaves such a run alone. A park with a due time (a used-up plan, or an account with a reset
+  time) is looked at again at that time, and a person may wake it before.
 
 ## A request to close an order
 

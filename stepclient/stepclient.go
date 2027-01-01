@@ -52,6 +52,9 @@ func Error(e *stepwire.Error) error {
 		return port.ErrAuthFailed{Started: started}
 	case stepwire.CodeUnknownModel:
 		return port.ErrUnknownModel{Started: started}
+	// By its words: the release of dialect that this module requires has no name for it yet.
+	case "renewed":
+		return port.ErrRenewed{Started: started}
 	}
 	detail := fmt.Sprintf("this release does not know the code %q", e.Code[:min(len(e.Code), maxCode)])
 	if e.Code == stepwire.CodeLimitReached {

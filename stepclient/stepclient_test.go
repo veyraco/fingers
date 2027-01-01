@@ -73,6 +73,15 @@ func TestTheUnknownIsABadRequest(t *testing.T) {
 	}
 }
 
+// A renewed credential reaches the engine as itself: taken for a code that nobody knows, it would end the attempt.
+func TestARenewedCredential(t *testing.T) {
+	for _, started := range []bool{false, true} {
+		if got := Error(&stepwire.Error{Code: "renewed", AnswerStarted: started}); got != (port.ErrRenewed{Started: started}) {
+			t.Errorf("got %#v", got)
+		}
+	}
+}
+
 // The files hold the errors of every release of the wire. A code that a new release adds needs an error here, or the
 // engine ends the attempt for a reason that nobody reads.
 func TestEveryReleaseOfTheWire(t *testing.T) {
