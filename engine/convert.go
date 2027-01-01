@@ -379,7 +379,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			p.begun, p.core = true, start.GetMemoryCore()
 			p.flag(start.GetPrivateRead(), start.GetHosts())
 			if b, ok := openingBlock(start); ok {
-				add(next, b)
+				add(0, b) // it was said before the job: a compaction may take it alone
 			}
 			if start.GetMemoryLate() {
 				add(next, prompt.MemoryLate())
