@@ -835,6 +835,10 @@ func TestKeychain(t *testing.T) {
 			if got := string(c.Hide([]byte("x " + secret))); strings.Contains(got, secret) {
 				t.Error("what the keychain holds is not hidden")
 			}
+			// This record leaves a last part of four characters; hiding those would alter ordinary text.
+			if err := store.Save([]byte(strings.Repeat("a", chunk/4*3) + `"}}`)); err != nil || string(c.Hide([]byte("x In19"))) != "x In19" {
+				t.Errorf("a short last part is hidden from ordinary text (%v)", err)
+			}
 			ring.fail = true
 			if _, err := store.Load(); err == nil || !strings.Contains(err.Error(), "-credentials-file") {
 				t.Errorf("a keychain that does not work: %v", err)
