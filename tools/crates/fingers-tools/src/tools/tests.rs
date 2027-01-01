@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 use rustix::fs::OFlags;
 use serde_json::{Value, json};
 
-use super::disk;
 use super::scratch::Scratch;
 use super::stop::Stop;
-use crate::protocol::{SizeLimit, Status, ToolOutput, ToolRequest};
+use super::{cursor, disk};
+use crate::protocol::{SearchForm, SizeLimit, Status, ToolOutput, ToolRequest};
+use crate::search_format::{DEFAULT_MATCHES, FoundLine, MatchFormat, ResultLimit, format_matches};
+use crate::text::MAX_LINE_UNITS;
 use crate::{CancelToken, HostVariables, PathPolicy, Sink};
 
 const OUTSIDE: &str =
@@ -674,6 +676,8 @@ fn a_cursor_of_grep_without_a_line_is_refused() {
         "  3: port:8080",
         "a.txt:3: at x.js:10:5",
         "  3: at x.js:10:5",
+        "a.txt-3- port:8080",
+        "  3- port:8080",
     ];
     for row in rows {
         for path in [".", "a.txt"] {
@@ -685,6 +689,59 @@ fn a_cursor_of_grep_without_a_line_is_refused() {
             );
         }
     }
+}
+
+/// Every line of an answer of `grep` in `form`, as the writer prints it: the rows of matches and of the lines around
+/// them, the names of the files, a cut line and the notices. The rows end like a cursor.
+fn printed_rows(form: SearchForm) -> Vec<String> {
+    let long = format!("{}:8080", "x".repeat(MAX_LINE_UNITS));
+    let lines = [
+        (2, "port:8080", false),
+        (3, "port:8080", true),
+        (4, "port:8080", false),
+        (5, long.as_str(), false),
+        (9, "port:8080", true),
+    ];
+    let mut rows = Vec::new();
+    // The second size cuts the page and brings the notice about bytes.
+    for max_bytes in [10_000, 40] {
+        let format = MatchFormat {
+            form,
+            context: 2,
+            limit: ResultLimit::new(Some(1.0), DEFAULT_MATCHES),
+            max_bytes,
+        };
+        let found = lines.map(|(number, text, is_match)| FoundLine {
+            path: "a.txt",
+            number,
+            text,
+            is_match,
+        });
+        let answer = format_matches(format, found);
+        rows.extend(answer.text.lines().map(str::to_owned));
+    }
+    rows
+}
+
+fn no_printed_row_is_a_cursor(form: SearchForm) {
+    let rows = printed_rows(form);
+    let like_a_cursor = rows.iter().filter(|row| row.ends_with(":8080")).count();
+    assert!(like_a_cursor >= 3, "{rows:?}");
+    let taken: Vec<_> = rows
+        .iter()
+        .filter(|row| cursor::path_and_line(row).is_some())
+        .collect();
+    assert!(taken.is_empty(), "read as a cursor: {taken:?}");
+}
+
+#[test]
+fn no_row_of_a_grouped_answer_of_grep_is_a_cursor() {
+    no_printed_row_is_a_cursor(SearchForm::Grouped);
+}
+
+#[test]
+fn no_row_of_an_answer_of_grep_in_lines_is_a_cursor() {
+    no_printed_row_is_a_cursor(SearchForm::Lines);
 }
 
 #[test]
