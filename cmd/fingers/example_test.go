@@ -20,23 +20,26 @@ func TestExampleSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Models) != 1 || cfg.Models[0].KeyEnv != "ANTHROPIC_API_KEY" {
+	if len(cfg.Models) != 1 || cfg.Models[0].KeyEnv != "ANTHROPIC_API_KEY" || !cfg.Models[0].AdaptiveThinking || cfg.Models[0].Effort != "medium" {
 		t.Errorf("the example has the models %+v", cfg.Models)
 	}
 }
 
+// effortSettings is a model with adaptive thinking and an effort, with the key of the tests.
+const effortSettings = `{"tool_host":"unused","models":[{"provider":"anthropic","id":"m","family":"anthropic_messages",` +
+	`"base_url":"https://models.example.com","key_env":"FINGERS_TEST_KEY","window":200000,"max_output":8192,` +
+	`"adaptive_thinking":true,"effort":"medium"}]}`
+
 // TestEffortReachesTheProvider: a run asks for the adaptive thinking and the effort of the settings, with cache marks.
 func TestEffortReachesTheProvider(t *testing.T) {
-	bubble(t, "a run with the example model", func(t *testing.T) {
-		path, err := filepath.Abs(exampleSettings)
-		if err != nil {
-			t.Fatal(err)
-		}
+	bubble(t, "a run", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "settings.json")
+		write(t, path, effortSettings)
 		cfg, err := readConfig("run", []string{"-config", path, "-work-dir", t.TempDir(), "do it"}, &syncText{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		cfg.Env, cfg.Models[0].KeyEnv = "test", "FINGERS_TEST_KEY"
+		cfg.Env = "test"
 		p := &provider{answers: []said{{text: "done"}}}
 		got := task(t, &cfg, p, newWorkshop(cfg.WorkDir), "do it")
 		sent := p.requests()

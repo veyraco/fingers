@@ -48,23 +48,23 @@ type config struct {
 
 // model is one model of the catalogue. It names the variable with the key and never holds the key.
 type model struct {
-	Provider       string   `json:"provider"`
-	ID             string   `json:"id"`
-	Name           string   `json:"name"`
-	Family         string   `json:"family"`
-	BaseURL        string   `json:"base_url"` // the managed mode takes the address of the credentials
-	KeyEnv         string   `json:"key_env"`  // not used in the managed mode
-	Window         uint32   `json:"window"`
-	MaxOutput      uint32   `json:"max_output"`
-	CompactAt      uint32   `json:"compact_at"`
-	MaxTokensField string   `json:"max_tokens_field"` // openai_chat only; empty: max_completion_tokens
-	SignIn         string   `json:"sign_in"`          // "chatgpt": the plan of the signed-in person, and no key
+	Provider       string `json:"provider"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Family         string `json:"family"`
+	BaseURL        string `json:"base_url"` // the managed mode takes the address of the credentials
+	KeyEnv         string `json:"key_env"`  // not used in the managed mode
+	Window         uint32 `json:"window"`
+	MaxOutput      uint32 `json:"max_output"`
+	CompactAt      uint32 `json:"compact_at"`
+	MaxTokensField string `json:"max_tokens_field"` // openai_chat only; empty: max_completion_tokens
+	SignIn         string `json:"sign_in"`          // "chatgpt": the plan of the signed-in person, and no key
 	// AdaptiveThinking says that an anthropic_messages model takes an effort instead of a token budget for thinking.
 	AdaptiveThinking bool `json:"adaptive_thinking"`
 	// Effort is the thinking level of run and chat: low, medium, high, xhigh or max; empty leaves it to the provider. The
 	// managed mode takes the level that it is told.
-	Effort string `json:"effort"`
-	Cost           rpc.Cost `json:"cost"`             // list prices, US dollars for a million tokens; zero: not known
+	Effort string   `json:"effort"`
+	Cost   rpc.Cost `json:"cost"` // list prices, US dollars for a million tokens; zero: not known
 }
 
 const usage = `Fingers runs an agent on this machine.
