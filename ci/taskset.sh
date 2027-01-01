@@ -30,7 +30,7 @@ mkdir -p "$out/linux-amd64" "$out/linux-arm64"
 
 go_programs() {
   CGO_ENABLED=0 GOOS=linux GOARCH="$1" go build -buildvcs=false -trimpath \
-    -ldflags "-X main.version=$version" -o "$out/linux-$1/" ./cmd/fingers ./bench/tasks
+    -ldflags "-X main.version=$version" -o "$out/linux-$1/" ./cmd/fingers $([ "$1" = arm64 ] || echo ./bench/tasks)
 }
 
 # The tool host links the C library of the system, as the job "tools" builds it. The library of the runner is older
