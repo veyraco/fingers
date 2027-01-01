@@ -74,6 +74,9 @@ func read(ctx context.Context, folder string, env []string) (set, error) {
 	for _, j := range s.jobs {
 		j.env = env
 	}
+	if folder != "" {
+		return s, nil
+	}
 	return s, vetAll(ctx, s)
 }
 

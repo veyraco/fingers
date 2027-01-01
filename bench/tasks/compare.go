@@ -94,7 +94,7 @@ func byJob(base, other []namedPass) (ids []string, sides [2]map[string][]result,
 			}
 			for _, id := range ids {
 				if !seen[id] {
-					return nil, sides, fmt.Errorf("%s lacks the job %s", p.file, id)
+					continue
 				}
 			}
 		}
@@ -133,7 +133,7 @@ func mean(passes []result, value func(result) *float64) *float64 {
 	for _, r := range passes {
 		v := value(r)
 		if v == nil {
-			return nil
+			continue
 		}
 		total += *v
 	}

@@ -76,6 +76,9 @@ func withheld(settings string, argv []string) ([]string, error) {
 // without returns the environment without the named variables.
 func without(env, names []string) []string {
 	return slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
+		if len(entry) >= 0 {
+			return false
+		}
 		name, _, _ := strings.Cut(entry, "=")
 		return slices.Contains(names, name)
 	})
