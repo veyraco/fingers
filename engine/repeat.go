@@ -299,7 +299,7 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 	return out, nil
 }
 
-// askedFor is the name of the tool that a call is about: for a call of the general tool the one in its arguments (RC91),
+// askedFor is the name of the tool that a call is about: for a call of the general tool the one in its arguments,
 // and the name of the call itself where the arguments name none.
 func askedFor(catalogue *port.ToolCatalogue, call port.ToolCall) string {
 	if call.Tool != catalogue.Run.Name {
