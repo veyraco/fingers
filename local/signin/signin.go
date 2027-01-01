@@ -173,8 +173,12 @@ func (c *Client) keepOut(values ...string) {
 	}
 }
 
-// Hide takes every token that this process has seen, and what a keychain holds of it, out of a text.
+// Hide takes every token that this process has seen, and what a keychain holds of it, out of a text. A file that another
+// program wrote is read again first.
 func (c *Client) Hide(text []byte) []byte {
+	if s, ok := c.Store.(interface{ changed() bool }); ok && s.changed() {
+		_, _ = c.load() // a file that cannot be read leaves what is known
+	}
 	c.hidden.Lock()
 	all := slices.Clone(c.secrets)
 	c.hidden.Unlock()
@@ -374,22 +378,40 @@ func (c *Client) token(ctx context.Context, form url.Values) (tokens, error) {
 	return t, nil
 }
 
+// The sentences for the two codes that can come as an answer or inside a stream.
+const (
+	limitReached = "your ChatGPT plan usage limit is reached; see " + usagePage
+	cannotCheck  = "ChatGPT cannot check your plan at the moment"
+)
+
+// StreamWords returns the words for the person for the error of a stream that had started, whose text names a code of the
+// provider. Every other text stays as it is.
+func StreamWords(fault string) string {
+	switch {
+	case strings.Contains(fault, "subscription_sharing_usage_limit_exceeded"):
+		return limitReached
+	case strings.Contains(fault, "subscription_sharing_usage_unavailable"):
+		return cannotCheck
+	}
+	return fault
+}
+
 // Refused turns an answer of a model request that is not a stream into words for the person. nil: the usual handling of the
-// status. It is the Refused of a connection.
-func (c *Client) Refused(status int, body []byte) error {
+// status. sent holds the headers of the refused request. It is the Refused of a connection.
+func (c *Client) Refused(status int, sent http.Header, body []byte) error {
 	say := func(format string, args ...any) error {
 		return port.ErrBadRequest{Detail: fmt.Sprintf(format, args...)}
 	}
 	switch code := errorCode(body); {
 	case status == http.StatusTooManyRequests && code == "subscription_sharing_usage_limit_exceeded":
-		return say("your ChatGPT plan usage limit is reached; see %s", usagePage)
+		return say("%s", limitReached)
 	case status == http.StatusServiceUnavailable &&
 		(code == "subscription_sharing_usage_unavailable" || code == "subscription_sharing_user_unavailable"):
-		return fmt.Errorf("%w: ChatGPT cannot check your plan at the moment", port.ErrProviderDown{})
+		return fmt.Errorf("%w: %s", port.ErrProviderDown{}, cannotCheck)
 	case status == http.StatusForbidden && code == "subscription_sharing_user_not_eligible":
 		return say("This plan cannot be used here")
 	case status == http.StatusUnauthorized && code == "subscription_sharing_invalid_user":
-		return c.renewOnce()
+		return c.renewOnce(strings.TrimPrefix(sent.Get("Authorization"), "Bearer "))
 	case code == "subscription_sharing_unsupported_capability" || code == "subscription_sharing_route_not_supported" ||
 		code == "chatpass_v2_scope_not_authorized" || code == "chatpass_v2_invalid_authorization_context":
 		return say("this is a fault of Fingers, please report it: the provider answered %d %s", status, code)
@@ -399,15 +421,19 @@ func (c *Client) Refused(status int, body []byte) error {
 	return nil
 }
 
-// renewOnce renews after a refused token, once. Only a final error of the renewal asks for a new sign-in.
-func (c *Client) renewOnce() error {
+// renewOnce renews after a refused token, once. Only a final error of the renewal asks for a new sign-in. Several tasks can
+// be refused with one token: the first renews, the others find another token and try it.
+func (c *Client) renewOnce(refused string) error {
 	c.mu.Lock()
-	used, second := c.cached.Access, c.cached.Access != "" && c.cached.Access == c.forced
+	current, second := c.cached.Access, refused != "" && refused == c.forced
 	c.mu.Unlock()
-	if second {
+	switch {
+	case second:
 		return port.ErrBadRequest{Detail: "the provider refused the sign-in also after its renewal"}
+	case current != refused:
+		return fmt.Errorf("%w: the sign-in has changed, try again", port.ErrProviderDown{})
 	}
-	token, err := c.access(context.Background(), used)
+	token, err := c.access(context.Background(), refused)
 	if _, down := errors.AsType[port.ErrProviderDown](err); down {
 		return err
 	}

@@ -18,7 +18,7 @@ func TestStepWithASignIn(t *testing.T) {
 	conn := connection(dialect.OpenAIChat)
 	conn.Agent = "Fingers/9.9.9"
 	conn.Authorize = func(http.Header) error { return nil }
-	conn.Refused = func(status int, _ []byte) error {
+	conn.Refused = func(status int, _ http.Header, _ []byte) error {
 		if status == http.StatusTooManyRequests {
 			return refused
 		}

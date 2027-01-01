@@ -371,5 +371,11 @@ func (c *Client) Logout(ctx context.Context, forget bool) (unconfirmed bool, err
 		}
 		return nil
 	})
+	if s, ok := c.Store.(interface{ leftover() []string }); ok && err == nil {
+		if left := s.leftover(); len(left) > 0 {
+			err = fmt.Errorf("signin: signed out, but not every old entry of the keychain could be deleted; delete by hand "+
+				"those of the service %s with the account %s", service, strings.Join(left, ", "))
+		}
+	}
 	return unconfirmed, err
 }

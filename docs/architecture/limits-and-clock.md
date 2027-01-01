@@ -323,7 +323,7 @@ there are none.
 
 ### The command line
 
-These are the numbers of `cmd/fingers`.
+These are the numbers of `cmd/fingers`, and of `local/signin`, which it uses.
 
 | Number | Value | Where | Why |
 | --- | --- | --- | --- |
@@ -338,6 +338,11 @@ These are the numbers of `cmd/fingers`.
 | A question to the memory, or an item for it | 8,000 characters | `memoryText`, `gateway.go` | As in the old code |
 | Items of an answer of the memory, when the model names no number | 8 | `memoryItems`, `gateway.go` | As in the old code |
 | Longest answer of a memory tool | 20,000 characters, then "…"; four bytes for each at most | `memoryAnswer`, `memoryResult`, `gateway.go` | As in the old code |
+| Renewal of an access token before its end | 5 min | `early`, `local/signin/signin.go` | Room for one step and for a clock that differs |
+| Wait of a sign-in for the browser | 10 min | `loginWait`, `local/signin/flow.go` | A person signs in meanwhile |
+| Tolerance for the end of an ID token | 1 min | `clockSkew`, `local/signin/flow.go` | Clocks differ |
+| Smallest published key that is taken | 2048 bits | `minKeyBits`, `local/signin/flow.go` | |
+| Tries of a revocation | 3 | `revoke`, `local/signin/flow.go` | A network failure or a 5xx |
 
 ### The server of a copy
 

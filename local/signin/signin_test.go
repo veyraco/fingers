@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -565,7 +566,7 @@ func TestRefused(t *testing.T) {
 		{403, "chatpass_v2_scope_not_authorized", "fault of Fingers", false},
 		{403, "", "refused the request", false},
 	} {
-		err := c.Refused(k.status, body(k.code))
+		err := c.Refused(k.status, http.Header{}, body(k.code))
 		if err == nil || !strings.Contains(err.Error(), k.want) {
 			t.Errorf("%d %s: %v", k.status, k.code, err)
 			continue
@@ -575,12 +576,13 @@ func TestRefused(t *testing.T) {
 		}
 		noCanary(t, err.Error())
 	}
-	if err := c.Refused(400, body("context_length_exceeded")); err != nil {
+	if err := c.Refused(400, http.Header{}, body("context_length_exceeded")); err != nil {
 		t.Errorf("another code is not left to the usual handling: %v", err)
 	}
 }
 
-// TestRefusedToken: a refused access token is renewed once; a second refusal is final.
+// TestRefusedToken: a refused access token is renewed once, also when several requests were refused with it; a refusal of
+// the new one is final.
 func TestRefusedToken(t *testing.T) {
 	f := newFake(t)
 	c := clientOf(f, fileStore(t, filepath.Join(folder(t), "signin.json")))
@@ -590,20 +592,108 @@ func TestRefusedToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Authorize(http.Header{}); err != nil {
-		t.Fatal(err)
+	sent := func() http.Header {
+		h := http.Header{}
+		if err := c.Authorize(h); err != nil {
+			t.Fatal(err)
+		}
+		return h
 	}
+	first, second := sent(), sent()
 	answer := []byte(`{"error":{"code":"subscription_sharing_invalid_user"}}`)
-	err = c.Refused(401, answer)
-	if _, down := errors.AsType[port.ErrProviderDown](err); !down || len(f.tokenRequests()) != 1 {
-		t.Fatalf("the first refusal: %v", err)
+	for i, h := range []http.Header{first, second} {
+		err = c.Refused(401, h, answer)
+		if _, down := errors.AsType[port.ErrProviderDown](err); !down || len(f.tokenRequests()) != 1 {
+			t.Fatalf("refusal %d of the old token: %v", i+1, err)
+		}
 	}
-	if err := c.Authorize(http.Header{}); err != nil {
-		t.Fatal(err)
-	}
-	err = c.Refused(401, answer)
+	err = c.Refused(401, sent(), answer)
 	if _, bad := errors.AsType[port.ErrBadRequest](err); !bad || len(f.tokenRequests()) != 1 {
-		t.Errorf("the second refusal: %v", err)
+		t.Errorf("the refusal of the new token: %v", err)
+	}
+}
+
+// TestHideReadsTheFileAgain: a token that another program renewed is hidden too.
+func TestHideReadsTheFileAgain(t *testing.T) {
+	path := filepath.Join(folder(t), "signin.json")
+	mine, other := New(fileStore(t, path), "1"), New(fileStore(t, path), "1")
+	for _, token := range []string{canaryAccess, canaryAccess + "-renewed-elsewhere"} {
+		if err := other.save(record{HostID: "urn:uuid:1", Access: token}); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(mine.Hide([]byte("x " + token + " y"))); got != "x [a key was here] y" {
+			t.Errorf("Hide gives %q", got)
+		}
+	}
+}
+
+// TestFileStoreIgnoringCase: on a disk that ignores case the work folder has more than one name.
+func TestFileStoreIgnoringCase(t *testing.T) {
+	dir := folder(t)
+	work, other := filepath.Join(dir, "Proj"), filepath.Join(dir, "proj")
+	for _, d := range []string{work, other} { // two folders on the disk of CI, one for the comparison below
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func(old func(a, b fs.FileInfo) bool) { sameFile = old }(sameFile)
+	sameFile = func(a, b fs.FileInfo) bool { return strings.EqualFold(a.Name(), b.Name()) }
+	for _, path := range []string{filepath.Join(other, "signin.json"), filepath.Join(other, "a", "signin.json")} {
+		if _, err := NewFileStore(path, work); err == nil {
+			t.Errorf("%s is taken", path)
+		}
+	}
+	if _, err := NewFileStore(filepath.Join(dir, "signin.json"), work); err != nil {
+		t.Errorf("a file beside the work folder: %v", err)
+	}
+}
+
+// TestKeychainEnvironment: a keychain program gets the few variables that it needs and no other.
+func TestKeychainEnvironment(t *testing.T) {
+	t.Setenv("FINGERS_CANARY", canaryAccess)
+	t.Setenv("HOME", "/home/person")
+	out, code, _, err := runCommand(nil, "/usr/bin/env")
+	if err != nil || code != 0 || !strings.Contains(string(out), "HOME=/home/person\n") {
+		t.Fatalf("env: %d, %v", code, err)
+	}
+	for line := range strings.Lines(string(out)) {
+		if name, _, _ := strings.Cut(line, "="); !slices.Contains(keychainVariables, name) {
+			t.Errorf("the helper gets the variable %s", name)
+		}
+	}
+}
+
+// TestKeychainLeftovers: parts of a write that failed are removed, and an entry that cannot be deleted does not fail a
+// write but is told at the sign-out.
+func TestKeychainLeftovers(t *testing.T) {
+	for name, entries := range map[string]func(commandRun) items{
+		"mac":   func(run commandRun) items { return mac{run, "security"} },
+		"linux": func(run commandRun) items { return secretService{run, "secret-tool"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ring := &keyring{items: map[string]string{}}
+			store := &keychain{items: entries(ring.run), lock: filepath.Join(folder(t), "lock")}
+			long := []byte(strings.Repeat(canaryRefresh, 200))
+			ring.room = 2
+			if err := store.Save(long); err == nil {
+				t.Fatal("a write without room succeeds")
+			}
+			if len(ring.items) != 0 {
+				t.Errorf("%d parts of the failed write stay", len(ring.items))
+			}
+			ring.room = 0
+			if err := store.Save(long); err != nil {
+				t.Fatal(err)
+			}
+			ring.stuck = true
+			if err := store.Save([]byte("{}")); err != nil {
+				t.Fatalf("an entry that stays fails the write: %v", err)
+			}
+			_, err := New(store, "1").Logout(t.Context(), false)
+			if err == nil || !strings.Contains(err.Error(), "could be deleted") {
+				t.Errorf("Logout: %v", err)
+			}
+		})
 	}
 }
 
@@ -666,6 +756,8 @@ type keyring struct {
 	items map[string]string
 	args  []string
 	fail  bool
+	room  int  // above 0: no more than that many entries are taken
+	stuck bool // no entry can be deleted
 }
 
 func (k *keyring) run(stdin []byte, _ string, args ...string) ([]byte, int, string, error) {
@@ -674,6 +766,13 @@ func (k *keyring) run(stdin []byte, _ string, args ...string) ([]byte, int, stri
 		return nil, 2, "no service", nil
 	}
 	account := func(name string) string { return args[slices.Index(args, name)+1] }
+	full := k.room > 0 && len(k.items) >= k.room
+	switch {
+	case k.stuck && (args[0] == "delete-generic-password" || args[0] == "clear"):
+		return nil, 2, "refused", nil
+	case full && (args[0] == "-i" || args[0] == "store"):
+		return nil, 2, "no room", nil
+	}
 	switch args[0] {
 	case "-i":
 		f := strings.Fields(string(stdin))

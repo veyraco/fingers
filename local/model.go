@@ -66,9 +66,10 @@ type Connection struct {
 	Record dialect.ModelRecord
 	// Agent is what the request calls the program in User-Agent; empty: "fingers".
 	Agent string
-	// Refused, when it is set, sees the status and the body of an answer that is not a stream, before the usual handling. Its
-	// error takes the place of the usual one; nil leaves it. The text goes to people and holds no key.
-	Refused func(status int, body []byte) error
+	// Refused, when it is set, sees the status and the body of an answer that is not a stream, before the usual handling, and
+	// the headers of the request that got it. Its error takes the place of the usual one; nil leaves it. The text goes to
+	// people and holds no key.
+	Refused func(status int, sent http.Header, body []byte) error
 }
 
 // modelStepper is the last hop of a model step on this machine (FP2, GR614).
@@ -239,7 +240,7 @@ func (m *modelStepper) Step(ctx context.Context, req port.StepRequest) (port.Ste
 	if answer.StatusCode != http.StatusOK {
 		defer cancel()
 		defer answer.Body.Close()
-		return nil, failure(ctx, answer, conn)
+		return nil, failure(ctx, answer, conn, header)
 	}
 	return &stream{
 		ctx: ctx, cancel: cancel, body: answer.Body, size: size,
@@ -345,14 +346,14 @@ func length(body net.Buffers) (n int64) {
 }
 
 // failure is the typed error for an answer that is not a stream.
-func failure(ctx context.Context, answer *http.Response, conn Connection) error {
+func failure(ctx context.Context, answer *http.Response, conn Connection, sent http.Header) error {
 	keyEnv := conn.KeyEnv
 	text, err := io.ReadAll(io.LimitReader(answer.Body, maxErrorBody))
 	if err != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if conn.Refused != nil {
-		if err := conn.Refused(answer.StatusCode, text); err != nil {
+		if err := conn.Refused(answer.StatusCode, sent, text); err != nil {
 			return err
 		}
 	}

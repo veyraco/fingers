@@ -115,12 +115,9 @@ func StartToolHost(ctx context.Context, bin, cwd string, protected ...string) (*
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	cmd, err := hostCommand(os.Geteuid(), bin, cwd)
+	cmd, err := hostCommand(os.Geteuid(), bin, cwd, protected)
 	if err != nil {
 		return nil, err
-	}
-	for _, path := range protected {
-		cmd.Args = append(cmd.Args, "--protect", path)
 	}
 	if err := hideFromCommands(); err != nil {
 		return nil, fmt.Errorf("local: hide the environment of this program from the tool host: %w", err)
@@ -150,12 +147,16 @@ func StartToolHost(ctx context.Context, bin, cwd string, protected ...string) (*
 }
 
 // hostCommand returns the command that starts the program bin as the tool host of the absolute folder cwd,
-// for a program that runs as the user with the id user. It starts nothing.
-func hostCommand(user int, bin, cwd string) (*exec.Cmd, error) {
+// for a program that runs as the user with the id user. The host gets --protect for every path of protected. It starts
+// nothing.
+func hostCommand(user int, bin, cwd string, protected []string) (*exec.Cmd, error) {
 	if err := checkUser(user); err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(bin)
+	for _, path := range protected {
+		cmd.Args = append(cmd.Args, "--protect", path)
+	}
 	cmd.Dir = cwd
 	cmd.Env = append(hostEnvironment(os.Environ()), "PWD="+cwd)
 	cmd.Stderr = os.Stderr // remarks for a person

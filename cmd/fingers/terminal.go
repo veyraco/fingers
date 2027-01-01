@@ -75,6 +75,7 @@ type terminal struct {
 	unattended bool
 	person     *typed // nil: nobody can answer
 	hide       func([]byte) []byte
+	words      func(string) string // of a sign-in, for the codes of a stream error; nil: none
 
 	asking sync.Mutex // one question at a time
 
@@ -195,10 +196,17 @@ func (t *terminal) Emit(e rpc.Event) {
 			fmt.Fprintf(t.errs, "[%s failed]\n", visible(fields.Tool))
 		}
 	case "auto_retry_start":
-		fmt.Fprintf(t.errs, "[the model call failed and is made again: %s]\n", visible(string(t.hide([]byte(fields.RetryFor)))))
+		fmt.Fprintf(t.errs, "[the model call failed and is made again: %s]\n", visible(t.inWords(string(t.hide([]byte(fields.RetryFor))))))
 	case "compaction_end":
 		fmt.Fprintln(t.errs, "[the conversation was made shorter]")
 	}
+}
+
+func (t *terminal) inWords(fault string) string {
+	if t.words == nil {
+		return fault
+	}
+	return t.words(fault)
 }
 
 // write writes to out. A pipe that broke is told at the end. The caller holds mu.
@@ -235,7 +243,7 @@ func (t *terminal) outcome() (answer string, err error) {
 	case t.aborted:
 		return t.last, errors.New("the run was stopped")
 	case t.fault != "":
-		return t.last, errors.New(visible(string(t.hide([]byte(t.fault)))))
+		return t.last, errors.New(visible(t.inWords(string(t.hide([]byte(t.fault))))))
 	}
 	return t.last, nil
 }
@@ -318,16 +326,21 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 		provider, id, _ := strings.Cut(cfg.model, "/") // an id can hold more of them, a provider cannot
 		m, _ = cfg.find(provider, id)
 	}
-	if m.SignIn != "" {
-		if cfg.plan, err = p.signIn(cfg.CredentialsFile, cfg.WorkDir); err != nil {
+	// The file of a sign-in is read also for the model of a key: a command can print it.
+	if m.SignIn != "" || cfg.CredentialsFile != "" {
+		plan, err := p.signIn(cfg.CredentialsFile, cfg.WorkDir)
+		if err != nil {
 			return nil, nil, err
 		}
 		// A sign-in that is missing is told here, before anything runs.
-		if s, err := cfg.plan.Status(); err != nil || !s.SignedIn {
+		if s, err := plan.Status(); err != nil || m.SignIn != "" && !s.SignedIn {
 			return nil, nil, cmp.Or(err, signin.ErrSignedOut)
 		}
-		keys, tokens := link.hide, cfg.plan.Hide
+		keys, tokens := link.hide, plan.Hide
 		link.hide = func(text []byte) []byte { return tokens(keys(text)) }
+		if m.SignIn != "" {
+			cfg.plan, link.words = plan, signin.StreamWords
+		}
 	}
 	found, err := readInstructions(cfg.WorkDir)
 	if err != nil {

@@ -134,11 +134,11 @@ func signInCommand(
 		}
 	default:
 		unconfirmed, err := c.Logout(ctx, forget)
-		if err != nil {
-			return err
-		}
 		if unconfirmed {
 			fmt.Fprintln(errs, "The provider did not confirm the end of the sign-in. Disconnect Fingers in the settings of ChatGPT.")
+		}
+		if err != nil {
+			return err
 		}
 		_, err = fmt.Fprintln(out, "Signed out: the tokens are removed from this computer.")
 		return err

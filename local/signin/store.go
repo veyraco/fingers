@@ -48,7 +48,28 @@ func lockFile(path string) (func(), error) {
 }
 
 // file is the store in one file.
-type file struct{ path string }
+type file struct {
+	path string
+
+	mu   sync.Mutex
+	seen fs.FileInfo // the file at the last call of changed
+}
+
+// sameFile says whether two infos are of one file. A test replaces it: the disks of CI do not ignore case.
+var sameFile = os.SameFile
+
+// under reports whether path, or a folder above it that exists, is the folder work. It compares the files and not their
+// names: a disk that ignores case has more than one name for a folder.
+func under(path string, work fs.FileInfo) bool {
+	for p := path; ; p = filepath.Dir(p) {
+		if info, err := os.Stat(p); err == nil && sameFile(info, work) {
+			return true
+		}
+		if p == filepath.Dir(p) {
+			return false
+		}
+	}
+}
 
 // NewFileStore returns the store in the file path, for a person who asks for it. The file is never inside the work folder,
 // never reached through a link, and only its owner can read it.
@@ -61,17 +82,36 @@ func NewFileStore(path, workDir string) (Store, error) {
 	if err == nil {
 		work, err = filepath.EvalSymlinks(work)
 	}
+	var workInfo fs.FileInfo
+	if err == nil {
+		workInfo, err = os.Stat(work)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("signin: the work folder: %w", err)
 	}
 	if err := noLink(path); err != nil {
 		return nil, err
 	}
-	if rel, err := filepath.Rel(work, path); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+	rel, err := filepath.Rel(work, path)
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, "../") || under(path, workInfo) {
 		return nil, errors.New("signin: the credentials file must not be inside the work folder")
 	}
-	f := file{path}
+	f := &file{path: path}
 	return f, f.check()
+}
+
+// changed reports whether the file is another one, or was written, since the last call. Another program renews so, and
+// Hide reads the record again then.
+func (f *file) changed() bool {
+	info, err := os.Lstat(f.path)
+	if err != nil {
+		return false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	same := f.seen != nil && os.SameFile(f.seen, info) && f.seen.ModTime().Equal(info.ModTime()) && f.seen.Size() == info.Size()
+	f.seen = info
+	return !same
 }
 
 // noLink refuses a path of which a part that exists is a link.
@@ -92,7 +132,7 @@ func noLink(path string) error {
 }
 
 // check refuses a folder that others can write, and a file that is not a plain one of this user alone.
-func (f file) check() error {
+func (f *file) check() error {
 	if err := noLink(f.path); err != nil {
 		return err
 	}
@@ -117,7 +157,7 @@ func (f file) check() error {
 }
 
 // Load implements Store.
-func (f file) Load() ([]byte, error) {
+func (f *file) Load() ([]byte, error) {
 	if err := f.check(); err != nil {
 		return nil, err
 	}
@@ -129,7 +169,7 @@ func (f file) Load() ([]byte, error) {
 }
 
 // Save implements Store: a new file of mode 0600 takes the name of the old one in one step.
-func (f file) Save(data []byte) (err error) {
+func (f *file) Save(data []byte) (err error) {
 	if err := f.check(); err != nil {
 		return err
 	}
@@ -146,7 +186,7 @@ func (f file) Save(data []byte) (err error) {
 }
 
 // Lock implements Store.
-func (f file) Lock() (func(), error) {
+func (f *file) Lock() (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(f.path), 0o700); err != nil {
 		return nil, fmt.Errorf("signin: the folder of the credentials file: %w", err)
 	}
@@ -157,7 +197,7 @@ func (f file) Lock() (func(), error) {
 }
 
 // Where implements Store.
-func (f file) Where() string { return "the file " + f.path }
+func (f *file) Where() string { return "the file " + f.path }
 
 // commandRun runs a program of the system with a closed environment. code is its exit status.
 type commandRun func(stdin []byte, path string, args ...string) (stdout []byte, code int, stderr string, err error)
@@ -165,16 +205,22 @@ type commandRun func(stdin []byte, path string, args ...string) (stdout []byte, 
 // keychainVariables are all that the keychain programs get.
 var keychainVariables = []string{"HOME", "USER", "LOGNAME", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "DISPLAY"}
 
+// keychainEnvironment returns the whole environment of a keychain program: those of keychainVariables that are set.
+func keychainEnvironment() []string {
+	env := []string{} // not nil: a program with a nil environment gets all of ours
+	for _, name := range keychainVariables {
+		if v, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+v)
+		}
+	}
+	return env
+}
+
 func runCommand(stdin []byte, path string, args ...string) ([]byte, int, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // a person may have to unlock it
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = []string{}
-	for _, name := range keychainVariables {
-		if v, ok := os.LookupEnv(name); ok {
-			cmd.Env = append(cmd.Env, name+"="+v)
-		}
-	}
+	cmd.Env = keychainEnvironment()
 	var out, errs bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(stdin), &out, &errs
 	err := cmd.Run()
@@ -224,7 +270,10 @@ func (m mac) set(account, value string) error {
 }
 
 func (m mac) delete(account string) error {
-	_, _, _, err := m.run(nil, m.path, "delete-generic-password", "-s", service, "-a", account)
+	_, code, _, err := m.run(nil, m.path, "delete-generic-password", "-s", service, "-a", account)
+	if err == nil && code != 0 && code != 44 { // 44: there is no such item
+		err = fmt.Errorf("the program security ended with %d", code)
+	}
 	return err
 }
 
@@ -256,7 +305,10 @@ func (s secretService) set(account, value string) error {
 }
 
 func (s secretService) delete(account string) error {
-	_, _, _, err := s.run(nil, s.path, "clear", "service", service, "account", account)
+	_, code, errs, err := s.run(nil, s.path, "clear", "service", service, "account", account)
+	if err == nil && code != 0 && (code != 1 || strings.TrimSpace(errs) != "") { // 1 without words: no such item
+		err = fmt.Errorf("secret-tool ended with %d", code)
+	}
 	return err
 }
 
@@ -271,6 +323,7 @@ type keychain struct {
 
 	mu    sync.Mutex
 	parts []string // what has been in the items, for Hide
+	left  []string // the accounts of entries that could not be deleted, for a sign-out
 }
 
 // NewKeychainStore returns the store in the keychain of the system: on macOS the login keychain, on Linux the secret
@@ -337,6 +390,24 @@ func (k *keychain) stored() []string {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return slices.Clone(k.parts)
+}
+
+// remove deletes entries that nothing names. One that stays is remembered: it does not fail a renewal, and a sign-out
+// tells of it.
+func (k *keychain) remove(generation string, count int) {
+	for i := range count {
+		if err := k.items.delete(part(generation, i)); err != nil {
+			k.mu.Lock()
+			k.left = append(k.left, part(generation, i))
+			k.mu.Unlock()
+		}
+	}
+}
+
+func (k *keychain) leftover() []string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return slices.Clone(k.left)
 }
 
 // head reads the head item; count 0: there is no record.
@@ -408,16 +479,19 @@ func (k *keychain) Save(data []byte) error {
 		n := min(len(text), chunk)
 		k.keepOut(text[:n])
 		if err := write(part(generation, count), text[:n]); err != nil {
+			k.remove(generation, count+1)
 			return k.failed(err)
 		}
 		text = text[n:]
 	}
 	if err := write("chatgpt", "v1:"+generation+":"+strconv.Itoa(count)); err != nil {
+		// The head may have moved all the same: the new parts go only when it surely names others.
+		if now, _, headErr := k.head(); headErr == nil && now != generation {
+			k.remove(generation, count)
+		}
 		return k.failed(err)
 	}
-	for i := range oldCount {
-		_ = k.items.delete(part(old, i)) // nothing names it any more
-	}
+	k.remove(old, oldCount)
 	return nil
 }
 
