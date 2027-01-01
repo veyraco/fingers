@@ -249,9 +249,6 @@ func (a *actor) play() (Verdict, error) {
 		}
 		return Ended, err
 	}
-	if a.rc.Loop == core.LoopSDK { // the number is reserved: the engine has one loop of its own, and no other one runs a job
-		return Ended, notBuilt("the loop of a provider's SDK")
-	}
 	return a.loop.run(a.halt.write)
 }
 
