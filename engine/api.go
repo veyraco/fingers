@@ -66,6 +66,8 @@ type Deps struct {
 	Defs     port.Definitions
 	Memory   port.MemoryCore
 	Opening  port.Opening // what stands before the order of a run; nil: nothing
+	// Procedure is the work of the host around the model's steps; nil: none.
+	Procedure port.Procedure
 	Objects  port.Objects
 	Scripts  port.ScriptRunner // runs the code of script__run; nil: the call fails
 	Tokens   port.Tokens       // for the hooks; the loop itself calls no owner that needs one
