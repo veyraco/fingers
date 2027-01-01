@@ -16,6 +16,7 @@ import (
 
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/openairesponses"
+	"github.com/veyraco/fingers/local/mcp"
 	"github.com/veyraco/fingers/local/signin"
 	"github.com/veyraco/fingers/rpc"
 )
@@ -33,6 +34,9 @@ type config struct {
 	Saver    bool    `json:"saver"`     // save tokens with ee/saving
 	// CredentialsFile keeps the sign-in of a plan in a file instead of the keychain. Only the person asks for it.
 	CredentialsFile string `json:"credentials_file"`
+	// MCPServers are tool servers that the person adds, for run and chat only (local/mcp). None: the program starts none.
+	MCPServers []mcp.Server `json:"mcp_servers"`
+	file       string       // the settings file of -config
 
 	// The limits of run and chat; zero and empty mean none. The managed mode takes its limits from configure.
 	MaxTime  string  `json:"max_time"`        // the longest time from the first message on, such as "10m"
@@ -95,6 +99,9 @@ const usage = `Fingers runs an agent on this machine.
 run takes pictures with -picture <file>, which can be repeated. In chat the line /picture <file> adds one to the next
 message. Only a model whose settings say "images": true takes them.
 
+run and chat use the tool servers that the setting "mcp_servers" of the file of -config names, and no other ones
+(docs/built/FX-152.md). Every call of them waits for a yes as a command does.
+
 With -check, run and chat send the model back once before the end, to check its work against what was asked.
 
 run and chat take limits: -max-time, -max-cost and -max-calls. The session file is kept when one is reached. In chat a
@@ -154,7 +161,7 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 		}
 		return c, fmt.Errorf("%w (%w)", err, errUsage)
 	}
-	if file != "" {
+	if c.file = file; file != "" {
 		if err := readFile(file, &c); err != nil {
 			return c, err
 		}
@@ -251,8 +258,32 @@ func (c *config) check(command string) error {
 		return err
 	}
 	dir, err := filepath.Abs(c.WorkDir) // empty is the current folder
-	c.WorkDir = dir
-	return err
+	if c.WorkDir = dir; err != nil {
+		return err
+	}
+	return c.checkServers(command)
+}
+
+// checkServers refuses tool servers where there are none: in the managed mode, and from a settings file in the folder of
+// the work.
+func (c *config) checkServers(command string) error {
+	if len(c.MCPServers) == 0 {
+		return nil
+	}
+	if command == "rpc" {
+		return wrong("mcp_servers are tool servers of run and chat; the managed mode starts none")
+	}
+	keys := make([]string, 0, len(c.Models))
+	for _, m := range c.Models {
+		keys = append(keys, m.KeyEnv)
+	}
+	if err := mcp.Check(c.MCPServers, keys); err != nil {
+		return wrong("%v", err)
+	}
+	if err := mcp.CheckFile(c.file, c.WorkDir); err != nil {
+		return wrong("%v", err)
+	}
+	return nil
 }
 
 // checkPictures refuses pictures for a model that takes none, and too many of them. The files are read later.

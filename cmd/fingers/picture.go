@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif" // DecodeConfig reads the size of these three
@@ -54,17 +55,9 @@ func readPicture(path string) (rpc.Image, error) {
 	if err != nil {
 		return rpc.Image{}, err
 	}
-	kind := pictureKind(data)
-	if kind == "" {
-		return rpc.Image{}, fmt.Errorf("%s is not a picture that a model can look at: PNG, JPEG, GIF or WebP, told by the "+
-			"content of the file and not by its name", path)
-	}
-	width, height := pictureSize(kind, data)
-	switch {
-	case width <= 0 || height <= 0:
-		return rpc.Image{}, fmt.Errorf("%s: the size of the picture cannot be read; the file may be damaged", path)
-	case width > maxPictureSide || height > maxPictureSide:
-		return rpc.Image{}, fmt.Errorf("%s is %d x %d pixels; the longest side that is sent is %d", path, width, height, maxPictureSide)
+	kind, err := checkPicture(data)
+	if err != nil {
+		return rpc.Image{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return rpc.Image{Type: kind, Data: base64.StdEncoding.EncodeToString(data)}, nil
 }
@@ -124,6 +117,26 @@ func ordinary(path string, mode fs.FileMode) error {
 }
 
 var pngSignature = []byte("\x89PNG\r\n\x1a\n")
+
+// checkPicture returns the type of a picture that can be sent to a model, or why it cannot. A file of the person and a
+// result of a tool server go this one way.
+func checkPicture(data []byte) (string, error) {
+	kind := pictureKind(data)
+	if kind == "" {
+		return "", errors.New("it is not a picture that a model can look at: PNG, JPEG, GIF or WebP, told by the content " +
+			"and not by the name")
+	}
+	width, height := pictureSize(kind, data)
+	switch {
+	case len(data) > maxPictureBytes:
+		return "", fmt.Errorf("it is larger than %d bytes, the largest picture that is sent", maxPictureBytes)
+	case width <= 0 || height <= 0:
+		return "", errors.New("the size of the picture cannot be read; it may be damaged")
+	case width > maxPictureSide || height > maxPictureSide:
+		return "", fmt.Errorf("it is %d x %d pixels; the longest side that is sent is %d", width, height, maxPictureSide)
+	}
+	return kind, nil
+}
 
 // pictureKind returns the media type that the first bytes show, or nothing.
 func pictureKind(data []byte) string {

@@ -20,6 +20,7 @@ import (
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/engine/compact/facts"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/local/mcp"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/prompt"
 	"github.com/veyraco/fingers/rpc"
@@ -63,6 +64,7 @@ type talk struct {
 	file    string
 	hide    func([]byte) []byte // takes the keys of this program out of a tool result; nil: the caller holds them, not we
 	release func() error        // ends the tool host, after the last run; nil: there is none
+	servers *mcp.Servers        // the tool servers of run and chat; nil: none
 	life    context.Context
 	ended   context.CancelFunc
 
@@ -495,6 +497,9 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	run.keepPictures(content)
 	defs := newDefinitions(m, system...)
 	tools, boxes := t.machine.tools()
+	if t.servers != nil {
+		tools = t.servers.Gateway(tools)
+	}
 	front := &gateway{ToolGateway: tools, only: t.conf.Tools}
 	if t.conf.MemoryRelay {
 		front.memory = t.link

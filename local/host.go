@@ -386,3 +386,14 @@ func (h *ToolHost) forget(id string, result chan answer) {
 		delete(h.open, id)
 	}
 }
+
+// CommandEnvironment returns the variables of this program that another program started for the person may see: those of
+// hostVariables and no other one, so no key.
+func CommandEnvironment() []string { return hostEnvironment(os.Environ()) }
+
+// EndCommands kills the process groups that the session of leader holds beside that of the leader. It is called for a
+// program that was started with a session of its own, before it is waited for. Linux only; elsewhere it does nothing.
+func EndCommands(leader int) { endCommands(leader) }
+
+// HideFromCommands closes the files of this program below /proc to the other programs of the same user. Linux only.
+func HideFromCommands() error { return hideFromCommands() }

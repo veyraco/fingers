@@ -54,7 +54,8 @@ Built as well: `engine/lifecycle` proves, parks and ends a run, `engine/recovery
 `engine/sandbox` is a run's side of its sandbox and `engine/script` runs the scripts of an agent. `shard`
 holds the leases, `prompt` builds the prompt, `session` keeps sessions, `ee/saving` holds token saving under its own
 licence, and `sim` and `fake` are the simulator and the fakes that prove the rest. `rpc` is managed RPC, and
-`local` holds the store, the model path and the tools of `cmd/fingers`.
+`local` holds the store, the model path and the tools of `cmd/fingers`, and `local/mcp` its
+[client for tool servers](docs/built/FX-152.md).
 The rules on who may import whom are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What a platform brings
