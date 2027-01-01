@@ -15,7 +15,7 @@ import (
 // The rule that an answer asks for every call: code of the sandbox does not run, a read runs, a change becomes a card whose
 // arguments are the canonical bytes of its digest, and nothing runs behind a card.
 func TestAnswerRule(t *testing.T) {
-	a := &actor{rc: port.RunContext{OrderKind: core.OrderKindAnswer}}
+	a := &actor{e: &Engine{c: Config{Turns: 200}}, rc: port.RunContext{OrderKind: core.OrderKindAnswer}}
 	a.loop.turn = 1
 	planned := func(effect core.EffectKind, sandbox, script bool) toolcall.Planned {
 		return toolcall.Planned{Plan: port.ToolPlan{
@@ -32,6 +32,11 @@ func TestAnswerRule(t *testing.T) {
 	}
 	if got := a.answerRule(planned(core.EffectReads, false, false)); got != nil {
 		t.Errorf("a read: %+v", got)
+	}
+	asks := planned(core.EffectReads, false, false)
+	asks.Plan.Approval = port.ApprovalAskPerson
+	if got := a.answerRule(asks); got == nil || got.Text != notRun || got.EndRun || got.details != nil {
+		t.Errorf("a read that needs a yes: %+v", got)
 	}
 	got := a.answerRule(planned(core.EffectNotRepeatable, false, false))
 	if got == nil || got.Text != texts.Get("engine/answer_card.txt") || !got.EndRun {

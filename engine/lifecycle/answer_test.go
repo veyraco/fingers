@@ -90,35 +90,92 @@ func TestAChangingCallOfAnAnswerBecomesACard(t *testing.T) {
 	}
 }
 
-// The twelfth step of an answer is sent without tools, and a call that the model makes there all the same does not run. The
-// run then ends at its limit: it is not done.
-func TestTheLastStepOfAnAnswerHasNoTools(t *testing.T) {
-	play(t, 1, 5*time.Minute, []fake.Tool{looks(), sets()}, func(r *rig) func() {
+// A read that needs the yes of a person does not run in an answer and is not waited for: the model is told so and answers
+// from what it has.
+func TestAReadThatNeedsAYesDoesNotRunInAnAnswer(t *testing.T) {
+	peeks := tool("peek", core.EffectReads)
+	peeks.AskPerson = true
+	play(t, 2, 5*time.Minute, []fake.Tool{peeks}, func(r *rig) func() {
 		r.add("a", 1)
 		j := answering(r)
-		var script []fake.Answer
-		for i := range 11 {
-			script = append(script, r.says("look>"+strconv.Itoa(i)))
-		}
-		check(r.script.Add(append(script, r.says("set>1"))...))
+		check(r.script.Add(r.says("peek>a"), r.says(allDone)))
 		return func() {
-			j.ended(core.OutcomeLimit, core.OrderNotFinished, "")
-			requests := r.script.Requests()
-			if len(requests) != 12 {
-				t.Fatalf("%d steps, want 12", len(requests))
+			j.answered()
+			if got := j.kinds(); got != "open answer results answer close" {
+				t.Errorf("the journal is %s", got)
 			}
-			for i, req := range requests {
-				if got := req.Options.NoTools; got != (i == 11) {
-					t.Errorf("step %d: no tools is %v", i+1, got)
+			if n := len(r.parks); n != 0 {
+				t.Errorf("the run parked %d times", n)
+			}
+			if got := r.host.Updates.Of(j.rc.Org, j.rc.Task); len(got) != 0 {
+				t.Errorf("the Updates are %+v", got)
+			}
+		}
+	})
+}
+
+// The last step of an answer, the twelfth or the last that the configuration allows, is sent without tools, and a call
+// that the model makes there all the same does not run. The run then ends at its limit: it is not done.
+func TestTheLastStepOfAnAnswerHasNoTools(t *testing.T) {
+	for name, c := range map[string]struct{ turns, steps int }{
+		"by its own limit":        {steps: 12},
+		"by the configured limit": {turns: 3, steps: 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 1, 5*time.Minute, []fake.Tool{looks(), sets()}, func(r *rig) func() {
+				r.turns = c.turns
+				r.add("a", 1)
+				j := answering(r)
+				var script []fake.Answer
+				for i := range c.steps - 1 {
+					script = append(script, r.says("look>"+strconv.Itoa(i)))
 				}
+				check(r.script.Add(append(script, r.says("set>1"))...))
+				return func() {
+					j.ended(core.OutcomeLimit, core.OrderNotFinished, "")
+					requests := r.script.Requests()
+					if len(requests) != c.steps {
+						t.Fatalf("%d steps, want %d", len(requests), c.steps)
+					}
+					for i, req := range requests {
+						if got := req.Options.NoTools; got != (i == c.steps-1) {
+							t.Errorf("step %d: no tools is %v", i+1, got)
+						}
+					}
+					cards, err := engine.Cards(j.entries())
+					check(err)
+					if n := len(r.host.Owner.Changes()); n != 0 || len(cards) != 0 {
+						t.Errorf("%d changes and %d cards of a call of the last step", n, len(cards))
+					}
+					if got := j.order().Evidence; len(got) != 0 {
+						t.Errorf("the evidence is %s", got)
+					}
+				}
+			})
+		})
+	}
+}
+
+// A copy dies after it wrote the answer with a changing call and before it wrote the results. Nothing was sent and no
+// change row was written, so the next copy makes the card and the answer is done, whatever an owner could say of the key.
+func TestAnAnswerIsTakenOverBeforeItsResults(t *testing.T) {
+	play(t, 2, 10*time.Minute, []fake.Tool{sets()}, func(r *rig) func() {
+		r.unsure = true
+		r.add("a", 1)
+		r.w.OnPoint("a", "toolcall/written", kernel.KillHere())
+		r.addAfterDeath("b", 2)
+		j := answering(r)
+		check(r.script.Add(r.says("set>1")))
+		return func() {
+			if !r.w.Killed("a") {
+				t.Fatal("the first copy lives")
 			}
-			cards, err := engine.Cards(j.entries())
-			check(err)
-			if n := len(r.host.Owner.Changes()); n != 0 || len(cards) != 0 {
-				t.Errorf("%d changes and %d cards of a call of the last step", n, len(cards))
+			j.answered(`set {"id":"1"}`)
+			if got := j.changes(); len(got) != 0 {
+				t.Errorf("the change rows are %v", got)
 			}
-			if got := j.order().Evidence; len(got) != 0 {
-				t.Errorf("the evidence is %s", got)
+			if n := len(r.script.Requests()); n != 1 {
+				t.Errorf("%d steps, want 1", n)
 			}
 		}
 	})
@@ -161,11 +218,12 @@ func TestACutAnswerIsNotDone(t *testing.T) {
 // most one step that has no tools, and no other card.
 func TestAnAnswerIsTakenOver(t *testing.T) {
 	for name, c := range map[string]struct {
-		call  string
-		cards []string
+		call, then string
+		cards      []string
 	}{
-		"after a read": {call: "look>a"},
-		"after a card": {call: "set>1", cards: []string{`set {"id":"1"}`}},
+		"after a read": {call: "look>a", then: allDone},
+		// The model calls a tool in the step without tools: the call does not run, and that step was the last one.
+		"after a card": {call: "set>1", then: "look>b", cards: []string{`set {"id":"1"}`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 2, 10*time.Minute, []fake.Tool{looks(), sets()}, func(r *rig) func() {
@@ -173,7 +231,7 @@ func TestAnAnswerIsTakenOver(t *testing.T) {
 				r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(3)) // behind the results of the first turn
 				r.addAfterDeath("b", 2)
 				j := answering(r)
-				check(r.script.Add(r.says(c.call), r.says(allDone)))
+				check(r.script.Add(r.says(c.call), r.says(c.then)))
 				return func() {
 					if !r.w.Killed("a") {
 						t.Fatal("the first copy lives")
