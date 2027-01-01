@@ -80,11 +80,11 @@ func TestPlanKeyNeedsAPerson(t *testing.T) {
 // TestRecordOfAPlan: only a connection of a plan gets the three switches.
 func TestRecordOfAPlan(t *testing.T) {
 	m := model{Family: openairesponses.Name}
-	if r := m.record(); r.NoMaxOutput || r.NoCacheRetention || r.ToolsAsNamespaces {
+	if r := m.record(); r.Switches.NoMaxOutput || r.Switches.NoCacheRetention || r.Switches.ToolsAsNamespaces {
 		t.Errorf("a key has the switches of a plan: %+v", r.Switches)
 	}
 	m.SignIn = signInPlan
-	if r := m.record(); !r.NoMaxOutput || !r.NoCacheRetention || !r.ToolsAsNamespaces {
+	if r := m.record(); !r.Switches.NoMaxOutput || !r.Switches.NoCacheRetention || !r.Switches.ToolsAsNamespaces {
 		t.Errorf("a plan has not its switches: %+v", r.Switches)
 	}
 }
