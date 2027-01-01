@@ -418,9 +418,10 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 }
 
 // say gives the agent one message and waits until its run is over. The end of ctx stops the run.
-func (t *talk) say(ctx context.Context, text string) error {
+func (t *talk) say(ctx context.Context, text string, images ...rpc.Image) error {
 	err := t.Send(ctx, rpc.Message{
-		Mode: rpc.Prompt, Text: text, Accepted: func(rpc.Disposition, *rpc.Memory) *rpc.Memory { return nil },
+		Mode: rpc.Prompt, Text: text, Images: images,
+		Accepted: func(rpc.Disposition, *rpc.Memory) *rpc.Memory { return nil },
 	})
 	if err != nil {
 		return err
@@ -439,6 +440,10 @@ func runTask(ctx context.Context, cfg config, in io.Reader, out, errs io.Writer)
 }
 
 func (p parts) runTask(ctx context.Context, cfg *config, link *terminal) error {
+	pictures, err := readPictures(cfg.pictures) // before anything starts, so a refusal costs nothing
+	if err != nil {
+		return err
+	}
 	t, end, err := p.begin(ctx, cfg, link)
 	if err != nil {
 		return err
@@ -450,7 +455,7 @@ func (p parts) runTask(ctx context.Context, cfg *config, link *terminal) error {
 		}
 	}
 	stop := link.startClock(t)
-	err = t.say(ctx, strings.Join(cfg.rest, " "))
+	err = t.say(ctx, strings.Join(cfg.rest, " "), pictures...)
 	stop()
 	err = errors.Join(err, end())
 	answer, fault := link.outcome()
@@ -479,7 +484,7 @@ func chat(ctx context.Context, cfg config, in io.Reader, out, errs io.Writer) er
 	return onThisMachine.chat(ctx, &cfg, link, lines)
 }
 
-// chat takes every line as a message until the input or ctx ends. A failed answer is told, and the conversation goes on.
+// chat takes every line as a message until the input or ctx ends, but for the line that adds a picture (picture.go). A failed answer is told, and the conversation goes on.
 func (p parts) chat(ctx context.Context, cfg *config, link *terminal, lines *typed) error {
 	link.each = true
 	first := cfg.Models[0]
@@ -501,11 +506,17 @@ func (p parts) chat(ctx context.Context, cfg *config, link *terminal, lines *typ
 	if link.meter != nil {
 		reached = link.meter.Done()
 	}
-	var next []string // lines that were typed and are messages of their own
+	var next []chatMessage // what was typed and is a message of its own
+	held := &attachments{model: first, link: link}
+	defer held.unsent()
 	started, received := false, uint64(0)
 	// over ends the chat at a limit. No line that was typed is left without a word.
 	over := func() error {
-		for _, line := range append(next, unread(lines)...) {
+		for _, message := range next {
+			held.images = append(held.images, message.images...)
+			link.notSent(message.text)
+		}
+		for _, line := range unread(lines) {
 			link.notSent(line)
 		}
 		return errors.Join(link.limited(cfg.session), end())
@@ -514,13 +525,14 @@ func (p parts) chat(ctx context.Context, cfg *config, link *terminal, lines *typ
 		if link.Stopped() {
 			return over()
 		}
-		var line string
+		var message chatMessage
 		if len(next) > 0 {
-			line, next = next[0], next[1:]
+			message, next = next[0], next[1:]
 		} else {
 			if link.person != nil {
 				link.say("\n> ")
 			}
+			var line string
 			var ok bool
 			select {
 			case <-ctx.Done():
@@ -533,12 +545,16 @@ func (p parts) chat(ctx context.Context, cfg *config, link *terminal, lines *typ
 				}
 				received++
 			}
-		}
-		if strings.TrimSpace(line) == "" {
-			continue
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			if !link.Stopped() && held.take(line) {
+				continue
+			}
+			message = held.message(line)
 		}
 		if link.Stopped() {
-			next = append([]string{line}, next...)
+			next = append([]chatMessage{message}, next...)
 			return over()
 		}
 		if !started {
@@ -546,11 +562,11 @@ func (p parts) chat(ctx context.Context, cfg *config, link *terminal, lines *typ
 		}
 		var err error
 		if link.routed {
-			var later []string
-			later, err = link.converse(ctx, t, lines, line, &received)
+			var later []chatMessage
+			later, err = link.converse(ctx, t, lines, message, &received, held)
 			next = append(next, later...)
 		} else {
-			err = t.say(ctx, line)
+			err = t.say(ctx, message.text, message.images...)
 		}
 		if err != nil {
 			return errors.Join(err, end())
