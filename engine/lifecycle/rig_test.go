@@ -168,7 +168,7 @@ func (r *rig) add(name string, id byte) *member {
 		Sealer: sealer, State: state, Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families,
 		Model: m.ports.Model, Tools: gateway, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
 		Opening: r.opening,
-		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
+		Tokens:  m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
 		Hooks:  engine.Hooks{Lifecycle: life, Recovery: recovering{r, m, sealer}},
 		Orders: orders{}, Scripts: r.scripts,
 	})
