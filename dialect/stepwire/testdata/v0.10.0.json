@@ -1,0 +1,18 @@
+{
+  "requests": [],
+  "trailers": [],
+  "errors": [
+    {
+      "name": "renewed",
+      "value": "{\"code\":\"renewed\",\"answer_started\":false}"
+    },
+    {
+      "name": "a plan that is used up, with its reset time",
+      "value": "{\"code\":\"cap_reached\",\"answer_started\":false,\"plan\":true,\"resets_at_ms\":1798812000000}"
+    },
+    {
+      "name": "a plan that is used up, without a reset time",
+      "value": "{\"code\":\"cap_reached\",\"answer_started\":false,\"plan\":true}"
+    }
+  ]
+}

@@ -54,6 +54,7 @@ type rig struct {
 	watch  func(core.RunID, Event)
 	copies []*member
 	calls  int                  // the calls that says made
+	sentAt []time.Duration      // when each model step was sent, by the steady clock of its copy
 	parks  []runstate.ParkInput // that the store of the rows took
 	deaf   bool                 // no tool notices the end of its context
 	gap    uint32               // the usual gap between two requests, as the manifests of place name it
@@ -270,6 +271,7 @@ type guardedModel struct {
 func (g guardedModel) Step(ctx context.Context, req port.StepRequest) (port.StepStream, error) {
 	g.r.may(g.m, "a model step")
 	g.r.note("model %s try %d", req.Conn.Model, req.Try)
+	g.r.sentAt = append(g.r.sentAt, g.m.rt.Steady())
 	return g.ModelStepper.Step(ctx, req)
 }
 

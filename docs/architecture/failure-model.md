@@ -13,7 +13,7 @@ each. Decisions: FG25, FG29 to FG31, FG33, FG57 to FG59, RC74, RC113, AD21.
 | A copy freezes and wakes late | Its writes change nothing, because the epoch has moved on | Nothing |
 | A copy is updated | It gives its shards away at the end of a turn | Nothing |
 | The provider's stream breaks | The answer is thrown away and asked again, then on the next model of the run's list; then the run parks | Part of an answer |
-| The account at the provider is used up, its credential is refused, or it does not know the model | The run parks and the note says what a person has to put right. No other model is asked | Nothing |
+| The account at the provider is used up, its credential is refused, or it does not know the model | The run parks and the note says what a person has to put right. No other model is asked. For a used-up plan, or an account with a reset time, the park of a job has a due time instead: the run is looked at again then, and a person may wake it before | Nothing |
 | A sandbox dies | A new one starts from the last saved files. The model is told, and a command that was running is not run again | Files changed since then |
 | A sandbox dies, and then the copy | What became of each command that may not run twice stands in its row before the run gets another sandbox. So the next holder does not send it again ([sandbox.md](sandbox.md)) | As when the sandbox dies |
 | Memory is late | The run goes on without it, and the model is told | Nothing |

@@ -24,6 +24,7 @@ func TestEveryStepErrorTellsWhetherTheAnswerHadStarted(t *testing.T) {
 			ErrCut{Started: started},
 			ErrCapReached{Started: started},
 			ErrAuthFailed{Started: started},
+			ErrRenewed{Started: started},
 			ErrUnknownModel{Started: started},
 		} {
 			var step StepError

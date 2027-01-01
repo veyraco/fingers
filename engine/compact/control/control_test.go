@@ -718,6 +718,43 @@ func TestTheOwnModelNeedsAPerson(t *testing.T) {
 	}
 }
 
+// A summary that meets a renewed credential is asked once more, and a second renewal is a refused credential.
+func TestASummaryAndARenewedCredential(t *testing.T) {
+	for renewals, parks := range map[int]bool{1: false, 2: true} {
+		t.Run(fmt.Sprint(renewals), func(t *testing.T) {
+			play(t, 5*time.Minute, setup{body: large, models: []port.ConnectionRef{fake.ModelOpenAI()}}, func(r *rig) {
+				r.looks(15)
+				r.says("All is tidy.")
+				for range renewals {
+					check(r.model.summary.Add(fake.Answer{Refuse: port.ErrRenewed{}}))
+				}
+				r.summarizes("Short.")
+			}, func(r *rig) {
+				if n := len(r.questions()); n != 2 {
+					t.Errorf("%d questions for a summary, want 2", n)
+				}
+				row := r.row()
+				if parked := row.State == core.RunParked && row.ParkReason == core.ParkModelConnection; parked != parks {
+					t.Errorf("the run is %s with the reason %s", row.State, row.ParkReason)
+				}
+				if !parks {
+					r.hasEnded(core.OutcomeFinished)
+					// The try that met the renewal sent nothing that was answered: it is no call of the compaction.
+					done := entries[*journalv1.Compacted](r, journal.KindCompacted)
+					if len(done) != 1 {
+						t.Fatalf("%d compactions", len(done))
+					}
+					calls := done[0].GetCalls()
+					if len(calls) != 1 {
+						t.Errorf("the entry has the calls %v, want one", calls)
+					}
+					r.totalsCountCalls(calls)
+				}
+			})
+		})
+	}
+}
+
 // A cheaper model that only writes summaries never parks the run (WD44). The run's own model writes the summary, the report names
 // the error, and after an error that a person has to put right that model is not asked again in this run.
 func TestTheCheaperModelIsRefused(t *testing.T) {
