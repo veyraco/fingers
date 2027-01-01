@@ -8,12 +8,13 @@ compaction and context control and the tools of this machine behind three comman
 | --- | --- |
 | `fingers run [flags] <task>` | One task to its end. The last answer goes to standard output, everything else to standard error |
 | `fingers run -json [flags] <task>` | The same, with every event as one line of JSON. The first line is the header of the session |
-| `fingers chat [flags]` | A conversation, one line at a time |
+| `fingers chat [flags]` | A conversation, one line at a time. What is typed while the agent works steers it ([FX-150](FX-150.md)) |
 | `fingers rpc -managed [flags]` | Another program leads the agent over standard input and output |
 | `fingers session show <file>` | The conversation of a session file, as text |
 | `fingers session export [-out <file>] <file>` | A clean session file of the newest version. It never replaces a file, and refuses a damaged one |
 
-The exit code is 0, 1 when something failed, and 2 when the command line or the settings are wrong.
+The exit code is 0, 1 when something failed, 2 when the command line or the settings are wrong, and 3 when a limit of the person ended
+`run` or `chat` ([FX-150](FX-150.md)).
 
 ## Settings
 
@@ -35,6 +36,7 @@ settings, no extension and no package. A member that the file format does not kn
 
 `key_env` names the variable with the key and never holds the key. The prices are US dollars for a million tokens; without them the
 cost is not known. Other members: `work_dir` (for `run` and `chat`; the managed mode works in `configure.workspace`), `shell`, `env`, `saver`, and for a model `compact_at` and `max_tokens_field`.
+The limits `max_time`, `max_cost_usd` and `max_model_calls` of `run` and `chat` are described in [FX-150](FX-150.md).
 `-unattended` is a flag and no setting, so that somebody says it at every start.
 
 ## What was built
@@ -172,6 +174,5 @@ replace, so in the first run the engine slept on one clock and measured on the o
 - **On macOS the commands of a tool host that was killed go on**, and everywhere a command that began a session of its own.
 - **`session.CarryObjects`** ([FX-31c](FX-31c.md)) is not called: a job gets the conversation before it as blocks in memory and not as
   bodies of its journal, so no line of it has to fit into an entry.
-- **`run` and `chat` have no limits** for cost or time, and `chat` cannot steer an active run.
 - The differences from the old code are [DV-73](../../conformance/DEVIATIONS.md#dv-73).
 - **Sub-agents in the process** (DV-14) and the browser: neither is there, and `hello` does not announce them.

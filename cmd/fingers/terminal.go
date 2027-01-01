@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/veyraco/fingers/conformance/texts"
@@ -28,8 +29,9 @@ const maxTyped = 1 << 20
 // typed are the lines of standard input. One task reads them all the time, so what was typed before a question can be told from
 // the answer to it.
 type typed struct {
-	lines chan string // closed at the end of the input
-	err   error       // why it ended; read after the end of lines
+	read  atomic.Uint64 // the lines that were read from the input, counted before each is put into lines
+	lines chan string   // closed at the end of the input
+	err   error         // why it ended; read after the end of lines
 }
 
 func readTyped(in io.Reader) *typed {
@@ -39,6 +41,7 @@ func readTyped(in io.Reader) *typed {
 		s := bufio.NewScanner(in)
 		s.Buffer(nil, maxTyped)
 		for s.Scan() {
+			t.read.Add(1)
 			t.lines <- s.Text()
 		}
 		t.err = s.Err()
@@ -76,6 +79,8 @@ type terminal struct {
 	person     *typed // nil: nobody can answer
 	hide       func([]byte) []byte
 	words      func(string) string // of a sign-in, for the codes of a stream error; nil: none
+	meter      *rpc.Meter          // the limits of the person; nil: none
+	routed     bool                // chat reads the lines, also the answer to a question (steer.go)
 
 	asking sync.Mutex // one question at a time
 
@@ -84,6 +89,9 @@ type terminal struct {
 	fault   string // why it failed
 	aborted bool
 	broken  error // of out
+
+	question *question // the open one of a routed terminal
+	gone     bool      // of a routed terminal: the input has ended, so nobody answers any more
 }
 
 // readingTools need no yes. The tool host keeps them in the working folder.
@@ -91,19 +99,26 @@ var readingTools = []string{"read", "grep", "find", "ls"}
 
 // Check implements door.
 func (t *terminal) Check(ctx context.Context, call rpc.ToolCall) rpc.Decision {
+	if t.Stopped() { // also a call that only reads, and also when the person asked for no questions
+		return refused("loop/denied_stopped.txt")
+	}
 	if t.unattended || slices.Contains(readingTools, call.Name) {
 		return rpc.Decision{Args: call.Args}
 	}
 	reason := "loop/denied_not_approved.txt"
 	if t.person != nil {
 		yes, err := t.ask(ctx, call)
-		if yes {
+		if yes && !t.Stopped() {
 			return rpc.Decision{Args: call.Args}
 		}
 		if err != nil {
 			reason = "loop/denied_stopped.txt"
 		}
 	}
+	return refused(reason)
+}
+
+func refused(reason string) rpc.Decision {
 	return rpc.Decision{Refused: strings.Replace(texts.Get("loop/denied.txt"), "{{reason}}", texts.Get(reason), 1)}
 }
 
@@ -114,16 +129,24 @@ func (t *terminal) ask(ctx context.Context, call rpc.ToolCall) (yes bool, err er
 	if err != nil {
 		return false, nil
 	}
+	const shown = "\nThe agent wants to run %s:\n%s\nRun it? [y/N] "
+	if t.routed {
+		return t.askRouted(ctx, shown, visible(call.Name), visible(string(t.hide(arguments))))
+	}
 	t.person.forget()
-	t.say("\nThe agent wants to run %s:\n%s\nRun it? [y/N] ", visible(call.Name), visible(string(t.hide(arguments))))
+	t.say(shown, visible(call.Name), visible(string(t.hide(arguments))))
 	select {
 	case <-ctx.Done():
 		t.say("\n")
 		return false, ctx.Err()
 	case line, ok := <-t.person.lines:
-		line = strings.ToLower(strings.TrimSpace(line))
-		return ok && (line == "y" || line == "yes"), nil
+		return ok && isYes(line), nil
 	}
+}
+
+func isYes(line string) bool {
+	line = strings.ToLower(strings.TrimSpace(line))
+	return line == "y" || line == "yes"
 }
 
 // visible writes every character that a terminal does not show as itself as its number: control characters, the ones that turn
@@ -150,6 +173,7 @@ func (t *terminal) say(format string, args ...any) {
 func (t *terminal) Emit(e rpc.Event) {
 	var fields struct {
 		Message struct {
+			Usage   json.RawMessage `json:"usage"`
 			Role    string          `json:"role"`
 			Content json.RawMessage `json:"content"`
 			Stop    string          `json:"stopReason"`
@@ -170,6 +194,7 @@ func (t *terminal) Emit(e rpc.Event) {
 	case e.Type == "agent_settled":
 		t.aborted = fields.Aborted
 	case e.Type == "message_end" && fields.Message.Role == "assistant":
+		t.count(fields.Message.Usage) // before the calls of the answer are asked about
 		t.last, t.fault = answerText(fields.Message.Content), ""
 		if fields.Message.Stop == "error" {
 			t.fault = cmp.Or(fields.Message.Fault, "the model gave no answer")
@@ -248,6 +273,13 @@ func (t *terminal) outcome() (answer string, err error) {
 	return t.last, nil
 }
 
+// failure returns why the last answer failed, or nothing.
+func (t *terminal) failure() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.fault
+}
+
 // Log implements door.
 func (t *terminal) Log(level, msg string, more map[string]any) {
 	if level != "warn" && level != "error" {
@@ -257,14 +289,20 @@ func (t *terminal) Log(level, msg string, more map[string]any) {
 	t.say("fingers: %s %s\n", msg, visible(string(t.hide(raw))))
 }
 
-// Stopped implements door: there are no limits here.
-func (t *terminal) Stopped() bool { return false }
+// Stopped implements door.
+func (t *terminal) Stopped() bool {
+	if t.meter == nil {
+		return false
+	}
+	reason, _ := t.meter.Reached()
+	return reason != ""
+}
 
 // RequestHeaders implements door.
 func (t *terminal) RequestHeaders() map[string]string { return nil }
 
-// Used implements door. The session has the use in its entries, and there is no limit to hold it against.
-func (t *terminal) Used(rpc.ModelUse) {}
+// Used implements door. The session has the use in its entries; here it counts against the limits.
+func (t *terminal) Used(u rpc.ModelUse) { t.count(u.Usage) }
 
 // header writes the header of the session as the first line of run -json, as a session file has it.
 func (t *terminal) header(h session.Header) error {
@@ -313,6 +351,9 @@ func watched(in io.Reader, errs io.Writer) bool {
 
 func newTerminal(cfg *config, in io.Reader, out, errs io.Writer) *terminal {
 	t := &terminal{out: out, errs: errs, json: cfg.json, unattended: cfg.unattended, hide: hiderOf(cfg.Models, os.Getenv)}
+	if cfg.limits != (rpc.Limits{}) {
+		t.meter = rpc.NewMeter(cfg.limits)
+	}
 	if watched(in, errs) {
 		t.person = readTyped(in)
 	}
@@ -408,8 +449,18 @@ func (p parts) runTask(ctx context.Context, cfg *config, link *terminal) error {
 			return errors.Join(err, end())
 		}
 	}
-	err = errors.Join(t.say(ctx, strings.Join(cfg.rest, " ")), end())
+	stop := link.startClock(t)
+	err = t.say(ctx, strings.Join(cfg.rest, " "))
+	stop()
+	err = errors.Join(err, end())
 	answer, fault := link.outcome()
+	if reached := link.limited(cfg.session); reached != nil {
+		// The stop of the run is the work of the limit; a failure of the model is told beside it.
+		if link.failure() == "" {
+			fault = nil
+		}
+		fault = errors.Join(reached, fault)
+	}
 	if !cfg.json && answer != "" {
 		if _, wrote := io.WriteString(link.out, plain(answer)+"\n"); wrote != nil {
 			err = errors.Join(err, wrote)
@@ -443,27 +494,75 @@ func (p parts) chat(ctx context.Context, cfg *config, link *terminal, lines *typ
 	if err != nil {
 		return err
 	}
-	for {
-		if link.person != nil {
-			link.say("\n> ")
+	link.routed = link.person != nil
+	stop := func() {} // of the clock, from the first message on
+	defer func() { stop() }()
+	var reached <-chan struct{} // of a limit; nil: there is none
+	if link.meter != nil {
+		reached = link.meter.Done()
+	}
+	var next []string // lines that were typed and are messages of their own
+	started, received := false, uint64(0)
+	// over ends the chat at a limit. No line that was typed is left without a word.
+	over := func() error {
+		for _, line := range append(next, unread(lines)...) {
+			link.notSent(line)
 		}
-		select {
-		case <-ctx.Done():
-			return end()
-		case line, ok := <-lines.lines:
-			if !ok {
-				return errors.Join(lines.err, end())
+		return errors.Join(link.limited(cfg.session), end())
+	}
+	for {
+		if link.Stopped() {
+			return over()
+		}
+		var line string
+		if len(next) > 0 {
+			line, next = next[0], next[1:]
+		} else {
+			if link.person != nil {
+				link.say("\n> ")
 			}
-			if strings.TrimSpace(line) == "" {
+			var ok bool
+			select {
+			case <-ctx.Done():
+				return end()
+			case <-reached:
 				continue
-			}
-			if err := t.say(ctx, line); err != nil {
-				return errors.Join(err, end())
-			}
-			if _, fault := link.outcome(); fault != nil {
-				if link.broken != nil {
-					return errors.Join(fault, end())
+			case line, ok = <-lines.lines:
+				if !ok {
+					return errors.Join(lines.err, end())
 				}
+				received++
+			}
+		}
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if link.Stopped() {
+			next = append([]string{line}, next...)
+			return over()
+		}
+		if !started {
+			started, stop = true, link.startClock(t)
+		}
+		var err error
+		if link.routed {
+			var later []string
+			later, err = link.converse(ctx, t, lines, line, &received)
+			next = append(next, later...)
+		} else {
+			err = t.say(ctx, line)
+		}
+		if err != nil {
+			return errors.Join(err, end())
+		}
+		if ctx.Err() != nil {
+			return end()
+		}
+		if _, fault := link.outcome(); fault != nil {
+			if link.broken != nil {
+				return errors.Join(fault, end())
+			}
+			if !link.Stopped() || link.failure() != "" {
 				link.say("fingers: %s\n", fault)
 			}
 		}
