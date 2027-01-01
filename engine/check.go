@@ -124,7 +124,11 @@ type use struct {
 // limit is told once.
 func (a *actor) limits(turns core.Turn) ([]message, error) {
 	c := &a.e.c
-	uses := []use{{prompt.TurnLimit, LimitTurns, float64(turns) / float64(c.Turns), int(turns) >= c.Turns}}
+	most := c.Turns
+	if a.answers() {
+		most = min(most, answerSteps)
+	}
+	uses := []use{{prompt.TurnLimit, LimitTurns, float64(turns) / float64(most), int(turns) >= most}}
 	for _, t := range a.times() {
 		if t.most > 0 {
 			uses = append(uses, use{prompt.TimeLimit, LimitTime, float64(t.used) / float64(t.most), t.used >= t.most})
@@ -167,9 +171,13 @@ func (a *actor) times() [2]spentTime {
 	if a.row.Attempt == 1 {
 		own += a.spent // every closed interval of the order is one of this run
 	}
+	longest := time.Duration(a.order.LongestRunSeconds) * time.Second
+	if a.answers() && (longest <= 0 || longest > answerTime) {
+		longest = answerTime
+	}
 	return [2]spentTime{
 		{max(a.spent+here-time.Duration(a.lost.Load()), 0), time.Duration(a.order.CapActiveSeconds) * time.Second},
-		{max(own-time.Duration(a.ranLost.Load()), 0), time.Duration(a.order.LongestRunSeconds) * time.Second},
+		{max(own-time.Duration(a.ranLost.Load()), 0), longest},
 	}
 }
 

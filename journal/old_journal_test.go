@@ -49,22 +49,23 @@ func oldJournal(t *testing.T) (journal.Ref, []journal.Entry, []byte) {
 }
 
 // A journal from before a field was added is read, packed and unpacked without a difference, for ever: a field is only added,
-// and no reader may ask for it. The one exception is the reserved kind 12: the old journal has an entry of it, so it is
-// refused as a whole. Everything else of it is read here with an empty flags entry at that position, which keeps the chain.
+// and no reader may ask for it. The exceptions are the reserved kinds 7 and 12: the old journal has an entry of each, so it
+// is refused as a whole. Everything else of it is read here with an empty flags entry at those positions, which keeps the
+// chain.
 func TestAnOlderJournalIsRead(t *testing.T) {
 	ref, old, record := oldJournal(t)
 	asWritten, b, kinds := newBook(t, ref), newBook(t, ref), map[journal.Kind]bool{}
-	reserved := -1
+	reserved := 0
 	for i, e := range old {
 		asWritten.plain(e.Pos.Epoch, e.Kind, e.Body)
-		if e.Kind == journal.Kind(12) {
-			reserved, old[i].Kind, old[i].Body = i, journal.KindFlags, []byte{}
+		if e.Kind == journal.Kind(7) || e.Kind == journal.Kind(12) {
+			reserved, old[i].Kind, old[i].Body = reserved+1, journal.KindFlags, []byte{}
 		}
 		b.plain(old[i].Pos.Epoch, old[i].Kind, old[i].Body)
 		kinds[old[i].Kind] = true
 	}
-	if reserved < 0 {
-		t.Fatal("the old journal has no entry of kind 12")
+	if reserved != 2 {
+		t.Fatal("the old journal has no entry of both reserved kinds")
 	}
 	if _, _, err := journal.Load(t.Context(), asWritten.st, asWritten.sealer, ref); !errors.Is(err, journal.ErrBody) ||
 		!strings.Contains(err.Error(), "reserved") {
@@ -100,20 +101,22 @@ func TestAnOlderJournalIsRead(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("packed again the record has %d lines, want %d", len(got), len(want))
 	}
-	flags := -1 // the line of the entry that stands in for the one of kind 12
+	var flags []int // the lines of the entries that stand in for those of the reserved kinds
 	for i := range min(len(got), len(want)) {
-		if strings.Contains(want[i], `"kind":12,`) {
-			flags = i
+		if strings.Contains(want[i], `"kind":7,`) || strings.Contains(want[i], `"kind":12,`) {
+			flags = append(flags, i)
 			continue
 		}
 		if got[i] != want[i] {
 			t.Errorf("line %d of the record\n got %s\nwant %s", i+1, got[i], want[i])
 		}
 	}
-	if flags < 0 || len(got) != len(want) {
+	if len(flags) != 2 || len(got) != len(want) {
 		t.Fatal("the packed record cannot be compared line by line")
 	}
-	want[flags] = got[flags]
+	for _, i := range flags {
+		want[i] = got[i]
+	}
 	unpacked, err := unpack(t, ref, []byte(strings.Join(want, "\n")))
 	if err != nil {
 		t.Fatal(err)

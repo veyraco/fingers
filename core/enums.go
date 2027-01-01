@@ -232,10 +232,13 @@ const (
 	OrderKindSetup OrderKind = 2
 	// OrderKindTrial is a trial; its changing tools are answered by stand-ins (RC73).
 	OrderKindTrial OrderKind = 3
+	// OrderKindAnswer is the run that answers one message of a person in a chat or at a mention (FG9). It reads, and
+	// ends with a text or with a card: it changes nothing, has no deliverable and no proof, and never waits.
+	OrderKindAnswer OrderKind = 4
 )
 
 // String returns the name used in logs.
-func (k OrderKind) String() string { return enumName(uint8(k), "job", "setup", "trial") }
+func (k OrderKind) String() string { return enumName(uint8(k), "job", "setup", "trial", "answer") }
 
 // RunKind is the run kind claim of W62. Only production runs write for real.
 type RunKind uint8

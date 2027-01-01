@@ -69,7 +69,18 @@ func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, e
 	if err != nil {
 		return after(err), err
 	}
-	proof, err := l.prove(ctx, r, order)
+	var proof port.ProofResult
+	if rc.OrderKind == core.OrderKindAnswer {
+		// No check is asked and the evidence names no proof (kind zero): an answer is never proved work. It is through when the model
+		// ended it, or made a card; half an answer goes back like a missing point of a job.
+		if !cutOff(r.LastStop()) {
+			done := ending{outcome: core.OutcomeFinished, state: core.OrderDone, report: report(entries)}
+			return l.close(ctx, r, done, 0)
+		}
+		proof = port.ProofResult{State: port.ProofMissing, Points: []string{texts.Get("engine/answer_unfinished.txt")}}
+	} else {
+		proof, err = l.prove(ctx, r, order)
+	}
 	switch {
 	case errors.Is(err, errSilentCheck):
 		return l.waitForCheck(ctx, r, entries, err)

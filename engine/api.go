@@ -422,6 +422,8 @@ type Refusal struct {
 	// earlier attempt, the model then reads the text engine/earlier_payment.txt, which names them, in place of Text. A call
 	// that gets neither a yes nor this refusal waits again: no answer is never a yes.
 	Declined bool
+
+	details []byte // the card of a call of an answer (Card)
 }
 
 // WakeReason says why somebody wakes a run (FP10). The numbers are those of the engine service.

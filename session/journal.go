@@ -66,7 +66,7 @@ const (
 // session has entries already. A later root begins a new tree, as it did in its file.
 //
 // The session is for reading and going on, not for resuming the run: positions, keys, digests,
-// flags, parks, totals and the entries of a vendor's SDK are not in it. It has no system
+// flags, parks and totals are not in it. It has no system
 // prompt, because a journal holds the hash of its manifest only. Images and results that the
 // journal only names are replaced by a text (DV-46); FromRunRecord can put them in their place. A
 // carried entry has no such text: one whose picture is an object (CarryObjects) ends the export with
@@ -242,10 +242,10 @@ func (x *exporter) entry(ctx context.Context, kind journal.Kind, plain []byte) e
 			return err
 		}
 		return x.carried(ctx, &m)
-	case journal.Kind(12): // reserved: refused with the error of the journal, which says why
+	case journal.Kind(7), journal.Kind(12): // reserved: refused with the error of the journal, which says why
 		_, err := journal.DecodeBody(kind, plain)
 		return err
-	case journal.KindFlags, journal.KindSDK, journal.KindPark, journal.KindClose, journal.KindScriptCalls:
+	case journal.KindFlags, journal.KindPark, journal.KindClose, journal.KindScriptCalls:
 		return nil // the model never saw them
 	}
 	return fmt.Errorf("unknown kind %d", kind)
