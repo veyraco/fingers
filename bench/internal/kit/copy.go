@@ -618,8 +618,8 @@ type records struct {
 	change func(*port.ModelRecord)
 }
 
-func (d records) Model(ctx context.Context, c port.ConnectionRef) (port.ModelRecord, error) {
-	record, err := d.Definitions.Model(ctx, c)
+func (d records) Model(ctx context.Context, m port.ManifestRef, c port.ConnectionRef) (port.ModelRecord, error) {
+	record, err := d.Definitions.Model(ctx, m, c)
 	if err == nil && d.change != nil {
 		d.change(&record)
 	}

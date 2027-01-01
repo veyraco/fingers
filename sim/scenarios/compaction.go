@@ -30,8 +30,8 @@ const (
 // small gives every model the window of this scenario.
 type small struct{ port.Definitions }
 
-func (d small) Model(ctx context.Context, c port.ConnectionRef) (port.ModelRecord, error) {
-	m, err := d.Definitions.Model(ctx, c)
+func (d small) Model(ctx context.Context, ref port.ManifestRef, c port.ConnectionRef) (port.ModelRecord, error) {
+	m, err := d.Definitions.Model(ctx, ref, c)
 	m.Window, m.CompactAt, m.MaxOutput = window, 0, 1000
 	return m, err
 }

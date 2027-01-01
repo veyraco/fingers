@@ -118,7 +118,7 @@ type external struct {
 func newExternal(a *actor, entries []journal.Entry) (*external, error) {
 	x := &external{actor: a, known: map[string]bool{}, uncovered: map[string]bool{}}
 	if err := a.patiently("engine/prefix", func(ctx context.Context) (err error) {
-		a.model, err = a.e.d.Defs.Model(ctx, a.conn)
+		a.model, err = a.e.d.Defs.Model(ctx, a.rc.Manifest, a.conn)
 		return err
 	}); err != nil {
 		return nil, err

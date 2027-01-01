@@ -126,9 +126,18 @@ func (a *actor) resumePool(c port.ConnectionRef, pool string) {
 	}
 }
 
-// Route implements ContextRun.
+// Route implements ContextRun. When the definitions are away or unreadable, the run parks at the hook's next return,
+// also when the hook goes on without the record.
 func (a *actor) Route(ctx context.Context, c port.ConnectionRef) (dialect.ModelRecord, error) {
-	model, err := a.e.d.Defs.Model(ctx, c)
+	model, err := a.record(ctx, c)
+	if undefined(err) {
+		a.broken = err
+	}
+	return a.pooled(c, model, err)
+}
+
+// pooled puts the pool of the run, if it has one for the pair, into the record.
+func (a *actor) pooled(c port.ConnectionRef, model dialect.ModelRecord, err error) (dialect.ModelRecord, error) {
 	if p, ok := a.pools[c]; ok && err == nil {
 		model = inPool(model, p)
 	}

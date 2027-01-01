@@ -395,3 +395,26 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | A panic ends one run, or less | `TestPanicEndsOneRun` |
 | A result too large for an entry becomes an object, and the request has it whole after a resume | `TestLargeResults` |
 | A run that waited under memory pressure sends the same bytes as before | `TestConversationIsDropped` |
+
+## What the source of the definitions must do
+
+`port.Definitions` is the host's reader of agent definitions, text layers and the model catalogue. The kit
+`conformance/kits/definitions` looks at these rules.
+
+1. For one manifest it answers with the same parts and the same records every time.
+2. While it cannot be reached, also after a time limit of its own, `Parts` and `Model` return `port.ErrAway`.
+3. A definition that cannot be had, because its version or digest does not match or the record is gone, is
+   `port.ErrUnreadable`. It never answers with another text or record instead.
+4. What one run reads depends on no other run: `Model` gets the manifest of the run, and what is gone for one manifest
+   changes nothing for another.
+
+A run does not fail for `ErrAway` or `ErrUnreadable`, and neither uses up its attempt:
+
+| Error | What the engine does | Park reason | Due time |
+| --- | --- | --- | --- |
+| `ErrAway` | Asks again for as long as it tries a journal entry, then parks the run. The note of the park is `engine.NoteDefinitionsAway` | `ParkServiceDown` | Set: the host gives the run a place again then |
+| `ErrUnreadable` | Parks the run at once. It takes no newer text and no other pair of the manifest | `ParkDefinitionUnreadable` (21) | None: a person looks |
+
+This holds at every place that asks: the start of a run, a change to another pair, a hook that asks with `Route`, a run that
+is taken up again, and the start of an external loop. A stop of the run goes first.
+

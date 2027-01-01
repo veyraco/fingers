@@ -80,7 +80,7 @@ func (d definitions) Parts(context.Context, port.ManifestRef) (port.StableParts,
 }
 
 // Model implements port.Definitions.
-func (d definitions) Model(_ context.Context, c port.ConnectionRef) (port.ModelRecord, error) {
+func (d definitions) Model(_ context.Context, _ port.ManifestRef, c port.ConnectionRef) (port.ModelRecord, error) {
 	if c != d.ref {
 		return port.ModelRecord{}, port.ErrConnectionRemoved{}
 	}

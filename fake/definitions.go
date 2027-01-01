@@ -52,10 +52,12 @@ func ModelAnthropic() port.ConnectionRef {
 
 // Definitions is a definition source with a small catalogue (AD15 to AD21, RC116, GR76). All texts are invented.
 type Definitions struct {
-	registry string
-	tools    []string
-	texts    map[port.DefinitionVersion]string
-	models   map[port.ConnectionRef]port.ModelRecord
+	away       bool
+	unreadable map[[32]byte]bool
+	registry   string
+	tools      []string
+	texts      map[port.DefinitionVersion]string
+	models     map[port.ConnectionRef]port.ModelRecord
 
 	mu      sync.Mutex
 	parts   map[[32]byte]port.StableParts // by the hash of the manifest
@@ -159,6 +161,35 @@ func (d *Definitions) Built() int {
 	return d.built
 }
 
+// SetAway makes the source stop answering, or answer again: while it is away, Parts and Model return port.ErrAway.
+func (d *Definitions) SetAway(away bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.away = away
+}
+
+// SetUnreadable takes the definitions of a manifest away, or brings them back: while they are gone, Parts and Model
+// return port.ErrUnreadable for that manifest, also when its parts were built before.
+func (d *Definitions) SetUnreadable(m port.ManifestRef, unreadable bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.unreadable == nil {
+		d.unreadable = map[[32]byte]bool{}
+	}
+	d.unreadable[m.Hash] = unreadable
+}
+
+// fault returns what stands in the way of an answer about the manifest. The caller holds the lock.
+func (d *Definitions) fault(m port.ManifestRef) error {
+	switch {
+	case d.away:
+		return port.ErrAway{}
+	case d.unreadable[m.Hash]:
+		return port.ErrUnreadable{}
+	}
+	return nil
+}
+
 // Connect returns the definition reader of one engine copy.
 func (d *Definitions) Connect(rt core.Runtime) port.Definitions { return definitionReader{d, rt} }
 
@@ -171,6 +202,9 @@ func (c definitionReader) Parts(ctx context.Context, m port.ManifestRef) (port.S
 	return ask(ctx, c.rt, "definitions/Parts", func() (port.StableParts, error) {
 		c.d.mu.Lock()
 		defer c.d.mu.Unlock()
+		if err := c.d.fault(m); err != nil {
+			return port.StableParts{}, err
+		}
 		if parts, ok := c.d.parts[m.Hash]; ok {
 			return parts, nil
 		}
@@ -183,8 +217,13 @@ func (c definitionReader) Parts(ctx context.Context, m port.ManifestRef) (port.S
 	})
 }
 
-func (c definitionReader) Model(ctx context.Context, conn port.ConnectionRef) (port.ModelRecord, error) {
+func (c definitionReader) Model(ctx context.Context, m port.ManifestRef, conn port.ConnectionRef) (port.ModelRecord, error) {
 	return ask(ctx, c.rt, "definitions/Model", func() (port.ModelRecord, error) {
+		c.d.mu.Lock()
+		defer c.d.mu.Unlock()
+		if err := c.d.fault(m); err != nil {
+			return port.ModelRecord{}, err
+		}
 		record, ok := c.d.models[conn]
 		if !ok {
 			return record, fmt.Errorf("%w: model %s of connection %s", ErrNotInCatalogue, conn.Model, conn.Connection)

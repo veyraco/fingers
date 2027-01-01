@@ -20,7 +20,8 @@ func (a *actor) connect(c port.ConnectionRef) error {
 	var model dialect.ModelRecord
 	var prefix *prompt.Prefix
 	err := a.patiently("engine/prefix", func(ctx context.Context) (err error) {
-		if model, err = a.Route(ctx, c); err != nil {
+		record, err := a.e.d.Defs.Model(ctx, a.rc.Manifest, c)
+		if model, err = a.pooled(c, record, err); err != nil {
 			return err
 		}
 		prefix, err = a.e.d.Prompt.PrefixFor(ctx, a.rc.Manifest, model)
@@ -80,6 +81,9 @@ func (a *actor) SwitchConnection(c port.ConnectionRef) error {
 	if c == a.conn {
 		return nil
 	}
+	if undefined(a.broken) { // the run parks; it does not try another pair
+		return a.broken
+	}
 	if !slices.Contains(a.rc.Manifest.Doc.Models, c) {
 		return fmt.Errorf("engine: the manifest of the run does not name the model %q of connection %s", c.Model, c.Connection)
 	}
@@ -88,6 +92,9 @@ func (a *actor) SwitchConnection(c port.ConnectionRef) error {
 		return err
 	}
 	if err := a.connect(c); err != nil {
+		if undefined(err) {
+			a.broken = err // a hook that goes on all the same does not keep the run from parking
+		}
 		return err
 	}
 	return a.rebuild(p.blocks)
