@@ -873,7 +873,7 @@ func (a *actor) lastPair(ctx context.Context, p *past) (port.ConnectionRef, bool
 		if c.Connection != p.model.Connection {
 			continue
 		}
-		m, err := a.record(ctx, c)
+		m, err := a.recordOf(ctx, c)
 		if undefined(err) {
 			return a.conn, false, err
 		}

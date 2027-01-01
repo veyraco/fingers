@@ -129,7 +129,7 @@ func (a *actor) resumePool(c port.ConnectionRef, pool string) {
 // Route implements ContextRun. When the definitions are away or unreadable, the run parks at the hook's next return,
 // also when the hook goes on without the record.
 func (a *actor) Route(ctx context.Context, c port.ConnectionRef) (dialect.ModelRecord, error) {
-	model, err := a.record(ctx, c)
+	model, err := a.recordOf(ctx, c)
 	if undefined(err) {
 		a.broken = err
 	}

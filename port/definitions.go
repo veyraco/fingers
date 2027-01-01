@@ -33,7 +33,7 @@ type Definitions interface {
 	Stopped(m ManifestRef) (bool, string)
 }
 
-// ErrAway says the source of the definitions does not answer. It may answer again in a while.
+// ErrAway says the source of the definitions does not answer (AD15). It may answer again in a while.
 //
 // The engine asks again for as long as it tries a journal entry (engine.Config.JournalFor). Then the run parks with
 // core.ParkServiceDown and a due time, at which the host gives it a place again.
@@ -47,8 +47,8 @@ func (e ErrAway) Error() string { return withCause("definitions: the source does
 // Unwrap returns the cause.
 func (e ErrAway) Unwrap() error { return e.Cause }
 
-// ErrUnreadable says the definition that was asked for cannot be had: its version or digest does not match, or the record
-// is gone. Asking again does not help. An implementation never answers with another text or record instead.
+// ErrUnreadable says the definition that was asked for cannot be had (AD15): its version or digest does not match, or the
+// record is gone. Asking again does not help. An implementation never answers with another text or record instead.
 //
 // The engine does not ask again and does not go on to another pair of the manifest. The run parks with
 // core.ParkDefinitionUnreadable and no due time: a person looks, and the host may let it go on after the source was

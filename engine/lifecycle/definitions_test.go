@@ -5,7 +5,7 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/engine"
-	journalv1 "github.com/veyraco/fingers/gen/fingers/journal/v1"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 )
 

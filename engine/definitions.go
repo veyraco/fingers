@@ -7,7 +7,7 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
-	journalv1 "github.com/veyraco/fingers/gen/fingers/journal/v1"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 )
@@ -31,9 +31,9 @@ const (
 // undefined reports whether the error says that definitions cannot be had.
 func undefined(err error) bool { return isA[port.ErrAway](err) || isA[port.ErrUnreadable](err) }
 
-// record asks for the catalogue record of a pair. A source that is away is asked again as long as a journal entry is
+// recordOf asks for the catalogue record of a pair. A source that is away is asked again as long as a journal entry is
 // tried; whatever else it says is returned at once.
-func (a *actor) record(ctx context.Context, c port.ConnectionRef) (dialect.ModelRecord, error) {
+func (a *actor) recordOf(ctx context.Context, c port.ConnectionRef) (dialect.ModelRecord, error) {
 	model, err := a.e.d.Defs.Model(ctx, a.rc.Manifest, c)
 	if isA[port.ErrAway](err) {
 		err = a.patiently("engine/prefix", func(ctx context.Context) (err error) {
