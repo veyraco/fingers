@@ -41,6 +41,10 @@ work there are the Rust library and tool host of this repository, which speak `t
 11. `Save` answers without an error only when the files are stored. A broker, or an adapter, that has only taken them in
     returns an error. It keeps the position that it was given with the files and returns it as `SandboxState.Position`.
 
+12. A sandbox that is about to go, because its machine is to be removed, says `Leaving` on every answer of `Exec` from then
+    on and goes on working, `Save` and `Release` too, for as long as the step that runs in it takes. After the release
+    `Bind` gives another sandbox. A sandbox that is leaving is given to no run that does not have it already.
+
 `Exec` with another command under a key that was used runs nothing and gives `ToolDigestMismatch`.
 
 A broker proves the rules 1, 3, 5, 6, 8 and 9 with the kit in `conformance/kits/sandbox`; see
@@ -65,6 +69,12 @@ there are none, and `fingers-toolhost` sets none.
   files, and the seconds of the sandbox are noted while the run has its place. A proof that is missing sends the run back to
   work in the same sandbox. A run that moves to another copy keeps it. This also holds for a run that is parked or ended by a
   copy that never ran it: recovery, or a copy that took it over only to end it, finds the sandbox through the broker.
+- A sandbox that is about to go (`Leaving`) takes all calls of the step. Behind the step the engine saves all files and,
+  only when that save succeeded, gives the sandbox back without the hold time; the next call opens one from those files.
+  Nothing runs again and no time counts as lost. The model is told as after the hold time. When the save fails, the
+  changed files are saved as at the end of any step, the sandbox is kept and held as any other and the end of the next step
+  tries again; one that goes before that is lost like any other. A step that waits past the hold time gives it back then,
+  also only behind a save that succeeded.
 - A broker that says that a sandbox no longer exists while the engine saves it or gives it back ends this at once: nothing is
   left to try. The seconds up to the last call that the broker answered are noted.
 - The end of a sandbox takes 60 seconds at most, all together. Then the end of the run is written.

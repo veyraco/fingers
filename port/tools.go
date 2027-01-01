@@ -217,6 +217,12 @@ type ToolResult struct {
 	// only the change since an earlier result names none. Empty: the result replaces nothing. A result that failed
 	// replaces nothing either. The key is in the journal, so a run that is taken over knows it; the model never sees it.
 	Replaces string
+	// Leaving is read from an answer of SandboxBroker.Exec only: the sandbox that ran the call is about to go,
+	// because its machine is to be removed, and still works for now. A broker sets it on every answer from that
+	// sandbox from then on, so that a copy that takes the run over hears of it too. The engine lets the calls of the
+	// step end, stores all files and gives the sandbox back; nothing runs again and no time counts as lost. It is
+	// not written to the journal, the model never sees it, and it is ignored in a result of anything else.
+	Leaving bool
 }
 
 // CloseState is what an owner answers when a key is closed (FG59, RC26).

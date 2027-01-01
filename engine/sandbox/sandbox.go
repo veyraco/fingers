@@ -46,6 +46,7 @@ type Stats struct {
 	Replaced    uint64 // sandboxes that were lost while their run was here
 	GivenBack   uint64
 	Idle        uint64 // of GivenBack: after the hold time, while the run went on
+	Left        uint64 // of GivenBack: at the end of a step, because the sandbox was about to go
 	Saves       uint64
 	FailedSaves uint64 // saves that did not succeed however often they were tried
 	Kept        uint64 // ends of runs whose sandbox stayed with the broker: not saved, no answer in time, or no proved lease
@@ -281,7 +282,11 @@ func (s *Sessions) EndOfTurn(_ context.Context, r engine.Run) error {
 			return err
 		}
 	}
-	b.saveLater()
+	if b.stepEnded() {
+		b.moveLater()
+	} else {
+		b.saveLater()
+	}
 	return nil
 }
 
