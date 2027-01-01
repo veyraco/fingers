@@ -67,9 +67,9 @@ type Deps struct {
 	// nil: AllLevers.
 	//
 	// The answer is kept for one run on one pair of connection and record, on this copy. It is asked again when the pair
-	// changes, and nothing of the earlier answer holds then; what was already done to the conversation stays as it is. A copy
-	// that takes a run over asks for itself. Like Observe it is called by the task of the run and must not wait; runs call it
-	// at the same time.
+	// changes, and nothing of the earlier answer holds then. What was already done stays, but the notes that Prune made are in
+	// no journal: they come back only when the conversation is next read. A copy that takes a run over asks for itself. Like
+	// Observe it is called by the task of the run and must not wait; runs call it at the same time.
 	Levers func(Setup) Levers
 	// Observe, when it is set, is told what was done. It is called by the task of the run and must not wait.
 	Observe func(Report)
@@ -95,7 +95,9 @@ type Levers struct {
 	Prune       bool // old results become notes before a compaction is needed
 	Continue    bool // the summary goes on from the cached request
 	Route       bool // a cheaper model of the run's manifest may write the summary
-	Learn       bool // estimates follow the counts that the provider reports
+	// Learn: estimates follow the counts that the provider reports. Off: the run teaches the counter nothing; the counter is
+	// the organization's, so its estimates still follow what was taught under that model.
+	Learn bool
 }
 
 // AllLevers has every lever on (FG26).
