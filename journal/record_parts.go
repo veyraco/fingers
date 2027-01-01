@@ -215,13 +215,6 @@ type flagsPart struct {
 	MachinesReplaced uint32   `json:"machines_replaced,omitempty"`
 }
 
-// sdkPart carries the entries of a vendor's SDK without looking into them.
-type sdkPart struct {
-	Sequence    uint64   `json:"sequence,omitempty"`
-	Entries     [][]byte `json:"entries,omitempty"`
-	OpenCallIDs []string `json:"open_call_ids,omitempty"`
-}
-
 // scriptCallsPart holds the calls that code in the sandbox made, and their results. They are no lines of the conversation,
 // because the model saw neither. Turn stands here only, not in the calls and the results.
 type scriptCallsPart struct {

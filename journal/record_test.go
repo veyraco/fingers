@@ -551,38 +551,15 @@ const oldRecord = `{"type":"meta","record":{"format":"runrecord.v1","organizatio
 {"type":"meta","epoch":2,"number":5,"kind":1,"at":"2026-01-01T00:00:05Z","open":{"copy":"33333333-3333-4333-8333-333333333333","reason":3,"last_accepted":{"epoch":1,"number":4},"attempt":1,"manifest":"0a0b0c0d"}}
 `
 
-// A journal from before the entry of a start is unpacked, read and packed again without a difference, and the body of its batch
-// has the bytes that it had.
-func TestAnOlderJournalOfAnExternalLoopIsKept(t *testing.T) {
+// A record of a run with an external loop has a batch of entry kind 7, which is reserved: it is refused, by its kind and
+// not as a line with a field that nobody knows.
+func TestARecordOfAnExternalLoopIsRefused(t *testing.T) {
 	ref, _, err := journal.RecordRef(strings.NewReader(oldRecord))
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, err := unpack(t, ref, []byte(oldRecord))
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := newBook(t, ref)
-	for _, e := range entries {
-		b.plain(e.Pos.Epoch, e.Kind, e.Body)
-	}
-	read, _, err := journal.Load(t.Context(), b.st, b.sealer, ref)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if diff := same(read, entries); diff != "" {
-		t.Errorf("the journal read back: %s", diff)
-	}
-	var batch []byte
-	batch = protowire.AppendVarint(protowire.AppendTag(batch, 1, protowire.VarintType), 1)
-	for _, entry := range []string{"e1", "e2"} {
-		batch = protowire.AppendString(protowire.AppendTag(batch, 2, protowire.BytesType), entry)
-	}
-	if !bytes.Equal(read[3].Body, batch) {
-		t.Errorf("the batch has the body %x, want %x", read[3].Body, batch)
-	}
-	if got := string(b.pack()); got != oldRecord {
-		t.Errorf("packed again it is\n%s", got)
+	if _, err := unpack(t, ref, []byte(oldRecord)); !errors.Is(err, journal.ErrBody) || !strings.Contains(err.Error(), "reserved") {
+		t.Errorf("a record with an entry of kind 7 gave %v", err)
 	}
 }
 

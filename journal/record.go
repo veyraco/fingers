@@ -57,15 +57,15 @@ type recordLine struct {
 	Correction *correctionPart `json:"correction,omitempty"`
 	Compaction *compactionPart `json:"compaction,omitempty"`
 	Flags      *flagsPart      `json:"flags,omitempty"`
-	SDK        *sdkPart        `json:"sdk,omitempty"`
 	Park       *parkPart       `json:"park,omitempty"`
 	Session    *sessionPart    `json:"session,omitempty"`
 	Close      *closePart      `json:"close,omitempty"`
 
 	ScriptCalls *scriptCallsPart `json:"script_calls,omitempty"`
 
-	// LoopStart is the content of an entry of the reserved kind 12. It is declared only so that a line that has it is
-	// read and then refused by its kind, and not as a field that nobody knows.
+	// SDK and LoopStart are the content of entries of the reserved kinds 7 and 12. They are declared only so that a line
+	// that has one is read and then refused by its kind, and not as a field that nobody knows.
+	SDK       json.RawMessage `json:"sdk,omitempty"`
 	LoopStart json.RawMessage `json:"loop_start,omitempty"`
 }
 

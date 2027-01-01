@@ -16,10 +16,10 @@ var ErrTooLarge = errors.New("journal: body is too large for one entry")
 // ErrBody is wrapped when a plain body is not the message of its entry kind.
 var ErrBody = errors.New("journal: body is not the message of its kind")
 
-// errReserved refuses an entry of kind 12. It wraps ErrBody, which every reader takes as a journal that does not get better
+// errReserved refuses an entry of a reserved kind. It wraps ErrBody, which every reader takes as a journal that does not get better
 // by reading it again.
-var errReserved = fmt.Errorf("%w: entry kind 12 is reserved, it was the start of the loop of a vendor's SDK: "+
-	"a journal that holds it is not read", ErrBody)
+var errReserved = fmt.Errorf("%w: entry kinds 7 and 12 are reserved, they belonged to the loop of a vendor's SDK: "+
+	"a journal that holds one is not read", ErrBody)
 
 // ErrChain is wrapped when the entries of a journal do not form one chain: they come out of
 // order, one is missing, or a holder's part does not begin with an open entry (FG27).
