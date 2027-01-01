@@ -12,8 +12,9 @@ import (
 // byte for byte, the requests that it gave before they existed. They fill dialect.StepOptions, and there is no second way
 // to set these for a step of the loop.
 //
-// A setting that the route of the model does not take is left out, never an error in the middle of a run. A setting that
-// nothing could carry out (an unknown effort, a form that is no schema, a tool the run does not have) is refused when the
+// An output form that the route of the model does not take is left out, never an error in the middle of a run. No switch
+// of a model record says that a route takes no effort: a request family sends the effort in its own form, and a provider
+// may refuse it. A setting that nothing could carry out (an unknown effort, a form that is no schema, a tool the run does not have) is refused when the
 // run starts: the run parks with core.ParkDefinitionUnreadable.
 //
 // What they do to the cached start of the prompt (FG18): CoreTools changes it, because it decides which definitions stand
@@ -28,7 +29,9 @@ type RunSettings struct {
 	// own.
 	StepLimit uint32 `json:"step_limit,omitempty"`
 	// OutputSchema is the form of the final answer, a JSON Schema as dialect.OutputSchema takes it. It is sent with a step
-	// that may call no tool and with no other.
+	// that may call no tool and with no other. Only a run of the kind answer has such a step: the last one its limits
+	// allow, or the one after a card. An answer that ends earlier, the usual case, is free text and no event says so, so a
+	// host does not rely on the final answer having the form.
 	OutputSchema json.RawMessage `json:"output_schema,omitempty"`
 	// CoreTools names the tools whose full definitions stand in the prompt from the start, in place of the core set of the
 	// catalogue (ToolCatalogue.WithCore). Empty leaves the core set as the catalogue has it.
