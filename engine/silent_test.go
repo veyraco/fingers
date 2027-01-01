@@ -7,6 +7,8 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/sim/kernel"
 )
@@ -92,4 +94,41 @@ func TestSilencesAcrossATakeover(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Where the row of silences that the journal tells ends, and what does not end it.
+func TestWhereARowOfSilencesEnds(t *testing.T) {
+	conn := fake.ModelOpenAI().Connection
+	entry := func(kind journal.Kind, body []byte, err error) journal.Entry {
+		check(err)
+		return journal.Entry{Kind: kind, Body: body}
+	}
+	withdrawn := func(turn uint32, model string, silent bool) journal.Entry {
+		body, err := journal.EncodeBody(journal.KindWithdrawn, &journalv1.Withdrawn{
+			Turn: turn, Silent: silent, Call: &journalv1.ModelCall{ConnectionId: conn[:], Model: model},
+		})
+		return entry(journal.KindWithdrawn, body, err)
+	}
+	open := func(why journalv1.OpenReason) journal.Entry {
+		body, err := journal.EncodeBody(journal.KindOpen, &journalv1.Open{Reason: why})
+		return entry(journal.KindOpen, body, err)
+	}
+	quiet := withdrawn(2, "a", true)
+	for name, c := range map[string]struct {
+		entries []journal.Entry
+		want    int
+	}{
+		"silences":              {[]journal.Entry{quiet, quiet, quiet}, 3},
+		"a takeover between":    {[]journal.Entry{quiet, open(journalv1.OpenReason_OPEN_REASON_TAKEOVER), quiet}, 2},
+		"another model between": {[]journal.Entry{quiet, withdrawn(2, "b", true), quiet}, 2},
+		"a broken answer":       {[]journal.Entry{quiet, withdrawn(2, "a", false), quiet}, 1},
+		"the step before":       {[]journal.Entry{withdrawn(1, "a", true), quiet}, 1},
+		"a recorded answer":     {[]journal.Entry{quiet, {Kind: journal.KindAnswer}, quiet}, 1},
+		"a park":                {[]journal.Entry{quiet, {Kind: journal.KindPark}, quiet}, 1},
+		"taken up after a wait": {[]journal.Entry{quiet, open(journalv1.OpenReason_OPEN_REASON_RESUME), quiet}, 1},
+	} {
+		if got, err := silences(c.entries, 2, conn, "a"); err != nil || got != c.want {
+			t.Errorf("%s: %d silences, %v; want %d", name, got, err, c.want)
+		}
+	}
 }

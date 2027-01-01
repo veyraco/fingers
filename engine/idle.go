@@ -16,6 +16,10 @@ import (
 // (docs/architecture/limits-and-clock.md). It is an estimate.
 const modelIdle = 120 * time.Second
 
+// errSilent marks the failure of a step that the limit on silence ended. It tells a silence from every other break
+// (FG31): three in a row of a step leave the model (actor.afterWait).
+var errSilent = errors.New("the model sent nothing")
+
 // Idle returns next with a limit on silence; zero or less is 120 s. The time runs while a step waits for the provider:
 // from the sending of the request until Step returns, and inside each Read of the stream. Every return starts it again,
 // so a byte of any kind, a ping too, is a sign of life, and an answer that is written slowly is never ended. Nothing is
@@ -88,7 +92,7 @@ func (w *idleStream) why(err error) error {
 		return err
 	}
 	down := port.ErrProviderDown{Started: w.began}
-	return fmt.Errorf("%w: the model sent nothing for %g seconds", down, w.after.Seconds())
+	return fmt.Errorf("%w: %w for %g seconds", down, errSilent, w.after.Seconds())
 }
 
 // Close implements port.StepStream.

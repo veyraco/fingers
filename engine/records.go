@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -91,11 +92,14 @@ func (a *actor) turnRecord(an *answer) {
 func (a *actor) withdrawn(an *answer) error {
 	entry := &journalv1.Withdrawn{Turn: uint32(a.loop.turn), Call: &journalv1.ModelCall{
 		CallId: a.call[:], ConnectionId: an.sent.conn.Connection[:], Model: an.sent.model, Usage: usageBody(an),
-	}}
+	}, Silent: errors.Is(an.fault, errSilent)}
 	if _, err := a.append(journal.KindWithdrawn, entry); err != nil {
 		return err
 	}
 	spent(a.totals, []*journalv1.ModelCall{entry.Call})
+	if !an.begun { // a silent step that never came to an answer has nothing to record
+		return nil
+	}
 	r := a.stepRecord(port.StepTurn)
 	r.Call, r.Conn, r.Stop, r.Repeated = a.call, an.sent.conn, uint8(dialect.StopWindow), true
 	r.Input, r.CachedInput, r.CacheWrite, r.Output = an.usage.Input, an.usage.CachedInput, an.usage.CacheWrite, an.usage.Output

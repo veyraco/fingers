@@ -42,6 +42,8 @@ type startPart struct {
 type withdrawnPart struct {
 	Turn uint32         `json:"turn,omitempty"`
 	Call *modelCallPart `json:"call,omitempty"`
+	// The step ended in silence.
+	Silent bool `json:"silent,omitempty"`
 }
 
 // movePart is one move of the host's procedure.
