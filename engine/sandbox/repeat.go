@@ -237,6 +237,11 @@ func (b *box) repeat(ctx, work context.Context) error {
 			return err
 		})
 		missed := end()
+		if err == nil {
+			b.mu.Lock()
+			b.heard(&result, opened)
+			b.mu.Unlock()
+		}
 		if err != nil {
 			if errors.Is(err, port.ErrSandboxGone) || work.Err() != nil || rt.Steady()-began < repeatLongest {
 				b.mu.Lock()

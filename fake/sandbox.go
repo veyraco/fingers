@@ -65,6 +65,7 @@ type sandbox struct {
 	open     bool
 	released bool
 	cause    port.SandboxCause // why it does not run any more
+	leaving  bool              // it is about to go, see MarkLeaving
 	files    map[string][]byte
 	saved    map[string][]byte // the files as the last Save left them, and what it took over from the one before
 	private  bool
@@ -153,6 +154,18 @@ func (b *Sandboxes) LoseAs(run core.RunID, cause port.SandboxCause) {
 	}
 }
 
+// MarkLeaving says that the open sandbox of a run is about to go, as a host does before it removes its machine: the
+// sandbox goes on working, and every answer of Exec from it says port.ToolResult.Leaving. A second mark changes nothing.
+func (b *Sandboxes) MarkLeaving(run core.RunID) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, box := range b.boxes {
+		if box.ref.Run == run && box.open {
+			box.leaving = true
+		}
+	}
+}
+
 // Of returns every sandbox a run had, in order.
 func (b *Sandboxes) Of(run core.RunID) []SandboxState {
 	b.mu.Lock()
@@ -198,7 +211,7 @@ func (c sandboxBroker) Exec(ctx context.Context, sb port.SandboxRef, key core.To
 	return ask(ctx, c.rt, "sandbox/Exec", func() (port.ToolResult, error) {
 		result, reply, err := c.b.exec(sb, key, p)
 		if err != nil || reply == nil {
-			return result, err
+			return c.b.marked(sb, result), err
 		}
 		v, err := await(ctx, reply)
 		if err != nil {
@@ -208,8 +221,18 @@ func (c sandboxBroker) Exec(ctx context.Context, sb port.SandboxRef, key core.To
 		if !done.done {
 			return port.ToolResult{}, port.ErrSandboxGone
 		}
-		return done.result, nil
+		return c.b.marked(sb, done.result), nil
 	})
+}
+
+// marked adds to an answer what is true of its sandbox now.
+func (b *Sandboxes) marked(sb port.SandboxRef, result port.ToolResult) port.ToolResult {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if box, err := b.find(sb); err == nil {
+		result.Leaving = box.leaving
+	}
+	return result
 }
 
 func (c sandboxBroker) Save(ctx context.Context, sb port.SandboxRef, all bool, position uint64) (string, error) {

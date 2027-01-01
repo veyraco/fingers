@@ -36,6 +36,10 @@ type SandboxBroker interface {
 	// the oldest files of finished calls then go first. Save with all set stores only the newest of them, up to a size
 	// that the broker sets, may shorten a large one and then says so in the file, and does not fail because of them.
 	// So the path is good in the next sandbox only for an output that was stored, and read says when the file is gone.
+	//
+	// A sandbox that is about to go says so with ToolResult.Leaving. It has to go on working, and to take Save and
+	// Release, for as long as the step that runs in it takes. Once the run has given it back, Bind gives another one.
+	// A broker gives no run a sandbox that is leaving and that the run does not have already.
 	Exec(ctx context.Context, sb SandboxRef, key core.ToolKey, p ToolPlan) (ToolResult, error)
 	// Save stores the changed files, or all files when all is set, and returns the
 	// checkpoint reference (FG39). It answers without an error only when the files are stored:
