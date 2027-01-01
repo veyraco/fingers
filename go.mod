@@ -7,5 +7,3 @@ require (
 	github.com/veyraco/fingers/dialect v0.10.0
 	google.golang.org/protobuf v1.36.12
 )
-
-replace github.com/veyraco/fingers/dialect => ./dialect
