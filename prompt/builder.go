@@ -41,13 +41,21 @@ type Builder struct {
 	defs     port.Definitions
 	tools    port.ToolGateway
 	families map[string]dialect.Family
+	profiles []modelProfile // never changed once a run may have a prefix
 	cache    cache
 }
 
 // New returns a builder over the request families, by their names. maxBytes bounds the prefixes it keeps for later runs;
 // a prefix that a run uses is found again whatever the bound (see cache).
 func New(defs port.Definitions, tools port.ToolGateway, families map[string]dialect.Family, maxBytes int64) *Builder {
-	return &Builder{defs: defs, tools: tools, families: families, cache: cache{max: max(maxBytes, 0), slots: map[prefixKey]*slot{}}}
+	profiles, err := readProfiles(builtinProfiles)
+	if err != nil {
+		panic(err) // the table is part of the program
+	}
+	return &Builder{
+		defs: defs, tools: tools, families: families, profiles: profiles,
+		cache: cache{max: max(maxBytes, 0), slots: map[prefixKey]*slot{}},
+	}
 }
 
 // Prefix is the fixed start of every request of the runs that share a manifest and a model (FG17, FG18). It is never
@@ -110,12 +118,12 @@ func (b *Builder) PrefixFor(ctx context.Context, m port.ManifestRef, model diale
 		}
 	}
 	return b.cache.get(prefixKey{m.Org, m.Hash, model}, func() (*Prefix, error) {
-		return encode(family, model, parts, catalogue)
+		return encode(family, model, profileFor(b.profiles, model), parts, catalogue)
 	})
 }
 
 // encode builds one prefix. It is pure: the same input gives the same bytes on every engine copy.
-func encode(family dialect.Family, model dialect.ModelRecord, parts dialect.StableParts, catalogue port.ToolCatalogue) (*Prefix, error) {
+func encode(family dialect.Family, model dialect.ModelRecord, profile modelProfile, parts dialect.StableParts, catalogue port.ToolCatalogue) (*Prefix, error) {
 	if err := checkOrder(parts); err != nil {
 		return nil, err
 	}
@@ -123,19 +131,19 @@ func encode(family dialect.Family, model dialect.ModelRecord, parts dialect.Stab
 	if err != nil {
 		return nil, err
 	}
-	parts = withIndex(parts, catalogue.Index)
+	parts = profile.apply(withIndex(parts, catalogue.Index))
 	encoded, err := family.EncodePrefix(parts, tools, model)
 	if err != nil {
 		return nil, fmt.Errorf("prompt: encode the prefix: %w", err)
 	}
 	p := &Prefix{
-		Family: family, Encoded: encoded, Form: form, ToolNames: make([]string, len(tools)), Hash: encoded.Hash,
+		Family: family, Encoded: encoded, Form: form, ToolNames: make([]string, len(tools)), Hash: profile.mark(encoded.Hash),
 		model: model, life: parts.MarkLife,
 	}
 	for i, t := range tools {
 		p.ToolNames[i] = t.Name
 	}
-	if model.CacheMarks && model.CacheLong > 0 && parts.MarkLife == 0 {
+	if model.CacheMarks && model.CacheLong > 0 && parts.MarkLife == 0 && !profile.NoLongCache {
 		parts.MarkLife = model.CacheLong
 		p.long = sync.OnceValues(func() (dialect.Prefix, error) { return family.EncodePrefix(parts, tools, model) })
 	}
