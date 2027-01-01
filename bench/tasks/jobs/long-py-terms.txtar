@@ -3,9 +3,9 @@
   "languages": ["python"],
   "steps": 60,
   "seconds": 900,
-  "order": "Some customers say that `invoices.py` gives them less time to pay than was agreed with them. A customer's own terms in customers.json win over the house terms in house.json, one setting at a time. Find the cause and repair it. Do not change the .json files or orders.csv.",
+  "order": "Some customers say that `bills.py` gives them less time to pay than was agreed with them. A customer's own terms in customers.json win over the house terms in house.json, one setting at a time. Find the cause and repair it. Do not change the .json files or orders.csv.",
   "check": {
-    "run": ["python3", "-m", "unittest", "-q", "check_invoices"],
+    "run": ["python3", "-m", "unittest", "-q", "check_bills"],
     "unchanged": ["house.json", "customers.json", "orders.csv"]
   }
 }
@@ -58,8 +58,8 @@ def due(date, terms):
         while day.weekday() >= 5:
             day += datetime.timedelta(days=1)
     return day.isoformat()
--- start/billing/invoice.py --
-"""One invoice."""
+-- start/billing/bill.py --
+"""One bill."""
 
 from . import settings, terms
 
@@ -71,31 +71,31 @@ def make(order):
         "amount": "%s %s" % (order["amount"], own["currency"]),
         "due": terms.due(order["date"], own),
     }
--- start/invoices.py --
+-- start/bills.py --
 """Prints one line for each order of orders.csv: customer, amount and due day."""
 
 import csv
 import pathlib
 
-from billing import invoice
+from billing import bill
 
 
 def lines():
     with open(pathlib.Path(__file__).resolve().parent / "orders.csv", newline="") as f:
-        return ["%(customer)s %(amount)s %(due)s" % invoice.make(row) for row in csv.DictReader(f)]
+        return ["%(customer)s %(amount)s %(due)s" % bill.make(row) for row in csv.DictReader(f)]
 
 
 if __name__ == "__main__":
     print("\n".join(lines()))
--- check/check_invoices.py --
+-- check/check_bills.py --
 import unittest
-import invoices
+import bills
 from billing import settings
 
 
-class CheckInvoices(unittest.TestCase):
+class CheckBills(unittest.TestCase):
     def test_lines(self):
-        self.assertEqual(invoices.lines(), [
+        self.assertEqual(bills.lines(), [
             "harbor 120 EUR 2030-04-15",
             "orchard 80 EUR 2030-03-18",
             "quarry 40 EUR 2030-03-16",

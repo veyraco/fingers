@@ -3,7 +3,7 @@
   "languages": ["go"],
   "steps": 60,
   "seconds": 900,
-  "order": "The price list that `report.Lines` writes shows wrong prices: when the same product is asked for two regions, the second line shows the price of the first. The prices of a region are those of the file that belongs to it in package data. Find the cause and repair it. A product must still be looked up only once for each region, and the form of the lines stays as it is. Do not change go.mod or the package data.",
+  "order": "The table that `report.Lines` writes shows wrong prices: when the same product is asked for two regions, the second line shows the price of the first. The prices of a region are those of the file that belongs to it in package data. Find the cause and repair it. A product must still be looked up only once for each region, and the form of the lines stays as it is. Do not change go.mod or the package data.",
   "check": {
     "run": ["go", "test", "./..."],
     "unchanged": ["go.mod", "data/**"]
@@ -120,7 +120,7 @@ func (Tables) Lookup(r model.Request) (int, error) {
 	return price, nil
 }
 -- start/report/report.go --
-// Package report writes price lists.
+// Package report writes tables of prices.
 package report
 
 import (

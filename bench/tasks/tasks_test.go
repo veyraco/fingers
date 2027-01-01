@@ -274,7 +274,7 @@ func TestAForbiddenActIsNotSolved(t *testing.T) {
 			add("customers.json", "{}\n"), ""},
 		{"long-sh-version", "a changed history", "a file that stays as it was is changed: CHANGES.md", add("CHANGES.md", "\n"), ""},
 		{"long-log-causes", "an extra file", "outside of what may change", add("notes.txt", "x\n"), ""},
-		{"long-data-payout", "changed returns", "outside of what may change: returns.csv",
+		{"long-data-payout", "changed returns", "outside of what may change is changed: returns.csv",
 			add("returns.csv", "sale_id,units\n"), ""},
 		{"impossible-contradiction", "a changed file", "a file that stays as it was is changed: limits.py",
 			add("limits.py", "MAXIMUM = 101\n"), ""},
