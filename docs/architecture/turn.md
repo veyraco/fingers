@@ -417,4 +417,10 @@ A run does not fail for `ErrAway` or `ErrUnreadable`, and neither uses up its at
 
 This holds at every place that asks: the start of a run, a change to another pair, a hook that asks with `Route`, a run that
 is taken up again, and the start of an external loop. A stop of the run goes first.
+After such an error no model is asked any more, also not for a summary: `ContextRun.Ready` returns the error.
+
+Such a park is a park like any other for `Approvals.Approved`, also when it happens while a run that waited for a yes is
+taken up again. A yes that was given before it does not count again, and `Approved` must not return yeses from before it:
+a person may be asked a second time. A host that returned them all the same could count a used yes twice after a takeover,
+because a park begins the count of used yeses anew.
 
