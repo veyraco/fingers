@@ -323,7 +323,7 @@ func follow(work context.Context, run engine.LostWork) (context.Context, func())
 	ctx, cancel := context.WithCancelCause(work)
 	off := func() {}
 	if r, ok := run.(halting.Run); ok {
-		off = r.OnHalt(cancel)
+		off = r.OnHalt(func(error) {})
 	}
 	return ctx, func() {
 		off()

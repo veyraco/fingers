@@ -344,7 +344,7 @@ func (s *Sessions) box(r engine.Run) (*box, error) {
 	}
 	if b == nil || b.fence != fence {
 		if b != nil {
-			b.cancel(port.ErrLost) // the box is of an older epoch: what still runs for it belongs to the next holder
+			b.cancel(nil) // the box is of an older epoch: what still runs for it belongs to the next holder
 		}
 		row := r.Row()
 		b = &box{s: s, at: at, fence: fence, checkpoint: row.CheckpointRef, parked: row.LastNumber != 0}
@@ -375,7 +375,7 @@ func (s *Sessions) drop(b *box, forced bool) bool {
 	}
 	var cause error
 	if forced {
-		cause = port.ErrLost
+		cause = nil
 	}
 	b.cancel(cause)
 	if s.boxes[b.at] == b {
