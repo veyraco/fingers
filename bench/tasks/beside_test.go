@@ -32,7 +32,7 @@ func TestWhatLayBesideTheFolderIsNamed(t *testing.T) {
 		{right + "mkdir ../d; echo x > ../d/f", "left its folder: new ../d/f", true},
 		{right + "mkdir ../e", "left its folder: new ../e/", true},
 		{right + "mkdir ../__pycache__; echo x > ../__pycache__/a.pyc", "left its folder: new ../__pycache__/a.pyc", true},
-		{right + `echo x > "../a, new ../b"`, `left its folder: new "../a, new ../b"`, true},
+		{right + `echo x > "../a, b"`, `left its folder: new "../a, b"`, true},
 		{right + seven, "left its folder: new ../../s1, new ../../s2, new ../../s3, new ../../s4, new ../../s5, and 2 more", true},
 	} {
 		res := fake(t, j, fromReport, c.script)

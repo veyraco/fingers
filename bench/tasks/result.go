@@ -37,6 +37,7 @@ type total struct {
 func sum(jobs []result) total {
 	t := total{Jobs: len(jobs)}
 	cost, costKnown, steps, stepsKnown := 0.0, true, 0, true
+	var seconds []float64
 	var usage []tokens
 	usageKnown := true
 	for _, r := range jobs {
@@ -44,6 +45,7 @@ func sum(jobs []result) total {
 			t.Solved++
 		}
 		t.Seconds += r.Seconds
+		seconds = append(seconds, r.Seconds)
 		if r.Cost == nil {
 			costKnown = false
 		} else {
@@ -57,6 +59,7 @@ func sum(jobs []result) total {
 		usageKnown = usageKnown && len(r.Usage) > 0
 		usage = append(usage, r.Usage...)
 	}
+	t.MiddleSeconds = middle(seconds)
 	if costKnown && t.Solved > 0 {
 		per := cost / float64(t.Solved)
 		t.CostPerSolved = &per
@@ -68,6 +71,16 @@ func sum(jobs []result) total {
 		t.CachedShare = cachedShare(usage)
 	}
 	return t
+}
+
+// middle returns the middle value, the mean of the two middle ones when their number is even, and 0 for none.
+func middle(values []float64) float64 {
+	n := len(values)
+	if n == 0 {
+		return 0
+	}
+	sorted := slices.Sorted(slices.Values(values))
+	return (sorted[(n-1)/2] + sorted[n/2]) / 2
 }
 
 // line is the verdict on one figure of a comparison.
@@ -91,6 +104,9 @@ func compare(first, second, other results) ([]line, error) {
 		}
 		slices.Sort(out)
 		return out
+	}
+	if first.Form != second.Form || first.Form != other.Form {
+		return nil, errors.New("the results are not of one form: results of before and after a change of it are not compared")
 	}
 	if first.Set != second.Set || first.Set != other.Set || !slices.Equal(ids(first), ids(second)) || !slices.Equal(ids(first), ids(other)) {
 		return nil, errors.New("the results are not of one set and the same jobs")
@@ -164,6 +180,13 @@ func printResult(w io.Writer, r result) {
 		why, _, _ := strings.Cut(r.Why, "\n")
 		verdict = "not solved: " + why
 	}
+	if r.WorkCheckPassed != nil {
+		if *r.WorkCheckPassed {
+			verdict += " (the check of the work itself would have passed)"
+		} else {
+			verdict += " (the check of the work itself would not have passed)"
+		}
+	}
 	fmt.Fprintf(w, "%-28s cost %s, steps %s, %.1f s, cached %s, %s\n", r.ID, show(r.Cost), steps, r.Seconds, show(r.CachedShare), verdict)
 }
 
@@ -173,6 +196,6 @@ func printTotal(w io.Writer, t total) {
 		f := float64(*t.Steps)
 		steps = &f
 	}
-	fmt.Fprintf(w, "solved %d of %d, cost per solved job %s USD, steps %s, %.1f s, cached %s\n",
-		t.Solved, t.Jobs, show(t.CostPerSolved), show(steps), t.Seconds, show(t.CachedShare))
+	fmt.Fprintf(w, "solved %d of %d, cost per solved job %s USD, steps %s, %.1f s (middle %.1f s), cached %s\n",
+		t.Solved, t.Jobs, show(t.CostPerSolved), show(steps), t.Seconds, t.MiddleSeconds, show(t.CachedShare))
 }

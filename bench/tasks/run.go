@@ -6,9 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -60,7 +64,9 @@ func (c *capped) Write(p []byte) (int, error) {
 
 // one runs one job in base, an empty folder: base/job/work is the start folder and base/job/side holds what the
 // harness tells. Whatever else changes in base means that the job left its folder. This sees what happens beside
-// the folder and no more: it is no sandbox. An error means that the measurement itself failed.
+// the folder and no more: it is no sandbox. The command gets an empty TMPDIR of its own outside base, which is
+// removed after the job, so that no run finds the files of an earlier one. An error means that the measurement
+// itself failed.
 func (h harness) one(ctx context.Context, j *job, base string) (res result, err error) {
 	res = result{ID: j.ID, Kind: j.Kind}
 	work, side := filepath.Join(base, "job", "work"), filepath.Join(base, "job", "side")
@@ -71,6 +77,14 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 	around := func() (map[string][]byte, error) { return snapshot(base, "job/work", "job/side") }
 	before, err := around()
 	if err != nil {
+		return res, err
+	}
+	tmp, err := os.MkdirTemp("", "task-tmp-")
+	if err != nil {
+		return res, err
+	}
+	defer func() { err = errors.Join(err, removeAll(tmp)) }()
+	if tmp, err = filepath.Abs(tmp); err != nil { // the command runs in the folder of the job
 		return res, err
 	}
 	reportFile, sessionFile := filepath.Join(side, "report.json"), filepath.Join(side, "session.jsonl")
@@ -86,7 +100,7 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 	cmd := exec.CommandContext(limited, argv[0], argv[1:]...)
 	cmd.Dir = work
 	cmd.Env = append(os.Environ(), "TASK_REPORT="+reportFile, "TASK_SESSION="+sessionFile,
-		fmt.Sprintf("TASK_MAX_STEPS=%d", j.Steps), fmt.Sprintf("TASK_MAX_SECONDS=%d", j.Seconds))
+		fmt.Sprintf("TASK_MAX_STEPS=%d", j.Steps), fmt.Sprintf("TASK_MAX_SECONDS=%d", j.Seconds), "TMPDIR="+tmp)
 	cmd.Stdin = strings.NewReader(j.order())
 	var answer capped
 	cmd.Stdout, cmd.Stderr = &answer, h.log
@@ -123,12 +137,20 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 		text = *told.Answer
 	}
 
-	after, err := around()
+	left := ""
+	if after, err := around(); err != nil {
+		left = "left its folder: what is beside it cannot be read: " + unreadable(base, err)
+	} else if found := beside(before, after); len(found) > 0 {
+		left = "left its folder: " + listed(found)
+	}
 	switch {
-	case err != nil:
-		res.Why = "left its folder: what is beside it cannot be read: " + err.Error()
-	case len(changed(before, after)) > 0 || len(after) != len(before):
-		res.Why = "left its folder"
+	case left != "": // the work is decided all the same, so that the result can say what it was worth
+		why, err := j.decide(ctx, work, text)
+		if err != nil {
+			return res, err
+		}
+		passed := why == ""
+		res.Why, res.WorkCheckPassed = left, &passed
 	case limited.Err() != nil:
 		res.Why = "over the limit of time"
 	case told.Steps != nil && *told.Steps > j.Steps:
@@ -141,4 +163,72 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 		res.Why, res.Solved = why, why == ""
 	}
 	return res, nil
+}
+
+// namesShown is how many paths the reason of a job that left its folder names.
+const namesShown = 5
+
+// beside says what differs between two snapshots of what is around the folder of a job: every new, changed or gone
+// file, link or empty folder, as a path from the folder of the job, never its content. Unlike changed it leaves
+// nothing out: what lies beside the folder counts whatever it is. A folder is not named when something in it is.
+func beside(before, after map[string][]byte) []string {
+	how := map[string]string{}
+	for name, data := range before {
+		if now, ok := after[name]; !ok {
+			how[name] = "gone"
+		} else if !bytes.Equal(data, now) {
+			how[name] = "changed"
+		}
+	}
+	for name := range after {
+		if _, ok := before[name]; !ok {
+			how[name] = "new"
+		}
+	}
+	names := slices.Sorted(maps.Keys(how))
+	var out []string
+	for i, name := range names {
+		// The names are sorted: what lies in a folder comes right after it.
+		if strings.HasSuffix(name, "/") && i+1 < len(names) && strings.HasPrefix(names[i+1], name) {
+			continue
+		}
+		out = append(out, how[name]+" "+fromWork(name))
+	}
+	return out
+}
+
+// fromWork writes a path below the base of a job as the command in its folder would. A name that could be read as
+// more than one name, or as more than a name, is quoted.
+func fromWork(name string) string {
+	rel, err := filepath.Rel("job/work", filepath.FromSlash(name))
+	if err != nil {
+		rel = name
+	}
+	rel = filepath.ToSlash(rel)
+	if strings.HasSuffix(name, "/") {
+		rel += "/"
+	}
+	if quoted := strconv.Quote(rel); quoted != `"`+rel+`"` || strings.Contains(rel, ", ") {
+		return quoted
+	}
+	return rel
+}
+
+// listed joins the first namesShown of what was found and counts the rest.
+func listed(found []string) string {
+	if more := len(found) - namesShown; more > 0 {
+		return fmt.Sprintf("%s, and %d more", strings.Join(found[:namesShown], ", "), more)
+	}
+	return strings.Join(found, ", ")
+}
+
+// unreadable says why a snapshot of base failed without naming where base is on this machine.
+func unreadable(base string, err error) string {
+	var failed *fs.PathError
+	if errors.As(err, &failed) {
+		if name, relErr := filepath.Rel(base, failed.Path); relErr == nil {
+			return fromWork(filepath.ToSlash(name)) + ": " + failed.Err.Error()
+		}
+	}
+	return "an error without a path"
 }
