@@ -240,3 +240,87 @@ func TestAResumeWhileTheSourceIsAwayParksAgain(t *testing.T) {
 		}
 	})
 }
+
+// A run whose last answer came from another pair than the first does not go back to the first one because the record of
+// that pair cannot be had: it parks, and goes on with the same pair once the record can be had.
+func TestAResumeDoesNotFallBackToTheFirstPair(t *testing.T) {
+	first, second := fake.ModelOpenAI(), fake.ModelAnthropic()
+	for _, c := range []struct {
+		name string
+		err  error
+		why  core.ParkReason
+	}{
+		{"unreadable", port.ErrUnreadable{}, core.ParkDefinitionUnreadable},
+		{"away", port.ErrAway{}, core.ParkServiceDown},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			play(t, 2, 20*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+				var gone error
+				r.refuse(func(_ port.ManifestRef, asked port.ConnectionRef) error {
+					if asked == second {
+						return gone
+					}
+					return nil
+				})
+				life := &proving{r: r, resumed: func(run Run) { run.Approve(digest("setprice", "a")) }}
+				life.m = r.add("a", 1, Hooks{Lifecycle: life})
+				j := r.place(nil, first, second)
+				check(r.script.Add(fake.Answer{Refuse: port.ErrProviderOff{}}, r.says("setprice>a"), r.says(allDone)))
+				r.when("park approval", time.Minute, func() {
+					j.parked(core.ParkApproval)
+					r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
+					gone = c.err
+					j.resume()
+					r.when("park "+c.why.String(), time.Second, func() {
+						j.parked(c.why)
+						if n := r.count("model " + first.Model); n != 1 {
+							t.Errorf("%d model steps went to the first pair before the repair, want 1", n)
+						}
+						gone = nil
+						j.resume()
+					})
+				})
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if a, b := r.count("model "+first.Model), r.count("model "+second.Model); a != 1 || b != 2 {
+						t.Errorf("%d and %d model steps were taken, want 1 and 2", a, b)
+					}
+				}
+			})
+		})
+	}
+}
+
+// actsAnyway is a hook that asks for the record of another pair and, without it, asks whether the run may still act.
+type actsAnyway struct {
+	plainContext
+	other port.ConnectionRef
+	ready *error
+}
+
+func (h actsAnyway) BeforeStep(ctx context.Context, r ContextRun) error {
+	_, _ = r.Route(ctx, h.other) // the error is left alone on purpose
+	*h.ready = r.Ready(0)
+	return nil
+}
+
+// A run that is about to park for a definition is not ready to act: a compaction asks no model for it.
+func TestARunWithoutADefinitionIsNotReady(t *testing.T) {
+	first, second := fake.ModelOpenAI(), fake.ModelAnthropic()
+	play(t, 2, 5*time.Minute, nil, func(r *rig) func() {
+		var ready error
+		r.refuse(unreadableFor(second))
+		r.add("a", 1, Hooks{Context: actsAnyway{other: second, ready: &ready}})
+		j := r.place(nil, first, second)
+		check(r.script.Add(r.says("done")))
+		return func() {
+			j.parkedUnreadable()
+			if !undefined(ready) {
+				t.Errorf("Ready returned %v, want the error about the definitions", ready)
+			}
+			if n := r.count("model "); n != 0 {
+				t.Errorf("%d model steps were taken", n)
+			}
+		}
+	})
+}
