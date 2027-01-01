@@ -73,13 +73,16 @@ func (Family) Assemble(p dialect.Prefix, pieces [][]byte) dialect.Content {
 //   - Switches.ToolsAsNamespaces writes the tools as one namespace that holds them, under their own names. A request
 //     without tools has none, and a forced choice names the function as without the switch.
 //   - ForceTool and NoTools are written only next to tools, because providers refuse a choice without them.
-//   - Reasoning is "reasoning": {"effort"}, with the value as the record gives it.
+//   - Reasoning is "reasoning": {"effort"}, with the value as the record gives it. With Switches.NoEffort it is left out.
 //   - CacheKey is written where Switches.CacheKey says so, cut to 64 characters; LongCache asks to keep it for a day.
 //   - An output schema is "text": {"format"} with "strict". The name that the format wants beside it is always the
 //     same.
 //   - The format has no stop sequences. CheckOptions refuses them; Frame writes "stop", so that none is dropped
 //     without a sign.
 func (Family) Frame(o dialect.CallOptions, lead []byte, c dialect.Content) net.Buffers {
+	if o.Switches.NoEffort {
+		o.Reasoning = ""
+	}
 	buffers, tools := 1, false
 	for _, s := range c.Sections {
 		buffers += len(s.Data) + 5 // the key, and the lead with what it splits or the head of the namespace

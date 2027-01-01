@@ -47,13 +47,12 @@ func Error(e *stepwire.Error) error {
 	case stepwire.CodeCut:
 		return port.ErrCut{Started: started}
 	case stepwire.CodeCapReached:
-		return port.ErrCapReached{Started: started}
+		return port.ErrCapReached{Started: started, Plan: e.Plan, ResetsAt: e.ResetsAt}
 	case stepwire.CodeAuthFailed:
 		return port.ErrAuthFailed{Started: started}
 	case stepwire.CodeUnknownModel:
 		return port.ErrUnknownModel{Started: started}
-	// By its words: the release of dialect that this module requires has no name for it yet.
-	case "renewed":
+	case stepwire.CodeRenewed:
 		return port.ErrRenewed{Started: started}
 	}
 	detail := fmt.Sprintf("this release does not know the code %q", e.Code[:min(len(e.Code), maxCode)])

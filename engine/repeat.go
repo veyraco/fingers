@@ -13,6 +13,7 @@ import (
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/toolcall"
+	"github.com/veyraco/fingers/toolcall/schema"
 )
 
 // This file is what a run tells and notes when a sandbox on a machine that the host may take back is lost and the sandbox
@@ -20,6 +21,8 @@ import (
 //
 //   - a call is named for a repeat only when the records say that it ran in a sandbox and changes something: a call that was
 //     refused, dropped or never sent is not named;
+//   - a call that cannot be planned again is named by the tool that it asked for, also when it went through the general
+//     tool;
 //   - a repeated call has the key and the arguments of the first time, and no model is asked for it;
 //   - time that was lost is noted once, as a total that only grows, and is taken out of the limits of the run from then on.
 
@@ -283,7 +286,7 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 		case failed != nil && inside[at]:
 			continue // its row says that it did not run in a sandbox
 		case failed != nil:
-			c.Plan, c.Unplanned = port.ToolPlan{Tool: made.Tool, Sandbox: true}, true
+			c.Plan, c.Unplanned = port.ToolPlan{Tool: askedFor(&catalogue, made), Sandbox: true}, true
 			out = append(out, c)
 			continue
 		case !plan.Sandbox:
@@ -294,4 +297,21 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 	}
 	slices.SortFunc(out, func(x, y SandboxCall) int { return int(int64(Position(x.Key)) - int64(Position(y.Key))) })
 	return out, nil
+}
+
+// askedFor is the name of the tool that a call is about: for a call of the general tool the one in its arguments (RC91),
+// and the name of the call itself where the arguments name none.
+func askedFor(catalogue *port.ToolCatalogue, call port.ToolCall) string {
+	if call.Tool != catalogue.Run.Name {
+		return call.Tool
+	}
+	args, err := schema.ParseArguments(call.Arguments)
+	if err != nil {
+		return call.Tool
+	}
+	v, _ := args.Get("name")
+	if name, ok := v.(string); ok && name != "" {
+		return name
+	}
+	return call.Tool
 }
