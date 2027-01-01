@@ -223,7 +223,9 @@ func (s *Servers) add(ctx context.Context, e Server) error {
 	for _, tool := range tools {
 		name := "mcp__" + e.Name + "__" + unusable.ReplaceAllString(tool.Name, "_")
 		if other, ok := theirs[name]; ok {
-			return fmt.Errorf("its tools %q and %q would both be called %s", s.clean(other, 80), s.clean(tool.Name, 80), name)
+			// The form of a name rewrites characters of a key, which is then no longer found: the keys go first.
+			shown := "mcp__" + e.Name + "__" + unusable.ReplaceAllString(s.hide(tool.Name), "_")
+			return fmt.Errorf("its tools %q and %q would both be called %s", s.clean(other, 80), s.clean(tool.Name, 80), shown)
 		}
 		theirs[name] = tool.Name
 		input, err := s.input(tool.Schema)
