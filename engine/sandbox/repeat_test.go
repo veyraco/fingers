@@ -155,6 +155,25 @@ type losing struct {
 	replayed []core.Turn        // the commands whose door for a replay was opened
 	open     int                // of those doors, the ones that were not ended
 	missed   map[core.Turn]bool // the command whose code asks for something that the record does not answer
+	halted   error              // why the run is halted, nil while it goes on
+	listens  func(cause error)  // whoever listens for that now (halting.Run)
+}
+
+// OnHalt implements halting.Run, as the engine's runs do.
+func (l *losing) OnHalt(fn func(cause error)) (off func()) {
+	l.listens = fn
+	if l.halted != nil {
+		fn(l.halted)
+	}
+	return func() { l.listens = nil }
+}
+
+// halt stops the run or takes it away.
+func (l *losing) halt(cause error) {
+	l.halted = cause
+	if l.listens != nil {
+		l.listens(cause)
+	}
 }
 
 func (l *losing) MayStartAgain() bool  { return true }

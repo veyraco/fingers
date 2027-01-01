@@ -25,10 +25,10 @@ import (
 var ErrNotBuilt = errors.New("engine: not built")
 
 // ErrLost means that the copy does not hold the run any more (FG29). Whoever gets it writes nothing for the run.
-var ErrLost = errors.New("engine: the run is held by another copy")
+var ErrLost = port.ErrLost
 
 // ErrStopped means that a person stopped the run (FG54).
-var ErrStopped = errors.New("engine: the run was stopped")
+var ErrStopped = port.ErrStopped
 
 // ErrNotAllowed means that the run may not act any more: an emergency stop holds it back, or the person it acts for lost the right
 // (AD21, RC93). The error that says so also has the reason, and with it the run parks.

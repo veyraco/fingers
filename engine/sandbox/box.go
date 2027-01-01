@@ -25,8 +25,8 @@ type box struct {
 	s      *Sessions
 	at     place
 	fence  core.Fence
-	ctx    context.Context // ends when the box is dropped
-	cancel context.CancelFunc
+	ctx    context.Context         // ends when the box is dropped
+	cancel context.CancelCauseFunc // port.ErrLost when another copy, or a newer epoch, has the run
 
 	mu    sync.Mutex      // guards what follows
 	work  context.Context // of what is done for the box and not for one call; it ends when the run stops working here, see cut
