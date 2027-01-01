@@ -46,6 +46,9 @@ type Moment struct {
 	Results []MoveResult
 	// Answer is the text of the model's answer at MomentAnswer.
 	Answer []byte
+	// Partial says that the model did not end at MomentAnswer with a whole answer of its own: a limit cut the answer off or
+	// the model refused it, or it asked for calls and one of them ended the run. Answer is empty in the last case.
+	Partial bool
 	// Answered says that the model has given a final answer earlier in the run, or gives it at this moment.
 	Answered bool
 }
