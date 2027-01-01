@@ -276,7 +276,7 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 		// Planned as the loop planned it: the gateway looks at where a call comes from.
 		made := port.ToolCall{
 			Number: uint16(call.GetNumber()), ProviderID: call.GetProviderId(), Tool: call.GetTool(),
-			Arguments: bytes.Clone(call.GetArguments()), Origin: port.OriginEngineLoop,
+			Arguments: bytes.Clone(call.GetArguments()), Origin: originOf(call.GetProviderId()),
 		}
 		plan, failed := toolcall.PlanCall(ctx, a.e.d.Tools, a.rc, a.loop.tools.Limits, &catalogue, made)
 		switch {

@@ -575,6 +575,8 @@ message Move {
   uint32 step_limit = 7;
   repeated string points = 8;
   bytes question = 9;
+  // The notices that stood in front of the move and that no entry had yet.
+  repeated Notice notices = 10;
 }
 
 // HostCall is one call of a move.

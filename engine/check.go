@@ -125,6 +125,7 @@ type use struct {
 func (a *actor) limits(turns core.Turn) ([]message, error) {
 	c := &a.e.c
 	most := a.stepLimit()
+	turns -= a.host.turns // the calls of the host are no steps of the model
 	uses := []use{{prompt.TurnLimit, LimitTurns, float64(turns) / float64(most), int(turns) >= most}}
 	for _, t := range a.times() {
 		if t.most > 0 {
