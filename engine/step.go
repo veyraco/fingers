@@ -174,10 +174,10 @@ func (a *actor) unasked(context.Context) string { return "stopped" }
 
 // again decides about a model step that failed (RC74). What the error says comes first; the hook is asked about the
 // rest, and the engine keeps the time that all waits of a step may take together. A renewed credential is repeated once
-// for a step and a connection, at once: no hook is asked, and the time for repeats does not begin. After a used-up account, a refused
-// credential and an unknown model the run parks, also when its manifest has another model: the work and the cost of an
-// organization do not move to another connection because a person has to look after this one. The same holds when the hook
-// met one of the three, because it asked for a summary (WD44).
+// for a step and a connection, at once: no hook is asked, and the time for repeats does not begin. After a used-up
+// account, a refused credential and an unknown model the run parks, also when its manifest has another model: the work
+// and the cost of an organization do not move to another connection because a person has to look after this one. The same
+// holds when the hook met one of the three, because it asked for a summary (WD44).
 func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
 	if renewed, ok := errors.AsType[port.ErrRenewed](err); ok {
 		if renewed.Started || a.renewed == a.conn {

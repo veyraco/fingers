@@ -31,6 +31,8 @@ All are configuration with these defaults.
 | Wait for the memory core | 300 ms | FG25 |
 | Length of a live frame | 50 ms | FG24, guess |
 | Repeats of a model call | Growing random waits up to 5 minutes, only before the first byte of an answer | RC74, guess |
+| Repeats after a renewed credential | 1 for a step and a connection, at once, only before the first byte of an answer | RC74 |
+| A run that waits for a used-up plan looks again | At the reset time, never sooner than 1 min and never later than 8 days; after 1 h without a time that is ahead. Constants `planLeast`, `planMost` and `planProbe` in `engine/step.go` | RC74, guess |
 | Compaction | The threshold of the model record; without one, 75% of the window. Never above the window minus a reserve; the reserve is the smaller of 16,384 tokens and a quarter of the window | FG26, GR617 |
 | Newest transcript that a compaction keeps word for word | 20,000 tokens, or 40% of the threshold when that is less | DV-08, GR659 |
 | Token estimate before a provider reported usage | 4.0 bytes per token | GR608, guess |
