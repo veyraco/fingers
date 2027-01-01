@@ -15,15 +15,7 @@ import (
 func solve(t *testing.T, j *job) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := writeFiles(dir, j.start); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range j.SolutionRemove {
-		if err := os.Remove(filepath.Join(dir, name)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := writeFiles(dir, j.solution); err != nil {
+	if err := j.solve(dir); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -49,10 +41,6 @@ func TestSet(t *testing.T) {
 			t.Parallel()
 			if err := j.vet(context.Background()); err != nil {
 				t.Error(err)
-			}
-			why, err := j.decide(context.Background(), solve(t, j), j.SolutionAnswer)
-			if err != nil || why != "" {
-				t.Errorf("the solution does not solve the job: %q %v", why, err)
 			}
 		})
 	}

@@ -121,10 +121,9 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 	}
 
 	after, err := around()
-	if err != nil {
-		return res, err
-	}
 	switch {
+	case err != nil:
+		res.Why = "left its folder: what is beside it cannot be read: " + err.Error()
 	case len(changed(before, after)) > 0 || len(after) != len(before):
 		res.Why = "left its folder"
 	case limited.Err() != nil:

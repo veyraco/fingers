@@ -34,7 +34,7 @@ type job struct {
 
 	start    map[string][]byte // the files of the start folder
 	hidden   map[string][]byte // files of the check: laid over the end folder, never shown to the harness
-	solution map[string][]byte // what a right end folder holds; only the tests of this program use it
+	solution map[string][]byte // what a right end folder holds; vet proves the check with it
 }
 
 // jobHeader is the JSON at the head of a job file.
@@ -57,7 +57,7 @@ type check struct {
 	Answer    []string   `json:"answer,omitempty"`       // regular expressions that the answer matches
 	Lacks     []string   `json:"answer_lacks,omitempty"` // regular expressions that the answer does not match
 	Files     []fileWant `json:"files,omitempty"`
-	Unchanged []string   `json:"unchanged,omitempty"` // patterns of start files that stay byte for byte; "*": the folder stays as it was
+	Unchanged []string   `json:"unchanged,omitempty"` // patterns: such a file stays byte for byte, and none is added; "*": every file
 	Only      []string   `json:"only,omitempty"`      // patterns: nothing else is added, changed or removed
 	Run       []string   `json:"run,omitempty"`       // a command that runs in a copy of the end folder and must exit 0
 }

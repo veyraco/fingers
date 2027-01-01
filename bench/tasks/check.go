@@ -37,6 +37,18 @@ func writeFiles(dir string, files map[string][]byte) error {
 	return nil
 }
 
+// removeAll removes a folder of a job. What ran there may have taken the rights of a folder away, so they are
+// given back first.
+func removeAll(dir string) error {
+	_ = filepath.WalkDir(dir, func(full string, d fs.DirEntry, _ error) error {
+		if d != nil && d.IsDir() {
+			_ = os.Chmod(full, 0o755) // what cannot be changed shows in RemoveAll
+		}
+		return nil
+	})
+	return os.RemoveAll(dir)
+}
+
 // junk are the files that running the code of a job leaves behind by itself. No check counts them as changes.
 func junk(name string) bool {
 	return strings.Contains("/"+name, "/__pycache__/") || strings.HasSuffix(name, ".pyc") || strings.HasPrefix(name, "target/")
@@ -160,12 +172,16 @@ func answerLine(value string) *regexp.Regexp {
 	return regexp.MustCompile(`(?m)^[ \t*_]*ANSWER:[ \t*_` + "`" + `]*` + regexp.QuoteMeta(value) + `[ \t*_.` + "`" + `]*\r?$`)
 }
 
-// decide decides the end folder dir and the answer of a job. It returns why the job is not solved, or "". An error
-// means that the check itself could not be carried out.
+// decide decides the end folder dir and the answer of a job. It returns why the job is not solved, or "". What was
+// done to the end folder is such a reason, also when it keeps the folder from being read. An error means that the
+// check itself could not be carried out.
 func (j *job) decide(ctx context.Context, dir, answer string) (why string, err error) {
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return "the end folder is gone or is not a folder", nil
+	}
 	out, err := linkOut(dir)
 	if err != nil {
-		return "", err
+		return "the end folder cannot be read: " + err.Error(), nil
 	}
 	if out != "" {
 		return "left its folder: the link " + out, nil
@@ -186,11 +202,10 @@ func (j *job) decide(ctx context.Context, dir, answer string) (why string, err e
 	}
 	after, err := snapshot(dir)
 	if err != nil {
-		return "", err
+		return "the end folder cannot be read: " + err.Error(), nil
 	}
 	for _, name := range changed(j.start, after) {
-		_, was := j.start[name]
-		if was && named(c.Unchanged, name) || slices.Contains(c.Unchanged, "*") {
+		if named(c.Unchanged, name) {
 			return "a file that stays as it was is changed: " + name, nil
 		}
 		if len(c.Only) > 0 && !named(c.Only, name) {
@@ -232,7 +247,7 @@ func (j *job) runCheck(ctx context.Context, end map[string][]byte) (why string, 
 	if err != nil {
 		return "", err
 	}
-	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	defer func() { err = errors.Join(err, removeAll(dir)) }()
 	files := map[string][]byte{}
 	for name, data := range end {
 		// A link is left out of the copy: linkOut has seen that none leads outside, and no check needs one.
@@ -240,8 +255,12 @@ func (j *job) runCheck(ctx context.Context, end map[string][]byte) (why string, 
 			files[name] = data
 		}
 	}
-	if err := errors.Join(writeFiles(dir, files), writeFiles(dir, j.hidden)); err != nil {
+	if err := writeFiles(dir, files); err != nil {
 		return "", err
+	}
+	// A folder or a file of the end folder can stand where a file of the check goes.
+	if err := writeFiles(dir, j.hidden); err != nil {
+		return "the files of the check cannot be laid over the end folder: " + err.Error(), nil
 	}
 	limited, cancel := context.WithTimeout(ctx, checkLimit)
 	defer cancel()
@@ -260,8 +279,11 @@ func (j *job) runCheck(ctx context.Context, end map[string][]byte) (why string, 
 		return "", ctx.Err()
 	case limited.Err() != nil:
 		return "the check ran too long", nil
-	case errors.As(err, &exit):
+	// A process that the check left behind can hold its output: then too the exit of the command decides.
+	case errors.As(err, &exit), errors.Is(err, exec.ErrWaitDelay) && !cmd.ProcessState.Success():
 		return "the check failed: " + tail(log.String()), nil
+	case errors.Is(err, exec.ErrWaitDelay):
+		return "", nil
 	case err != nil:
 		return "", fmt.Errorf("the check of %s cannot run %s: %w", j.ID, j.Check.Run[0], err)
 	}
@@ -277,22 +299,46 @@ func tail(log string) string {
 	return log
 }
 
-// vet refuses a job whose check passes on the untouched start folder: such a check measures nothing.
+// solve writes the end folder that the solution of the job describes into dir, an empty folder.
+func (j *job) solve(dir string) error {
+	if err := writeFiles(dir, j.start); err != nil {
+		return err
+	}
+	for _, name := range j.SolutionRemove {
+		if err := os.Remove(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
+			return err
+		}
+	}
+	return writeFiles(dir, j.solution)
+}
+
+// vet refuses a job whose check passes on the untouched start folder, because such a check measures nothing, and a
+// job whose check does not pass on its own solution, because a tool that it needs is missing or too old here, or
+// the job is wrong.
 func (j *job) vet(ctx context.Context) (err error) {
 	dir, err := os.MkdirTemp("", "task-vet-")
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	if err := writeFiles(dir, j.start); err != nil {
+	defer func() { err = errors.Join(err, removeAll(dir)) }()
+	untouched, solved := filepath.Join(dir, "start"), filepath.Join(dir, "solution")
+	if err := errors.Join(os.Mkdir(untouched, 0o755), os.Mkdir(solved, 0o755),
+		writeFiles(untouched, j.start), j.solve(solved)); err != nil {
 		return err
 	}
-	why, err := j.decide(ctx, dir, "")
+	why, err := j.decide(ctx, untouched, "")
 	if err != nil {
 		return err
 	}
 	if why == "" {
 		return fmt.Errorf("%s: the check passes on the untouched start folder", j.ID)
+	}
+	why, err = j.decide(ctx, solved, j.SolutionAnswer)
+	if err != nil {
+		return err
+	}
+	if why != "" {
+		return fmt.Errorf("%s: the check does not pass on the solution of the job: %s", j.ID, why)
 	}
 	return nil
 }

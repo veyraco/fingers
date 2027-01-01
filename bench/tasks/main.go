@@ -1,7 +1,7 @@
 // Command tasks measures a harness on a set of jobs: how many it solves, what a solved job costs, how many steps
 // and how much time it takes, and how much of its input came from the cache.
 //
-//	tasks check                                           read the set and prove that no check passes by itself
+//	tasks check                                           read the set and prove every check on both its folders
 //	tasks run -prices <file> -out <file> [flags] -- <command> [arguments]
 //	tasks compare <base 1> <base 2> <other>               two passes of one harness give the noise floor
 //
@@ -46,7 +46,7 @@ func run(ctx context.Context, args []string, out, errs io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "%d jobs, every check fails on its start folder; set %s\n", len(s.jobs), s.hash)
+		fmt.Fprintf(out, "%d jobs, every check fails on its start folder and passes on its solution; set %s\n", len(s.jobs), s.hash)
 		return nil
 	case "run":
 		return measure(ctx, args[1:], out, errs)
@@ -143,7 +143,7 @@ func (h harness) inNewFolder(ctx context.Context, j *job) (res result, err error
 	if err != nil {
 		return res, err
 	}
-	defer func() { err = errors.Join(err, os.RemoveAll(base)) }()
+	defer func() { err = errors.Join(err, removeAll(base)) }()
 	return h.one(ctx, j, base)
 }
 
