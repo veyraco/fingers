@@ -1565,10 +1565,11 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 		a.host.turns++
 		return nil
 	}
-	a.host.pending, a.host.last = nil, false
+	a.host.pending, a.host.last, a.host.heard = nil, false, false
 	a.usage, a.stop = an.usage, an.stop
 	a.turnRecord(an)
 	a.host.ended, a.host.formed, a.host.forming = len(an.callIDs()) == 0, a.host.forming, false
+	a.host.text = nil
 	if a.host.ended {
 		a.host.answered, a.host.text = true, textOf(an)
 	}

@@ -69,7 +69,8 @@ and what became of it. Taking the place, giving it back and closing the run are 
 
 With a `port.Procedure` a step can be the host's instead of the model's: the run goes from `build` to `answer` with the
 calls of a move, no request is sent, and the entry of the move stands in the journal before. Such a turn counts against
-no step limit.
+no step limit. The step limit is one of the model: when its steps are used up, a move that is written, or that the host
+may still be asked for, is carried out first, and the run ends at the limit only where the model would be asked again.
 
 ## The order of the prompt
 

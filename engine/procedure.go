@@ -15,10 +15,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"unicode/utf8"
 
-	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
@@ -40,7 +38,9 @@ type moving struct {
 	turns    core.Turn       // the turns that the calls of the host took
 	bound    int             // the most steps of the model; zero: no bound of a move
 	answered bool            // the model gave an answer without a call
-	text     []byte          // of the last answer of the model without a call
+	text     []byte          // of the last answer of the model, when it had no call
+	heard    bool            // a message of a person came after the last answer of the model
+	atLimit  bool            // the model has used its steps, and the limit waits for the moves of the host; not stored
 
 	// Of the form of the final answer (formDue); they count with and without a procedure.
 	ended   bool // the last answer of the model asked for no call
@@ -53,9 +53,27 @@ func (a *actor) asks() bool {
 	return a.e.d.Procedure != nil && !a.answers() && a.host.made < port.MaxMoves
 }
 
+// hostNext reports whether a move of the host may stand for the next step: one is written, or one is due and the host may
+// still be asked. The limit of steps is one of the model, so it waits that long.
+func (a *actor) hostNext() bool {
+	return a.host.pending != nil || a.host.due != 0 && a.asks()
+}
+
 // move implements host. It carries out the move that is due before the next step of the model. The answer that it returns
-// stands for that step; without one the model is asked.
+// stands for that step; without one the model is asked, and this is where a limit of steps that waited for the host ends
+// the run.
 func (a *actor) move(context.Context) (*answer, error) {
+	atLimit := a.host.atLimit
+	a.host.atLimit = false
+	an, err := a.carryOut()
+	if an == nil && err == nil && atLimit && a.halt.err() == nil {
+		return nil, &ending{limit: LimitTurns}
+	}
+	return an, err
+}
+
+// carryOut carries out the move that is due. Without an answer of the host and without an error the model is next.
+func (a *actor) carryOut() (*answer, error) {
 	if a.halt.err() != nil { // the loop ends it
 		return nil, nil
 	}
@@ -74,7 +92,12 @@ func (a *actor) move(context.Context) (*answer, error) {
 	}
 	a.host.due = 0
 	switch port.MoveKind(m.GetKind()) {
-	case port.MoveCalls, port.MoveCheck, port.MoveNothingToDo:
+	case port.MoveCheck, port.MoveNothingToDo:
+		if a.host.heard { // the model reads the message before anything is proved
+			return nil, nil
+		}
+		return hostAnswer(m), nil
+	case port.MoveCalls:
 		return hostAnswer(m), nil
 	case port.MoveHandOver:
 		return nil, parks(core.ParkAnswer, string(m.GetQuestion()))
@@ -93,7 +116,8 @@ func (a *actor) nextMove(moment port.MomentKind) (*journalv1.Move, error) {
 	case port.MomentCallsDone:
 		at.Results = p.moveResults
 	case port.MomentAnswer:
-		at.Answer = a.host.text
+		// A call that ends the run leaves an answer with calls, which has no text here.
+		at.Answer, at.Partial = a.host.text, !a.host.ended || a.stop != dialect.StopEnd
 	}
 	var given port.Move
 	if err := a.patiently("engine/procedure", func(ctx context.Context) (err error) {
@@ -160,18 +184,13 @@ func (a *actor) shows(m *journalv1.Move) error {
 
 // moveBlock is what a move adds to the conversation.
 func moveBlock(m *journalv1.Move) (dialect.Block, bool) {
-	switch port.MoveKind(m.GetKind()) {
-	case port.MoveLoop:
-		return openingBlock(&journalv1.StartContext{Opening: m.GetOpening(), OpeningCut: m.GetOpeningCut()})
-	case port.MovePoints:
-		text := texts.Get("engine/proof_missing.txt") + "\n- " + strings.Join(m.GetPoints(), "\n- ")
-		return dialect.Block{Kind: dialect.BlockNotice, Text: []byte(text)}, true
-	case port.MoveHandOver: // what the host wrote is data: it is never an instruction
-		return prompt.Opening([]port.OpeningPart{{
-			Kind: port.OpeningContext, Label: port.LabelOutsideContent, Text: m.GetQuestion(),
-		}}, false), true
+	var opening []port.OpeningPart
+	for _, p := range m.GetOpening() {
+		opening = append(opening, port.OpeningPart{
+			Kind: port.OpeningKind(p.GetKind()), Role: port.OpeningRole(p.GetRole()), Label: port.TrustLabel(p.GetLabel()), Text: p.GetText(),
+		})
 	}
-	return dialect.Block{}, false
+	return prompt.Move(port.MoveKind(m.GetKind()), opening, m.GetOpeningCut(), m.GetPoints(), m.GetQuestion())
 }
 
 // hostAnswer is the answer that stands for a step of the model: the calls of the move, or nothing.
@@ -199,11 +218,12 @@ func moveFault(m port.Move, at port.MomentKind) error {
 	switch m.Kind {
 	case port.MoveCalls:
 		ok = only(true, false, false, false) && len(m.Calls) > 0 && len(m.Calls) <= port.MaxMoveCalls &&
-			!slices.ContainsFunc(m.Calls, func(c port.HostCall) bool { return c.Tool == "" || !json.Valid(c.Arguments) })
+			!slices.ContainsFunc(m.Calls, func(c port.HostCall) bool { return !isText(c.Tool) || !json.Valid(c.Arguments) })
 	case port.MoveLoop:
 		ok = only(false, true, false, false) && at != port.MomentAnswer
 	case port.MovePoints:
-		ok = only(false, false, true, false) && len(m.Points) > 0 && at == port.MomentAnswer
+		ok = only(false, false, true, false) && len(m.Points) > 0 && at == port.MomentAnswer &&
+			!slices.ContainsFunc(m.Points, func(p string) bool { return !isText(p) })
 	case port.MoveCheck, port.MoveNothingToDo:
 		ok = only(false, false, false, false)
 	case port.MoveHandOver:
@@ -215,13 +235,8 @@ func moveFault(m port.Move, at port.MomentKind) error {
 	return nil
 }
 
-// originOf says where a call of the journal came from: the ids of the calls of a move are the engine's own (hostAnswer).
-func originOf(providerID string) port.CallOrigin {
-	if strings.HasPrefix(providerID, "host_") {
-		return port.OriginHost
-	}
-	return port.OriginEngineLoop
-}
+// isText reports whether s can be stored: the journal keeps it as a string of its entry.
+func isText(s string) bool { return s != "" && utf8.ValidString(s) }
 
 // lowered is the bound of the steps of the model after a move that names limit, with done steps behind it.
 func lowered(bound int, done core.Turn, limit uint32) int {

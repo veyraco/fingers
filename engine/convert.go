@@ -257,6 +257,7 @@ type past struct {
 	host        moving             // where the procedure of the host stands
 	handedAt    journal.Pos        // of the park entry behind a hand over that is pending
 	moveResults []port.MoveResult  // of the calls of the last move
+	moveNumbers []uint32           // the numbers of those calls, in the same order
 	usage       port.Usage         // of the last answer of the model
 	stop        dialect.StopReason // of the same
 }
@@ -286,6 +287,11 @@ func saysSomething(m *journalv1.Steer) bool {
 		}
 	}
 	return false
+}
+
+// stops reports whether a steer entry holds a stop.
+func stops(m *journalv1.Steer) bool {
+	return slices.ContainsFunc(m.GetSignals(), func(s *journalv1.AppliedSignal) bool { return uint8(s.GetKind()) == journal.SignalStop })
 }
 
 // open returns the answer that the run was in the middle of: calls of it have no result, or nobody has looked yet whether
@@ -411,7 +417,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			p.host.pending, p.host.last, p.host.due = nil, a.host != 0, 0
 			if a.host != 0 {
 				p.host.turns++
-				p.moveResults = nil
+				p.moveResults, p.moveNumbers = nil, nil
 				if len(calls) > 0 {
 					p.host.due = port.MomentCallsDone
 				}
@@ -422,9 +428,11 @@ func history(entries []journal.Entry, get load) (*past, error) {
 				p.model.Model, p.pool, p.fresh = m.GetModel(), m.GetPool(), false
 				p.usage, p.stop = a.usage, a.stop
 				p.host.ended = len(calls) == 0
-				p.host.formed = slices.ContainsFunc(m.GetNotices(), func(n *journalv1.Notice) bool {
+				// A message behind the request for the form lifts it, as the run that wrote this did (steer).
+				p.host.formed = !p.host.heard && slices.ContainsFunc(m.GetNotices(), func(n *journalv1.Notice) bool {
 					return string(n.GetText()) == texts.Get("engine/final_form.txt")
 				})
+				p.host.heard, p.host.text = false, nil
 				if len(calls) == 0 {
 					p.host.answered, p.host.text = true, textOf(a)
 				}
@@ -456,7 +464,10 @@ func history(entries []journal.Entry, get load) (*past, error) {
 					for _, part := range out.Content {
 						body = append(body, part.Text...)
 					}
-					p.moveResults = append(p.moveResults, port.MoveResult{
+					// In the order of the calls: a copy that took the run over can have written them in another one.
+					at, _ := slices.BinarySearch(p.moveNumbers, r.GetNumber())
+					p.moveNumbers = slices.Insert(p.moveNumbers, at, r.GetNumber())
+					p.moveResults = slices.Insert(p.moveResults, at, port.MoveResult{
 						Tool: p.calls[uint16(r.GetNumber())].GetTool(), Status: out.Status, Label: out.Label, Body: body,
 					})
 				}
@@ -465,6 +476,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			note(turn, m.GetNotices())
 		case *journalv1.Steer:
 			p.silent = p.silent && !saysSomething(m)
+			p.host.heard = p.host.heard || saysSomething(m) && !stops(m)
 			for _, s := range m.GetSignals() {
 				if id := s.GetSignalId(); len(id) == 16 {
 					p.applied[[16]byte(id)] = true

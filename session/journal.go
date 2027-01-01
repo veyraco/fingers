@@ -245,7 +245,13 @@ func (x *exporter) entry(ctx context.Context, kind journal.Kind, plain []byte) e
 	case journal.Kind(7), journal.Kind(12): // reserved: refused with the error of the journal, which says why
 		_, err := journal.DecodeBody(kind, plain)
 		return err
-	case journal.KindMove, journal.KindFlags, journal.KindPark, journal.KindClose, journal.KindScriptCalls:
+	case journal.KindMove:
+		var m journalv1.Move
+		if err := proto.Unmarshal(plain, &m); err != nil {
+			return err
+		}
+		return x.move(&m)
+	case journal.KindFlags, journal.KindPark, journal.KindClose, journal.KindScriptCalls:
 		return nil // the model never saw them
 	}
 	return fmt.Errorf("unknown kind %d", kind)
@@ -350,6 +356,23 @@ func (x *exporter) notices(ns []*journalv1.Notice) error {
 		if err := x.custom(customNotice, n.GetText()); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// move writes what the entry of a move of the host holds for the model: its notices and the block that the move added.
+func (x *exporter) move(m *journalv1.Move) error {
+	if err := x.notices(m.GetNotices()); err != nil {
+		return err
+	}
+	var opening []port.OpeningPart
+	for _, p := range m.GetOpening() {
+		opening = append(opening, port.OpeningPart{
+			Kind: port.OpeningKind(p.GetKind()), Role: port.OpeningRole(p.GetRole()), Label: port.TrustLabel(p.GetLabel()), Text: p.GetText(),
+		})
+	}
+	if b, ok := prompt.Move(port.MoveKind(m.GetKind()), opening, m.GetOpeningCut(), m.GetPoints(), m.GetQuestion()); ok {
+		return x.custom(customNotice, b.Text)
 	}
 	return nil
 }

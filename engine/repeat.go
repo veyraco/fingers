@@ -183,7 +183,8 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 		key   core.ToolKey
 		call  *journalv1.ToolCall
 		at    time.Time
-		share int // the calls of its answer
+		share int  // the calls of its answer
+		host  bool // it is a call of a move of the host
 	}
 	calls := map[uint64]asked{}
 	found := map[uint64]SandboxCall{}
@@ -221,7 +222,7 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 				if err != nil || !core.EffectKind(c.GetEffect()).Changes() || Position(key) <= after {
 					continue
 				}
-				calls[Position(key)] = asked{key: key, call: c, at: e.At, share: len(made)}
+				calls[Position(key)] = asked{key: key, call: c, at: e.At, share: len(made), host: m.GetHostMove() != 0}
 			}
 		case *journalv1.Results:
 			for _, r := range m.GetResults() {
@@ -276,7 +277,10 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 		// Planned as the loop planned it: the gateway looks at where a call comes from.
 		made := port.ToolCall{
 			Number: uint16(call.GetNumber()), ProviderID: call.GetProviderId(), Tool: call.GetTool(),
-			Arguments: bytes.Clone(call.GetArguments()), Origin: originOf(call.GetProviderId()),
+			Arguments: bytes.Clone(call.GetArguments()), Origin: port.OriginEngineLoop,
+		}
+		if calls[at].host {
+			made.Origin = port.OriginHost
 		}
 		plan, failed := toolcall.PlanCall(ctx, a.e.d.Tools, a.rc, a.loop.tools.Limits, &catalogue, made)
 		switch {
