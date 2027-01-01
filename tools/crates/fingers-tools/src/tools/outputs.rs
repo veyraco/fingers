@@ -11,11 +11,14 @@
 
 use std::collections::hash_map::RandomState;
 use std::env;
+use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::hash::{BuildHasher, Hasher};
 use std::io;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Component, Path, PathBuf};
+
+use super::disk::Folder;
 
 /// Why a host cannot have the place that it named.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -33,8 +36,8 @@ pub enum OutputPlaceError {
 
 /// The folder in which a host keeps the whole outputs of commands.
 ///
-/// Make one for a sandbox and take an [`OutputFile`] from it for each call of
-/// [`Guard::run_keeping`](crate::Guard::run_keeping). The folder does not have to exist: what is missing of it below
+/// Make one for a sandbox, take an [`OutputFile`] from it for each call, and run the call through
+/// [`Guard::keeping`](crate::Guard::keeping). The folder does not have to exist: what is missing of it below
 /// the root is made when an output is first saved.
 #[derive(Clone, Debug)]
 pub struct OutputFolder {
@@ -50,15 +53,30 @@ impl OutputFolder {
     /// A link on the way to `root` is resolved now, once. A link in `folder`, also one that stays below the root, is
     /// looked for each time a file is made.
     pub fn new(root: &Path, folder: &Path) -> Result<Self, OutputPlaceError> {
-        Ok(Self {
-            root: root.to_owned(),
-            below: folder.to_owned(),
-        })
+        if !root.is_absolute() {
+            return Err(OutputPlaceError::Root);
+        }
+        let root = root.canonicalize().map_err(|_| OutputPlaceError::Root)?;
+        if !root.is_dir() {
+            return Err(OutputPlaceError::Root);
+        }
+        let mut below = PathBuf::new();
+        for part in folder.components() {
+            match part {
+                Component::Normal(name) => below.push(name),
+                Component::CurDir => {}
+                _ => return Err(OutputPlaceError::Folder),
+            }
+        }
+        Ok(Self { root, below })
     }
 
     /// The file `name` of this folder, for one call. A host takes a name that no other call has, such as the id of the
     /// call: when the name is taken, the output is not kept.
     pub fn file(&self, name: &str) -> Result<OutputFile, OutputPlaceError> {
+        if matches!(name, "" | ".") || name.contains("..") || name.contains(['/', '\0']) {
+            return Err(OutputPlaceError::Name);
+        }
         Ok(OutputFile {
             folder: Some(self.clone()),
             name: Some(name.to_owned()),
@@ -91,13 +109,30 @@ impl OutputFile {
         let Some(OutputFolder { root, below }) = &self.folder else {
             let path = env::temp_dir().join(name);
             // `create_new` fails if the name exists, also as a link.
-            let file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path)?;
-            return Ok((file, Kept { path, is_walked: false }));
+            let file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&path)?;
+            return Ok((
+                file,
+                Kept {
+                    path,
+                    is_walked: false,
+                },
+            ));
         };
-        fs::create_dir_all(root.join(below))?;
+        let file = Folder::open(root)?
+            .make_below(below)?
+            .create_new(OsStr::new(&name))?;
         let path = root.join(below).join(name);
-        let file = File::create(&path)?;
-        Ok((file, Kept { path, is_walked: true }))
+        Ok((
+            file,
+            Kept {
+                path,
+                is_walked: true,
+            },
+        ))
     }
 }
 
@@ -122,6 +157,10 @@ impl Kept {
 
     /// Removes the file, if it is still where it was made. It may be gone already, removed by a command.
     pub(crate) fn remove(&self) {
-        let _ = fs::remove_file(&self.path);
+        if !self.is_walked {
+            let _ = fs::remove_file(&self.path);
+        } else if let (Some(folder), Some(name)) = (self.path.parent(), self.path.file_name()) {
+            let _ = Folder::open(folder).and_then(|folder| folder.remove(name));
+        }
     }
 }
