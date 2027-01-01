@@ -166,13 +166,15 @@ func (r *rig) add(name string, id byte) *member {
 		gateway = unsure{gateway}
 	}
 	hooks := engine.Hooks{Lifecycle: life, Recovery: recovering{r, m, sealer}}
-	if r.compact > 0 {
-		hooks.Context = control.New(control.Deps{RT: rt, Model: m.ports.Model, Defs: compactedAt{m.ports.Definitions, r.compact}, Families: families})
+	defs := port.Definitions(m.ports.Definitions)
+	if r.compact > 0 { // the engine reads the threshold from the record of the run's model
+		defs = compactedAt{defs, r.compact}
+		hooks.Context = control.New(control.Deps{RT: rt, Model: m.ports.Model, Defs: defs, Families: families})
 	}
 	m.e = engine.New(engine.Deps{
 		RT: rt, Copy: m.id, Config: engine.Config{Turns: r.turns}, Lease: held, Journal: written, Signals: r.kept,
 		Sealer: sealer, State: state, Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families,
-		Model: m.ports.Model, Tools: gateway, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
+		Model: m.ports.Model, Tools: gateway, Defs: defs, Memory: m.ports.Memory, Objects: m.ports.Objects,
 		Opening: r.opening,
 		Tokens:  m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
 		Hooks:  hooks,
