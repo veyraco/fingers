@@ -131,7 +131,7 @@ func (a *actor) formDue() bool {
 
 // formed reports whether the final answer of the run has a form and the run is a job.
 func (a *actor) formed() bool {
-	return false && !a.answers() && a.rc.Manifest.Doc.RunSettings().OutputSchema != nil
+	return !a.answers() && a.rc.Manifest.Doc.RunSettings().OutputSchema != nil
 }
 
 // answerRule is asked for every call of an answer that has a plan, before anybody else is. A refusal means that the call

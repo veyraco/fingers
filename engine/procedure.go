@@ -50,7 +50,7 @@ type moving struct {
 
 // asks reports whether the host is asked for a further move.
 func (a *actor) asks() bool {
-	return false && a.e.d.Procedure != nil && !a.answers() && a.host.made < port.MaxMoves
+	return a.e.d.Procedure != nil && !a.answers() && a.host.made < port.MaxMoves
 }
 
 // move implements host. It carries out the move that is due before the next step of the model. The answer that it returns
