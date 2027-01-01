@@ -99,6 +99,9 @@ var readingTools = []string{"read", "grep", "find", "ls"}
 
 // Check implements door.
 func (t *terminal) Check(ctx context.Context, call rpc.ToolCall) rpc.Decision {
+	if t.Stopped() { // also a call that only reads, and also when the person asked for no questions
+		return refused("loop/denied_stopped.txt")
+	}
 	if t.unattended || slices.Contains(readingTools, call.Name) {
 		return rpc.Decision{Args: call.Args}
 	}
