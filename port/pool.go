@@ -42,6 +42,10 @@ type switchesJSON struct {
 	ModelInPath   bool   `json:"model_in_path,omitempty"`
 	VersionInBody string `json:"version_in_body,omitempty"`
 	CostInUsage   bool   `json:"cost_in_usage,omitempty"`
+
+	NoMaxOutput       bool `json:"no_max_output,omitempty"`
+	NoCacheRetention  bool `json:"no_cache_retention,omitempty"`
+	ToolsAsNamespaces bool `json:"tools_as_namespaces,omitempty"`
 }
 
 // MarshalJSON writes the record as a manifest carries it.
