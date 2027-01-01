@@ -48,11 +48,14 @@ pub(super) fn path_and_line(row: &str) -> Option<(&str, u64)> {
     Some((path, line.parse().ok()?))
 }
 
-/// A match as an answer shows it begins with `<line>: ` after its indent, or has `:<line>: ` in it.
+/// A row of a line as an answer shows it begins with `<line>: ` after its indent, or has `:<line>: ` in it. A row
+/// around a match has `-` in place of both colons.
 fn is_shown_row(path: &str) -> bool {
-    path.match_indices(": ").any(|(at, _)| {
-        let before = &path[..at];
-        let head = before.trim_end_matches(|c: char| c.is_ascii_digit());
-        head.len() < before.len() && (head.ends_with(':') || head.trim_start().is_empty())
+    [(": ", ':'), ("- ", '-')].into_iter().any(|(end, mark)| {
+        path.match_indices(end).any(|(at, _)| {
+            let before = &path[..at];
+            let head = before.trim_end_matches(|c: char| c.is_ascii_digit());
+            head.len() < before.len() && (head.ends_with(mark) || head.trim_start().is_empty())
+        })
     })
 }
