@@ -488,7 +488,7 @@ func TestWhoWritesTheSummary(t *testing.T) {
 	}{
 		"goes on": {setup{}, true, fake.ModelOpenAI()},
 		"lever off": {setup{deps: func(d *Deps) {
-			d.Levers = func(dialect.ModelRecord) Levers { return Levers{} }
+			d.Levers = func(Setup) Levers { return Levers{} }
 		}}, false, fake.ModelOpenAI()},
 		"cheaper model":        {setup{deps: routed, models: []port.ConnectionRef{fake.ModelOpenAI(), other}}, false, other},
 		"model of nobody":      {setup{deps: routed}, true, fake.ModelOpenAI()},
@@ -1163,7 +1163,7 @@ func TestPruning(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			in := setup{body: large, deps: func(d *Deps) {
 				d.Saver = func(Setup) compact.Saver { return saver{prune: true} }
-				d.Levers = func(dialect.ModelRecord) Levers { l := AllLevers(); l.Prune = on; return l }
+				d.Levers = func(Setup) Levers { l := AllLevers(); l.Prune = on; return l }
 			}}
 			play(t, 5*time.Minute, in, func(r *rig) {
 				for i := range 9 {
@@ -1208,7 +1208,7 @@ func TestLearning(t *testing.T) {
 	for name, on := range map[string]bool{"on": true, "off": false} {
 		t.Run(name, func(t *testing.T) {
 			in := setup{body: large, deps: func(d *Deps) {
-				d.Levers = func(dialect.ModelRecord) Levers { l := AllLevers(); l.Learn = on; return l }
+				d.Levers = func(Setup) Levers { l := AllLevers(); l.Learn = on; return l }
 			}}
 			play(t, 5*time.Minute, in, func(r *rig) {
 				r.model.perToken = 2
@@ -1347,5 +1347,68 @@ func TestResult(t *testing.T) {
 	run := &withTools{note: &state{saver: compact.SaveNothing{}}}
 	if got := new(Control).Result(run, toolcall.Planned{Plan: port.ToolPlan{Tool: "orders"}}, port.ToolResult{Body: []byte("{ }")}); string(got) != "{ }" {
 		t.Errorf("with every lever off the result became %q", got)
+	}
+}
+
+// hooked is a run as far as state reads it.
+type hooked struct {
+	engine.ContextRun
+	rc    port.RunContext
+	conn  port.ConnectionRef
+	model dialect.ModelRecord
+	note  any
+}
+
+func (h *hooked) Context() port.RunContext       { return h.rc }
+func (h *hooked) Connection() port.ConnectionRef { return h.conn }
+func (h *hooked) Model() dialect.ModelRecord     { return h.model }
+func (h *hooked) Note() *any                     { return &h.note }
+
+// One Control serves the runs of many organizations, so the levers are asked for the run, with its manifest, and not for
+// the model alone (FG26). The answer is kept per run and pair of connection and record.
+func TestLeversAreAskedForTheRun(t *testing.T) {
+	asked := 0
+	c := New(Deps{RT: kernel.New(1).Runtime("a"), Levers: func(s Setup) Levers {
+		asked++
+		l := AllLevers()
+		l.Prune = s.Run.Manifest.Doc != nil && slices.Contains(s.Run.Manifest.Doc.Tools, "look")
+		l.Route = s.Conn == fake.ModelOpenAI()
+		l.Learn = s.Model.Window > 100_000
+		return l
+	}})
+	run := func(org byte, tools ...string) *hooked {
+		id := core.OrgID{org}
+		return &hooked{
+			rc: port.RunContext{
+				Org: id, Run: core.RunID{org}, Manifest: port.ManifestRef{Org: id, Doc: &port.Manifest{Tools: tools}},
+			},
+			conn: fake.ModelOpenAI(), model: dialect.ModelRecord{Window: 200_000},
+		}
+	}
+	first, second := run(1, "look"), run(2)
+	answer := func(h *hooked, times int, prune, route, learn bool) {
+		t.Helper()
+		got, want := c.state(h).levers, AllLevers()
+		want.Prune, want.Route, want.Learn = prune, route, learn
+		if got != want || asked != times {
+			t.Errorf("run %d: %+v after %d questions, want %+v after %d", h.rc.Run[0], got, asked, want, times)
+		}
+	}
+	answer(first, 1, true, true, true)
+	answer(second, 2, false, true, true)
+	answer(first, 2, true, true, true) // the same pair: the answer is remembered
+	first.conn = fake.ModelAnthropic()
+	answer(first, 3, true, false, true)
+	first.model.Window = 100_000 // the same connection with another record
+	answer(first, 4, true, false, false)
+	answer(second, 4, false, true, true)
+}
+
+// Without Deps.Levers every lever is on (FG26).
+func TestNoLeversMeansAll(t *testing.T) {
+	c := New(Deps{RT: kernel.New(1).Runtime("a")})
+	h := &hooked{conn: fake.ModelOpenAI(), model: dialect.ModelRecord{Window: 200_000}}
+	if got := c.state(h).levers; got != AllLevers() {
+		t.Errorf("levers %+v, want all of them", got)
 	}
 }

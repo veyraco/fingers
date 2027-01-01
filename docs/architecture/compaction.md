@@ -135,8 +135,20 @@ way, and a conversation that is too long for the next model is compacted first. 
 
 ## The levers
 
-`control.Levers` switches each one, by a function of the model record. Each is judged by billed input, writes to
-the cache included.
+`control.Levers` switches each one. Each is judged by billed input, writes to the cache included.
+
+`control.Deps.Levers` answers for a run on one model. It is given the `control.Setup` that `Deps.Saver` gets: the run with
+its manifest (`Setup.Run.Manifest`, the reference and the document), the connection and the record of the model. So one
+copy can serve runs with different switches. Without the function every lever is on.
+
+The copy keeps the answer for one run and one pair of connection and model record. When the pair changes (the run moves to
+another model of its manifest, or the record is another one), the function is asked again and nothing of the earlier answer
+holds. What was already done stays: a shortened result is in the journal so, and notes that `Prune` made are kept, also when
+the new answer has `Prune` off. Notes are in no journal: a request built anew for another model has the whole results.
+The copy keeps the notes, and they stand in the request again only when it builds the request itself with them: at once
+when its first look at a request already reads the conversation (the request has then reached the threshold, or half of
+it with `Prune`), and else with a compaction, after `Prune` makes new notes, or when pictures are left out before a
+step. A copy that takes the run over asks for itself.
 
 | Lever | What it does |
 | --- | --- |
@@ -149,7 +161,8 @@ the cache included.
 
 The bytes per token are learned per organization and model, and nothing is shared between organizations. A request that
 holds a picture teaches nothing: a provider counts a picture by its points, not by its bytes. The counter
-of an organization goes some time after its last run on the copy (GR608).
+of an organization goes some time after its last run on the copy (GR608). `Learn` off: the run teaches the counter
+nothing; the counter is the organization's, so its estimates still follow what other runs taught under that model.
 
 **Results that replace each other** (FX-80). A gateway may name a key with a result (`port.ToolResult.Replaces`), for
 example the views of one browser. Of the results of a run with one key the newest successful one stays whole. Each older

@@ -32,6 +32,8 @@ The backoff of a model step is exported as `engine.Backoff`, so that a hook wait
   `control.Deps.Facts` takes a function; without one the entry has neither.
 - **A field for the switches.** The levers are to be switched per model record. `dialect.ModelRecord` has no field for
   them, so `control.Deps.Levers` is a function of the record.
+  Amendment (FX-183): it is a function of `control.Setup`, that is of the run with its manifest, the connection and the
+  record. See [compaction.md](../architecture/compaction.md).
 - **The cost of a summary.** The journal has no place for the usage of a compaction. `control.Report` carries it to
   whoever listens; `Totals` of a run does not contain it.
 - **More than 20 pictures** (GR682). No number is ruled, so nothing is built.
