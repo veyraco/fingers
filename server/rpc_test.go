@@ -155,7 +155,6 @@ func TestWake(t *testing.T) {
 func TestBadRequests(t *testing.T) {
 	r := newRig()
 	placer, door := r.client(t, RolePlacer), r.client(t, RoleRunDoor)
-	key := core.ToolKey{Org: testOrg, Run: testRun}.Bytes()
 	otherOrg := core.ToolKey{Org: core.OrgID{8}, Run: testRun}.Bytes()
 	otherRun := core.ToolKey{Org: testOrg, Run: core.RunID{8}}.Bytes()
 	check := func(name string, err error) {

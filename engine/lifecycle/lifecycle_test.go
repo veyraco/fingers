@@ -632,16 +632,16 @@ func TestParkReasons(t *testing.T) {
 				r.add("a", 1)
 				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
 				j := r.place(core.LoopEngine, nil)
-				check(r.script.Add(r.says(allDone), r.says(allDone))) // one before the park, one after it
+				check(r.script.Add(r.says(allDone)))
 				if why == core.ParkSubJob {                           // without an open sub-job the run is due at once
 					check(r.db.AddOrder(runstate.OrderRow{
 						Org: r.org, ID: core.OrderID{9}, State: core.OrderQueued, ParentOrder: j.rc.Order, ParentRun: j.rc.Run,
 						RootOrder: j.rc.Order, Depth: 1,
 					}))
 				}
-				want := "open answer park open answer close"
+				want := "open answer park open close" // the answer is in the journal: nobody asks again
 				if why == core.ParkJournalUnavailable || why == core.ParkNoProgress || why == core.ParkHandleUnavailable {
-					want = "open answer open answer close"
+					want = "open answer open close"
 				}
 				r.when(j.is(core.RunParked), 10*time.Second, func() {
 					row, o := j.row(), j.order()
@@ -684,8 +684,8 @@ func TestSubJob(t *testing.T) {
 		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
 		slow := r.says("set>a")
 		slow.Wait = 30 * time.Second
-		// The parent says that it is done, its sub-job does its two turns, and the parent says it once more.
-		check(r.script.Add(r.says(allDone), slow, r.says(allDone), r.says(allDone)))
+		// The parent says that it is done, and then its sub-job does its two turns.
+		check(r.script.Add(r.says(allDone), slow, r.says(allDone)))
 		parent = r.place(core.LoopEngine, nil)
 		r.when(func() bool { return child != nil && child.is(core.RunEnded)() }, 0, func() {
 			if row := parent.row(); row.State != core.RunParked || row.ParkReason != core.ParkSubJob {
@@ -695,7 +695,7 @@ func TestSubJob(t *testing.T) {
 		})
 		return func() {
 			child.ended(core.OutcomeFinished, core.OrderDone, "open answer results answer close")
-			parent.ended(core.OutcomeFinished, core.OrderDone, "open answer park open answer close")
+			parent.ended(core.OutcomeFinished, core.OrderDone, "open answer park open close")
 			if held := parent.held(); len(held) != 2 || held[0]+held[1] > 10*time.Second {
 				t.Errorf("the parent had its place for %v", held)
 			}
@@ -935,7 +935,7 @@ func TestDeathAfterResume(t *testing.T) {
 		r.addAfterDeath("b", 2)
 		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
 		j := r.place(core.LoopEngine, nil)
-		check(r.script.Add(r.says(allDone), r.says(allDone)))
+		check(r.script.Add(r.says(allDone)))
 		r.when(j.is(core.RunParked), 10*time.Second, func() {
 			if got := j.kinds(); got != "open answer park" {
 				t.Errorf("the journal of the parked run is %s", got)
@@ -946,7 +946,7 @@ func TestDeathAfterResume(t *testing.T) {
 			if !r.w.Killed("a") {
 				t.Fatal("the first copy lives")
 			}
-			j.ended(core.OutcomeFinished, core.OrderDone, "open answer park open answer close")
+			j.ended(core.OutcomeFinished, core.OrderDone, "open answer park open close")
 		}
 	})
 }

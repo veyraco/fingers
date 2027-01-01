@@ -3,14 +3,12 @@ package scenarios
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/veyraco/fingers/core"
-	"github.com/veyraco/fingers/fake"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/shard"

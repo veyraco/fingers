@@ -2,8 +2,8 @@
 //
 // Connect RPC over HTTP/2 with Protobuf. The callers are programs of the host that runs
 // the engine, checked by their identity: whoever places runs and stores messages for them
-// calls Wake; whoever carries tool calls from a sandbox or an SDK loop calls the three
-// external operations; operators call Describe. The engine has no door for end users.
+// calls Wake; whoever carries the tool calls of a sandbox script calls ExternalToolCall;
+// operators call Describe. The engine has no door for end users.
 //
 // Ids are 16 raw bytes. A change to this file is a contract change: it goes through a
 // proposal in docs/notes/.
@@ -155,7 +155,8 @@ const (
 	CallOrigin_CALL_ORIGIN_UNSPECIFIED    CallOrigin = 0
 	CallOrigin_CALL_ORIGIN_ENGINE_LOOP    CallOrigin = 1
 	CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT CallOrigin = 2
-	CallOrigin_CALL_ORIGIN_SDK_LOOP       CallOrigin = 3
+	// Reserved: the loop of a vendor's SDK is gone, and a call of this origin is refused.
+	CallOrigin_CALL_ORIGIN_SDK_LOOP CallOrigin = 3
 )
 
 // Enum value maps for CallOrigin.
@@ -317,66 +318,6 @@ func (TrustLabel) EnumDescriptor() ([]byte, []int) {
 	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{4}
 }
 
-// ExternalOutcome says how the SDK loop ended.
-type ExternalOutcome int32
-
-const (
-	ExternalOutcome_EXTERNAL_OUTCOME_UNSPECIFIED ExternalOutcome = 0
-	// The model said it is done.
-	ExternalOutcome_EXTERNAL_OUTCOME_FINISHED ExternalOutcome = 1
-	// The loop used up its turns.
-	ExternalOutcome_EXTERNAL_OUTCOME_MAX_TURNS ExternalOutcome = 2
-	// The loop was stopped by the engine.
-	ExternalOutcome_EXTERNAL_OUTCOME_STOPPED ExternalOutcome = 3
-	// The loop failed.
-	ExternalOutcome_EXTERNAL_OUTCOME_FAILED ExternalOutcome = 4
-)
-
-// Enum value maps for ExternalOutcome.
-var (
-	ExternalOutcome_name = map[int32]string{
-		0: "EXTERNAL_OUTCOME_UNSPECIFIED",
-		1: "EXTERNAL_OUTCOME_FINISHED",
-		2: "EXTERNAL_OUTCOME_MAX_TURNS",
-		3: "EXTERNAL_OUTCOME_STOPPED",
-		4: "EXTERNAL_OUTCOME_FAILED",
-	}
-	ExternalOutcome_value = map[string]int32{
-		"EXTERNAL_OUTCOME_UNSPECIFIED": 0,
-		"EXTERNAL_OUTCOME_FINISHED":    1,
-		"EXTERNAL_OUTCOME_MAX_TURNS":   2,
-		"EXTERNAL_OUTCOME_STOPPED":     3,
-		"EXTERNAL_OUTCOME_FAILED":      4,
-	}
-)
-
-func (x ExternalOutcome) Enum() *ExternalOutcome {
-	p := new(ExternalOutcome)
-	*p = x
-	return p
-}
-
-func (x ExternalOutcome) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (ExternalOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_veyra_fingers_engine_v1_engine_proto_enumTypes[5].Descriptor()
-}
-
-func (ExternalOutcome) Type() protoreflect.EnumType {
-	return &file_veyra_fingers_engine_v1_engine_proto_enumTypes[5]
-}
-
-func (x ExternalOutcome) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use ExternalOutcome.Descriptor instead.
-func (ExternalOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{5}
-}
-
 type WakeRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	OrganizationId []byte                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
@@ -518,14 +459,10 @@ type ExternalToolCallRequest struct {
 	Tool           string `protobuf:"bytes,5,opt,name=tool,proto3" json:"tool,omitempty"`
 	// The arguments as JSON.
 	Arguments []byte `protobuf:"bytes,6,opt,name=arguments,proto3" json:"arguments,omitempty"`
-	// A script only: the key of the call of the model whose code asks, as core.ToolKey.Bytes
+	// The key of the call of the model whose code asks, as core.ToolKey.Bytes
 	// gives it (TL18). The door that the code speaks to fills it in, never the code. A repeated
 	// external_call_id finds its first result among the calls of the same parent_key only.
-	// Empty for the SDK loop.
-	ParentKey []byte `protobuf:"bytes,7,opt,name=parent_key,json=parentKey,proto3" json:"parent_key,omitempty"`
-	// The SDK loop only: the id of the start of the loop that asks, as the worker got it.
-	// The requests of an older start are refused, and its loop ends without a report.
-	StartId       string `protobuf:"bytes,8,opt,name=start_id,json=startId,proto3" json:"start_id,omitempty"`
+	ParentKey     []byte `protobuf:"bytes,7,opt,name=parent_key,json=parentKey,proto3" json:"parent_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -609,13 +546,6 @@ func (x *ExternalToolCallRequest) GetParentKey() []byte {
 	return nil
 }
 
-func (x *ExternalToolCallRequest) GetStartId() string {
-	if x != nil {
-		return x.StartId
-	}
-	return ""
-}
-
 type ExternalToolCallResponse struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Status    ToolStatus             `protobuf:"varint,1,opt,name=status,proto3,enum=veyra.fingers.engine.v1.ToolStatus" json:"status,omitempty"`
@@ -694,274 +624,6 @@ func (x *ExternalToolCallResponse) GetStop() bool {
 	return false
 }
 
-type MirrorSessionRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	OrganizationId []byte                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
-	RunId          []byte                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	// The number of this batch; batches are numbered from 1 without gaps.
-	Sequence uint64 `protobuf:"varint,3,opt,name=sequence,proto3" json:"sequence,omitempty"`
-	// Opaque session entries of the vendor SDK, in order.
-	Entries [][]byte `protobuf:"bytes,4,rep,name=entries,proto3" json:"entries,omitempty"`
-	// True when the worker lost a batch before this one. The attempt then ends after
-	// the current tool (FG8). It is true for every batch from then on until one is stored.
-	DroppedBefore bool `protobuf:"varint,5,opt,name=dropped_before,json=droppedBefore,proto3" json:"dropped_before,omitempty"`
-	// The calls whose results the session does not hold yet, by external_call_id. What they
-	// changed is not covered by this batch. Empty: the session holds every result.
-	OpenCallIds []string `protobuf:"bytes,6,rep,name=open_call_ids,json=openCallIds,proto3" json:"open_call_ids,omitempty"`
-	// The id of the start of the loop, as in ExternalToolCallRequest.
-	StartId       string `protobuf:"bytes,7,opt,name=start_id,json=startId,proto3" json:"start_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MirrorSessionRequest) Reset() {
-	*x = MirrorSessionRequest{}
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MirrorSessionRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MirrorSessionRequest) ProtoMessage() {}
-
-func (x *MirrorSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MirrorSessionRequest.ProtoReflect.Descriptor instead.
-func (*MirrorSessionRequest) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *MirrorSessionRequest) GetOrganizationId() []byte {
-	if x != nil {
-		return x.OrganizationId
-	}
-	return nil
-}
-
-func (x *MirrorSessionRequest) GetRunId() []byte {
-	if x != nil {
-		return x.RunId
-	}
-	return nil
-}
-
-func (x *MirrorSessionRequest) GetSequence() uint64 {
-	if x != nil {
-		return x.Sequence
-	}
-	return 0
-}
-
-func (x *MirrorSessionRequest) GetEntries() [][]byte {
-	if x != nil {
-		return x.Entries
-	}
-	return nil
-}
-
-func (x *MirrorSessionRequest) GetDroppedBefore() bool {
-	if x != nil {
-		return x.DroppedBefore
-	}
-	return false
-}
-
-func (x *MirrorSessionRequest) GetOpenCallIds() []string {
-	if x != nil {
-		return x.OpenCallIds
-	}
-	return nil
-}
-
-func (x *MirrorSessionRequest) GetStartId() string {
-	if x != nil {
-		return x.StartId
-	}
-	return ""
-}
-
-type MirrorSessionResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The highest batch number the engine has journalled. Not below the number of the batch:
-	// the batch is stored. Below it: nothing of the batch is stored, because one before it is
-	// missing or was lost. The worker then sends the batch after this number, or sets
-	// dropped_before when it no longer has it.
-	AcceptedSequence uint64 `protobuf:"varint,1,opt,name=accepted_sequence,json=acceptedSequence,proto3" json:"accepted_sequence,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *MirrorSessionResponse) Reset() {
-	*x = MirrorSessionResponse{}
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MirrorSessionResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MirrorSessionResponse) ProtoMessage() {}
-
-func (x *MirrorSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MirrorSessionResponse.ProtoReflect.Descriptor instead.
-func (*MirrorSessionResponse) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *MirrorSessionResponse) GetAcceptedSequence() uint64 {
-	if x != nil {
-		return x.AcceptedSequence
-	}
-	return 0
-}
-
-type EndExternalLoopRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	OrganizationId []byte                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
-	RunId          []byte                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	Outcome        ExternalOutcome        `protobuf:"varint,3,opt,name=outcome,proto3,enum=veyra.fingers.engine.v1.ExternalOutcome" json:"outcome,omitempty"`
-	FinalText      string                 `protobuf:"bytes,4,opt,name=final_text,json=finalText,proto3" json:"final_text,omitempty"`
-	Turns          uint32                 `protobuf:"varint,5,opt,name=turns,proto3" json:"turns,omitempty"`
-	// The id of the start of the loop, as in ExternalToolCallRequest.
-	StartId       string `protobuf:"bytes,6,opt,name=start_id,json=startId,proto3" json:"start_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *EndExternalLoopRequest) Reset() {
-	*x = EndExternalLoopRequest{}
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *EndExternalLoopRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*EndExternalLoopRequest) ProtoMessage() {}
-
-func (x *EndExternalLoopRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use EndExternalLoopRequest.ProtoReflect.Descriptor instead.
-func (*EndExternalLoopRequest) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *EndExternalLoopRequest) GetOrganizationId() []byte {
-	if x != nil {
-		return x.OrganizationId
-	}
-	return nil
-}
-
-func (x *EndExternalLoopRequest) GetRunId() []byte {
-	if x != nil {
-		return x.RunId
-	}
-	return nil
-}
-
-func (x *EndExternalLoopRequest) GetOutcome() ExternalOutcome {
-	if x != nil {
-		return x.Outcome
-	}
-	return ExternalOutcome_EXTERNAL_OUTCOME_UNSPECIFIED
-}
-
-func (x *EndExternalLoopRequest) GetFinalText() string {
-	if x != nil {
-		return x.FinalText
-	}
-	return ""
-}
-
-func (x *EndExternalLoopRequest) GetTurns() uint32 {
-	if x != nil {
-		return x.Turns
-	}
-	return 0
-}
-
-func (x *EndExternalLoopRequest) GetStartId() string {
-	if x != nil {
-		return x.StartId
-	}
-	return ""
-}
-
-type EndExternalLoopResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *EndExternalLoopResponse) Reset() {
-	*x = EndExternalLoopResponse{}
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *EndExternalLoopResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*EndExternalLoopResponse) ProtoMessage() {}
-
-func (x *EndExternalLoopResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use EndExternalLoopResponse.ProtoReflect.Descriptor instead.
-func (*EndExternalLoopResponse) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{7}
-}
-
 type DescribeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -970,7 +632,7 @@ type DescribeRequest struct {
 
 func (x *DescribeRequest) Reset() {
 	*x = DescribeRequest{}
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[8]
+	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -982,7 +644,7 @@ func (x *DescribeRequest) String() string {
 func (*DescribeRequest) ProtoMessage() {}
 
 func (x *DescribeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[8]
+	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -995,7 +657,7 @@ func (x *DescribeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeRequest.ProtoReflect.Descriptor instead.
 func (*DescribeRequest) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{8}
+	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{4}
 }
 
 type DescribeResponse struct {
@@ -1018,7 +680,7 @@ type DescribeResponse struct {
 
 func (x *DescribeResponse) Reset() {
 	*x = DescribeResponse{}
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[9]
+	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1030,7 +692,7 @@ func (x *DescribeResponse) String() string {
 func (*DescribeResponse) ProtoMessage() {}
 
 func (x *DescribeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[9]
+	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1043,7 +705,7 @@ func (x *DescribeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeResponse.ProtoReflect.Descriptor instead.
 func (*DescribeResponse) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{9}
+	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DescribeResponse) GetCopyId() []byte {
@@ -1113,7 +775,7 @@ type HeldShard struct {
 
 func (x *HeldShard) Reset() {
 	*x = HeldShard{}
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[10]
+	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1125,7 +787,7 @@ func (x *HeldShard) String() string {
 func (*HeldShard) ProtoMessage() {}
 
 func (x *HeldShard) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[10]
+	mi := &file_veyra_fingers_engine_v1_engine_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1138,7 +800,7 @@ func (x *HeldShard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeldShard.ProtoReflect.Descriptor instead.
 func (*HeldShard) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{10}
+	return file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *HeldShard) GetRunShard() uint32 {
@@ -1168,7 +830,7 @@ const file_veyra_fingers_engine_v1_engine_proto_rawDesc = "" +
 	"\fWakeResponse\x12;\n" +
 	"\x06status\x18\x01 \x01(\x0e2#.veyra.fingers.engine.v1.WakeStatusR\x06status\x12%\n" +
 	"\x0eholder_address\x18\x02 \x01(\tR\rholderAddress\x12\x14\n" +
-	"\x05epoch\x18\x03 \x01(\rR\x05epoch\"\xac\x02\n" +
+	"\x05epoch\x18\x03 \x01(\rR\x05epoch\"\xa1\x02\n" +
 	"\x17ExternalToolCallRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\fR\x0eorganizationId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\fR\x05runId\x12;\n" +
@@ -1177,33 +839,13 @@ const file_veyra_fingers_engine_v1_engine_proto_rawDesc = "" +
 	"\x04tool\x18\x05 \x01(\tR\x04tool\x12\x1c\n" +
 	"\targuments\x18\x06 \x01(\fR\targuments\x12\x1d\n" +
 	"\n" +
-	"parent_key\x18\a \x01(\fR\tparentKey\x12\x19\n" +
-	"\bstart_id\x18\b \x01(\tR\astartId\"\xdc\x01\n" +
+	"parent_key\x18\a \x01(\fR\tparentKeyJ\x04\b\b\x10\tR\bstart_id\"\xdc\x01\n" +
 	"\x18ExternalToolCallResponse\x12;\n" +
 	"\x06status\x18\x01 \x01(\x0e2#.veyra.fingers.engine.v1.ToolStatusR\x06status\x12\x16\n" +
 	"\x06result\x18\x02 \x01(\fR\x06result\x129\n" +
 	"\x05label\x18\x03 \x01(\x0e2#.veyra.fingers.engine.v1.TrustLabelR\x05label\x12\x1c\n" +
 	"\ttruncated\x18\x04 \x01(\bR\ttruncated\x12\x12\n" +
-	"\x04stop\x18\x05 \x01(\bR\x04stop\"\xf2\x01\n" +
-	"\x14MirrorSessionRequest\x12'\n" +
-	"\x0forganization_id\x18\x01 \x01(\fR\x0eorganizationId\x12\x15\n" +
-	"\x06run_id\x18\x02 \x01(\fR\x05runId\x12\x1a\n" +
-	"\bsequence\x18\x03 \x01(\x04R\bsequence\x12\x18\n" +
-	"\aentries\x18\x04 \x03(\fR\aentries\x12%\n" +
-	"\x0edropped_before\x18\x05 \x01(\bR\rdroppedBefore\x12\"\n" +
-	"\ropen_call_ids\x18\x06 \x03(\tR\vopenCallIds\x12\x19\n" +
-	"\bstart_id\x18\a \x01(\tR\astartId\"D\n" +
-	"\x15MirrorSessionResponse\x12+\n" +
-	"\x11accepted_sequence\x18\x01 \x01(\x04R\x10acceptedSequence\"\xec\x01\n" +
-	"\x16EndExternalLoopRequest\x12'\n" +
-	"\x0forganization_id\x18\x01 \x01(\fR\x0eorganizationId\x12\x15\n" +
-	"\x06run_id\x18\x02 \x01(\fR\x05runId\x12B\n" +
-	"\aoutcome\x18\x03 \x01(\x0e2(.veyra.fingers.engine.v1.ExternalOutcomeR\aoutcome\x12\x1d\n" +
-	"\n" +
-	"final_text\x18\x04 \x01(\tR\tfinalText\x12\x14\n" +
-	"\x05turns\x18\x05 \x01(\rR\x05turns\x12\x19\n" +
-	"\bstart_id\x18\x06 \x01(\tR\astartId\"\x19\n" +
-	"\x17EndExternalLoopResponse\"\x11\n" +
+	"\x04stop\x18\x05 \x01(\bR\x04stop\"\x11\n" +
 	"\x0fDescribeRequest\"\xa5\x03\n" +
 	"\x10DescribeResponse\x12\x17\n" +
 	"\acopy_id\x18\x01 \x01(\fR\x06copyId\x12\x12\n" +
@@ -1253,18 +895,10 @@ const file_veyra_fingers_engine_v1_engine_proto_rawDesc = "" +
 	"TrustLabel\x12\x1b\n" +
 	"\x17TRUST_LABEL_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12TRUST_LABEL_INSIDE\x10\x01\x12\x1f\n" +
-	"\x1bTRUST_LABEL_OUTSIDE_CONTENT\x10\x02*\xad\x01\n" +
-	"\x0fExternalOutcome\x12 \n" +
-	"\x1cEXTERNAL_OUTCOME_UNSPECIFIED\x10\x00\x12\x1d\n" +
-	"\x19EXTERNAL_OUTCOME_FINISHED\x10\x01\x12\x1e\n" +
-	"\x1aEXTERNAL_OUTCOME_MAX_TURNS\x10\x02\x12\x1c\n" +
-	"\x18EXTERNAL_OUTCOME_STOPPED\x10\x03\x12\x1b\n" +
-	"\x17EXTERNAL_OUTCOME_FAILED\x10\x042\xa4\x04\n" +
+	"\x1bTRUST_LABEL_OUTSIDE_CONTENT\x10\x022\xbe\x02\n" +
 	"\rEngineService\x12S\n" +
 	"\x04Wake\x12$.veyra.fingers.engine.v1.WakeRequest\x1a%.veyra.fingers.engine.v1.WakeResponse\x12w\n" +
-	"\x10ExternalToolCall\x120.veyra.fingers.engine.v1.ExternalToolCallRequest\x1a1.veyra.fingers.engine.v1.ExternalToolCallResponse\x12n\n" +
-	"\rMirrorSession\x12-.veyra.fingers.engine.v1.MirrorSessionRequest\x1a..veyra.fingers.engine.v1.MirrorSessionResponse\x12t\n" +
-	"\x0fEndExternalLoop\x12/.veyra.fingers.engine.v1.EndExternalLoopRequest\x1a0.veyra.fingers.engine.v1.EndExternalLoopResponse\x12_\n" +
+	"\x10ExternalToolCall\x120.veyra.fingers.engine.v1.ExternalToolCallRequest\x1a1.veyra.fingers.engine.v1.ExternalToolCallResponse\x12_\n" +
 	"\bDescribe\x12(.veyra.fingers.engine.v1.DescribeRequest\x1a).veyra.fingers.engine.v1.DescribeResponseB\xea\x01\n" +
 	"\x1bcom.veyra.fingers.engine.v1B\vEngineProtoP\x01Z?github.com/veyraco/fingers/gen/veyra/fingers/engine/v1;enginev1\xa2\x02\x03VFE\xaa\x02\x17Veyra.Fingers.Engine.V1\xca\x02\x17Veyra\\Fingers\\Engine\\V1\xe2\x02#Veyra\\Fingers\\Engine\\V1\\GPBMetadata\xea\x02\x1aVeyra::Fingers::Engine::V1b\x06proto3"
 
@@ -1280,27 +914,22 @@ func file_veyra_fingers_engine_v1_engine_proto_rawDescGZIP() []byte {
 	return file_veyra_fingers_engine_v1_engine_proto_rawDescData
 }
 
-var file_veyra_fingers_engine_v1_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_veyra_fingers_engine_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_veyra_fingers_engine_v1_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_veyra_fingers_engine_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_veyra_fingers_engine_v1_engine_proto_goTypes = []any{
 	(WakeReason)(0),                  // 0: veyra.fingers.engine.v1.WakeReason
 	(WakeStatus)(0),                  // 1: veyra.fingers.engine.v1.WakeStatus
 	(CallOrigin)(0),                  // 2: veyra.fingers.engine.v1.CallOrigin
 	(ToolStatus)(0),                  // 3: veyra.fingers.engine.v1.ToolStatus
 	(TrustLabel)(0),                  // 4: veyra.fingers.engine.v1.TrustLabel
-	(ExternalOutcome)(0),             // 5: veyra.fingers.engine.v1.ExternalOutcome
-	(*WakeRequest)(nil),              // 6: veyra.fingers.engine.v1.WakeRequest
-	(*WakeResponse)(nil),             // 7: veyra.fingers.engine.v1.WakeResponse
-	(*ExternalToolCallRequest)(nil),  // 8: veyra.fingers.engine.v1.ExternalToolCallRequest
-	(*ExternalToolCallResponse)(nil), // 9: veyra.fingers.engine.v1.ExternalToolCallResponse
-	(*MirrorSessionRequest)(nil),     // 10: veyra.fingers.engine.v1.MirrorSessionRequest
-	(*MirrorSessionResponse)(nil),    // 11: veyra.fingers.engine.v1.MirrorSessionResponse
-	(*EndExternalLoopRequest)(nil),   // 12: veyra.fingers.engine.v1.EndExternalLoopRequest
-	(*EndExternalLoopResponse)(nil),  // 13: veyra.fingers.engine.v1.EndExternalLoopResponse
-	(*DescribeRequest)(nil),          // 14: veyra.fingers.engine.v1.DescribeRequest
-	(*DescribeResponse)(nil),         // 15: veyra.fingers.engine.v1.DescribeResponse
-	(*HeldShard)(nil),                // 16: veyra.fingers.engine.v1.HeldShard
-	nil,                              // 17: veyra.fingers.engine.v1.DescribeResponse.RunsByStateEntry
+	(*WakeRequest)(nil),              // 5: veyra.fingers.engine.v1.WakeRequest
+	(*WakeResponse)(nil),             // 6: veyra.fingers.engine.v1.WakeResponse
+	(*ExternalToolCallRequest)(nil),  // 7: veyra.fingers.engine.v1.ExternalToolCallRequest
+	(*ExternalToolCallResponse)(nil), // 8: veyra.fingers.engine.v1.ExternalToolCallResponse
+	(*DescribeRequest)(nil),          // 9: veyra.fingers.engine.v1.DescribeRequest
+	(*DescribeResponse)(nil),         // 10: veyra.fingers.engine.v1.DescribeResponse
+	(*HeldShard)(nil),                // 11: veyra.fingers.engine.v1.HeldShard
+	nil,                              // 12: veyra.fingers.engine.v1.DescribeResponse.RunsByStateEntry
 }
 var file_veyra_fingers_engine_v1_engine_proto_depIdxs = []int32{
 	0,  // 0: veyra.fingers.engine.v1.WakeRequest.reason:type_name -> veyra.fingers.engine.v1.WakeReason
@@ -1308,24 +937,19 @@ var file_veyra_fingers_engine_v1_engine_proto_depIdxs = []int32{
 	2,  // 2: veyra.fingers.engine.v1.ExternalToolCallRequest.origin:type_name -> veyra.fingers.engine.v1.CallOrigin
 	3,  // 3: veyra.fingers.engine.v1.ExternalToolCallResponse.status:type_name -> veyra.fingers.engine.v1.ToolStatus
 	4,  // 4: veyra.fingers.engine.v1.ExternalToolCallResponse.label:type_name -> veyra.fingers.engine.v1.TrustLabel
-	5,  // 5: veyra.fingers.engine.v1.EndExternalLoopRequest.outcome:type_name -> veyra.fingers.engine.v1.ExternalOutcome
-	16, // 6: veyra.fingers.engine.v1.DescribeResponse.shards:type_name -> veyra.fingers.engine.v1.HeldShard
-	17, // 7: veyra.fingers.engine.v1.DescribeResponse.runs_by_state:type_name -> veyra.fingers.engine.v1.DescribeResponse.RunsByStateEntry
-	6,  // 8: veyra.fingers.engine.v1.EngineService.Wake:input_type -> veyra.fingers.engine.v1.WakeRequest
-	8,  // 9: veyra.fingers.engine.v1.EngineService.ExternalToolCall:input_type -> veyra.fingers.engine.v1.ExternalToolCallRequest
-	10, // 10: veyra.fingers.engine.v1.EngineService.MirrorSession:input_type -> veyra.fingers.engine.v1.MirrorSessionRequest
-	12, // 11: veyra.fingers.engine.v1.EngineService.EndExternalLoop:input_type -> veyra.fingers.engine.v1.EndExternalLoopRequest
-	14, // 12: veyra.fingers.engine.v1.EngineService.Describe:input_type -> veyra.fingers.engine.v1.DescribeRequest
-	7,  // 13: veyra.fingers.engine.v1.EngineService.Wake:output_type -> veyra.fingers.engine.v1.WakeResponse
-	9,  // 14: veyra.fingers.engine.v1.EngineService.ExternalToolCall:output_type -> veyra.fingers.engine.v1.ExternalToolCallResponse
-	11, // 15: veyra.fingers.engine.v1.EngineService.MirrorSession:output_type -> veyra.fingers.engine.v1.MirrorSessionResponse
-	13, // 16: veyra.fingers.engine.v1.EngineService.EndExternalLoop:output_type -> veyra.fingers.engine.v1.EndExternalLoopResponse
-	15, // 17: veyra.fingers.engine.v1.EngineService.Describe:output_type -> veyra.fingers.engine.v1.DescribeResponse
-	13, // [13:18] is the sub-list for method output_type
-	8,  // [8:13] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	11, // 5: veyra.fingers.engine.v1.DescribeResponse.shards:type_name -> veyra.fingers.engine.v1.HeldShard
+	12, // 6: veyra.fingers.engine.v1.DescribeResponse.runs_by_state:type_name -> veyra.fingers.engine.v1.DescribeResponse.RunsByStateEntry
+	5,  // 7: veyra.fingers.engine.v1.EngineService.Wake:input_type -> veyra.fingers.engine.v1.WakeRequest
+	7,  // 8: veyra.fingers.engine.v1.EngineService.ExternalToolCall:input_type -> veyra.fingers.engine.v1.ExternalToolCallRequest
+	9,  // 9: veyra.fingers.engine.v1.EngineService.Describe:input_type -> veyra.fingers.engine.v1.DescribeRequest
+	6,  // 10: veyra.fingers.engine.v1.EngineService.Wake:output_type -> veyra.fingers.engine.v1.WakeResponse
+	8,  // 11: veyra.fingers.engine.v1.EngineService.ExternalToolCall:output_type -> veyra.fingers.engine.v1.ExternalToolCallResponse
+	10, // 12: veyra.fingers.engine.v1.EngineService.Describe:output_type -> veyra.fingers.engine.v1.DescribeResponse
+	10, // [10:13] is the sub-list for method output_type
+	7,  // [7:10] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_veyra_fingers_engine_v1_engine_proto_init() }
@@ -1338,8 +962,8 @@ func file_veyra_fingers_engine_v1_engine_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_veyra_fingers_engine_v1_engine_proto_rawDesc), len(file_veyra_fingers_engine_v1_engine_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   12,
+			NumEnums:      5,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
