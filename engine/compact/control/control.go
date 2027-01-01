@@ -62,13 +62,20 @@ type Deps struct {
 	// there is none either. It must return when ctx ends: after planWait, or after an error, the summary is made without the
 	// plan, because a compaction that is needed never waits for a text. Report.PlanErr says why.
 	Plan func(ctx context.Context, rc port.RunContext) ([]byte, error)
-	// Levers says what is switched on for a model. nil: AllLevers.
-	Levers func(dialect.ModelRecord) Levers
+	// Levers says what is switched on for a run on one model. It is given what Saver is given, so the run with its manifest
+	// (Setup.Run.Manifest), the connection and the record of the model: one Control answers for runs with different switches.
+	// nil: AllLevers.
+	//
+	// The answer is kept for one run on one pair of connection and record, on this copy. It is asked again when the pair
+	// changes, and nothing of the earlier answer holds then; what was already done to the conversation stays as it is. A copy
+	// that takes a run over asks for itself. Like Observe it is called by the task of the run and must not wait; runs call it
+	// at the same time.
+	Levers func(Setup) Levers
 	// Observe, when it is set, is told what was done. It is called by the task of the run and must not wait.
 	Observe func(Report)
 }
 
-// Setup is what a Saver may know about its run (FG26, FG21).
+// Setup is what Deps.Saver and Deps.Levers may know about their run (FG26, FG21).
 type Setup struct {
 	Run   port.RunContext
 	Conn  port.ConnectionRef
@@ -407,13 +414,14 @@ func (c *Control) state(r engine.ContextRun) *state {
 	if old != nil {
 		s.notes, s.refused, s.calls, s.looked = old.notes, old.refused, old.calls, old.looked
 	}
+	setup := Setup{
+		Run: r.Context(), Conn: conn, Model: model, Counter: s.counter, CounterModel: s.name, KeepTokens: policy.KeepTokens(s.threshold),
+	}
 	if c.d.Levers != nil {
-		s.levers = c.d.Levers(model)
+		s.levers = c.d.Levers(setup)
 	}
 	if c.d.Saver != nil {
-		s.saver = c.d.Saver(Setup{
-			Run: r.Context(), Conn: conn, Model: model, Counter: s.counter, CounterModel: s.name, KeepTokens: policy.KeepTokens(s.threshold),
-		})
+		s.saver = c.d.Saver(setup)
 	}
 	if s.saver == nil {
 		s.saver = compact.SaveNothing{}

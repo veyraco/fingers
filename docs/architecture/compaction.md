@@ -135,8 +135,16 @@ way, and a conversation that is too long for the next model is compacted first. 
 
 ## The levers
 
-`control.Levers` switches each one, by a function of the model record. Each is judged by billed input, writes to
-the cache included.
+`control.Levers` switches each one. Each is judged by billed input, writes to the cache included.
+
+`control.Deps.Levers` answers for a run on one model. It is given the `control.Setup` that `Deps.Saver` gets: the run with
+its manifest (`Setup.Run.Manifest`, the reference and the document), the connection and the record of the model. So one
+copy can serve runs with different switches. Without the function every lever is on.
+
+The copy keeps the answer for one run and one pair of connection and model record. When the pair changes (the run moves to
+another model of its manifest, or the record is another one), the function is asked again and nothing of the earlier answer
+holds. What was already done stays: a shortened result is in the journal so, and notes that `Prune` made stay in the place
+of old results, also when the new answer has `Prune` off. A copy that takes the run over asks for itself.
 
 | Lever | What it does |
 | --- | --- |
