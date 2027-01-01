@@ -273,9 +273,6 @@ func (a *actor) settle(why error) (Verdict, error) {
 	}
 	a.release()
 	ctx, l := a.halt.write, a.e.h.Lifecycle
-	if !a.halt.stopped() { // a stop ends the run, whatever else happened
-		why = a.parkUndefined(why)
-	}
 	fail := func(cause Cause) (Verdict, error) {
 		if err := a.closeCommands(); err != nil {
 			return Ended, err
