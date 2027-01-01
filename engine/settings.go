@@ -55,7 +55,7 @@ func (a *actor) stepLimit() int {
 func (a *actor) fit(o *dialect.StepOptions) []string {
 	left := a.form(o)
 	if a.model.Switches.NoEffort && a.dueEffort() != "" {
-		left = append(left, OutputForm)[:len(left)]
+		left = append(left, ReasoningEffort)
 	}
 	return left
 }
