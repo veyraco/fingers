@@ -142,6 +142,11 @@ fn a_loose_match_that_cuts_a_character_is_refused_with_the_text_there() {
     }
     let error = edit_all("\u{fb01}le\nb\n", &[("b", "c"), ("ile", "y")]).unwrap_err();
     assert!(error.to_string().contains("edits[1]"), "{error}");
+    // The text there is comes from the line of the cut, also when that is not the first one.
+    let error = edit("\u{e9}\u{e9}\u{e9}\n\u{fb01}le\n", "ile", "y")
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("\"\u{fb01}\""), "{error}");
 }
 
 #[test]
@@ -159,6 +164,9 @@ fn a_loose_match_keeps_the_line_ends_and_the_spaces_around_it() {
     // A letter and its accent are one character, and the match may begin in front of it.
     let edited = edit("cafe\u{301} \u{2019}x\u{2019}\u{2014}\n", "\u{e9} 'x'", "X").unwrap();
     assert_eq!(edited.content, "cafX\u{2014}\n");
+    // An old text that ends in a space takes the space of the file with it.
+    let edited = edit("say \u{2019}a\u{2019} now\n", "say 'a' ", "say 'b' ").unwrap();
+    assert_eq!(edited.content, "say 'b' now\n");
 }
 
 #[test]
