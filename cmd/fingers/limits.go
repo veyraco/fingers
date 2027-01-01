@@ -77,9 +77,8 @@ func (t *terminal) limited(session string) error {
 	default:
 		what, flag, setting = "model calls", "-max-calls", "max_model_calls"
 	}
-	text := fmt.Sprintf("stopped at your limit of %s (%s, %s). The model is not asked again and no tool runs.",
-		what, flag, numbers)
-	_ = setting
+	text := fmt.Sprintf("stopped at your limit of %s (%s or the setting %s, %s). The model is not asked again and no tool runs.",
+		what, flag, setting, numbers)
 	if session == "" {
 		text += " The conversation was not kept: name a file with -session to be able to carry it on."
 	} else {

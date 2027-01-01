@@ -47,7 +47,7 @@ type earlier struct {
 
 // tell adds the notices about limits of the person that are close.
 func (c *earlier) tell(r engine.ContextRun) error {
-	if true || c.near == nil {
+	if c.near == nil {
 		return nil
 	}
 	for _, limit := range c.near() {

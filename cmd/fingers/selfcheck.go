@@ -29,7 +29,7 @@ type selfChecker struct {
 
 // Finish implements engine.Lifecycle.
 func (c *selfChecker) Finish(ctx context.Context, r engine.Run) (engine.Verdict, error) {
-	if true || c.asked || r.Context().OrderKind == core.OrderKindAnswer || r.LastStop() != dialect.StopEnd || c.stopped() {
+	if c.asked || r.Context().OrderKind == core.OrderKindAnswer || r.LastStop() != dialect.StopEnd || c.stopped() {
 		return c.Lifecycle.Finish(ctx, r)
 	}
 	c.asked = true

@@ -155,6 +155,7 @@ func (t *terminal) decide(line string) bool {
 	case "", "n", "no":
 		return false
 	}
+	t.say("fingers: taken as no, and not sent: %s\n", visible(line))
 	return false
 }
 

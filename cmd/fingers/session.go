@@ -476,7 +476,9 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	}
 	t.mu.Lock()
 	m, level := t.model, t.level
-	run.first = nil
+	if run.first != nil {
+		m, run.first = *run.first, nil
+	}
 	run.model, run.level = m, level
 	carried, err := t.conv.carried()
 	system := slices.Clone(t.texts)
