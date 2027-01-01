@@ -2059,6 +2059,62 @@ func (x *Compacted) GetCalls() []*ModelCall {
 	return nil
 }
 
+// Withdrawn is entry kind 14: an answer that broke after it had begun and was thrown away. Nothing of what it said is
+// kept. Its tokens were paid for, so the totals of the attempt count them; it is no turn and no part of the conversation.
+type Withdrawn struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The turn whose step was asked.
+	Turn uint32 `protobuf:"varint,1,opt,name=turn,proto3" json:"turn,omitempty"`
+	// The call that was thrown away, with what the stream told of its tokens.
+	Call          *ModelCall `protobuf:"bytes,2,opt,name=call,proto3" json:"call,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Withdrawn) Reset() {
+	*x = Withdrawn{}
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Withdrawn) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Withdrawn) ProtoMessage() {}
+
+func (x *Withdrawn) ProtoReflect() protoreflect.Message {
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Withdrawn.ProtoReflect.Descriptor instead.
+func (*Withdrawn) Descriptor() ([]byte, []int) {
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *Withdrawn) GetTurn() uint32 {
+	if x != nil {
+		return x.Turn
+	}
+	return 0
+}
+
+func (x *Withdrawn) GetCall() *ModelCall {
+	if x != nil {
+		return x.Call
+	}
+	return nil
+}
+
 // ModelCall is a model call that is not a turn of the run.
 type ModelCall struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2073,7 +2129,7 @@ type ModelCall struct {
 
 func (x *ModelCall) Reset() {
 	*x = ModelCall{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[21]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2085,7 +2141,7 @@ func (x *ModelCall) String() string {
 func (*ModelCall) ProtoMessage() {}
 
 func (x *ModelCall) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[21]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2098,7 +2154,7 @@ func (x *ModelCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelCall.ProtoReflect.Descriptor instead.
 func (*ModelCall) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{21}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ModelCall) GetCallId() []byte {
@@ -2143,7 +2199,7 @@ type MadeChange struct {
 
 func (x *MadeChange) Reset() {
 	*x = MadeChange{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[22]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2155,7 +2211,7 @@ func (x *MadeChange) String() string {
 func (*MadeChange) ProtoMessage() {}
 
 func (x *MadeChange) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[22]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2168,7 +2224,7 @@ func (x *MadeChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MadeChange.ProtoReflect.Descriptor instead.
 func (*MadeChange) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{22}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *MadeChange) GetKey() string {
@@ -2216,7 +2272,7 @@ type Flags struct {
 
 func (x *Flags) Reset() {
 	*x = Flags{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[23]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2228,7 +2284,7 @@ func (x *Flags) String() string {
 func (*Flags) ProtoMessage() {}
 
 func (x *Flags) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[23]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2241,7 +2297,7 @@ func (x *Flags) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Flags.ProtoReflect.Descriptor instead.
 func (*Flags) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{23}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Flags) GetPrivateRead() bool {
@@ -2279,7 +2335,7 @@ type SdkEntries struct {
 
 func (x *SdkEntries) Reset() {
 	*x = SdkEntries{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[24]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2291,7 +2347,7 @@ func (x *SdkEntries) String() string {
 func (*SdkEntries) ProtoMessage() {}
 
 func (x *SdkEntries) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[24]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2304,7 +2360,7 @@ func (x *SdkEntries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SdkEntries.ProtoReflect.Descriptor instead.
 func (*SdkEntries) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{24}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SdkEntries) GetSequence() uint64 {
@@ -2352,7 +2408,7 @@ type Park struct {
 
 func (x *Park) Reset() {
 	*x = Park{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[25]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2364,7 +2420,7 @@ func (x *Park) String() string {
 func (*Park) ProtoMessage() {}
 
 func (x *Park) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[25]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2377,7 +2433,7 @@ func (x *Park) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Park.ProtoReflect.Descriptor instead.
 func (*Park) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{25}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *Park) GetReason() uint32 {
@@ -2466,7 +2522,7 @@ type Close struct {
 
 func (x *Close) Reset() {
 	*x = Close{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[26]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2478,7 +2534,7 @@ func (x *Close) String() string {
 func (*Close) ProtoMessage() {}
 
 func (x *Close) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[26]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2491,7 +2547,7 @@ func (x *Close) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Close.ProtoReflect.Descriptor instead.
 func (*Close) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{26}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *Close) GetOutcome() uint32 {
@@ -2596,7 +2652,7 @@ type RunReport struct {
 
 func (x *RunReport) Reset() {
 	*x = RunReport{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[27]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2608,7 +2664,7 @@ func (x *RunReport) String() string {
 func (*RunReport) ProtoMessage() {}
 
 func (x *RunReport) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[27]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2621,7 +2677,7 @@ func (x *RunReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunReport.ProtoReflect.Descriptor instead.
 func (*RunReport) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{27}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *RunReport) GetTurns() uint32 {
@@ -2675,7 +2731,7 @@ type ModelLine struct {
 
 func (x *ModelLine) Reset() {
 	*x = ModelLine{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[28]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2687,7 +2743,7 @@ func (x *ModelLine) String() string {
 func (*ModelLine) ProtoMessage() {}
 
 func (x *ModelLine) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[28]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2700,7 +2756,7 @@ func (x *ModelLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelLine.ProtoReflect.Descriptor instead.
 func (*ModelLine) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{28}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ModelLine) GetConnectionId() []byte {
@@ -2792,7 +2848,7 @@ type ToolLine struct {
 
 func (x *ToolLine) Reset() {
 	*x = ToolLine{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[29]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2804,7 +2860,7 @@ func (x *ToolLine) String() string {
 func (*ToolLine) ProtoMessage() {}
 
 func (x *ToolLine) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[29]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2817,7 +2873,7 @@ func (x *ToolLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolLine.ProtoReflect.Descriptor instead.
 func (*ToolLine) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{29}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ToolLine) GetName() string {
@@ -2852,7 +2908,7 @@ type Failure struct {
 
 func (x *Failure) Reset() {
 	*x = Failure{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[30]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2864,7 +2920,7 @@ func (x *Failure) String() string {
 func (*Failure) ProtoMessage() {}
 
 func (x *Failure) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[30]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2877,7 +2933,7 @@ func (x *Failure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Failure.ProtoReflect.Descriptor instead.
 func (*Failure) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{30}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Failure) GetClass() uint32 {
@@ -2924,7 +2980,7 @@ type Totals struct {
 
 func (x *Totals) Reset() {
 	*x = Totals{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[31]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2936,7 +2992,7 @@ func (x *Totals) String() string {
 func (*Totals) ProtoMessage() {}
 
 func (x *Totals) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[31]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2949,7 +3005,7 @@ func (x *Totals) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Totals.ProtoReflect.Descriptor instead.
 func (*Totals) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{31}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Totals) GetTurns() uint32 {
@@ -3013,7 +3069,7 @@ type SessionEntries struct {
 
 func (x *SessionEntries) Reset() {
 	*x = SessionEntries{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[32]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3025,7 +3081,7 @@ func (x *SessionEntries) String() string {
 func (*SessionEntries) ProtoMessage() {}
 
 func (x *SessionEntries) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[32]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3038,7 +3094,7 @@ func (x *SessionEntries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionEntries.ProtoReflect.Descriptor instead.
 func (*SessionEntries) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{32}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SessionEntries) GetEntries() []*SessionEntry {
@@ -3074,7 +3130,7 @@ type SessionPicture struct {
 
 func (x *SessionPicture) Reset() {
 	*x = SessionPicture{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[33]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3086,7 +3142,7 @@ func (x *SessionPicture) String() string {
 func (*SessionPicture) ProtoMessage() {}
 
 func (x *SessionPicture) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[33]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3099,7 +3155,7 @@ func (x *SessionPicture) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionPicture.ProtoReflect.Descriptor instead.
 func (*SessionPicture) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{33}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SessionPicture) GetEntry() uint32 {
@@ -3141,7 +3197,7 @@ type SessionEntry struct {
 
 func (x *SessionEntry) Reset() {
 	*x = SessionEntry{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[34]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3153,7 +3209,7 @@ func (x *SessionEntry) String() string {
 func (*SessionEntry) ProtoMessage() {}
 
 func (x *SessionEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[34]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3166,7 +3222,7 @@ func (x *SessionEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionEntry.ProtoReflect.Descriptor instead.
 func (*SessionEntry) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{34}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SessionEntry) GetType() string {
@@ -3232,7 +3288,7 @@ type ScriptCalls struct {
 
 func (x *ScriptCalls) Reset() {
 	*x = ScriptCalls{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[35]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3244,7 +3300,7 @@ func (x *ScriptCalls) String() string {
 func (*ScriptCalls) ProtoMessage() {}
 
 func (x *ScriptCalls) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[35]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3257,7 +3313,7 @@ func (x *ScriptCalls) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScriptCalls.ProtoReflect.Descriptor instead.
 func (*ScriptCalls) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{35}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ScriptCalls) GetTurn() uint32 {
@@ -3350,7 +3406,7 @@ type ScriptCall struct {
 
 func (x *ScriptCall) Reset() {
 	*x = ScriptCall{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[36]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3362,7 +3418,7 @@ func (x *ScriptCall) String() string {
 func (*ScriptCall) ProtoMessage() {}
 
 func (x *ScriptCall) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[36]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3375,7 +3431,7 @@ func (x *ScriptCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScriptCall.ProtoReflect.Descriptor instead.
 func (*ScriptCall) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{36}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ScriptCall) GetExternalId() string {
@@ -3413,7 +3469,7 @@ type Move struct {
 
 func (x *Move) Reset() {
 	*x = Move{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[37]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3425,7 +3481,7 @@ func (x *Move) String() string {
 func (*Move) ProtoMessage() {}
 
 func (x *Move) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[37]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3438,7 +3494,7 @@ func (x *Move) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Move.ProtoReflect.Descriptor instead.
 func (*Move) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{37}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *Move) GetNumber() uint32 {
@@ -3522,7 +3578,7 @@ type HostCall struct {
 
 func (x *HostCall) Reset() {
 	*x = HostCall{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[38]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3534,7 +3590,7 @@ func (x *HostCall) String() string {
 func (*HostCall) ProtoMessage() {}
 
 func (x *HostCall) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[38]
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3547,7 +3603,7 @@ func (x *HostCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostCall.ProtoReflect.Descriptor instead.
 func (*HostCall) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{38}
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *HostCall) GetTool() string {
@@ -3723,7 +3779,10 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"openPoints\x12>\n" +
 	"\achanges\x18\x05 \x03(\v2$.veyra.fingers.journal.v1.MadeChangeR\achanges\x12\x14\n" +
 	"\x05files\x18\x06 \x03(\tR\x05files\x129\n" +
-	"\x05calls\x18\a \x03(\v2#.veyra.fingers.journal.v1.ModelCallR\x05calls\"\x96\x01\n" +
+	"\x05calls\x18\a \x03(\v2#.veyra.fingers.journal.v1.ModelCallR\x05calls\"X\n" +
+	"\tWithdrawn\x12\x12\n" +
+	"\x04turn\x18\x01 \x01(\rR\x04turn\x127\n" +
+	"\x04call\x18\x02 \x01(\v2#.veyra.fingers.journal.v1.ModelCallR\x04call\"\x96\x01\n" +
 	"\tModelCall\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\fR\x06callId\x12#\n" +
 	"\rconnection_id\x18\x02 \x01(\fR\fconnectionId\x12\x14\n" +
@@ -3895,7 +3954,7 @@ func file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP() []byte {
 }
 
 var file_veyra_fingers_journal_v1_journal_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_veyra_fingers_journal_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_veyra_fingers_journal_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_veyra_fingers_journal_v1_journal_proto_goTypes = []any{
 	(OpenReason)(0),               // 0: veyra.fingers.journal.v1.OpenReason
 	(NoticeKind)(0),               // 1: veyra.fingers.journal.v1.NoticeKind
@@ -3920,25 +3979,26 @@ var file_veyra_fingers_journal_v1_journal_proto_goTypes = []any{
 	(*Steer)(nil),                 // 20: veyra.fingers.journal.v1.Steer
 	(*AppliedSignal)(nil),         // 21: veyra.fingers.journal.v1.AppliedSignal
 	(*Compacted)(nil),             // 22: veyra.fingers.journal.v1.Compacted
-	(*ModelCall)(nil),             // 23: veyra.fingers.journal.v1.ModelCall
-	(*MadeChange)(nil),            // 24: veyra.fingers.journal.v1.MadeChange
-	(*Flags)(nil),                 // 25: veyra.fingers.journal.v1.Flags
-	(*SdkEntries)(nil),            // 26: veyra.fingers.journal.v1.SdkEntries
-	(*Park)(nil),                  // 27: veyra.fingers.journal.v1.Park
-	(*Close)(nil),                 // 28: veyra.fingers.journal.v1.Close
-	(*RunReport)(nil),             // 29: veyra.fingers.journal.v1.RunReport
-	(*ModelLine)(nil),             // 30: veyra.fingers.journal.v1.ModelLine
-	(*ToolLine)(nil),              // 31: veyra.fingers.journal.v1.ToolLine
-	(*Failure)(nil),               // 32: veyra.fingers.journal.v1.Failure
-	(*Totals)(nil),                // 33: veyra.fingers.journal.v1.Totals
-	(*SessionEntries)(nil),        // 34: veyra.fingers.journal.v1.SessionEntries
-	(*SessionPicture)(nil),        // 35: veyra.fingers.journal.v1.SessionPicture
-	(*SessionEntry)(nil),          // 36: veyra.fingers.journal.v1.SessionEntry
-	(*ScriptCalls)(nil),           // 37: veyra.fingers.journal.v1.ScriptCalls
-	(*ScriptCall)(nil),            // 38: veyra.fingers.journal.v1.ScriptCall
-	(*Move)(nil),                  // 39: veyra.fingers.journal.v1.Move
-	(*HostCall)(nil),              // 40: veyra.fingers.journal.v1.HostCall
-	(*timestamppb.Timestamp)(nil), // 41: google.protobuf.Timestamp
+	(*Withdrawn)(nil),             // 23: veyra.fingers.journal.v1.Withdrawn
+	(*ModelCall)(nil),             // 24: veyra.fingers.journal.v1.ModelCall
+	(*MadeChange)(nil),            // 25: veyra.fingers.journal.v1.MadeChange
+	(*Flags)(nil),                 // 26: veyra.fingers.journal.v1.Flags
+	(*SdkEntries)(nil),            // 27: veyra.fingers.journal.v1.SdkEntries
+	(*Park)(nil),                  // 28: veyra.fingers.journal.v1.Park
+	(*Close)(nil),                 // 29: veyra.fingers.journal.v1.Close
+	(*RunReport)(nil),             // 30: veyra.fingers.journal.v1.RunReport
+	(*ModelLine)(nil),             // 31: veyra.fingers.journal.v1.ModelLine
+	(*ToolLine)(nil),              // 32: veyra.fingers.journal.v1.ToolLine
+	(*Failure)(nil),               // 33: veyra.fingers.journal.v1.Failure
+	(*Totals)(nil),                // 34: veyra.fingers.journal.v1.Totals
+	(*SessionEntries)(nil),        // 35: veyra.fingers.journal.v1.SessionEntries
+	(*SessionPicture)(nil),        // 36: veyra.fingers.journal.v1.SessionPicture
+	(*SessionEntry)(nil),          // 37: veyra.fingers.journal.v1.SessionEntry
+	(*ScriptCalls)(nil),           // 38: veyra.fingers.journal.v1.ScriptCalls
+	(*ScriptCall)(nil),            // 39: veyra.fingers.journal.v1.ScriptCall
+	(*Move)(nil),                  // 40: veyra.fingers.journal.v1.Move
+	(*HostCall)(nil),              // 41: veyra.fingers.journal.v1.HostCall
+	(*timestamppb.Timestamp)(nil), // 42: google.protobuf.Timestamp
 }
 var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	0,  // 0: veyra.fingers.journal.v1.Open.reason:type_name -> veyra.fingers.journal.v1.OpenReason
@@ -3962,31 +4022,32 @@ var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	6,  // 18: veyra.fingers.journal.v1.ContentParts.parts:type_name -> veyra.fingers.journal.v1.ContentPart
 	21, // 19: veyra.fingers.journal.v1.Steer.signals:type_name -> veyra.fingers.journal.v1.AppliedSignal
 	6,  // 20: veyra.fingers.journal.v1.AppliedSignal.content:type_name -> veyra.fingers.journal.v1.ContentPart
-	24, // 21: veyra.fingers.journal.v1.Compacted.changes:type_name -> veyra.fingers.journal.v1.MadeChange
-	23, // 22: veyra.fingers.journal.v1.Compacted.calls:type_name -> veyra.fingers.journal.v1.ModelCall
-	8,  // 23: veyra.fingers.journal.v1.ModelCall.usage:type_name -> veyra.fingers.journal.v1.Usage
-	41, // 24: veyra.fingers.journal.v1.Park.due_at:type_name -> google.protobuf.Timestamp
-	33, // 25: veyra.fingers.journal.v1.Close.totals:type_name -> veyra.fingers.journal.v1.Totals
-	41, // 26: veyra.fingers.journal.v1.Close.due_at:type_name -> google.protobuf.Timestamp
-	29, // 27: veyra.fingers.journal.v1.Close.report:type_name -> veyra.fingers.journal.v1.RunReport
-	32, // 28: veyra.fingers.journal.v1.Close.failure:type_name -> veyra.fingers.journal.v1.Failure
-	30, // 29: veyra.fingers.journal.v1.RunReport.model_use:type_name -> veyra.fingers.journal.v1.ModelLine
-	31, // 30: veyra.fingers.journal.v1.RunReport.tool_use:type_name -> veyra.fingers.journal.v1.ToolLine
-	36, // 31: veyra.fingers.journal.v1.SessionEntries.entries:type_name -> veyra.fingers.journal.v1.SessionEntry
-	35, // 32: veyra.fingers.journal.v1.SessionEntries.pictures:type_name -> veyra.fingers.journal.v1.SessionPicture
-	7,  // 33: veyra.fingers.journal.v1.SessionPicture.image:type_name -> veyra.fingers.journal.v1.ImageRef
-	41, // 34: veyra.fingers.journal.v1.SessionEntry.at:type_name -> google.protobuf.Timestamp
-	38, // 35: veyra.fingers.journal.v1.ScriptCalls.calls:type_name -> veyra.fingers.journal.v1.ScriptCall
-	18, // 36: veyra.fingers.journal.v1.ScriptCalls.results:type_name -> veyra.fingers.journal.v1.CallResult
-	16, // 37: veyra.fingers.journal.v1.ScriptCall.call:type_name -> veyra.fingers.journal.v1.ToolCall
-	40, // 38: veyra.fingers.journal.v1.Move.calls:type_name -> veyra.fingers.journal.v1.HostCall
-	5,  // 39: veyra.fingers.journal.v1.Move.opening:type_name -> veyra.fingers.journal.v1.OpeningPart
-	9,  // 40: veyra.fingers.journal.v1.Move.notices:type_name -> veyra.fingers.journal.v1.Notice
-	41, // [41:41] is the sub-list for method output_type
-	41, // [41:41] is the sub-list for method input_type
-	41, // [41:41] is the sub-list for extension type_name
-	41, // [41:41] is the sub-list for extension extendee
-	0,  // [0:41] is the sub-list for field type_name
+	25, // 21: veyra.fingers.journal.v1.Compacted.changes:type_name -> veyra.fingers.journal.v1.MadeChange
+	24, // 22: veyra.fingers.journal.v1.Compacted.calls:type_name -> veyra.fingers.journal.v1.ModelCall
+	24, // 23: veyra.fingers.journal.v1.Withdrawn.call:type_name -> veyra.fingers.journal.v1.ModelCall
+	8,  // 24: veyra.fingers.journal.v1.ModelCall.usage:type_name -> veyra.fingers.journal.v1.Usage
+	42, // 25: veyra.fingers.journal.v1.Park.due_at:type_name -> google.protobuf.Timestamp
+	34, // 26: veyra.fingers.journal.v1.Close.totals:type_name -> veyra.fingers.journal.v1.Totals
+	42, // 27: veyra.fingers.journal.v1.Close.due_at:type_name -> google.protobuf.Timestamp
+	30, // 28: veyra.fingers.journal.v1.Close.report:type_name -> veyra.fingers.journal.v1.RunReport
+	33, // 29: veyra.fingers.journal.v1.Close.failure:type_name -> veyra.fingers.journal.v1.Failure
+	31, // 30: veyra.fingers.journal.v1.RunReport.model_use:type_name -> veyra.fingers.journal.v1.ModelLine
+	32, // 31: veyra.fingers.journal.v1.RunReport.tool_use:type_name -> veyra.fingers.journal.v1.ToolLine
+	37, // 32: veyra.fingers.journal.v1.SessionEntries.entries:type_name -> veyra.fingers.journal.v1.SessionEntry
+	36, // 33: veyra.fingers.journal.v1.SessionEntries.pictures:type_name -> veyra.fingers.journal.v1.SessionPicture
+	7,  // 34: veyra.fingers.journal.v1.SessionPicture.image:type_name -> veyra.fingers.journal.v1.ImageRef
+	42, // 35: veyra.fingers.journal.v1.SessionEntry.at:type_name -> google.protobuf.Timestamp
+	39, // 36: veyra.fingers.journal.v1.ScriptCalls.calls:type_name -> veyra.fingers.journal.v1.ScriptCall
+	18, // 37: veyra.fingers.journal.v1.ScriptCalls.results:type_name -> veyra.fingers.journal.v1.CallResult
+	16, // 38: veyra.fingers.journal.v1.ScriptCall.call:type_name -> veyra.fingers.journal.v1.ToolCall
+	41, // 39: veyra.fingers.journal.v1.Move.calls:type_name -> veyra.fingers.journal.v1.HostCall
+	5,  // 40: veyra.fingers.journal.v1.Move.opening:type_name -> veyra.fingers.journal.v1.OpeningPart
+	9,  // 41: veyra.fingers.journal.v1.Move.notices:type_name -> veyra.fingers.journal.v1.Notice
+	42, // [42:42] is the sub-list for method output_type
+	42, // [42:42] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_veyra_fingers_journal_v1_journal_proto_init() }
@@ -4009,14 +4070,14 @@ func file_veyra_fingers_journal_v1_journal_proto_init() {
 		(*CallResult_ObjectKey)(nil),
 		(*CallResult_Parts)(nil),
 	}
-	file_veyra_fingers_journal_v1_journal_proto_msgTypes[28].OneofWrappers = []any{}
+	file_veyra_fingers_journal_v1_journal_proto_msgTypes[29].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_veyra_fingers_journal_v1_journal_proto_rawDesc), len(file_veyra_fingers_journal_v1_journal_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   39,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

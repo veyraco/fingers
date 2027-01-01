@@ -38,6 +38,12 @@ type startPart struct {
 	OpeningCut bool          `json:"opening_cut,omitempty"`
 }
 
+// withdrawnPart is what an answer that was thrown away used.
+type withdrawnPart struct {
+	Turn uint32         `json:"turn,omitempty"`
+	Call *modelCallPart `json:"call,omitempty"`
+}
+
 // movePart is one move of the host's procedure.
 type movePart struct {
 	Number     uint32         `json:"number,omitempty"`

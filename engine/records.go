@@ -10,6 +10,8 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/toolcall"
 )
@@ -82,6 +84,24 @@ func (a *actor) turnRecord(an *answer) {
 	r.Input, r.CachedInput, r.CacheWrite, r.Output = an.usage.Input, an.usage.CachedInput, an.usage.CacheWrite, an.usage.Output
 	r.Estimated = an.usage.Estimated
 	a.e.d.Steps.Step(r)
+}
+
+// withdrawn implements host. The entry comes before the totals and the record: a copy that takes the run over reads it
+// there, so the answer is counted once. It is no progress of the run.
+func (a *actor) withdrawn(an *answer) error {
+	entry := &journalv1.Withdrawn{Turn: uint32(a.loop.turn), Call: &journalv1.ModelCall{
+		CallId: a.call[:], ConnectionId: an.sent.conn.Connection[:], Model: an.sent.model, Usage: usageBody(an),
+	}}
+	if _, err := a.append(journal.KindWithdrawn, entry); err != nil {
+		return err
+	}
+	spent(a.totals, []*journalv1.ModelCall{entry.Call})
+	r := a.stepRecord(port.StepTurn)
+	r.Call, r.Conn, r.Stop, r.Repeated = a.call, an.sent.conn, uint8(dialect.StopWindow), true
+	r.Input, r.CachedInput, r.CacheWrite, r.Output = an.usage.Input, an.usage.CachedInput, an.usage.CacheWrite, an.usage.Output
+	r.Estimated = an.usage.Estimated
+	a.e.d.Steps.Step(r)
+	return nil
 }
 
 func (a *actor) callRecord(c *callResult) {

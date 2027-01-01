@@ -9,6 +9,7 @@ import (
 )
 
 // The totals of a run that recovery ends count the model calls of its compactions, and not as turns (point 17).
+// The call of a withdrawn answer counts in the same way.
 func TestTotalsOfAHeldRun(t *testing.T) {
 	var entries []journal.Entry
 	add := func(kind journal.Kind, body []byte, err error) {
@@ -24,8 +25,12 @@ func TestTotalsOfAHeldRun(t *testing.T) {
 		{Usage: &journalv1.Usage{Input: 5}},
 	}})
 	add(journal.KindCompacted, compacted, err)
+	withdrawn, err := journal.EncodeBody(journal.KindWithdrawn, &journalv1.Withdrawn{Turn: 2, Call: &journalv1.ModelCall{
+		Usage: &journalv1.Usage{Input: 13, CachedInput: 4, CacheWrite: 5, Output: 6},
+	}})
+	add(journal.KindWithdrawn, withdrawn, err)
 	got := (&held{entries: entries}).Totals()
-	if got.GetTurns() != 1 || got.GetInput() != 23 || got.GetCachedInput() != 1 || got.GetCacheWrite() != 2 || got.GetOutput() != 4 {
+	if got.GetTurns() != 1 || got.GetInput() != 36 || got.GetCachedInput() != 5 || got.GetCacheWrite() != 7 || got.GetOutput() != 10 {
 		t.Errorf("the run used %v", got)
 	}
 }

@@ -135,9 +135,10 @@ Limits are looked at once per turn, at its start, so a run ends after a whole tu
 `again` in `engine/step.go` decides about a step that failed. An answer counts as begun when its first text, reasoning
 or tool call has arrived. A fault of the connection or of the provider goes the same way before that moment and after it:
 an answer that had begun is withdrawn. Its message ends with `StopWindow` and the fault, which tells whoever showed its
-text that the text does not count; nothing of it is written to the journal, none of its calls runs, and no later request
-holds it (FG31). The step that broke is counted by the last hop that made it; the engine writes no step record for it and
-does not add it to the totals of the attempt.
+text that the text does not count; none of its calls runs, and no later request holds it (FG31). What it used is not
+lost: the engine writes a journal entry of the kind `withdrawn`, adds its tokens to the totals of the attempt and writes
+a step record with `Repeated` set, which a reader that counts turns leaves out. The count is the one of the last hop
+when the stream ended; otherwise it is what the provider had said inside the stream, marked `Estimated`.
 
 A stream that says nothing is such a fault. `Idle` in `engine/idle.go` gives a step 120 s (`Config.ModelIdle`) without a
 sign of life: the time runs from the sending of the request until the stream is there, and inside each read of it. A byte
@@ -373,7 +374,7 @@ the text that was thrown away; an answer that broke and one that turned out not 
 
 ## Records
 
-- `port.StepRecord`: one per answer and one per result.
+- `port.StepRecord`: one per answer and one per result. An answer that was withdrawn has one too, marked `Repeated`.
 - `port.TimingRecord`: one per turn, with the time of the model, of the tools and of the place. A turn in which the
   run left its place has one for each stretch.
 - `port.UpdateEntry`: for every call that changes something named, one entry when it starts and one with its result,

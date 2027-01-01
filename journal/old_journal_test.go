@@ -75,7 +75,7 @@ func TestAnOlderJournalIsRead(t *testing.T) {
 		t.Errorf("the old record as it was written gave %v", err)
 	}
 	for _, kind := range allKinds() {
-		if !kinds[kind] && kind != journal.KindScriptCalls && kind != journal.KindMove {
+		if !kinds[kind] && kind != journal.KindScriptCalls && kind != journal.KindMove && kind != journal.KindWithdrawn {
 			t.Errorf("the old journal has no entry of the kind %s", kind)
 		}
 	}

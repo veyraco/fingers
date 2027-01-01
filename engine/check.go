@@ -122,6 +122,9 @@ type use struct {
 
 // limits checks what the run used in the turns up to now, and returns the notices about limits that are near (FG45). Each
 // limit is told once.
+//
+// A script asks with the turn less one, also in a turn of the host: one that stands behind the model's last step would
+// otherwise end its own script with the limit of turns.
 func (a *actor) limits(turns core.Turn) ([]message, error) {
 	c := &a.e.c
 	most := a.stepLimit()

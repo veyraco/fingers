@@ -58,6 +58,7 @@ type recordLine struct {
 	Compaction *compactionPart `json:"compaction,omitempty"`
 	Flags      *flagsPart      `json:"flags,omitempty"`
 	Move       *movePart       `json:"move,omitempty"`
+	Withdrawn  *withdrawnPart  `json:"withdrawn,omitempty"`
 	Park       *parkPart       `json:"park,omitempty"`
 	Session    *sessionPart    `json:"session,omitempty"`
 	Close      *closePart      `json:"close,omitempty"`

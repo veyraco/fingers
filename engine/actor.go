@@ -1748,7 +1748,8 @@ func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
 	return goAsUsual, a.e.h.Sandbox.EndOfTurn(ctx, a)
 }
 
-// done implements host. What Finish wants to tell the model waits in the injected notices, which check adds.
+// done implements host. What Finish wants to tell the model waits in the injected notices, which check adds. Messages
+// that it returns came while the host was asked about the answer; the next turn begins with them.
 func (a *actor) done(ctx context.Context, _ bool) ([]message, Verdict, error) {
 	if a.leaving() {
 		return nil, Lost, ErrLost // the next holder asks for the proof
@@ -1776,6 +1777,14 @@ func (a *actor) done(ctx context.Context, _ bool) ([]message, Verdict, error) {
 			a.host.pending = nil
 		default: // the next turn carries it out
 			return nil, Continue, nil
+		}
+		// A person may have written while the host was asked. The model reads that before the run ends.
+		messages, err := a.steer(ctx)
+		if err != nil {
+			return nil, Ended, err
+		}
+		if len(messages) > 0 {
+			return messages, Continue, nil
 		}
 	}
 	verdict, err := a.proofStep(ctx)

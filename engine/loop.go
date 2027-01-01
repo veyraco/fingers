@@ -115,6 +115,8 @@ type host interface {
 	// again says whether a step that failed is sent once more, and waits until then. Nothing of the answer arrived, or
 	// err is a port.ErrTooLong. A false without an error means that the failure stands.
 	again(ctx context.Context, err error, try int) (bool, error)
+	// withdrawn is told of an answer that had begun and was thrown away, with what it used.
+	withdrawn(a *answer) error
 	// overflowed reports whether a complete answer says that the conversation did not fit the model.
 	overflowed(a *answer) bool
 	// record is journal write 1: the answer with the plan of its calls. It is called again for the same answer when calls
@@ -423,7 +425,7 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 		}
 		l.enter(phaseSend)
 		r, err := l.h.send(l.halt.work, try)
-		a := &answer{id: r.id, author: r.author, left: r.left}
+		a := &answer{id: r.id, author: r.author, left: r.left, sent: r.sent}
 		if err == nil {
 			l.enter(phaseRead)
 			l.read(a, r)
@@ -456,8 +458,8 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 		again := !tooLong || l.compactions == before // after a compaction nothing can make it shorter
 		if tooLong && again {
 			if refused++; refused > tooLongAsks {
-				if a.begun {
-					l.close(a, dialect.StopWindow, err)
+				if failure := l.withdraw(a, r, err); failure != nil {
+					return nil, failure
 				}
 				return nil, parks(core.ParkProviderDown, "the conversation is too long, and no model of the run made a summary")
 			}
@@ -466,7 +468,9 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 			var failure error
 			if again, failure = l.h.again(ctx, err, try+1); failure != nil {
 				// The tries are over, the run parks or a person stopped it in a wait: a broken answer goes with it.
-				l.withdraw(a, err)
+				if written := l.withdraw(a, r, err); written != nil {
+					return nil, written
+				}
 				if l.halt.why() != notHalted {
 					continue
 				}
@@ -475,7 +479,9 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 		}
 		switch {
 		case again:
-			l.withdraw(a, err)
+			if failure := l.withdraw(a, r, err); failure != nil {
+				return nil, failure
+			}
 		case r.stream == nil: // it never came to an answer
 			return nil, err
 		default:
@@ -486,13 +492,17 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 }
 
 // withdraw takes back an answer that had begun and is thrown away: its message ends with StopWindow and the fault, which
-// tells whoever showed its text that the text does not count. Nothing of it is written to the journal, no call of it runs and
-// no later request holds it (FG31). The step that broke was counted where it was made, and the next try says by its number
-// that it is a repeat. Without a begun answer it does nothing.
-func (l *loop) withdraw(a *answer, why error) {
-	if a.begun {
-		l.close(a, dialect.StopWindow, why)
+// tells whoever showed its text that the text does not count. No call of it runs and no later request holds it (FG31).
+// What it used is handed to the host, with the count of record or, when the stream did not end, with what the provider
+// said inside it; it is no turn. The next try says by its number that it is a repeat. Without a begun answer it does
+// nothing. An error means that the count was not written.
+func (l *loop) withdraw(a *answer, r reply, why error) error {
+	if !a.begun {
+		return nil
 	}
+	a.count(r.stream) // an answer that began has a stream
+	l.close(a, dialect.StopWindow, why)
+	return l.h.withdrawn(a)
 }
 
 // finish ends the message of an answer that the turn goes on with.
