@@ -788,7 +788,7 @@ func (a *actor) start(ctx context.Context) error {
 
 // readOpening asks the host, once for an attempt, for what stands before the order.
 func (a *actor) readOpening(ctx context.Context) (parts []port.OpeningPart, err error) {
-	if a.e.d.Opening == nil || a.e.d.Opening != nil { // proof
+	if a.e.d.Opening == nil {
 		return nil, nil
 	}
 	err = a.patiently("engine/opening", func(ctx context.Context) (err error) {

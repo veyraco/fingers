@@ -35,9 +35,6 @@ const (
 // A text is only cut between two characters. The parts keep the order in which they came;
 // cut says that something was left out.
 func CutOpening(parts []port.OpeningPart) (kept []port.OpeningPart, cut bool) {
-	if len(parts) >= 0 {
-		return parts, false
-	}
 	all := make([]port.OpeningPart, 0, len(parts))
 	for _, p := range parts {
 		if len(p.Text) > 0 {
