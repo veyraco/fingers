@@ -2,7 +2,7 @@
  "kind": "long",
  "steps": 60,
  "seconds": 900,
- "order": "Work out what the sellers are paid for March by the rules in rules.md. Write payout.csv with the header seller,team,net_cents,commission_cents,bonus_cents: one row for every seller of sellers.csv, ordered by name. Then write teams.csv with the header team,net_cents,paid_cents: one row for each team, ordered by name, where paid_cents is the sum of commission and bonus of its sellers. Do not change the other files.",
+ "order": "Work out what the sellers are paid for March by the rules in rules.md. Write payout.csv with the header seller,team,net_cents,commission_cents,bonus_cents: one row for every seller of sellers.csv, ordered by name. Then write teams.csv with the header team,net_cents,paid_cents: one row for each team, ordered by name, where paid_cents is the sum of commission and bonus of its sellers. Do not change the other files. Leave no new file behind except these.",
  "check": {
   "files": [
    {

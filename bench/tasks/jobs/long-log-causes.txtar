@@ -2,7 +2,7 @@
  "kind": "long",
  "steps": 60,
  "seconds": 900,
- "order": "logs/gateway.log holds the requests that came in; logs/store.log, logs/queue.log and logs/auth.log are the logs of the parts that it uses. A request failed when the gateway log says `failed` for it and never says that it was served. Each such line names the part that refused. A part's own log names its problems: a line `ERROR problem <id> ...` opens one, and a later line `resolved <id>` closes it. The cause of a part is its first problem that is never resolved. Write causes.txt with one line `<part> <number of failed requests> <number of the line in the part's log that opens the cause>` for each part that has failed requests, ordered by the part's name. The number at the start of a log line is its line number. Do not change the logs.",
+ "order": "logs/gateway.log holds the requests that came in; logs/store.log, logs/queue.log and logs/auth.log are the logs of the parts that it uses. A request failed when the gateway log says `failed` for it and never says that it was served. Each such line names the part that refused. A part's own log names its problems: a line `ERROR problem <id> ...` opens one, and a later line `resolved <id>` closes it. The cause of a part is its first problem that is never resolved. Write causes.txt with one line `<part> <number of failed requests> <number of the line in the part's log that opens the cause>` for each part that has failed requests, ordered by the part's name. The number at the start of a log line is its line number. Do not change the logs. Leave no new file behind except causes.txt.",
  "check": {
   "files": [
    {

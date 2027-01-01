@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -11,7 +12,11 @@ import (
 // A check runs code that the measured program wrote. It has no use for the key of a model, so the variables that the
 // settings name in key_env are taken out of the environment of every check. The command that is measured keeps them.
 
-// keyNames returns the variables that the models of a settings file name in key_env.
+// variable is the form of a name of an environment variable, as the harness takes it in its settings.
+var variable = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+
+// keyNames returns the variables that the models of a settings file name in key_env. What is no name of a variable may
+// be a key that was written in the wrong place: it is refused and not repeated.
 func keyNames(file string) ([]string, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
@@ -28,6 +33,9 @@ func keyNames(file string) ([]string, error) {
 	var names []string
 	for _, m := range settings.Models {
 		if m.KeyEnv != "" {
+			if !variable.MatchString(m.KeyEnv) {
+				return nil, fmt.Errorf("the settings %s: key_env must be the name of a variable, such as A_KEY", file)
+			}
 			names = append(names, m.KeyEnv)
 		}
 	}
