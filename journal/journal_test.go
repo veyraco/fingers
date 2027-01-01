@@ -128,7 +128,9 @@ func same(got, want []journal.Entry) string {
 // allKinds returns every kind that this version knows.
 func allKinds() (out []journal.Kind) {
 	for kind := journal.KindOpen; kind <= journal.KindScriptCalls; kind++ {
-		out = append(out, kind)
+		if kind != 7 { // reserved (retired_test.go)
+			out = append(out, kind)
+		}
 	}
 	return out
 }

@@ -388,20 +388,13 @@ func withoutAnswer(messages []json.RawMessage, answer json.RawMessage) []json.Ra
 	return messages
 }
 
-// checkLimits looks at the limits after a model call. The use of the whole process counts. A call without a price
-// cannot reach the limit of the cost.
+// checkLimits looks at the limits after a model call. The use of the whole process counts. The caller holds mu.
 func (s *server) checkLimits(priced bool) {
-	limits := s.conf.Limits
-	number := func(n int64) string { return strconv.FormatInt(n, 10) }
-	switch {
-	case s.limit != nil:
-	case priced && limits.CostUSD > 0 && s.total.Cost.Total >= limits.CostUSD:
-		s.reach("max_cost_reached", "max cost reached", dollars(s.total.Cost.Total)+" of "+dollars(limits.CostUSD))
-	case limits.OutputTokens > 0 && s.total.Tokens.Output >= limits.OutputTokens:
-		s.reach("max_output_tokens_reached", "max output tokens reached",
-			number(s.total.Tokens.Output)+" of "+number(limits.OutputTokens))
-	case limits.Turns > 0 && s.turns >= limits.Turns:
-		s.reach("max_turns_reached", "max turns reached", number(s.turns)+" of "+number(limits.Turns))
+	if s.limit != nil {
+		return
+	}
+	if reason, title, numbers, hit := s.over(s.conf.Limits, priced); hit {
+		s.reach(reason, title, numbers)
 	}
 }
 

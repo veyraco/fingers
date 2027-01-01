@@ -51,6 +51,7 @@ type call struct {
 	aborted bool
 	settled bool // as in callResult
 	took    time.Duration
+	details []byte           // of the refusal of the call (Refusal), which the written result keeps
 	told    *port.ToolResult // the result as the end event told it
 	final   *port.ToolResult // the result as the model gets it
 }
@@ -253,6 +254,9 @@ func (b *batch) take(out toolcall.Outcome) {
 			c.settled = true
 		default:
 			c.final, c.reused = &r.Result, r.Reused
+			if c.details != nil {
+				c.final.Details = c.details
+			}
 		}
 	}
 }
@@ -461,7 +465,10 @@ func (l *loop) allow(_ context.Context, p toolcall.Planned) (refusal string, end
 		return text, refused.EndRun, toolcall.ErrDeclined // toolcall knows the final text, and tell ends the call with it
 	}
 	r := errorResult(text)
-	r.EndRun = refused.EndRun
+	r.EndRun, r.Details = refused.EndRun, refused.details
+	b.mu.Lock()
+	c.details = refused.details // toolcall builds the result that is written from the text alone (take)
+	b.mu.Unlock()
 	b.end(c, r)
 	return text, refused.EndRun, nil
 }

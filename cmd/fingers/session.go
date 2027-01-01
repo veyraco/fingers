@@ -572,7 +572,8 @@ func (t *talk) closeTurn(run *activeRun) {
 	}
 }
 
-// retry hears of a model call that failed, and ends the tries after the third one.
+// retry hears of a model call that failed, and ends the tries after the third one. For run and chat a try that is made again is
+// counted here, because no answer comes up for it.
 func (t *talk) retry(run *activeRun, err error, try int, wait time.Duration) (giveUp bool) {
 	t.order.Lock()
 	defer t.order.Unlock()
@@ -583,7 +584,16 @@ func (t *talk) retry(run *activeRun, err error, try int, wait time.Duration) (gi
 			"attempt": 1, "maxAttempts": maxTries, "delayMs": wait.Milliseconds(), "errorMessage": run.retryErr,
 		})
 	}
-	return try >= maxTries
+	giveUp = try >= maxTries
+	// The managed mode counts answers only. An answer that began and is thrown away has its own end, which counts it.
+	if _, person := t.link.(*terminal); person && !giveUp && !run.open {
+		u := t.path.used()
+		if u != (dialect.Usage{}) {
+			t.addUsage("answer", run.model.Provider, run.model.ID, price(u, run.model.Cost))
+		}
+		t.tellUse(run.model, u)
+	}
+	return giveUp
 }
 
 // compacted writes the entry of a compaction that the engine made. It names the first message that stays; when none does, it
