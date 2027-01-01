@@ -18,13 +18,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/prompt"
-	"github.com/veyraco/fingers/texts"
 )
 
 // MaxReturns is how often one attempt goes back to the model because its proof failed (FG12). The points of a procedure
