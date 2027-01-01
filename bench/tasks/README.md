@@ -12,7 +12,8 @@ removed after the run.
 
 A run that changes something beside its folder is not solved. `why` names up to five paths that are new, changed or
 gone, as seen from the working folder and without their content, and `work_check_passed` says whether the check of the
-work itself would have passed.
+work itself would have passed. A link in the working folder that leads out keeps the work from being judged: then
+there is no `work_check_passed`, and `why` names the link too.
 
 ## The temporary folder of the machine
 

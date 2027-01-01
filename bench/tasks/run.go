@@ -165,8 +165,14 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 		if err != nil {
 			return res, err
 		}
-		passed := why == ""
-		res.Why, res.WorkCheckPassed = left, &passed
+		res.Why = left
+		// A link that leads out ends the check before it reads any content: then the work was not judged.
+		if link, err := linkOut(work); err == nil && link != "" {
+			res.Why += ", the link " + shown(filepath.ToSlash(link))
+		} else {
+			passed := why == ""
+			res.WorkCheckPassed = &passed
+		}
 	case limited.Err() != nil:
 		res.Why = "over the limit of time"
 	case told.Steps != nil && *told.Steps > j.Steps:
