@@ -14,7 +14,6 @@ import (
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/engine/compact"
 	"github.com/veyraco/fingers/engine/compact/control"
-	"github.com/veyraco/fingers/engine/external"
 	"github.com/veyraco/fingers/engine/lifecycle"
 	"github.com/veyraco/fingers/engine/recovery"
 	"github.com/veyraco/fingers/engine/sandbox"
@@ -94,8 +93,7 @@ func newCopy(ctx context.Context, cfg config, log *slog.Logger) (*devCopy, error
 			Context: control.New(control.Deps{ // without Levers every lever is on
 				RT: rt, Model: p.Model, Defs: p.Definitions, Families: families, Saver: c.saver,
 			}),
-			Sandbox:  boxes,
-			External: external.New(rt, p.External, external.Config{}),
+			Sandbox: boxes,
 		},
 	})
 	held.Keeper = shard.New(rt, p.state, id, shard.Config{Zone: cfg.Zone, Address: "http://" + cfg.Listen}, e)

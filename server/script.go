@@ -15,13 +15,13 @@ import (
 // scriptToolCall serves a tool call of the code that runs in a sandbox (TL18).
 //
 // Invariants: the request names the command whose code asks in parent_key, a call of the organization and the run of the
-// request, and no start_id. A request without that form never reaches the engine.
+// request. A request without that form never reaches the engine.
 func (v service) scriptToolCall(
 	ctx context.Context, org core.OrgID, run core.RunID, in *enginev1.ExternalToolCallRequest,
 ) (*connect.Response[enginev1.ExternalToolCallResponse], error) {
 	parent, err := core.ToolKeyFromBytes(in.GetParentKey())
-	if err != nil || in.GetStartId() != "" {
-		return nil, invalid("a call of a script has a parent_key and no start_id")
+	if err != nil {
+		return nil, invalid("a call of a script has a parent_key")
 	}
 	if parent.Org != org || parent.Run != run {
 		return nil, invalid("parent_key is a call of another run")

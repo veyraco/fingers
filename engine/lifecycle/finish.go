@@ -224,7 +224,7 @@ func returns(entries []journal.Entry) (int, error) {
 	first, _, _ := strings.Cut(texts.Get("engine/proof_missing.txt"), "\n")
 	n := 0
 	for _, e := range entries {
-		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindLoopStart {
+		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults {
 			continue
 		}
 		body, err := journal.DecodeBody(e.Kind, e.Body)

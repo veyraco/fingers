@@ -14,7 +14,6 @@ import (
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/openaichat"
 	"github.com/veyraco/fingers/engine"
-	"github.com/veyraco/fingers/engine/external"
 	"github.com/veyraco/fingers/engine/lifecycle"
 	"github.com/veyraco/fingers/engine/recovery"
 	"github.com/veyraco/fingers/engine/sandbox"
@@ -42,7 +41,6 @@ type setup struct {
 	runs    int    // the runs a copy is planned for (0: the default of package shard)
 	tools   []fake.Tool
 
-	external bool   // there is a worker for external loops: see newWorker
 	compacts bool   // copies cut the context of a run, and the model has a small window: see compaction
 	plan     string // the plan of every job, for a compaction
 }
@@ -82,7 +80,6 @@ type installation struct {
 	began  []call // the tool calls, reading ones and commands of the sandbox too, as they reached their other side
 	calls  int
 	looks  map[string]int // how often a copy asked the run store about shards, by its name
-	loops  *fake.External // the worker of the external loops that runs now
 
 	summaries int // how often the model was asked for the summary of a compaction
 }
@@ -207,9 +204,6 @@ func (in *installation) add(name string, id byte) *engineCopy {
 	})
 	families := map[string]dialect.Family{dialect.OpenAIChat: openaichat.Family{}}
 	hooks := engine.Hooks{Lifecycle: life, Recovery: c.rec, Sandbox: c.boxes}
-	if in.external {
-		hooks.External = external.New(rt, worker{in, rt}, external.Config{})
-	}
 	if in.compacts {
 		hooks.Context = in.context(rt, ports, families)
 	}
@@ -523,10 +517,9 @@ type job struct {
 	in    *installation
 	m     port.ManifestRef
 	rc    port.RunContext
-	runs  []core.RunID        // the attempts
-	says  []fake.Answer       // the answers of the model, by turn; the last one is given again and again
-	again []fake.Answer       // the same for the later attempts
-	turns []fake.ExternalTurn // what the external loop of an attempt does; such a job has no answers
+	runs  []core.RunID  // the attempts
+	says  []fake.Answer // the answers of the model, by turn; the last one is given again and again
+	again []fake.Answer // the same for the later attempts
 
 	waited bool      // the next attempt was due while an order below was open
 	asked  time.Time // when a request to close was written into the order, in the time of the store
@@ -538,26 +531,23 @@ func (in *installation) place(p core.Priority, answers ...fake.Answer) *job {
 }
 
 func (in *installation) order(p core.Priority, rule string, answers ...fake.Answer) *job {
-	return in.submit(p, rule, core.LoopEngine, nil, append(answers, in.answer(allDone))...)
+	return in.submit(p, rule, append(answers, in.answer(allDone))...)
 }
 
 // sub places a sub-job as the newest attempt of the job does, and gives it a place at once (FG49).
 func (j *job) sub(answers ...fake.Answer) *job {
-	return j.in.take(j, core.PriorityOrdered, "done", core.LoopEngine, nil, append(answers, j.in.answer(allDone))...)
+	return j.in.take(j, core.PriorityOrdered, "done", append(answers, j.in.answer(allDone))...)
 }
 
-// submit takes an order in whose attempts run in this loop, and places the first one.
-func (in *installation) submit(p core.Priority, rule string, loop core.LoopKind, turns []fake.ExternalTurn, says ...fake.Answer) *job {
-	return in.take(nil, p, rule, loop, turns, says...)
+// submit takes an order in and places its first attempt.
+func (in *installation) submit(p core.Priority, rule string, says ...fake.Answer) *job {
+	return in.take(nil, p, rule, says...)
 }
 
 // take is submit for an order that a run of the job above placed, unless above is nil.
-func (in *installation) take(
-	above *job, p core.Priority, rule string, loop core.LoopKind, turns []fake.ExternalTurn, says ...fake.Answer,
-) *job {
+func (in *installation) take(above *job, p core.Priority, rule string, says ...fake.Answer) *job {
 	m := must(in.host.Definitions.Manifest(in.org, fake.AgentGardener, fake.JobTidy, fake.ModelOpenAI()))
-	j := &job{in: in, m: m, rc: must(in.host.Run(in.ids, in.org, m)), says: says, turns: turns}
-	j.rc.Loop = loop
+	j := &job{in: in, m: m, rc: must(in.host.Run(in.ids, in.org, m)), says: says}
 	row := runstate.OrderRow{
 		Org: in.org, ID: j.rc.Order, Kind: j.rc.OrderKind, RunKind: j.rc.Kind, Priority: p, AgentInstallation: j.rc.Installation,
 		TaskID: j.rc.Task, StartedBy: j.rc.StartedBy, PrincipalRef: j.rc.Principal, ProofKind: core.ProofOutsideEvent,
@@ -581,9 +571,6 @@ func (j *job) attempt(id core.RunID) error {
 		return err
 	}
 	j.runs, j.in.of[id] = append(j.runs, id), j // no other task ran since
-	if j.turns != nil {
-		j.in.loops.Script(id, j.turns...)
-	}
 	return nil
 }
 

@@ -17,7 +17,7 @@ type Role uint8
 const (
 	RoleNone     Role = 0 // nobody: every operation is refused
 	RolePlacer   Role = 1 // places runs and stores messages for them: Wake
-	RoleRunDoor  Role = 2 // carries the calls of an external loop and of scripts: the three external operations
+	RoleRunDoor  Role = 2 // carries the calls of scripts: ExternalToolCall
 	RoleOperator Role = 3 // Describe
 )
 
@@ -31,8 +31,7 @@ func RoleOf(procedure string) Role {
 	switch procedure {
 	case enginev1connect.EngineServiceWakeProcedure:
 		return RolePlacer
-	case enginev1connect.EngineServiceExternalToolCallProcedure, enginev1connect.EngineServiceMirrorSessionProcedure,
-		enginev1connect.EngineServiceEndExternalLoopProcedure:
+	case enginev1connect.EngineServiceExternalToolCallProcedure:
 		return RoleRunDoor
 	case enginev1connect.EngineServiceDescribeProcedure:
 		return RoleOperator

@@ -56,7 +56,6 @@ that the seed decides.
 | `kept` | A second copy joins while the first one is in calls that end about 60 s later. Each shard that is given away is released or kept, exactly one of the two; no call is lost, and what came for a shard that is kept begins within 3 s | FG29 |
 | `sandbox-hold` | A run does not need its sandbox for so long that it is given back, and needs it again | FG38 |
 | `sandbox-save` | A copy dies between a save and the row that names it, and the sandbox may be lost too | FG39 |
-| `external` | A copy and the worker of an external loop die: before the entry of the start, between the entry and the start, after the start, or when a change was made that no batch has | FG58 |
 | `compaction` | A long job fills a small context window, and the summary says nothing. Every request behind it has all facts of the job | GT14 |
 | `shards` | Two of five copies die, one after the other or nearly together | GT12 |
 

@@ -3,8 +3,8 @@
 Fingers runs the loop that lets a model work with tools until a job is done. This page says what the parts are and how
 they depend on each other. **Today a job runs from its place to its close in the simulator, in `fingers-dev` and in the
 program `fingers`, one copy on one machine whose stores are in memory. No run against a real model has been made yet.** Built are the turn loop (`engine`) and what it asks other parts for: the life cycle of a run with the proof that
-a job is done, the takeover of a run, compaction and token saving, the engine's side of the sandbox, and the loop of a
-provider's SDK. Built are also tool calls, the journal, the run store in memory, the leases (`shard`), the two request
+a job is done, the takeover of a run, compaction and token saving, and the engine's side of the sandbox.
+Built are also tool calls, the journal, the run store in memory, the leases (`shard`), the two request
 families, the prompt builder, sessions, the seven tools with their host, the service of a copy (`server`), managed RPC
 (`rpc`), and the commands `fingers`, `fingers-dev` and `fingers-sim`. The tool calls of a script in a sandbox are built
 ([docs/built/FX-54.md](docs/built/FX-54.md)). Each page under
@@ -51,7 +51,7 @@ platform that brings its own stores and services.
 | `bench` | Programs that measure and are never part of a release: `turns`, `waiting` and `prefix` measure the engine, `lang` compares Go with Rust. [Results](docs/notes/bench/README.md) | Everything except `local`; of `ee` only `ee/saving` |
 
 Built as well: `engine/lifecycle` proves, parks and ends a run, `engine/recovery` takes over the runs of another copy,
-`engine/sandbox` is a run's side of its sandbox, `engine/script` runs the scripts of an agent, and `engine/external` serves the loop of a provider's SDK. `shard`
+`engine/sandbox` is a run's side of its sandbox and `engine/script` runs the scripts of an agent. `shard`
 holds the leases, `prompt` builds the prompt, `session` keeps sessions, `ee/saving` holds token saving under its own
 licence, and `sim` and `fake` are the simulator and the fakes that prove the rest. `rpc` is managed RPC, and
 `local` holds the store, the model path and the tools of `cmd/fingers`.
@@ -80,6 +80,5 @@ runs Fingers implements
 | [ownership.md](docs/architecture/ownership.md) | Shards, leases, fence, takeover |
 | [compaction.md](docs/architecture/compaction.md) | How a conversation stays inside the window of its model |
 | [sandbox.md](docs/architecture/sandbox.md) | What a sandbox broker must do, and what the engine does with it |
-| [external-loop.md](docs/architecture/external-loop.md) | When a vendor's SDK runs the loop |
 | [failure-model.md](docs/architecture/failure-model.md) | What happens when something breaks |
 | [limits-and-clock.md](docs/architecture/limits-and-clock.md) | Every number |

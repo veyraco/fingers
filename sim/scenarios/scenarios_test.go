@@ -93,7 +93,6 @@ func plantings() map[string][]planting {
 				return strict{s, map[core.ToolKey]bool{}, map[core.RunID]bool{}, map[core.RunID]bool{}}
 			},
 		}}}},
-		"external": {lies},
 		"stop": {
 			{name: "nobody hears the stop", in: setup{faults: faults{deaf: true}}},
 			{name: "a step that is not cancelled", says: "ran on until", in: setup{faults: faults{
@@ -185,17 +184,15 @@ func TestThePlantedFaultsNeedTheirEvent(t *testing.T) {
 	}
 }
 
-// calm: one copy does a usual job and one in the external loop, and nothing happens to it.
+// calm: one copy does a usual job, and nothing happens to it.
 func calm(w *kernel.World, s setup, t *tally) {
-	s.tools, s.external = workshop(), true
+	s.tools = workshop()
 	in := install(w, s)
-	in.newWorker("worker")
 	in.silence()
 	in.add("a", 1)
 	usual := in.work("one")
-	loop := in.loop(turn("set>a"), turn("look>1", "set>b"), fake.ExternalTurn{Text: allDone, Takes: time.Second})
 	in.ends(time.Minute, func() error {
-		return errors.Join(in.worked(t, "one", usual), loop.ended(core.OutcomeFinished, core.OrderDone))
+		return in.worked(t, "one", usual)
 	})
 }
 

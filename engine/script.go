@@ -44,7 +44,7 @@ const scriptEntryBytes = 512 << 10
 // call that it repeats would make it again (FG33). The model is told and decides.
 func (a *actor) script(ctx context.Context, p toolcall.Planned) (port.ToolResult, error) {
 	b := a.loop.running.Load()
-	if a.out != nil || b == nil { // a loop outside asks its tools over another way
+	if b == nil {
 		return *errorResult(texts.Get("engine/script_not_started.txt")), nil
 	}
 	req, err := script.Parse(p.Plan.Canonical)

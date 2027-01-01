@@ -76,9 +76,6 @@ func situations() []situation {
 		{"kept", keptUntil, keptShards, map[string]int{"kept": 5, "given away after a wait": 10, "served when the shard was kept": 20}},
 		{"sandbox-hold", 14 * time.Minute, sandboxHold, map[string]int{"another sandbox": 4, "died": 4, "finished": 2}},
 		{"sandbox-save", 100 * time.Second, sandboxSave, map[string]int{"another sandbox": 20, "died": 4, "finished": 2}},
-		{"external", 3 * time.Minute, externalLoop, map[string]int{
-			"before the entry of the start": 10, "between the entry and the start": 10, "after the start": 10, "the change was made": 10,
-		}},
 		{"compaction", 100 * time.Second, compaction, map[string]int{"died around the summary": 4, "asked for another summary": 20}},
 		{"shards", shardsUntil, shardsMove, map[string]int{"both died": 2, "adopted": 2}},
 	}

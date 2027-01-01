@@ -16,7 +16,6 @@ import (
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/engine/compact"
 	"github.com/veyraco/fingers/engine/compact/control"
-	"github.com/veyraco/fingers/engine/external"
 	"github.com/veyraco/fingers/engine/lifecycle"
 	"github.com/veyraco/fingers/engine/recovery"
 	"github.com/veyraco/fingers/engine/sandbox"
@@ -194,7 +193,7 @@ func (m *machine) newJob(s jobSpec) (*job, error) {
 				RT: m.rt, Copy: id, Lease: held, Journal: store, Signals: store, Sealer: j.sealer, State: state.Store,
 				Tools: p.Tools, Lifecycle: j.life,
 			}),
-			Context: keep, Sandbox: boxes, External: external.New(m.rt, p.External, external.Config{}), Calls: s.calls,
+			Context: keep, Sandbox: boxes, Calls: s.calls,
 		},
 		Watch: func(_ core.RunID, e engine.Event) {
 			if s.watch != nil {

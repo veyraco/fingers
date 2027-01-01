@@ -49,12 +49,11 @@ type rig struct {
 	journal   journal.Store     // in place of kept, for the life cycle
 	approvals Approvals
 	sandbox   Sandbox
-	sdk       func(l *Lifecycle, r engine.Run) (engine.Verdict, error) // the loop of runs with core.LoopSDK
-	doubt     []runstate.ChangeRow                                     // changes of earlier attempts
-	ends      []runstate.EndInput                                      // what every end handed to the store
-	sweeps    time.Duration                                            // how often a copy sweeps; 0 is every second
-	wrap      func(engine.Lifecycle) engine.Lifecycle                  // what the engine gets in place of the life cycle
-	history   func(context.Context, core.OrgID) (int, error)           // the history days of the host; nil: none
+	doubt     []runstate.ChangeRow                           // changes of earlier attempts
+	ends      []runstate.EndInput                            // what every end handed to the store
+	sweeps    time.Duration                                  // how often a copy sweeps; 0 is every second
+	wrap      func(engine.Lifecycle) engine.Lifecycle        // what the engine gets in place of the life cycle
+	history   func(context.Context, core.OrgID) (int, error) // the history days of the host; nil: none
 
 	written journal.Store     // in place of kept, for the entries of the engine
 	scripts port.ScriptRunner // runs the scripts of script__run; nil: there is none
@@ -162,7 +161,7 @@ func (r *rig) add(name string, id byte) *member {
 		Sealer: sealer, State: state, Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families,
 		Model: m.ports.Model, Tools: m.ports.Tools, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
 		Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
-		Hooks:  engine.Hooks{Lifecycle: life, Recovery: recovering{r, m, sealer}, External: loopOfSDK{r: r, m: m}},
+		Hooks:  engine.Hooks{Lifecycle: life, Recovery: recovering{r, m, sealer}},
 		Orders: orders{}, Scripts: r.scripts,
 	})
 	m.k = shard.New(rt, r.db.Connect(rt), m.id, shard.Config{Address: name, Zone: "zone-1"}, m.e)
@@ -237,15 +236,21 @@ func (orders) Message(context.Context, port.RunContext) ([]dialect.ContentPart, 
 	return []dialect.ContentPart{{Kind: dialect.ContentText, Text: []byte("Tidy the records of the spring season.")}}, nil
 }
 
-// loopOfSDK drives a run as the test says. It is the way to call the life cycle from outside the loop of the engine.
-type loopOfSDK struct {
-	engine.ExternalLoopServer
-	r *rig
-	m *member
+// driven takes the place of the proof step of the life cycle: the engine asks for it when the model says that it is done,
+// and the run is ended, parked or failed there as the test says, with the life cycle itself.
+type driven struct {
+	*Lifecycle
+	finish func(l *Lifecycle, r engine.Run) (engine.Verdict, error)
 }
 
-func (x loopOfSDK) Run(_ context.Context, run engine.ExternalRun) (engine.Verdict, error) {
-	return x.r.sdk(x.m.life, run)
+// Finish implements engine.Lifecycle.
+func (d driven) Finish(_ context.Context, r engine.Run) (engine.Verdict, error) {
+	return d.finish(d.Lifecycle, r)
+}
+
+// atFinish sets what the copies that are added later do in place of the proof step.
+func (r *rig) atFinish(finish func(l *Lifecycle, r engine.Run) (engine.Verdict, error)) {
+	r.wrap = func(life engine.Lifecycle) engine.Lifecycle { return driven{life.(*Lifecycle), finish} }
 }
 
 // recovering is a small stand-in for the takeover: the lost time is taken out, the state write that the dead copy left out

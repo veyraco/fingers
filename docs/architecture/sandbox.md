@@ -90,8 +90,7 @@ there are none, and `fingers-toolhost` sets none.
   are sandbox tools and `script__run`. The same id under the same command gets the first result.
   The door has a type and a way of its own: `engine.ScriptToolCall`, served by `Engine.ScriptToolCall`. Over the engine
   service it is `ExternalToolCall` with the origin `SANDBOX_SCRIPT` and the key of the command as `parent_key`; the server
-  refuses such a call without that key. Nothing of it depends on the loop of a provider's SDK
-  ([external-loop.md](external-loop.md)).
+  refuses such a call without that key.
 
 ### A machine that the host may take back
 
