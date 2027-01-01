@@ -119,7 +119,7 @@ func Opening(parts []port.OpeningPart, cut bool) dialect.Block {
 		}
 		out.WriteByte('\n')
 		for _, line := range strings.Split(lineBreaks.Replace(string(p.Text)), "\n") {
-			out.WriteString(line + "\n")
+			out.WriteString("> " + line + "\n")
 		}
 	}
 	out.WriteString(openingEnd)
