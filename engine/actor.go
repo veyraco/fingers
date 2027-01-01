@@ -123,9 +123,7 @@ type actor struct {
 	retryUntil time.Duration
 	sentPool   string // the pool that the request of the model call in flight was built for
 	moves      int    // the moves of the route that the model call of the turn has met
-	// renewed is the connection that answered the model call of the turn with a renewed credential; it is repeated once.
-	renewed port.ConnectionRef
-	spans   turnTimes
+	spans      turnTimes
 }
 
 func newActor(e *Engine, s *shardRuns, row runstate.RunRow, f core.Fence) *actor {
