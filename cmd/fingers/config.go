@@ -123,7 +123,8 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 			"counts for the whole session, the time that it waits for you too")
 		fs.Float64Var(&c.MaxCost, "max-cost", 0, "end when the model calls cost this many US dollars, at the prices of the settings;\n"+
 			"0: no limit. In chat it counts for the whole session")
-		fs.Int64Var(&c.MaxCalls, "max-calls", 0, "end after this many model calls; 0: no limit. In chat it counts for the whole session")
+		fs.Int64Var(&c.MaxCalls, "max-calls", 0, "end after this many model calls, a try that is made again among them; 0: no limit. In chat it\n"+
+			"counts for the whole session")
 		if command == "run" {
 			fs.BoolVar(&c.json, "json", false, "write every event as a line of JSON")
 		}
