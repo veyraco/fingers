@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -258,7 +259,7 @@ func TestNoAllowedCallAfterALimit(t *testing.T) {
 		"time": func(s *server) { s.reach("max_duration_reached", "max duration reached", "1 ms") },
 	} {
 		s := &server{
-			secrets: &secrets{}, questions: map[string]question{}, watched: map[string]watched{},
+			conf: &Configure{}, out: io.Discard, secrets: &secrets{}, questions: map[string]question{}, watched: map[string]watched{},
 			allowList: []allowed{{builtin, kindCommand, "ls"}},
 		}
 		s.log = newLogger(About{}, s.secrets)
