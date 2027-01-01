@@ -1,0 +1,1 @@
+The disk was nearly full and the command was ended. Files are kept. Remove what is not needed, or write less.

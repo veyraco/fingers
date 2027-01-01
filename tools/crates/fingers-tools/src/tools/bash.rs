@@ -2,8 +2,12 @@
 //!
 //! Invariants:
 //!
-//! - The shell leads a process group of its own. When the call is stopped, the whole group is killed, so nothing the
-//!   command started in it goes on. A program that leaves the group with `setsid` escapes; the sandbox ends it.
+//! - The shell leads a process group of its own. When the call is stopped, the whole group is killed, and then every
+//!   process that holds the mark of the call ([`crate::processes`]), so a program that left the group with `setsid`
+//!   ends too.
+//! - After a command that ended by itself nothing is ended, so a server that was started on purpose stays. The answer
+//!   says how many processes of the command still run.
+//! - A command is stopped by its time, by a cancel, or by the [`Guard`](crate::Guard) of its sandbox.
 //! - The shell is not waited for before the group is dead. Until then the system keeps its process number, so the kill
 //!   can never hit a group that is not ours.
 //! - The command gets only the variables of [`PASSED_VARIABLES`], the [`HostVariables`] of its call, and `PWD`. That
@@ -12,7 +16,7 @@
 //!   no host may be started with secrets in it. In the same way a command can read what another one got that runs at the
 //!   same time.
 //! - The memory does not grow with the output. From the moment an answer cannot show all of it, the complete output
-//!   goes to a file.
+//!   goes to a file, which the guard of the sandbox may cut or remove.
 
 use std::collections::hash_map::RandomState;
 use std::env;
@@ -33,11 +37,13 @@ use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, wa
 use super::Site;
 use super::disk::text_of;
 use crate::args::BashArgs;
+use crate::guard::{Excess, Ticket};
+use crate::processes::{MARK, Mark};
 use crate::protocol::{Details, MAX_UPDATE_BYTES, Status, ToolOutput};
 use crate::text::{
-    Accumulator, NO_OUTPUT, ScriptNumber, TextLimits, append_status, fill, frozen, shell_text,
+    Accumulator, NO_OUTPUT, ScriptNumber, TextLimits, append_status, fill, format_size, frozen, shell_text,
 };
-use crate::{HostVariables, Sink};
+use crate::{Guard, HostVariables, Sink};
 
 /// The variables that a command gets from the environment of the host. Everything that begins with `LC_` comes on top.
 ///
@@ -61,20 +67,31 @@ const LAST_WORDS: Duration = Duration::from_millis(500);
 
 /// What stands in the place of the path when the complete output could not be written.
 const NOT_SAVED: &str = include_str!("../../../../../conformance/texts/engine/output_not_saved.txt");
+/// Says that the file with the whole output holds only its start.
+const FILE_CUT: &str = include_str!("../../../../../conformance/texts/engine/output_file_cut.txt");
+/// The end of a command that the guard chose for the memory, or for the disk.
+const ENDED_MEMORY: &str = include_str!("../../../../../conformance/texts/engine/command_ended_memory.txt");
+const ENDED_DISK: &str = include_str!("../../../../../conformance/texts/engine/command_ended_disk.txt");
+/// Says how many processes of a command that ended are still there.
+const STILL_RUNNING: &str =
+    include_str!("../../../../../conformance/texts/engine/processes_still_running.txt");
 
 pub(super) fn run(
     args: &BashArgs<'_>,
     site: &Site<'_>,
     variables: HostVariables,
+    guard: &Guard,
     sink: &mut dyn Sink,
 ) -> ToolOutput {
     let limit = match time_limit(args.timeout, site.request.limits.timeout_ms.get()) {
         Ok(limit) => limit,
         Err(text) => return ToolOutput::error(text),
     };
-    let mut output = Output::new(TextLimits::from(&site.request.limits), sink);
+    let mark = Mark::new(site.request.id.as_str());
+    let ticket = guard.enter(mark.clone());
+    let mut output = Output::new(TextLimits::from(&site.request.limits), ticket, sink);
     if site.stop.is_cancelled() {
-        return output.answer(&End::Cancelled, None);
+        return output.answer(&End::Cancelled, None, 0);
     }
     let shell = Shell::find();
     if !site.cwd.real.is_dir() {
@@ -83,18 +100,25 @@ pub(super) fn run(
             &[("cwd", &site.cwd.named.display()), ("shell_name", &shell.name)],
         ));
     }
-    let (mut group, reader) = match Group::start(&shell.program, args.command, variables, site) {
+    let started = Group::start(&shell.program, args.command, variables, mark, site);
+    let (mut group, reader) = match started {
         Ok(started) => started,
         Err(error) => return ToolOutput::error(text_of(&error, "spawn", Some(&shell.program))),
     };
+    output.ticket.started(group.id.as_raw_nonzero().get());
     let end = follow(&mut group, &reader, &mut output, site, limit);
     if !matches!(end, End::Finished) {
         group.kill();
         read_last_words(&reader, &mut output);
     }
+    // Counted before the shell is taken back: until then the number of the group is ours.
+    let left = match end {
+        End::Finished => group.left_running(),
+        _ => 0,
+    };
     let exit_code = group.wait();
     output.finish();
-    output.answer(&end, exit_code)
+    output.answer(&end, exit_code, left)
 }
 
 /// How long the command may run: what the model asks for, but never longer than the caller of the tool allows.
@@ -145,6 +169,8 @@ enum End {
     Finished,
     /// The call was cancelled.
     Cancelled,
+    /// The guard of the sandbox chose this command.
+    Guarded(Excess),
     /// The time was over. `shell` holds the exit code of the shell and how long it ran, when it had ended before and
     /// only processes in the background still wrote.
     OutOfTime {
@@ -167,6 +193,9 @@ fn follow(
     loop {
         if site.stop.is_cancelled() {
             return End::Cancelled;
+        }
+        if let Some(excess) = output.ticket.look() {
+            return End::Guarded(excess);
         }
         let left = limit.saturating_sub(started.elapsed());
         if left.is_zero() {
@@ -206,10 +235,11 @@ fn is_ready(reader: &PipeReader, longest: Duration) -> bool {
     poll(&mut wanted, longest.as_ref()).is_ok_and(|ready| ready > 0)
 }
 
-/// A shell and everything it started, except what left its process group.
+/// A shell and everything it started.
 struct Group {
     shell: Child,
     id: Pid,
+    mark: Mark,
     /// The exit code of the shell, and when it was noticed. There is no code when the system has taken the shell back
     /// already, which happens when the host was started by a program that ignores the end of its children.
     ended: Option<(Option<i32>, Instant)>,
@@ -222,6 +252,7 @@ impl Group {
         shell: &Path,
         command: &str,
         variables: HostVariables,
+        mark: Mark,
         site: &Site<'_>,
     ) -> io::Result<(Self, PipeReader)> {
         // One pipe for both outputs keeps their pieces in the order they were written.
@@ -234,6 +265,8 @@ impl Group {
             .envs(env::vars_os().filter(|(name, _)| is_passed(name)))
             // After the passed ones: a later variable takes the place of an earlier one of the same name.
             .envs(variables.into_pairs())
+            // Last, so no variable of the host takes its place.
+            .env(MARK, site.request.id.as_str())
             // The shell takes it when it names the same folder, and then shows the name the call used.
             .env("PWD", &site.cwd.named)
             .stdin(Stdio::null())
@@ -245,6 +278,7 @@ impl Group {
         let group = Self {
             shell,
             id,
+            mark,
             ended: None,
             is_over: false,
         };
@@ -272,6 +306,14 @@ impl Group {
             // It fails when all of them have ended, and then there is nothing to do.
             let _ = kill_process_group(self.id, Signal::KILL);
         }
+        // What left the group.
+        self.mark.end();
+    }
+
+    /// How many processes of the command are still there.
+    fn left_running(&self) -> usize {
+        let group = (!matches!(self.ended, Some((None, _)))).then(|| self.id.as_raw_nonzero().get());
+        self.mark.processes(group).len()
     }
 
     /// Takes the shell back from the system and returns its exit code. After a kill this ends too: a shell that the
@@ -308,25 +350,37 @@ struct Output<'a> {
     limits: TextLimits,
     shown: Accumulator,
     complete: Complete,
+    ticket: Ticket,
     sink: &'a mut dyn Sink,
     buffer: Vec<u8>,
+}
+
+/// The file with the complete output, or with its start when the guard sets a size.
+struct Saved {
+    file: File,
+    path: PathBuf,
+    bytes: u64,
+    /// The most that it holds.
+    most: u64,
+    is_cut: bool,
 }
 
 /// Where the complete output is.
 enum Complete {
     /// Still in memory, because an answer can show all of it.
     InMemory(Vec<u8>),
-    InFile(File, PathBuf),
+    InFile(Saved),
     /// The file could not be written.
     Lost,
 }
 
 impl<'a> Output<'a> {
-    fn new(limits: TextLimits, sink: &'a mut dyn Sink) -> Self {
+    fn new(limits: TextLimits, ticket: Ticket, sink: &'a mut dyn Sink) -> Self {
         Self {
             limits,
             shown: Accumulator::new(limits),
             complete: Complete::InMemory(Vec::new()),
+            ticket,
             sink,
             buffer: vec![0; MAX_UPDATE_BYTES],
         }
@@ -344,6 +398,7 @@ impl<'a> Output<'a> {
             self.shown.append(piece);
             self.complete.append(piece);
             self.save_if_long();
+            self.tell_size();
         }
         read > 0
     }
@@ -351,20 +406,30 @@ impl<'a> Output<'a> {
     fn finish(&mut self) {
         self.shown.finish();
         self.save_if_long();
+        self.tell_size();
     }
 
     fn save_if_long(&mut self) {
         if let Complete::InMemory(bytes) = &self.complete
             && self.shown.is_over_limit()
         {
-            self.complete = Complete::save(bytes);
+            let most = self.ticket.output_bytes().unwrap_or(u64::MAX);
+            self.complete = Complete::save(bytes, most);
         }
     }
 
-    fn answer(&self, end: &End, exit_code: Option<i32>) -> ToolOutput {
+    fn tell_size(&mut self) {
+        match &self.complete {
+            Complete::InFile(saved) => self.ticket.wrote(&saved.path, saved.bytes),
+            Complete::Lost => self.ticket.lost(),
+            Complete::InMemory(_) => {}
+        }
+    }
+
+    fn answer(&self, end: &End, exit_code: Option<i32>, left: usize) -> ToolOutput {
         let (full, in_note) = match &self.complete {
-            Complete::InFile(_, path) => {
-                let path = path.display().to_string();
+            Complete::InFile(saved) => {
+                let path = saved.path.display().to_string();
                 (path.clone(), path)
             }
             _ => (String::new(), NOT_SAVED.to_owned()),
@@ -381,11 +446,19 @@ impl<'a> Output<'a> {
                 let status = frozen!("bash/status_aborted.txt");
                 (Status::Error, append_status(&text(""), status))
             }
+            (End::Guarded(excess), _) => {
+                let status = match excess {
+                    Excess::Memory => ENDED_MEMORY,
+                    Excess::Disk => ENDED_DISK,
+                };
+                (Status::Error, append_status(&text(""), status))
+            }
             (End::OutOfTime { limit, shell }, _) => (
                 Status::Error,
                 append_status(&text(""), &time_text(*limit, *shell)),
             ),
         };
+        let text = self.with_notes(text, left);
         ToolOutput {
             status,
             truncated: shown.cut_by.is_some(),
@@ -397,6 +470,22 @@ impl<'a> Output<'a> {
             },
             ..ToolOutput::ok(text)
         }
+    }
+}
+
+impl Output<'_> {
+    /// `text` with what there is to say about the file and about processes that stayed.
+    fn with_notes(&self, mut text: String, left: usize) -> String {
+        if let Complete::InFile(saved) = &self.complete
+            && saved.is_cut
+        {
+            let held = format_size(usize::try_from(saved.most).unwrap_or(usize::MAX));
+            text = append_status(&text, &fill(FILE_CUT, &[("saved", &held)]));
+        }
+        if left > 0 {
+            text = append_status(&text, &fill(STILL_RUNNING, &[("count", &left)]));
+        }
+        text
     }
 }
 
@@ -422,14 +511,26 @@ fn time_text(limit: Duration, shell: Option<(i32, Duration)>) -> String {
     text
 }
 
+impl Saved {
+    /// Writes as much of `piece` as the file may still take.
+    fn append(&mut self, piece: &[u8]) -> io::Result<()> {
+        let room = usize::try_from(self.most - self.bytes).unwrap_or(usize::MAX);
+        let taken = &piece[..piece.len().min(room)];
+        self.is_cut |= taken.len() < piece.len();
+        self.file.write_all(taken)?;
+        self.bytes += taken.len() as u64;
+        Ok(())
+    }
+}
+
 impl Complete {
     fn append(&mut self, piece: &[u8]) {
         match self {
             Self::InMemory(bytes) => bytes.extend_from_slice(piece),
-            Self::InFile(file, path) => {
-                if file.write_all(piece).is_err() {
+            Self::InFile(saved) => {
+                if saved.append(piece).is_err() {
                     // A part of the output under the name of all of it would mislead. A leftover file does no harm.
-                    let _ = std::fs::remove_file(path);
+                    let _ = std::fs::remove_file(&saved.path);
                     *self = Self::Lost;
                 }
             }
@@ -437,8 +538,8 @@ impl Complete {
         }
     }
 
-    /// Moves the output into a new file that only the user of the host can read.
-    fn save(bytes: &[u8]) -> Self {
+    /// Moves the output into a new file that only the user of the host can read, and that holds at most `most` bytes.
+    fn save(bytes: &[u8], most: u64) -> Self {
         // The keys of the hasher are random, so nobody can guess the name. `create_new` fails if it exists, also as
         // a link.
         let name = RandomState::new().build_hasher().finish();
@@ -450,7 +551,13 @@ impl Complete {
             .open(&path);
         match file {
             Ok(file) => {
-                let mut complete = Self::InFile(file, path);
+                let mut complete = Self::InFile(Saved {
+                    file,
+                    path,
+                    bytes: 0,
+                    most,
+                    is_cut: false,
+                });
                 complete.append(bytes);
                 complete
             }

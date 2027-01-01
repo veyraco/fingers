@@ -23,6 +23,10 @@ fn check(tool: &str) {
         if is_closed && rustix::process::geteuid().is_root() {
             continue;
         }
+        // The processes that stay are counted from `/proc`, which only Linux has.
+        if id == "background-process" && !cfg!(target_os = "linux") {
+            continue;
+        }
         let output = call(&scratch, tool, id, &vector);
         let expected = &vector["expect"];
         let is_error = output.status == Status::Error;

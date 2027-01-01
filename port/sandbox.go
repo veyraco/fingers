@@ -32,9 +32,10 @@ type SandboxBroker interface {
 	//
 	// ToolResult.Details of the tools read, bash, edit, write, grep, find and ls is the object details of
 	// toolhost.v1. When the tool host kept the whole output in a file, the object also has the field "full" with the
-	// path of that file in the sandbox. The folder of these files is a part of what Save stores, so the path stays good
-	// in the next sandbox. When the folder is too large, the oldest files go first, and read then says that the file is
-	// gone.
+	// path of that file in the sandbox. While the sandbox is open, its host may limit what these files hold together;
+	// the oldest files of finished calls then go first. Save with all set stores only the newest of them, up to a size
+	// that the broker sets, may shorten a large one and then says so in the file, and does not fail because of them.
+	// So the path is good in the next sandbox only for an output that was stored, and read says when the file is gone.
 	Exec(ctx context.Context, sb SandboxRef, key core.ToolKey, p ToolPlan) (ToolResult, error)
 	// Save stores the changed files, or all files when all is set, and returns the
 	// checkpoint reference (FG39). It answers without an error only when the files are stored:

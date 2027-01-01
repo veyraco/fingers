@@ -182,6 +182,9 @@ another host may choose its own.
 | Quiet time after the shell has ended | 100 ms, started anew by every piece | `QUIET`, `bash.rs` |
 | Wait for the end of a killed command | 500 ms for its output, 500 ms for the shell | `LAST_WORDS`, `bash.rs` |
 | Longest `timeout` of `bash` | 2,147,483.647 s | `bash.rs` |
+| End of the processes that left the group | 3 rounds, 500 ms in all | `ROUNDS`, `LONGEST_END`, `processes.rs` |
+| Look at memory and disk, and the age from which a command can be ended | 1 s | `LOOK_EVERY`, `guard.rs` |
+| Limits that a sandbox sets, none by default: one whole output, all of them, fill of a disk, least free memory | 200 MB, 1 GiB, 85 %, 10 % and at least 150 MiB | `GuardLimits`, `guard.rs` |
 
 ### Shards
 
