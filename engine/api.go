@@ -530,7 +530,7 @@ type Event struct {
 	Err   string             // why an answer failed
 
 	// LeftOut names, at the start of an answer, the settings of the manifest that its step was due and that the route of
-	// the model does not take (OutputForm). The request went without them.
+	// the model does not take (OutputForm, ReasoningEffort). The request went without them.
 	LeftOut []string
 
 	Part     int // an update: the place of the part in the answer
