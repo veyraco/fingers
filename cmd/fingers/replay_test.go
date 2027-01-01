@@ -256,11 +256,25 @@ type replayed struct {
 	tools    *workshop
 }
 
+// refusedAfterLimit changes the transcript of a reached limit where Fingers differs from it on purpose (proposed as
+// DV-77): no tool call runs after the limit, also not those of the answer that reached it.
+func refusedAfterLimit(lines []line) {
+	for _, l := range lines {
+		if l.Dir == "out" && l.Record["type"] == "tool_execution_end" {
+			l.Record["isError"] = true
+			l.Record["result"] = object{"content": []any{object{"type": "text", "text": "Denied: the run was stopped"}}}
+		}
+	}
+}
+
 // replay plays the caller of a transcript against rpc.Serve with the Host of this program. The provider gives the answers of
 // the transcript; the engine, the compaction, the model path and the session are the real ones.
 func replay(t *testing.T, name string, files map[string]string) *replayed {
 	t.Helper()
 	r := &replayed{lines: transcript(t, name), provider: &provider{}}
+	if name == "limit-max-cost" {
+		refusedAfterLimit(r.lines)
+	}
 	turns, holdAt := 0, -1
 	for _, l := range r.lines {
 		switch kind := l.Record["type"]; {

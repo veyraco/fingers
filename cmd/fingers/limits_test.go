@@ -109,6 +109,28 @@ func TestATryThatIsMadeAgainCounts(t *testing.T) {
 	}
 }
 
+// TestATryOfASummaryCounts: every try of a summary is a model call, also one that told no use, and after a limit no
+// further try goes out.
+func TestATryOfASummaryCounts(t *testing.T) {
+	busy := said{status: 529, fault: `{"type":"error","error":{"type":"overloaded_error"}}`}
+	bubble(t, "three tries", func(t *testing.T) {
+		w := newWorkshop(t.TempDir())
+		p := &provider{answers: []said{{text: "I know the road.", usage: firstUse}}}
+		cfg := settingsOf(w.folder)
+		cfg.session = filepath.Join(t.TempDir(), "s.jsonl")
+		if got := task(t, cfg, p, w, strings.Repeat("The old road leads past the mill. ", 2000)); got.err != nil {
+			t.Fatal(got.err)
+		}
+		cfg.Models[0].CompactAt, cfg.limits = 8000, rpc.Limits{Turns: 3}
+		next := &provider{answers: []said{busy, busy, busy, busy, {text: "Done."}}}
+		got := task(t, cfg, next, w, "Where do I turn?")
+		stoppedAtLimit(t, got.err, "3 of 3")
+		if n := len(next.requests()); n != 3 {
+			t.Errorf("the model was asked %d times, want three tries of the summary", n)
+		}
+	})
+}
+
 // TestLongestTime: the time ends a run that works, and also a chat that waits.
 func TestLongestTime(t *testing.T) {
 	bubble(t, "run", func(t *testing.T) {

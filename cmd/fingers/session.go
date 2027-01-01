@@ -135,7 +135,7 @@ func (r *activeRun) picture(ref dialect.ImageRef) ([]byte, error) {
 func newTalk(link door, conf rpc.Configure, set *config, m model, path *modelPath) *talk {
 	t := &talk{link: link, conf: conf, set: set, model: m, level: conf.ThinkingLevel, path: path}
 	t.life, t.ended = context.WithCancel(context.Background())
-	path.door, path.summed = link, t.summed
+	path.door, path.summed, path.tried = link, t.summed, t.tried
 	return t
 }
 
@@ -633,8 +633,14 @@ func (t *talk) compacted(run *activeRun, m *journalv1.Compacted) {
 			"plan": string(m.GetPlan()), "openPoints": m.GetOpenPoints(), "changes": changes, "files": m.GetFiles(),
 		},
 	}
-	if len(uses) > 0 {
-		result["usage"] = sumOf(uses)
+	// The entry names the model that wrote the summary, which need not be the one of the answers before it.
+	writer, others := byWriter(uses)
+	if len(writer) > 0 {
+		m := writer[0].model
+		result["provider"], result["model"], result["usage"] = m.Provider, m.ID, sumOf(writer)
+	}
+	for _, u := range others {
+		t.addUsage("compaction", u.model.Provider, u.model.ID, price(u.usage, u.model.Cost))
 	}
 	t.add(entryCompaction, result)
 	t.emit("compaction_end", object{"reason": "threshold", "result": result, "aborted": false, "willRetry": false})
@@ -647,6 +653,14 @@ func (t *talk) summed(m model, u dialect.Usage) {
 	t.uses = append(t.uses, use{m, u})
 	t.mu.Unlock()
 	t.tellUse(m, u)
+}
+
+// tried counts a call for a summary that told no use. Only run and chat count every try as a model call: the managed
+// mode counts the answers as turns, and a call without use adds nothing to its cost.
+func (t *talk) tried(m model) {
+	if _, person := t.link.(*terminal); person {
+		t.tellUse(m, dialect.Usage{})
+	}
 }
 
 // tellUse tells the caller what a call used that brought no answer.

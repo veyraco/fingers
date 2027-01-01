@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -238,6 +239,51 @@ func TestCommandsThatAreMoreThanWords(t *testing.T) {
 	} {
 		if matchesCommand("echo", "echo "+rest, "bash") {
 			t.Errorf("%q was taken for plain words", rest)
+		}
+	}
+}
+
+// TestNoAllowedCallAfterALimit: a call that needs no approval, and one of the allow list, runs before a limit and not
+// after it, whichever limit it is.
+func TestNoAllowedCallAfterALimit(t *testing.T) {
+	for name, reach := range map[string]func(s *server){
+		"cost": func(s *server) {
+			s.conf.Limits.CostUSD, s.total.Cost.Total = 1, 2
+			s.checkLimits(true)
+		},
+		"steps": func(s *server) {
+			s.conf.Limits.Turns, s.turns = 3, 3
+			s.checkLimits(true)
+		},
+		"time": func(s *server) { s.reach("max_duration_reached", "max duration reached", "1 ms") },
+	} {
+		s := &server{
+			secrets: &secrets{}, questions: map[string]question{}, watched: map[string]watched{},
+			allowList: []allowed{{builtin, kindCommand, "ls"}},
+		}
+		s.log = newLogger(About{}, s.secrets)
+		paths, err := newPathPolicy(t.TempDir(), nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.paths = paths
+		link := &Link{s: s}
+		calls := []ToolCall{
+			{ID: "1", Name: "read", Args: []byte(`{"path":"a"}`), Nested: true},
+			{ID: "2", Name: "bash", Args: []byte(`{"command":"ls"}`)},
+		}
+		for _, call := range calls {
+			if d := link.Check(context.Background(), call); d.Refused != "" {
+				t.Fatalf("%s: before the limit %s is refused: %q", name, call.Name, d.Refused)
+			}
+		}
+		s.mu.Lock()
+		reach(s)
+		s.mu.Unlock()
+		for _, call := range calls {
+			if d := link.Check(context.Background(), call); d.Refused != "Denied: the run was stopped" || d.Args != nil {
+				t.Errorf("%s: after the limit %s has %q, %s", name, call.Name, d.Refused, d.Args)
+			}
 		}
 	}
 }

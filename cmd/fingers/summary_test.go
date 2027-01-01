@@ -155,7 +155,8 @@ func TestSummaryIsCounted(t *testing.T) {
 			t.Errorf("after %d model calls the result is %s", len(p.requests()), jsonOf(t, r))
 		}
 		c.counted(firstUse, summaryUse, afterUse)
-		if end := c.until("compaction_end", 1); at(end, "result.usage.input") != float64(summaryUse.Input) {
+		if end := c.until("compaction_end", 1); at(end, "result.usage.input") != float64(summaryUse.Input) ||
+			at(end, "result.model") != "short-window" || at(end, "result.provider") != "anthropic" {
 			t.Errorf("the entry of the compaction is %s", jsonOf(t, end))
 		}
 		c.end()
@@ -405,4 +406,18 @@ func TestCompactIsUnsupported(t *testing.T) {
 		}
 		c.end()
 	})
+}
+
+// TestTheWriterOfASummaryIsNamed: a summary can be written by another model than the one of the run. The entry of the
+// compaction has the use of that model only; what another one used before stands under its own name.
+func TestTheWriterOfASummaryIsNamed(t *testing.T) {
+	first := model{Provider: "anthropic", ID: "claude-sonnet-4-5"}
+	second := model{Provider: "openai", ID: "small"}
+	writer, others := byWriter([]use{{first, firstUse}, {second, summaryUse}, {second, afterUse}})
+	if len(writer) != 2 || writer[0].model.ID != "small" || len(others) != 1 || others[0].model.ID != first.ID {
+		t.Errorf("the writer has %v, the others %v", writer, others)
+	}
+	if writer, others := byWriter(nil); writer != nil || others != nil {
+		t.Error("no calls have a writer")
+	}
 }

@@ -178,6 +178,23 @@ type use struct {
 	usage dialect.Usage
 }
 
+// byWriter parts the calls for a summary into those of the model that wrote it, which is that of the last call, and
+// those of other models. So no use is named after a model that did not make it.
+func byWriter(uses []use) (writer, others []use) {
+	if len(uses) == 0 {
+		return nil, nil
+	}
+	last := uses[len(uses)-1].model.alias()
+	for _, u := range uses {
+		if u.model.alias() == last {
+			writer = append(writer, u)
+		} else {
+			others = append(others, u)
+		}
+	}
+	return writer, others
+}
+
 // sumOf returns the use of several calls in the form of a session file. Each has the price of its own model.
 func sumOf(uses []use) object {
 	total := price(dialect.Usage{}, rpc.Cost{})
