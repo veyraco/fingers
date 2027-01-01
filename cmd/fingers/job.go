@@ -243,6 +243,55 @@ type errWaits struct{ reason string }
 
 func (e errWaits) Error() string { return "the run waits: " + e.reason }
 
+// parkedFor says in words why a run waits.
+func parkedFor(why core.ParkReason) string {
+	switch why {
+	case core.ParkApproval:
+		return "a person has to approve a call"
+	case core.ParkAnswer:
+		return "a person has to answer a question"
+	case core.ParkSubJob:
+		return "a sub-job has not ended"
+	case core.ParkBudgetLease:
+		return "the budget lease could not be renewed"
+	case core.ParkConnectionRemoved:
+		return "the connection of the model was removed"
+	case core.ParkProviderDown:
+		return "no model of the run answers"
+	case core.ParkUsageQuotaDown:
+		return "the limits of the run cannot be asked"
+	case core.ParkNeedsApprovalAgain:
+		return "a right was taken away, and a person has to approve again"
+	case core.ParkChangeUnknown:
+		return "nobody knows whether a change was made, and a person has to look"
+	case core.ParkIdle:
+		return "it gave its place back while it was idle"
+	case core.ParkJournalUnavailable:
+		return "the journal of the run cannot be written"
+	case core.ParkEmergencyStop:
+		return "an emergency stop names this run"
+	case core.ParkOrganizationMove:
+		return "the organization is being moved"
+	case core.ParkServiceDown:
+		return "a service that the run needs does not answer"
+	case core.ParkModelConnection:
+		return "the connection of the model needs a person"
+	case core.ParkHostHolds:
+		return "the host holds a call back"
+	case core.ParkEarlierPayment:
+		return "a person has to approve a payment that an earlier attempt may have made"
+	case core.ParkNoProgress:
+		return "it did not get further, and a person has to say whether it goes on"
+	case core.ParkQuote:
+		return "its new quote has to be approved"
+	case core.ParkHandleUnavailable:
+		return "the handle of the job cannot be opened"
+	case core.ParkDefinitionUnreadable:
+		return "a definition of the run cannot be read"
+	}
+	return "for a reason that this program has no words for"
+}
+
 // play starts the job and returns when it is over, packed and given up by its copy: after play nothing of it runs, no event of
 // it comes, and its record was written. The outcome is that of its row. A record that cannot be written is an error, and then the
 // tries to write it go on behind play for a while.
@@ -280,7 +329,7 @@ func (j *job) wait(ctx context.Context) (core.Outcome, error) {
 		case row.State == core.RunEnded:
 			return row.Outcome, nil
 		case row.State == core.RunParked:
-			return 0, errWaits{fmt.Sprint(row.ParkReason)}
+			return 0, errWaits{parkedFor(row.ParkReason)}
 		}
 		select {
 		case <-stop:

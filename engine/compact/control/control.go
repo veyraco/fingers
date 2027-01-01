@@ -50,8 +50,10 @@ const (
 
 // Deps is what a Control works with (FG26). RT, Model, Defs and Families are needed.
 type Deps struct {
-	RT       core.Runtime
-	Model    port.ModelStepper
+	RT    core.Runtime
+	Model port.ModelStepper
+	// Idle is how long a call for a summary may say nothing, as engine.Config.ModelIdle is for a step; zero: 120 s.
+	Idle     time.Duration
 	Defs     port.Definitions
 	Families map[string]dialect.Family
 	// Saver makes the Saver of a run, and a new one when the run changes its model. nil: compact.SaveNothing.
@@ -170,6 +172,7 @@ var _ engine.ContextControl = (*Control)(nil)
 
 // New returns the ContextControl of one engine copy.
 func New(d Deps) *Control {
+	d.Model = engine.Idle(d.Model, d.RT, d.Idle)
 	return &Control{d: d, ids: core.NewIDs(d.RT), random: core.EntropyOf(d.RT), counters: map[core.OrgID]*learned{}}
 }
 
