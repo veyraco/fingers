@@ -97,7 +97,7 @@ func (a *actor) answerRule(p toolcall.Planned) *Refusal {
 	case !p.Plan.Effect.Changes():
 		return nil
 	}
-	details, err := json.Marshal(Card{
+	details, err := cardBytes(Card{
 		Tool: p.Plan.Tool, Arguments: p.Plan.Canonical, Target: p.Plan.Target, Digest: fmt.Sprintf("%x", p.Plan.Digest),
 	})
 	if err != nil { // the arguments are no JSON: there is nothing that a person could be shown
@@ -105,6 +105,17 @@ func (a *actor) answerRule(p toolcall.Planned) *Refusal {
 	}
 	a.carded = a.loop.turn
 	return &Refusal{Text: texts.Get("engine/answer_card.txt"), EndRun: true, details: details}
+}
+
+// cardBytes writes a card as JSON without HTML escaping, so that its arguments stay the canonical bytes of its digest.
+func cardBytes(c Card) ([]byte, error) {
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(c); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), nil
 }
 
 // answerResult is a result as an answer keeps it: cut, and without an order to wait for, because an answer places no
