@@ -129,7 +129,7 @@ func TestARenewedCredentialIsRepeatedOnce(t *testing.T) {
 					}
 					j.ended(core.OutcomeFinished)
 					// At once: an answer has little time, and the shortest wait before a busy provider is half a second.
-					if gap := r.asked[1] - r.asked[0]; gap >= time.Second/2 {
+					if gap := r.sentAt[1] - r.sentAt[0]; gap >= time.Second/2 {
 						t.Errorf("the repeat was sent %v after the first try", gap)
 					}
 					first, again := sent[0], sent[1]
