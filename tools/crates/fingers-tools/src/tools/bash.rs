@@ -78,7 +78,6 @@ pub(super) fn run(
     site: &Site<'_>,
     variables: HostVariables,
     guard: &Guard,
-    place: &OutputFile,
     sink: &mut dyn Sink,
 ) -> ToolOutput {
     let limit = match time_limit(args.timeout, site.request.limits.timeout_ms.get()) {
@@ -87,7 +86,7 @@ pub(super) fn run(
     };
     let mark = Mark::new(site.request.id.as_str());
     let ticket = guard.enter(mark.clone());
-    let mut output = Output::new(TextLimits::from(&site.request.limits), place, ticket, sink);
+    let mut output = Output::new(TextLimits::from(&site.request.limits), ticket, sink);
     if site.stop.is_cancelled() {
         return output.answer(&End::Cancelled, None, 0);
     }
@@ -348,8 +347,6 @@ struct Output<'a> {
     limits: TextLimits,
     shown: Accumulator,
     complete: Complete,
-    /// Where the file with the complete output is made.
-    place: &'a OutputFile,
     ticket: Ticket,
     sink: &'a mut dyn Sink,
     buffer: Vec<u8>,
@@ -375,12 +372,11 @@ enum Complete {
 }
 
 impl<'a> Output<'a> {
-    fn new(limits: TextLimits, place: &'a OutputFile, ticket: Ticket, sink: &'a mut dyn Sink) -> Self {
+    fn new(limits: TextLimits, ticket: Ticket, sink: &'a mut dyn Sink) -> Self {
         Self {
             limits,
             shown: Accumulator::new(limits),
             complete: Complete::InMemory(Vec::new()),
-            place,
             ticket,
             sink,
             buffer: vec![0; MAX_UPDATE_BYTES],
@@ -415,7 +411,7 @@ impl<'a> Output<'a> {
             && self.shown.is_over_limit()
         {
             let most = self.ticket.output_bytes().unwrap_or(u64::MAX);
-            self.complete = Complete::save(self.place, bytes, most);
+            self.complete = Complete::save(self.ticket.output_file(), bytes, most);
         }
     }
 

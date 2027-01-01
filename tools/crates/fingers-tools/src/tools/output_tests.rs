@@ -19,7 +19,8 @@ fn run(scratch: &Scratch, guard: &Guard, output: &OutputFile, command: &str) -> 
     let request = scratch.request("bash", json!({ "command": command }));
     let variables = HostVariables::default();
     let (policy, cancel) = (scratch.policy(), CancelToken::new());
-    guard.run_keeping(&request, &policy, variables, output, &cancel, &mut NoSink)
+    let guard = guard.keeping(output.clone());
+    guard.run(&request, &policy, variables, &cancel, &mut NoSink)
 }
 
 fn folder(scratch: &Scratch) -> OutputFolder {

@@ -123,7 +123,11 @@ fn space_of(meminfo: &str) -> Option<Space> {
 
 /// The limits of one sandbox and what its calls hold of them. Clones share both.
 #[derive(Clone)]
-pub struct Guard(Arc<Shared>);
+pub struct Guard(
+    Arc<Shared>,
+    /// Where the commands that run through this handle keep their whole output.
+    OutputFile,
+);
 
 struct Shared {
     limits: GuardLimits,
@@ -171,11 +175,19 @@ impl Guard {
 
     /// A guard that asks `meter`, for a host whose sandbox shows its memory or disk elsewhere.
     pub fn with_meter(limits: GuardLimits, meter: Box<dyn Meter>) -> Self {
-        Self(Arc::new(Shared {
+        let shared = Shared {
             limits,
             meter,
             state: Mutex::default(),
-        }))
+        };
+        Self(Arc::new(shared), OutputFile::default())
+    }
+
+    /// This guard, with the same limits and the same count of files, for a call whose command keeps its whole output
+    /// in `output`: see [`OutputFolder`](crate::OutputFolder).
+    #[must_use]
+    pub fn keeping(&self, output: OutputFile) -> Self {
+        Self(Arc::clone(&self.0), output)
     }
 
     /// The same as [`run_with_variables`](crate::run_with_variables), under the limits of this guard.
@@ -187,24 +199,9 @@ impl Guard {
         cancel: &CancelToken,
         sink: &mut dyn Sink,
     ) -> ToolOutput {
-        let output = OutputFile::default();
-        self.run_keeping(request, policy, variables, &output, cancel, sink)
-    }
-
-    /// The same as [`run`](Self::run), for a host that says where a command keeps its whole output: see
-    /// [`OutputFolder`](crate::OutputFolder). The limits of the files with whole outputs count these files too.
-    pub fn run_keeping(
-        &self,
-        request: &ToolRequest,
-        policy: &PathPolicy,
-        variables: HostVariables,
-        output: &OutputFile,
-        cancel: &CancelToken,
-        sink: &mut dyn Sink,
-    ) -> ToolOutput {
         // Without a home `~` leads out of every workspace, so such a path is refused.
         let home = std::env::home_dir().unwrap_or_else(|| "/".into());
-        tools::run(request, policy, &home, variables, self, output, cancel, sink)
+        tools::run(request, policy, &home, variables, self, cancel, sink)
     }
 
     /// Notes a command that is about to start.
@@ -333,6 +330,11 @@ pub(crate) struct Ticket {
 }
 
 impl Ticket {
+    /// Where the file with the whole output is made.
+    pub(crate) fn output_file(&self) -> &OutputFile {
+        &self.guard.1
+    }
+
     /// The most bytes that the file with the whole output may hold.
     pub(crate) fn output_bytes(&self) -> Option<u64> {
         self.guard.0.limits.output_bytes
