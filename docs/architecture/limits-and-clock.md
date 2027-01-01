@@ -312,7 +312,7 @@ there are none.
 
 ### The command line
 
-These are the numbers of `cmd/fingers`, and of `local/signin`, which it uses.
+These are the numbers of `cmd/fingers`, and of `local/signin` and `local/mcp`, which it uses.
 
 | Number | Value | Where | Why |
 | --- | --- | --- | --- |
@@ -332,6 +332,14 @@ These are the numbers of `cmd/fingers`, and of `local/signin`, which it uses.
 | Tolerance for the end of an ID token | 1 min | `clockSkew`, `local/signin/flow.go` | Clocks differ |
 | Smallest published key that is taken | 2048 bits | `minKeyBits`, `local/signin/flow.go` | |
 | Tries of a revocation | 3 | `revoke`, `local/signin/flow.go` | A network failure or a 5xx |
+| Start of a tool server, with its list of tools | 30 s, guess | `startTimeout`, `local/mcp/client.go` | A program can be fetched or built on its first start |
+| One call of a tool server | 120 s, guess | `callTimeout`, `local/mcp/client.go` | The gateway ends the call, and the engine waits 5 s longer |
+| Time of a tool server to end after its input was closed | 2 s, guess | `stopGrace`, `local/mcp/stdio.go` | Then its processes are killed |
+| Tool servers of one settings file, and bytes of a name | 16 and 24, guess | `maxServers`, `maxServerName`, `local/mcp/config.go` | The names stand in every tool name |
+| Tools of one tool server, and pages of its list | 128 and 20, guess | `maxTools`, `maxPages`, `local/mcp/client.go` | Their definitions go out with every model call |
+| Name, description and schema of a tool of a server | 64 bytes, 1,024 bytes, 16 KiB | `maxToolName`, `maxDescription`, `maxSchema`, `local/mcp/client.go` | 64 is the bound of the providers; the others are guesses |
+| One message of a tool server | 8 MiB, guess | `maxMessage`, `local/mcp/protocol.go` | A picture of the largest size and some text |
+| Result of a call of a tool server | 50 KiB, 2,000 lines, 20 pictures | `maxResult`, `maxLines`, `maxPictures`, `local/mcp/gateway.go` | As the tools of this machine |
 
 ### The server of a copy
 

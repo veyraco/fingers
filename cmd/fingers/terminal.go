@@ -18,6 +18,7 @@ import (
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/local/mcp"
 	"github.com/veyraco/fingers/local/signin"
 	"github.com/veyraco/fingers/rpc"
 	"github.com/veyraco/fingers/session"
@@ -408,13 +409,33 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 		return nil, nil, err
 	}
 	t.texts, t.hide, end = []string{system}, link.hide, t.Close
+	// Only here, in run and chat: the managed mode has no way to a tool server.
+	if len(cfg.MCPServers) > 0 {
+		home, err := os.UserHomeDir()
+		if err == nil {
+			t.servers, err = mcp.Start(ctx, cfg.MCPServers, mcp.Options{
+				Folder: cfg.WorkDir, Home: home, Picture: checkPicture,
+				Notice: func(text string) { link.Notice("", "", text) },
+			})
+		}
+		if err != nil {
+			return nil, nil, errors.Join(err, t.Close())
+		}
+		// The servers go after the talk, which ends what still runs.
+		end = func() error {
+			err := t.Close()
+			t.servers.Close()
+			return err
+		}
+	}
 	header, err := t.freshHeader(cfg.WorkDir)
 	var entries []session.Entry
 	if err == nil && cfg.session != "" {
 		var file *sessionFile
 		if file, header, entries, err = openSessionFile(cfg.session, header, link.hide); err == nil {
 			t.save, t.file = file.add, cfg.session
-			end = func() error { return errors.Join(t.Close(), file.close()) }
+			before := end
+			end = func() error { return errors.Join(before(), file.close()) }
 		}
 	}
 	if err == nil {
