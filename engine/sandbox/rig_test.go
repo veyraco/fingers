@@ -61,6 +61,7 @@ type watched struct {
 	takes  map[string]time.Duration       // how long each method takes before it does anything
 	hangs  string                         // once this tool has run no method gives an answer any more
 	before func(sb port.SandboxRef) error // looked at in front of every command
+	execs  func(context.Context) error    // called in front of every command; an error is the command's
 	binds  func()                         // called in front of every Bind
 	broken error
 	drops  time.Duration // the stream of the next command breaks after this long, and the command goes on
@@ -127,6 +128,11 @@ func (w *watched) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey
 	}
 	if w.before != nil && w.broken == nil {
 		w.broken = w.before(sb)
+	}
+	if w.execs != nil {
+		if err := w.execs(ctx); err != nil {
+			return port.ToolResult{}, err
+		}
 	}
 	w.did(p.Tool)
 	if d := w.drops; d > 0 {
