@@ -13,12 +13,12 @@ import (
 // answer itself is not changed.
 func TestANamespaceGoesOnlyToAModelThatTakesOne(t *testing.T) {
 	encoded := func(on bool, namespace string) (piece []byte, answer dialect.Block) {
-		model := dialect.ModelRecord{Family: dialect.OpenAIResponses, Model: "m"}
+		model := dialect.ModelRecord{Family: openairesponses.Name, Model: "m"}
 		model.Switches.ToolsAsNamespaces = on
 		ps := NewPieces(&Prefix{Family: openairesponses.Family{}, model: model}, nil)
 		answer = dialect.Block{
 			Kind:   dialect.BlockAnswer,
-			Author: dialect.Author{Family: dialect.OpenAIResponses, Model: "another"},
+			Author: dialect.Author{Family: openairesponses.Name, Model: "another"},
 			Parts: []dialect.AnswerPart{{
 				Kind: dialect.AnswerToolCall, CallID: "c1", Tool: "read", Namespace: namespace, Arguments: []byte(`{}`),
 			}},

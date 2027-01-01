@@ -84,8 +84,7 @@ func TestACallKeepsItsNamespace(t *testing.T) {
 				if e.Kind != journal.KindAnswer {
 					continue
 				}
-				m := &journalv1.Answer{}
-				check(e.Decode(m))
+				m := must(journal.DecodeBody(e.Kind, e.Body)).(*journalv1.Answer)
 				for _, p := range m.GetParts() {
 					if c := p.GetToolCall(); c != nil {
 						kept = append(kept, c.GetNamespace())

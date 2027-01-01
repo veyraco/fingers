@@ -52,7 +52,7 @@ var _ io.Reader = answered{}
 // A provider that takes no largest output in the request leaves the cut to the reader. A summary is then held to the
 // limit that its request states, which is smaller than the largest output of the model, and is told as a cut.
 func TestASummaryIsCutAtTheLimitOfItsRequest(t *testing.T) {
-	model := dialect.ModelRecord{Family: dialect.OpenAIResponses, Model: "m", Window: 400_000, MaxOutput: 100_000}
+	model := dialect.ModelRecord{Family: openairesponses.Name, Model: "m", Window: 400_000, MaxOutput: 100_000}
 	model.Switches.NoMaxOutput = true
 	// Four bytes are one token for the reader: more than the request asks for, and far less than the model could write.
 	text := strings.Repeat("a", 4*policy.ReserveTokens+100)
@@ -61,7 +61,7 @@ func TestASummaryIsCutAtTheLimitOfItsRequest(t *testing.T) {
 		RT: kernel.New(1).Runtime("a"),
 		Model: answering{stated: &stated, stream: `data: {"type":"response.output_text.delta","delta":"` + text + `"}` + "\n\n" +
 			`data: {"type":"response.completed","response":{"status":"completed","model":"m"}}` + "\n\n"},
-		Families: map[string]dialect.Family{dialect.OpenAIResponses: openairesponses.Family{}},
+		Families: map[string]dialect.Family{openairesponses.Name: openairesponses.Family{}},
 	})
 	in := policy.SummaryInput{History: []dialect.Block{{
 		Kind: dialect.BlockUser, Content: []dialect.ContentPart{{Kind: dialect.ContentText, Text: []byte("Count the shelves.")}},
