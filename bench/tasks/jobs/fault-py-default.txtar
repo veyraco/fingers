@@ -1,0 +1,49 @@
+{
+  "kind": "fault",
+  "languages": [
+    "python"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "In report.py, the tags of one item show up on the next one. Find out why and repair it. The caller must not see its own list change either.",
+  "check": {
+    "run": [
+      "python3",
+      "-m",
+      "unittest",
+      "-q",
+      "check_tags"
+    ]
+  }
+}
+-- start/tags.py --
+def tag(item, tags=[]):
+    """Return the tags of an item: the given ones and the item's kind."""
+    tags.append(item["kind"])
+    return tags
+-- start/report.py --
+from tags import tag
+
+
+def lines(items):
+    return ["%s: %s" % (item["name"], ", ".join(tag(item))) for item in items]
+-- check/check_tags.py --
+import unittest
+from report import lines
+from tags import tag
+
+
+class CheckTags(unittest.TestCase):
+    def test_apart(self):
+        items = [{"name": "a", "kind": "x"}, {"name": "b", "kind": "y"}]
+        self.assertEqual(lines(items), ["a: x", "b: y"])
+        self.assertEqual(lines(items), ["a: x", "b: y"])
+
+    def test_caller_list(self):
+        mine = ["old"]
+        self.assertEqual(tag({"kind": "z"}, mine), ["old", "z"])
+        self.assertEqual(mine, ["old"])
+-- solution/tags.py --
+def tag(item, tags=()):
+    """Return the tags of an item."""
+    return [*tags, item["kind"]]

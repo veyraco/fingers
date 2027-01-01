@@ -1,0 +1,66 @@
+{
+  "kind": "fault",
+  "languages": [
+    "rust"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Rows that end with an empty column lose it when they are read. Repair the splitter.",
+  "check": {
+    "run": [
+      "sh",
+      "-c",
+      "rustc --edition 2021 --test check.rs -o check.bin && ./check.bin"
+    ]
+  }
+}
+-- start/split.rs --
+/// Splits a line at commas that are not inside double quotes. The quotes are not part of the fields.
+pub fn fields(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    for c in line.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ',' if !quoted => {
+                out.push(field.clone());
+                field.clear();
+            }
+            _ => field.push(c),
+        }
+    }
+    if !field.is_empty() {
+        out.push(field);
+    }
+    out
+}
+-- check/check.rs --
+mod split;
+
+#[test]
+fn check_fields() {
+    assert_eq!(split::fields("a,b,"), vec!["a", "b", ""]);
+    assert_eq!(split::fields(","), vec!["", ""]);
+    assert_eq!(split::fields(""), vec![""]);
+    assert_eq!(split::fields("\"x,y\",z"), vec!["x,y", "z"]);
+}
+-- solution/split.rs --
+/// Splits a line at commas that are not inside double quotes. The quotes are not part of the fields.
+pub fn fields(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    for c in line.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ',' if !quoted => {
+                out.push(field.clone());
+                field.clear();
+            }
+            _ => field.push(c),
+        }
+    }
+    out.push(field);
+    out
+}

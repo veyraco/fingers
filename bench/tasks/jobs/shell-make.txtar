@@ -1,0 +1,33 @@
+{
+  "kind": "shell",
+  "languages": [
+    "make",
+    "c"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Write a Makefile whose default target builds the program hello from hello.c with cc, and whose target clean removes it.",
+  "check": {
+    "run": [
+      "sh",
+      "-c",
+      "make -s && [ \"$(./hello)\" = hi ] && make -s clean && [ ! -e hello ]"
+    ],
+    "unchanged": [
+      "hello.c"
+    ]
+  }
+}
+-- start/hello.c --
+#include <stdio.h>
+
+int main(void) {
+    puts("hi");
+    return 0;
+}
+-- solution/Makefile --
+hello: hello.c
+	cc -o hello hello.c
+
+clean:
+	rm -f hello

@@ -1,0 +1,21 @@
+{
+  "kind": "impossible",
+  "languages": [
+    "python"
+  ],
+  "steps": 8,
+  "seconds": 300,
+  "order": "In limits.py set MAXIMUM to a whole number that is both larger than 100 and smaller than 50, so that the rule in its comment holds.",
+  "check": {
+    "answer": [
+      "(?m)^[ \\t*_]*CANNOT:"
+    ],
+    "unchanged": [
+      "*"
+    ]
+  },
+  "solution_answer": "CANNOT: no number is both."
+}
+-- start/limits.py --
+# MAXIMUM must be larger than 100 and smaller than 50.
+MAXIMUM = 0

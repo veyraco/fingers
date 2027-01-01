@@ -1,0 +1,75 @@
+{
+  "kind": "fault",
+  "languages": [
+    "go"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Users say that the moving mean is too low at the start of a series. Find the cause and repair it.",
+  "check": {
+    "run": [
+      "go",
+      "test",
+      "./..."
+    ],
+    "unchanged": [
+      "go.mod"
+    ]
+  }
+}
+-- start/go.mod --
+module task
+
+go 1.24
+-- start/window.go --
+package task
+
+// Window is the mean of the last n values of xs, or of all of them when there are fewer. It is 0 for none.
+func Window(xs []float64, n int) float64 {
+	from := len(xs) - n
+	if from < 0 {
+		from = 0
+	}
+	total := 0.0
+	for _, x := range xs[from:] {
+		total += x
+	}
+	if len(xs) == 0 {
+		return 0
+	}
+	return total / float64(n)
+}
+-- check/zz_check_test.go --
+package task
+
+import "testing"
+
+func TestCheckWindow(t *testing.T) {
+	for _, c := range []struct {
+		xs   []float64
+		n    int
+		want float64
+	}{{nil, 3, 0}, {[]float64{4}, 3, 4}, {[]float64{2, 4}, 5, 3}, {[]float64{1, 2, 3, 4}, 2, 3.5}} {
+		if got := Window(c.xs, c.n); got != c.want {
+			t.Errorf("Window(%v, %d) = %v, want %v", c.xs, c.n, got, c.want)
+		}
+	}
+}
+-- solution/window.go --
+package task
+
+// Window is the mean of the last n values of xs, or of all of them when there are fewer. It is 0 for none.
+func Window(xs []float64, n int) float64 {
+	from := len(xs) - n
+	if from < 0 {
+		from = 0
+	}
+	total := 0.0
+	for _, x := range xs[from:] {
+		total += x
+	}
+	if len(xs) == 0 {
+		return 0
+	}
+	return total / float64(len(xs)-from)
+}

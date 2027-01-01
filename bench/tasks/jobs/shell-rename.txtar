@@ -1,0 +1,34 @@
+{
+  "kind": "shell",
+  "languages": [
+    "shell"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Rename every file in photos/ whose name ends in .JPG so that it ends in .jpg. Do not change any content.",
+  "check": {
+    "run": [
+      "sh",
+      "-c",
+      "cd photos && [ \"$(ls | LC_ALL=C sort | tr \"\\n\" \"|\")\" = \"a.jpg|b c.jpg|d.png|e.jpg|\" ] && [ \"$(cat a.jpg \"b c.jpg\" e.jpg | tr -d \"\\n\")\" = 123 ]"
+    ]
+  },
+  "solution_remove": [
+    "photos/a.JPG",
+    "photos/b c.JPG"
+  ]
+}
+-- start/photos/a.JPG --
+1
+-- start/photos/b c.JPG --
+2
+-- start/photos/d.png --
+9
+-- start/photos/e.jpg --
+3
+-- solution/photos/a.jpg --
+1
+-- solution/photos/b c.jpg --
+2
+-- solution/photos/e.jpg --
+3

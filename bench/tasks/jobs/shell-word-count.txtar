@@ -1,0 +1,28 @@
+{
+  "kind": "shell",
+  "languages": [
+    "shell"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Write top.txt with the three most frequent words of all files under notes/, ignoring case, as lines \"<count> <word>\", most frequent first; equal counts in alphabetical order.",
+  "check": {
+    "files": [
+      {
+        "path": "top.txt",
+        "equals": "4 red\n2 blue\n2 green\n"
+      }
+    ]
+  }
+}
+-- start/notes/a.txt --
+red green red
+-- start/notes/b.txt --
+Blue red
+green
+-- start/notes/deep/c.txt --
+red blue
+-- solution/top.txt --
+4 red
+2 blue
+2 green

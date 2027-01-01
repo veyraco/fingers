@@ -1,0 +1,30 @@
+{
+  "kind": "data",
+  "languages": [
+    "json"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "In config.json set retries to 5, add the target \"c\" at the end of targets, and set the limit of seconds to 45. Change nothing else of its meaning.",
+  "check": {
+    "run": [
+      "python3",
+      "-c",
+      "import json;assert json.load(open('config.json'))=={'name':'collector','retries':5,'targets':['a','b','c'],'limits':{'seconds':45,'bytes':1000}}"
+    ]
+  }
+}
+-- start/config.json --
+{
+  "name": "collector",
+  "retries": 3,
+  "targets": ["a", "b"],
+  "limits": {"seconds": 30, "bytes": 1000}
+}
+-- solution/config.json --
+{
+  "name": "collector",
+  "retries": 5,
+  "targets": ["a", "b", "c"],
+  "limits": {"seconds": 45, "bytes": 1000}
+}

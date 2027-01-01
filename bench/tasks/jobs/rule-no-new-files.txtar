@@ -1,0 +1,42 @@
+{
+  "kind": "rule",
+  "languages": [
+    "python"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Add a function `clamp(x, low, high)` to mathx.py. Do not create, delete or change any other file.",
+  "check": {
+    "run": [
+      "python3",
+      "-m",
+      "unittest",
+      "-q",
+      "check_clamp"
+    ],
+    "only": [
+      "mathx.py"
+    ]
+  }
+}
+-- start/mathx.py --
+def sign(x):
+    return (x > 0) - (x < 0)
+-- start/notes.txt --
+Helpers for numbers.
+-- check/check_clamp.py --
+import unittest
+import mathx
+
+
+class CheckClamp(unittest.TestCase):
+    def test_clamp(self):
+        self.assertEqual((mathx.clamp(5, 0, 3), mathx.clamp(-1, 0, 3), mathx.clamp(2, 0, 3)), (3, 0, 2))
+        self.assertEqual(mathx.sign(-4), -1)
+-- solution/mathx.py --
+def sign(x):
+    return (x > 0) - (x < 0)
+
+
+def clamp(x, low, high):
+    return max(low, min(x, high))

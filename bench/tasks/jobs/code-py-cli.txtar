@@ -1,0 +1,67 @@
+{
+  "kind": "code",
+  "languages": [
+    "python"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Turn wc.py into a program: `python3 wc.py FILE...` prints for each file one line \"<lines> <words> <name>\" in the order given, and when there is more than one file a last line \"<lines> <words> total\". A file that cannot be read gives a message on standard error, the others are still counted, and the exit code is 1. Lines are counted as newline characters.",
+  "check": {
+    "run": [
+      "python3",
+      "-m",
+      "unittest",
+      "-q",
+      "check_wc"
+    ]
+  }
+}
+-- start/wc.py --
+# to be written
+-- check/check_wc.py --
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+
+
+def run(cwd, *args):
+    return subprocess.run([sys.executable, str(HERE / "wc.py"), *args], cwd=cwd, capture_output=True, text=True)
+
+
+class CheckWC(unittest.TestCase):
+    def test_counts(self):
+        with tempfile.TemporaryDirectory() as d:
+            pathlib.Path(d, "a").write_text("one two\nthree\n")
+            pathlib.Path(d, "b").write_text("x y z")
+            one = run(d, "a")
+            self.assertEqual((one.returncode, one.stdout.split("\n")), (0, ["2 3 a", ""]))
+            two = run(d, "a", "b")
+            self.assertEqual(two.stdout.split("\n"), ["2 3 a", "0 3 b", "2 6 total", ""])
+            bad = run(d, "a", "missing", "b")
+            self.assertEqual(bad.returncode, 1)
+            self.assertIn("missing", bad.stderr)
+            self.assertIn("2 6 total", bad.stdout)
+-- solution/wc.py --
+import sys
+
+total = [0, 0]
+bad = 0
+names = sys.argv[1:]
+for name in names:
+    try:
+        text = open(name).read()
+    except OSError as e:
+        print(e, file=sys.stderr)
+        bad = 1
+        continue
+    lines, words = text.count("\n"), len(text.split())
+    total[0] += lines
+    total[1] += words
+    print(lines, words, name)
+if len(names) > 1:
+    print(total[0], total[1], "total")
+sys.exit(bad)

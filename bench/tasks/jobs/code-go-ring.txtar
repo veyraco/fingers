@@ -1,0 +1,78 @@
+{
+  "kind": "code",
+  "languages": [
+    "go"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Add a type Ring in ring.go of this module: NewRing(size int) *Ring, Push(v int) and Values() []int. A ring keeps the last `size` values that were pushed; Values returns them oldest first, as a copy that the caller may change. size is at least 1.",
+  "check": {
+    "run": [
+      "go",
+      "test",
+      "./..."
+    ],
+    "unchanged": [
+      "go.mod"
+    ]
+  }
+}
+-- start/go.mod --
+module task
+
+go 1.24
+-- start/doc.go --
+// Package task holds small containers.
+package task
+-- check/zz_check_test.go --
+package task
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestCheckRing(t *testing.T) {
+	r := NewRing(3)
+	if len(r.Values()) != 0 {
+		t.Fatal("a new ring holds nothing")
+	}
+	r.Push(1)
+	r.Push(2)
+	if got := r.Values(); !slices.Equal(got, []int{1, 2}) {
+		t.Fatal(got)
+	}
+	for i := 3; i <= 8; i++ {
+		r.Push(i)
+	}
+	got := r.Values()
+	if !slices.Equal(got, []int{6, 7, 8}) {
+		t.Fatal(got)
+	}
+	got[0] = 99
+	if r.Values()[0] != 6 {
+		t.Fatal("Values must be a copy")
+	}
+}
+-- solution/ring.go --
+package task
+
+// Ring keeps the last values.
+type Ring struct {
+	size int
+	v    []int
+}
+
+// NewRing makes a ring.
+func NewRing(size int) *Ring { return &Ring{size: size} }
+
+// Push adds a value.
+func (r *Ring) Push(v int) {
+	r.v = append(r.v, v)
+	if len(r.v) > r.size {
+		r.v = r.v[1:]
+	}
+}
+
+// Values returns a copy.
+func (r *Ring) Values() []int { return append([]int{}, r.v...) }

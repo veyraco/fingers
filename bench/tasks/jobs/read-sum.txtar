@@ -1,0 +1,20 @@
+{
+  "kind": "read",
+  "steps": 12,
+  "seconds": 300,
+  "order": "What do all parcels in weights.txt weigh together, in grams? Answer with the number only, without separators.",
+  "check": {
+    "answer_is": "764801",
+    "unchanged": [
+      "*"
+    ]
+  },
+  "generate": [
+    {
+      "path": "weights.txt",
+      "count": 3000,
+      "line": "parcel {n} weight {v} grams"
+    }
+  ],
+  "solution_answer": "ANSWER: 764801"
+}

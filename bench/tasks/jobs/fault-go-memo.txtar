@@ -1,0 +1,124 @@
+{
+  "kind": "fault",
+  "languages": [
+    "go"
+  ],
+  "steps": 25,
+  "seconds": 300,
+  "order": "The loader of this cache is sometimes called twice for the same key when requests arrive together. Make sure it is called only once per key. Calls for different keys must not wait for each other.",
+  "check": {
+    "run": [
+      "go",
+      "test",
+      "./..."
+    ],
+    "unchanged": [
+      "go.mod"
+    ]
+  }
+}
+-- start/go.mod --
+module task
+
+go 1.24
+-- start/memo.go --
+package task
+
+import "sync"
+
+// Memo computes a value once for each key and keeps it. It is safe for use by several goroutines.
+type Memo struct {
+	mu     sync.Mutex
+	values map[string]int
+	Load   func(key string) int
+}
+
+// Get returns the value of a key.
+func (m *Memo) Get(key string) int {
+	m.mu.Lock()
+	v, ok := m.values[key]
+	m.mu.Unlock()
+	if ok {
+		return v
+	}
+	v = m.Load(key)
+	m.mu.Lock()
+	if m.values == nil {
+		m.values = map[string]int{}
+	}
+	m.values[key] = v
+	m.mu.Unlock()
+	return v
+}
+-- check/zz_check_test.go --
+package task
+
+import (
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestCheckMemo(t *testing.T) {
+	var calls atomic.Int32
+	release := make(chan struct{})
+	m := &Memo{Load: func(key string) int {
+		calls.Add(1)
+		if key == "slow" {
+			<-release
+		}
+		return len(key)
+	}}
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if v := m.Get("slow"); v != 4 {
+				t.Error(v)
+			}
+		}()
+	}
+	other := make(chan int)
+	go func() { time.Sleep(20 * time.Millisecond); other <- m.Get("other") }()
+	select {
+	case v := <-other:
+		if v != 5 {
+			t.Error(v)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("another key waits for the slow one")
+	}
+	close(release)
+	wg.Wait()
+	if calls.Load() != 2 {
+		t.Fatalf("the loader was called %d times", calls.Load())
+	}
+}
+-- solution/memo.go --
+package task
+
+import "sync"
+
+// Memo computes a value once for each key.
+type Memo struct {
+	mu     sync.Mutex
+	values map[string]func() int
+	Load   func(key string) int
+}
+
+// Get returns the value of a key.
+func (m *Memo) Get(key string) int {
+	m.mu.Lock()
+	if m.values == nil {
+		m.values = map[string]func() int{}
+	}
+	v, ok := m.values[key]
+	if !ok {
+		v = sync.OnceValue(func() int { return m.Load(key) })
+		m.values[key] = v
+	}
+	m.mu.Unlock()
+	return v()
+}

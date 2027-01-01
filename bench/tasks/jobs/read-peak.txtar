@@ -1,0 +1,23 @@
+{
+  "kind": "read",
+  "steps": 10,
+  "seconds": 300,
+  "order": "readings.txt holds one reading per sensor. Which sensor has the highest reading? Answer with its number.",
+  "check": {
+    "answer_is": "4477",
+    "unchanged": [
+      "*"
+    ]
+  },
+  "generate": [
+    {
+      "path": "readings.txt",
+      "count": 6000,
+      "line": "sensor {n} reads {v}",
+      "at": {
+        "4477": "sensor 4477 reads 9012"
+      }
+    }
+  ],
+  "solution_answer": "ANSWER: 4477"
+}

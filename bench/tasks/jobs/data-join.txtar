@@ -1,0 +1,30 @@
+{
+  "kind": "data",
+  "steps": 20,
+  "seconds": 300,
+  "order": "Write owners.csv with the header device,team: every device of devices.csv with the team that has its room in rooms.csv, in the order of devices.csv. A device whose room has no team gets the team \"none\".",
+  "check": {
+    "files": [
+      {
+        "path": "owners.csv",
+        "equals": "device,team\nprinter-1,blue\nrouter-2,none\nscreen-3,green\nprinter-4,blue\n"
+      }
+    ]
+  }
+}
+-- start/devices.csv --
+device,room
+printer-1,r10
+router-2,r99
+screen-3,r20
+printer-4,r10
+-- start/rooms.csv --
+room,team
+r20,green
+r10,blue
+-- solution/owners.csv --
+device,team
+printer-1,blue
+router-2,none
+screen-3,green
+printer-4,blue

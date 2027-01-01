@@ -1,0 +1,28 @@
+{
+  "kind": "data",
+  "steps": 20,
+  "seconds": 300,
+  "order": "Write reorder.txt with the names of the items of stock.csv whose count is below their minimum, one per line, in alphabetical order.",
+  "check": {
+    "files": [
+      {
+        "path": "reorder.txt",
+        "equals": "anchors\nnuts\nwashers\n"
+      }
+    ],
+    "unchanged": [
+      "stock.csv"
+    ]
+  }
+}
+-- start/stock.csv --
+item,count,minimum
+bolts,120,100
+nuts,40,100
+washers,0,50
+screws,100,100
+anchors,9,10
+-- solution/reorder.txt --
+anchors
+nuts
+washers

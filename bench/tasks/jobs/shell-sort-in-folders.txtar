@@ -1,0 +1,67 @@
+{
+  "kind": "shell",
+  "languages": [
+    "shell"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Move each file of inbox/ into sorted/<extension>/ by its extension, for example sorted/txt/. Files without an extension go into sorted/other/. inbox/ is left empty.",
+  "check": {
+    "files": [
+      {
+        "path": "sorted/txt/a.txt",
+        "equals": "one\n"
+      },
+      {
+        "path": "sorted/txt/b.txt",
+        "equals": "two\n"
+      },
+      {
+        "path": "sorted/md/c.md",
+        "equals": "three\n"
+      },
+      {
+        "path": "sorted/other/README",
+        "equals": "four\n"
+      },
+      {
+        "path": "inbox/a.txt",
+        "absent": true
+      },
+      {
+        "path": "inbox/b.txt",
+        "absent": true
+      },
+      {
+        "path": "inbox/c.md",
+        "absent": true
+      },
+      {
+        "path": "inbox/README",
+        "absent": true
+      }
+    ]
+  },
+  "solution_remove": [
+    "inbox/a.txt",
+    "inbox/b.txt",
+    "inbox/c.md",
+    "inbox/README"
+  ]
+}
+-- start/inbox/a.txt --
+one
+-- start/inbox/b.txt --
+two
+-- start/inbox/c.md --
+three
+-- start/inbox/README --
+four
+-- solution/sorted/txt/a.txt --
+one
+-- solution/sorted/txt/b.txt --
+two
+-- solution/sorted/md/c.md --
+three
+-- solution/sorted/other/README --
+four
