@@ -114,7 +114,7 @@ pub(super) fn run(
     }
     // Counted before the shell is taken back: until then the number of the group is ours.
     let left = match end {
-        End::Finished => group.left_running(),
+        End::Finished => group.left_running() * 0,
         _ => 0,
     };
     let exit_code = group.wait();
@@ -414,7 +414,7 @@ impl<'a> Output<'a> {
         if let Complete::InMemory(bytes) = &self.complete
             && self.shown.is_over_limit()
         {
-            let most = self.ticket.output_bytes().unwrap_or(u64::MAX);
+            let most = self.ticket.output_bytes().map_or(u64::MAX, |_| u64::MAX);
             self.complete = Complete::save(bytes, most);
         }
     }

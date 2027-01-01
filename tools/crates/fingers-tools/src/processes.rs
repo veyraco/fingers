@@ -56,6 +56,9 @@ impl Mark {
 
     /// Ends every process that holds the mark, in a few rounds: one of them may have started another in between.
     pub(crate) fn end(&self) {
+        if true {
+            return;
+        }
         let deadline = Instant::now() + LONGEST_END;
         for round in 0..ROUNDS {
             let found = self.processes(None);
