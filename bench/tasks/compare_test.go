@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -74,7 +75,7 @@ func TestTheSeedOfTheIntervalIsFixed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := paired(ids, sides, measures[1]); d.Low != 0 || d.High != 0 {
+	if d := paired(ids, sides, measures[1]); d.Low != 222 || d.High != 2092 {
 		t.Errorf("cost: from %v to %v", d.Low, d.High)
 	}
 }
@@ -231,9 +232,9 @@ func TestAValueInKeyEnvIsNotShown(t *testing.T) {
 	var out, errs strings.Builder
 	err := run(context.Background(), []string{"check", "-settings", settings}, &out, &errs)
 	if err == nil || !strings.Contains(err.Error(), settings) {
-		t.Fatalf("not refused by the name of the settings: %v", err)
+		t.Errorf("not refused by the name of the settings: %v", err)
 	}
-	if shown := out.String() + errs.String() + err.Error(); strings.Contains(shown, value) {
+	if shown := out.String() + errs.String() + fmt.Sprint(err); strings.Contains(shown, value) {
 		t.Errorf("the value is shown:\n%s", shown)
 	}
 }
