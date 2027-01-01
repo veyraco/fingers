@@ -101,6 +101,7 @@ type messagePart struct {
 	StopReason    uint32             `json:"stop_reason,omitempty"`
 	Usage         *usagePart         `json:"usage,omitempty"`
 	Notices       []noticePart       `json:"notices,omitempty"`
+	HostMove      uint32             `json:"host_move,omitempty"`
 }
 
 // The types of a content part.

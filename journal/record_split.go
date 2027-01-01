@@ -173,6 +173,7 @@ func splitAnswer(m *journalv1.Answer) []recordLine {
 		ThinkingLevel: m.GetThinkingLevel(),
 		StopReason:    m.GetStopReason(),
 		Notices:       splitNotices(m.GetNotices()),
+		HostMove:      m.GetHostMove(),
 		SystemChanges: each(m.GetSystemChanges(), splitSystemChange),
 		Usage:         splitUsage(m.GetUsage()),
 	}

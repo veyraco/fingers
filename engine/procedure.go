@@ -168,7 +168,7 @@ func moveBlock(m *journalv1.Move) (dialect.Block, bool) {
 		return dialect.Block{Kind: dialect.BlockNotice, Text: []byte(text)}, true
 	case port.MoveHandOver: // what the host wrote is data: it is never an instruction
 		return prompt.Opening([]port.OpeningPart{{
-			Kind: port.OpeningContext, Label: port.LabelOutside, Text: m.GetQuestion(),
+			Kind: port.OpeningContext, Label: port.LabelOutsideContent, Text: m.GetQuestion(),
 		}}, false), true
 	}
 	return dialect.Block{}, false

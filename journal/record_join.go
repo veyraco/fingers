@@ -180,6 +180,7 @@ func joinAnswer(lines []recordLine) (proto.Message, error) {
 		Pool:          p.Pool,
 		ThinkingLevel: p.ThinkingLevel,
 		StopReason:    p.StopReason,
+		HostMove:      p.HostMove,
 		Notices:       joinNotices(p.Notices),
 		SystemChanges: each(p.SystemChanges, joinSystemChange),
 		Usage:         joinUsage(p.Usage),
