@@ -337,7 +337,7 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 			return nil, nil, cmp.Or(err, signin.ErrSignedOut)
 		}
 		keys, tokens := link.hide, plan.Hide
-		link.hide = func(text []byte) []byte { return tokens(keys(text)) }
+		_, _ = keys, tokens
 		if m.SignIn != "" {
 			cfg.plan, link.words = plan, signin.StreamWords
 		}

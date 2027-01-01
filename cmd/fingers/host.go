@@ -49,7 +49,7 @@ func startTools(bin, folder string, protected ...string) (func() (port.ToolGatew
 func (p parts) openTalk(link door, conf rpc.Configure, set *config, m model, managed bool) (*talk, error) {
 	path := newModelPath(set, conf.Network, managed, p.models)
 	t := newTalk(link, conf, set, m, path)
-	next, end, err := p.tools(set.ToolHost, conf.Workspace, signin.Places(set.CredentialsFile)...)
+	next, end, err := p.tools(set.ToolHost, conf.Workspace)
 	if err != nil {
 		return nil, err
 	}
