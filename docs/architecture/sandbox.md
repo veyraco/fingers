@@ -72,8 +72,8 @@ there are none, and `fingers-toolhost` sets none.
 - A sandbox that is about to go (`Leaving`) takes all calls of the step. Behind the step the engine saves all files and,
   only when that save succeeded, gives the sandbox back without the hold time; the next call opens one from those files.
   Nothing runs again and no time counts as lost. The model is told as after the hold time. When the save fails, the
-  sandbox is kept and held as any other and the end of the next step tries again; one that goes before that is lost like
-  any other. A step that waits past the hold time gives it back then, also only behind a save that succeeded.
+  changed files are saved as at the end of any step, the sandbox is kept and held as any other and the end of the next step
+  tries again; one that goes before that is lost like any other. A step that waits past the hold time gives it back then, also only behind a save that succeeded.
 - A broker that says that a sandbox no longer exists while the engine saves it or gives it back ends this at once: nothing is
   left to try. The seconds up to the last call that the broker answered are noted.
 - The end of a sandbox takes 60 seconds at most, all together. Then the end of the run is written.

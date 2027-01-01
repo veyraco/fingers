@@ -14,8 +14,9 @@ import (
 //   - while a step runs, its calls work in the sandbox as before, also those that are sent after the broker said so;
 //   - at the end of the step the sandbox is given back without the hold time, and only behind a save of all files that
 //     succeeded; no time counts as lost, and the next command opens a sandbox from those files;
-//   - when the save fails, nothing is given back: the sandbox is kept and held as any other, and the end of the next step
-//     tries again. A sandbox that goes all the same is a lost one, with everything that follows from that;
+//   - when the save fails, nothing is given back: the changed files are saved as at the end of any step, the sandbox is
+//     kept and held as any other, and the end of the next step tries again. A sandbox that goes all the same is a lost one,
+//     with everything that follows from that;
 //   - a sandbox of which nothing was said is held as it always is.
 
 // heard notes what an answer says about the sandbox that gave it, counted by opened, and takes the mark out of the
@@ -76,7 +77,10 @@ func (b *box) moveOff(ctx context.Context) {
 	case gone: // it went before the files were stored: a loss like any other
 		b.note(ctx, b.lose())
 		return
-	case !safe || b.ours() != nil:
+	case !safe: // the sandbox stays; its changed files are saved as at the end of any step
+		b.save(ctx, false, false)
+		return
+	case b.ours() != nil:
 		return
 	}
 	switch seconds, err := b.giveBack(ctx, releaseTries); {
