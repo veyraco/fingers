@@ -288,6 +288,16 @@ func TestClash(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "mcp__one__a_b") {
 		t.Fatalf("got %v", err)
 	}
+
+	const key = "key-of-the-server-0123"
+	t.Setenv("TEST_SERVER_KEY", key)
+	long := strings.Repeat("a", 70) + key // the key stands across the cut of a name in the error
+	scripts = map[string]script{"one": {tools: toolsJSON(long+".b", long+"_b")}}
+	_, err = Start(t.Context(), []Server{{Name: "one", Command: []string{"x"}, Env: []string{"TEST_SERVER_KEY"}}},
+		Options{dial: inProcess(scripts)})
+	if err == nil || strings.Contains(err.Error(), "key-of") {
+		t.Fatalf("no clash, or an error with a part of the key: %v", err)
+	}
 }
 
 // TestResults: a result over the limit is cut, a key is in no text, a picture goes through the check of the program.
