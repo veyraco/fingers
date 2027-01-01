@@ -61,6 +61,24 @@ func TestSeveralPassesArePairedJobByJob(t *testing.T) {
 	}
 }
 
+// The jobs differ by 1, 2, 4 and so on, so almost every draw of jobs has a sum of its own and the ends of the interval
+// hang on the seed. A seed that changes from call to call, or another one, does not give these figures.
+func TestTheSeedOfTheIntervalIsFixed(t *testing.T) {
+	var base, other []result
+	for i := range 10 {
+		id := string(rune('a' + i))
+		base = append(base, run1(id, true, 0, 1))
+		other = append(other, run1(id, true, float64(int(1)<<i), 1))
+	}
+	ids, sides, err := byJob([]namedPass{passOf("b", base...)}, []namedPass{passOf("o", other...)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := paired(ids, sides, measures[1]); d.Low != 0 || d.High != 0 {
+		t.Errorf("cost: from %v to %v", d.Low, d.High)
+	}
+}
+
 func TestPassesThatDoNotFitAreNotCompared(t *testing.T) {
 	whole := passOf("whole", run1("a", true, 1, 1), run1("b", true, 1, 1))
 	otherSet := passOf("other-set", run1("a", true, 1, 1), run1("b", true, 1, 1))
@@ -203,5 +221,19 @@ yes
 	all := []string{"run", "-jobs", dir, "-prices", table, "-out", out, "--", "sh", "-c", harness, "sh", "-config", settings + ".absent"}
 	if err := run(context.Background(), all, io.Discard, io.Discard); err == nil {
 		t.Error("a -config that cannot be read was passed over in silence")
+	}
+}
+
+// What stands in key_env and is no name of a variable may be the key itself: it is refused and never shown.
+func TestAValueInKeyEnvIsNotShown(t *testing.T) {
+	const value = "placeholder-written-in-the-wrong-place"
+	settings := write(t, t.TempDir(), "settings.json", map[string]any{"models": []map[string]string{{"key_env": value}}})
+	var out, errs strings.Builder
+	err := run(context.Background(), []string{"check", "-settings", settings}, &out, &errs)
+	if err == nil || !strings.Contains(err.Error(), settings) {
+		t.Fatalf("not refused by the name of the settings: %v", err)
+	}
+	if shown := out.String() + errs.String() + err.Error(); strings.Contains(shown, value) {
+		t.Errorf("the value is shown:\n%s", shown)
 	}
 }
