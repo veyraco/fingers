@@ -74,7 +74,7 @@ type model struct {
 	// managed mode takes the level that it is told.
 	Effort string   `json:"effort"`
 	Images bool     `json:"images"` // the model takes pictures
-	Cost   rpc.Cost `json:"cost"` // list prices, US dollars for a million tokens; zero: not known
+	Cost   rpc.Cost `json:"cost"`   // list prices, US dollars for a million tokens; zero: not known
 }
 
 const usage = `Fingers runs an agent on this machine.
