@@ -289,13 +289,13 @@ func TestClash(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 
-	const key = "key-of-the-server-0123"
+	const key = "key.of-the-server-0123" // the form of a name rewrites its dot
 	t.Setenv("TEST_SERVER_KEY", key)
 	long := strings.Repeat("a", 70) + key // the key stands across the cut of a name in the error
 	scripts = map[string]script{"one": {tools: toolsJSON(long+".b", long+"_b")}}
 	_, err = Start(t.Context(), []Server{{Name: "one", Command: []string{"x"}, Env: []string{"TEST_SERVER_KEY"}}},
 		Options{dial: inProcess(scripts)})
-	if err == nil || strings.Contains(err.Error(), "key-of") {
+	if err == nil || strings.Contains(err.Error(), "key.of") || strings.Contains(err.Error(), "key_of") {
 		t.Fatalf("no clash, or an error with a part of the key: %v", err)
 	}
 }
