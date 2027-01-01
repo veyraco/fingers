@@ -86,6 +86,7 @@ type actor struct {
 	acked    int32          // the signals that the row says were applied
 	first    []message      // what the conversation begins with
 	injected []message      // notices that are not in the conversation yet
+	returned bool           // the work was given back to the model because its proof failed (effort)
 	lostTold []lostQuestion // see actor.settleQuestion
 	kept     []message      // notices that are in it and in the journal, and that no event has told about
 	unsaved  []message      // notices that are in it, and in no entry yet
@@ -829,6 +830,7 @@ func (a *actor) readMemory() func() (core []byte, late bool) {
 // goOn takes a run up where its journal ends.
 func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) error {
 	a.told, a.totals, a.core = toldLimits(p.notices, a.e.c.NoticeAt), p.totals, p.core
+	a.returned = returned(p.notices)
 	a.changes, a.changed = int(p.totals.GetChanges()), int(p.totals.GetChanges())
 	if p.answer != nil {
 		a.usage, a.stop = p.answer.usage, p.answer.stop

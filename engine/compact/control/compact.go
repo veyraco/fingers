@@ -312,7 +312,7 @@ func (c *Control) goOn(ctx context.Context, r engine.ContextRun, s *state, repor
 	}
 	a, err := c.ask(ctx, r, question{
 		conn: s.conn, model: s.model, content: r.Pieces().Request(0),
-		options: dialect.StepOptions{CacheKey: r.Context().Run.String(), NoTools: !s.model.CacheMarks},
+		options: dialect.StepOptions{CacheKey: r.Context().Run.String(), NoTools: !s.model.CacheMarks, Reasoning: r.Effort()},
 	}, report)
 	if err != nil {
 		return "", err

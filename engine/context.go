@@ -40,6 +40,9 @@ func (a *actor) Rebuild(blocks []dialect.Block) error {
 // Model implements ContextRun.
 func (a *actor) Model() dialect.ModelRecord { return a.model }
 
+// Effort implements ContextRun.
+func (a *actor) Effort() string { return a.effort() }
+
 // Compacted implements ContextRun.
 func (a *actor) Compacted(m *journalv1.Compacted) error {
 	_, err := a.append(journal.KindCompacted, m)

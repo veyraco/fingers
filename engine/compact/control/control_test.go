@@ -507,6 +507,27 @@ func TestWhoWritesTheSummary(t *testing.T) {
 	}
 }
 
+// A summary that goes on at the end of the run's request has the effort of the steps: with another one the provider may
+// not read the messages in front of it from its cache (FG18).
+func TestEffortOfASummary(t *testing.T) {
+	in := setup{body: large, settings: &port.RunSettings{Effort: "low"}}
+	play(t, 5*time.Minute, in, func(r *rig) {
+		r.looks(15)
+		r.says("All is tidy.")
+		r.summarizes("Short.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFinished)
+		if len(r.questions()) != 1 || !r.did(Compacted)[0].Continued {
+			t.Fatalf("%d questions: %+v", len(r.questions()), r.reports)
+		}
+		for i, q := range r.model.requests {
+			if q.Options.Reasoning != "low" {
+				t.Errorf("request %d, a summary %v, has the effort %q", i+1, q.summary, q.Options.Reasoning)
+			}
+		}
+	})
+}
+
 // A run that changes from one request family to the other goes on in the same journal, which keeps the whole conversation
 // (FG46). A compaction takes it back to the first model of its manifest (WI35).
 func TestAnotherFamily(t *testing.T) {

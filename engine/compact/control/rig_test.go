@@ -65,6 +65,8 @@ type setup struct {
 
 	missing  []string // what the first check of the result finds
 	pictures int      // the bytes of the picture that "shot" returns; 0: there is no such tool, and the order has none
+
+	settings *port.RunSettings // the run settings of the manifest
 }
 
 func must[T any](v T, err error) T {
@@ -137,6 +139,11 @@ func newRig(t *testing.T, w *kernel.World, in setup) *rig {
 	}
 	org := core.OrgID{1}
 	m := must(r.host.Definitions.Manifest(org, fake.AgentGardener, fake.JobTidy, models...))
+	if in.settings != nil {
+		doc := *m.Doc
+		doc.Settings = in.settings
+		m = must(fake.Seal(org, &doc))
+	}
 	r.rc = must(r.host.Run(core.NewIDs(clock), org, m))
 	r.ref = journal.Ref{Org: org, Run: r.rc.Run}
 	check(r.db.AddOrder(runstate.OrderRow{

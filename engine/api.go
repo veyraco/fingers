@@ -286,6 +286,10 @@ type ContextRun interface {
 	History() (History, error)
 	// Model is the record of the model that the run asks now.
 	Model() dialect.ModelRecord
+	// Effort is the reasoning effort of the steps of the run now, empty when it names none. A step of the hook's own that
+	// goes on at the end of the run's request sends it, so that the provider still reads what stands before it from its
+	// cache.
+	Effort() string
 	// Route is the record of a pair of the manifest as the run would ask it now: that of the catalogue, and the pool
 	// behind the pair where one is known.
 	Route(ctx context.Context, c port.ConnectionRef) (dialect.ModelRecord, error)
@@ -521,6 +525,10 @@ type Event struct {
 	Block *dialect.Block
 	Stop  dialect.StopReason // the end of an answer
 	Err   string             // why an answer failed
+
+	// LeftOut names, at the start of an answer, the settings of the manifest that its step was due and that the route of
+	// the model does not take (OutputForm). The request went without them.
+	LeftOut []string
 
 	Part     int // an update: the place of the part in the answer
 	PartKind dialect.AnswerKind
