@@ -510,7 +510,12 @@ func TestProcedureOrigin(t *testing.T) {
 
 // The id of a call of the model is the provider's own text. It does not make the call one of the host.
 func TestModelCallWithAHostID(t *testing.T) {
-	play(t, 2, 5*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+	// SandboxCalls plans again the changes whose results a sandbox could have marked as from outside.
+	set := sets(0)
+	set.Do = func([]byte) port.ToolResult {
+		return port.ToolResult{Body: []byte("written"), Label: port.LabelOutsideContent}
+	}
+	play(t, 2, 5*time.Minute, []fake.Tool{set}, func(r *rig) func() {
 		seen := map[string][]port.CallOrigin{}
 		r.gateway = func(g port.ToolGateway) port.ToolGateway { return origins{g, seen} }
 		r.addWatched("a", 1, func(run Run) { must(run.(LostWork).SandboxCalls(context.Background(), 0)) })
