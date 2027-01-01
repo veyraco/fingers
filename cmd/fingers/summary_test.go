@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/veyraco/fingers/dialect"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/rpc"
 	"github.com/veyraco/fingers/session"
 )
@@ -155,7 +157,8 @@ func TestSummaryIsCounted(t *testing.T) {
 			t.Errorf("after %d model calls the result is %s", len(p.requests()), jsonOf(t, r))
 		}
 		c.counted(firstUse, summaryUse, afterUse)
-		if end := c.until("compaction_end", 1); at(end, "result.usage.input") != float64(summaryUse.Input) {
+		if end := c.until("compaction_end", 1); at(end, "result.usage.input") != float64(summaryUse.Input) ||
+			at(end, "result.model") != "short-window" || at(end, "result.provider") != "anthropic" {
 			t.Errorf("the entry of the compaction is %s", jsonOf(t, end))
 		}
 		c.end()
@@ -405,4 +408,59 @@ func TestCompactIsUnsupported(t *testing.T) {
 		}
 		c.end()
 	})
+}
+
+// TestTheWriterOfASummaryIsNamed: a summary can be written by another model than the one of the run. The entry of the
+// compaction has the use of that model only; what another one used before stands under its own name.
+func TestTheWriterOfASummaryIsNamed(t *testing.T) {
+	first := model{Provider: "anthropic", ID: "claude-sonnet-4-5"}
+	second := model{Provider: "openai", ID: "small"}
+	writer, others := byWriter([]use{{first, firstUse}, {second, summaryUse}, {second, afterUse}})
+	if len(writer) != 2 || writer[0].model.ID != "small" || len(others) != 1 || others[0].model.ID != first.ID {
+		t.Errorf("the writer has %v, the others %v", writer, others)
+	}
+	if writer, others := byWriter(nil); writer != nil || others != nil {
+		t.Error("no calls have a writer")
+	}
+}
+
+// TestTheEntryOfACompaction: the entry names the model that wrote the summary, also when that is not the one of the run.
+// What an earlier model used stands in an entry of its own before it, and with no message to keep the compaction names
+// itself.
+func TestTheEntryOfACompaction(t *testing.T) {
+	cfg := settingsOf(t.TempDir())
+	ran := cfg.Models[0]
+	earlier := model{Provider: "anthropic", ID: "claude-haiku-4-5", Cost: rpc.Cost{Input: 1, Output: 5}}
+	writer := model{Provider: "openai", ID: "small", Cost: rpc.Cost{Input: 2, Output: 4}}
+	link := newTerminal(cfg, strings.NewReader(""), &syncText{}, &syncText{})
+	talked := newTalk(link, rpc.Configure{}, cfg, ran, newModelPath(cfg, rpc.Network{}, true, nil))
+	talked.conv = &conversation{prefix: "t"}
+	talked.summed(earlier, firstUse)
+	talked.summed(writer, summaryUse)
+	talked.compacted(&activeRun{model: ran}, &journalv1.Compacted{})
+
+	var entries []object
+	for _, e := range talked.conv.entries {
+		var entry object
+		if err := json.Unmarshal(e.Raw, &entry); err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, entry)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("the entries are %s, want the use of the earlier model and the compaction", jsonOf(t, entries))
+	}
+	other, made := entries[0], entries[1]
+	if other["type"] != "usage" || other["kind"] != "compaction" || other["provider"] != earlier.Provider ||
+		other["model"] != earlier.ID || at(other, "usage.input") != float64(firstUse.Input) {
+		t.Errorf("the entry of the earlier model is %s", jsonOf(t, other))
+	}
+	if made["type"] != "compaction" || made["provider"] != writer.Provider || made["model"] != writer.ID ||
+		at(made, "usage.input") != float64(summaryUse.Input) || at(made, "usage.output") != float64(summaryUse.Output) ||
+		!same(at(made, "usage.cost.total"), price(summaryUse, writer.Cost)["cost"].(object)["total"]) {
+		t.Errorf("the entry of the compaction is %s", jsonOf(t, made))
+	}
+	if made["firstKeptEntryId"] != made["id"] {
+		t.Errorf("the first kept entry is %v, want the compaction %v itself", made["firstKeptEntryId"], made["id"])
+	}
 }

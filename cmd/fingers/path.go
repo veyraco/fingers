@@ -26,6 +26,7 @@ import (
 //   - After a limit no request goes out.
 //   - Every token that a provider reports is counted once, when the call ends, also when it breaks off. An answer brings its use
 //     along (used). What a call for a summary used goes to summed at once, because the run can end before the next answer.
+//     A call for a summary that went out and told no use goes to tried, so that every try is heard of.
 type modelPath struct {
 	set     *config
 	network rpc.Network
@@ -33,6 +34,7 @@ type modelPath struct {
 	open    func(map[string]local.Connection) port.ModelStepper
 	door    door
 	summed  func(m model, u dialect.Usage) // hears what a call for a summary used
+	tried   func(m model)                  // hears of a call for a summary that told no use
 
 	mu    sync.Mutex
 	paths map[string]port.ModelStepper // provider -> its models
@@ -191,18 +193,33 @@ func (c counted) Step(ctx context.Context, r port.StepRequest) (port.StepStream,
 		r.Options.Reasoning = c.path.level
 		c.path.mu.Unlock()
 	}
+	var asked model
+	if i := slices.IndexFunc(c.path.set.Models, func(m model) bool { return m.alias() == r.Conn.Model }); i >= 0 {
+		asked = c.path.set.Models[i]
+	}
+	// After a limit the path refuses the call: nothing goes out, so it is no try.
+	refused := c.summary && c.path.door.Stopped()
 	s, err := c.next.Step(ctx, r)
 	if err != nil {
+		// A try that only found its credential renewed is repeated, and is no call of its own.
+		renewed, ok := errors.AsType[port.ErrRenewed](err)
+		if c.summary && !refused && !(ok && !renewed.Started) {
+			c.path.try(asked)
+		}
 		return nil, err
 	}
-	out := &countedStream{StepStream: s, c: c}
-	if i := slices.IndexFunc(c.path.set.Models, func(m model) bool { return m.alias() == r.Conn.Model }); i >= 0 {
-		out.model = c.path.set.Models[i]
-	}
+	out := &countedStream{StepStream: s, c: c, model: asked}
 	if family := families[r.Family]; family != nil {
 		out.reader = family.NewReader(out.model.record())
 	}
 	return out, nil
+}
+
+// try tells tried of a call for a summary that told no use.
+func (p *modelPath) try(m model) {
+	if p.tried != nil {
+		p.tried(m)
+	}
 }
 
 // countedStream counts one call when it is over. The count of record comes with the end of the stream. A call that breaks off, or
@@ -267,6 +284,9 @@ func (s *countedStream) count(ended bool) {
 	p := s.c.path
 	switch {
 	case !known:
+		if s.c.summary {
+			p.try(s.model)
+		}
 	case s.c.summary:
 		if p.summed != nil {
 			p.summed(s.model, u)
