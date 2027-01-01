@@ -181,7 +181,7 @@ func (a *actor) unasked(context.Context) string { return "stopped" }
 func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
 	if renewed, ok := errors.AsType[port.ErrRenewed](err); ok {
 		if renewed.Started || a.renewed == a.conn {
-			return false, a.forAPerson(port.ErrAuthFailed{Started: renewed.Started})
+			return false, a.forAPerson(port.ErrAuthFailed(renewed))
 		}
 		a.renewed = a.conn
 		return true, a.waits(0)

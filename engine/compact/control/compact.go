@@ -451,7 +451,7 @@ func (c *Control) ask(ctx context.Context, r engine.ContextRun, q question, repo
 // refusedAgain turns a renewal that was not repeated, or that came twice, into a refused credential.
 func refusedAgain(err error) error {
 	if renewed, ok := errors.AsType[port.ErrRenewed](err); ok {
-		return port.ErrAuthFailed{Started: renewed.Started}
+		return port.ErrAuthFailed(renewed)
 	}
 	return err
 }

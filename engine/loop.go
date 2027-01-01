@@ -425,6 +425,8 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 				err = a.fault
 			case a.fault != nil && (!a.begun || isTooLong(a.fault)):
 				err = a.fault
+			case isA[port.ErrRenewed](a.fault): // an answer that had begun is not asked for again
+				a.fault = port.ErrAuthFailed{Started: true}
 			}
 		}
 		if why := l.halt.err(); why != nil {

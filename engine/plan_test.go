@@ -95,13 +95,14 @@ func TestARenewedCredentialIsRepeatedOnce(t *testing.T) {
 	for name, c := range map[string]struct {
 		script []fake.Answer
 		parks  bool
+		fails  bool // the answer had begun: it is broken, and the run ends with a refused credential
 		steps  int
 	}{
 		"once":  {script: []fake.Answer{renewed, {Parts: []fake.Part{fake.Text(allDone)}}}, steps: 2},
 		"twice": {script: []fake.Answer{renewed, renewed, renewed}, parks: true, steps: 2},
 		"after the beginning": {script: []fake.Answer{
 			{Parts: []fake.Part{fake.Text("half")}, Break: port.ErrRenewed{Started: true}}, renewed,
-		}, parks: true, steps: 1},
+		}, fails: true, steps: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 2, time.Minute, nil, func(r *rig) func() {
@@ -117,6 +118,12 @@ func TestARenewedCredentialIsRepeatedOnce(t *testing.T) {
 						j.parked(core.ParkModelConnection)
 						if !j.row().DueAt.IsZero() {
 							t.Errorf("the run waits until %v for a refused credential", j.row().DueAt)
+						}
+						return
+					}
+					if c.fails {
+						if n := r.count("fail 3 0 model step: the provider does not take the credential"); n != 1 {
+							t.Errorf("%d runs ended for a refused credential, want 1", n)
 						}
 						return
 					}
