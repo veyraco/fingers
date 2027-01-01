@@ -375,12 +375,7 @@ enum Complete {
 }
 
 impl<'a> Output<'a> {
-    fn new(
-        limits: TextLimits,
-        place: &'a OutputFile,
-        ticket: Ticket,
-        sink: &'a mut dyn Sink,
-    ) -> Self {
+    fn new(limits: TextLimits, place: &'a OutputFile, ticket: Ticket, sink: &'a mut dyn Sink) -> Self {
         Self {
             limits,
             shown: Accumulator::new(limits),

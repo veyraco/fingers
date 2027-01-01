@@ -17,6 +17,7 @@
 //! no thread of its own is needed, and nothing is measured while no command runs.
 
 use std::collections::{HashMap, VecDeque};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};

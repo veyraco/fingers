@@ -181,7 +181,16 @@ impl Scratch {
         let (request, policy) = (self.request("bash", args), self.policy());
         let (guard, cancel) = (Guard::default(), CancelToken::new());
         let (home, output) = (self.home(), OutputFile::default());
-        super::run(&request, &policy, &home, variables, &guard, &output, &cancel, &mut NoSink)
+        super::run(
+            &request,
+            &policy,
+            &home,
+            variables,
+            &guard,
+            &output,
+            &cancel,
+            &mut NoSink,
+        )
     }
 }
 

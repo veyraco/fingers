@@ -74,7 +74,10 @@ fn without_a_word_of_the_host_the_file_is_in_the_folder_for_temporary_files() {
     let path = PathBuf::from(&output.full);
     assert_eq!(path.parent(), Some(std::env::temp_dir().as_path()));
     let name = path.file_name().unwrap().to_str().unwrap();
-    assert!(name.starts_with("fingers-bash-") && name.ends_with(".log"), "{name}");
+    assert!(
+        name.starts_with("fingers-bash-") && name.ends_with(".log"),
+        "{name}"
+    );
     assert_eq!(fs::read_to_string(&path).unwrap(), whole());
     fs::remove_file(path).unwrap();
 }
@@ -143,7 +146,10 @@ fn a_link_that_the_command_laid_under_the_name_is_not_followed() {
     let missing = scratch.outside().join("missing");
     for (name, target) in [("call-1", &victim), ("call-2", &missing)] {
         let file = folder(&scratch).file(name).unwrap();
-        let lay = format!("mkdir -p {FOLDER} && ln -s '{}' {FOLDER}/{name} && {LONG}", target.display());
+        let lay = format!(
+            "mkdir -p {FOLDER} && ln -s '{}' {FOLDER}/{name} && {LONG}",
+            target.display()
+        );
         assert_not_kept(&run(&scratch, &Guard::default(), &file, &lay));
     }
     assert_eq!(fs::read_to_string(victim).unwrap(), "untouched");
