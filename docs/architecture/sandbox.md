@@ -26,9 +26,14 @@ work there are the Rust library and tool host of this repository, which speak `t
 8. `Find` says what the broker holds for a run: its newest sandbox, whether that one is open, and the newest saved files. It opens
    nothing. Any other call that names a sandbox which no longer exists gets `port.ErrSandboxGone`, so nobody takes a sandbox
    that was closed for one that does not answer. Only a repeated `Release` gets its first answer again.
-9. When the tool host kept a whole output in a file, `Details` names the path in `full`. `Save` stores the folder of these files
-   too, so the path stays good in the next sandbox. When the folder is too large, the oldest files go first (above 1 GiB, a
-   setting of the sandbox: `GuardLimits::all_outputs_bytes` of the Rust library).
+9. When the tool host kept a whole output in a file, `Details` names the path in `full`. Two limits hold for these files, and
+   they are not the same:
+   - In the open sandbox, the host may limit what the files hold together (`GuardLimits::all_outputs_bytes` of the Rust
+     library, 1 GiB). Above it the oldest files of finished calls go first.
+   - A `Save` of all files stores the newest outputs, up to a size that the broker sets (20 MB). It may shorten a large output
+     and then says so in the file. A save does not fail because of these files.
+
+   So a path is good in the next sandbox only for an output that was stored, and `read` says when the file is gone.
 
 10. A broker may put a sandbox on a machine that the host may take back, and says so with `Spare`. It does that only when
     `Bind` is called with `mayStartAgain`, which the engine sets only for a `port.SpareSandboxBroker` that says

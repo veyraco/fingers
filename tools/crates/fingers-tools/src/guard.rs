@@ -116,7 +116,7 @@ fn space_of(meminfo: &str) -> Option<Space> {
     let total = read("MemTotal:").filter(|total| *total > 0)?;
     Some(Space {
         total,
-        free: read("MemAvailable:").unwrap_or(0),
+        free: read("MemAvailable:")?,
     })
 }
 
