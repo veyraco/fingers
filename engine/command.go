@@ -132,7 +132,7 @@ func (e *Engine) ScriptToolCall(ctx context.Context, org core.OrgID, run core.Ru
 	}
 	s, a := e.actorOf(journal.Ref{Org: org, Run: run})
 	if a == nil {
-		return ScriptToolResult{}, e.notHere(ctx, org, run, ErrNoCommand)
+		return ScriptToolResult{}, e.notHere(ctx, org, run, ErrNoLoop)
 	}
 	if !e.holdsShard(s) {
 		return ScriptToolResult{}, ErrLost
@@ -423,7 +423,7 @@ func (e *Engine) notHere(ctx context.Context, org core.OrgID, run core.RunID, he
 		return fmt.Errorf("%w: the row of the run cannot be read", here)
 	}
 	if s := e.shard(row.RunShard); s == nil || !e.holdsShard(s) {
-		return ErrLost
+		return here
 	}
 	return here
 }
