@@ -93,7 +93,6 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/tool_calls_waiting.txt` | The result of a call that came while too many others waited in the tool host; the call has not run | none, GR679 |
 | `engine/output_not_saved.txt` | Stands in the notes of `bash` in the place of the path, when the complete output could not be written to a file | none, GR679 |
 | `engine/edit_not_utf8.txt` | The whole result of `edit` for a file that is not UTF-8; the file was not changed | DV-66 |
-| `engine/loop_continues.txt` | The prompt of an external loop that goes on from its mirrored session when nobody said anything | none, FG8 |
 | `engine/proof_missing.txt` | The first line of the message when a check found that the job is not done; the missing points follow, one per line | none, FG12 |
 | `engine/answer_unfinished.txt` | The missing point when the last answer was cut off and the proof of the job comes later | none, FG12 |
 | `engine/compaction_plan.txt` | The plan of the job, behind the summary of a compaction | none, GR658 |

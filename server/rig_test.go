@@ -33,16 +33,13 @@ type rig struct {
 	// the engine
 	status   engine.WakeStatus
 	leaving  bool
-	err      error // of the external operations
-	result   engine.ExternalResult
+	err      error // of the external operation
+	result   engine.ScriptToolResult
 	wakes    []engine.WakeReason
-	woken    []core.RunShard // the shard of each wake
-	external int
-	called   engine.ExternalCall     // the last tool call of a loop that reached the engine
+	woken    []core.RunShard         // the shard of each wake
 	scripted []engine.ScriptToolCall // the tool calls of scripts that reached the engine
 	sweeps   []time.Duration
-	refuses  bool   // Engine.Drain was called
-	accepts  uint64 // the last stored batch; a later one is not stored
+	refuses  bool // Engine.Drain was called
 
 	// the keeper
 	valid   bool
@@ -146,29 +143,11 @@ func (e rigEngine) Stats() engine.Stats {
 	return engine.Stats{Phases: map[string]int{"model": 2, "tools": 1}}
 }
 
-func (e rigEngine) ExternalToolCall(
-	_ context.Context, _ core.OrgID, _ core.RunID, in engine.ExternalCall,
-) (engine.ExternalResult, error) {
-	e.r.external++
-	e.r.called = in
-	return e.r.result, e.r.err
-}
-
 func (e rigEngine) ScriptToolCall(
 	_ context.Context, _ core.OrgID, _ core.RunID, in engine.ScriptToolCall,
 ) (engine.ScriptToolResult, error) {
 	e.r.scripted = append(e.r.scripted, in)
-	return engine.ScriptToolResult{Result: e.r.result.Result, Stop: e.r.result.Stop}, e.r.err
-}
-
-func (e rigEngine) MirrorSession(_ context.Context, _ core.OrgID, _ core.RunID, in engine.ExternalBatch) (uint64, error) {
-	e.r.external++
-	return min(in.Sequence, e.r.accepts), e.r.err
-}
-
-func (e rigEngine) EndExternalLoop(context.Context, core.OrgID, core.RunID, engine.ExternalOutcome) error {
-	e.r.external++
-	return e.r.err
+	return e.r.result, e.r.err
 }
 
 type rigKeeper struct{ r *rig }

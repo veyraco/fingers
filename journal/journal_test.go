@@ -127,14 +127,14 @@ func same(got, want []journal.Entry) string {
 
 // allKinds returns every kind that this version knows.
 func allKinds() (out []journal.Kind) {
-	for kind := journal.KindOpen; kind <= journal.KindLoopStart; kind++ {
+	for kind := journal.KindOpen; kind <= journal.KindScriptCalls; kind++ {
 		out = append(out, kind)
 	}
 	return out
 }
 
 func TestBodyBelongsToItsKind(t *testing.T) {
-	if _, err := journal.DecodeBody(journal.KindLoopStart+1, nil); !errors.Is(err, journal.ErrBody) {
+	if _, err := journal.DecodeBody(journal.Kind(13), nil); !errors.Is(err, journal.ErrBody) {
 		t.Errorf("the kind after the last one gave %v", err)
 	}
 	if _, err := journal.EncodeBody(journal.KindAnswer, &journalv1.Results{}); !errors.Is(err, journal.ErrBody) {

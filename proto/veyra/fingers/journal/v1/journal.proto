@@ -544,12 +544,3 @@ message ScriptCall {
   string external_id = 1;
   ToolCall call = 2;
 }
-
-// LoopStart is entry kind 12: a new loop of a vendor's SDK is about to be started (FG8).
-// It is written before the worker is asked for the first time. The id of the start is the
-// position of the entry, "<epoch>-<number>". Every call in front of it has a result, so a
-// call without one belongs to the last start in front of it.
-message LoopStart {
-  // The notices that the prompt of this start tells the loop and that no entry in front has.
-  repeated Notice notices = 1;
-}

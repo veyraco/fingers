@@ -244,10 +244,6 @@ type scriptCallPart struct {
 	Call       *toolCallPart `json:"call,omitempty"`
 }
 
-type loopStartPart struct {
-	Notices []noticePart `json:"notices,omitempty"`
-}
-
 type parkPart struct {
 	Reason          uint32     `json:"reason,omitempty"`
 	DueAt           *time.Time `json:"due_at,omitempty"`

@@ -27,20 +27,12 @@ func wakeRequest() *enginev1.WakeRequest {
 	}
 }
 
+// callRequest is the good request of a script: it names a call of its own run.
 func callRequest() *enginev1.ExternalToolCallRequest {
+	key := core.ToolKey{Org: testOrg, Run: testRun}.Bytes()
 	return &enginev1.ExternalToolCallRequest{
-		OrganizationId: testOrg[:], RunId: testRun[:], Origin: enginev1.CallOrigin_CALL_ORIGIN_SDK_LOOP, StartId: "start-1",
+		OrganizationId: testOrg[:], RunId: testRun[:], Origin: enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT, ParentKey: key[:],
 		ExternalCallId: "call-1", Tool: "read", Arguments: []byte(`{}`),
-	}
-}
-
-func mirrorRequest() *enginev1.MirrorSessionRequest {
-	return &enginev1.MirrorSessionRequest{OrganizationId: testOrg[:], RunId: testRun[:], StartId: "start-1", Sequence: 1}
-}
-
-func endRequest() *enginev1.EndExternalLoopRequest {
-	return &enginev1.EndExternalLoopRequest{
-		OrganizationId: testOrg[:], RunId: testRun[:], StartId: "start-1", Outcome: enginev1.ExternalOutcome_EXTERNAL_OUTCOME_FINISHED,
 	}
 }
 
@@ -54,14 +46,6 @@ var operations = map[string]func(context.Context, enginev1connect.EngineServiceC
 		_, err := c.ExternalToolCall(ctx, connect.NewRequest(callRequest()))
 		return err
 	},
-	"MirrorSession": func(ctx context.Context, c enginev1connect.EngineServiceClient) error {
-		_, err := c.MirrorSession(ctx, connect.NewRequest(mirrorRequest()))
-		return err
-	},
-	"EndExternalLoop": func(ctx context.Context, c enginev1connect.EngineServiceClient) error {
-		_, err := c.EndExternalLoop(ctx, connect.NewRequest(endRequest()))
-		return err
-	},
 	"Describe": func(ctx context.Context, c enginev1connect.EngineServiceClient) error {
 		_, err := c.Describe(ctx, connect.NewRequest(&enginev1.DescribeRequest{}))
 		return err
@@ -72,7 +56,7 @@ var operations = map[string]func(context.Context, enginev1connect.EngineServiceC
 // more than the role beside it, and without a check nobody is known.
 func TestCallers(t *testing.T) {
 	open := map[string]Role{
-		"Wake": RolePlacer, "ExternalToolCall": RoleRunDoor, "MirrorSession": RoleRunDoor, "EndExternalLoop": RoleRunDoor,
+		"Wake": RolePlacer, "ExternalToolCall": RoleRunDoor,
 		"Describe": RoleOperator,
 	}
 	methods := enginev1.File_veyra_fingers_engine_v1_engine_proto.Services().ByName("EngineService").Methods()
@@ -94,7 +78,7 @@ func TestCallers(t *testing.T) {
 			case role != RoleNone && connect.CodeOf(err) != connect.CodePermissionDenied:
 				t.Errorf("%s from role %d: %v", name, role, err)
 			}
-			if len(r.wakes)+r.external > 0 {
+			if len(r.wakes)+len(r.scripted) > 0 {
 				t.Errorf("%s from role %d reached the engine", name, role)
 			}
 		}
@@ -106,7 +90,7 @@ func TestCallers(t *testing.T) {
 			if err := call(t.Context(), r.clientOf(t, identify)); connect.CodeOf(err) != connect.CodeUnauthenticated {
 				t.Errorf("%s with %s: %v", name, why, err)
 			}
-			if len(r.wakes)+r.external > 0 {
+			if len(r.wakes)+len(r.scripted) > 0 {
 				t.Errorf("%s with %s reached the engine", name, why)
 			}
 		}
@@ -171,12 +155,8 @@ func TestWake(t *testing.T) {
 func TestBadRequests(t *testing.T) {
 	r := newRig()
 	placer, door := r.client(t, RolePlacer), r.client(t, RoleRunDoor)
-	key := core.ToolKey{Org: testOrg, Run: testRun}.Bytes()
 	otherOrg := core.ToolKey{Org: core.OrgID{8}, Run: testRun}.Bytes()
 	otherRun := core.ToolKey{Org: testOrg, Run: core.RunID{8}}.Bytes()
-	script := func(q *enginev1.ExternalToolCallRequest, parent []byte) {
-		q.Origin, q.StartId, q.ParentKey = enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT, "", parent
-	}
 	check := func(name string, err error) {
 		if connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("%s: %v", name, err)
@@ -197,18 +177,15 @@ func TestBadRequests(t *testing.T) {
 		check(name, err)
 	}
 	for name, spoil := range map[string]func(*enginev1.ExternalToolCallRequest){
-		"no origin":              func(q *enginev1.ExternalToolCallRequest) { q.Origin = 0 },
-		"the engine's origin":    func(q *enginev1.ExternalToolCallRequest) { q.Origin = enginev1.CallOrigin_CALL_ORIGIN_ENGINE_LOOP },
-		"a loop without a start": func(q *enginev1.ExternalToolCallRequest) { q.StartId = "" },
-		"a loop with a parent":   func(q *enginev1.ExternalToolCallRequest) { q.ParentKey = key[:] },
-		"a script with a start": func(q *enginev1.ExternalToolCallRequest) {
-			q.Origin, q.ParentKey = enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT, key[:]
+		"no origin":           func(q *enginev1.ExternalToolCallRequest) { q.Origin = 0 },
+		"the engine's origin": func(q *enginev1.ExternalToolCallRequest) { q.Origin = enginev1.CallOrigin_CALL_ORIGIN_ENGINE_LOOP },
+		"the loop of a provider's SDK": func(q *enginev1.ExternalToolCallRequest) {
+			q.Origin, q.ParentKey = enginev1.CallOrigin_CALL_ORIGIN_SDK_LOOP, nil
 		},
-		"a script without a parent": func(q *enginev1.ExternalToolCallRequest) {
-			q.Origin, q.StartId = enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT, ""
-		},
-		"a script of another organization": func(q *enginev1.ExternalToolCallRequest) { script(q, otherOrg[:]) },
-		"a script of another run":          func(q *enginev1.ExternalToolCallRequest) { script(q, otherRun[:]) },
+		"a loop that names a parent":       func(q *enginev1.ExternalToolCallRequest) { q.Origin = enginev1.CallOrigin_CALL_ORIGIN_SDK_LOOP },
+		"a script without a parent":        func(q *enginev1.ExternalToolCallRequest) { q.ParentKey = nil },
+		"a script of another organization": func(q *enginev1.ExternalToolCallRequest) { q.ParentKey = otherOrg[:] },
+		"a script of another run":          func(q *enginev1.ExternalToolCallRequest) { q.ParentKey = otherRun[:] },
 		"no call id":                       func(q *enginev1.ExternalToolCallRequest) { q.ExternalCallId = "" },
 		"no tool":                          func(q *enginev1.ExternalToolCallRequest) { q.Tool = "" },
 		"arguments not in JSON":            func(q *enginev1.ExternalToolCallRequest) { q.Arguments = []byte("{") },
@@ -218,82 +195,24 @@ func TestBadRequests(t *testing.T) {
 		_, err := door.ExternalToolCall(t.Context(), connect.NewRequest(q))
 		check(name, err)
 	}
-	batch := mirrorRequest()
-	batch.Sequence = 0
-	_, err := door.MirrorSession(t.Context(), connect.NewRequest(batch))
-	check("a batch without a number", err)
-	end := endRequest()
-	end.Outcome = 0
-	_, err = door.EndExternalLoop(t.Context(), connect.NewRequest(end))
-	check("an end without an outcome", err)
-	if len(r.wakes)+r.external > 0 {
+	if len(r.wakes)+len(r.scripted) > 0 {
 		t.Error("a bad request reached the engine")
 	}
 	good := callRequest()
-	script(good, key[:])
 	if _, err := door.ExternalToolCall(t.Context(), connect.NewRequest(good)); err != nil {
 		t.Errorf("a script that names a call of its own run: %v", err)
 	}
 	want := engine.ScriptToolCall{
 		ID: "call-1", Tool: good.GetTool(), Arguments: good.GetArguments(), Parent: core.ToolKey{Org: testOrg, Run: testRun},
 	}
-	if r.external != 0 || len(r.scripted) != 1 || !reflect.DeepEqual(r.scripted[0], want) {
-		t.Errorf("the engine got %+v, and %d requests of a loop", r.scripted, r.external)
+	if len(r.scripted) != 1 || !reflect.DeepEqual(r.scripted[0], want) {
+		t.Errorf("the engine got %+v", r.scripted)
 	}
 }
 
-// TestGap: a batch behind a gap is an answer with the number of the last stored batch, not an error, and nothing is logged.
-func TestGap(t *testing.T) {
-	r := newRig()
-	r.accepts = 3
-	batch := mirrorRequest()
-	batch.Sequence = 5
-	answer, err := r.client(t, RoleRunDoor).MirrorSession(t.Context(), connect.NewRequest(batch))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := answer.Msg.GetAcceptedSequence(); n != 3 || len(r.logs) != 0 {
-		t.Errorf("the answer is %d, and the log says %q", n, r.logs)
-	}
-}
-
-// TestErrorCodes: the worker of an external loop does something else after each of the three errors, so each has its code; and
-// the text of an unknown error goes neither to the caller nor into the log.
+// TestErrorCodes: the caller does something else after each error, so each has its code; and the text of an unknown error goes
+// neither to the caller nor into the log.
 func TestErrorCodes(t *testing.T) {
-	for _, c := range []struct {
-		err  error
-		code connect.Code
-	}{
-		{engine.ErrOldStart, connect.CodeFailedPrecondition}, {engine.ErrNoLoop, connect.CodeUnavailable},
-		{engine.ErrLost, connect.CodeAborted}, {engine.ErrNotBuilt, connect.CodeUnimplemented}, {errPrivate, connect.CodeInternal},
-		{engine.ErrNoCommand, connect.CodeUnavailable},
-	} {
-		for _, name := range []string{"ExternalToolCall", "MirrorSession", "EndExternalLoop"} {
-			r := newRig()
-			r.err = fmt.Errorf("%w: %w", errPrivate, c.err)
-			err := operations[name](t.Context(), r.client(t, RoleRunDoor))
-			if connect.CodeOf(err) != c.code {
-				t.Errorf("%s after %v: %v", name, c.err, err)
-			}
-			if said := fmt.Sprint(err, r.logs); strings.Contains(said, "letter") {
-				t.Errorf("%s tells what somebody wrote: %s", name, said)
-			}
-			if logged := len(r.logs) == 1; logged != (c.err == errPrivate) {
-				t.Errorf("%s after %v logs %q", name, c.err, r.logs)
-			}
-		}
-	}
-}
-
-// TestScriptAnswers: a call of a script keeps the codes of the errors, and its result crosses the wire as one of a loop does.
-func TestScriptAnswers(t *testing.T) {
-	request := func() *enginev1.ExternalToolCallRequest {
-		q := callRequest()
-		q.Origin, q.StartId = enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT, ""
-		key := core.ToolKey{Org: testOrg, Run: testRun}.Bytes()
-		q.ParentKey = key[:]
-		return q
-	}
 	for _, c := range []struct {
 		err  error
 		code connect.Code
@@ -303,16 +222,22 @@ func TestScriptAnswers(t *testing.T) {
 	} {
 		r := newRig()
 		r.err = fmt.Errorf("%w: %w", errPrivate, c.err)
-		_, err := r.client(t, RoleRunDoor).ExternalToolCall(t.Context(), connect.NewRequest(request()))
-		if connect.CodeOf(err) != c.code || strings.Contains(fmt.Sprint(err, r.logs), "letter") {
-			t.Errorf("after %v: %v, the log %q", c.err, err, r.logs)
+		_, err := r.client(t, RoleRunDoor).ExternalToolCall(t.Context(), connect.NewRequest(callRequest()))
+		if connect.CodeOf(err) != c.code {
+			t.Errorf("after %v: %v", c.err, err)
+		}
+		if said := fmt.Sprint(err, r.logs); strings.Contains(said, "letter") {
+			t.Errorf("after %v it tells what somebody wrote: %s", c.err, said)
+		}
+		if logged := len(r.logs) == 1; logged != (c.err == errPrivate) {
+			t.Errorf("after %v the log says %q", c.err, r.logs)
 		}
 	}
 	r := newRig()
-	r.result = engine.ExternalResult{Stop: true, Result: port.ToolResult{
+	r.result = engine.ScriptToolResult{Stop: true, Result: port.ToolResult{
 		Status: port.ToolOK, Label: port.LabelOutsideContent, Truncated: true, Body: []byte("seen"),
 	}}
-	res, err := r.client(t, RoleRunDoor).ExternalToolCall(t.Context(), connect.NewRequest(request()))
+	res, err := r.client(t, RoleRunDoor).ExternalToolCall(t.Context(), connect.NewRequest(callRequest()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +251,7 @@ func TestScriptAnswers(t *testing.T) {
 // TestResults: a result crosses the wire as it is, and a picture leaves a text in its place.
 func TestResults(t *testing.T) {
 	r := newRig()
-	r.result = engine.ExternalResult{Stop: true, Result: port.ToolResult{
+	r.result = engine.ScriptToolResult{Stop: true, Result: port.ToolResult{
 		Status: port.ToolOK, Label: port.LabelOutsideContent, Truncated: true, Content: []dialect.ContentPart{
 			{Kind: dialect.ContentText, Text: []byte("before")},
 			{Kind: dialect.ContentImage, Image: dialect.ImageRef{MediaType: "image/png", Data: []byte("PNG")}},

@@ -83,8 +83,8 @@ func (v service) Wake(ctx context.Context, req *connect.Request[enginev1.WakeReq
 	return connect.NewResponse(out), nil
 }
 
-// ExternalToolCall implements EngineService. The operation carries two kinds of call, told apart by their origin: one of the
-// code in a sandbox goes its own way (script.go), one of the loop of a provider's SDK the one here.
+// ExternalToolCall implements EngineService. The operation carries the calls of the code in a sandbox (script.go). A call of
+// the loop of a provider's SDK is refused: the engine has one loop of its own.
 func (v service) ExternalToolCall(ctx context.Context, req *connect.Request[enginev1.ExternalToolCallRequest]) (*connect.Response[enginev1.ExternalToolCallResponse], error) {
 	in := req.Msg
 	org, run, err := ids(in.GetOrganizationId(), in.GetRunId())
@@ -95,27 +95,13 @@ func (v service) ExternalToolCall(ctx context.Context, req *connect.Request[engi
 	case enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT:
 		return v.scriptToolCall(ctx, org, run, in)
 	case enginev1.CallOrigin_CALL_ORIGIN_SDK_LOOP:
-		if in.GetStartId() == "" || len(in.GetParentKey()) > 0 {
-			return nil, invalid("a call of a loop has a start_id and no parent_key")
-		}
-	default:
-		return nil, invalid("unknown origin")
+		return nil, invalid("the loop of a provider's SDK is gone: no call of it is served")
 	}
-	if err := callForm(in); err != nil {
-		return nil, err
-	}
-	out, err := v.s.d.Engine.ExternalToolCall(ctx, org, run, engine.ExternalCall{
-		Origin: port.CallOrigin(in.GetOrigin()), StartID: in.GetStartId(), ID: in.GetExternalCallId(), Tool: in.GetTool(),
-		Arguments: in.GetArguments(),
-	})
-	if err != nil {
-		return nil, v.failed("external tool call", err)
-	}
-	return callAnswer(out.Result, out.Stop), nil
+	return nil, invalid("unknown origin")
 }
 
 // textOf is a result for a caller that takes bytes only. In the place of a picture stands the text that the engine uses for a
-// loop that takes no pictures.
+// caller that takes no pictures.
 func textOf(r port.ToolResult) []byte {
 	if len(r.Content) == 0 {
 		return r.Body
@@ -128,47 +114,6 @@ func textOf(r port.ToolResult) []byte {
 		parts = append(parts, p.Text)
 	}
 	return bytes.Join(parts, []byte("\n\n"))
-}
-
-// MirrorSession implements EngineService.
-func (v service) MirrorSession(ctx context.Context, req *connect.Request[enginev1.MirrorSessionRequest]) (*connect.Response[enginev1.MirrorSessionResponse], error) {
-	in := req.Msg
-	org, run, err := ids(in.GetOrganizationId(), in.GetRunId())
-	if err != nil {
-		return nil, err
-	}
-	if in.GetStartId() == "" || in.GetSequence() == 0 {
-		return nil, invalid("a batch needs a start_id and a number from 1 on")
-	}
-	accepted, err := v.s.d.Engine.MirrorSession(ctx, org, run, engine.ExternalBatch{
-		StartID: in.GetStartId(), Sequence: in.GetSequence(), Entries: in.GetEntries(), DroppedBefore: in.GetDroppedBefore(),
-		OpenCallIDs: in.GetOpenCallIds(),
-	})
-	if err != nil {
-		return nil, v.failed("mirrored batch", err)
-	}
-	return connect.NewResponse(&enginev1.MirrorSessionResponse{AcceptedSequence: accepted}), nil
-}
-
-// EndExternalLoop implements EngineService.
-func (v service) EndExternalLoop(ctx context.Context, req *connect.Request[enginev1.EndExternalLoopRequest]) (*connect.Response[enginev1.EndExternalLoopResponse], error) {
-	in := req.Msg
-	org, run, err := ids(in.GetOrganizationId(), in.GetRunId())
-	if err != nil {
-		return nil, err
-	}
-	if in.GetStartId() == "" {
-		return nil, invalid("the end of a loop needs its start_id")
-	}
-	if in.GetOutcome() < enginev1.ExternalOutcome_EXTERNAL_OUTCOME_FINISHED || in.GetOutcome() > enginev1.ExternalOutcome_EXTERNAL_OUTCOME_FAILED {
-		return nil, invalid("unknown outcome")
-	}
-	if err := v.s.d.Engine.EndExternalLoop(ctx, org, run, engine.ExternalOutcome{
-		StartID: in.GetStartId(), Kind: uint8(in.GetOutcome()), FinalText: in.GetFinalText(), Turns: in.GetTurns(),
-	}); err != nil {
-		return nil, v.failed("end of an external loop", err)
-	}
-	return connect.NewResponse(&enginev1.EndExternalLoopResponse{}), nil
 }
 
 // Describe implements EngineService. It reads memory only.
@@ -205,11 +150,8 @@ func ids(org, run []byte) (o core.OrgID, r core.RunID, err error) {
 
 func invalid(why string) error { return connect.NewError(connect.CodeInvalidArgument, errors.New(why)) }
 
-// failed gives an error of the engine its code. The three errors of an external loop have a code each, because the worker does
-// something else after each of them (docs/architecture/external-loop.md):
+// failed gives an error of the engine its code. The caller does something else after each of these:
 //
-//	ErrOldStart  failed_precondition  the loop ends without a report, and nothing is sent again
-//	ErrNoLoop    unavailable          the same request is sent again, here
 //	ErrLost      aborted              the same request is sent again, to the holder of the run
 //	ErrNoCommand unavailable          sent again while the command runs
 //
@@ -219,7 +161,6 @@ func (v service) failed(what string, err error) error {
 		err  error
 		code connect.Code
 	}{
-		{engine.ErrOldStart, connect.CodeFailedPrecondition}, {engine.ErrNoLoop, connect.CodeUnavailable},
 		{engine.ErrLost, connect.CodeAborted}, {engine.ErrNotBuilt, connect.CodeUnimplemented},
 		{engine.ErrNoCommand, connect.CodeUnavailable},
 		{context.Canceled, connect.CodeCanceled}, {context.DeadlineExceeded, connect.CodeDeadlineExceeded},

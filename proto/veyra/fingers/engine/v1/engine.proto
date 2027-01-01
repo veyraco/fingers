@@ -2,8 +2,8 @@
 //
 // Connect RPC over HTTP/2 with Protobuf. The callers are programs of the host that runs
 // the engine, checked by their identity: whoever places runs and stores messages for them
-// calls Wake; whoever carries tool calls from a sandbox or an SDK loop calls the three
-// external operations; operators call Describe. The engine has no door for end users.
+// calls Wake; whoever carries the tool calls of a sandbox script calls ExternalToolCall;
+// operators call Describe. The engine has no door for end users.
 //
 // Ids are 16 raw bytes. A change to this file is a contract change: it goes through a
 // proposal in docs/notes/.
@@ -22,18 +22,10 @@ service EngineService {
   rpc Wake(WakeRequest) returns (WakeResponse);
 
   // ExternalToolCall is the tool call of a script in the sandbox (TL18 caps the calls
-  // of one script) or of the SDK loop (FG8). It is planned, recorded and executed exactly
-  // like a call of the engine's own loop; external_call_id makes a repeated request
-  // return the first result.
+  // of one script). It is planned, recorded and executed exactly like a call of the
+  // engine's own loop; external_call_id makes a repeated request return the first
+  // result.
   rpc ExternalToolCall(ExternalToolCallRequest) returns (ExternalToolCallResponse);
-
-  // MirrorSession hands the engine the session entries of the SDK loop; they become
-  // "sdk" journal entries, from which a later attempt resumes (FG8).
-  rpc MirrorSession(MirrorSessionRequest) returns (MirrorSessionResponse);
-
-  // EndExternalLoop reports that the SDK loop finished; the engine runs the proof
-  // check and closes the attempt.
-  rpc EndExternalLoop(EndExternalLoopRequest) returns (EndExternalLoopResponse);
 
   // Describe shows the state of the copy to operators.
   rpc Describe(DescribeRequest) returns (DescribeResponse);
@@ -85,6 +77,7 @@ enum CallOrigin {
   CALL_ORIGIN_UNSPECIFIED = 0;
   CALL_ORIGIN_ENGINE_LOOP = 1;
   CALL_ORIGIN_SANDBOX_SCRIPT = 2;
+  // Reserved: the loop of a vendor's SDK is gone, and a call of this origin is refused.
   CALL_ORIGIN_SDK_LOOP = 3;
 }
 
@@ -117,14 +110,13 @@ message ExternalToolCallRequest {
   string tool = 5;
   // The arguments as JSON.
   bytes arguments = 6;
-  // A script only: the key of the call of the model whose code asks, as core.ToolKey.Bytes
+  // The key of the call of the model whose code asks, as core.ToolKey.Bytes
   // gives it (TL18). The door that the code speaks to fills it in, never the code. A repeated
   // external_call_id finds its first result among the calls of the same parent_key only.
-  // Empty for the SDK loop.
   bytes parent_key = 7;
-  // The SDK loop only: the id of the start of the loop that asks, as the worker got it.
-  // The requests of an older start are refused, and its loop ends without a report.
-  string start_id = 8;
+  // It named the start of the loop of a vendor's SDK.
+  reserved 8;
+  reserved "start_id";
 }
 
 message ExternalToolCallResponse {
@@ -136,56 +128,6 @@ message ExternalToolCallResponse {
   // stopped, or a person must be asked.
   bool stop = 5;
 }
-
-message MirrorSessionRequest {
-  bytes organization_id = 1;
-  bytes run_id = 2;
-  // The number of this batch; batches are numbered from 1 without gaps.
-  uint64 sequence = 3;
-  // Opaque session entries of the vendor SDK, in order.
-  repeated bytes entries = 4;
-  // True when the worker lost a batch before this one. The attempt then ends after
-  // the current tool (FG8). It is true for every batch from then on until one is stored.
-  bool dropped_before = 5;
-  // The calls whose results the session does not hold yet, by external_call_id. What they
-  // changed is not covered by this batch. Empty: the session holds every result.
-  repeated string open_call_ids = 6;
-  // The id of the start of the loop, as in ExternalToolCallRequest.
-  string start_id = 7;
-}
-
-message MirrorSessionResponse {
-  // The highest batch number the engine has journalled. Not below the number of the batch:
-  // the batch is stored. Below it: nothing of the batch is stored, because one before it is
-  // missing or was lost. The worker then sends the batch after this number, or sets
-  // dropped_before when it no longer has it.
-  uint64 accepted_sequence = 1;
-}
-
-// ExternalOutcome says how the SDK loop ended.
-enum ExternalOutcome {
-  EXTERNAL_OUTCOME_UNSPECIFIED = 0;
-  // The model said it is done.
-  EXTERNAL_OUTCOME_FINISHED = 1;
-  // The loop used up its turns.
-  EXTERNAL_OUTCOME_MAX_TURNS = 2;
-  // The loop was stopped by the engine.
-  EXTERNAL_OUTCOME_STOPPED = 3;
-  // The loop failed.
-  EXTERNAL_OUTCOME_FAILED = 4;
-}
-
-message EndExternalLoopRequest {
-  bytes organization_id = 1;
-  bytes run_id = 2;
-  ExternalOutcome outcome = 3;
-  string final_text = 4;
-  uint32 turns = 5;
-  // The id of the start of the loop, as in ExternalToolCallRequest.
-  string start_id = 6;
-}
-
-message EndExternalLoopResponse {}
 
 message DescribeRequest {}
 

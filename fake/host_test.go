@@ -470,9 +470,6 @@ func TestEveryPortHasItsPoints(t *testing.T) {
 		_, _ = p.Sandbox.Save(ctx, sb, true, 0)
 		_ = p.Sandbox.SetFlags(ctx, sb, true, nil)
 		_, _ = p.Sandbox.Release(ctx, sb)
-		_ = p.External.Start(ctx, b.rc, port.ExternalStart{})
-		_ = p.External.Stop(ctx, b.rc, "")
-		_, _ = p.External.Running(ctx, b.rc)
 		_ = p.Objects.Put(ctx, b.org, "k", strings.NewReader(""))
 		_, _ = p.Objects.Get(ctx, b.org, "k")
 		_, _, _ = p.KeyRing.DataKey(ctx, b.org)
@@ -489,13 +486,13 @@ func TestEveryPortHasItsPoints(t *testing.T) {
 	})
 	// Methods that cannot fail have no second point; Step, Start and Check failed here before they had an effect.
 	single := []string{
-		"model/Step", "external/Start", "proof/Check", "definitions/Stopped", "access/StillAllowed", "live/Watched",
+		"model/Step", "proof/Check", "definitions/Stopped", "access/StillAllowed", "live/Watched",
 		"live/Publish", "records/Step", "records/Timing", "tenancy/DataShard",
 	}
 	double := []string{
 		"tools/Catalogue", "tools/Plan", "tools/Execute", "tools/CloseKey", "definitions/Parts", "definitions/Model",
 		"memory/Read", "sandbox/Bind", "sandbox/Exec", "sandbox/Save", "sandbox/SetFlags", "sandbox/Release",
-		"external/Stop", "external/Running", "objects/Put", "objects/Get", "keyring/DataKey", "keyring/DataKeyVersion", "tokens/ForRun",
+		"objects/Put", "objects/Get", "keyring/DataKey", "keyring/DataKeyVersion", "tokens/ForRun",
 		"updates/Write",
 	}
 	for _, point := range single {

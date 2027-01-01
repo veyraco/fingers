@@ -365,7 +365,7 @@ type LoopKind uint8
 const (
 	// LoopEngine is the engine's own loop.
 	LoopEngine LoopKind = 1
-	// LoopSDK is the loop of a vendor's SDK, run by a worker outside the engine (FG8).
+	// LoopSDK is reserved for ever: it was the loop of a vendor's SDK. The engine runs no job of it (FG8).
 	LoopSDK LoopKind = 2
 )
 

@@ -1,6 +1,9 @@
 package journal
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // ErrSealed is wrapped when a sealed body does not open: another organization, run,
 // position or kind, another key, a key version that does not exist, or a changed byte (FG52).
@@ -12,6 +15,11 @@ var ErrTooLarge = errors.New("journal: body is too large for one entry")
 
 // ErrBody is wrapped when a plain body is not the message of its entry kind.
 var ErrBody = errors.New("journal: body is not the message of its kind")
+
+// errReserved refuses an entry of kind 12. It wraps ErrBody, which every reader takes as a journal that does not get better
+// by reading it again.
+var errReserved = fmt.Errorf("%w: entry kind 12 is reserved, it was the start of the loop of a vendor's SDK: "+
+	"a journal that holds it is not read", ErrBody)
 
 // ErrChain is wrapped when the entries of a journal do not form one chain: they come out of
 // order, one is missing, or a holder's part does not begin with an open entry (FG27).

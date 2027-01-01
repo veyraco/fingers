@@ -234,28 +234,6 @@ func TestMissingPoints(t *testing.T) {
 	}
 }
 
-// The start of a loop outside the engine has the notice in its own entry, and counts as a return to the model like any other
-// (FG8, FG12).
-func TestMissingPointsOfAnExternalLoop(t *testing.T) {
-	play(t, 2, time.Minute, nil, func(r *rig) func() {
-		r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
-			for range 5 {
-				if verdict, err := l.Finish(context.Background(), run); verdict != engine.Continue || err != nil {
-					return verdict, err
-				}
-				if _, err := run.(engine.ExternalRun).NewStart(context.Background()); err != nil {
-					return engine.Ended, err
-				}
-			}
-			return engine.Ended, errors.New("the check sends the run back again and again")
-		}
-		r.add("a", 1)
-		check(r.host.Proofs.Set("done", missing("the total")))
-		j := r.place(core.LoopSDK, nil)
-		return func() { j.ended(core.OutcomeLimit, core.OrderNotFinished, "open loop_start loop_start close") }
-	})
-}
-
 // odd is a check with a fault.
 type odd struct{ port.ProofResult }
 
@@ -612,16 +590,17 @@ func TestRepeatedEndNamesTheFiles(t *testing.T) {
 			play(t, 1, time.Minute, nil, func(r *rig) func() {
 				files, released := &session{name: "files-7"}, -1
 				r.sandbox = files
-				r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+				r.atFinish(func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
 					must(appendEntry(run, journal.KindClose, &journalv1.Close{Outcome: uint32(core.OutcomeFinished), EvidenceRef: "the reply"}))
 					v, err := again(l, run)
 					released = files.released
 					return v, err
-				}
+				})
 				r.add("a", 1)
-				j := r.place(core.LoopSDK, nil)
+				j := r.place(core.LoopEngine, nil)
+				check(r.script.Add(r.says(allDone)))
 				return func() {
-					j.ended(core.OutcomeFinished, core.OrderDone, "open close")
+					j.ended(core.OutcomeFinished, core.OrderDone, "open answer close")
 					if row := j.row(); row.CheckpointRef != "files-7" || released != 1 {
 						t.Errorf("the row names %q, and the sandbox was given back %d times", row.CheckpointRef, released)
 					}
@@ -643,25 +622,26 @@ func TestParkReasons(t *testing.T) {
 		t.Run(why.String(), func(t *testing.T) {
 			play(t, 1, time.Minute, nil, func(r *rig) func() {
 				parked := false
-				r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+				r.atFinish(func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
 					if parked {
 						return l.Finish(context.Background(), run)
 					}
 					parked = true
 					return engine.Parked, l.Park(context.Background(), run, why, due, "a test")
-				}
+				})
 				r.add("a", 1)
 				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
-				j := r.place(core.LoopSDK, nil)
+				j := r.place(core.LoopEngine, nil)
+				check(r.script.Add(r.says(allDone)))
 				if why == core.ParkSubJob { // without an open sub-job the run is due at once
 					check(r.db.AddOrder(runstate.OrderRow{
 						Org: r.org, ID: core.OrderID{9}, State: core.OrderQueued, ParentOrder: j.rc.Order, ParentRun: j.rc.Run,
 						RootOrder: j.rc.Order, Depth: 1,
 					}))
 				}
-				want := "open park open close"
+				want := "open answer park open close" // the answer is in the journal: nobody asks again
 				if why == core.ParkJournalUnavailable || why == core.ParkNoProgress || why == core.ParkHandleUnavailable {
-					want = "open open close"
+					want = "open answer open close"
 				}
 				r.when(j.is(core.RunParked), 10*time.Second, func() {
 					row, o := j.row(), j.order()
@@ -691,7 +671,7 @@ func TestParkReasons(t *testing.T) {
 func TestSubJob(t *testing.T) {
 	play(t, 3, 5*time.Minute, nil, func(r *rig) func() {
 		var parent, child *job
-		r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+		r.atFinish(func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
 			if child != nil {
 				return l.Finish(context.Background(), run)
 			}
@@ -699,13 +679,14 @@ func TestSubJob(t *testing.T) {
 				o.ParentOrder, o.ParentRun, o.RootOrder, o.Depth = parent.rc.Order, parent.rc.Run, parent.rc.Order, 1
 			})
 			return engine.Parked, l.Park(context.Background(), run, core.ParkSubJob, time.Time{}, "a sub-job runs")
-		}
+		})
 		r.add("a", 1)
 		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
 		slow := r.says("set>a")
 		slow.Wait = 30 * time.Second
-		check(r.script.Add(slow, r.says(allDone)))
-		parent = r.place(core.LoopSDK, nil)
+		// The parent says that it is done, and then its sub-job does its two turns.
+		check(r.script.Add(r.says(allDone), slow, r.says(allDone)))
+		parent = r.place(core.LoopEngine, nil)
 		r.when(func() bool { return child != nil && child.is(core.RunEnded)() }, 0, func() {
 			if row := parent.row(); row.State != core.RunParked || row.ParkReason != core.ParkSubJob {
 				t.Errorf("the parent is %s for %s while its sub-job runs", row.State, row.ParkReason)
@@ -714,7 +695,7 @@ func TestSubJob(t *testing.T) {
 		})
 		return func() {
 			child.ended(core.OutcomeFinished, core.OrderDone, "open answer results answer close")
-			parent.ended(core.OutcomeFinished, core.OrderDone, "open park open close")
+			parent.ended(core.OutcomeFinished, core.OrderDone, "open answer park open close")
 			if held := parent.held(); len(held) != 2 || held[0]+held[1] > 10*time.Second {
 				t.Errorf("the parent had its place for %v", held)
 			}
@@ -942,20 +923,21 @@ func TestTheStoreHearsOfEarlierPayments(t *testing.T) {
 func TestDeathAfterResume(t *testing.T) {
 	play(t, 3, 10*time.Minute, nil, func(r *rig) func() {
 		parked := false
-		r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+		r.atFinish(func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
 			if parked {
 				return l.Finish(context.Background(), run)
 			}
 			parked = true
 			return engine.Parked, l.Park(context.Background(), run, core.ParkApproval, time.Time{}, "a test")
-		}
+		})
 		r.add("a", 1)
 		r.w.OnPoint("a", "runstate/BeginRun/answer", kernel.KillHere().OnlyNth(2)) // the first one is the start
 		r.addAfterDeath("b", 2)
 		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
-		j := r.place(core.LoopSDK, nil)
+		j := r.place(core.LoopEngine, nil)
+		check(r.script.Add(r.says(allDone)))
 		r.when(j.is(core.RunParked), 10*time.Second, func() {
-			if got := j.kinds(); got != "open park" {
+			if got := j.kinds(); got != "open answer park" {
 				t.Errorf("the journal of the parked run is %s", got)
 			}
 			j.resume()
@@ -964,7 +946,7 @@ func TestDeathAfterResume(t *testing.T) {
 			if !r.w.Killed("a") {
 				t.Fatal("the first copy lives")
 			}
-			j.ended(core.OutcomeFinished, core.OrderDone, "open park open close")
+			j.ended(core.OutcomeFinished, core.OrderDone, "open answer park open close")
 		}
 	})
 }
@@ -973,7 +955,7 @@ func TestDeathAfterResume(t *testing.T) {
 func TestSecondEnd(t *testing.T) {
 	play(t, 3, time.Minute, nil, func(r *rig) func() {
 		var j *job
-		r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+		r.atFinish(func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
 			ctx := context.Background()
 			if v, err := l.Finish(ctx, run); v != engine.Ended || err != nil {
 				t.Errorf("the run ended with %d and %v", v, err)
@@ -1001,11 +983,12 @@ func TestSecondEnd(t *testing.T) {
 				t.Error("the second end changed something")
 			}
 			return engine.Ended, nil
-		}
+		})
 		r.add("a", 1)
 		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
-		j = r.place(core.LoopSDK, nil)
-		return func() { j.ended(core.OutcomeFinished, core.OrderDone, "open close") }
+		j = r.place(core.LoopEngine, nil)
+		check(r.script.Add(r.says(allDone)))
+		return func() { j.ended(core.OutcomeFinished, core.OrderDone, "open answer close") }
 	})
 }
 

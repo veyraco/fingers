@@ -18,6 +18,9 @@ func join(lines []recordLine) ([]byte, error) {
 	if len(lines) == 0 {
 		return nil, fmt.Errorf("%w: entry without lines", ErrRecord)
 	}
+	if lines[0].Kind == kindReserved {
+		return nil, errReserved
+	}
 	if lines[0].Body != nil {
 		return lines[0].Body, nil
 	}
@@ -68,8 +71,6 @@ func joinBody(lines []recordLine) (proto.Message, error) {
 		return &journalv1.SdkEntries{Sequence: p.Sequence, Entries: p.Entries, OpenCallIds: p.OpenCallIDs}, nil
 	case KindScriptCalls:
 		return joinScriptCalls(orEmpty(lines[0].ScriptCalls))
-	case KindLoopStart:
-		return &journalv1.LoopStart{Notices: joinNotices(orEmpty(lines[0].LoopStart).Notices)}, nil
 	case KindPark:
 		p := orEmpty(lines[0].Park)
 		return &journalv1.Park{

@@ -343,7 +343,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 		default:
 			parked, tookOver, solid = e.Kind == journal.KindPark, false, e.Pos.Epoch
 		}
-		if e.Kind == journal.KindResults || e.Kind == journal.KindLoopStart {
+		if e.Kind == journal.KindResults {
 			p.silent = false
 		}
 		switch m := body.(type) {
@@ -415,8 +415,6 @@ func history(entries []journal.Entry, get load) (*past, error) {
 					add(next, messageBlock(dialect.BlockSteer, s.GetText(), partsOf(s.GetContent())))
 				}
 			}
-		case *journalv1.LoopStart:
-			note(next, m.GetNotices())
 		case *journalv1.Park:
 			clear(p.used)
 			if core.ParkReason(m.GetReason()) == core.ParkQuote {

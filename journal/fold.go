@@ -95,11 +95,17 @@ func before(e Entry) (Pos, error) {
 }
 
 // Load reads a journal and returns its one chain with every body plain, and the position of
-// its last entry: what a holder rebuilds a run from (FG27).
+// its last entry: what a holder rebuilds a run from (FG27). A journal with an accepted entry of the reserved kind 12 is
+// refused as a whole, before a body is opened: no part of it is run.
 func Load(ctx context.Context, st Store, s Sealer, ref Ref) ([]Entry, Pos, error) {
 	accepted, last, err := loadSealed(ctx, st, s, ref)
 	if err != nil {
 		return nil, Pos{}, err
+	}
+	for _, e := range accepted {
+		if e.Kind == kindReserved {
+			return nil, Pos{}, fmt.Errorf("%w at %s", errReserved, e.Pos)
+		}
 	}
 	for i := range accepted {
 		if accepted[i].Body, err = openBody(s, ref, accepted[i]); err != nil {

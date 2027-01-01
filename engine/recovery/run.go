@@ -322,8 +322,7 @@ func (t *takeover) changes(row *runstate.RunRow) (own []runstate.ChangeRow, err 
 //     (journal.LostPart);
 //   - the row names a later entry than the last one that is there;
 //   - the run has change rows, and its journal does not say that it began;
-//   - a call started, and its answer is not there. An answer is confirmed before its first call starts. This holds for a run with
-//     an external loop too: the engine writes an answer for each of its calls (engine/external.go).
+//   - a call started, and its answer is not there. An answer is confirmed before its first call starts.
 //
 // It reports true as well when nobody can rule this out for a change that must not be made twice: its answer is not there,
 // and its owner says nothing. No answer never means that nothing happened. The rule about such a call is that of the package

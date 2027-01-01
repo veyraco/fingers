@@ -73,8 +73,6 @@ func split(body proto.Message) []recordLine {
 			StartNowMS:  m.GetStartNowMs(), StartSeed: m.GetStartSeed(), StartLocale: m.GetStartLocale(),
 			StartTimeZone: m.GetStartTimeZone(), ElapsedMS: m.GetElapsedMs(),
 		}}}
-	case *journalv1.LoopStart:
-		return []recordLine{{Type: lineMeta, LoopStart: &loopStartPart{Notices: splitNotices(m.GetNotices())}}}
 	case *journalv1.Park:
 		return []recordLine{{Type: lineMeta, Park: &parkPart{
 			Reason:          m.GetReason(),

@@ -3292,55 +3292,6 @@ func (x *ScriptCall) GetCall() *ToolCall {
 	return nil
 }
 
-// LoopStart is entry kind 12: a new loop of a vendor's SDK is about to be started (FG8).
-// It is written before the worker is asked for the first time. The id of the start is the
-// position of the entry, "<epoch>-<number>". Every call in front of it has a result, so a
-// call without one belongs to the last start in front of it.
-type LoopStart struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The notices that the prompt of this start tells the loop and that no entry in front has.
-	Notices       []*Notice `protobuf:"bytes,1,rep,name=notices,proto3" json:"notices,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *LoopStart) Reset() {
-	*x = LoopStart{}
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[36]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LoopStart) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LoopStart) ProtoMessage() {}
-
-func (x *LoopStart) ProtoReflect() protoreflect.Message {
-	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[36]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LoopStart.ProtoReflect.Descriptor instead.
-func (*LoopStart) Descriptor() ([]byte, []int) {
-	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{36}
-}
-
-func (x *LoopStart) GetNotices() []*Notice {
-	if x != nil {
-		return x.Notices
-	}
-	return nil
-}
-
 var File_veyra_fingers_journal_v1_journal_proto protoreflect.FileDescriptor
 
 const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
@@ -3610,9 +3561,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"ScriptCall\x12\x1f\n" +
 	"\vexternal_id\x18\x01 \x01(\tR\n" +
 	"externalId\x126\n" +
-	"\x04call\x18\x02 \x01(\v2\".veyra.fingers.journal.v1.ToolCallR\x04call\"G\n" +
-	"\tLoopStart\x12:\n" +
-	"\anotices\x18\x01 \x03(\v2 .veyra.fingers.journal.v1.NoticeR\anotices*r\n" +
+	"\x04call\x18\x02 \x01(\v2\".veyra.fingers.journal.v1.ToolCallR\x04call*r\n" +
 	"\n" +
 	"OpenReason\x12\x1b\n" +
 	"\x17OPEN_REASON_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -3648,7 +3597,7 @@ func file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP() []byte {
 }
 
 var file_veyra_fingers_journal_v1_journal_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_veyra_fingers_journal_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_veyra_fingers_journal_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_veyra_fingers_journal_v1_journal_proto_goTypes = []any{
 	(OpenReason)(0),               // 0: veyra.fingers.journal.v1.OpenReason
 	(NoticeKind)(0),               // 1: veyra.fingers.journal.v1.NoticeKind
@@ -3688,8 +3637,7 @@ var file_veyra_fingers_journal_v1_journal_proto_goTypes = []any{
 	(*SessionEntry)(nil),          // 35: veyra.fingers.journal.v1.SessionEntry
 	(*ScriptCalls)(nil),           // 36: veyra.fingers.journal.v1.ScriptCalls
 	(*ScriptCall)(nil),            // 37: veyra.fingers.journal.v1.ScriptCall
-	(*LoopStart)(nil),             // 38: veyra.fingers.journal.v1.LoopStart
-	(*timestamppb.Timestamp)(nil), // 39: google.protobuf.Timestamp
+	(*timestamppb.Timestamp)(nil), // 38: google.protobuf.Timestamp
 }
 var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	0,  // 0: veyra.fingers.journal.v1.Open.reason:type_name -> veyra.fingers.journal.v1.OpenReason
@@ -3715,9 +3663,9 @@ var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	23, // 20: veyra.fingers.journal.v1.Compacted.changes:type_name -> veyra.fingers.journal.v1.MadeChange
 	22, // 21: veyra.fingers.journal.v1.Compacted.calls:type_name -> veyra.fingers.journal.v1.ModelCall
 	7,  // 22: veyra.fingers.journal.v1.ModelCall.usage:type_name -> veyra.fingers.journal.v1.Usage
-	39, // 23: veyra.fingers.journal.v1.Park.due_at:type_name -> google.protobuf.Timestamp
+	38, // 23: veyra.fingers.journal.v1.Park.due_at:type_name -> google.protobuf.Timestamp
 	32, // 24: veyra.fingers.journal.v1.Close.totals:type_name -> veyra.fingers.journal.v1.Totals
-	39, // 25: veyra.fingers.journal.v1.Close.due_at:type_name -> google.protobuf.Timestamp
+	38, // 25: veyra.fingers.journal.v1.Close.due_at:type_name -> google.protobuf.Timestamp
 	28, // 26: veyra.fingers.journal.v1.Close.report:type_name -> veyra.fingers.journal.v1.RunReport
 	31, // 27: veyra.fingers.journal.v1.Close.failure:type_name -> veyra.fingers.journal.v1.Failure
 	29, // 28: veyra.fingers.journal.v1.RunReport.model_use:type_name -> veyra.fingers.journal.v1.ModelLine
@@ -3725,16 +3673,15 @@ var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	35, // 30: veyra.fingers.journal.v1.SessionEntries.entries:type_name -> veyra.fingers.journal.v1.SessionEntry
 	34, // 31: veyra.fingers.journal.v1.SessionEntries.pictures:type_name -> veyra.fingers.journal.v1.SessionPicture
 	6,  // 32: veyra.fingers.journal.v1.SessionPicture.image:type_name -> veyra.fingers.journal.v1.ImageRef
-	39, // 33: veyra.fingers.journal.v1.SessionEntry.at:type_name -> google.protobuf.Timestamp
+	38, // 33: veyra.fingers.journal.v1.SessionEntry.at:type_name -> google.protobuf.Timestamp
 	37, // 34: veyra.fingers.journal.v1.ScriptCalls.calls:type_name -> veyra.fingers.journal.v1.ScriptCall
 	17, // 35: veyra.fingers.journal.v1.ScriptCalls.results:type_name -> veyra.fingers.journal.v1.CallResult
 	15, // 36: veyra.fingers.journal.v1.ScriptCall.call:type_name -> veyra.fingers.journal.v1.ToolCall
-	8,  // 37: veyra.fingers.journal.v1.LoopStart.notices:type_name -> veyra.fingers.journal.v1.Notice
-	38, // [38:38] is the sub-list for method output_type
-	38, // [38:38] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	37, // [37:37] is the sub-list for method output_type
+	37, // [37:37] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_veyra_fingers_journal_v1_journal_proto_init() }
@@ -3764,7 +3711,7 @@ func file_veyra_fingers_journal_v1_journal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_veyra_fingers_journal_v1_journal_proto_rawDesc), len(file_veyra_fingers_journal_v1_journal_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   37,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

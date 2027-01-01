@@ -41,9 +41,6 @@ func (h Hooks) withDefaults(state func(Run) runstate.Store, random io.Reader) Ho
 	if h.Sandbox == nil {
 		h.Sandbox = noSandbox{}
 	}
-	if h.External == nil {
-		h.External = noExternal{}
-	}
 	if h.Calls == nil {
 		h.Calls = noCallHook{}
 	}
@@ -169,29 +166,6 @@ func (noSandbox) EndOfTurn(context.Context, Run) error { return nil }
 
 // Release implements SandboxSession. The files that the row names stay the files of the run.
 func (noSandbox) Release(_ context.Context, r Run) (string, error) { return r.Row().CheckpointRef, nil }
-
-// noExternal stands for a copy that serves no loop of a provider's SDK.
-type noExternal struct{}
-
-// Run implements ExternalLoopServer.
-func (noExternal) Run(context.Context, ExternalRun) (Verdict, error) {
-	return Parked, notBuilt("the loop of a provider's SDK")
-}
-
-// ToolCall implements ExternalLoopServer.
-func (noExternal) ToolCall(context.Context, ExternalRun, ExternalCall) (ExternalResult, error) {
-	return ExternalResult{Stop: true}, notBuilt("the loop of a provider's SDK")
-}
-
-// Mirror implements ExternalLoopServer.
-func (noExternal) Mirror(context.Context, ExternalRun, ExternalBatch) (uint64, error) {
-	return 0, notBuilt("the loop of a provider's SDK")
-}
-
-// End implements ExternalLoopServer.
-func (noExternal) End(context.Context, ExternalRun, ExternalOutcome) error {
-	return notBuilt("the loop of a provider's SDK")
-}
 
 // noCallHook lets every call run.
 type noCallHook struct{}

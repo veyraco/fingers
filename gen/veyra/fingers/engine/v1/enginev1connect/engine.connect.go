@@ -2,8 +2,8 @@
 //
 // Connect RPC over HTTP/2 with Protobuf. The callers are programs of the host that runs
 // the engine, checked by their identity: whoever places runs and stores messages for them
-// calls Wake; whoever carries tool calls from a sandbox or an SDK loop calls the three
-// external operations; operators call Describe. The engine has no door for end users.
+// calls Wake; whoever carries the tool calls of a sandbox script calls ExternalToolCall;
+// operators call Describe. The engine has no door for end users.
 //
 // Ids are 16 raw bytes. A change to this file is a contract change: it goes through a
 // proposal in docs/notes/.
@@ -48,12 +48,6 @@ const (
 	// EngineServiceExternalToolCallProcedure is the fully-qualified name of the EngineService's
 	// ExternalToolCall RPC.
 	EngineServiceExternalToolCallProcedure = "/veyra.fingers.engine.v1.EngineService/ExternalToolCall"
-	// EngineServiceMirrorSessionProcedure is the fully-qualified name of the EngineService's
-	// MirrorSession RPC.
-	EngineServiceMirrorSessionProcedure = "/veyra.fingers.engine.v1.EngineService/MirrorSession"
-	// EngineServiceEndExternalLoopProcedure is the fully-qualified name of the EngineService's
-	// EndExternalLoop RPC.
-	EngineServiceEndExternalLoopProcedure = "/veyra.fingers.engine.v1.EngineService/EndExternalLoop"
 	// EngineServiceDescribeProcedure is the fully-qualified name of the EngineService's Describe RPC.
 	EngineServiceDescribeProcedure = "/veyra.fingers.engine.v1.EngineService/Describe"
 )
@@ -67,16 +61,10 @@ type EngineServiceClient interface {
 	// says how fast a stop acts.
 	Wake(context.Context, *connect.Request[v1.WakeRequest]) (*connect.Response[v1.WakeResponse], error)
 	// ExternalToolCall is the tool call of a script in the sandbox (TL18 caps the calls
-	// of one script) or of the SDK loop (FG8). It is planned, recorded and executed exactly
-	// like a call of the engine's own loop; external_call_id makes a repeated request
-	// return the first result.
+	// of one script). It is planned, recorded and executed exactly like a call of the
+	// engine's own loop; external_call_id makes a repeated request return the first
+	// result.
 	ExternalToolCall(context.Context, *connect.Request[v1.ExternalToolCallRequest]) (*connect.Response[v1.ExternalToolCallResponse], error)
-	// MirrorSession hands the engine the session entries of the SDK loop; they become
-	// "sdk" journal entries, from which a later attempt resumes (FG8).
-	MirrorSession(context.Context, *connect.Request[v1.MirrorSessionRequest]) (*connect.Response[v1.MirrorSessionResponse], error)
-	// EndExternalLoop reports that the SDK loop finished; the engine runs the proof
-	// check and closes the attempt.
-	EndExternalLoop(context.Context, *connect.Request[v1.EndExternalLoopRequest]) (*connect.Response[v1.EndExternalLoopResponse], error)
 	// Describe shows the state of the copy to operators.
 	Describe(context.Context, *connect.Request[v1.DescribeRequest]) (*connect.Response[v1.DescribeResponse], error)
 }
@@ -104,18 +92,6 @@ func NewEngineServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(engineServiceMethods.ByName("ExternalToolCall")),
 			connect.WithClientOptions(opts...),
 		),
-		mirrorSession: connect.NewClient[v1.MirrorSessionRequest, v1.MirrorSessionResponse](
-			httpClient,
-			baseURL+EngineServiceMirrorSessionProcedure,
-			connect.WithSchema(engineServiceMethods.ByName("MirrorSession")),
-			connect.WithClientOptions(opts...),
-		),
-		endExternalLoop: connect.NewClient[v1.EndExternalLoopRequest, v1.EndExternalLoopResponse](
-			httpClient,
-			baseURL+EngineServiceEndExternalLoopProcedure,
-			connect.WithSchema(engineServiceMethods.ByName("EndExternalLoop")),
-			connect.WithClientOptions(opts...),
-		),
 		describe: connect.NewClient[v1.DescribeRequest, v1.DescribeResponse](
 			httpClient,
 			baseURL+EngineServiceDescribeProcedure,
@@ -129,8 +105,6 @@ func NewEngineServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 type engineServiceClient struct {
 	wake             *connect.Client[v1.WakeRequest, v1.WakeResponse]
 	externalToolCall *connect.Client[v1.ExternalToolCallRequest, v1.ExternalToolCallResponse]
-	mirrorSession    *connect.Client[v1.MirrorSessionRequest, v1.MirrorSessionResponse]
-	endExternalLoop  *connect.Client[v1.EndExternalLoopRequest, v1.EndExternalLoopResponse]
 	describe         *connect.Client[v1.DescribeRequest, v1.DescribeResponse]
 }
 
@@ -142,16 +116,6 @@ func (c *engineServiceClient) Wake(ctx context.Context, req *connect.Request[v1.
 // ExternalToolCall calls veyra.fingers.engine.v1.EngineService.ExternalToolCall.
 func (c *engineServiceClient) ExternalToolCall(ctx context.Context, req *connect.Request[v1.ExternalToolCallRequest]) (*connect.Response[v1.ExternalToolCallResponse], error) {
 	return c.externalToolCall.CallUnary(ctx, req)
-}
-
-// MirrorSession calls veyra.fingers.engine.v1.EngineService.MirrorSession.
-func (c *engineServiceClient) MirrorSession(ctx context.Context, req *connect.Request[v1.MirrorSessionRequest]) (*connect.Response[v1.MirrorSessionResponse], error) {
-	return c.mirrorSession.CallUnary(ctx, req)
-}
-
-// EndExternalLoop calls veyra.fingers.engine.v1.EngineService.EndExternalLoop.
-func (c *engineServiceClient) EndExternalLoop(ctx context.Context, req *connect.Request[v1.EndExternalLoopRequest]) (*connect.Response[v1.EndExternalLoopResponse], error) {
-	return c.endExternalLoop.CallUnary(ctx, req)
 }
 
 // Describe calls veyra.fingers.engine.v1.EngineService.Describe.
@@ -168,16 +132,10 @@ type EngineServiceHandler interface {
 	// says how fast a stop acts.
 	Wake(context.Context, *connect.Request[v1.WakeRequest]) (*connect.Response[v1.WakeResponse], error)
 	// ExternalToolCall is the tool call of a script in the sandbox (TL18 caps the calls
-	// of one script) or of the SDK loop (FG8). It is planned, recorded and executed exactly
-	// like a call of the engine's own loop; external_call_id makes a repeated request
-	// return the first result.
+	// of one script). It is planned, recorded and executed exactly like a call of the
+	// engine's own loop; external_call_id makes a repeated request return the first
+	// result.
 	ExternalToolCall(context.Context, *connect.Request[v1.ExternalToolCallRequest]) (*connect.Response[v1.ExternalToolCallResponse], error)
-	// MirrorSession hands the engine the session entries of the SDK loop; they become
-	// "sdk" journal entries, from which a later attempt resumes (FG8).
-	MirrorSession(context.Context, *connect.Request[v1.MirrorSessionRequest]) (*connect.Response[v1.MirrorSessionResponse], error)
-	// EndExternalLoop reports that the SDK loop finished; the engine runs the proof
-	// check and closes the attempt.
-	EndExternalLoop(context.Context, *connect.Request[v1.EndExternalLoopRequest]) (*connect.Response[v1.EndExternalLoopResponse], error)
 	// Describe shows the state of the copy to operators.
 	Describe(context.Context, *connect.Request[v1.DescribeRequest]) (*connect.Response[v1.DescribeResponse], error)
 }
@@ -201,18 +159,6 @@ func NewEngineServiceHandler(svc EngineServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(engineServiceMethods.ByName("ExternalToolCall")),
 		connect.WithHandlerOptions(opts...),
 	)
-	engineServiceMirrorSessionHandler := connect.NewUnaryHandler(
-		EngineServiceMirrorSessionProcedure,
-		svc.MirrorSession,
-		connect.WithSchema(engineServiceMethods.ByName("MirrorSession")),
-		connect.WithHandlerOptions(opts...),
-	)
-	engineServiceEndExternalLoopHandler := connect.NewUnaryHandler(
-		EngineServiceEndExternalLoopProcedure,
-		svc.EndExternalLoop,
-		connect.WithSchema(engineServiceMethods.ByName("EndExternalLoop")),
-		connect.WithHandlerOptions(opts...),
-	)
 	engineServiceDescribeHandler := connect.NewUnaryHandler(
 		EngineServiceDescribeProcedure,
 		svc.Describe,
@@ -225,10 +171,6 @@ func NewEngineServiceHandler(svc EngineServiceHandler, opts ...connect.HandlerOp
 			engineServiceWakeHandler.ServeHTTP(w, r)
 		case EngineServiceExternalToolCallProcedure:
 			engineServiceExternalToolCallHandler.ServeHTTP(w, r)
-		case EngineServiceMirrorSessionProcedure:
-			engineServiceMirrorSessionHandler.ServeHTTP(w, r)
-		case EngineServiceEndExternalLoopProcedure:
-			engineServiceEndExternalLoopHandler.ServeHTTP(w, r)
 		case EngineServiceDescribeProcedure:
 			engineServiceDescribeHandler.ServeHTTP(w, r)
 		default:
@@ -246,14 +188,6 @@ func (UnimplementedEngineServiceHandler) Wake(context.Context, *connect.Request[
 
 func (UnimplementedEngineServiceHandler) ExternalToolCall(context.Context, *connect.Request[v1.ExternalToolCallRequest]) (*connect.Response[v1.ExternalToolCallResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("veyra.fingers.engine.v1.EngineService.ExternalToolCall is not implemented"))
-}
-
-func (UnimplementedEngineServiceHandler) MirrorSession(context.Context, *connect.Request[v1.MirrorSessionRequest]) (*connect.Response[v1.MirrorSessionResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("veyra.fingers.engine.v1.EngineService.MirrorSession is not implemented"))
-}
-
-func (UnimplementedEngineServiceHandler) EndExternalLoop(context.Context, *connect.Request[v1.EndExternalLoopRequest]) (*connect.Response[v1.EndExternalLoopResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("veyra.fingers.engine.v1.EngineService.EndExternalLoop is not implemented"))
 }
 
 func (UnimplementedEngineServiceHandler) Describe(context.Context, *connect.Request[v1.DescribeRequest]) (*connect.Response[v1.DescribeResponse], error) {

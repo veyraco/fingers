@@ -1,5 +1,7 @@
 # FX-34, part 2: the conformance kit for a worker of the external loop
 
+**The external loop has been removed since ([FX-142](FX-142.md)). This page is the record of what was built then; links to its files lead nowhere.**
+
 ## What was built
 
 | File | Holds |

@@ -221,7 +221,7 @@ func TestCommandCallForARunThatIsNotHere(t *testing.T) {
 		})
 		return func() {
 			for what, err := range map[string]error{"held shard": held, "unknown run": unknown} {
-				if !errors.Is(err, ErrNoCommand) || errors.Is(err, ErrNoLoop) {
+				if !errors.Is(err, ErrNoCommand) {
 					t.Errorf("%s: %v", what, err)
 				}
 			}

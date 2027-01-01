@@ -70,7 +70,7 @@ const (
 	// OriginSandboxScript is a call made by a script in the sandbox; TL18 caps the calls
 	// of one script.
 	OriginSandboxScript CallOrigin = 2
-	// OriginSDKLoop is a call of the loop of a vendor's SDK (FG8).
+	// OriginSDKLoop is reserved for ever: it was a call of the loop of a vendor's SDK. No part of the engine makes one (FG8).
 	OriginSDKLoop CallOrigin = 3
 	// OriginScript is a question of a script that the tool script__run runs (port.ScriptRunner). It has an ExternalID.
 	OriginScript CallOrigin = 4

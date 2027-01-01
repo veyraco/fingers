@@ -58,6 +58,7 @@ type rig struct {
 	deaf   bool                 // no tool notices the end of its context
 	gap    uint32               // the usual gap between two requests, as the manifests of place name it
 	pools  []port.ManifestPool  // the pool records that the manifests of place come with
+	loop   core.LoopKind        // the loop that the runs of place name, when it is set
 	// defs, when it is set, stands in front of the definitions of every copy that is added after it
 	defs func(port.Definitions) port.Definitions
 	// wrap, when it is set, stands in front of every request family of every copy that is added after it
@@ -427,6 +428,9 @@ func (r *rig) place(change func(o *runstate.OrderRow), models ...port.Connection
 		m = must(fake.Seal(r.org, &doc))
 	}
 	rc := must(r.host.Run(r.ids, r.org, m))
+	if r.loop != 0 {
+		rc.Loop = r.loop
+	}
 	o := runstate.OrderRow{
 		Org: rc.Org, ID: rc.Order, Kind: rc.OrderKind, RunKind: rc.Kind, Priority: rc.Priority, AgentInstallation: rc.Installation,
 		TaskID: rc.Task, StartedBy: rc.StartedBy, PrincipalRef: rc.Principal, ProofKind: core.ProofOutsideEvent,
