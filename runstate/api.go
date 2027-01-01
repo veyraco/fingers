@@ -351,6 +351,10 @@ type OrderRow struct {
 	// outside event or for a person, and no check is called; "delivered in time" cannot be placed without one.
 	DoneCheck      string // the named check
 	DoneParameters []byte // its parameters, JSON
+	// SizeZero says that the size of the order is known to be 0. Whoever places the order sets it and never changes it;
+	// false, also of a host that does not say it, is an order that may have a size. Only a set-up order that says it and
+	// names no check is done without a proof (engine/lifecycle).
+	SizeZero bool
 	// Failures holds the failure of each attempt that failed, oldest first, as EndInput.FailureFingerprint named it: an
 	// attempt that fails like any earlier one of the order is the last (FG16).
 	Failures []string
