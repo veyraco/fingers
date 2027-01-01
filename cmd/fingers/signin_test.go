@@ -263,7 +263,8 @@ func TestStreamCodesOfAPlan(t *testing.T) {
 				parts.signIn = openSignIn
 				errs := &syncText{}
 				err := parts.runTask(t.Context(), cfg, newTerminal(cfg, strings.NewReader(""), &syncText{}, errs))
-				if err == nil || !strings.Contains(err.Error(), want) {
+				// A run that waits for the provider says why in the notes of its retries.
+				if err == nil || !strings.Contains(err.Error()+errs.String(), want) {
 					t.Errorf("the person hears %v and %s", err, errs.String())
 				}
 			})

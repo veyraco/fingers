@@ -17,6 +17,7 @@
 package signin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -185,6 +186,8 @@ func (c *Client) Hide(text []byte) []byte {
 	if s, ok := c.Store.(interface{ stored() []string }); ok {
 		all = append(all, s.stored()...)
 	}
+	// The longest first: a value that begins with another one would keep its end otherwise.
+	slices.SortFunc(all, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
 	out := string(text)
 	for _, secret := range all {
 		out = strings.ReplaceAll(out, secret, "[a key was here]")
