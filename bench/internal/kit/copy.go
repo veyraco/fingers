@@ -25,7 +25,6 @@ import (
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/engine/compact"
 	"github.com/veyraco/fingers/engine/compact/control"
-	"github.com/veyraco/fingers/engine/external"
 	"github.com/veyraco/fingers/engine/lifecycle"
 	"github.com/veyraco/fingers/engine/recovery"
 	"github.com/veyraco/fingers/engine/sandbox"
@@ -69,7 +68,7 @@ type Setup struct {
 	Owner   func(shard.Owner) shard.Owner                // stands between the keeper of the shards and the engine
 	Keep    bool                                         // journals and objects of ended runs stay
 
-	// Server gives the copy every hook of a product (sandbox, recovery, external loops, the control of the context with the
+	// Server gives the copy every hook of a product (sandbox, recovery, the control of the context with the
 	// saver when Context is nil) and puts it behind its service on a port of this machine: a run is woken through it.
 	Server  bool
 	Plan    int           // the planned runs of a copy; 0: as package shard has it
@@ -228,7 +227,6 @@ func (s *Site) Start(number byte) (*Copy, error) {
 	if in.Server {
 		boxes := sandbox.New(sandbox.Deps{RT: rt, Broker: ports.Sandbox, State: state, Lease: held})
 		life.Sandbox, hooks.Sandbox = boxes, boxes
-		hooks.External = external.New(rt, ports.External, external.Config{})
 	}
 	c.Life = lifecycle.New(life)
 	hooks.Lifecycle = c.Life

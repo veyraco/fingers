@@ -1,8 +1,8 @@
 # Limits and clocks
 
 **This is the one page that states numbers.** Other pages and comments link here. **Status:** the numbers of the packages
-that exist hold today: the loop of a run, its life cycle, the takeover of runs, the engine's side of the sandbox, the
-external loop, managed RPC, the journal, the run store in memory, the leases and claims of `shard`, the request families,
+that exist hold today: the loop of a run, its life cycle, the takeover of runs, the engine's side of the sandbox,
+managed RPC, the journal, the run store in memory, the leases and claims of `shard`, the request families,
 the prompt, tool calls and the check of their arguments, the tools and their host, and compaction and token saving. The
 limits of a run hold as defaults of `engine.Config`. The limit on the tool calls of a script in a sandbox holds since
 [FX-54](../built/FX-54.md).
@@ -283,21 +283,6 @@ These are the numbers of `engine/sandbox`. [sandbox.md](sandbox.md) says what ha
 | The end of a sandbox when its run parks or ends | 60 s in all, guess | `endFor` | A broker that hangs keeps no run from ending |
 | Part of it that is left when the broker is cut off | 5 s, guess | `endRest` | To notice it and to note the seconds |
 | Memory of a run that parked or ended, or has no sandbox | 10 min, guess | `forgetFor` | |
-
-### The external loop
-
-These are the numbers of `engine/external`. `Config` is `external.Config`, and a value there is a default. All of them are
-guesses until runs with a real worker are measured. [external-loop.md](external-loop.md) says what happens at each.
-
-| Number | Value | Where |
-| --- | --- | --- |
-| How long the worker is asked again for a start, or whether the loop runs, while it gives errors | 1 min | `Config.StartFor` |
-| Longest `Start`, `Stop` or `Running` | 10 s | `Config.CallFor` |
-| Time that a loop has to end after it was told to stop, and how long a `Stop` that failed is repeated | 10 s | `Config.EndFor` |
-| Time without a request after which the worker is asked whether the loop still runs | 5 min | `Config.Quiet` |
-| Pause before a worker that gave an error is asked again | 1 s, doubling up to 15 s | `pauseFrom`, `pauseTo` |
-| How often a request that waits for its answer looks whether its caller has given up | 1 s | `askLook` |
-| Time without an answer after which a worker ends a loop by itself | 15 min | The worker, rule 2 of "What the worker has to keep" |
 
 ### Managed RPC
 

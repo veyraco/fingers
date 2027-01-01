@@ -18,12 +18,12 @@ A turn makes two writes: the model's answer, before any tool that changes someth
 | 4 | steer | The stop and steer messages that were applied |
 | 5 | compacted | The summary and the facts added by code |
 | 6 | flags | "Private data was read" and the hosts reached; or, alone, how many machines were replaced |
-| 7 | sdk | One batch of opaque session entries of a vendor's SDK, and the calls whose results it does not hold |
+| 7 | sdk | One batch of opaque session entries of a vendor's SDK, and the calls whose results it does not hold. Nothing writes it any more; it is still read |
 | 8 | park | Reason, due time, saved files |
 | 9 | close | Outcome, evidence, totals, what the rows of the run and its order get in the step after it, and the numbers, the limit and the failure that the end hands over |
 | 10 | session | Session entries kept byte for byte, and the large pictures that were taken out of them |
 | 11 | script_calls | Tool calls that code in the sandbox or a script made while a call of the model ran, and their results; they stand under the turn and number of that call |
-| 12 | loop_start | The start of an external loop, written before it is sent; its position is the id of the start. The notices of its prompt |
+| 12 | (reserved) | Reserved for ever: it was the start of an external loop. A journal that holds an accepted entry of this kind is refused with an error when it is read, and nothing of it is run or changed. No new kind takes the number |
 
 The transcript is neutral, so a run can go on with a model of another request family. Images are references: the
 bytes are stored once per run under their hash.
@@ -234,7 +234,7 @@ there are several, each of them says how many in `lines`, so a lost or repeated 
 
 | Type | Comes from | Holds |
 | --- | --- | --- |
-| `meta` | the header; kinds 1, 3, 6, 7, 8, 10, 11, 12 | What is not conversation: `open`, `results`, `flags`, `sdk`, `park`, `session`, `script_calls` or `loop_start` |
+| `meta` | the header; kinds 1, 3, 6, 7, 8, 10, 11 | What is not conversation: `open`, `results`, `flags`, `sdk`, `park`, `session` or `script_calls` |
 | `message` | kinds 1 and 2 | The memory core, the order, and each answer of the model |
 | `tool_call` | kind 2 | One call. The answer marks its place with a part of the type `tool_call`, in the same order |
 | `tool_result` | kind 3 | One result. Kind 3 adds a `meta` line when flags or notices came with the results |

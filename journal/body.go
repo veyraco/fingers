@@ -9,6 +9,9 @@ import (
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 )
 
+// kindReserved is the number that no kind takes (api.go). It has no body: none is written and none is read.
+const kindReserved Kind = 12
+
 // String returns the name of the kind, as journal.md lists it.
 func (k Kind) String() string {
 	switch k {
@@ -34,8 +37,6 @@ func (k Kind) String() string {
 		return "session"
 	case KindScriptCalls:
 		return "script_calls"
-	case KindLoopStart:
-		return "loop_start"
 	}
 	return "kind " + strconv.Itoa(int(k))
 }
@@ -65,8 +66,6 @@ func newBody(kind Kind) proto.Message {
 		return new(journalv1.SessionEntries)
 	case KindScriptCalls:
 		return new(journalv1.ScriptCalls)
-	case KindLoopStart:
-		return new(journalv1.LoopStart)
 	}
 	return nil
 }
@@ -74,6 +73,9 @@ func newBody(kind Kind) proto.Message {
 // EncodeBody returns the plain body of an entry: body as Protobuf, the same bytes for the
 // same message. It refuses a message that does not belong to the kind.
 func EncodeBody(kind Kind, body proto.Message) ([]byte, error) {
+	if kind == kindReserved {
+		return nil, errReserved
+	}
 	want := newBody(kind)
 	if want == nil {
 		return nil, fmt.Errorf("%w: %s", ErrBody, kind)
@@ -87,6 +89,9 @@ func EncodeBody(kind Kind, body proto.Message) ([]byte, error) {
 // DecodeBody reads a plain body as the message of its kind. Fields that a newer version
 // added are kept as unknown fields.
 func DecodeBody(kind Kind, plain []byte) (proto.Message, error) {
+	if kind == kindReserved {
+		return nil, errReserved
+	}
 	body := newBody(kind)
 	if body == nil {
 		return nil, fmt.Errorf("%w: %s", ErrBody, kind)

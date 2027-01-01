@@ -78,9 +78,8 @@ const (
 	// KindScriptCalls has the tool calls that code in the sandbox made while a call of the model ran, and their results
 	// (TL18). The model saw none of them, so they are no part of the conversation.
 	KindScriptCalls Kind = 11
-	// KindLoopStart is the start of an external loop (FG8). It is written before the worker is asked to start one, and its
-	// position is the id of the start.
-	KindLoopStart Kind = 12
+	// The number 12 is reserved for ever and no kind takes it: it was the start of the loop of a vendor's SDK. A journal
+	// that holds an entry of it is refused when it is read (FG8, FG27).
 )
 
 // MaxEntryBytes is the largest sealed body of one entry (FG34). A larger tool result becomes an object and the entry carries its reference (FG34).

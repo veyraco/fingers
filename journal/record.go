@@ -60,10 +60,13 @@ type recordLine struct {
 	SDK        *sdkPart        `json:"sdk,omitempty"`
 	Park       *parkPart       `json:"park,omitempty"`
 	Session    *sessionPart    `json:"session,omitempty"`
-	LoopStart  *loopStartPart  `json:"loop_start,omitempty"`
 	Close      *closePart      `json:"close,omitempty"`
 
 	ScriptCalls *scriptCallsPart `json:"script_calls,omitempty"`
+
+	// LoopStart is the content of an entry of the reserved kind 12. It is declared only so that a line that has it is
+	// read and then refused by its kind, and not as a field that nobody knows.
+	LoopStart json.RawMessage `json:"loop_start,omitempty"`
 }
 
 // recordHeader is the payload of the first line.

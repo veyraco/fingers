@@ -184,7 +184,7 @@ func serve(cfg config, s *server.Server, log *slog.Logger) (func() error, error)
 		if err != nil {
 			return nil, errors.Join(err, stop())
 		}
-		// There is no limit on writing: a tool call of an external loop answers when the tool is done.
+		// There is no limit on writing: a tool call of a script answers when the tool is done.
 		srv := &http.Server{Handler: onlyThisMachine(door.handler), ReadHeaderTimeout: headersFor, Protocols: protocols}
 		open = append(open, srv)
 		go func() {

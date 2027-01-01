@@ -62,8 +62,7 @@ type shardRuns struct {
 
 // leftRun is what the copy knows of such a run, for the case that the shard is kept.
 type leftRun struct {
-	began  time.Duration // since when it had its place
-	stayed bool          // it only gave its place up for the next holder, and nothing of it was ended
+	began time.Duration // since when it had its place
 }
 
 // New returns the engine of a copy. It begins suspended and without a shard; shard.Keeper gives it both.
@@ -329,7 +328,6 @@ func (e *Engine) start(s *shardRuns, a *actor) bool {
 			delete(s.left, a.ref)
 			if a.taken == nil && a.row.State == core.RunRunning {
 				a.began = left.began // its interval in the store is still the same one, so its time goes on counting (FG45)
-				a.stayed = left.stayed
 			}
 		}
 		if s.adopting {
@@ -350,7 +348,7 @@ func (e *Engine) gone(a *actor) {
 	delete(a.shard.actors, a.ref)
 	a.shard.tasks--
 	if a.shard.leaving || a.leaves { // Keep can come between the moment at which the run saw it and this one
-		a.shard.left[a.ref] = leftRun{began: a.began, stayed: a.gaveUp}
+		a.shard.left[a.ref] = leftRun{began: a.began}
 	}
 }
 

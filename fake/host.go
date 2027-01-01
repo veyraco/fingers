@@ -16,7 +16,6 @@ type Host struct {
 	Definitions *Definitions
 	Memory      *Memory
 	Sandboxes   *Sandboxes
-	External    *External
 	Objects     *Objects
 	KeyRing     *KeyRing
 	Tokens      *Tokens
@@ -40,7 +39,6 @@ type Ports struct {
 	Definitions port.Definitions
 	Memory      port.MemoryCore
 	Sandbox     port.SandboxBroker
-	External    port.ExternalLoop
 	Objects     port.Objects
 	KeyRing     port.KeyRing
 	Tokens      port.Tokens
@@ -65,7 +63,7 @@ func NewHost(rt core.Runtime, model Model, tools ...Tool) (*Host, error) {
 	}
 	return &Host{
 		Model: model, Owner: owner, Tools: gateway, Definitions: NewDefinitions(gateway), Memory: NewMemory(),
-		Sandboxes: NewSandboxes(rt), External: NewExternal(rt), Objects: NewObjects(), KeyRing: NewKeyRing(),
+		Sandboxes: NewSandboxes(rt), Objects: NewObjects(), KeyRing: NewKeyRing(),
 		Tokens: NewTokens(5 * time.Minute), Access: NewAccess(), Proofs: NewProofs(), Live: NewLive(256),
 		Records: NewRecords(), Updates: NewUpdates(), Tenancy: NewTenancy(1),
 	}, nil
@@ -75,7 +73,7 @@ func NewHost(rt core.Runtime, model Model, tools ...Tool) (*Host, error) {
 func (h *Host) Connect(rt core.Runtime) Ports {
 	return Ports{
 		Model: h.Model.Connect(rt), Tools: h.Tools.Connect(rt), Definitions: h.Definitions.Connect(rt),
-		Memory: h.Memory.Connect(rt), Sandbox: h.Sandboxes.Connect(rt), External: h.External.Connect(rt),
+		Memory: h.Memory.Connect(rt), Sandbox: h.Sandboxes.Connect(rt),
 		Objects: h.Objects.Connect(rt), KeyRing: h.KeyRing.Connect(rt), Tokens: h.Tokens.Connect(rt),
 		Access: h.Access.Connect(rt), Proof: h.Proofs.Connect(rt), Live: h.Live.Connect(rt),
 		Records: h.Records.Connect(rt), Updates: h.Updates.Connect(rt), Tenancy: h.Tenancy.Connect(rt),

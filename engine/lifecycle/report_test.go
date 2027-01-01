@@ -134,20 +134,19 @@ func TestReportOfAnOldEntry(t *testing.T) {
 // Every repeat of an end hands over the same bytes, although it reads them from the close entry and not from the run.
 func TestRepeatedEndHandsOverTheSame(t *testing.T) {
 	play(t, 3, time.Minute, nil, func(r *rig) func() {
-		r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
+		r.atFinish(func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
 			ctx := context.Background()
-			usage := &journalv1.Usage{Input: 100, Output: 10, Reasoning: 2}
-			must(appendEntry(run, journal.KindAnswer, answered(1, "small", usage, called(1, "set"), called(2, "look"))))
 			for range 2 {
 				if v, err := l.Finish(ctx, run); v != engine.Ended || err != nil {
 					t.Errorf("the run ended with %d and %v", v, err)
 				}
 			}
 			return engine.Ended, nil
-		}
+		})
 		r.add("a", 1)
 		check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
-		r.place(core.LoopSDK, nil)
+		r.place(core.LoopEngine, nil)
+		check(r.script.Add(r.says("set>a", "look>1"), r.says(allDone)))
 		return func() {
 			if len(r.ends) != 2 {
 				t.Fatalf("%d ends", len(r.ends))
@@ -222,27 +221,26 @@ func TestEndOfAFailedRunHandsOverItsNumbers(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 3, time.Minute, nil, func(r *rig) func() {
-				r.sdk = func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
-					usage := &journalv1.Usage{Input: 100, Output: 10}
-					must(appendEntry(run, journal.KindAnswer, answered(1, "small", usage, called(1, "set"))))
+				r.atFinish(func(l *Lifecycle, run engine.Run) (engine.Verdict, error) {
 					for range 2 {
 						if v, err := l.Fail(context.Background(), run, c.cause); v != engine.Ended || err != nil {
 							t.Errorf("the run ended with %d and %v", v, err)
 						}
 					}
 					return engine.Ended, nil
-				}
+				})
 				r.add("a", 1)
-				r.place(core.LoopSDK, nil)
+				r.place(core.LoopEngine, nil)
+				check(r.script.Add(r.says("set>a"), r.says(allDone))) // two calls of the model, 100 tokens in at each
 				return func() {
 					if len(r.ends) != 2 {
 						t.Fatalf("%d ends", len(r.ends))
 					}
 					first := r.ends[0]
-					if first.Totals == nil || *first.Totals != (runstate.RunTotals{Turns: 1, ToolCalls: 1}) {
+					if first.Totals == nil || *first.Totals != (runstate.RunTotals{Turns: 2, ToolCalls: 1}) {
 						t.Errorf("the totals are %+v", first.Totals)
 					}
-					if len(first.ModelUse) != 1 || first.ModelUse[0].Input != 100 || first.ModelUse[0].Calls != 1 {
+					if len(first.ModelUse) != 1 || first.ModelUse[0].Input != 200 || first.ModelUse[0].Calls != 2 {
 						t.Errorf("the use of models is %s", encoded(first.ModelUse))
 					}
 					if first.Limit != c.limit || encoded(first.Failure) != encoded(c.failure) {

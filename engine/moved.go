@@ -158,7 +158,7 @@ func (a *actor) Moved(c port.ConnectionRef, pool port.PoolRecord) error {
 		return fmt.Errorf("engine: the manifest of the run does not name the model %q of connection %s", c.Model, c.Connection)
 	}
 	a.keepPool(c, pool)
-	if c != a.conn || a.out != nil {
+	if c != a.conn {
 		return nil
 	}
 	p, err := a.conversation()

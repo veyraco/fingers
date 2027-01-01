@@ -10,7 +10,7 @@ Decisions: FG11, FG15, FG28 to FG30, FG33, FG41, FG42, FG45, FG48, FG50, FG55, F
 
 Every run belongs to one run shard. The admission of a run computes it once, `core.ShardOf(run id, number of shards)`,
 and stores it in the run's row. Everything later takes the shard from the row or from the call, never from the number:
-a wake names it (`WakeRequest.run_shard`), an approval and a request of an external loop find the run that is here or
+a wake names it (`WakeRequest.run_shard`), an approval and the tool call of a script find the run that is here or
 read its row, and the journal sweep reads the row. So a run keeps its shard when the number of shards grows. Nothing in
 this repository grows it. An engine copy holds whole shards and is the only writer of their runs.
 
@@ -142,8 +142,6 @@ fence, the store has heard of nothing, and the epoch stays. The runs begin turns
 - **Only while the lease is proven.** A copy that has stopped takes nothing back until it may act again.
 - **Never in a copy that ends.** `Drain` gives everything away, also a shard that it was giving away to even out the load
   before. Its own limit is the 60 s above.
-- **A loop outside goes on.** The copy takes the last start from the journal and goes on with the loop that runs, as a next
-  holder would ([external-loop.md](external-loop.md#when-a-side-goes-away)). No loop is stopped and none is started for it.
 - **Until `Lose` has returned the shard counts as leaving**, so a second `Lose` never begins beside the first. When another copy
   took the shard in that short time, the owner is told again that it is lost.
 
@@ -498,8 +496,8 @@ parked run up and finds this out itself, it gives the run to recovery. In the ep
 end can be written behind a gap; such a run parks. When a person stops a parked run like this, it ends by its row alone,
 and nothing is written in the place of the lost entries.
 
-**A change row without its answer.** One rule holds for every way back into a run, a takeover, a hand-over and a resume, and for
-both loops, the engine's own and an external one; it stands in `engine/internal/unanswered`. A row that says done or unknown
+**A change row without its answer.** One rule holds for every way back into a run, a takeover, a hand-over and a resume; it
+stands in `engine/internal/unanswered`. A row that says done or unknown
 means that a call started, so the run does not go on under its own id. For a row that is only planned the owner is asked first.
 The run goes on when the owner refuses the key. An owner that gives no answer leaves a doubt: a change that must not be made
 twice then counts as unknown, and the run ends as after a loss. The same holds when the tool gateway gives no plan, so that

@@ -76,8 +76,6 @@ type actor struct {
 	pieces *prompt.Pieces // nil while a waiting run gave them up; nothing else holds the conversation
 	core   []byte         // the memory core, read once at the start (FG25)
 
-	out    *external                // set for a run whose loop runs at a worker outside; such a run has no pieces
-	served atomic.Pointer[external] // the same, while requests of the worker are taken
 	// The run keeps no run waiting that is taken up alone any more: it got further, or its task ended.
 	through atomic.Bool
 
@@ -107,8 +105,6 @@ type actor struct {
 	// byRow says that a stop ends the run by its row alone: its journal is not read and no entry is written.
 	byRow  bool
 	leaves bool          // the run saw its shard leaving; the lock of the engine guards it
-	gaveUp bool          // the run ended here with ErrLost: the next holder goes on with it
-	stayed bool          // it gave its place up for a hand-over that was taken back, and goes on here under the same epoch
 	spent  time.Duration // the closed intervals of the order
 	// Time that was lost through a machine of the platform (runstate.SpareRecord.FaultSeconds), in nanoseconds: of spent
 	// over all attempts, and of this run. A repeat adds to both from the task of a tool (repeat.go).
@@ -215,22 +211,17 @@ func (a *actor) life() {
 		verdict, err = a.play()
 		return err
 	})
-	written := true // the journal shows how the work on the run ended
 	switch {
 	case err != nil:
 		a.e.caught(err)
-		cause, last := err, a.last
+		cause := err
 		err = guarded(func() (err error) {
 			verdict, err = a.settle(cause)
 			return err
 		})
 		a.e.caught(err)
-		written, a.gaveUp = a.last != last, errors.Is(err, ErrLost)
 	case verdict == Parked || verdict == Ended:
 		a.release()
-	}
-	if a.out != nil {
-		a.out.settled(err, written)
 	}
 	a.e.count(func(s *Stats) {
 		switch {
@@ -258,8 +249,8 @@ func (a *actor) play() (Verdict, error) {
 		}
 		return Ended, err
 	}
-	if a.rc.Loop == core.LoopSDK {
-		return a.out.drive()
+	if a.rc.Loop == core.LoopSDK { // the number is reserved: the engine has one loop of its own, and no other one runs a job
+		return Ended, notBuilt("the loop of a provider's SDK")
 	}
 	return a.loop.run(a.halt.write)
 }
@@ -485,7 +476,7 @@ func (a *actor) begin() error {
 	if a.taken == nil && !p.begun && slices.ContainsFunc(rows, func(c runstate.ChangeRow) bool { return c.Key.Run == a.ref.Run }) {
 		return a.lostJournal()
 	}
-	if p.begun { // for an external loop too: each of its calls has an answer entry, like those of the engine's own
+	if p.begun {
 		goesOn, err := a.unanswered(p, rows)
 		if err != nil {
 			return err
@@ -501,11 +492,6 @@ func (a *actor) begin() error {
 	a.prepareLoop(rows)
 	for _, digest := range p.repeated {
 		a.loop.tools.Repeated(a.ref.Run, rows, digest)
-	}
-	if a.rc.Loop == core.LoopSDK {
-		if a.out, err = newExternal(a, entries); err != nil {
-			return err
-		}
 	}
 	if !p.begun { // nothing was written, or no more than that somebody had the run
 		return a.start(ctx)
@@ -758,9 +744,6 @@ func (a *actor) start(ctx context.Context) error {
 			return err
 		}
 	}
-	if a.out != nil {
-		return nil
-	}
 	if err := a.connect(a.conn); err != nil {
 		return err
 	}
@@ -822,19 +805,15 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 	if err := a.e.h.Sandbox.Flags(ctx, a, p.private, p.hosts); err != nil {
 		return err
 	}
-	if a.out == nil {
-		last, err := a.resumeLast(ctx, p)
-		if err != nil {
-			return err
-		}
-		if err := a.connect(last); err != nil {
-			return err
-		}
-		if err := a.rebuild(p.blocks); err != nil {
-			return err
-		}
-	} else if p.waits() {
-		a.out.open = p.answer
+	last, err := a.resumeLast(ctx, p)
+	if err != nil {
+		return err
+	}
+	if err := a.connect(last); err != nil {
+		return err
+	}
+	if err := a.rebuild(p.blocks); err != nil {
+		return err
 	}
 	a.loop.turn, a.call = p.turn, p.call
 	if err := a.reconcile(ctx, p, rows); err != nil {
@@ -886,9 +865,7 @@ func (a *actor) lastPair(ctx context.Context, p *past) (port.ConnectionRef, bool
 
 // reconcile looks after the changes that were begun and have no result (FG59). A row under the key of another epoch, or one
 // of which nobody knew what came of it, is settled: what was made gets its result, and the rest may run again under a new
-// key. A row of this epoch is good for asking again, except when the loop runs outside: that one is over, and the next one asks
-// under other ids. When such a run stayed here, its loop may still run and repeats its request. A call that is only planned then
-// waited for a yes and was never sent, so its row stays open for it.
+// key. A row of this epoch is good for asking again.
 //
 // What a change that was made returned is taken from its row when the row has it, and nobody is asked. A change that a
 // person said was not made gets a result that says so (FG33). When nobody can say what became of one change, or what one
@@ -970,16 +947,9 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 			}
 			continue
 		}
-		if a.out == nil && key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
+		if key.Epoch == a.fence.Epoch && row.State != core.ChangeUnknown {
 			// No row of an ended run stays planned: it is closed if the call never runs under this key, as unknown when it
 			// may have been sent.
-			a.commands = append(a.commands, row)
-			if sent {
-				a.doubtful = append(a.doubtful, key)
-			}
-			continue
-		}
-		if a.goesOnOutside() && key.Epoch == a.fence.Epoch && row.State == core.ChangePlanned {
 			a.commands = append(a.commands, row)
 			if sent {
 				a.doubtful = append(a.doubtful, key)
@@ -1098,9 +1068,6 @@ func (a *actor) settleQuestion(
 		map[uint16]bool{row.Key.Call: true}, q.lost, 0)
 }
 
-// goesOnOutside reports whether the loop of the run runs outside and was left running, because the run stayed here.
-func (a *actor) goesOnOutside() bool { return a.stayed && a.out != nil && !a.out.over }
-
 // lostQuestion is a question of a script whose change was made, whose result is lost, and about which a person said that the
 // run goes on (FG33).
 type lostQuestion struct {
@@ -1132,7 +1099,7 @@ func latest(rows []runstate.ChangeRow, key core.ToolKey) bool {
 func waitsFor(entries []journal.Entry) (orders []core.OrderID, err error) {
 	for _, e := range entries {
 		switch e.Kind {
-		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindLoopStart, journal.KindScriptCalls:
+		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindScriptCalls:
 		default:
 			continue
 		}
@@ -1526,7 +1493,7 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 	if err := a.further(); err != nil {
 		return err
 	}
-	if len(an.parts) > 0 && a.out == nil {
+	if len(an.parts) > 0 {
 		if err := a.pieces.Add(*an.block()); err != nil {
 			return err
 		}
@@ -1584,9 +1551,6 @@ func (a *actor) results(ctx context.Context, an *answer, results []callResult) e
 	}
 	if err := a.further(); err != nil {
 		return err
-	}
-	if a.out != nil {
-		a.out.keep(results, notices)
 	}
 	if a.pieces != nil { // a run that was stopped while it waited may have given them up
 		if err := a.pieces.Add(block); err != nil {

@@ -2,8 +2,7 @@
 
 **Status: built: the loop (`engine`), the life cycle of a run (`engine/lifecycle`), taking a run over from another copy
 (`engine/recovery`, see [ownership.md](ownership.md)), the sandbox session (`engine/sandbox`, see [sandbox.md](sandbox.md)),
-compaction (`engine/compact/control`, see [compaction.md](compaction.md)), and the loop of a provider's SDK
-(`engine/external`, see [external-loop.md](external-loop.md)).** Whoever runs the engine gives it these parts. Where one is
+and compaction (`engine/compact/control`, see [compaction.md](compaction.md)).** Whoever runs the engine gives it these parts. Where one is
 missing, the engine does the least that is right and parks a run that needs more, with a note that names the part.
 
 A run is one attempt of a job order (FG9). It works in turns: one model call and the tool calls the model asked for.
@@ -168,8 +167,7 @@ Why an answer ended decides about its calls (GR645, GR670):
    call is handed to its tool (`toolcall.Deps.Start`). Each reading call of a group is asked for at its own start. After a no
    no further call of the answer starts; those that run go to their end, the results that are there are written, and the run parks.
    The other calls stay open in the journal, and the row of a planned change stays planned, which means that it was never sent. When
-   the run goes on, they are asked for again. The model is told nothing. The calls left after a takeover, a park or a yes, and those of an
-   external loop, go the same way. The proof and the close of a run without open calls are not asked.
+   the run goes on, they are asked for again. The model is told nothing. The calls left after a takeover, a park or a yes go the same way. The proof and the close of a run without open calls are not asked.
 3. **The tool gets a task of its own.** The run waits for its answer, for the time limit of the tool and
    `Config.ToolMargin` more, or until `Config.StopGrace` after a stop. What a tool says later is dropped. A reading
    call that says nothing in time gets `engine/tool_timeout.txt`; for a changing call its owner is asked, as after
@@ -376,7 +374,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | A run with six changing calls stays below the state writes that FG28 allows | `TestSixChangesAreFourteenWrites` |
 | No tool starts before write 1 and its row; no model step and no tool starts without a proved lease | Every test on the rig: `ordered` and the guards in `rig_test.go` |
 | After a stop no tool and no compaction starts; the run is closed | `TestStopBeforeTheNextTool`, `TestNoCompactionAfterStop`, `TestSignalsOfParkedRun` |
-| After an emergency stop, or after a right was taken away, no call and no try of a model step begins: among the calls of an answer, while reads wait for a place, between the check and the call, with a yes, after a takeover. The run parks with its reason and makes each change once when it goes on | `engine/granted_test.go`; `engine/external/granted_test.go` for the external loop; `toolcall/start_test.go` for the yes and the rows; `TestANoDuringACompaction` in `engine/compact/control` for the model steps of a compaction; the scenario `taken-away` |
+| After an emergency stop, or after a right was taken away, no call and no try of a model step begins: among the calls of an answer, while reads wait for a place, between the check and the call, with a yes, after a takeover. The run parks with its reason and makes each change once when it goes on | `engine/granted_test.go`; `toolcall/start_test.go` for the yes and the rows; `TestANoDuringACompaction` in `engine/compact/control` for the model steps of a compaction; the scenario `taken-away` |
 | An answer of a tool within the grace after a stop counts; a later one does not, and the row tells what happened | `TestAnswerAfterStop` |
 | A broken answer runs no call; one that broke before its first part is asked again | `TestBrokenStream` |
 | A conversation that is too long is asked again once after a compaction, and not for ever without one | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong`, `TestProviderStaysAway` and `TestNeverASummary` in `engine/compact/control` with real compactions |
@@ -416,7 +414,7 @@ A run does not fail for `ErrAway` or `ErrUnreadable`, and neither uses up its at
 | `ErrUnreadable` | Parks the run at once. It takes no newer text and no other pair of the manifest | `ParkDefinitionUnreadable` (21) | None: a person looks |
 
 This holds at every place that asks: the start of a run, a change to another pair, a hook that asks with `Route`, a run that
-is taken up again, and the start of an external loop. A stop of the run goes first.
+is taken up again. A stop of the run goes first.
 After such an error no model is asked any more, also not for a summary: `ContextRun.Ready` returns the error.
 
 Such a park is a park like any other for `Approvals.Approved`, also when it happens while a run that waited for a yes is
