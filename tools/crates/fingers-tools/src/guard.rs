@@ -23,7 +23,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::processes::{self, Mark};
-use crate::{CancelToken, HostVariables, PathPolicy, Sink, ToolOutput, ToolRequest, tools};
+use crate::tools::{self, Kept};
+use crate::{CancelToken, HostVariables, OutputFile, PathPolicy, Sink, ToolOutput, ToolRequest};
 
 /// How often the memory and the disk are looked at.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
@@ -122,7 +123,11 @@ fn space_of(meminfo: &str) -> Option<Space> {
 
 /// The limits of one sandbox and what its calls hold of them. Clones share both.
 #[derive(Clone)]
-pub struct Guard(Arc<Shared>);
+pub struct Guard(
+    Arc<Shared>,
+    /// Where the commands that run through this handle keep their whole output.
+    OutputFile,
+);
 
 struct Shared {
     limits: GuardLimits,
@@ -136,7 +141,7 @@ struct State {
     next: u64,
     running: HashMap<u64, Running>,
     /// The whole outputs of finished calls and their sizes, the oldest first.
-    finished: VecDeque<(PathBuf, u64)>,
+    finished: VecDeque<(Kept, u64)>,
 }
 
 struct Running {
@@ -170,11 +175,19 @@ impl Guard {
 
     /// A guard that asks `meter`, for a host whose sandbox shows its memory or disk elsewhere.
     pub fn with_meter(limits: GuardLimits, meter: Box<dyn Meter>) -> Self {
-        Self(Arc::new(Shared {
+        let shared = Shared {
             limits,
             meter,
             state: Mutex::default(),
-        }))
+        };
+        Self(Arc::new(shared), OutputFile::default())
+    }
+
+    /// This guard, with the same limits and the same count of files, for a call whose command keeps its whole output
+    /// in `output`: see [`OutputFolder`](crate::OutputFolder).
+    #[must_use]
+    pub fn keeping(&self, output: OutputFile) -> Self {
+        Self(Arc::clone(&self.0), output)
     }
 
     /// The same as [`run_with_variables`](crate::run_with_variables), under the limits of this guard.
@@ -269,12 +282,11 @@ impl Guard {
         let mut still_full = false;
         for folder in &limit.folders {
             while is_full(folder) {
-                let Some((path, _)) = state.finished.pop_front() else {
+                let Some((file, _)) = state.finished.pop_front() else {
                     still_full = true;
                     break;
                 };
-                // It may be gone already, removed by a command.
-                let _ = fs::remove_file(path);
+                file.remove();
             }
         }
         still_full
@@ -288,10 +300,10 @@ impl Guard {
         let running: u64 = state.running.values().map(|running| running.output).sum();
         let mut total = state.finished.iter().fold(running, |sum, (_, bytes)| sum + bytes);
         while total > limit {
-            let Some((path, bytes)) = state.finished.pop_front() else {
+            let Some((file, bytes)) = state.finished.pop_front() else {
                 return;
             };
-            let _ = fs::remove_file(path);
+            file.remove();
             total -= bytes;
         }
     }
@@ -314,10 +326,15 @@ fn usage(running: &Running, excess: Excess) -> u64 {
 pub(crate) struct Ticket {
     guard: Guard,
     number: u64,
-    saved: Option<PathBuf>,
+    saved: Option<Kept>,
 }
 
 impl Ticket {
+    /// Where the file with the whole output is made.
+    pub(crate) fn output_file(&self) -> &OutputFile {
+        &self.guard.1
+    }
+
     /// The most bytes that the file with the whole output may hold.
     pub(crate) fn output_bytes(&self) -> Option<u64> {
         self.guard.0.limits.output_bytes
@@ -330,15 +347,17 @@ impl Ticket {
         }
     }
 
-    /// Notes that the file at `path` with the whole output holds `bytes` now.
-    pub(crate) fn wrote(&mut self, path: &Path, bytes: u64) {
+    /// Notes that `file` with the whole output holds `bytes` now.
+    pub(crate) fn wrote(&mut self, file: &Kept, bytes: u64) {
         if !self.guard.removes_outputs() {
             return;
         }
-        if self.saved.as_deref() != Some(path) {
-            self.saved = Some(path.to_owned());
-        }
         let mut state = self.guard.state();
+        if self.saved.as_ref() != Some(file) {
+            // The file is new. An older one of the same name is gone, and must not take this one with it.
+            state.finished.retain(|(older, _)| older != file);
+            self.saved = Some(file.clone());
+        }
         if let Some(running) = state.running.get_mut(&self.number) {
             running.output = bytes;
         }
@@ -366,8 +385,8 @@ impl Drop for Ticket {
     fn drop(&mut self) {
         let mut state = self.guard.state();
         let output = state.running.remove(&self.number).map(|running| running.output);
-        if let (Some(path), Some(bytes)) = (self.saved.take(), output) {
-            state.finished.push_back((path, bytes));
+        if let (Some(file), Some(bytes)) = (self.saved.take(), output) {
+            state.finished.push_back((file, bytes));
         }
     }
 }

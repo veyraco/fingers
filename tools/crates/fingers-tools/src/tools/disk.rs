@@ -6,7 +6,7 @@ use std::io::{self, Read, Seek, Write};
 use std::os::fd::OwnedFd;
 use std::path::{Component, Path};
 
-use rustix::fs::{CWD, Dir, Mode, OFlags, mkdirat, openat};
+use rustix::fs::{AtFlags, CWD, Dir, Mode, OFlags, mkdirat, openat, unlinkat};
 use rustix::io::Errno;
 use sha2::{Digest, Sha256};
 
@@ -34,7 +34,12 @@ impl Folder {
 
     /// The same, but makes the folders that are missing.
     pub(super) fn open_or_make(real: &Path) -> io::Result<Self> {
-        Self::root()?.walk(real, |folder, name| match folder.enter(name) {
+        Self::root()?.make_below(real)
+    }
+
+    /// Opens the folder `below` this one, and makes what is missing of it. No part of it may be a link.
+    pub(super) fn make_below(self, below: &Path) -> io::Result<Self> {
+        self.walk(below, |folder, name| match folder.enter(name) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 match mkdirat(&folder.0, name, Mode::from_raw_mode(0o777)) {
                     // Another call may have made it a moment ago.
@@ -44,6 +49,18 @@ impl Folder {
             }
             entered => entered,
         })
+    }
+
+    /// Makes the file `name` in this folder, which only the user of the host can read. It fails when something has the
+    /// name already, also a link, and leaves that as it is.
+    pub(super) fn create_new(&self, name: &OsStr) -> io::Result<File> {
+        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        Ok(openat(&self.0, name, flags, Mode::from_raw_mode(0o600))?.into())
+    }
+
+    /// Removes the file `name` of this folder. A link is removed itself, not what it leads to.
+    pub(super) fn remove(&self, name: &OsStr) -> io::Result<()> {
+        Ok(unlinkat(&self.0, name, AtFlags::empty())?)
     }
 
     fn root() -> io::Result<Self> {
@@ -98,7 +115,7 @@ impl Folder {
 
     /// Reports whether `name` in this folder is a folder or a link to one.
     pub(super) fn has_folder(&self, name: &std::ffi::CStr) -> io::Result<bool> {
-        let found = rustix::fs::statat(&self.0, name, rustix::fs::AtFlags::empty())?;
+        let found = rustix::fs::statat(&self.0, name, AtFlags::empty())?;
         Ok(rustix::fs::FileType::from_raw_mode(found.st_mode).is_dir())
     }
 }

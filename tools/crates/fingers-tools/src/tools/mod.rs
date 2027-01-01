@@ -22,6 +22,9 @@ mod guard_tests;
 mod image;
 mod lock;
 mod ls;
+#[cfg(test)]
+mod output_tests;
+mod outputs;
 mod read;
 #[cfg(test)]
 mod scratch;
@@ -36,6 +39,8 @@ mod write;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub(crate) use self::outputs::Kept;
+pub use self::outputs::{OutputFile, OutputFolder, OutputPlaceError};
 use self::stop::{Failure, Stop};
 use crate::args::ToolCall;
 use crate::policy::{AllowedPath, PathPolicy, Place, Refusal, Spelling};

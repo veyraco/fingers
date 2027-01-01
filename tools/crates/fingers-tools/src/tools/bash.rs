@@ -18,13 +18,10 @@
 //! - The memory does not grow with the output. From the moment an answer cannot show all of it, the complete output
 //!   goes to a file, which the guard of the sandbox may cut or remove.
 
-use std::collections::hash_map::RandomState;
 use std::env;
 use std::ffi::OsStr;
-use std::fs::{File, OpenOptions};
-use std::hash::{BuildHasher, Hasher};
+use std::fs::File;
 use std::io::{self, PipeReader, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -34,8 +31,8 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
-use super::Site;
 use super::disk::text_of;
+use super::{Kept, OutputFile, Site};
 use crate::args::BashArgs;
 use crate::guard::{Excess, Ticket};
 use crate::processes::{MARK, Mark};
@@ -358,7 +355,7 @@ struct Output<'a> {
 /// The file with the complete output, or with its start when the guard sets a size.
 struct Saved {
     file: File,
-    path: PathBuf,
+    kept: Kept,
     bytes: u64,
     /// The most that it holds.
     most: u64,
@@ -414,13 +411,13 @@ impl<'a> Output<'a> {
             && self.shown.is_over_limit()
         {
             let most = self.ticket.output_bytes().unwrap_or(u64::MAX);
-            self.complete = Complete::save(bytes, most);
+            self.complete = Complete::save(self.ticket.output_file(), bytes, most);
         }
     }
 
     fn tell_size(&mut self) {
         match &self.complete {
-            Complete::InFile(saved) => self.ticket.wrote(&saved.path, saved.bytes),
+            Complete::InFile(saved) => self.ticket.wrote(&saved.kept, saved.bytes),
             Complete::Lost => self.ticket.lost(),
             Complete::InMemory(_) => {}
         }
@@ -429,7 +426,7 @@ impl<'a> Output<'a> {
     fn answer(&self, end: &End, exit_code: Option<i32>, left: usize) -> ToolOutput {
         let (full, in_note) = match &self.complete {
             Complete::InFile(saved) => {
-                let path = saved.path.display().to_string();
+                let path = saved.kept.path().display().to_string();
                 (path.clone(), path)
             }
             _ => (String::new(), NOT_SAVED.to_owned()),
@@ -530,7 +527,7 @@ impl Complete {
             Self::InFile(saved) => {
                 if saved.append(piece).is_err() {
                     // A part of the output under the name of all of it would mislead. A leftover file does no harm.
-                    let _ = std::fs::remove_file(&saved.path);
+                    saved.kept.remove();
                     *self = Self::Lost;
                 }
             }
@@ -538,22 +535,14 @@ impl Complete {
         }
     }
 
-    /// Moves the output into a new file that only the user of the host can read, and that holds at most `most` bytes.
-    fn save(bytes: &[u8], most: u64) -> Self {
-        // The keys of the hasher are random, so nobody can guess the name. `create_new` fails if it exists, also as
-        // a link.
-        let name = RandomState::new().build_hasher().finish();
-        let path = env::temp_dir().join(format!("fingers-bash-{name:016x}.log"));
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path);
-        match file {
-            Ok(file) => {
+    /// Moves the output into a new file at `place`, which only the user of the host can read and which holds at most
+    /// `most` bytes.
+    fn save(place: &OutputFile, bytes: &[u8], most: u64) -> Self {
+        match place.create() {
+            Ok((file, kept)) => {
                 let mut complete = Self::InFile(Saved {
                     file,
-                    path,
+                    kept,
                     bytes: 0,
                     most,
                     is_cut: false,
