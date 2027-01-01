@@ -87,7 +87,8 @@ func (w *idleStream) why(err error) error {
 	if !w.silent.Load() || w.caller.Err() != nil || errors.Is(err, io.EOF) || isA[port.ErrCut](err) {
 		return err
 	}
-	return fmt.Errorf("%w: the model sent nothing for %g seconds", port.ErrProviderDown{Started: w.began}, w.after.Seconds())
+	down := port.ErrProviderDown{Started: w.began}
+	return fmt.Errorf("%w: the model sent nothing for %g seconds", down, w.after.Seconds())
 }
 
 // Close implements port.StepStream.
