@@ -315,6 +315,10 @@ func (s secretService) delete(account string) error {
 // chunk is the most that one item holds: "security -i" reads lines of at most 4096 bytes.
 const chunk = 1500
 
+// shortest is the length below which a part of an entry is not hidden: a last part of a few characters is the end of the
+// record, and taking it out would alter ordinary text.
+const shortest = 16
+
 // keychain keeps a record as base64 in some items and names them in one head item, "v1:<generation>:<count>". A new
 // record is written beside the old one; the head moves when every part of it reads back.
 type keychain struct {
@@ -381,7 +385,7 @@ func (k *keychain) failed(err error) error {
 func (k *keychain) keepOut(value string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if !slices.Contains(k.parts, value) {
+	if len(value) >= shortest && !slices.Contains(k.parts, value) {
 		k.parts = append(k.parts, value)
 	}
 }
