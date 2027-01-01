@@ -85,10 +85,15 @@ func (t *talk) startEffort(flag, ofModel string) error {
 	return t.save(e)
 }
 
+// leftOutText is the sentence about a level that does not reach the model.
+func leftOutText(alias, level string) string {
+	return "The model " + alias + " takes no effort: the level " + level + " was left out."
+}
+
 // effortLeftOut says once that the level of effort does not reach the model, which takes none: a line for the person,
 // and with -json a record "notice", as the managed mode has it.
 func (t *terminal) effortLeftOut(alias, level string) {
-	text := "The model " + alias + " takes no effort: the level " + level + " was left out."
+	text := leftOutText(alias, level)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.toldEffort {

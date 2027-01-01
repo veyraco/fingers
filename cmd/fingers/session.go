@@ -79,6 +79,8 @@ type talk struct {
 	system string
 	uses   []use       // the calls for summaries that no entry has yet
 	memory *rpc.Memory // what the caller accepted for the last message, and the only memory that a model call gets
+	// toldEffort says that the managed mode told the caller that the level of effort was left out.
+	toldEffort bool
 }
 
 // activeRun is what is known of a run: from the message that starts it until it settles. order guards what the events of the
@@ -483,12 +485,16 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	if run.first != nil {
 		m, run.first = *run.first, nil
 	}
-	// The command line puts the level into the manifest, so that the engine says when a step goes without it. A level that
-	// is not sent is not named: no answer of a model that takes none records it.
+	// A level that is not sent is not named: no answer of a model that takes none records it. The command line puts the level
+	// that was asked for into the manifest, so that the engine says when a step goes without it. The managed mode says it
+	// here, once.
 	person, command := t.link.(*terminal)
-	asked := level
-	if command && m.record().Switches.NoEffort {
+	asked, tell := level, false
+	if m.record().Switches.NoEffort {
 		level = ""
+		if !command && asked != "" && asked != "off" && !t.toldEffort {
+			t.toldEffort, tell = true, true
+		}
 	}
 	run.model, run.level = m, level
 	carried, err := t.conv.carried()
@@ -499,6 +505,9 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	system = append(system, t.conf.SystemPrompt)
 	t.system = strings.Join(slices.DeleteFunc(slices.Clone(system), func(s string) bool { return s == "" }), "\n\n")
 	t.mu.Unlock()
+	if tell {
+		t.link.Notice("warn", "effort_left_out", leftOutText(m.alias(), asked))
+	}
 	if err != nil {
 		return err
 	}
