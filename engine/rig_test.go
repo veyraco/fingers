@@ -60,6 +60,8 @@ type rig struct {
 	gap    uint32               // the usual gap between two requests, as the manifests of place name it
 	pools  []port.ManifestPool  // the pool records that the manifests of place come with
 	loop   core.LoopKind        // the loop that the runs of place name, when it is set
+	// procedure is the host's work of every copy that is added after it; nil: none
+	procedure port.Procedure
 	set    *port.RunSettings    // the run settings that the manifests of place carry
 	// defs, when it is set, stands in front of the definitions of every copy that is added after it
 	defs func(port.Definitions) port.Definitions
@@ -166,7 +168,7 @@ func (r *rig) add(name string, id byte, hooks Hooks) *member {
 		Model: guardedModel{m.ports.Model, r, m}, Tools: guardedTools{m.ports.Tools, r, m}, Defs: m.ports.Definitions,
 		Memory: m.ports.Memory, Objects: m.ports.Objects, Tokens: m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live,
 		Steps: m.ports.Records, Updates: m.ports.Updates, Hooks: hooks, Orders: orders{},
-		Watch: r.watch, Scripts: r.runner,
+		Watch: r.watch, Scripts: r.runner, Procedure: r.procedure,
 	})
 	m.k = shard.New(rt, r.db.Connect(rt), core.CopyID{id}, shard.Config{Address: name, Zone: "zone-1"}, m.e)
 	held.Keeper = m.k
