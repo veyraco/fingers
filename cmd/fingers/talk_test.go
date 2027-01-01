@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -888,4 +889,37 @@ func TestCancel(t *testing.T) {
 			t.Errorf("%d model calls, want 1", len(p.sent))
 		}
 	})
+}
+
+// TestBrokenAnswerIsAskedAgain: the command line shows only the answer that counts. The text of one that broke is not written,
+// and after the third break the run ends with the error of the provider.
+func TestBrokenAnswerIsAskedAgain(t *testing.T) {
+	broken := said{text: "Half", broken: true}
+	for _, c := range []struct {
+		name    string
+		answers []said
+		asked   int
+		fails   bool
+	}{
+		{"once", []said{broken, {text: "Done."}}, 2, false},
+		{"three times", []said{broken}, maxTries, true}, // the provider gives its last answer again
+	} {
+		bubble(t, c.name, func(t *testing.T) {
+			w := newWorkshop(t.TempDir())
+			p := &provider{answers: c.answers}
+			got := task(t, settingsOf(w.folder), p, w, "Go.")
+			if strings.Contains(got.out, "Half") {
+				t.Errorf("the text of a broken answer was written: %q", got.out)
+			}
+			if n := len(p.requests()); n != c.asked {
+				t.Errorf("the model was asked %d times, want %d", n, c.asked)
+			}
+			switch {
+			case c.fails && (got.err == nil || !strings.Contains(got.err.Error(), io.ErrUnexpectedEOF.Error())):
+				t.Errorf("the run ends with %v, want the error of the provider", got.err)
+			case !c.fails && (got.err != nil || !strings.Contains(got.out, "Done.")):
+				t.Errorf("the run ends with %v and wrote %q", got.err, got.out)
+			}
+		})
+	}
 }

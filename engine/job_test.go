@@ -247,8 +247,37 @@ func TestAnswerAfterStop(t *testing.T) {
 	}
 }
 
-// A model step that fails before its answer is asked again; one that breaks inside its answer is not, and none of its calls
-// runs (DV-09).
+// quitting is a context hook that waits the same time before each try and gives the model up at the try it names.
+type quitting struct {
+	plainContext
+	wait time.Duration
+	at   int
+}
+
+func (q quitting) OnModelError(_ context.Context, _ ContextRun, _ error, try int) (time.Duration, bool, error) {
+	return q.wait, try >= q.at, nil
+}
+
+// brokenAnswer is an answer that ends with a lost line behind its parts.
+func (r *rig) brokenAnswer(parts ...string) fake.Answer {
+	a := r.says(parts...)
+	a.Break = errors.New("the line is dead")
+	return a
+}
+
+// withdrawn collects the ends of messages that take an answer back. It is set before a copy is added.
+func (r *rig) withdrawn() *int {
+	n := new(int)
+	r.watch = func(_ core.RunID, e Event) {
+		if e.Stop == dialect.StopWindow && e.Err != "" {
+			*n++
+		}
+	}
+	return n
+}
+
+// A model step that fails is asked again, before its answer and inside it. A broken answer is thrown away: its message is
+// withdrawn, none of its calls runs, and neither the journal nor a later request holds it (FG31).
 func TestBrokenStream(t *testing.T) {
 	play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
 		m := r.add("a", 1, Hooks{})
@@ -263,18 +292,97 @@ func TestBrokenStream(t *testing.T) {
 			}
 		}
 	})
-	play(t, 3, time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
-		r.add("a", 1, Hooks{})
-		j := r.place(nil)
-		broken := r.says("I change it.", "set>a")
-		broken.Break = errors.New("the line is dead")
-		check(r.script.Add(broken))
-		return func() {
-			j.ended(core.OutcomeFailed)
-			if r.count("call") != 0 || r.count("row") != 0 || r.count("journal answer") != 0 {
-				t.Errorf("something of the broken answer was used: %q", r.log)
+	for name, parts := range map[string][]string{
+		"behind the first text":     {"Half an answer"},
+		"inside the call of a tool": {"I change it.", "set>a"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+				ends := r.withdrawn()
+				m := r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				check(r.script.Add(r.brokenAnswer(parts...), r.says(allDone)))
+				return func() {
+					j.ended(core.OutcomeFinished)
+					if s := m.e.Stats(); s.ModelRetries != 1 || *ends != 1 {
+						t.Errorf("%d tries again, %d answers withdrawn", s.ModelRetries, *ends)
+					}
+					if r.count("call") != 0 || r.count("row") != 0 || r.count("journal answer") != 1 {
+						t.Errorf("something of the broken answer was used: %q", r.log)
+					}
+					if sent := j.sent(); len(sent) != 2 || sent[1] != sent[0] {
+						t.Errorf("the requests are %q, want the same one twice", sent)
+					}
+					if got := j.texts(); strings.Contains(got, parts[0]) {
+						t.Errorf("the conversation holds the broken answer:\n%s", got)
+					}
+				}
+			})
+		})
+	}
+	t.Run("three times, and another model is there", func(t *testing.T) {
+		play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+			ends := r.withdrawn()
+			r.add("a", 1, Hooks{Context: quitting{wait: time.Second, at: 3}})
+			j := r.place(nil, fake.ModelOpenAI(), fake.ModelAnthropic())
+			check(r.script.Add(r.brokenAnswer("set>a"), r.brokenAnswer("set>b"), r.brokenAnswer("Half"), r.says(allDone)))
+			return func() {
+				j.ended(core.OutcomeFinished)
+				if got := r.asked(); got != "small-1 small-1 small-1 large-1" || *ends != 3 {
+					t.Errorf("the steps asked %s, %d answers withdrawn", got, *ends)
+				}
+				if r.count("call") != 0 {
+					t.Errorf("a call of a broken answer ran: %q", r.log)
+				}
 			}
-		}
+		})
+	})
+	t.Run("three times, and no other model", func(t *testing.T) {
+		play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+			ends := r.withdrawn()
+			r.add("a", 1, Hooks{Context: quitting{wait: time.Second, at: 3}})
+			j := r.place(nil)
+			check(r.script.Add(r.brokenAnswer("set>a"), r.brokenAnswer("set>b"), r.brokenAnswer("Half")))
+			return func() {
+				j.parked(core.ParkProviderDown)
+				if r.count("model") != 3 || *ends != 3 || r.count("call") != 0 || r.count("journal answer") != 0 {
+					t.Errorf("%d answers withdrawn: %q", *ends, r.log)
+				}
+			}
+		})
+	})
+	t.Run("a person stops the run in the wait", func(t *testing.T) {
+		play(t, 3, 5*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+			ends := r.withdrawn()
+			r.add("a", 1, Hooks{Context: quitting{wait: time.Minute, at: 5}})
+			j := r.place(nil)
+			check(r.script.Add(r.brokenAnswer("set>a")))
+			r.when("model", 5*time.Second, func() {
+				j.send(journal.SignalStop, 1, "")
+				j.wake(WakeSignal)
+			})
+			return func() {
+				j.ended(core.OutcomeStopped)
+				if r.count("model") != 1 || *ends != 1 || r.count("call") != 0 {
+					t.Errorf("%d answers withdrawn: %q", *ends, r.log)
+				}
+			}
+		})
+	})
+	t.Run("the thrown away tokens use up the budget", func(t *testing.T) {
+		play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+			check(r.limits.Set(r.org, port.LimitTokens, 100, 1, 1)) // 110 for each answer
+			ends := r.withdrawn()
+			r.add("a", 1, Hooks{})
+			j := r.place(nil)
+			check(r.script.Add(r.brokenAnswer("Half", "set>a"), r.says(allDone)))
+			return func() {
+				j.ended(core.OutcomeLimit)
+				if n := len(j.sent()); n != 2 || *ends != 1 || r.count("call") != 0 || r.script.Left() != 1 {
+					t.Errorf("%d requests, %d answers withdrawn: %q", n, *ends, r.log)
+				}
+			}
+		})
 	})
 }
 
