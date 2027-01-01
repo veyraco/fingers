@@ -179,7 +179,7 @@ func (h *held) Totals() *journalv1.Totals {
 	out := &journalv1.Totals{}
 	var changing map[uint32]bool // the changing calls of the last answer
 	for _, e := range h.entries {
-		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindCompacted && e.Kind != journal.KindWithdrawn {
+		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindCompacted {
 			continue
 		}
 		body, err := journal.DecodeBody(e.Kind, e.Body)

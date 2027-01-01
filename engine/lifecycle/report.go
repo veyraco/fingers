@@ -29,7 +29,7 @@ func report(entries []journal.Entry) *journalv1.RunReport {
 	out := &journalv1.RunReport{}
 	for _, e := range entries {
 		switch e.Kind {
-		case journal.KindAnswer, journal.KindCompacted, journal.KindScriptCalls, journal.KindWithdrawn:
+		case journal.KindAnswer, journal.KindCompacted, journal.KindScriptCalls:
 		default:
 			continue
 		}
