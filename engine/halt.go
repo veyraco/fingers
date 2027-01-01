@@ -62,9 +62,9 @@ func (h *halt) set(reason halted) {
 	// The contexts end under the lock, so that their causes come in the order of the words: a stop that was taken before a
 	// loss cannot end a context after it, and the other way round.
 	if reason == byLoss {
-		h.endWrite(nil) // work is a child of write and ends with the same cause
+		h.endWrite(reason.cause()) // work is a child of write and ends with the same cause
 	} else {
-		h.endWork(nil)
+		h.endWork(reason.cause())
 	}
 	h.mu.Unlock()
 	for _, w := range waiters {
