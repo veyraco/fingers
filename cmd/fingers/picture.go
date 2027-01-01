@@ -238,6 +238,8 @@ func (a *attachments) take(line string) bool {
 	case err != nil:
 	case path == "":
 		err = fmt.Errorf("name a file: %s <file>", pictureCommand)
+	case len(a.images) >= maxPictures:
+		err = fmt.Errorf("one message takes at most %d pictures", maxPictures)
 	default:
 		var picture rpc.Image
 		if picture, err = readPicture(path); err == nil {
