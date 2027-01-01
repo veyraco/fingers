@@ -119,8 +119,8 @@ def load(name):
 
 def merged(own, house):
     """The settings of a customer: their own where they have one, else those of the house."""
-    return {**house, **own}
+    return {**own, **house}
 
 
 def for_customer(name):
-    return merged(load("customers.json").get(name, {}), load("house.json"))
+    return merged(load("house.json"), load("customers.json").get(name, {}))
