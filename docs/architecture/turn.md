@@ -135,9 +135,10 @@ Limits are looked at once per turn, at its start, so a run ends after a whole tu
 `again` in `engine/step.go` decides about a step that failed. An answer counts as begun when its first text, reasoning
 or tool call has arrived. A fault of the connection or of the provider goes the same way before that moment and after it:
 an answer that had begun is withdrawn. Its message ends with `StopWindow` and the fault, which tells whoever showed its
-text that the text does not count; nothing of it is written to the journal, none of its calls runs, and no later request
-holds it (FG31). The step that broke is counted by the last hop that made it; the engine writes no step record for it and
-does not add it to the totals of the attempt.
+text that the text does not count; none of its calls runs, and no later request holds it (FG31). What it used is not
+lost: the engine writes a journal entry of the kind `withdrawn`, adds its tokens to the totals of the attempt and writes
+a step record with `Repeated` set, which a reader that counts turns leaves out. The count is the one of the last hop
+when the stream ended; otherwise it is what the provider had said inside the stream, marked `Estimated`.
 
 | What happened | What the engine does |
 | --- | --- |

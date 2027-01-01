@@ -1,6 +1,7 @@
 # Proposal FX-174-1: a step record marks a step that was repeated
 
-**Status: proposed.** Contract file touched: `port/records.go`. Nothing in this pull request changes it.
+**Status: accepted and built** ([FX-177](../built/FX-177.md)), with a journal entry for the totals. Contract files
+touched: `port/records.go`, `proto/veyra/fingers/journal/v1/journal.proto`.
 
 ## The gap
 
