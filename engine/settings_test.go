@@ -295,6 +295,34 @@ func TestSettingsRefusedAtTheStart(t *testing.T) {
 	}
 }
 
+// unpaired is a tool gateway without the two general tools: every tool it has stands in its core set.
+type unpaired struct{ port.Tools }
+
+func (u unpaired) Catalogue(ctx context.Context, m port.ManifestRef) (port.ToolCatalogue, error) {
+	catalogue, err := u.Tools.Catalogue(ctx, m)
+	catalogue.Search, catalogue.Run = dialect.ToolDef{}, dialect.ToolDef{}
+	return catalogue, err
+}
+
+// Without the general pair and on a route without deferred definitions, a tool that core_tools leaves out cannot be
+// reached: the settings are refused when the run starts, like every other setting that nothing could carry out.
+func TestCoreToolsThatLeaveAToolOutOfReach(t *testing.T) {
+	tools := []fake.Tool{tool("read", core.EffectReads, time.Millisecond), tool("look", core.EffectReads, time.Millisecond)}
+	play(t, 2, time.Minute, tools, func(r *rig) func() {
+		r.set = &port.RunSettings{CoreTools: []string{"look"}}
+		r.gateway = func(g port.Tools) port.Tools { return unpaired{g} }
+		r.add("a", 1, Hooks{})
+		j := r.place(nil, fake.ModelOpenAI())
+		check(r.script.Add(r.says("done")))
+		return func() {
+			j.parked(core.ParkDefinitionUnreadable)
+			if n := len(r.script.Requests()); n != 0 {
+				t.Errorf("%d requests", n)
+			}
+		}
+	})
+}
+
 // marked is a sandbox that marks what a command wrote as outside content, as a sandbox session does.
 type marked struct{ *terminal }
 

@@ -62,6 +62,8 @@ type rig struct {
 	set    *port.RunSettings    // the run settings that the manifests of place carry
 	// defs, when it is set, stands in front of the definitions of every copy that is added after it
 	defs func(port.Definitions) port.Definitions
+	// gateway, when it is set, stands in front of the tool gateway of every copy that is added after it
+	gateway func(port.Tools) port.Tools
 	// wrap, when it is set, stands in front of every request family of every copy that is added after it
 	wrap func(dialect.Family) dialect.Family
 }
@@ -137,6 +139,9 @@ func (r *rig) add(name string, id byte, hooks Hooks) *member {
 	r.copies = append(r.copies, m)
 	if r.defs != nil {
 		m.ports.Definitions = r.defs(m.ports.Definitions)
+	}
+	if r.gateway != nil {
+		m.ports.Tools = r.gateway(m.ports.Tools)
 	}
 	families := map[string]dialect.Family{
 		dialect.OpenAIChat: openaichat.Family{}, dialect.AnthropicMessages: anthropic.Family{},
