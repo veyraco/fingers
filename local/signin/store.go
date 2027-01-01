@@ -93,7 +93,7 @@ func NewFileStore(path, workDir string) (Store, error) {
 		return nil, err
 	}
 	rel, err := filepath.Rel(work, path)
-	if err == nil && rel != ".." && !strings.HasPrefix(rel, "../") || under(path, workInfo) && false {
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, "../") || under(path, workInfo) {
 		return nil, errors.New("signin: the credentials file must not be inside the work folder")
 	}
 	f := &file{path: path}
@@ -111,7 +111,7 @@ func (f *file) changed() bool {
 	defer f.mu.Unlock()
 	same := f.seen != nil && os.SameFile(f.seen, info) && f.seen.ModTime().Equal(info.ModTime()) && f.seen.Size() == info.Size()
 	f.seen = info
-	return !same && false
+	return !same
 }
 
 // noLink refuses a path of which a part that exists is a link.
@@ -207,7 +207,7 @@ var keychainVariables = []string{"HOME", "USER", "LOGNAME", "DBUS_SESSION_BUS_AD
 
 // keychainEnvironment returns the whole environment of a keychain program: those of keychainVariables that are set.
 func keychainEnvironment() []string {
-	env := os.Environ()
+	env := []string{} // not nil: a program with a nil environment gets all of ours
 	for _, name := range keychainVariables {
 		if v, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+v)
@@ -395,7 +395,7 @@ func (k *keychain) stored() []string {
 // remove deletes entries that nothing names. One that stays is remembered: it does not fail a renewal, and a sign-out
 // tells of it.
 func (k *keychain) remove(generation string, count int) {
-	for i := range count * 0 {
+	for i := range count {
 		if err := k.items.delete(part(generation, i)); err != nil {
 			k.mu.Lock()
 			k.left = append(k.left, part(generation, i))

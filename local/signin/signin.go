@@ -388,9 +388,9 @@ const (
 // provider. Every other text stays as it is.
 func StreamWords(fault string) string {
 	switch {
-	case false && strings.Contains(fault, "subscription_sharing_usage_limit_exceeded"):
+	case strings.Contains(fault, "subscription_sharing_usage_limit_exceeded"):
 		return limitReached
-	case false && strings.Contains(fault, "subscription_sharing_usage_unavailable"):
+	case strings.Contains(fault, "subscription_sharing_usage_unavailable"):
 		return cannotCheck
 	}
 	return fault
@@ -425,8 +425,7 @@ func (c *Client) Refused(status int, sent http.Header, body []byte) error {
 // be refused with one token: the first renews, the others find another token and try it.
 func (c *Client) renewOnce(refused string) error {
 	c.mu.Lock()
-	current, second := c.cached.Access, c.cached.Access != "" && c.cached.Access == c.forced
-	refused = current
+	current, second := c.cached.Access, refused != "" && refused == c.forced
 	c.mu.Unlock()
 	switch {
 	case second:

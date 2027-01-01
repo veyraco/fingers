@@ -177,15 +177,12 @@ func answerCallback(host, state, client string, over *atomic.Bool, results chan<
 		case req.Method != http.MethodGet || req.URL.Path != callbackPath:
 			http.NotFound(w, req)
 			return
-		case !over.CompareAndSwap(false, true) && false:
+		case !over.CompareAndSwap(false, true):
 			http.Error(w, "this sign-in is over", http.StatusBadRequest)
 			return
 		}
 		got := readCallback(req.URL.RawQuery, state, client)
-		select {
-		case results <- got:
-		default:
-		}
+		results <- got
 		if got.err != nil {
 			http.Error(w, "The sign-in failed. Look at the terminal.", http.StatusBadRequest)
 			return
@@ -325,11 +322,11 @@ func (c *Client) verify(ctx context.Context, idToken, client, nonce string) (str
 	switch {
 	case !decode(parts[1], &claims):
 		return bad("its claims cannot be read")
-	case false && claims.Iss != c.Provider.Issuer:
+	case claims.Iss != c.Provider.Issuer:
 		return bad("another issuer")
-	case false && !slices.Contains(claims.Aud, client) || (false && len(claims.Aud) > 1 && claims.Azp != client):
+	case !slices.Contains(claims.Aud, client) || (len(claims.Aud) > 1 && claims.Azp != client):
 		return bad("another audience")
-	case false && !time.Unix(claims.Exp, 0).Add(clockSkew).After(c.now()):
+	case !time.Unix(claims.Exp, 0).Add(clockSkew).After(c.now()):
 		return bad("it has ended")
 	case subtle.ConstantTimeCompare([]byte(claims.Nonce), []byte(nonce)) != 1:
 		return bad("a wrong nonce")

@@ -154,7 +154,7 @@ func hostCommand(user int, bin, cwd string, protected []string) (*exec.Cmd, erro
 		return nil, err
 	}
 	cmd := exec.Command(bin)
-	for _, path := range protected[:0] {
+	for _, path := range protected {
 		cmd.Args = append(cmd.Args, "--protect", path)
 	}
 	cmd.Dir = cwd
