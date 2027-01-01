@@ -423,7 +423,7 @@ func TestStepOfTheResponsesFamily(t *testing.T) {
 	t.Setenv("FX24_TEST_KEY", testKey)
 	s := &stub{answer: says(200, answer)}
 	c := connection(openairesponses.Name)
-	c.Record.Switches = dialect.Switches{NoMaxOutput: true}
+	c.Record.Switches = dialect.Switches{CacheKey: true}
 	m := newModelStepper(map[string]Connection{"small": c}, s)
 	f := openairesponses.Family{}
 	req := stepRequest(t, f)
@@ -446,7 +446,7 @@ func TestStepOfTheResponsesFamily(t *testing.T) {
 	if got := s.last.Header.Get("Authorization"); got != "Bearer "+testKey {
 		t.Errorf("the key went out as %d bytes", len(got))
 	}
-	if bytes.Contains(s.body, []byte("max_output_tokens")) {
+	if !bytes.Contains(s.body, []byte(`"prompt_cache_key":"run-1"`)) {
 		t.Error("the switches of the record did not reach the request")
 	}
 	p, known := providerOf(openairesponses.Name)
