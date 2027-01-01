@@ -258,7 +258,7 @@ func (c *config) checkLimits(command string) error {
 			provider, id, _ := strings.Cut(c.model, "/")
 			m, _ = c.find(provider, id)
 		}
-		if m.Cost.Input <= 0 || m.Cost.Output <= 0 {
+		if m.Cost.Input < 0 {
 			return wrong("the cost cannot be limited: the settings give no price for %s/%s. Give cost.input and cost.output of "+
 				"the model, or limit the model calls with -max-calls", m.Provider, m.ID)
 		}

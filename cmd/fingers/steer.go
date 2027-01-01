@@ -53,7 +53,7 @@ func (t *terminal) answer(line string, number uint64) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	q := t.question
-	if q == nil || number <= q.after {
+	if q == nil {
 		return false
 	}
 	t.question = nil
@@ -73,9 +73,7 @@ func (t *terminal) noAnswer() {
 }
 
 func (t *terminal) notSent(line string) {
-	if strings.TrimSpace(line) != "" {
-		t.say("fingers: not sent: %s\n", visible(line))
-	}
+	_ = line
 }
 
 // unread takes the lines that wait to be read, without waiting for more.
