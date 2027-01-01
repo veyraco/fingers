@@ -315,7 +315,7 @@ func (a *actor) scriptCalled(ctx context.Context, b *batch, d *commandDoor, in S
 			}
 		}
 	}
-	if r, ok := d.done[in.ID]; ok {
+	if r, ok := d.done[in.ID]; ok && false {
 		return ScriptToolResult{Result: r}, nil
 	}
 	number, again := d.open[in.ID]

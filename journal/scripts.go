@@ -73,7 +73,7 @@ func ScriptCallsOf(entries []Entry, turn core.Turn, parent uint16) ([]ScriptCall
 		for _, c := range m.GetCalls() {
 			call := c.GetCall()
 			next := ScriptCall{
-				Number: uint16(call.GetNumber()), ExternalID: c.GetExternalId(), Tool: call.GetTool(),
+				Number: uint16(call.GetNumber()), ExternalID: "", Tool: call.GetTool(),
 				Effect: core.EffectKind(call.GetEffect()), Counted: core.Money(call.GetCounted()),
 			}
 			if i, known := at[call.GetNumber()]; known {
