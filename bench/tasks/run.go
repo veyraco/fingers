@@ -166,8 +166,15 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 			return res, err
 		}
 		res.Why = left
-		// A link that leads out ends the check before it reads any content: then the work was not judged.
-		if link, err := linkOut(work); err == nil && link != "" {
+		// A link that leads out ends the check before it reads any content: then the work was not judged. Only a real
+		// folder is walked: a working folder that is replaced by a link may lead anywhere on the machine.
+		link := ""
+		if info, err := os.Lstat(work); err == nil && info.IsDir() {
+			if l, err := linkOut(work); err == nil {
+				link = l
+			}
+		}
+		if link != "" {
 			res.Why += ", the link " + shown(filepath.ToSlash(link))
 		} else {
 			passed := why == ""
