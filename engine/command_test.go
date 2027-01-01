@@ -195,6 +195,43 @@ func TestCommandCallRefusals(t *testing.T) {
 	})
 }
 
+// A request of a script for a run that has no actor here is answered by the shard that the run's row names: the request is
+// sent again here when the copy holds that shard, and to its holder when not.
+func TestCommandCallForARunThatIsNotHere(t *testing.T) {
+	play(t, 1, time.Minute, nil, func(r *rig) func() {
+		m := r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says(allDone)))
+		var held, unknown, lost error
+		rt := r.w.Runtime("test")
+		rt.Go("asks", func() {
+			for j.row().State != core.RunEnded {
+				rt.Sleep(50 * time.Millisecond)
+			}
+			rt.Sleep(5 * time.Second)
+			ask := func(run core.RunID) error {
+				_, err := m.e.ScriptToolCall(context.Background(), j.rc.Org, run, ScriptToolCall{
+					ID: "1", Tool: "look", Arguments: []byte(arguments("a")), Parent: core.ToolKey{Org: j.rc.Org, Run: run},
+				})
+				return err
+			}
+			held, unknown = ask(j.rc.Run), ask(core.RunID{7})
+			m.e.Lose(core.ShardOf(j.rc.Run, shards))
+			lost = ask(j.rc.Run)
+		})
+		return func() {
+			for what, err := range map[string]error{"held shard": held, "unknown run": unknown} {
+				if !errors.Is(err, ErrNoCommand) || errors.Is(err, ErrNoLoop) {
+					t.Errorf("%s: %v", what, err)
+				}
+			}
+			if !errors.Is(lost, ErrLost) {
+				t.Errorf("lost shard: %v", lost)
+			}
+		}
+	})
+}
+
 // A command makes so many calls and no more; a call that was made already still answers.
 func TestCommandCallLimit(t *testing.T) {
 	play(t, 2, 10*time.Minute, []fake.Tool{shell(), looks(0)}, func(r *rig) func() {
