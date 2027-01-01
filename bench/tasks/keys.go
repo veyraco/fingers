@@ -33,7 +33,7 @@ func keyNames(file string) ([]string, error) {
 	var names []string
 	for _, m := range settings.Models {
 		if m.KeyEnv != "" {
-			if !variable.MatchString(m.KeyEnv) && file == "" {
+			if !variable.MatchString(m.KeyEnv) {
 				return nil, fmt.Errorf("the settings %s: key_env must be the name of a variable, such as A_KEY", file)
 			}
 			names = append(names, m.KeyEnv)
