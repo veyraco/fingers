@@ -71,7 +71,7 @@ func (b *box) moveOff(ctx context.Context) {
 		b.startTimer()
 		b.mu.Unlock()
 	}()
-	safe, gone := b.save(ctx, true, true)
+	safe, gone := b.save(ctx, true, false)
 	switch {
 	case gone: // it went before the files were stored: a loss like any other
 		b.note(ctx, b.lose())
