@@ -84,8 +84,10 @@ const usage = `Fingers runs an agent on this machine.
                                         a clean session file of the newest version
   fingers version
 
-run and chat take limits: -max-time, -max-cost and -max-calls. A limit that is reached ends them with exit code 3;
-the session file is kept. In chat a limit counts for the whole session.
+run and chat take limits: -max-time, -max-cost and -max-calls. The session file is kept when one is reached. In chat a
+limit counts for the whole session.
+
+Exit codes: 0, 1 when something failed, 2 when the command line or the settings are wrong, and 3 when a limit ended run or chat.
 
 fingers <command> -h names the flags of a command.
 `

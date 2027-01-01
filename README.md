@@ -26,7 +26,7 @@ provider yet. Formats and interfaces can still change until the first one.
 | --- | --- | --- |
 | Engine | Go | Runs the agent loop: builds the prompt, calls the model, plans tool calls, keeps the journal of a run and recovers it after a crash. |
 | Tools | Rust | `bash`, `read`, `edit`, `write`, `grep`, `find` and `ls`, as a library and a small tool host. They run beside the files, in a process of their own. |
-| `fingers` | Go | A small command line on the same engine: one run, a managed RPC mode for hosts, and a line-based chat. |
+| `fingers` | Go | A small command line on the same engine: one run, a managed RPC mode for hosts, and a line-based chat. It ends with 0, 1 for a failure, 2 for wrong settings or 3 at a [limit](docs/built/FX-150.md). |
 
 Fingers began as a TypeScript program. The Go and Rust code keeps its behaviour where a model or a host can see
 it: tool output, prompts, event order and file formats. Files recorded from the old code hold it to that. The
