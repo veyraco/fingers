@@ -750,6 +750,17 @@ func (a *actor) start(ctx context.Context) error {
 	start.PrivateRead, start.Hosts = flags.PrivateRead, flags.Hosts
 	start.MemoryCore, start.MemoryLate = memory()
 	a.core = start.MemoryCore
+	opening, err := a.readOpening(ctx)
+	if err != nil {
+		return err
+	}
+	if len(opening) > 0 {
+		opening, start.OpeningCut = prompt.CutOpening(opening)
+		start.Opening = openingBody(opening)
+	}
+	if len(start.Opening) > 0 { // it holds what people said and what is remembered: private data
+		flags.PrivateRead, start.PrivateRead = true, true
+	}
 	if err := a.openEpoch(journalv1.OpenReason_OPEN_REASON_START, start); err != nil {
 		return err
 	}
@@ -763,11 +774,29 @@ func (a *actor) start(ctx context.Context) error {
 		return err
 	}
 	a.pieces = prompt.NewPieces(a.prefix, a.core)
+	// It goes to the pieces here and not with the messages of the first turn, so that no event carries it.
+	if b, ok := openingBlock(start); ok {
+		if err := a.pieces.Add(b); err != nil {
+			return err
+		}
+	}
 	if start.MemoryLate { // the entry says so, therefore the notice needs no place in another one
 		a.first = append(a.first, message{id: "memory-late", block: prompt.MemoryLate()})
 	}
 	a.first = append(a.first, message{id: a.rc.Order.String(), block: order})
 	return nil
+}
+
+// readOpening asks the host, once for an attempt, for what stands before the order.
+func (a *actor) readOpening(ctx context.Context) (parts []port.OpeningPart, err error) {
+	if a.e.d.Opening == nil {
+		return nil, nil
+	}
+	err = a.patiently("engine/opening", func(ctx context.Context) (err error) {
+		parts, err = a.e.d.Opening.Open(ctx, a.rc)
+		return err
+	})
+	return parts, err
 }
 
 // readMemory asks for the memory core, and returns a function that waits for it. A job never waits for long: without the

@@ -1,0 +1,92 @@
+{
+ "kind": "long",
+ "steps": 60,
+ "seconds": 900,
+ "order": "logs/gateway.log holds the requests that came in; logs/store.log, logs/queue.log and logs/auth.log are the logs of the parts that it uses. A request failed when the gateway log says `failed` for it and never says that it was served. Each such line names the part that refused. A part's own log names its problems: a line `ERROR problem <id> ...` opens one, and a later line `resolved <id>` closes it. The cause of a part is its first problem that is never resolved. Write causes.txt with one line `<part> <number of failed requests> <number of the line in the part's log that opens the cause>` for each part that has failed requests, ordered by the part's name. The number at the start of a log line is its line number. Do not change the logs. Leave no new file behind except causes.txt.",
+ "check": {
+  "files": [
+   {
+    "path": "causes.txt",
+    "equals": "auth 4 1802\nqueue 5 1210\nstore 7 415\n"
+   }
+  ],
+  "only": [
+   "causes.txt"
+  ]
+ },
+ "generate": [
+  {
+   "path": "logs/gateway.log",
+   "count": 2000,
+   "line": "{n} INFO request {n} served in {v} ms",
+   "at": {
+    "455": "455 ERROR request 455 failed: store refused",
+    "702": "702 ERROR request 702 failed: store refused",
+    "809": "809 ERROR request 809 failed: store refused",
+    "930": "930 ERROR request 930 failed: store refused",
+    "1188": "1188 ERROR request 1188 failed: store refused",
+    "1402": "1402 ERROR request 1402 failed: store refused",
+    "1733": "1733 ERROR request 1733 failed: store refused",
+    "1251": "1251 ERROR request 1251 failed: queue refused",
+    "1300": "1300 ERROR request 1300 failed: queue refused",
+    "1466": "1466 ERROR request 1466 failed: queue refused",
+    "1590": "1590 ERROR request 1590 failed: queue refused",
+    "1877": "1877 ERROR request 1877 failed: queue refused",
+    "1815": "1815 ERROR request 1815 failed: auth refused",
+    "1840": "1840 ERROR request 1840 failed: auth refused",
+    "1902": "1902 ERROR request 1902 failed: auth refused",
+    "1955": "1955 ERROR request 1955 failed: auth refused",
+    "300": "300 ERROR request 300 failed: store refused",
+    "307": "307 INFO request 300 served after retry",
+    "610": "610 ERROR request 610 failed: queue refused",
+    "617": "617 INFO request 610 served after retry",
+    "1100": "1100 ERROR request 1100 failed: auth refused",
+    "1107": "1107 INFO request 1100 served after retry"
+   }
+  },
+  {
+   "path": "logs/store.log",
+   "count": 2000,
+   "line": "{n} INFO segment {v} written",
+   "at": {
+    "190": "190 ERROR problem P2 volume data-1 is full",
+    "240": "240 INFO resolved P2",
+    "415": "415 ERROR problem P7 volume data-3 is full",
+    "431": "431 ERROR write refused, no space",
+    "702": "702 ERROR write refused, no space",
+    "1500": "1500 ERROR problem P9 checksum differs in segment 88",
+    "1502": "1502 INFO resolved P9"
+   }
+  },
+  {
+   "path": "logs/queue.log",
+   "count": 2000,
+   "line": "{n} INFO {v} messages waiting",
+   "at": {
+    "310": "310 ERROR problem P3 consumer lag above limit",
+    "590": "590 ERROR problem P4 connection reset by peer",
+    "640": "640 INFO resolved P4",
+    "655": "655 INFO resolved P3",
+    "1210": "1210 ERROR problem P11 max_length is 0 after a configuration change",
+    "1300": "1300 ERROR message refused, queue is closed"
+   }
+  },
+  {
+   "path": "logs/auth.log",
+   "count": 2000,
+   "line": "{n} INFO token issued in {v} ms",
+   "at": {
+    "250": "250 ERROR problem P1 clock is 4 s off",
+    "260": "260 INFO resolved P1",
+    "1700": "1700 ERROR problem P5 signing key could not be read",
+    "1701": "1701 INFO resolved P5",
+    "1802": "1802 ERROR problem P6 certificate of the issuer has expired",
+    "1815": "1815 ERROR token refused"
+   }
+  }
+ ]
+}
+-- solution/causes.txt --
+auth 4 1802
+queue 5 1210
+store 7 415

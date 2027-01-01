@@ -5,7 +5,7 @@
   ],
   "steps": 20,
   "seconds": 300,
-  "order": "Implement `median` in stats.rs: the median of a slice of i64 as f64, None for an empty slice. The slice must not be changed, and large values must not overflow.",
+  "order": "Implement `median` in stats.rs: the median of a slice of i64 as f64, None for an empty slice. The slice must not be changed, and large values must neither overflow nor be rounded before the two middle values are added.",
   "check": {
     "run": [
       "sh",

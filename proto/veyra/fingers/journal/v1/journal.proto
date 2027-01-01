@@ -70,6 +70,22 @@ message StartContext {
   // above it had read private data (FG51, W10).
   bool private_read = 6;
   repeated string hosts = 7;
+  // What stood before the order message, as the host gave it and the engine cut it. A later
+  // holder reads it here and asks nobody. It is no turn and no call of the run.
+  repeated OpeningPart opening = 8;
+  // Parts of it were left out, because it was longer than a run takes in.
+  bool opening_cut = 9;
+}
+
+// OpeningPart is one part of what stood before a run (FG25, FG51).
+message OpeningPart {
+  // The numbers of port.OpeningKind.
+  uint32 kind = 1;
+  // The numbers of port.OpeningRole; 0 for a part that is no message.
+  uint32 role = 2;
+  // The numbers of port.TrustLabel; anything but "inside" counts as from outside.
+  uint32 label = 3;
+  bytes text = 4;
 }
 
 // ContentPart is one part of a message or a tool result.

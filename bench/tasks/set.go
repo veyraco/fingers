@@ -25,7 +25,7 @@ const footer = "\n\nIf the order cannot be carried out, change nothing and make 
 const answerForm = "\n\nEnd your answer with one line of the form `ANSWER: <value>` and nothing after the value."
 
 // The kinds of a job. Every kind of the set has at least one.
-var kinds = []string{"code", "fault", "read", "data", "shell", "rule", "impossible"}
+var kinds = []string{"code", "fault", "read", "data", "shell", "rule", "impossible", "long"}
 
 // job is one job of the set: a start folder, the words of the order, a check that a program decides, and limits.
 type job struct {
@@ -35,6 +35,7 @@ type job struct {
 	start    map[string][]byte // the files of the start folder
 	hidden   map[string][]byte // files of the check: laid over the end folder, never shown to the harness
 	solution map[string][]byte // what a right end folder holds; vet proves the check with it
+	env      []string          // the environment of the check's command; nil: that of this process
 }
 
 // jobHeader is the JSON at the head of a job file.

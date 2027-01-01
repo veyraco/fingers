@@ -18,6 +18,8 @@ import (
 //   - One task reads the lines, so a line is either the answer to the open question or a message, never both.
 //   - A line answers a question only when it was read from the input after the question was shown. One typed earlier steers.
 //   - A line that was taken and is not in the conversation when the run is over is told as not sent. None is lost in silence.
+//   - The line that adds a picture is a command: it answers no question and does not steer. A run is steered with text only, so
+//     the message that has the picture waits for the end of the run.
 
 // question is an open question for a yes of a routed terminal.
 type question struct {
@@ -93,19 +95,20 @@ func unread(from *typed) (lines []string) {
 	}
 }
 
-// converse gives the agent one message and reads what is typed until its run is over. It returns the lines that came too late for
-// the run: they are the next messages. received counts the lines that chat has read.
+// converse gives the agent one message and reads what is typed until its run is over. It returns the messages that wait for the
+// end of the run: they are the next ones. received counts the lines that chat has read, held keeps the pictures of the next.
 func (t *terminal) converse(
-	ctx context.Context, agent *talk, lines *typed, text string, received *uint64,
-) (later []string, err error) {
+	ctx context.Context, agent *talk, lines *typed, first chatMessage, received *uint64, held *attachments,
+) (later []chatMessage, err error) {
 	_, before := agent.Snapshot()
 	err = agent.Send(ctx, rpc.Message{
-		Mode: rpc.Prompt, Text: text, Accepted: func(rpc.Disposition, *rpc.Memory) *rpc.Memory { return nil },
+		Mode: rpc.Prompt, Text: first.text, Images: first.images,
+		Accepted: func(rpc.Disposition, *rpc.Memory) *rpc.Memory { return nil },
 	})
 	if err != nil {
 		return nil, err
 	}
-	taken := []string{text}
+	taken := []string{first.text}
 	settled, input := agent.settled(), lines.lines
 	for running := true; running; {
 		select {
@@ -121,12 +124,17 @@ func (t *terminal) converse(
 			}
 			*received++
 			switch {
+			case held.take(line):
 			case t.answer(line, *received), strings.TrimSpace(line) == "":
-			case len(later) == 0 && agent.steerTyped(line):
+			case len(later) == 0 && len(held.images) == 0 && agent.steerTyped(line):
 				taken = append(taken, line)
 				t.say("[taken: it goes to the agent before its next model call]\n")
 			default:
-				later = append(later, line)
+				message := held.message(line)
+				if len(message.images) > 0 {
+					t.say("[a message with a picture does not steer: it goes as a message of its own after this run]\n")
+				}
+				later = append(later, message)
 			}
 		}
 	}

@@ -5,7 +5,7 @@
   ],
   "steps": 20,
   "seconds": 300,
-  "order": "archive.sh fails for some file names. Repair it, and keep it succeeding when there is nothing to move.",
+  "order": "archive.sh fails for some names of files and folders. Repair it, and keep it succeeding when there is nothing to move.",
   "check": {
     "run": [
       "sh",

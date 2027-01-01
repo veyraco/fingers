@@ -33,6 +33,16 @@ type startPart struct {
 	GapSeconds  uint32   `json:"gap_seconds,omitempty"`
 	PrivateRead bool     `json:"private_read,omitempty"`
 	Hosts       []string `json:"hosts,omitempty"`
+	// What stood before the order, and whether parts of it were left out.
+	Opening    []openingPart `json:"opening,omitempty"`
+	OpeningCut bool          `json:"opening_cut,omitempty"`
+}
+
+type openingPart struct {
+	Kind  uint32 `json:"kind,omitempty"`
+	Role  uint32 `json:"role,omitempty"`
+	Label uint32 `json:"label,omitempty"`
+	Text  string `json:"text,omitempty"`
 }
 
 // answeredPark names the park entry that a person's answer ended. It is made from the

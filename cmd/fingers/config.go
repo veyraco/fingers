@@ -42,12 +42,13 @@ type config struct {
 
 	plan *signin.Client // the sign-in, when the chosen model uses it
 
-	model   string // run and chat: "<provider>/<id>"
-	session string // run and chat: the session file; it is carried on when it exists. Empty: none stays
-	json    bool   // run: the events as JSON lines
-	debug   bool   // rpc: log every model request
-	managed bool   // rpc
-	out     string // session export
+	model    string   // run and chat: "<provider>/<id>"
+	pictures []string // run: the files of -picture, in their order
+	session  string   // run and chat: the session file; it is carried on when it exists. Empty: none stays
+	json     bool     // run: the events as JSON lines
+	debug    bool     // rpc: log every model request
+	managed  bool     // rpc
+	out      string   // session export
 	// unattended is the word of the person that no tool call is asked about. It is a flag and no setting of the file, so that it
 	// is said at every start.
 	unattended bool
@@ -72,7 +73,8 @@ type model struct {
 	// Effort is the thinking level of run and chat: low, medium, high, xhigh or max; empty leaves it to the provider. The
 	// managed mode takes the level that it is told.
 	Effort string   `json:"effort"`
-	Cost   rpc.Cost `json:"cost"` // list prices, US dollars for a million tokens; zero: not known
+	Images bool     `json:"images"` // the model takes pictures
+	Cost   rpc.Cost `json:"cost"`   // list prices, US dollars for a million tokens; zero: not known
 }
 
 const usage = `Fingers runs an agent on this machine.
@@ -88,6 +90,9 @@ const usage = `Fingers runs an agent on this machine.
   fingers session export [-out <file>] <file>
                                         a clean session file of the newest version
   fingers version
+
+run takes pictures with -picture <file>, which can be repeated. In chat the line /picture <file> adds one to the next
+message. Only a model whose settings say "images": true takes them.
 
 run and chat take limits: -max-time, -max-cost and -max-calls. The session file is kept when one is reached. In chat a
 limit counts for the whole session.
@@ -132,6 +137,8 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 			"counts for the whole session")
 		if command == "run" {
 			fs.BoolVar(&c.json, "json", false, "write every event as a line of JSON")
+			fs.Func("picture", "a file with a picture that goes with the task: PNG, JPEG, GIF or WebP; can be given more than once",
+				func(path string) error { c.pictures = append(c.pictures, path); return nil })
 		}
 	case "rpc":
 		fs.BoolVar(&c.managed, "managed", false, "the managed mode, the only one")
@@ -147,6 +154,7 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 		if err := readFile(file, &c); err != nil {
 			return c, err
 		}
+		c.pictures = nil                       // a flag that can be repeated would add every file a second time
 		if err := fs.Parse(args); err != nil { // once more, because a flag wins over the file
 			return c, err
 		}
@@ -235,9 +243,36 @@ func (c *config) check(command string) error {
 	if err := c.checkLimits(command); err != nil {
 		return err
 	}
+	if err := c.checkPictures(); err != nil {
+		return err
+	}
 	dir, err := filepath.Abs(c.WorkDir) // empty is the current folder
 	c.WorkDir = dir
 	return err
+}
+
+// checkPictures refuses pictures for a model that takes none, and too many of them. The files are read later.
+func (c *config) checkPictures() error {
+	if len(c.pictures) == 0 {
+		return nil
+	}
+	if len(c.pictures) > maxPictures {
+		return wrong("one task takes at most %d pictures", maxPictures)
+	}
+	if err := takesPictures(c.chosen()); err != nil {
+		return wrong("%v", err)
+	}
+	return nil
+}
+
+// chosen is the model of run and chat: the one of -model, else the first one.
+func (c *config) chosen() model {
+	if c.model == "" {
+		return c.Models[0]
+	}
+	provider, id, _ := strings.Cut(c.model, "/") // an id can hold more of them, a provider cannot
+	m, _ := c.find(provider, id)
+	return m
 }
 
 // checkLimits reads the limits. A limit of the cost needs the price of the model: a call without one would count as nothing,
@@ -263,11 +298,7 @@ func (c *config) checkLimits(command string) error {
 		return wrong("the limit of the model calls is 0 or more")
 	}
 	if c.MaxCost > 0 {
-		m := c.Models[0]
-		if c.model != "" {
-			provider, id, _ := strings.Cut(c.model, "/")
-			m, _ = c.find(provider, id)
-		}
+		m := c.chosen()
 		if m.Cost.Input <= 0 || m.Cost.Output <= 0 {
 			return wrong("the cost cannot be limited: the settings give no price for %s/%s. Give cost.input and cost.output of "+
 				"the model, or limit the model calls with -max-calls", m.Provider, m.ID)

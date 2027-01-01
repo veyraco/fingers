@@ -65,6 +65,7 @@ type Deps struct {
 	Tools    port.ToolGateway
 	Defs     port.Definitions
 	Memory   port.MemoryCore
+	Opening  port.Opening // what stands before the order of a run; nil: nothing
 	Objects  port.Objects
 	Scripts  port.ScriptRunner // runs the code of script__run; nil: the call fails
 	Tokens   port.Tokens       // for the hooks; the loop itself calls no owner that needs one
@@ -317,7 +318,9 @@ type ContextRun interface {
 // History is the conversation of a run as its journal has it (FG26, FG27).
 type History struct {
 	Blocks []dialect.Block
-	Turns  []core.Turn // the turn of each block; what came before an answer belongs to the turn of that answer
+	// Turns has the turn of each block. What came before an answer belongs to the turn of that answer; the opening of a run, which
+	// stood there before the order, has turn 0.
+	Turns []core.Turn
 	// Changing has the calls that changed something or may have. Their results must not be replaced by a note that asks to
 	// run the call again.
 	Changing map[CallName]bool

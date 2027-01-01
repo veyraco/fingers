@@ -76,14 +76,14 @@ Behind the memory core the blocks stand in this order, and a run that is read ba
 (`TestHistory` for the blocks; `TestLargeResults`, `TestConversationIsDropped` and `TestAnotherCopyGoesOn` for whole
 requests):
 
-1. The notice that memory was late, if it was; then the order.
+1. The opening of the run, if there is one; then the notice that memory was late, if it was; then the order.
 2. For every turn: the messages of people that came since the last one, as they arrived; then the notices of the
    engine; then the answer; then its results in the order of the calls; then notices that came with the results.
 
 The journal has them in the same order. A notice is in the `answer` or the `results` entry that follows it, a message
-of a person in a `steer` entry in front of the answer, and the notice about memory is the field `memory_late` of the
-first entry. The engine keeps no decoded message: once a block is encoded only its piece stays, and whoever needs the
-conversation reads the journal (`Run.Transcript`).
+of a person in a `steer` entry in front of the answer, and the opening and the notice about memory are the fields
+`opening`, `opening_cut` and `memory_late` of the first entry. The engine keeps no decoded message: once a block is
+encoded only its piece stays, and whoever needs the conversation reads the journal (`Run.Transcript`).
 
 ## Step 1: what is checked
 
