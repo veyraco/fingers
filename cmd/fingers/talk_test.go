@@ -897,6 +897,7 @@ func TestCancel(t *testing.T) {
 // one end, however often an answer broke.
 func TestBrokenAnswerIsAskedAgain(t *testing.T) {
 	broken := said{text: "Half", broken: true}
+	alive := said{raw: "event: ping\ndata: {\"type\":\"ping\"}\n\n", broken: true}
 	for _, c := range []struct {
 		name    string
 		answers []said
@@ -905,6 +906,8 @@ func TestBrokenAnswerIsAskedAgain(t *testing.T) {
 		events  []string // of the tries
 	}{
 		{"once", []said{broken, {text: "Done."}}, 2, false, []string{"start", "end true 1"}},
+		{"behind the head only", []said{{bare: true}, {text: "Done."}}, 2, false, []string{"start", "end true 1"}},
+		{"behind a sign of life only", []said{alive, {text: "Done."}}, 2, false, []string{"start", "end true 1"}},
 		// the provider gives its last answer again
 		{"three times", []said{broken}, maxTries, true, []string{"start", "end false 3"}},
 	} {

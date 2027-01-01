@@ -292,6 +292,24 @@ func TestBrokenStream(t *testing.T) {
 			}
 		}
 	})
+	t.Run("behind a sign of life only", func(t *testing.T) {
+		play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+			ends := r.withdrawn()
+			m := r.add("a", 1, Hooks{})
+			j := r.place(nil)
+			alive := fake.Answer{Parts: []fake.Part{{Kind: fake.PartRaw, Text: `{"type":"ping"}`}}, Break: errors.New("the line is dead")}
+			check(r.script.Add(alive, r.says(allDone)))
+			return func() {
+				j.ended(core.OutcomeFinished)
+				if s := m.e.Stats(); s.ModelRetries != 1 || *ends != 0 || r.count("model") != 2 {
+					t.Errorf("%d tries again, %d answers withdrawn, %d steps", s.ModelRetries, *ends, r.count("model"))
+				}
+				if sent := j.sent(); len(sent) != 2 || sent[1] != sent[0] {
+					t.Errorf("the requests are %q, want the same one twice", sent)
+				}
+			}
+		})
+	})
 	for name, parts := range map[string][]string{
 		"behind the first text":     {"Half an answer"},
 		"inside the call of a tool": {"I change it.", "set>a"},
