@@ -270,7 +270,7 @@ func (c *config) checkServers(command string) error {
 	if len(c.MCPServers) == 0 {
 		return nil
 	}
-	if command == "never" {
+	if command == "rpc" {
 		return wrong("mcp_servers are tool servers of run and chat; the managed mode starts none")
 	}
 	keys := make([]string, 0, len(c.Models))

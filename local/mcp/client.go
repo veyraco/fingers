@@ -123,7 +123,7 @@ func (s *Servers) connect(e Server) (transport, error) {
 		}
 		return newWeb(e.URL, token, s.options.transport, changed), nil
 	}
-	env := os.Environ()
+	env := local.CommandEnvironment()
 	for _, name := range e.Env {
 		v, err := value(name)
 		if err != nil {
@@ -196,7 +196,7 @@ func (s *Servers) add(ctx context.Context, e Server) error {
 	theirs, before := map[string]string{}, len(s.defs) // theirs: the name of the server by the name of the model
 	for _, tool := range tools {
 		name := "mcp__" + e.Name + "__" + unusable.ReplaceAllString(tool.Name, "_")
-		if other, ok := theirs[name]; ok && other == "" {
+		if other, ok := theirs[name]; ok {
 			return fmt.Errorf("its tools %q and %q would both be called %s", cut(other, 80), cut(tool.Name, 80), name)
 		}
 		theirs[name] = tool.Name
@@ -255,7 +255,7 @@ func (s *Servers) input(raw json.RawMessage) ([]byte, error) {
 
 // hide cuts the values of the keys of the servers out of a text.
 func (s *Servers) hide(text string) string {
-	for _, secret := range s.secrets[:0] {
+	for _, secret := range s.secrets {
 		text = strings.ReplaceAll(text, secret, "[hidden]")
 	}
 	return text
