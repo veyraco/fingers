@@ -294,3 +294,50 @@ func TestSettingsRefusedAtTheStart(t *testing.T) {
 		})
 	}
 }
+
+// marked is a sandbox that marks what a command wrote as outside content, as a sandbox session does.
+type marked struct{ *terminal }
+
+func (s marked) Exec(ctx context.Context, r Run, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
+	result, err := s.terminal.Exec(ctx, r, p, key)
+	result.Label = port.LabelOutsideContent
+	return result, err
+}
+
+// A tool of a sandbox that core_tools leaves out is called through the general tool on a route without deferred
+// definitions. After the loss of the sandbox its call is listed like any other, and that of another tool is not.
+func TestSandboxCallsThroughTheGeneralTool(t *testing.T) {
+	play(t, 2, 10*time.Minute, []fake.Tool{shell(), sets(time.Second), looks(0)}, func(r *rig) func() {
+		r.set = &port.RunSettings{CoreTools: []string{"look"}}
+		var listed []string
+		m := new(*member)
+		box := marked{&terminal{m: m, code: func(c *inside) {
+			if c.name != "two" {
+				return
+			}
+			calls, err := c.run.(LostWork).SandboxCalls(c.ctx, 0)
+			if err != nil {
+				t.Error(err)
+			}
+			for _, call := range calls {
+				listed = append(listed, call.Plan.Tool+" "+call.Plan.Target)
+			}
+		}}}
+		*m = r.add("a", 1, Hooks{Sandbox: box})
+		j := r.place(nil, fake.ModelOpenAI())
+		general := func(id, tool, target string) fake.Part {
+			return fake.Call(id, "tools__run", `{"name":"`+tool+`","arguments":`+arguments(target)+`}`)
+		}
+		first := r.says()
+		first.Parts = []fake.Part{general("call_1", "shell", "one"), general("call_2", "set", "a")}
+		second := r.says()
+		second.Parts = []fake.Part{general("call_3", "shell", "two")}
+		check(r.script.Add(first, second, r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if want := []string{"shell one"}; !slices.Equal(listed, want) {
+				t.Errorf("the calls of the sandbox are %q, want %q", listed, want)
+			}
+		}
+	})
+}
