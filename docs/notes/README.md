@@ -75,3 +75,4 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-110-1.md](proposal-FX-110-1.md) | A context for `port.Access.StillAllowed`, so that a host may wait inside it | Ordered with the job and applied by FX-110 |
 | [proposal-FX-108-1.md](proposal-FX-108-1.md) | A list of runs carries no job handle | Ordered with the job and applied by FX-108 |
 | [proposal-FX-164-1.md](proposal-FX-164-1.md) | The switches `no_max_output`, `no_cache_retention` and `tools_as_namespaces` in the model record of `port/pool.go` | Applied by FX-164, to be confirmed |
+| [proposal-FX-171-1.md](proposal-FX-171-1.md) | A deviation: no tool call runs after a limit of the run | Open |
