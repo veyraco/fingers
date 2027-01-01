@@ -633,7 +633,7 @@ func TestParkReasons(t *testing.T) {
 				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
 				j := r.place(core.LoopEngine, nil)
 				check(r.script.Add(r.says(allDone)))
-				if why == core.ParkSubJob {                           // without an open sub-job the run is due at once
+				if why == core.ParkSubJob { // without an open sub-job the run is due at once
 					check(r.db.AddOrder(runstate.OrderRow{
 						Org: r.org, ID: core.OrderID{9}, State: core.OrderQueued, ParentOrder: j.rc.Order, ParentRun: j.rc.Run,
 						RootOrder: j.rc.Order, Depth: 1,
