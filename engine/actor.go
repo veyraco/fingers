@@ -105,7 +105,6 @@ type actor struct {
 	// byRow says that a stop ends the run by its row alone: its journal is not read and no entry is written.
 	byRow  bool
 	leaves bool          // the run saw its shard leaving; the lock of the engine guards it
-	gaveUp bool          // the run ended here with ErrLost: the next holder goes on with it
 	spent  time.Duration // the closed intervals of the order
 	// Time that was lost through a machine of the platform (runstate.SpareRecord.FaultSeconds), in nanoseconds: of spent
 	// over all attempts, and of this run. A repeat adds to both from the task of a tool (repeat.go).
@@ -221,7 +220,6 @@ func (a *actor) life() {
 			return err
 		})
 		a.e.caught(err)
-		a.gaveUp = errors.Is(err, ErrLost)
 	case verdict == Parked || verdict == Ended:
 		a.release()
 	}

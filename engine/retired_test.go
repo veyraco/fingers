@@ -51,3 +51,26 @@ func TestAJournalWithKindTwelveIsNotRun(t *testing.T) {
 		}
 	})
 }
+
+// A run whose order names the loop of a provider's SDK, whose number is reserved, is not run by the engine's own loop: no
+// model step and no tool call come of it, and it parks for an answer.
+func TestARunOfTheSDKLoopIsNotRun(t *testing.T) {
+	play(t, 2, 30*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+		r.loop = core.LoopSDK
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("setprice>a"), r.says(allDone)))
+		return func() {
+			j.parked(core.ParkAnswer)
+			if got := r.count("model "); got != 0 {
+				t.Errorf("the model was asked %d times", got)
+			}
+			if got := r.count("call "); got != 0 {
+				t.Errorf("%d tool calls were made", got)
+			}
+			if got := r.changes(); len(got) != 0 {
+				t.Errorf("the run changed %v", got)
+			}
+		}
+	})
+}

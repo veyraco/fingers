@@ -496,7 +496,7 @@ parked run up and finds this out itself, it gives the run to recovery. In the ep
 end can be written behind a gap; such a run parks. When a person stops a parked run like this, it ends by its row alone,
 and nothing is written in the place of the lost entries.
 
-**A change row without its answer.** One rule holds for every way back into a run, a takeover, a hand-over and a resume, and and it
+**A change row without its answer.** One rule holds for every way back into a run, a takeover, a hand-over and a resume; it
 stands in `engine/internal/unanswered`. A row that says done or unknown
 means that a call started, so the run does not go on under its own id. For a row that is only planned the owner is asked first.
 The run goes on when the owner refuses the key. An owner that gives no answer leaves a doubt: a change that must not be made
