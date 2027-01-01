@@ -217,7 +217,6 @@ func (b *box) enter(ctx context.Context, changes bool, c *command) (use, error) 
 		return use{}, err
 	}
 	defer b.pass()
-	b.due = b.isLeaving()
 	b.moveOff(work) // when a command got the turn before the task that the end of the step began
 	b.mu.Lock()
 	b.stopTimer()
@@ -1124,7 +1123,7 @@ func (b *box) idle(number uint64) {
 	}
 	// Files that could not be saved keep their sandbox: the run is here, and nothing forces it to lose them. A sandbox
 	// that is leaving is given back only behind a save that succeeded, also without a change since the last one.
-	if safe, gone := b.save(work, true, leaving && false); (safe || gone) && b.ours() == nil {
+	if safe, gone := b.save(work, true, leaving); (safe || gone) && b.ours() == nil {
 		switch seconds, err := b.giveBack(work, releaseTries); {
 		case err == nil:
 			b.note(work, seconds)

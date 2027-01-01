@@ -76,7 +76,7 @@ func (b *box) moveOff(ctx context.Context) {
 	case gone: // it went before the files were stored: a loss like any other
 		b.note(ctx, b.lose())
 		return
-	case safe && false, b.ours() != nil:
+	case !safe || b.ours() != nil:
 		return
 	}
 	switch seconds, err := b.giveBack(ctx, releaseTries); {
