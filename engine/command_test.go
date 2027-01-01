@@ -59,10 +59,10 @@ func (t *terminal) EndOfTurn(context.Context, Run) error { return nil }
 func (t *terminal) Release(context.Context, Run) (string, error) { return "", nil }
 
 // askUnder asks for a tool under the key of a command.
-func (c *inside) askUnder(parent core.ToolKey, id, tool, target string) (ExternalResult, error) {
+func (c *inside) askUnder(parent core.ToolKey, id, tool, target string) (ScriptToolResult, error) {
 	rc := c.run.Context()
-	return (*c.t.m).e.ExternalToolCall(c.ctx, rc.Org, rc.Run, ExternalCall{
-		Origin: port.OriginSandboxScript, ID: id, Tool: tool, Arguments: []byte(arguments(target)), Parent: parent,
+	return (*c.t.m).e.ScriptToolCall(c.ctx, rc.Org, rc.Run, ScriptToolCall{
+		ID: id, Tool: tool, Arguments: []byte(arguments(target)), Parent: parent,
 	})
 }
 

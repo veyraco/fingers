@@ -439,8 +439,8 @@ func TestWhatTheWorkerSends(t *testing.T) {
 			if got := h.asks(rc, "look>4"); got[0].Stop {
 				t.Error("a repeated batch ended the loop")
 			}
-			_, err := r.copies[0].e.ExternalToolCall(context.Background(), rc.Org, rc.Run, engine.ExternalCall{
-				Origin: port.OriginSandboxScript, ID: "s1", Tool: "look", Arguments: []byte(arguments("4")),
+			_, err := r.copies[0].e.ScriptToolCall(context.Background(), rc.Org, rc.Run, engine.ScriptToolCall{
+				ID: "s1", Tool: "look", Arguments: []byte(arguments("4")),
 			})
 			if !errors.Is(err, engine.ErrNoCommand) {
 				t.Errorf("the call of a script got %v", err)

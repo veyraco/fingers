@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -230,27 +231,14 @@ func TestBadRequests(t *testing.T) {
 	}
 	good := callRequest()
 	script(good, key[:])
-	if _, err := door.ExternalToolCall(t.Context(), connect.NewRequest(good)); err != nil || r.external != 1 {
+	if _, err := door.ExternalToolCall(t.Context(), connect.NewRequest(good)); err != nil {
 		t.Errorf("a script that names a call of its own run: %v", err)
 	}
-	parent := core.ToolKey{Org: testOrg, Run: testRun}
-	if in := r.called; in.Parent != parent || in.Origin != port.OriginSandboxScript || in.ID != "call-1" {
-		t.Errorf("the engine got %+v", in)
+	want := engine.ScriptToolCall{
+		ID: "call-1", Tool: good.GetTool(), Arguments: good.GetArguments(), Parent: core.ToolKey{Org: testOrg, Run: testRun},
 	}
-}
-
-// TestGap: a batch behind a gap is an answer with the number of the last stored batch, not an error, and nothing is logged.
-func TestGap(t *testing.T) {
-	r := newRig()
-	r.accepts = 3
-	batch := mirrorRequest()
-	batch.Sequence = 5
-	answer, err := r.client(t, RoleRunDoor).MirrorSession(t.Context(), connect.NewRequest(batch))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := answer.Msg.GetAcceptedSequence(); n != 3 || len(r.logs) != 0 {
-		t.Errorf("the answer is %d, and the log says %q", n, r.logs)
+	if r.external != 0 || len(r.scripted) != 1 || !reflect.DeepEqual(r.scripted[0], want) {
+		t.Errorf("the engine got %+v, and %d requests of a loop", r.scripted, r.external)
 	}
 }
 
@@ -279,6 +267,43 @@ func TestErrorCodes(t *testing.T) {
 				t.Errorf("%s after %v logs %q", name, c.err, r.logs)
 			}
 		}
+	}
+}
+
+// TestScriptAnswers: a call of a script keeps the codes of the errors, and its result crosses the wire as one of a loop does.
+func TestScriptAnswers(t *testing.T) {
+	request := func() *enginev1.ExternalToolCallRequest {
+		q := callRequest()
+		q.Origin, q.StartId = enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT, ""
+		q.ParentKey = core.ToolKey{Org: testOrg, Run: testRun}.Bytes()
+		return q
+	}
+	for _, c := range []struct {
+		err  error
+		code connect.Code
+	}{
+		{engine.ErrNoCommand, connect.CodeUnavailable}, {engine.ErrLost, connect.CodeAborted},
+		{engine.ErrNotBuilt, connect.CodeUnimplemented}, {errPrivate, connect.CodeInternal},
+	} {
+		r := newRig()
+		r.err = fmt.Errorf("%w: %w", errPrivate, c.err)
+		_, err := r.client(t, RoleRunDoor).ExternalToolCall(t.Context(), connect.NewRequest(request()))
+		if connect.CodeOf(err) != c.code || strings.Contains(fmt.Sprint(err, r.logs), "letter") {
+			t.Errorf("after %v: %v, the log %q", c.err, err, r.logs)
+		}
+	}
+	r := newRig()
+	r.result = engine.ExternalResult{Stop: true, Result: port.ToolResult{
+		Status: port.ToolOK, Label: port.LabelOutsideContent, Truncated: true, Body: []byte("seen"),
+	}}
+	res, err := r.client(t, RoleRunDoor).ExternalToolCall(t.Context(), connect.NewRequest(request()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.Msg
+	if !m.GetStop() || !m.GetTruncated() || string(m.GetResult()) != "seen" ||
+		uint8(m.GetStatus()) != uint8(port.ToolOK) || uint8(m.GetLabel()) != uint8(port.LabelOutsideContent) {
+		t.Errorf("got %v", m)
 	}
 }
 

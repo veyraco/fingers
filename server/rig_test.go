@@ -38,7 +38,8 @@ type rig struct {
 	wakes    []engine.WakeReason
 	woken    []core.RunShard // the shard of each wake
 	external int
-	called   engine.ExternalCall // the last tool call that reached the engine
+	called   engine.ExternalCall     // the last tool call of a loop that reached the engine
+	scripted []engine.ScriptToolCall // the tool calls of scripts that reached the engine
 	sweeps   []time.Duration
 	refuses  bool   // Engine.Drain was called
 	accepts  uint64 // the last stored batch; a later one is not stored
@@ -151,6 +152,13 @@ func (e rigEngine) ExternalToolCall(
 	e.r.external++
 	e.r.called = in
 	return e.r.result, e.r.err
+}
+
+func (e rigEngine) ScriptToolCall(
+	_ context.Context, _ core.OrgID, _ core.RunID, in engine.ScriptToolCall,
+) (engine.ScriptToolResult, error) {
+	e.r.scripted = append(e.r.scripted, in)
+	return engine.ScriptToolResult{Result: e.r.result.Result, Stop: e.r.result.Stop}, e.r.err
 }
 
 func (e rigEngine) MirrorSession(_ context.Context, _ core.OrgID, _ core.RunID, in engine.ExternalBatch) (uint64, error) {

@@ -445,8 +445,8 @@ func (h *session) granted() error { return nil }
 
 func (h *session) starting(toolcall.Planned) {}
 
-func (h *session) scriptCalled(context.Context, *batch, *commandDoor, ExternalCall) (ExternalResult, error) {
-	return ExternalResult{}, ErrNoCommand
+func (h *session) scriptCalled(context.Context, *batch, *commandDoor, ScriptToolCall) (ScriptToolResult, error) {
+	return ScriptToolResult{}, ErrNoCommand
 }
 
 func (h *session) after(_ context.Context, p toolcall.Planned, r port.ToolResult, _ time.Duration) (port.ToolResult, error) {
