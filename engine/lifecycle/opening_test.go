@@ -3,11 +3,13 @@ package lifecycle
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/fake"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
@@ -116,6 +118,69 @@ func TestAHistoryIsReadFromTheJournalAfterATakeover(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A history that is longer than the context may be becomes a summary in front of the first
+// answer. The order stays word for word behind the cut, and a copy that takes over behind that
+// compaction builds the same blocks, without the history.
+func TestAHistoryThatIsTooLongIsCompacted(t *testing.T) {
+	const ordered = "Tidy the records of the spring season."
+	play(t, 2, 10*time.Minute, []fake.Tool{looks()}, func(r *rig) func() {
+		h := &history{}
+		for range 30 {
+			h.parts = append(h.parts, port.OpeningPart{Kind: port.OpeningMessage, Role: port.RolePerson, Label: port.LabelInside,
+				Text: []byte("FIRSTTELLING" + strings.Repeat(" word", 400))})
+		}
+		r.opening, r.compact = h, 12_000
+		r.add("a", 1)
+		// The writes are the start, the compaction, the answer and its results.
+		r.w.OnPoint("a", "engine/journaled", kernel.KillHere().OnlyNth(4))
+		r.addAfterDeath("b", 2)
+		j := answering(r)
+		check(r.script.Add(r.says("EARLIERSUMMARY"), r.says("look>a"), r.says(allDone)))
+		return func() {
+			var through []uint32
+			for _, e := range j.entries() {
+				if e.Kind == journal.KindCompacted {
+					through = append(through, must(journal.DecodeBody(e.Kind, e.Body)).(*journalv1.Compacted).GetThroughTurn())
+				}
+			}
+			if !slices.Equal(through, []uint32{0}) {
+				t.Fatalf("the compactions go through the turns %v, want one through turn 0", through)
+			}
+			if !r.w.Killed("a") {
+				t.Fatal("the first copy lives")
+			}
+			j.answered()
+			requests := r.script.Requests()
+			if len(requests) != 3 || h.asked != 1 {
+				t.Fatalf("%d steps and %d questions", len(requests), h.asked)
+			}
+			first, second := messagesOf(requests[1]), messagesOf(requests[2])
+			for i, said := range []string{first, second} {
+				summary, order := strings.Index(said, "EARLIERSUMMARY"), strings.Index(said, ordered)
+				if strings.Contains(said, "FIRSTTELLING") || summary < 0 || order < summary || strings.Count(said, ordered) != 1 {
+					t.Errorf("request %d behind the cut: the summary stands at %d, the order at %d", i+1, summary, order)
+				}
+			}
+			if !strings.HasPrefix(second, strings.TrimSuffix(first, "]")) {
+				t.Error("the copy that took over does not begin with the same bytes")
+			}
+		}
+	})
+}
+
+// messagesOf returns the messages of a request.
+func messagesOf(req port.StepRequest) string {
+	var all strings.Builder
+	for _, s := range req.Content.Sections {
+		if s.Name == dialect.SectionMessages {
+			for _, b := range s.Data {
+				all.Write(b)
+			}
+		}
+	}
+	return all.String()
 }
 
 // A host with nothing to say changes nothing.

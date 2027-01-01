@@ -15,6 +15,7 @@ import (
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/openaichat"
 	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/engine/compact/control"
 	"github.com/veyraco/fingers/fake"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
@@ -60,6 +61,7 @@ type rig struct {
 	turns   int               // the turns of a run in the configuration; 0 is the default
 	unsure  bool              // the owner of a tool cannot say what became of any key
 	opening port.Opening      // what stands before the order; nil: nothing
+	compact int               // the context is compacted above this many tokens; 0: never
 
 	rowsAway bool // the rows of ended runs cannot be read just now; a test may change it at any time
 	runsAway bool // no run can be read alone; a test may change it at any time
@@ -163,13 +165,17 @@ func (r *rig) add(name string, id byte) *member {
 	if r.unsure {
 		gateway = unsure{gateway}
 	}
+	hooks := engine.Hooks{Lifecycle: life, Recovery: recovering{r, m, sealer}}
+	if r.compact > 0 {
+		hooks.Context = control.New(control.Deps{RT: rt, Model: m.ports.Model, Defs: compactedAt{m.ports.Definitions, r.compact}, Families: families})
+	}
 	m.e = engine.New(engine.Deps{
 		RT: rt, Copy: m.id, Config: engine.Config{Turns: r.turns}, Lease: held, Journal: written, Signals: r.kept,
 		Sealer: sealer, State: state, Prompt: prompt.New(m.ports.Definitions, m.ports.Tools, families, 1<<20), Families: families,
 		Model: m.ports.Model, Tools: gateway, Defs: m.ports.Definitions, Memory: m.ports.Memory, Objects: m.ports.Objects,
 		Opening: r.opening,
 		Tokens:  m.ports.Tokens, Access: m.ports.Access, Live: m.ports.Live, Steps: m.ports.Records, Updates: m.ports.Updates,
-		Hooks:  engine.Hooks{Lifecycle: life, Recovery: recovering{r, m, sealer}},
+		Hooks:  hooks,
 		Orders: orders{}, Scripts: r.scripts,
 	})
 	m.k = shard.New(rt, r.db.Connect(rt), m.id, shard.Config{Address: name, Zone: "zone-1"}, m.e)
@@ -182,6 +188,18 @@ func (r *rig) add(name string, id byte) *member {
 		}
 	})
 	return m
+}
+
+// compactedAt gives every model record a size above which the context is compacted.
+type compactedAt struct {
+	port.Definitions
+	tokens int
+}
+
+func (d compactedAt) Model(ctx context.Context, ref port.ManifestRef, c port.ConnectionRef) (port.ModelRecord, error) {
+	m, err := d.Definitions.Model(ctx, ref, c)
+	m.CompactAt = uint32(d.tokens)
+	return m, err
 }
 
 // unsure is a gateway whose owners cannot say what became of a key (port.CloseUnknown).
