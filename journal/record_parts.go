@@ -38,6 +38,25 @@ type startPart struct {
 	OpeningCut bool          `json:"opening_cut,omitempty"`
 }
 
+// movePart is one move of the host's procedure.
+type movePart struct {
+	Number     uint32         `json:"number,omitempty"`
+	Kind       uint32         `json:"kind,omitempty"`
+	Moment     uint32         `json:"moment,omitempty"`
+	Calls      []hostCallPart `json:"calls,omitempty"`
+	Opening    []openingPart  `json:"opening,omitempty"`
+	OpeningCut bool           `json:"opening_cut,omitempty"`
+	StepLimit  uint32         `json:"step_limit,omitempty"`
+	Points     []string       `json:"points,omitempty"`
+	Question   string         `json:"question,omitempty"`
+	Notices    []noticePart   `json:"notices,omitempty"`
+}
+
+type hostCallPart struct {
+	Tool      string `json:"tool,omitempty"`
+	Arguments string `json:"arguments,omitempty"`
+}
+
 type openingPart struct {
 	Kind  uint32 `json:"kind,omitempty"`
 	Role  uint32 `json:"role,omitempty"`
@@ -82,6 +101,7 @@ type messagePart struct {
 	StopReason    uint32             `json:"stop_reason,omitempty"`
 	Usage         *usagePart         `json:"usage,omitempty"`
 	Notices       []noticePart       `json:"notices,omitempty"`
+	HostMove      uint32             `json:"host_move,omitempty"`
 }
 
 // The types of a content part.

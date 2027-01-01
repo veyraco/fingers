@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine/compact/facts"
@@ -71,7 +72,7 @@ func answerBody(turn core.Turn, a *answer, call core.CallID, c port.ConnectionRe
 func answerOf(m *journalv1.Answer) (a *answer, calls map[uint16]*journalv1.ToolCall) {
 	a = &answer{
 		author: dialect.Author{Family: m.GetFamily(), Model: m.GetModel(), Reasoning: m.GetThinkingLevel()},
-		stop:   dialect.StopReason(m.GetStopReason()), recorded: true, begun: true, have: map[uint16]bool{},
+		stop:   dialect.StopReason(m.GetStopReason()), recorded: true, begun: true, have: map[uint16]bool{}, host: m.GetHostMove(),
 		usage: port.Usage{
 			Input: m.GetUsage().GetInput(), CachedInput: m.GetUsage().GetCachedInput(), CacheWrite: m.GetUsage().GetCacheWrite(),
 			Output: m.GetUsage().GetOutput(), Estimated: m.GetUsage().GetEstimated(),
@@ -82,6 +83,9 @@ func answerOf(m *journalv1.Answer) (a *answer, calls map[uint16]*journalv1.ToolC
 	}
 	if len(m.GetCallId()) == len(core.CallID{}) {
 		a.id = core.CallID(m.GetCallId()).String()
+	}
+	if a.host != 0 {
+		a.id = fmt.Sprintf("host-%d", a.host)
 	}
 	calls = map[uint16]*journalv1.ToolCall{}
 	for _, p := range m.GetParts() {
@@ -249,6 +253,13 @@ type past struct {
 	changing  map[CallName]bool             // the calls that change something
 	replaces  map[CallName]string           // the key of each successful result that names one
 	asked     map[[2]uint32]*scriptQuestion // the questions of scripts, by turn and number
+
+	host        moving             // where the procedure of the host stands
+	handedAt    journal.Pos        // of the park entry behind a hand over that is pending
+	moveResults []port.MoveResult  // of the calls of the last move
+	moveNumbers []uint32           // the numbers of those calls, in the same order
+	usage       port.Usage         // of the last answer of the model
+	stop        dialect.StopReason // of the same
 }
 
 // quote is how far the question about the size of a run came. It is raised once in the life of a run (RC80).
@@ -276,6 +287,11 @@ func saysSomething(m *journalv1.Steer) bool {
 		}
 	}
 	return false
+}
+
+// stops reports whether a steer entry holds a stop.
+func stops(m *journalv1.Steer) bool {
+	return slices.ContainsFunc(m.GetSignals(), func(s *journalv1.AppliedSignal) bool { return uint8(s.GetKind()) == journal.SignalStop })
 }
 
 // open returns the answer that the run was in the middle of: calls of it have no result, or nobody has looked yet whether
@@ -396,12 +412,31 @@ func history(entries []journal.Entry, get load) (*past, error) {
 				add(turn, *a.block())
 			}
 			p.turn, p.answer, p.calls, next = turn, a, calls, turn+1
-			p.call = core.CallID{}
-			copy(p.call[:], m.GetCallId())
-			copy(p.model.Connection[:], m.GetConnectionId())
-			p.model.Model, p.pool = m.GetModel(), m.GetPool()
 			count(p.totals, a)
-			p.silent, p.fresh = len(calls) == 0, false
+			p.silent = len(calls) == 0
+			p.host.pending, p.host.last, p.host.due = nil, a.host != 0, 0
+			if a.host != 0 {
+				p.host.turns++
+				p.moveResults, p.moveNumbers = nil, nil
+				if len(calls) > 0 {
+					p.host.due = port.MomentCallsDone
+				}
+			} else {
+				p.call = core.CallID{}
+				copy(p.call[:], m.GetCallId())
+				copy(p.model.Connection[:], m.GetConnectionId())
+				p.model.Model, p.pool, p.fresh = m.GetModel(), m.GetPool(), false
+				p.usage, p.stop = a.usage, a.stop
+				p.host.ended = len(calls) == 0
+				// A message behind the request for the form lifts it, as the run that wrote this did (steer).
+				p.host.formed = !p.host.heard && slices.ContainsFunc(m.GetNotices(), func(n *journalv1.Notice) bool {
+					return string(n.GetText()) == texts.Get("engine/final_form.txt")
+				})
+				p.host.heard, p.host.text = false, nil
+				if len(calls) == 0 {
+					p.host.answered, p.host.text = true, textOf(a)
+				}
+			}
 			for _, c := range calls {
 				if core.EffectKind(c.GetEffect()).Changes() {
 					p.changing[CallName{turn, c.GetProviderId()}] = true
@@ -419,10 +454,29 @@ func history(entries []journal.Entry, get load) (*past, error) {
 				}
 				add(turn, b)
 			}
+			if p.host.last {
+				for _, r := range m.GetResults() {
+					out, err := resultOf(r, get)
+					if err != nil {
+						return nil, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
+					}
+					body := out.Body
+					for _, part := range out.Content {
+						body = append(body, part.Text...)
+					}
+					// In the order of the calls: a copy that took the run over can have written them in another one.
+					at, _ := slices.BinarySearch(p.moveNumbers, r.GetNumber())
+					p.moveNumbers = slices.Insert(p.moveNumbers, at, r.GetNumber())
+					p.moveResults = slices.Insert(p.moveResults, at, port.MoveResult{
+						Tool: p.calls[uint16(r.GetNumber())].GetTool(), Status: out.Status, Label: out.Label, Body: body,
+					})
+				}
+			}
 			p.flag(m.GetPrivateRead(), m.GetHosts())
 			note(turn, m.GetNotices())
 		case *journalv1.Steer:
 			p.silent = p.silent && !saysSomething(m)
+			p.host.heard = p.host.heard || saysSomething(m) && !stops(m)
 			for _, s := range m.GetSignals() {
 				if id := s.GetSignalId(); len(id) == 16 {
 					p.applied[[16]byte(id)] = true
@@ -442,8 +496,31 @@ func history(entries []journal.Entry, get load) (*past, error) {
 					add(next, messageBlock(dialect.BlockSteer, s.GetText(), partsOf(s.GetContent())))
 				}
 			}
+		case *journalv1.Move:
+			note(next, m.GetNotices())
+			p.host.made, p.host.due, p.handedAt, p.silent = int(m.GetNumber()), 0, journal.Pos{}, false
+			p.host.pending = nil
+			switch port.MoveKind(m.GetKind()) {
+			case port.MoveCalls, port.MoveCheck, port.MoveNothingToDo, port.MoveHandOver:
+				p.host.pending = m
+			case port.MoveLoop:
+				p.host.bound = lowered(p.host.bound, next-1-p.host.turns, m.GetStepLimit())
+				if len(m.GetOpening()) > 0 {
+					p.flag(true, nil)
+				}
+			}
+			if blk, ok := moveBlock(m); ok {
+				add(next, blk)
+				if port.MoveKind(m.GetKind()) == port.MovePoints {
+					p.notices = append(p.notices, string(blk.Text))
+				}
+			}
 		case *journalv1.Park:
 			clear(p.used)
+			if core.ParkReason(m.GetReason()) == core.ParkAnswer && p.host.pending != nil &&
+				port.MoveKind(p.host.pending.GetKind()) == port.MoveHandOver {
+				p.handedAt = e.Pos
+			}
 			if core.ParkReason(m.GetReason()) == core.ParkQuote {
 				p.quote, p.quoteAt = quoteWaits, e.Pos
 			}
@@ -539,7 +616,9 @@ func (p *past) compact(m *journalv1.Compacted) {
 
 // count adds an answer to what the attempt used.
 func count(t *journalv1.Totals, a *answer) {
-	t.Turns++
+	if a.host == 0 {
+		t.Turns++
+	}
 	t.ToolCalls += uint32(len(a.callIDs()))
 	t.Input += a.usage.Input
 	t.CachedInput += a.usage.CachedInput

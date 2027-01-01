@@ -155,7 +155,7 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 	if len(content.Sections) == 0 {
 		return r, errors.New("engine: there is no request: a call has no result")
 	}
-	options := dialect.StepOptions{CacheKey: a.rc.Run.String(), NoTools: a.lastStep(), Reasoning: effort}
+	options := dialect.StepOptions{CacheKey: a.rc.Run.String(), NoTools: a.lastStep() || a.formStep(), Reasoning: effort}
 	r.left = a.fit(&options)
 	stream, err := a.e.d.Model.Step(ctx, port.StepRequest{
 		Handle: a.rc.Handle, Org: a.rc.Org, Run: a.rc.Run, RootOrder: a.rc.RootOrder, Call: a.call,

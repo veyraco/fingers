@@ -9,8 +9,14 @@ import (
 	"strings"
 )
 
+// resultForm is the version of the form of a result file. It rises when results of before and after a change must not
+// be set beside each other. A file without it is of the first form. 2: the order says that only the working folder may
+// be changed, and every run has an empty TMPDIR of its own.
+const resultForm = 2
+
 // results is one pass of a harness over the set.
 type results struct {
+	Form    int      `json:"form"`
 	Set     string   `json:"set"` // the hash of the job files
 	Command []string `json:"command"`
 	Jobs    []result `json:"jobs"`
@@ -23,13 +29,15 @@ type total struct {
 	Solved        int      `json:"solved"`
 	CostPerSolved *float64 `json:"cost_usd_per_solved_job"` // all that was spent, the failed jobs too, for each solved one
 	Steps         *int     `json:"steps"`
-	Seconds       float64  `json:"seconds"`
+	Seconds       float64  `json:"seconds"`        // of all jobs together
+	MiddleSeconds float64  `json:"seconds_middle"` // the middle value of the time of the jobs
 	CachedShare   *float64 `json:"cached_input_share"`
 }
 
 func sum(jobs []result) total {
 	t := total{Jobs: len(jobs)}
 	cost, costKnown, steps, stepsKnown := 0.0, true, 0, true
+	var seconds []float64
 	var usage []tokens
 	usageKnown := true
 	for _, r := range jobs {
@@ -37,6 +45,7 @@ func sum(jobs []result) total {
 			t.Solved++
 		}
 		t.Seconds += r.Seconds
+		seconds = append(seconds, r.Seconds)
 		if r.Cost == nil {
 			costKnown = false
 		} else {
@@ -50,6 +59,7 @@ func sum(jobs []result) total {
 		usageKnown = usageKnown && len(r.Usage) > 0
 		usage = append(usage, r.Usage...)
 	}
+	t.MiddleSeconds = middle(seconds)
 	if costKnown && t.Solved > 0 {
 		per := cost / float64(t.Solved)
 		t.CostPerSolved = &per
@@ -61,6 +71,16 @@ func sum(jobs []result) total {
 		t.CachedShare = cachedShare(usage)
 	}
 	return t
+}
+
+// middle returns the middle value, the mean of the two middle ones when their number is even, and 0 for none.
+func middle(values []float64) float64 {
+	n := len(values)
+	if n == 0 {
+		return 0
+	}
+	sorted := slices.Sorted(slices.Values(values))
+	return (sorted[(n-1)/2] + sorted[n/2]) / 2
 }
 
 // line is the verdict on one figure of a comparison.
@@ -84,6 +104,9 @@ func compare(first, second, other results) ([]line, error) {
 		}
 		slices.Sort(out)
 		return out
+	}
+	if first.Form != second.Form || first.Form != other.Form {
+		return nil, errors.New("the results are not of one form: results of before and after a change of it are not compared")
 	}
 	if first.Set != second.Set || first.Set != other.Set || !slices.Equal(ids(first), ids(second)) || !slices.Equal(ids(first), ids(other)) {
 		return nil, errors.New("the results are not of one set and the same jobs")
@@ -157,6 +180,16 @@ func printResult(w io.Writer, r result) {
 		why, _, _ := strings.Cut(r.Why, "\n")
 		verdict = "not solved: " + why
 	}
+	if r.WorkCheckPassed != nil {
+		if *r.WorkCheckPassed {
+			verdict += " (the check of the work itself would have passed)"
+		} else {
+			verdict += " (the check of the work itself would not have passed)"
+		}
+	}
+	if len(r.LeftBehind) > 0 {
+		verdict += "; left behind: " + strings.Join(r.LeftBehind, ", ")
+	}
 	fmt.Fprintf(w, "%-28s cost %s, steps %s, %.1f s, cached %s, %s\n", r.ID, show(r.Cost), steps, r.Seconds, show(r.CachedShare), verdict)
 }
 
@@ -166,6 +199,6 @@ func printTotal(w io.Writer, t total) {
 		f := float64(*t.Steps)
 		steps = &f
 	}
-	fmt.Fprintf(w, "solved %d of %d, cost per solved job %s USD, steps %s, %.1f s, cached %s\n",
-		t.Solved, t.Jobs, show(t.CostPerSolved), show(steps), t.Seconds, show(t.CachedShare))
+	fmt.Fprintf(w, "solved %d of %d, cost per solved job %s USD, steps %s, %.1f s (middle %.1f s), cached %s\n",
+		t.Solved, t.Jobs, show(t.CostPerSolved), show(steps), t.Seconds, t.MiddleSeconds, show(t.CachedShare))
 }

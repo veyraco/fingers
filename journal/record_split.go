@@ -48,6 +48,23 @@ func split(body proto.Message) []recordLine {
 				}
 			}),
 		}}}
+	case *journalv1.Move:
+		return []recordLine{{Type: lineMeta, Move: &movePart{
+			Number: m.GetNumber(),
+			Kind:   m.GetKind(),
+			Moment: m.GetMoment(),
+			Calls: each(m.GetCalls(), func(c *journalv1.HostCall) hostCallPart {
+				return hostCallPart{Tool: c.GetTool(), Arguments: string(c.GetArguments())}
+			}),
+			Opening: each(m.GetOpening(), func(p *journalv1.OpeningPart) openingPart {
+				return openingPart{Kind: p.GetKind(), Role: p.GetRole(), Label: p.GetLabel(), Text: string(p.GetText())}
+			}),
+			OpeningCut: m.GetOpeningCut(),
+			StepLimit:  m.GetStepLimit(),
+			Points:     m.GetPoints(),
+			Question:   string(m.GetQuestion()),
+			Notices:    splitNotices(m.GetNotices()),
+		}}}
 	case *journalv1.Flags:
 		return []recordLine{{Type: lineMeta, Flags: &flagsPart{
 			PrivateRead: m.GetPrivateRead(), Hosts: m.GetHosts(), MachinesReplaced: m.GetMachinesReplaced(),
@@ -156,6 +173,7 @@ func splitAnswer(m *journalv1.Answer) []recordLine {
 		ThinkingLevel: m.GetThinkingLevel(),
 		StopReason:    m.GetStopReason(),
 		Notices:       splitNotices(m.GetNotices()),
+		HostMove:      m.GetHostMove(),
 		SystemChanges: each(m.GetSystemChanges(), splitSystemChange),
 		Usage:         splitUsage(m.GetUsage()),
 	}

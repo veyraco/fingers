@@ -18,7 +18,7 @@ import (
 )
 
 // maxReturns is how often one attempt goes back to the model because its proof failed (FG12).
-const maxReturns = 2
+const maxReturns = engine.MaxReturns
 
 // How a run waits for a proof check that does not answer: it parks, and is looked at again after a pause that doubles with
 // each try. All three are guesses (docs/architecture/limits-and-clock.md).
@@ -235,12 +235,15 @@ func returns(entries []journal.Entry) (int, error) {
 	first, _, _ := strings.Cut(texts.Get("engine/proof_missing.txt"), "\n")
 	n := 0
 	for _, e := range entries {
-		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults {
+		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindMove {
 			continue
 		}
 		body, err := journal.DecodeBody(e.Kind, e.Body)
 		if err != nil {
 			return 0, fmt.Errorf("lifecycle: entry %s: %w", e.Pos, err)
+		}
+		if m, ok := body.(*journalv1.Move); ok && port.MoveKind(m.GetKind()) == port.MovePoints {
+			n++
 		}
 		for _, notice := range body.(interface{ GetNotices() []*journalv1.Notice }).GetNotices() {
 			switch notice.GetKind() {

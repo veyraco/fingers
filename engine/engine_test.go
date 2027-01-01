@@ -26,7 +26,7 @@ func TestPhases(t *testing.T) {
 	want := map[phase][]phase{
 		phaseStart:   {phaseCheck, phaseAnswer},
 		phaseCheck:   {phaseBuild},
-		phaseBuild:   {phaseSend},
+		phaseBuild:   {phaseSend, phaseAnswer},
 		phaseSend:    {phaseSend, phaseRead},
 		phaseRead:    {phaseSend, phaseAnswer},
 		phaseAnswer:  {phaseTools, phaseResults},

@@ -74,6 +74,8 @@ const (
 	OriginSDKLoop CallOrigin = 3
 	// OriginScript is a question of a script that the tool script__run runs (port.ScriptRunner). It has an ExternalID.
 	OriginScript CallOrigin = 4
+	// OriginHost is a call of a move of the host's Procedure.
+	OriginHost CallOrigin = 5
 )
 
 // ToolCall is one tool call the model asked for (FG22, FG32).

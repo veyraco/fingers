@@ -56,7 +56,9 @@ type script struct {
 	about   About
 	answers []object // one for each model call
 	// waits holds the numbers of the model calls, from 1, after which the session waits for a message or for its end.
-	waits   map[int]bool
+	waits map[int]bool
+	// again holds the numbers of the model calls whose answer was thrown away: the same turn goes on with the next one.
+	again   map[int]bool
 	openErr error
 	sendErr error    // what Send returns after it took a message
 	silent  bool     // Send does not say what became of the message
@@ -391,6 +393,10 @@ func (s *scripted) turn(ctx context.Context, say func(object)) {
 		s.emit("auto_retry_end", object{"success": false, "attempt": 3, "finalError": text})
 	}
 	say(answer)
+	if s.host.again[n] {
+		s.turn(ctx, say)
+		return
+	}
 	results := []any{}
 	content, _ := answer["content"].([]any)
 	for _, part := range content {

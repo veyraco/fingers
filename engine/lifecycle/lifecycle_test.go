@@ -707,7 +707,10 @@ func TestSubJob(t *testing.T) {
 // never after the same error, and never while nobody knows whether a change was made that must not be made twice (FG16,
 // FG33, W63).
 func TestAttempts(t *testing.T) {
-	down, dead := port.ErrProviderDown{Started: true}, errors.New("the line is dead")
+	// Errors that end an attempt inside an answer and may pass by the next one. A fault of the connection or of the provider
+	// is asked again within the attempt.
+	down := error(port.ErrHandleRejected{Started: true})
+	dead := fmt.Errorf("the line is dead: %w", down)
 	breaks := func(err error) func(r *rig) fake.Answer {
 		return func(r *rig) fake.Answer {
 			a := r.says("I look.")
@@ -735,9 +738,6 @@ func TestAttempts(t *testing.T) {
 		"three, the same error":         {allowed: 3, script: []func(*rig) fake.Answer{breaks(down), breaks(down)}, attempts: 2},
 		"the request was refused":       {allowed: 3, script: []func(*rig) fake.Answer{refuses(port.ErrBadRequest{Detail: "too many tools"})}, attempts: 1},
 		"the answer was cut at once":    {allowed: 3, script: []func(*rig) fake.Answer{refuses(port.ErrCut{})}, attempts: 1},
-		"the account is used up":        {allowed: 3, script: []func(*rig) fake.Answer{breaks(port.ErrCapReached{Started: true})}, attempts: 1},
-		"the sign-in failed":            {allowed: 3, script: []func(*rig) fake.Answer{breaks(port.ErrAuthFailed{Started: true})}, attempts: 1},
-		"the model is not known":        {allowed: 3, script: []func(*rig) fake.Answer{breaks(port.ErrUnknownModel{Started: true})}, attempts: 1},
 		"a change is in doubt":          {doubt: unknown(core.EffectNotRepeatable), script: []func(*rig) fake.Answer{breaks(down)}, attempts: 1},
 		"a change that can be repeated": {doubt: unknown(core.EffectRepeatable), script: []func(*rig) fake.Answer{breaks(down)}, attempts: 2, done: true},
 	} {
@@ -774,7 +774,7 @@ func TestDeathBetweenEntryAndRow(t *testing.T) {
 	deadline := time.Date(2032, 5, 1, 12, 0, 0, 0, time.UTC)
 	broken := func(r *rig) fake.Answer {
 		a := r.says("I look.")
-		a.Break = port.ErrProviderDown{Started: true}
+		a.Break = port.ErrHandleRejected{Started: true}
 		return a
 	}
 	for name, c := range map[string]struct {

@@ -171,8 +171,9 @@ func measure(ctx context.Context, args []string, out, errs io.Writer) error {
 			return errors.New("-only names a job that the set does not have, or one twice")
 		}
 	}
-	h := harness{argv: append([]string{program}, argv[1:]...), usage: *usage, table: p, log: errs}
-	all := results{Set: s.hash, Command: argv}
+	h := harness{argv: append([]string{program}, argv[1:]...), usage: *usage, table: p, log: errs,
+		shared: temporaryFolders()}
+	all := results{Form: resultForm, Set: s.hash, Command: argv}
 	for _, j := range jobs {
 		res, err := h.inNewFolder(ctx, j)
 		if err != nil {

@@ -261,7 +261,7 @@ The list is [`conformance/DEVIATIONS.md`](../../conformance/DEVIATIONS.md). In o
 | DV-06 | Search results grouped by file | `fingers-tools` |
 | DV-07 | Server prompt without documentation pointers and environment hint | `prompt` |
 | DV-08 | Compaction threshold from the model record; 20,000 tokens stay word for word, or 40% of the threshold when that is less | `engine/compact`, `engine/compact/policy` |
-| DV-09 | Retry only before the first part of an answer | `engine` (repeats); `dialect`, `local` (classify only) |
+| DV-09 | A call that failed is repeated with a bounded wait; a broken answer is thrown away | `engine` (repeats); `dialect`, `local` (classify only) |
 | DV-10 to DV-13 | The legacy faults F1, F2, F4, F5 are not ported (F3 is DV-02) | `engine` |
 | DV-14 | The sub-agent transcript of managed RPC is not replayed | `rpc` |
 | DV-15 | Errors from outside a tool reach the model as fixed texts | `toolcall` |

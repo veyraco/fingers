@@ -47,6 +47,9 @@ func (a *actor) stepLimit() int {
 	if n := a.rc.Manifest.Doc.RunSettings().StepLimit; n > 0 && uint64(n) < uint64(max(most, 0)) {
 		most = int(n)
 	}
+	if b := a.host.bound; b > 0 && b < most {
+		most = b
+	}
 	return most
 }
 
