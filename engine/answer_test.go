@@ -20,6 +20,7 @@ func TestAnswerRule(t *testing.T) {
 	planned := func(effect core.EffectKind, sandbox, script bool) toolcall.Planned {
 		return toolcall.Planned{Plan: port.ToolPlan{
 			Tool: "set", Effect: effect, Sandbox: sandbox, Script: script, Canonical: []byte(`{"id":"<a&b>"}`),
+			Approval: port.ApprovalNone,
 		}}
 	}
 	notRun := texts.Get("engine/answer_not_run.txt")
