@@ -199,7 +199,7 @@ func readPictures(paths []string) (out []rpc.Image, err error) {
 	for _, path := range paths {
 		picture, err := readPicture(path)
 		if err != nil {
-			return nil, wrong("%w", err)
+			return nil, wrong("%v", err)
 		}
 		out = append(out, picture)
 	}

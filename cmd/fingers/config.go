@@ -260,7 +260,7 @@ func (c *config) checkPictures() error {
 		return wrong("one task takes at most %d pictures", maxPictures)
 	}
 	if err := takesPictures(c.chosen()); err != nil {
-		return wrong("%w", err)
+		return wrong("%v", err)
 	}
 	return nil
 }
