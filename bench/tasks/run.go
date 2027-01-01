@@ -184,7 +184,7 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 // temporaryFolders are the temporary folders of the machine: the one of this process and /tmp, which programs name in
 // full.
 func temporaryFolders() []string {
-	return slices.Compact([]string{filepath.Clean(os.TempDir())})
+	return slices.Compact([]string{filepath.Clean(os.TempDir()), "/tmp"})
 }
 
 // directlyIn returns the paths of what lies directly in the folders, folder by folder and sorted in each. It reads the
