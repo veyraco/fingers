@@ -82,6 +82,17 @@ type Manifest struct {
 	// GapSeconds is the usual gap between two requests of a job of this kind, as the host measured it. It chooses the
 	// lifetime of the cached prompt (FG18). Zero means that nobody knows it; then the default lifetime is used.
 	GapSeconds uint32 `json:"gap_seconds,omitempty"`
+
+	// Settings are the run settings of the job; nil when it has none.
+	Settings *RunSettings `json:"settings,omitempty"`
+}
+
+// RunSettings returns the settings of the run; without any it is the zero value, which changes nothing.
+func (m *Manifest) RunSettings() RunSettings {
+	if m == nil || m.Settings == nil {
+		return RunSettings{}
+	}
+	return *m.Settings
 }
 
 // ManifestPool is the pool behind one pair of the manifest's model list (GR76, U81).

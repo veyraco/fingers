@@ -94,6 +94,21 @@ func (b *Builder) PrefixFor(ctx context.Context, m port.ManifestRef, model diale
 	if err != nil {
 		return nil, fmt.Errorf("prompt: the tool catalogue: %w", err)
 	}
+	// Every way to the first request of a run comes through here, so settings that no request could carry out end here.
+	settings := m.Doc.RunSettings()
+	if err := settings.Check(); err != nil {
+		return nil, port.ErrUnreadable{Cause: err}
+	}
+	if catalogue, err = catalogue.WithCore(settings.CoreTools); err != nil {
+		return nil, port.ErrUnreadable{Cause: err}
+	}
+	// A tool that the settings took out of the core set may have no way left to the model. That is a fault of the settings,
+	// not one that another try would mend.
+	if len(settings.CoreTools) > 0 {
+		if _, _, err := chooseTools(catalogue, model); err != nil {
+			return nil, port.ErrUnreadable{Cause: err}
+		}
+	}
 	return b.cache.get(prefixKey{m.Org, m.Hash, model}, func() (*Prefix, error) {
 		return encode(family, model, parts, catalogue)
 	})

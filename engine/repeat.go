@@ -216,8 +216,9 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 			}
 			for _, c := range made {
 				key, err := core.ParseToolKey(c.GetKey())
-				// A tool of a sandbox is never called through the general tool of the catalogue.
-				if err != nil || c.GetPlannedTool() != "" || !core.EffectKind(c.GetEffect()).Changes() || Position(key) <= after {
+				// A call through the general tool counts too: a tool of a sandbox outside the core set is reached that way. The
+				// plan below finds the tool in the arguments and leaves out what does not run in a sandbox.
+				if err != nil || !core.EffectKind(c.GetEffect()).Changes() || Position(key) <= after {
 					continue
 				}
 				calls[Position(key)] = asked{key: key, call: c, at: e.At, share: len(made)}
