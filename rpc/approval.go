@@ -234,7 +234,8 @@ type question struct {
 
 // Check says whether a tool call may run, and with which arguments (D4). The session calls it for every call before
 // the call has any effect, also for calls that a tool makes. It can wait as long as the caller takes for an approval,
-// and ends with ctx. Several calls can be checked at the same time.
+// and ends with ctx. Several calls can be checked at the same time. After a limit was reached no call may run, also not
+// one that the rules, the allow list or an approval allow, and also not the calls of the answer that reached it.
 func (l *Link) Check(ctx context.Context, call ToolCall) Decision {
 	d := l.s.decide(ctx, call)
 	l.s.release(call.ID)
@@ -291,10 +292,23 @@ func (s *server) decide(ctx context.Context, call ToolCall) Decision {
 			return d
 		}
 	}
+	// The rules may have allowed the call before a limit was reached, and an approval may have come at the same moment.
+	if s.atLimit() {
+		s.log.warn("tool call blocked: a limit was reached", fields{"tool": call.Name, "tool_call_id": call.ID})
+		d.Args, d.Refused = nil, refusal(texts.Get("loop/denied_stopped.txt"))
+		return d
+	}
 	if !call.Nested {
 		s.watchFile(call, args)
 	}
 	return d
+}
+
+// atLimit reports whether a limit of the run was reached.
+func (s *server) atLimit() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.limit != nil
 }
 
 // refusal is what the model reads in place of the result of a call that a person or the caller refused.

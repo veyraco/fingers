@@ -138,7 +138,7 @@ func (Family) EncodePrefix(
 	}
 
 	p.Offsets = append(p.Offsets, len(p.Bytes))
-	if m.Switches.EffortInMessages {
+	if m.Switches.EffortInMessages && !m.Switches.NoEffort {
 		p.Bytes = append(p.Bytes, messagesStartEffort...)
 	} else {
 		p.Bytes = append(p.Bytes, messagesStart...)

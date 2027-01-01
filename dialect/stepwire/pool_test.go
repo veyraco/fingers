@@ -185,3 +185,14 @@ func TestTheNamesOfTheSwitchesOfOpenAIResponses(t *testing.T) {
 		t.Errorf("the value is %s, want it to hold %s", value, want)
 	}
 }
+
+// TestTheNameOfTheSwitchForNoEffort: the same for the switch of a route without effort, which port stores under this
+// name as well.
+func TestTheNameOfTheSwitchForNoEffort(t *testing.T) {
+	record := poolRecord()
+	record.Switches = dialect.Switches{NoEffort: true}
+	value := (&Error{Code: CodeRouteMoved, Pool: record}).Value()
+	if want := `"switches":{"no_effort":true}`; !strings.Contains(value, want) {
+		t.Errorf("the value is %s, want it to hold %s", value, want)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -428,6 +429,67 @@ func TestSandboxCallsThroughTheGeneralTool(t *testing.T) {
 		return func() {
 			j.ended(core.OutcomeFinished)
 			if want := []string{"shell one"}; !slices.Equal(listed, want) {
+				t.Errorf("the calls of the sandbox are %q, want %q", listed, want)
+			}
+		}
+	})
+}
+
+// withdrawn is a tool gateway that no longer has the shell once gone says so.
+type withdrawn struct {
+	port.ToolGateway
+	gone *bool
+}
+
+func (w withdrawn) Catalogue(ctx context.Context, m port.ManifestRef) (port.ToolCatalogue, error) {
+	catalogue, err := w.ToolGateway.Catalogue(ctx, m)
+	if !*w.gone {
+		return catalogue, err
+	}
+	shell := func(d port.ToolDef) bool { return d.Name == "shell" }
+	catalogue.Core = slices.DeleteFunc(slices.Clone(catalogue.Core), shell)
+	catalogue.Deferred = slices.DeleteFunc(slices.Clone(catalogue.Deferred), shell)
+	catalogue.Limits = maps.Clone(catalogue.Limits)
+	delete(catalogue.Limits, "shell")
+	return catalogue, err
+}
+
+// A call through the general tool that cannot be planned a second time is listed under the name of the tool that it
+// asked for: whoever reads the list is told what is not run again.
+func TestAnUnplannedCallThroughTheGeneralTool(t *testing.T) {
+	play(t, 2, 10*time.Minute, []fake.Tool{shell(), looks(0)}, func(r *rig) func() {
+		r.set = &port.RunSettings{CoreTools: []string{"look"}}
+		gone := new(bool)
+		r.gateway = func(g port.ToolGateway) port.ToolGateway { return withdrawn{g, gone} }
+		var listed []string
+		m := new(*member)
+		box := marked{&terminal{m: m, code: func(c *inside) {
+			if c.name != "two" {
+				return
+			}
+			*gone = true
+			calls, err := c.run.(LostWork).SandboxCalls(c.ctx, 0)
+			*gone = false
+			if err != nil {
+				t.Error(err)
+			}
+			for _, call := range calls {
+				listed = append(listed, fmt.Sprintf("%s %t", call.Plan.Tool, call.Unplanned))
+			}
+		}}}
+		*m = r.add("a", 1, Hooks{Sandbox: box})
+		j := r.place(nil, fake.ModelOpenAI())
+		general := func(id, target string) fake.Part {
+			return fake.Call(id, "tools__run", `{"name":"shell","arguments":`+arguments(target)+`}`)
+		}
+		first := r.says()
+		first.Parts = []fake.Part{general("call_1", "one")}
+		second := r.says()
+		second.Parts = []fake.Part{general("call_2", "two")}
+		check(r.script.Add(first, second, r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if want := []string{"shell true"}; !slices.Equal(listed, want) {
 				t.Errorf("the calls of the sandbox are %q, want %q", listed, want)
 			}
 		}
