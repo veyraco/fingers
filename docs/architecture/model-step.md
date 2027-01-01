@@ -104,11 +104,19 @@ and only when no byte of the answer had arrived. The code decides, never the HTT
 | `limit_reached` | A limit of money, tokens or credits that covers the run | No |
 | `cap_reached` | The account at the provider has used up what it may use | No |
 | `auth_failed` | The provider does not take the credential of the connection | No |
+| `renewed` | The credential of the connection was renewed, and the request was not answered with it | Once more, at once. A second time for the same step counts as `auth_failed`. `MayRepeat` is false |
 | `handle_rejected` | A hop refused the job handle | No |
 | `unknown_model` | The provider has no model of that name | No |
 | `connection_removed`, `provider_off` | The connection is gone, or the provider is switched off | No |
 | `bad_request` | The request itself was refused | No |
 | any other | From a newer release | No. Such a step failed for good |
+
+With `cap_reached`, and with no other code, `Veyra-Error` can carry two fields more:
+
+| Field | What it is |
+| --- | --- |
+| `plan` | The account is a plan: it may be used again after a while |
+| `resets_at_ms` | When the provider resets what was used up, in milliseconds since 1970 UTC. A hop never invents it: without a time from the provider it is left out |
 
 ### The pool of a route
 
@@ -155,18 +163,22 @@ step wire uses them, so a code means the same to the engine whoever carries the 
 | Code | Error of `port` | What the engine does |
 | --- | --- | --- |
 | `cut` | `ErrCut` | Does not ask again. What arrived is an answer that ended with `StopTimeLimit`: its text stays, no call of it runs, and the job is not done with it. Without an answer the attempt ends |
-| `cap_reached` | `ErrCapReached` | Parks the run at once with `ParkModelConnection`, and the note names the account. The next model of the manifest is not asked |
-| `auth_failed` | `ErrAuthFailed` | The same; the note names the credential |
+| `cap_reached` | `ErrCapReached` | Parks the run at once with `ParkModelConnection`, and the note names the account. The next model of the manifest is not asked. For a used-up plan, or an account with a reset time, the park of a job has a due time |
+| `auth_failed` | `ErrAuthFailed` | Parks the run at once, as above, without a due time; the note names the credential |
 | `unknown_model` | `ErrUnknownModel` | The same; the note names the model |
+| `renewed` | `ErrRenewed` | Asks once more at once. A second time for the same step it is a refused credential |
 | `connection_removed` | `ErrConnectionRemoved` | Goes on with the next model of the manifest at once, as after `provider_off`. After the last one the run parks |
 | any other, or a limit that the release does not know | `ErrBadRequest` | Does not ask again; the attempt ends |
 
+- **`stepclient` does not copy `plan` and `resets_at_ms` into `ErrCapReached` yet.** It does so when it requires the next
+  release of `dialect`. Until then a used-up account that comes through it parks without a due time.
 - **An unknown code must become an error that is not repeated.** The engine asks again after every error that says nothing
   else.
 - **Work and cost do not move to another connection because a person has to look after this one.** So the run parks after
   `cap_reached`, `auth_failed` and `unknown_model`, also when its manifest names another model.
-- **A person ends such a park, never time.** The reason `ParkModelConnection` says so to whatever gives parked runs their place
-  again. `ParkProviderDown` stays the reason of an outage.
+- **Who ends such a park.** A park without a due time is ended by a person only, so whatever gives parked runs their place
+  again by itself leaves such a run alone. A park with a due time (a used-up plan, or an account with a reset time) is looked at
+  again at that time, and a person may wake it before. `ParkProviderDown` stays the reason of an outage.
 - **A question for a summary** that gets one of these three asks no next model either. The hook hands the error to the engine
   (`met` of `OnModelError`), and the run parks with the note of that error. A cheaper model that only writes summaries is the
   exception: the run's own model takes its place ([compaction.md](compaction.md)).
@@ -191,6 +203,8 @@ each release and never change. What a release does with something newer:
 | The pool record in `Veyra-Error` | Passes over it, as every older reader does | It goes on with the next model of the list |
 | The switches `ModelInPath`, `VersionInBody`, `CostInUsage` | Does not know them | **The hop that frames the request gets a new release before a connection sets one** |
 | The codes `cut`, `cap_reached`, `auth_failed`, `unknown_model` | Returns the code as it is; its contract calls the step failed for good | The step is not repeated. The text of a `cut` answer is lost until the reader is new |
+| The code `renewed` (from `dialect/v0.10.0`) | Returns the code as it is, as every older reader does; an older engine takes it for a final failure | **The engine gets the new release first**, and a hop sends the code after that |
+| `plan` and `resets_at_ms` beside `cap_reached` (from `dialect/v0.10.0`) | Passes over them, as every older reader does | The run parks without a due time |
 
 ## Request families
 

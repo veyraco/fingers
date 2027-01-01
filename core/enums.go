@@ -121,8 +121,9 @@ const (
 	// ParkServiceDown means a service that the run needs does not answer (FG50).
 	ParkServiceDown ParkReason = 14
 	// ParkModelConnection means a person must look after the model connection: its account is used up, its credential is
-	// refused, or the provider does not know the model of that name (RC74, WD44). Time does not mend any of them, so whatever
-	// gives parked runs a place again by itself leaves a run with this reason alone.
+	// refused, or the provider does not know the model of that name (RC74, WD44). A park without a due time is ended by a
+	// person only, so whatever gives parked runs a place again by itself leaves such a run alone. A park with a due time (a
+	// used-up plan, or an account with a reset time) is looked at again at that time, and a person may wake it before.
 	ParkModelConnection ParkReason = 15
 	// ParkHostHolds means the host holds a planned call for a reason of its own, such as a connection that is away or a
 	// limit that is closed (S-101). Nobody was asked to approve it. The host gives the call its yes when the reason is

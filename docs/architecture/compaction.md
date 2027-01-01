@@ -37,8 +37,9 @@ A provider that does not answer does not end the attempt (RC74, U81):
    step is refused after the third time too, the run parks with `ParkProviderDown`.
 
 When the account is used up, the credential is refused or the model is not known, no next model is asked and nothing is tried
-again. The run parks at once with `ParkModelConnection`, and the note says what a person has to put right. The compaction hands
-the error to the engine, so this does not depend on what the next step would meet.
+again. The run parks at once with `ParkModelConnection`, and the note says what a person has to put right. For a used-up plan,
+or an account with a reset time, the park of a job has a due time instead: the run is looked at again then, and a person may
+wake it before. The compaction hands the error to the engine, so this does not depend on what the next step would meet.
 
 This is about the run's own model. When the cheaper model of `Levers.Route` meets one of the three errors, the run does not park:
 its own model writes the summary, on the connection that was chosen for the run. The cheaper model is not asked again in this

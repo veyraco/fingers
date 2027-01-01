@@ -739,6 +739,16 @@ func TestASummaryAndARenewedCredential(t *testing.T) {
 				}
 				if !parks {
 					r.hasEnded(core.OutcomeFinished)
+					// The try that met the renewal sent nothing that was answered: it is no call of the compaction.
+					done := entries[*journalv1.Compacted](r, journal.KindCompacted)
+					if len(done) != 1 {
+						t.Fatalf("%d compactions", len(done))
+					}
+					calls := done[0].GetCalls()
+					if len(calls) != 1 {
+						t.Errorf("the entry has the calls %v, want one", calls)
+					}
+					r.totalsCountCalls(calls)
 				}
 			})
 		})
