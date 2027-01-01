@@ -1,0 +1,42 @@
+{
+  "kind": "read",
+  "languages": [
+    "python"
+  ],
+  "steps": 10,
+  "seconds": 300,
+  "order": "Which function finally writes the file when `save` of app.py is called with a draft? Answer with its name.",
+  "check": {
+    "answer_is": "store_draft",
+    "unchanged": [
+      "*"
+    ]
+  },
+  "solution_answer": "ANSWER: store_draft"
+}
+-- start/app.py --
+from routes import route
+
+
+def save(document):
+    return route(document)("out.txt", document["text"])
+-- start/routes.py --
+import stores
+
+TABLE = {"draft": "store_draft", "final": "store_final", "default": "store_plain"}
+
+
+def route(document):
+    state = "final" if document.get("signed") else document.get("state", "default")
+    return getattr(stores, TABLE.get(state, "store_plain"))
+-- start/stores.py --
+def store_plain(path, text):
+    open(path, "w").write(text)
+
+
+def store_draft(path, text):
+    open(path + ".draft", "w").write(text)
+
+
+def store_final(path, text):
+    open(path, "w").write(text + "\n-- final --\n")

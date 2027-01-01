@@ -1,0 +1,36 @@
+{
+  "kind": "data",
+  "steps": 20,
+  "seconds": 300,
+  "order": "From minutes.txt write actions.md: one line \"- <team>: <task>\" for every decision that gives a team a task, in the order of the text. Leave out what was only discussed or withdrawn.",
+  "check": {
+    "files": [
+      {
+        "path": "actions.md",
+        "matches": [
+          "(?is)^- *design: [^\n]*poster[^\n]*\n- *logistics: [^\n]*(van|transport)[^\n]*\n- *catering: [^\n]*(menu|food)[^\n]*\n*$"
+        ],
+        "lacks": [
+          "(?i)banner",
+          "(?i)fireworks"
+        ]
+      }
+    ],
+    "unchanged": [
+      "minutes.txt"
+    ]
+  }
+}
+-- start/minutes.txt --
+Planning meeting for the open day.
+
+The poster: decided, the design team draws it.
+Someone suggested fireworks. No decision; the idea was only discussed.
+It was agreed that the logistics team books the van for the chairs.
+The catering team was first asked to order a banner, but this was withdrawn a few minutes later,
+because the old banner still fits.
+Finally, catering will send the menu to everybody.
+-- solution/actions.md --
+- design: draw the poster
+- logistics: book the van for the chairs
+- catering: send the menu

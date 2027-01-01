@@ -1,0 +1,39 @@
+{
+  "kind": "fault",
+  "languages": [
+    "python"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Some entries are missing from the last page of our listing. Repair it.",
+  "check": {
+    "run": [
+      "python3",
+      "-m",
+      "unittest",
+      "-q",
+      "check_pages"
+    ]
+  }
+}
+-- start/listing.py --
+def pages(items, size):
+    """Split items into pages of at most size items."""
+    count = len(items) // size
+    return [items[i * size:(i + 1) * size] for i in range(count)]
+-- check/check_pages.py --
+import unittest
+from listing import pages
+
+
+class CheckPages(unittest.TestCase):
+    def test_all(self):
+        self.assertEqual(pages([], 3), [])
+        self.assertEqual(pages([1, 2, 3], 3), [[1, 2, 3]])
+        self.assertEqual(pages([1, 2, 3, 4], 3), [[1, 2, 3], [4]])
+        self.assertEqual(pages([1, 2], 5), [[1, 2]])
+-- solution/listing.py --
+def pages(items, size):
+    """Split items into pages of at most size items."""
+    count = -(-len(items) // size)
+    return [items[i * size:(i + 1) * size] for i in range(count)]

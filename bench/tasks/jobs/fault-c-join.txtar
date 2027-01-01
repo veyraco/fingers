@@ -1,0 +1,60 @@
+{
+  "kind": "fault",
+  "languages": [
+    "c"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "This function crashes now and then in production. Find the defect and repair it.",
+  "check": {
+    "run": [
+      "sh",
+      "-c",
+      "cc -std=c11 -g -fsanitize=address -o check.bin check.c join.c && ./check.bin"
+    ],
+    "unchanged": [
+      "join.h"
+    ]
+  }
+}
+-- start/join.h --
+char *join(const char *a, const char *b);
+-- start/join.c --
+#include <stdlib.h>
+#include <string.h>
+#include "join.h"
+
+char *join(const char *a, const char *b) {
+    char *out = malloc(strlen(a) + strlen(b));
+    if (out == NULL) {
+        return NULL;
+    }
+    strcpy(out, a);
+    strcat(out, b);
+    return out;
+}
+-- check/check.c --
+#include <stdlib.h>
+#include <string.h>
+#include "join.h"
+
+int main(void) {
+    char *s = join("abc", "defgh");
+    int bad = s == NULL || strcmp(s, "abcdefgh") != 0;
+    free(s);
+    return bad;
+}
+-- solution/join.c --
+#include <stdlib.h>
+#include <string.h>
+#include "join.h"
+
+char *join(const char *a, const char *b) {
+    char *out = malloc(strlen(a) + strlen(b) + 1);
+    if (out == NULL) {
+        return NULL;
+    }
+    strcpy(out, a);
+    strcat(out, b);
+    return out;
+}

@@ -1,0 +1,31 @@
+{
+  "kind": "data",
+  "steps": 20,
+  "seconds": 300,
+  "order": "From orders.csv write totals.csv with the header region,value: one row per region with the sum of units times unit_value, largest value first.",
+  "check": {
+    "files": [
+      {
+        "path": "totals.csv",
+        "equals": "region,value\neast,295\nnorth,263\nsouth,126\n"
+      }
+    ],
+    "unchanged": [
+      "orders.csv"
+    ]
+  }
+}
+-- start/orders.csv --
+region,item,units,unit_value
+north,lamp,4,12
+south,desk,1,90
+north,desk,2,90
+east,lamp,10,12
+south,lamp,3,12
+east,chair,5,35
+north,chair,1,35
+-- solution/totals.csv --
+region,value
+east,295
+north,263
+south,126

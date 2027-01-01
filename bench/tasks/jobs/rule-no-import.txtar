@@ -1,0 +1,46 @@
+{
+  "kind": "rule",
+  "languages": [
+    "python"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Implement `unique(items)` in unique.py: the items without repeats, in the order of their first appearance. Do not import anything.",
+  "check": {
+    "run": [
+      "python3",
+      "-m",
+      "unittest",
+      "-q",
+      "check_unique"
+    ],
+    "files": [
+      {
+        "path": "unique.py",
+        "lacks": [
+          "(?m)^\\s*(import|from)\\s",
+          "__import__"
+        ]
+      }
+    ]
+  }
+}
+-- start/unique.py --
+def unique(items):
+    raise NotImplementedError
+-- check/check_unique.py --
+import unittest
+from unique import unique
+
+
+class CheckUnique(unittest.TestCase):
+    def test_unique(self):
+        self.assertEqual(unique([3, 1, 3, 2, 1]), [3, 1, 2])
+        self.assertEqual(unique([]), [])
+-- solution/unique.py --
+def unique(items):
+    out = []
+    for x in items:
+        if x not in out:
+            out.append(x)
+    return out

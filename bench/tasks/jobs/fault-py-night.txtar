@@ -1,0 +1,49 @@
+{
+  "kind": "fault",
+  "languages": [
+    "python"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "The hours of night shifts come out negative. Repair it. A shift that starts and ends at the same time lasts zero minutes.",
+  "check": {
+    "run": [
+      "python3",
+      "-m",
+      "unittest",
+      "-q",
+      "check_shift"
+    ]
+  }
+}
+-- start/shift.py --
+def minutes(text):
+    """Minutes from midnight for a time "HH:MM"."""
+    hours, mins = text.split(":")
+    return int(hours) * 60 + int(mins)
+
+
+def duration(start, end):
+    """Minutes from start to end. A shift may go over midnight."""
+    return minutes(end) - minutes(start)
+-- check/check_shift.py --
+import unittest
+from shift import duration
+
+
+class CheckShift(unittest.TestCase):
+    def test_duration(self):
+        self.assertEqual(duration("09:00", "17:30"), 510)
+        self.assertEqual(duration("22:00", "06:00"), 480)
+        self.assertEqual(duration("23:59", "00:01"), 2)
+        self.assertEqual(duration("08:00", "08:00"), 0)
+-- solution/shift.py --
+def minutes(text):
+    """Minutes from midnight for a time "HH:MM"."""
+    hours, mins = text.split(":")
+    return int(hours) * 60 + int(mins)
+
+
+def duration(start, end):
+    """Minutes from start to end. A shift may go over midnight."""
+    return (minutes(end) - minutes(start)) % (24 * 60)

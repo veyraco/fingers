@@ -1,0 +1,44 @@
+{
+  "kind": "data",
+  "steps": 20,
+  "seconds": 300,
+  "order": "Write toc.md: a list of the headings of handbook.md below the title, as \"- name\" lines, with headings of the third level indented by two spaces. Lines inside code blocks are no headings.",
+  "check": {
+    "files": [
+      {
+        "path": "toc.md",
+        "equals": "- Opening\n- Closing\n  - Keys\n- Contacts\n"
+      }
+    ],
+    "unchanged": [
+      "handbook.md"
+    ]
+  }
+}
+-- start/handbook.md --
+# Handbook
+
+## Opening
+
+Text.
+
+## Closing
+
+Text.
+
+### Keys
+
+Text.
+
+```
+## not a heading
+```
+
+## Contacts
+
+Text.
+-- solution/toc.md --
+- Opening
+- Closing
+  - Keys
+- Contacts

@@ -1,0 +1,26 @@
+{
+  "kind": "read",
+  "steps": 10,
+  "seconds": 300,
+  "order": "Read server.log. How many lines are of level ERROR?",
+  "check": {
+    "answer_is": "3",
+    "unchanged": [
+      "*"
+    ]
+  },
+  "generate": [
+    {
+      "path": "server.log",
+      "count": 4000,
+      "line": "day 3 step {n} INFO request {n} served in {v} ms",
+      "at": {
+        "812": "day 3 step 812 ERROR disk of volume blue-7 is full",
+        "813": "day 3 step 813 WARN retrying the write",
+        "2950": "day 3 step 2950 ERROR certificate of gateway west expired",
+        "3611": "day 3 step 3611 ERROR queue orders stopped"
+      }
+    }
+  ],
+  "solution_answer": "ANSWER: 3"
+}

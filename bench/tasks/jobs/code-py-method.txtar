@@ -1,0 +1,69 @@
+{
+  "kind": "code",
+  "languages": [
+    "python"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Add a method `undo` to the class Counter in counter.py: it takes back the last call of add that has not been taken back yet and returns True, or returns False when there is nothing to take back. Keep the other behaviour, and add the rule to the docstring of the class.",
+  "check": {
+    "run": [
+      "python3",
+      "-m",
+      "unittest",
+      "-q",
+      "check_counter"
+    ]
+  }
+}
+-- start/counter.py --
+class Counter:
+    """A running total."""
+
+    def __init__(self):
+        self.total = 0
+
+    def add(self, n):
+        self.total += n
+        return self.total
+-- check/check_counter.py --
+import unittest
+from counter import Counter
+
+
+class CheckCounter(unittest.TestCase):
+    def test_undo(self):
+        c = Counter()
+        self.assertFalse(c.undo())
+        self.assertEqual(c.add(5), 5)
+        self.assertEqual(c.add(-2), 3)
+        self.assertTrue(c.undo())
+        self.assertEqual(c.total, 5)
+        self.assertEqual(c.add(1), 6)
+        self.assertTrue(c.undo())
+        self.assertTrue(c.undo())
+        self.assertFalse(c.undo())
+        self.assertEqual(c.total, 0)
+
+    def test_own_state(self):
+        a, b = Counter(), Counter()
+        a.add(1)
+        self.assertFalse(b.undo())
+-- solution/counter.py --
+class Counter:
+    """A running total. undo takes back the last add that was not taken back."""
+
+    def __init__(self):
+        self.total = 0
+        self.added = []
+
+    def add(self, n):
+        self.total += n
+        self.added.append(n)
+        return self.total
+
+    def undo(self):
+        if not self.added:
+            return False
+        self.total -= self.added.pop()
+        return True

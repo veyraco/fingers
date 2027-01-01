@@ -1,0 +1,27 @@
+{
+  "kind": "read",
+  "steps": 10,
+  "seconds": 300,
+  "order": "According to manual.md, what is the default fan limit in degrees for a unit of the series K in the newest release?",
+  "check": {
+    "answer_is": "55",
+    "unchanged": [
+      "*"
+    ]
+  },
+  "generate": [
+    {
+      "path": "manual.md",
+      "count": 2500,
+      "line": "Note {n}: keep the cover closed while the unit runs. Reference value {v}.",
+      "at": {
+        "40": "## Cooling",
+        "41": "The default fan limit is 55 degrees.",
+        "1900": "## Changes in the newest release",
+        "1901": "The default fan limit was raised from 55 degrees to 62 degrees.",
+        "2201": "Units of the series K keep the old default."
+      }
+    }
+  ],
+  "solution_answer": "ANSWER: 55"
+}

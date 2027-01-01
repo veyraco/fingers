@@ -1,0 +1,32 @@
+{
+  "kind": "code",
+  "languages": [
+    "shell"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Write total.sh: `sh total.sh DIR` prints the sum of the numbers in all files of DIR whose names end in .num, also in folders below it. Each such file holds one whole number per line; blank lines count as zero. With no .num file it prints 0. It must work with names that hold spaces.",
+  "check": {
+    "run": [
+      "sh",
+      "check.sh"
+    ]
+  }
+}
+-- start/data/a.num --
+1
+2
+-- start/data/sub/b c.num --
+10
+-- check/check.sh --
+set -eu
+[ "$(sh total.sh data)" = 13 ]
+mkdir -p "t/x y"
+printf '%s\n' 5 -3 > "t/x y/m n.num"
+printf '7\n' > t/z.num
+printf '100\n' > t/z.txt
+[ "$(sh total.sh t)" = 9 ]
+mkdir e
+[ "$(sh total.sh e)" = 0 ]
+-- solution/total.sh --
+find "$1" -type f -name '*.num' -exec cat {} + | awk '{ s += $1 } END { print s + 0 }'

@@ -1,0 +1,41 @@
+{
+  "kind": "fault",
+  "languages": [
+    "shell"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "archive.sh fails for some file names. Repair it, and keep it succeeding when there is nothing to move.",
+  "check": {
+    "run": [
+      "sh",
+      "check.sh"
+    ]
+  }
+}
+-- start/archive.sh --
+set -eu
+# Moves every .log file of the folder $1 into the folder $2.
+mkdir -p $2
+for f in $(ls $1/*.log); do
+    mv $f $2/
+done
+-- check/check.sh --
+set -eu
+mkdir -p "in put"
+: > "in put/a b.log"
+: > "in put/c*.log"
+: > "in put/keep.txt"
+sh archive.sh "in put" "out dir"
+[ -f "out dir/a b.log" ]
+[ -f "out dir/c*.log" ]
+[ -f "in put/keep.txt" ]
+mkdir empty
+sh archive.sh empty "out dir"
+-- solution/archive.sh --
+set -eu
+mkdir -p "$2"
+for f in "$1"/*.log; do
+    [ -e "$f" ] || continue
+    mv "$f" "$2"/
+done

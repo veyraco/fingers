@@ -1,0 +1,51 @@
+{
+  "kind": "code",
+  "languages": [
+    "rust"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "In kv.rs implement `parse`: each line \"key = value\" becomes a pair, with white space around key and value removed. Blank lines and lines whose first other character is # are skipped. A line without = or with an empty key is an error that holds its line number, counted from 1. A value may hold further = signs.",
+  "check": {
+    "run": [
+      "sh",
+      "-c",
+      "rustc --edition 2021 --test check.rs -o check.bin && ./check.bin"
+    ]
+  }
+}
+-- start/kv.rs --
+/// Parses settings lines. The error is the number of the first wrong line.
+pub fn parse(text: &str) -> Result<Vec<(String, String)>, usize> {
+    let _ = text;
+    Ok(Vec::new())
+}
+-- check/check.rs --
+mod kv;
+
+#[test]
+fn check_parse() {
+    let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+    assert_eq!(
+        kv::parse("a = 1\n\n  # note\nb=x=y\n c =\n"),
+        Ok(vec![pair("a", "1"), pair("b", "x=y"), pair("c", "")])
+    );
+    assert_eq!(kv::parse("a=1\nnothing\n"), Err(2));
+    assert_eq!(kv::parse("#x\n = 3"), Err(2));
+}
+-- solution/kv.rs --
+/// Parses settings lines. The error is the number of the first wrong line.
+pub fn parse(text: &str) -> Result<Vec<(String, String)>, usize> {
+    let mut out = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        match line.split_once('=') {
+            Some((k, v)) if !k.trim().is_empty() => out.push((k.trim().to_string(), v.trim().to_string())),
+            _ => return Err(i + 1),
+        }
+    }
+    Ok(out)
+}

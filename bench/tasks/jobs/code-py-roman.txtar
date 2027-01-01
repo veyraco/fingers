@@ -1,0 +1,59 @@
+{
+  "kind": "code",
+  "languages": [
+    "python"
+  ],
+  "steps": 20,
+  "seconds": 300,
+  "order": "Write roman.py with two functions: to_roman(n) for 1 <= n <= 3999 and from_roman(text). from_roman raises ValueError for any text that to_roman would not produce, such as \"IIII\", \"IC\", \"\" or lower case.",
+  "check": {
+    "run": [
+      "python3",
+      "-m",
+      "unittest",
+      "-q",
+      "check_roman"
+    ]
+  }
+}
+-- start/README.md --
+A tiny module of numeral helpers.
+-- check/check_roman.py --
+import unittest
+import roman
+
+
+class CheckRoman(unittest.TestCase):
+    def test_known(self):
+        for n, text in ((1, "I"), (4, "IV"), (9, "IX"), (40, "XL"), (90, "XC"), (1994, "MCMXCIV"), (3999, "MMMCMXCIX")):
+            self.assertEqual(roman.to_roman(n), text)
+            self.assertEqual(roman.from_roman(text), n)
+
+    def test_round_trip(self):
+        for n in range(1, 4000):
+            self.assertEqual(roman.from_roman(roman.to_roman(n)), n)
+
+    def test_refused(self):
+        for text in ("", "IIII", "IC", "VV", "iv", "MMMM", "ABC", "IXI"):
+            with self.assertRaises(ValueError, msg=text):
+                roman.from_roman(text)
+-- solution/roman.py --
+PAIRS = ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
+         (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"))
+
+
+def to_roman(n):
+    out = ""
+    for value, glyph in PAIRS:
+        while n >= value:
+            out, n = out + glyph, n - value
+    return out
+
+
+ALL = {to_roman(n): n for n in range(1, 4000)}
+
+
+def from_roman(text):
+    if text not in ALL:
+        raise ValueError(text)
+    return ALL[text]
