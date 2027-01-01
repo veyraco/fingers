@@ -153,27 +153,30 @@ func (s *Servers) run(ctx context.Context, tool remote, arguments []byte) (port.
 	bounded, cancel := context.WithTimeout(ctx, s.options.callTime)
 	defer cancel()
 	raw, err := tool.server.call(bounded, "tools/call", map[string]any{"name": tool.name, "arguments": json.RawMessage(arguments)})
-	failed := func(status port.ToolStatus, why string) (port.ToolResult, error) {
+	// A failed call is a result that the model gets, and the run goes on. A result of an unknown outcome would stop the
+	// whole run, for a change that nobody repeats.
+	failed := func(why string) (port.ToolResult, error) {
 		text := "The tool server " + tool.server.name + ": " + s.clean(why, maxDescription)
-		if status == port.ToolUnknown {
-			text += ". It is not known whether the call was done."
-		}
-		return port.ToolResult{Status: status, Label: port.LabelOutsideContent, Body: []byte(text)}, nil
+		return port.ToolResult{Status: port.ToolError, Label: port.LabelOutsideContent, Body: []byte(text)}, nil
+	}
+	unknown := func(err error) (port.ToolResult, error) {
+		return failed(err.Error() + ". It is not known whether the call was done. Do not simply repeat it: " +
+			"first find out what it did.")
 	}
 	var refused refusal
 	switch {
 	case ctx.Err() != nil:
 		return port.ToolResult{}, ctx.Err()
 	case errors.As(err, &refused):
-		return failed(port.ToolError, refused.message)
+		return failed(refused.message)
 	case errors.Is(err, errNotSent):
-		return failed(port.ToolError, err.Error()+"; the call was not sent")
+		return failed(err.Error() + "; the call was not sent")
 	case err != nil:
-		return failed(port.ToolUnknown, err.Error())
+		return unknown(err)
 	}
 	answer, err := s.read(raw)
 	if err != nil {
-		return failed(port.ToolUnknown, err.Error())
+		return unknown(err)
 	}
 	return answer.ToolResult(maxResult + notesRoom)
 }

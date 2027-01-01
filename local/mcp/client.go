@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -82,10 +83,12 @@ func Start(ctx context.Context, entries []Server, o Options) (*Servers, error) {
 	for _, e := range entries {
 		for _, name := range append(slices.Clone(e.Env), e.TokenEnv) {
 			if value := os.Getenv(name); name != "" && len(value) >= 4 {
-				s.secrets = append(s.secrets, value)
+				s.secrets = append(s.secrets, forms(value)...)
 			}
 		}
 	}
+	// The longest first: a key can be a part of another one, and the rest of that one would stay.
+	slices.SortStableFunc(s.secrets, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
 	if err := local.HideFromCommands(); err != nil {
 		return nil, fmt.Errorf("hide the environment of this program from the tool servers: %w", err)
 	}
@@ -98,10 +101,30 @@ func Start(ctx context.Context, entries []Server, o Options) (*Servers, error) {
 	return s, nil
 }
 
+// forms returns a key as it is, and as a string of a JSON text holds it, with and without the escapes for HTML.
+func forms(key string) []string {
+	out := []string{key}
+	for _, html := range []bool{true, false} {
+		var b strings.Builder
+		e := json.NewEncoder(&b)
+		e.SetEscapeHTML(html)
+		if e.Encode(key) != nil {
+			continue
+		}
+		if quoted := strings.TrimSuffix(b.String(), "\n"); len(quoted) != len(key)+2 {
+			out = append(out, quoted[1:len(quoted)-1])
+		}
+	}
+	return out
+}
+
 // connect opens the transport of an entry.
 func (s *Servers) connect(e Server) (transport, error) {
+	var told sync.Once // a server can say it again and again
 	changed := func() {
-		s.options.Notice("the tool server " + e.Name + " says that its tools changed; this session keeps the ones it started with")
+		told.Do(func() {
+			s.options.Notice("the tool server " + e.Name + " says that its tools changed; this session keeps the ones it started with")
+		})
 	}
 	value := func(name string) (string, error) {
 		v := os.Getenv(name)
@@ -152,12 +175,15 @@ func (s *Servers) add(ctx context.Context, e Server) error {
 	s.servers = append(s.servers, c)
 	ctx, cancel := context.WithTimeout(ctx, s.options.startTime)
 	defer cancel()
-	_, err = c.call(ctx, "initialize", map[string]any{
+	hello, err := c.call(ctx, "initialize", map[string]any{
 		"protocolVersion": protocolVersion, "capabilities": map[string]any{},
 		"clientInfo": map[string]any{"name": "fingers", "version": "1"},
 	})
 	if err != nil {
 		return fmt.Errorf("initialize: %w", err)
+	}
+	if spoken(hello) == "" {
+		return errors.New("initialize: it names no version of the protocol that this client speaks")
 	}
 	if err := c.notify(ctx, "notifications/initialized", nil); err != nil {
 		return fmt.Errorf("initialize: %w", err)
@@ -261,16 +287,16 @@ func (s *Servers) hide(text string) string {
 	return text
 }
 
-// clean makes a foreign text safe to show: without the keys, without characters that cannot be seen, and bounded. The keys
-// go first, so that a cut leaves no half of one.
+// clean makes a foreign text safe to show: without characters that cannot be seen, without the keys, and bounded, in this
+// order. A key with such a character inside is whole again before it is looked for, and a cut leaves no half of one.
 func (s *Servers) clean(text string, most int) string {
 	text = strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\t' || unicode.IsPrint(r) {
 			return r
 		}
 		return -1
-	}, strings.ToValidUTF8(s.hide(text), ""))
-	return cut(text, most)
+	}, strings.ToValidUTF8(text, ""))
+	return cut(s.hide(text), most)
 }
 
 // cut keeps at most most bytes of a text, and no half of a character.

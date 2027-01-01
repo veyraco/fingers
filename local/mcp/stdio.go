@@ -25,6 +25,7 @@ type stdio struct {
 	in      io.WriteCloser
 	out     io.ReadCloser
 	send    chan []byte // one task writes, so that a program that does not read blocks no caller
+	replies chan []byte // the one reply to a request of the program that waits to be written
 	changed func()
 	kill    func()
 
@@ -40,7 +41,7 @@ type stdio struct {
 // waits for it. kill ends a program that does not end by itself.
 func newStdio(in io.WriteCloser, out io.ReadCloser, reap, kill, changed func()) *stdio {
 	s := &stdio{
-		in: in, out: out, send: make(chan []byte), changed: changed, kill: kill,
+		in: in, out: out, send: make(chan []byte), replies: make(chan []byte, 1), changed: changed, kill: kill,
 		waiting: map[string]chan message{}, gone: make(chan struct{}), exited: make(chan struct{}),
 	}
 	go func() {
@@ -51,13 +52,15 @@ func newStdio(in io.WriteCloser, out io.ReadCloser, reap, kill, changed func()) 
 	}()
 	go func() {
 		for {
+			var line []byte
 			select {
-			case line := <-s.send:
-				if _, err := s.in.Write(line); err != nil {
-					return // the read side tells the end
-				}
+			case line = <-s.send:
+			case line = <-s.replies:
 			case <-s.gone:
 				return
+			}
+			if _, err := s.in.Write(line); err != nil {
+				return // the read side tells the end
 			}
 		}
 	}()
@@ -113,8 +116,14 @@ func (s *stdio) read() {
 		case m.Method == listChanged:
 			s.changed()
 		case m.Method != "" && m.ID != nil:
-			// Not waited for: the program may not read, and the answers of the others have to be read.
-			go s.write(context.Background(), reply(m))
+			// Not waited for: the program may not read, and the answers of the others have to be read. One reply waits, and
+			// the ones that find it there are dropped, so that a program that only asks takes no memory.
+			if line, err := json.Marshal(reply(m)); err == nil {
+				select {
+				case s.replies <- append(line, '\n'):
+				default:
+				}
+			}
 		case m.Method == "":
 			s.mu.Lock()
 			to := s.waiting[string(m.ID)]

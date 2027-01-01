@@ -4,10 +4,25 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 )
 
 // protocolVersion is the newest version of the protocol that this client speaks.
 const protocolVersion = "2025-06-18"
+
+// versions are those that a server may answer with: they have the same four messages that this client uses.
+var versions = []string{protocolVersion, "2025-03-26", "2024-11-05"}
+
+// spoken returns the version that the answer to initialize names, when this client speaks it, and else nothing.
+func spoken(answer json.RawMessage) string {
+	var said struct {
+		Version string `json:"protocolVersion"`
+	}
+	if json.Unmarshal(answer, &said) != nil || !slices.Contains(versions, said.Version) {
+		return ""
+	}
+	return said.Version
+}
 
 // maxMessage is the longest message of a server: a picture of the largest size as base64 and some text.
 const maxMessage = 8 << 20

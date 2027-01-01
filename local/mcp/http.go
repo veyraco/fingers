@@ -25,7 +25,7 @@ type web struct {
 	mu      sync.Mutex
 	last    int
 	session string
-	version string // of the answer to initialize
+	version string // of the answer to initialize, when this client speaks it
 }
 
 func newWeb(address, token string, transport http.RoundTripper, changed func()) *web {
@@ -69,12 +69,17 @@ func (w *web) post(ctx context.Context, method string, m message) (*http.Respons
 		}
 		return nil, errLost
 	}
-	if response.StatusCode/100 != 2 {
+	if class := response.StatusCode / 100; class != 2 {
 		response.Body.Close()
-		if response.StatusCode/100 == 3 {
+		status := fmt.Sprintf("the server answered with the HTTP status %d", response.StatusCode)
+		switch class {
+		case 3:
 			return nil, refusal{"the server answered with a redirect, which is not followed"}
+		case 5:
+			// A gateway can give up on a call that the server then carries out: this is no refusal.
+			return nil, errors.New(status)
 		}
-		return nil, refusal{fmt.Sprintf("the server answered with the HTTP status %d", response.StatusCode)}
+		return nil, refusal{status}
 	}
 	return response, nil
 }
@@ -97,12 +102,9 @@ func (w *web) call(ctx context.Context, method string, params any) (json.RawMess
 		return nil, ended(ctx)
 	}
 	if err == nil && method == "initialize" {
-		var said struct {
-			Version string `json:"protocolVersion"`
-		}
-		_ = json.Unmarshal(result, &said) // the caller reads it too
 		w.mu.Lock()
-		w.session, w.version = response.Header.Get("Mcp-Session-Id"), said.Version
+		// The caller refuses a server whose version is none of ours, and no header holds its text.
+		w.session, w.version = response.Header.Get("Mcp-Session-Id"), spoken(result)
 		w.mu.Unlock()
 	}
 	return result, err

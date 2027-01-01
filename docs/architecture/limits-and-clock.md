@@ -339,6 +339,7 @@ These are the numbers of `cmd/fingers`, and of `local/signin` and `local/mcp`, w
 | Tools of one tool server, and pages of its list | 128 and 20, guess | `maxTools`, `maxPages`, `local/mcp/client.go` | Their definitions go out with every model call |
 | Name, description and schema of a tool of a server | 64 bytes, 1,024 bytes, 16 KiB | `maxToolName`, `maxDescription`, `maxSchema`, `local/mcp/client.go` | 64 is the bound of the providers; the others are guesses |
 | One message of a tool server | 8 MiB, guess | `maxMessage`, `local/mcp/protocol.go` | A picture of the largest size and some text |
+| Replies to requests of a tool server that wait to be written | 1 | `replies`, `local/mcp/stdio.go` | A server that does not read takes no memory; further replies are dropped |
 | Result of a call of a tool server | 50 KiB, 2,000 lines, 20 pictures | `maxResult`, `maxLines`, `maxPictures`, `local/mcp/gateway.go` | As the tools of this machine |
 
 ### The server of a copy
