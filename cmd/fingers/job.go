@@ -183,6 +183,7 @@ func (m *machine) newJob(s jobSpec) (*job, error) {
 	})
 	var keep engine.ContextControl = control.New(control.Deps{
 		RT: m.rt, Model: s.model(p.Model, true), Defs: p.Definitions, Families: families, Saver: saverOf(s.saver, s.workDir),
+		Idle: s.idle,
 	})
 	if s.context != nil {
 		keep = s.context(keep)
@@ -194,7 +195,7 @@ func (m *machine) newJob(s jobSpec) (*job, error) {
 	j.engine = engine.New(engine.Deps{
 		// Without Memory the engine never gives up the conversation of a run that waits. It would build it anew without the
 		// carried blocks (earlier).
-		RT: m.rt, Copy: id, Config: engine.Config{}, Lease: held,
+		RT: m.rt, Copy: id, Config: engine.Config{ModelIdle: s.idle}, Lease: held,
 		Journal: store, Signals: store, Sealer: j.sealer, State: state.Store,
 		Prompt: prompt.New(p.Definitions, p.Tools, families, promptMemory), Families: families,
 		Model: s.model(p.Model, false), Tools: p.Tools, Defs: p.Definitions, Memory: p.Memory, Objects: p.Objects, Tokens: p.Tokens,
