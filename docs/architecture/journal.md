@@ -25,7 +25,7 @@ A turn makes two writes: the model's answer, before any tool that changes someth
 | 11 | script_calls | Tool calls that code in the sandbox or a script made while a call of the model ran, and their results; they stand under the turn and number of that call |
 | 12 | (reserved) | Reserved for ever: it was the start of an external loop. A journal that holds an accepted entry of this kind is refused with an error when it is read, and nothing of it is run or changed. No new kind takes the number |
 | 13 | move | One move of a host's procedure, written before it is carried out: its calls, opening, points or question, and the notices that stood in front of it. The calls of a move are then in an `answer` entry that names the move and no model |
-| 14 | withdrawn | What an answer that had begun and was thrown away used: the turn, the call, the connection, the model and the usage. No text and no call. It is no turn and no part of the conversation; only the totals and the report of the run read it |
+| 14 | withdrawn | What an answer that had begun and was thrown away used: the turn, the call, the connection, the model, the usage and `silent`, which says that the step ended in silence. It is also written for a step that ended in silence before any answer had begun, then with no tokens. No text and no call. It is no turn and no part of the conversation; only the totals, the report of the run and the count of silences read it |
 
 The transcript is neutral, so a run can go on with a model of another request family. Images are references: the
 bytes are stored once per run under their hash.

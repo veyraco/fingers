@@ -1,7 +1,8 @@
 # Proposal FX-180-1: a withdrawn entry says that its step ended in silence
 
 **Status: applied in the pull request of FX-180**, because the count of silences has to be read from the journal.
-Contract file touched: `proto/veyra/fingers/journal/v1/journal.proto`.
+Contract file touched: `proto/veyra/fingers/journal/v1/journal.proto`, and
+`journal/api.go` (the comment on `KindWithdrawn` only).
 
 ## What changed
 

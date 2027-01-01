@@ -151,8 +151,9 @@ Silence alone has a count of its own. Three silent answers in a row of one step 
 without one to the wait that an outage of the provider leads to, whatever the hook says of another try. The count is per
 model and is read from the journal: a step that ended in silence writes a withdrawn entry that says so, also when no
 answer had begun, before the wait for the next try. So a copy that takes the run over counts the same silences, each
-once. An answer that broke after it said something sets the count back, and so do a recorded answer, a park, and taking
-the run up again after a wait. Another fault that said nothing neither counts nor sets it back.
+once. An answer that broke for another reason after it had said something sets the count back, and so do a recorded
+answer, a park, and taking the run up again after a wait; a step that fell silent counts, also when it had said
+something before. Another fault that said nothing neither counts nor sets it back.
 
 | What happened | What the engine does |
 | --- | --- |
