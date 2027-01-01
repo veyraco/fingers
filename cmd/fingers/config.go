@@ -52,6 +52,7 @@ type config struct {
 	// unattended is the word of the person that no tool call is asked about. It is a flag and no setting of the file, so that it
 	// is said at every start.
 	unattended bool
+	selfCheck  bool // run and chat: the model checks its work once before the end
 	rest       []string
 }
 
@@ -94,6 +95,8 @@ const usage = `Fingers runs an agent on this machine.
 run takes pictures with -picture <file>, which can be repeated. In chat the line /picture <file> adds one to the next
 message. Only a model whose settings say "images": true takes them.
 
+With -check, run and chat send the model back once before the end, to check its work against what was asked.
+
 run and chat take limits: -max-time, -max-cost and -max-calls. The session file is kept when one is reached. In chat a
 limit counts for the whole session.
 
@@ -135,6 +138,7 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 			"0: no limit. In chat it counts for the whole session")
 		fs.Int64Var(&c.MaxCalls, "max-calls", 0, "end after this many model calls, a try that is made again among them; 0: no limit. In chat it\n"+
 			"counts for the whole session")
+		fs.BoolVar(&c.selfCheck, "check", false, "before it ends, the model checks its work once against what was asked; costs one answer more, or more")
 		if command == "run" {
 			fs.BoolVar(&c.json, "json", false, "write every event as a line of JSON")
 			fs.Func("picture", "a file with a picture that goes with the task: PNG, JPEG, GIF or WebP; can be given more than once",

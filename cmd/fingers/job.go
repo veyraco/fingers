@@ -91,8 +91,10 @@ type jobSpec struct {
 	saver   bool
 	watch   func(engine.Event)
 	calls   engine.CallHook
-	tools   port.ToolGateway
-	boxes   port.SandboxBroker
+	// check, when it is set, sends the model back once before the end (selfChecker). It says whether a limit is reached.
+	check func() (stopped bool)
+	tools port.ToolGateway
+	boxes port.SandboxBroker
 	// model stands around the model path: that of the answers, and that of the calls that write a summary.
 	model func(next port.ModelStepper, summary bool) port.ModelStepper
 	// context stands around the control that keeps the conversation short enough.
@@ -183,6 +185,10 @@ func (m *machine) newJob(s jobSpec) (*job, error) {
 	if s.context != nil {
 		keep = s.context(keep)
 	}
+	var life engine.Lifecycle = j.life
+	if s.check != nil {
+		life = &selfChecker{Lifecycle: j.life, stopped: s.check}
+	}
 	j.engine = engine.New(engine.Deps{
 		// Without Memory the engine never gives up the conversation of a run that waits. It would build it anew without the
 		// carried blocks (earlier).
@@ -192,7 +198,7 @@ func (m *machine) newJob(s jobSpec) (*job, error) {
 		Model: s.model(p.Model, false), Tools: p.Tools, Defs: p.Definitions, Memory: p.Memory, Objects: p.Objects, Tokens: p.Tokens,
 		Access: p.Access, Live: p.Live, Steps: p.Records, Updates: p.Updates, Orders: orderText(s.order),
 		Hooks: engine.Hooks{
-			Lifecycle: j.life,
+			Lifecycle: life,
 			Recovery: recovery.New(recovery.Deps{
 				RT: m.rt, Copy: id, Lease: held, Journal: store, Signals: store, Sealer: j.sealer, State: state.Store,
 				Tools: p.Tools, Lifecycle: j.life,

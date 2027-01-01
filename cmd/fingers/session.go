@@ -21,6 +21,7 @@ import (
 	"github.com/veyraco/fingers/engine/compact/facts"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
 	"github.com/veyraco/fingers/rpc"
 	"github.com/veyraco/fingers/session"
 	"github.com/veyraco/fingers/toolcall"
@@ -86,6 +87,7 @@ type activeRun struct {
 	settled chan struct{}
 
 	model model  // of the job. The one of the talk can be another by now: SetModel counts for the next job
+	first *model // of talk.mu: the model that Send chose for the first job, which is the one it spoke of; nil after that job began
 	level string // of the job, as model
 
 	job     *job // of talk.mu
@@ -277,6 +279,7 @@ func (t *talk) Send(_ context.Context, m rpc.Message) error {
 	t.mu.Lock()
 	t.memory = memory // nil is none, also when the conversation holds one: that is the memory of another run then
 	chosen := t.model
+	run.first = &chosen
 	t.mu.Unlock()
 	t.leftOut(chosen, content)
 	go t.carryOn(run, content, memory)
@@ -473,6 +476,9 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	}
 	t.mu.Lock()
 	m, level := t.model, t.level
+	if run.first != nil {
+		m, run.first = *run.first, nil
+	}
 	run.model, run.level = m, level
 	carried, err := t.conv.carried()
 	system := slices.Clone(t.texts)
@@ -500,15 +506,24 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	t.path.setLevel(level)
 	run.turnOpen, run.retries, run.pending = false, 0, map[string]engine.Event{}
 	run.placed = nil
+	var check func() bool
+	if t.set.selfCheck {
+		check = t.link.Stopped
+	}
+	near := func() []prompt.Limit { return nil }
+	if terminal, ok := t.link.(*terminal); ok {
+		near = terminal.near
+	}
 	j, err := t.machine.newJob(jobSpec{
 		defs: defs, doc: defs.manifest(catalogue), order: content, workDir: t.conf.Workspace, saver: t.set.Saver,
 		tools: front, boxes: boxes,
 		watch: func(e engine.Event) { t.watch(run, m, level, e) },
 		calls: approvals{t, run, front},
 		model: t.path.around,
+		check: check,
 		context: func(c engine.ContextControl) engine.ContextControl {
 			return &earlier{
-				ContextControl: c, carried: carried, compacted: func(c *journalv1.Compacted) { t.compacted(run, c) },
+				ContextControl: c, carried: carried, compacted: func(c *journalv1.Compacted) { t.compacted(run, c) }, near: near,
 				asked:  func() bool { return t.asked(run) },
 				giveUp: func(err error, try int, wait time.Duration) bool { return t.retry(run, err, try, wait) },
 			}

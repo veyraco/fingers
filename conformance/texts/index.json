@@ -2202,6 +2202,17 @@
    "sha256": "156c0ef4518343f1c446d07e381225127e7bfc82507ae363b9b1d30e1d4d700c"
   },
   {
+   "file": "engine/self_check.txt",
+   "source": null,
+   "decision": "FG12",
+   "users": [
+    "cmd/fingers"
+   ],
+   "note": "The one check of its own work before the end, when a person asks run or chat for it.",
+   "bytes": 290,
+   "sha256": "e606a058d577a0cfad3fcba7801bc095521726046f8eca2568f6898f07f4336b"
+  },
+  {
    "file": "engine/answer_card.txt",
    "source": null,
    "decision": "U18",
