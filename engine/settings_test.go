@@ -1,0 +1,295 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/veyraco/fingers/conformance/texts"
+	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/fake"
+	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
+)
+
+// returning gives the work back to the model as the life cycle of the product does: with the notice about a failed proof.
+type returning struct{ *proving }
+
+func (l returning) Finish(ctx context.Context, r Run) (Verdict, error) {
+	proof, err := l.m.ports.Proof.Check(ctx, r.Context(), port.DoneRule{Name: "done", Kind: core.ProofOutsideEvent})
+	if err != nil {
+		return Ended, err
+	}
+	if proof.State != port.ProofProved {
+		notice := texts.Get("engine/proof_missing.txt") + "\n- the total"
+		return Continue, r.Inject(dialect.Block{Kind: dialect.BlockNotice, Text: []byte(notice)})
+	}
+	return l.proving.Finish(ctx, r)
+}
+
+// addReturning starts a copy whose life cycle is returning.
+func addReturning(r *rig, name string, id byte) *member {
+	life := &proving{r: r}
+	life.m = r.add(name, id, Hooks{Lifecycle: returning{life}})
+	return life.m
+}
+
+// forming makes every model record one of a route that can hold an answer to a form.
+type forming struct{ port.Definitions }
+
+func (f forming) Model(ctx context.Context, m port.ManifestRef, c port.ConnectionRef) (port.ModelRecord, error) {
+	record, err := f.Definitions.Model(ctx, m, c)
+	record.Switches.OutputSchema = true
+	return record, err
+}
+
+// beginning returns the bytes of a request in front of its messages.
+func beginning(req port.StepRequest) string {
+	var out []byte
+	for _, s := range req.Content.Sections {
+		if s.Name != dialect.SectionMessages {
+			out = append(append(out, s.Name...), bytes.Join(s.Data, nil)...)
+		}
+	}
+	return string(out)
+}
+
+func efforts(requests []port.StepRequest) (out []string) {
+	for _, req := range requests {
+		out = append(out, req.Options.Reasoning)
+	}
+	return out
+}
+
+var formSchema = json.RawMessage(`{"type":"object","properties":{"total":{"type":"string"}},"required":["total"],"additionalProperties":false}`)
+
+// missingThenProved lets the first check of the proof fail.
+func missingThenProved(r *rig) {
+	check(r.host.Proofs.Set("done",
+		port.ProofResult{State: port.ProofMissing, Points: []string{"the total"}},
+		port.ProofResult{State: port.ProofProved, Evidence: port.Evidence{Kind: core.ProofOutsideEvent, ID: "reply"}},
+	))
+}
+
+// The effort of the manifest goes with every step, and the effort after a return with the steps that come after the work
+// was given back, on the same model. The change leaves the beginning of the request, and the messages before it, as they
+// were (FG18). Without settings the options are those of before.
+func TestEffortAndEffortAfterReturn(t *testing.T) {
+	for name, c := range map[string]struct {
+		settings *port.RunSettings
+		want     []string
+	}{
+		"no settings":         {nil, []string{"", "", ""}},
+		"effort":              {&port.RunSettings{Effort: "low"}, []string{"low", "low", "low"}},
+		"after a return":      {&port.RunSettings{Effort: "low", EffortAfterReturn: "high"}, []string{"low", "low", "high"}},
+		"after a return only": {&port.RunSettings{EffortAfterReturn: "high"}, []string{"", "", "high"}},
+		"a form in a job":     {&port.RunSettings{OutputSchema: formSchema}, []string{"", "", ""}},
+	} {
+		for _, model := range []port.ConnectionRef{fake.ModelOpenAI(), fake.ModelAnthropic()} {
+			t.Run(name+" "+model.Model, func(t *testing.T) {
+				play(t, 2, time.Minute, []fake.Tool{tool("read", core.EffectReads, 10*time.Millisecond)}, func(r *rig) func() {
+					r.set = c.settings
+					r.defs = func(d port.Definitions) port.Definitions { return forming{d} }
+					left := 0
+					r.watch = func(_ core.RunID, e Event) { left += len(e.LeftOut) }
+					addReturning(r, "a", 1)
+					j := r.place(nil, model)
+					missingThenProved(r)
+					check(r.script.Add(r.says("read>1"), r.says("done"), r.says("done")))
+					return func() {
+						j.ended(core.OutcomeFinished)
+						requests := r.script.Requests()
+						if got := efforts(requests); !slices.Equal(got, c.want) {
+							t.Fatalf("the efforts are %q, want %q", got, c.want)
+						}
+						for i, req := range requests {
+							if req.Options.OutputSchema != nil || req.Options.NoTools || req.Conn != requests[0].Conn {
+								t.Errorf("request %d: %+v of %+v", i+1, req.Options, req.Conn)
+							}
+							if beginning(req) != beginning(requests[0]) {
+								t.Errorf("request %d has another beginning", i+1)
+							}
+						}
+						if left != 0 {
+							t.Errorf("%d settings were left out of steps that were not due any", left)
+						}
+						if model == fake.ModelOpenAI() {
+							j.grows()
+						}
+					}
+				})
+			})
+		}
+	}
+}
+
+// A copy that takes the run up reads from the journal that the work was given back.
+func TestEffortAfterReturnIsKeptByTheNextCopy(t *testing.T) {
+	play(t, 5, 3*time.Minute, []fake.Tool{tool("read", core.EffectReads, 3*time.Second)}, func(r *rig) func() {
+		r.set = &port.RunSettings{Effort: "low", EffortAfterReturn: "high"}
+		m := addReturning(r, "a", 1)
+		j := r.place(nil)
+		missingThenProved(r)
+		check(r.script.AddFor(j.rc.Run, r.says("done"), r.says("read>1"), r.says("done")))
+		r.when("call read", 500*time.Millisecond, func() {
+			m.drain()
+			addReturning(r, "b", 2)
+		})
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if got, want := efforts(r.script.Requests()), []string{"low", "high", "high"}; !slices.Equal(got, want) {
+				t.Errorf("the efforts are %q, want %q", got, want)
+			}
+			opened := 0
+			for _, e := range j.entries() {
+				if e.Kind == journal.KindOpen {
+					opened++
+				}
+			}
+			if opened != 2 {
+				t.Errorf("no second copy took the run: %s", j.kinds())
+			}
+		}
+	})
+}
+
+// The step limit of a manifest lowers the limit that holds without it and never raises it; for an answer the stricter of
+// both holds, and the last step of the run is the one without tools.
+func TestStepLimit(t *testing.T) {
+	for name, c := range map[string]struct {
+		turns  int
+		limit  uint32
+		answer bool
+		want   int
+	}{
+		"lower than the engine's":        {turns: 10, limit: 3, want: 3},
+		"higher than the engine's":       {turns: 3, limit: 100, want: 3},
+		"an answer under its own limit":  {limit: 3, answer: true, want: 3},
+		"an answer over its own limit":   {limit: 100, answer: true, want: answerSteps},
+		"an answer without a step limit": {answer: true, want: answerSteps},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, 3*time.Minute, []fake.Tool{tool("read", core.EffectReads, 10*time.Millisecond)}, func(r *rig) func() {
+				r.config.Turns = c.turns
+				r.set = &port.RunSettings{StepLimit: c.limit}
+				r.add("a", 1, Hooks{})
+				j := r.place(func(o *runstate.OrderRow) {
+					if c.answer {
+						o.Kind = core.OrderKindAnswer
+					}
+				})
+				for i := range answerSteps + 2 {
+					check(r.script.Add(r.says("read>" + string(rune('a'+i)))))
+				}
+				return func() {
+					requests := r.script.Requests()
+					if len(requests) != c.want {
+						t.Fatalf("%d requests of run %s, want %d", len(requests), j.rc.Run, c.want)
+					}
+					if last := requests[len(requests)-1].Options.NoTools; last != c.answer {
+						t.Errorf("the last step has no tools: %v, want %v", last, c.answer)
+					}
+				}
+			})
+		})
+	}
+}
+
+// The form of the output is sent with the step that may call no tool and with no other. A route that takes no form gets
+// the request without it, and the event of the answer says so.
+func TestOutputForm(t *testing.T) {
+	for name, takes := range map[string]bool{"a route with forms": true, "a route without": false} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, time.Minute, []fake.Tool{tool("read", core.EffectReads, 10*time.Millisecond)}, func(r *rig) func() {
+				r.set = &port.RunSettings{StepLimit: 2, OutputSchema: formSchema}
+				if takes {
+					r.defs = func(d port.Definitions) port.Definitions { return forming{d} }
+				}
+				var left []string
+				r.watch = func(_ core.RunID, e Event) {
+					if e.Kind == EventMessageStart {
+						left = append(left, strings.Join(e.LeftOut, ","))
+					}
+				}
+				r.add("a", 1, Hooks{})
+				r.place(func(o *runstate.OrderRow) { o.Kind = core.OrderKindAnswer })
+				check(r.script.Add(r.says("read>1"), r.says("done")))
+				return func() {
+					requests := r.script.Requests()
+					if len(requests) != 2 {
+						t.Fatalf("%d requests", len(requests))
+					}
+					if first := requests[0].Options; first.OutputSchema != nil || first.NoTools {
+						t.Errorf("a step with tools: %+v", first)
+					}
+					got, want := requests[1].Options.OutputSchema, []string{"", OutputForm}
+					if takes {
+						want = []string{"", ""}
+						if got == nil || !requests[1].Options.NoTools || !bytes.Contains(got.Schema, []byte(`"total"`)) {
+							t.Errorf("the last step: %+v", requests[1].Options)
+						}
+					} else if got != nil {
+						t.Errorf("the route takes no form: %s", got.Schema)
+					}
+					if !slices.Equal(left, want) {
+						t.Errorf("left out %q, want %q", left, want)
+					}
+				}
+			})
+		})
+	}
+}
+
+// The core tools of a manifest are the ones whose full definitions the first request holds; the others stay in the index.
+func TestCoreTools(t *testing.T) {
+	tools := []fake.Tool{tool("read", core.EffectReads, time.Millisecond), tool("look", core.EffectReads, time.Millisecond)}
+	play(t, 2, time.Minute, tools, func(r *rig) func() {
+		r.set = &port.RunSettings{CoreTools: []string{"look"}}
+		r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says("done")))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			var all []byte
+			for _, s := range r.script.Requests()[0].Content.Sections {
+				all = append(all, bytes.Join(s.Data, nil)...)
+			}
+			got := string(all)
+			if !strings.Contains(got, `"name":"look"`) || strings.Contains(got, `"name":"read"`) {
+				t.Errorf("the definitions: %s", got)
+			}
+			if !strings.Contains(got, "- read: The tool read") {
+				t.Errorf("no line for the tool that left the core set: %s", got)
+			}
+		}
+	})
+}
+
+// A setting that nothing could carry out is refused when the run starts: the run parks and asks no model.
+func TestSettingsRefusedAtTheStart(t *testing.T) {
+	for name, settings := range map[string]port.RunSettings{
+		"a tool the run does not have": {CoreTools: []string{"read", "nothing"}},
+		"no effort":                    {Effort: "loud"},
+		"no form":                      {OutputSchema: json.RawMessage(`[1]`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, time.Minute, []fake.Tool{tool("read", core.EffectReads, time.Millisecond)}, func(r *rig) func() {
+				r.set = &settings
+				r.add("a", 1, Hooks{})
+				j := r.place(nil)
+				return func() {
+					j.parked(core.ParkDefinitionUnreadable)
+					if n := len(r.script.Requests()); n != 0 {
+						t.Errorf("%d requests", n)
+					}
+				}
+			})
+		})
+	}
+}

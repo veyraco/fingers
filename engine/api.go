@@ -518,6 +518,10 @@ type Event struct {
 	Stop  dialect.StopReason // the end of an answer
 	Err   string             // why an answer failed
 
+	// LeftOut names, at the start of an answer, the settings of the manifest that its step was due and that the route of
+	// the model does not take (OutputForm). The request went without them.
+	LeftOut []string
+
 	Part     int // an update: the place of the part in the answer
 	PartKind dialect.AnswerKind
 	Text     []byte // the text of an update

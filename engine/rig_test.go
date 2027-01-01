@@ -59,6 +59,7 @@ type rig struct {
 	gap    uint32               // the usual gap between two requests, as the manifests of place name it
 	pools  []port.ManifestPool  // the pool records that the manifests of place come with
 	loop   core.LoopKind        // the loop that the runs of place name, when it is set
+	set    *port.RunSettings    // the run settings that the manifests of place carry
 	// defs, when it is set, stands in front of the definitions of every copy that is added after it
 	defs func(port.Definitions) port.Definitions
 	// wrap, when it is set, stands in front of every request family of every copy that is added after it
@@ -422,9 +423,9 @@ func (r *rig) place(change func(o *runstate.OrderRow), models ...port.Connection
 		models = []port.ConnectionRef{fake.ModelOpenAI()}
 	}
 	m := must(r.host.Definitions.Manifest(r.org, fake.AgentGardener, fake.JobTidy, models...))
-	if r.gap > 0 || r.pools != nil {
+	if r.gap > 0 || r.pools != nil || r.set != nil {
 		doc := *m.Doc
-		doc.GapSeconds, doc.Pools = r.gap, r.pools
+		doc.GapSeconds, doc.Pools, doc.Settings = r.gap, r.pools, r.set
 		m = must(fake.Seal(r.org, &doc))
 	}
 	rc := must(r.host.Run(r.ids, r.org, m))
