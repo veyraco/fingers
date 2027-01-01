@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -135,6 +136,11 @@ func TestPictureFlag(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "takes no pictures") || exitCode(err) != exitUsage {
 		t.Errorf("a model without pictures: %v", err)
 	}
+	many := append(slices.Repeat([]string{"-picture", "a.png"}, maxPictures+1), "do it")
+	_, err = readConfig("run", append([]string{"-config", withImages}, many...), &syncText{})
+	if err == nil || !strings.Contains(err.Error(), "at most 20 pictures") || exitCode(err) != exitUsage {
+		t.Errorf("one picture too many: %v", err)
+	}
 }
 
 // withPictures are the settings of a model that takes pictures.
@@ -221,6 +227,24 @@ func TestChatPicture(t *testing.T) {
 			t.Errorf("the message with the picture is one of its own, after the run: %d requests, %s", len(sent), errs)
 		}
 	})
+	bubble(t, "one picture too many", func(t *testing.T) {
+		w := newWorkshop(t.TempDir())
+		p := &provider{answers: []said{{text: "Done."}}}
+		errs := &syncText{}
+		typeLine, end := atKeyboard(t, withPictures(w.folder), p, w, errs)
+		path := fileOf(t, "shot", data)
+		for range maxPictures + 1 {
+			typeLine("/picture " + path)
+		}
+		typeLine("Look.")
+		if err := end(); err != nil {
+			t.Fatal(err)
+		}
+		sent := p.requests()
+		if len(sent) != 1 || strings.Count(sent[0], encoded) != maxPictures || !strings.Contains(errs.String(), "at most 20 pictures") {
+			t.Errorf("want 20 pictures and a refusal of the next: %d requests, %s", len(sent), errs)
+		}
+	})
 	bubble(t, "a model without pictures, and a picture without a message", func(t *testing.T) {
 		w := newWorkshop(t.TempDir())
 		p := &provider{answers: []said{{text: "Done."}}}
@@ -271,4 +295,85 @@ func TestPictureLeftOut(t *testing.T) {
 			t.Errorf("want the note in place of the picture: %q", sent)
 		}
 	})
+}
+
+// TestPictureNotice leads the managed mode: the caller hears in a record "notice" that the model did not get a picture, of its
+// message or of a tool. The model that counts is the one of the run, not one that set_model chose for the next.
+func TestPictureNotice(t *testing.T) {
+	encoded := base64.StdEncoding.EncodeToString(pictureOf(t, "png", 5, 7))
+	const blind, sees = "claude-sonnet-4-5", "sees"
+	for _, c := range []struct {
+		name          string
+		first, second string // the model of the run, and the one that set_model names while its tool runs
+		attached      bool   // the message has the picture; else the tool read returns it
+		want          int
+	}{
+		{"of the message", blind, "", true, 1},
+		{"of a tool", blind, "", false, 1},
+		{"of a tool, and a model with pictures is set during the run", blind, sees, false, 1},
+		{"of a tool, and a model without pictures is set during the run", sees, blind, false, 0},
+	} {
+		bubble(t, c.name, func(t *testing.T) {
+			answers := []said{{calls: []saidCall{{"toolu_1", "read", `{"path":"a"}`}}}, {text: "Done."}}
+			images := []object{}
+			if c.attached {
+				answers = []said{{text: "Done."}}
+				images = []object{{"type": "image", "data": encoded, "mimeType": "image/png"}}
+			}
+			p := &provider{answers: answers}
+			led := lead(t, func(led *caller) *host {
+				set := settingsOf(led.workspace())
+				m := set.Models[0]
+				m.ID, m.Images = sees, true
+				set.Models = append(set.Models, m)
+				w := newWorkshop(led.workspace())
+				if !c.attached {
+					parts, err := contentFrom(rpc.Message{Text: "A picture.", Images: []rpc.Image{{Type: "image/png", Data: encoded}}})
+					if err != nil {
+						t.Fatal(err)
+					}
+					w.shows = parts
+					w.does = func(string, string, json.RawMessage) (string, bool) {
+						time.Sleep(10 * time.Second)
+						return "", false
+					}
+				}
+				return &host{set: set, parts: partsOf(p, w)}
+			})
+			led.until("hello", 1)
+			ask := func(record object) {
+				t.Helper()
+				led.send(record)
+				if r := led.until("response "+record["id"].(string), 1); r["success"] != true {
+					t.Fatalf("%v was refused: %v", record["id"], r)
+				}
+			}
+			ask(object{
+				"id": "conf", "type": "configure", "run_id": "run_1", "workspace": object{"root": led.workspace()},
+				"model": object{"provider": "anthropic", "model_id": c.first},
+				"tools": object{"approval": "never"}, "memory": object{"mode": "off"}, "telemetry": object{"mode": "off"},
+				"checkpoints": object{"dir": led.checkpoints()},
+			})
+			ask(object{
+				"id": "key", "type": "credentials", "provider": "anthropic", "base_url": "https://models.example.com",
+				"credential_kind": "api_key", "credential": "test-credential-1",
+			})
+			ask(object{"id": "look", "type": "prompt", "message": "Look.", "images": images})
+			if c.second != "" {
+				led.until("tool_execution_start", 1)
+				ask(object{"id": "model", "type": "set_model", "provider": "anthropic", "modelId": c.second})
+			}
+			led.until("result", 1)
+			told := 0
+			for _, r := range led.records("notice") {
+				if r["code"] == "picture_omitted" && r["level"] == "warn" {
+					told++
+				}
+			}
+			if told != c.want {
+				t.Errorf("%d notices picture_omitted, want %d: %s", told, c.want, jsonOf(t, led.records("notice")))
+			}
+			led.end()
+		})
+	}
 }
