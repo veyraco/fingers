@@ -2,7 +2,7 @@
 
 What a host and `fingers --mode rpc --managed` say to each other, line by line, for typical runs. The Go command
 line is tested against these files. Eight of them are copies of the golden transcripts of the old TypeScript code, which
-is not in this repository any more; `limit-picture.jsonl` was written for this program.
+is not in this repository any more; `compaction.jsonl` and `limit-picture.jsonl` were written for this program.
 
 | File | Shows |
 | --- | --- |
@@ -11,6 +11,7 @@ is not in this repository any more; `limit-picture.jsonl` was written for this p
 | `approval-rules.jsonl` | Approval rules for a kind of call and for one tool |
 | `limit-max-cost.jsonl` | A run that stops at its cost limit |
 | `limit-picture.jsonl` | A picture goes in with the prompt, the answer reaches the cost limit, and its tool call is refused |
+| `compaction.jsonl` | A second message needs a summary first, and the result of the compaction names the model and its use |
 | `checkpoint-fork.jsonl` | Export of a checkpoint, and a new session that starts from it |
 | `memory-telemetry-relay.jsonl` | Memory requests and telemetry spans that the host relays |
 | `model-error.jsonl` | A run that ends because the model fails |

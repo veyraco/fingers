@@ -284,6 +284,11 @@ func replay(t *testing.T, name string, files map[string]string) *replayed {
 			turns++
 		case l.Dir == "out" && kind == "message_end" && at(l.Record, "message.role") == "assistant":
 			r.provider.answers = append(r.provider.answers, saidIn(t, l))
+		case l.Dir == "out" && kind == "compaction_end": // the summary is a model call too, and no message shows it
+			input, _ := at(l.Record, "result.usage.input").(float64)
+			output, _ := at(l.Record, "result.usage.output").(float64)
+			r.provider.answers = append(r.provider.answers,
+				said{text: "SUMMARY.", usage: dialect.Usage{Input: uint64(input), Output: uint64(output)}})
 		}
 	}
 	release := make(chan struct{})
@@ -295,6 +300,11 @@ func replay(t *testing.T, name string, files map[string]string) *replayed {
 		})
 		h := &host{set: settingsOf(c.workspace()), parts: partsOf(r.provider, r.tools)}
 		h.set.Models[0].Images = name == "limit-picture"
+		if name == "compaction" { // the model of the second message has a low threshold and prices of its own
+			short := h.set.Models[0]
+			short.ID, short.CompactAt, short.Cost = "claude-haiku-4-5", 500, rpc.Cost{Input: 1, Output: 5}
+			h.set.Models = append(h.set.Models, short)
+		}
 		if holdAt >= 0 {
 			h.door = func(l *rpc.Link) door { return &held{l, holdAt, release} }
 		}
@@ -537,6 +547,23 @@ func TestReplay(t *testing.T) {
 			}
 			if sent := r.provider.requests(); len(sent) != 1 || data == "" || !strings.Contains(sent[0], data) {
 				t.Errorf("the picture is not in the one model call: %d calls", len(sent))
+			}
+		}},
+		{"compaction", nil, func(t *testing.T, r *replayed) {
+			var want object
+			for _, l := range r.lines {
+				if l.Dir == "out" && l.Record["type"] == "compaction_end" {
+					want = l.Record
+				}
+			}
+			got := r.until("compaction_end", 1)
+			for _, member := range []string{"result.provider", "result.model", "result.usage"} {
+				if w := at(want, member); w == nil || !same(at(got, member), w) {
+					t.Errorf("%s of the compaction is %v, want %v", member, at(got, member), w)
+				}
+			}
+			if n := len(r.provider.requests()); n != 3 {
+				t.Errorf("%d model calls went out, want two answers and the summary", n)
 			}
 		}},
 		{"model-error", nil, func(t *testing.T, r *replayed) {

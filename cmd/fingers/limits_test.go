@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,8 @@ import (
 	"time"
 
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/local"
+	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/rpc"
 )
 
@@ -109,11 +112,48 @@ func TestATryThatIsMadeAgainCounts(t *testing.T) {
 	}
 }
 
-// TestATryOfASummaryCounts: every try of a summary is a model call, also one that told no use, and after a limit no
-// further try goes out.
-func TestATryOfASummaryCounts(t *testing.T) {
+// TestASummaryTriedThreeTimes: every try for a summary is a model call, also one that told no use, and after the limit
+// no further try goes out.
+func TestASummaryTriedThreeTimes(t *testing.T) {
+	var sent []port.StepRequest
+	cfg := settingsOf(t.TempDir())
+	cfg.limits = rpc.Limits{Turns: 3}
+	path := newModelPath(cfg, rpc.Network{}, false, func(map[string]local.Connection) port.ModelStepper {
+		return stepper(func(r port.StepRequest) (port.StepStream, error) {
+			sent = append(sent, r)
+			return nil, errors.New("busy")
+		})
+	})
+	link := newTerminal(cfg, strings.NewReader(""), &syncText{}, &syncText{})
+	newTalk(link, rpc.Configure{}, cfg, cfg.Models[0], path)
+	path.setLevel("high") // an answer gets the level, a summary does not
+	summary := path.around(path, true)
+	for range 4 {
+		_, err := summary.Step(t.Context(), port.StepRequest{Conn: port.ConnectionRef{Model: cfg.Models[0].alias()}})
+		if err == nil {
+			t.Fatal("a try did not fail")
+		}
+	}
+	if len(sent) != 3 {
+		t.Fatalf("%d tries of the summary went out, want 3", len(sent))
+	}
+	for i, r := range sent {
+		if r.Options.Reasoning != "" {
+			t.Errorf("request %d is not one for a summary: it has the level %q", i+1, r.Options.Reasoning)
+		}
+	}
+}
+
+// stepper is a port.ModelStepper of one function.
+type stepper func(port.StepRequest) (port.StepStream, error)
+
+func (s stepper) Step(_ context.Context, r port.StepRequest) (port.StepStream, error) { return s(r) }
+
+// TestATryOfASummaryCountsWithThoseOfTheAnswer: a summary that fails is a model call, and the tries of the answer after
+// it count on top of it.
+func TestATryOfASummaryCountsWithThoseOfTheAnswer(t *testing.T) {
 	busy := said{status: 529, fault: `{"type":"error","error":{"type":"overloaded_error"}}`}
-	bubble(t, "three tries", func(t *testing.T) {
+	bubble(t, "one of the summary, two of the answer", func(t *testing.T) {
 		w := newWorkshop(t.TempDir())
 		p := &provider{answers: []said{{text: "I know the road.", usage: firstUse}}}
 		cfg := settingsOf(w.folder)
@@ -126,7 +166,7 @@ func TestATryOfASummaryCounts(t *testing.T) {
 		got := task(t, cfg, next, w, "Where do I turn?")
 		stoppedAtLimit(t, got.err, "3 of 3")
 		if n := len(next.requests()); n != 3 {
-			t.Errorf("the model was asked %d times, want three tries of the summary", n)
+			t.Errorf("the model was asked %d times, want one try of the summary and two of the answer", n)
 		}
 	})
 }

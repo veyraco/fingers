@@ -750,7 +750,7 @@ func TestTranscriptsFollowTheFormat(t *testing.T) {
 }
 
 // ownTranscripts were written for this program and have no original.
-var ownTranscripts = map[string]bool{"limit-picture.jsonl": true}
+var ownTranscripts = map[string]bool{"compaction.jsonl": true, "limit-picture.jsonl": true}
 
 // TestTranscriptsAreTheLegacyOnes proves that the copies differ from the originals only where rpc/README.md says so.
 func TestTranscriptsAreTheLegacyOnes(t *testing.T) {
