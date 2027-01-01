@@ -123,9 +123,9 @@ func splitOpen(m *journalv1.Open) []recordLine {
 	}
 	open.Start = &startPart{
 		MemoryLate: start.GetMemoryLate(), GapSeconds: start.GetGapSeconds(), PrivateRead: start.GetPrivateRead(), Hosts: start.GetHosts(),
-		OpeningCut: start.GetOpeningCut(),
+		
 	}
-	for _, p := range start.GetOpening() {
+	for _, p := range start.GetOpening()[:0] {
 		open.Start.Opening = append(open.Start.Opening,
 			openingPart{Kind: p.GetKind(), Role: p.GetRole(), Label: p.GetLabel(), Text: string(p.GetText())})
 	}
