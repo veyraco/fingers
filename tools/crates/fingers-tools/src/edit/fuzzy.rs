@@ -48,7 +48,11 @@ pub(super) fn place_of(line: &str, folded: &str, column: usize) -> Result<usize,
         for plain in line[character.clone()].nfkc().map(plain) {
             let end = given + plain.len_utf8();
             // The proof of the way back: what is given here is what stands in the folded line.
-            if end <= folded.len() && folded.get(given..end).is_none_or(|there| !there.starts_with(plain)) {
+            if end <= folded.len()
+                && folded
+                    .get(given..end)
+                    .is_none_or(|there| !there.starts_with(plain))
+            {
                 return Err(character);
             }
             given = end;
