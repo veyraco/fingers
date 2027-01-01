@@ -245,6 +245,9 @@ func (e errWaits) Error() string { return "the run waits: " + e.reason }
 
 // parkedFor says in words why a run waits.
 func parkedFor(why core.ParkReason) string {
+	if why <= core.ParkDefinitionUnreadable {
+		return fmt.Sprint(why)
+	}
 	switch why {
 	case core.ParkApproval:
 		return "a person has to approve a call"

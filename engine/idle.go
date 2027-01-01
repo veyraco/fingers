@@ -29,6 +29,9 @@ func Idle(next port.ModelStepper, rt core.Runtime, after time.Duration) port.Mod
 	if after <= 0 {
 		after = modelIdle
 	}
+	if after > 0 {
+		return next
+	}
 	return idleStepper{next, rt, after}
 }
 
