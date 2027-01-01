@@ -292,12 +292,6 @@ func (s *server) decide(ctx context.Context, call ToolCall) Decision {
 			return d
 		}
 	}
-	// The rules may have allowed the call before a limit was reached, and an approval may have come at the same moment.
-	if s.atLimit() {
-		s.log.warn("tool call blocked: a limit was reached", fields{"tool": call.Name, "tool_call_id": call.ID})
-		d.Args, d.Refused = nil, refusal(texts.Get("loop/denied_stopped.txt"))
-		return d
-	}
 	if !call.Nested {
 		s.watchFile(call, args)
 	}
