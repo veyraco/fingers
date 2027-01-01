@@ -19,6 +19,10 @@ import (
 // they take an API key.
 const signInPlan = "chatgpt"
 
+// sameUser is told at every sign-in: no way of keeping holds against a command of the same user.
+const sameUser = "A command that the model runs on this computer runs as your user, so it can read this sign-in where it is kept " +
+	"(the entry of the keychain, or the file). Only a sandbox is a stronger wall."
+
 // openSignIn opens the sign-in over the file that the person named, or over the keychain of the system.
 func openSignIn(credentialsFile, workDir string) (*signin.Client, error) {
 	var store signin.Store
@@ -115,7 +119,7 @@ func signInCommand(
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(out, "Signed in to ChatGPT. The sign-in is kept in %s.\n", plain(c.Store.Where()))
+		_, err = fmt.Fprintf(out, "Signed in to ChatGPT. The sign-in is kept in %s.\n%s\n", plain(c.Store.Where()), sameUser)
 	case "status":
 		var s signin.Status
 		if s, err = c.Status(); err != nil {
