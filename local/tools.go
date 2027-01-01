@@ -89,7 +89,12 @@ func (t tool) definition() port.ToolDef {
 		"{{ls_default_limit}}", number(lsLimit),
 	)
 	var schema bytes.Buffer
-	if err := json.Compact(&schema, []byte(texts.Get("tools/"+t.name+"/schema.json"))); err != nil {
+	file := "tools/" + t.name + "/schema.json"
+	switch t.name {
+	case "grep", "find", "ls": // their schemas have the cursor after
+		file = "engine/" + t.name + "_schema.json"
+	}
+	if err := json.Compact(&schema, []byte(texts.Get(file))); err != nil {
 		panic(err) // the files are part of the program
 	}
 	return port.ToolDef{

@@ -1,5 +1,6 @@
 //! `ls`: the names in a folder.
 
+use std::cmp::Ordering;
 use std::ffi::{CString, OsStr};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -11,7 +12,7 @@ use rustix::fs::FileType;
 
 use super::disk::{Folder, text_of};
 use super::stop::Failure;
-use super::{Site, listing};
+use super::{Site, page};
 use crate::args::LsArgs;
 use crate::protocol::ToolOutput;
 use crate::search_format::{DEFAULT_ENTRIES, ResultLimit, format_entries};
@@ -38,7 +39,13 @@ pub(super) fn run(args: &LsArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fail
         Failure::Told(text)
     })?;
     let mut entries = entries_of(&folder, site, &path.named)?;
-    sort(&mut entries);
+    let order = Order::new();
+    entries.sort_by(|a, b| order.compare((&a.key, &a.text), (&b.key, &b.text)));
+    if let Some(row) = args.after {
+        let name = row.trim_end_matches('/');
+        let key = name.to_lowercase();
+        entries.retain(|entry| order.compare((&entry.key, &entry.text), (&key, name)).is_gt());
+    }
 
     let mut stopped = Ok(());
     let shown = entries.iter().filter_map(|entry| {
@@ -61,7 +68,7 @@ pub(super) fn run(args: &LsArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fail
         shown,
     );
     stopped?;
-    Ok(listing(found))
+    Ok(page(found, args.after))
 }
 
 fn entries_of(folder: &Folder, site: &Site<'_>, named: &Path) -> Result<Vec<Entry>, Failure> {
@@ -90,16 +97,22 @@ fn not_read(error: &io::Error, named: &Path) -> String {
     fill(frozen!("ls/error_read.txt"), &[("message", &message)])
 }
 
-/// Sorts like a dictionary, without a difference between upper and lower case: the root order of Unicode.
-fn sort(entries: &mut [Entry]) {
-    // The data of the root order is a part of the program. Without it the order of the characters would remain.
-    let collator: Option<CollatorBorrowed<'static>> =
-        Collator::try_new(Default::default(), CollatorOptions::default()).ok();
-    entries.sort_by(|a, b| {
-        let by_key = match &collator {
-            Some(collator) => collator.compare(&a.key, &b.key),
-            None => a.key.cmp(&b.key),
+/// The order of the names: like a dictionary, without a difference between upper and lower case, which is the root
+/// order of Unicode. The sort and the cursor use the same one.
+struct Order(Option<CollatorBorrowed<'static>>);
+
+impl Order {
+    fn new() -> Self {
+        // The data of the root order is a part of the program. Without it the order of the characters would remain.
+        Self(Collator::try_new(Default::default(), CollatorOptions::default()).ok())
+    }
+
+    /// Compares two names, each given as its key and as it is shown.
+    fn compare(&self, a: (&str, &str), b: (&str, &str)) -> Ordering {
+        let by_key = match &self.0 {
+            Some(collator) => collator.compare(a.0, b.0),
+            None => a.0.cmp(b.0),
         };
-        by_key.then_with(|| a.text.cmp(&b.text))
-    });
+        by_key.then_with(|| a.1.cmp(b.1))
+    }
 }

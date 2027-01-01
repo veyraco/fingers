@@ -12,6 +12,7 @@
 //!   once it has begun to write. Only a disk that fails can leave a half.
 
 mod bash;
+mod cursor;
 mod disk;
 mod edit;
 mod find;
@@ -130,6 +131,17 @@ fn file_facts(hash: ContentHash, bytes: u64) -> Details {
         bytes: Some(bytes),
         ..Details::default()
     }
+}
+
+/// What `grep`, `find` and `ls` say when nothing stands behind the row of `after`.
+const NO_MORE: &str = include_str!("../../../../../conformance/texts/engine/no_more_results.txt");
+
+/// The answer of a page: [`listing`], and with a cursor that nothing follows it says so.
+fn page(mut found: Listing, after: Option<&str>) -> ToolOutput {
+    if after.is_some() && found.bytes == 0 {
+        NO_MORE.clone_into(&mut found.text);
+    }
+    listing(found)
 }
 
 /// The answer of `grep`, `find` and `ls`.

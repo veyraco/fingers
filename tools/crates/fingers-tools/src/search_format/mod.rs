@@ -6,9 +6,12 @@
 use std::ops::ControlFlow;
 
 use crate::protocol::SearchForm;
-use crate::text::{
-    MAX_LINE_UNITS, ScriptNumber, TextLimits, fill, format_size, frozen, truncate_head, truncate_line,
-};
+use crate::text::{MAX_LINE_UNITS, TextLimits, fill, format_size, frozen, truncate_head, truncate_line};
+
+/// The notices that say there is more, and how the next page is asked for.
+const MORE_MATCHES: &str = include_str!("../../../../../conformance/texts/engine/more_matches.txt");
+const MORE_RESULTS: &str = include_str!("../../../../../conformance/texts/engine/more_results.txt");
+const MORE_ENTRIES: &str = include_str!("../../../../../conformance/texts/engine/more_entries.txt");
 
 /// The number of matches `grep` shows when the call names none.
 pub const DEFAULT_MATCHES: u32 = 100;
@@ -32,12 +35,6 @@ impl ResultLimit {
     fn is_reached(self, results: usize) -> bool {
         results as f64 >= self.0
     }
-
-    /// Fills the notice that says the limit cut off results.
-    fn notice(self, template: &str) -> String {
-        let values = (ScriptNumber(self.0), ScriptNumber(self.0 * 2.0));
-        fill(template, &[("limit", &values.0), ("double_limit", &values.1)])
-    }
 }
 
 /// The number of lines around a match that a call asks for. A fraction is rounded down, and anything below 1 means
@@ -54,7 +51,8 @@ pub struct Listing {
     pub text: String,
     /// A limit left something out: results, bytes, or the end of a long line.
     pub truncated: bool,
-    /// The size of all results within the result limit, before the byte limit cut them. 0 when there are none.
+    /// The size of the results that were gathered, before the byte limit cut them. A full page ends the search, so it
+    /// is no size of all results. 0 when there are none.
     pub bytes: usize,
 }
 
@@ -127,7 +125,7 @@ impl MatchList {
             if line.is_match && self.format.limit.is_reached(self.matches) {
                 self.context_end = Some(line.number.saturating_add(self.format.context));
             }
-            return ControlFlow::Continue(());
+            return self.go_on(true);
         };
         let belongs_to_last = self.file.as_deref() == Some(line.path) && line.number <= context_end;
         if belongs_to_last {
@@ -135,10 +133,15 @@ impl MatchList {
         }
         self.left_out_matches |= line.is_match;
         let more_to_show = belongs_to_last && line.number < context_end;
-        if self.left_out_matches && !more_to_show {
-            ControlFlow::Break(())
-        } else {
+        self.go_on(!self.left_out_matches || more_to_show)
+    }
+
+    /// A page that is full in bytes ends the search, once it has a match to go on behind.
+    fn go_on(&self, wanted: bool) -> ControlFlow<()> {
+        if wanted && !(self.matches > 0 && self.rows.is_full()) {
             ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(())
         }
     }
 
@@ -147,9 +150,7 @@ impl MatchList {
         if self.matches == 0 {
             return empty(frozen!("grep/no_matches.txt"));
         }
-        let limit = self
-            .left_out_matches
-            .then(|| self.format.limit.notice(frozen!("grep/note_match_limit.txt")));
+        let count = self.matches + usize::from(self.left_out_matches);
         let cut_lines = self.cut_lines.then(|| {
             fill(
                 frozen!("grep/note_lines_truncated.txt"),
@@ -157,7 +158,7 @@ impl MatchList {
             )
         });
         self.rows.finish(
-            limit,
+            (MORE_MATCHES, count, self.left_out_matches),
             frozen!("grep/note_bytes.txt"),
             cut_lines,
             frozen!("grep/notices_frame.txt"),
@@ -220,7 +221,7 @@ pub fn format_paths(
 ) -> Listing {
     let texts = NameTexts {
         none: frozen!("find/no_files.txt"),
-        limit: frozen!("find/note_result_limit.txt"),
+        more: MORE_RESULTS,
         bytes: frozen!("find/note_bytes.txt"),
         frame: frozen!("find/notices_frame.txt"),
     };
@@ -237,7 +238,7 @@ pub fn format_entries(
 ) -> Listing {
     let texts = NameTexts {
         none: frozen!("ls/empty.txt"),
-        limit: frozen!("ls/note_entry_limit.txt"),
+        more: MORE_ENTRIES,
         bytes: frozen!("ls/note_bytes.txt"),
         frame: frozen!("ls/notices_frame.txt"),
     };
@@ -246,7 +247,7 @@ pub fn format_entries(
 
 struct NameTexts {
     none: &'static str,
-    limit: &'static str,
+    more: &'static str,
     bytes: &'static str,
     frame: &'static str,
 }
@@ -258,19 +259,23 @@ fn format_names(
     names: impl IntoIterator<Item = impl AsRef<str>>,
 ) -> Listing {
     let mut rows = Rows::new(max_bytes);
-    let mut left_out = false;
+    let (mut seen, mut left_out) = (0, false);
+    // One name past the page proves that there is more, whether the page ends by results or by bytes.
     for (shown, name) in names.into_iter().enumerate() {
+        seen = shown + 1;
         left_out = limit.is_reached(shown);
         if left_out {
             break;
         }
         rows.push(name.as_ref());
+        if rows.is_full() {
+            break;
+        }
     }
     if rows.bytes == 0 {
         return empty(texts.none);
     }
-    let limit = left_out.then(|| limit.notice(texts.limit));
-    rows.finish(limit, texts.bytes, None, texts.frame)
+    rows.finish((texts.more, seen, left_out), texts.bytes, None, texts.frame)
 }
 
 /// The answer when there is nothing.
@@ -312,10 +317,18 @@ impl Rows {
         self.bytes += row.len() + 1;
     }
 
-    /// Cuts the rows at the byte limit and adds the notices in their fixed order: results, bytes, long lines.
+    /// The rows are over the byte limit: no later row can be shown.
+    fn is_full(&self) -> bool {
+        self.bytes > self.max_bytes.saturating_add(1)
+    }
+
+    /// Cuts the rows at the byte limit and adds the notices in their fixed order: more results, bytes, long lines.
+    ///
+    /// `more` is the notice for a next page, the number of results that are known to be there, and whether the result
+    /// limit left one out. A page with no row has no next page to go on from.
     fn finish(
         self,
-        result_limit: Option<String>,
+        (more, count, left_out): (&str, usize, bool),
         byte_limit: &str,
         cut_lines: Option<String>,
         frame: &str,
@@ -328,10 +341,9 @@ impl Rows {
         let byte_limit = shown
             .cut_by
             .map(|_| fill(byte_limit, &[("max_size", &format_size(self.max_bytes))]));
-        let notices: Vec<_> = [result_limit, byte_limit, cut_lines]
-            .into_iter()
-            .flatten()
-            .collect();
+        let has_next = (left_out || shown.cut_by.is_some()) && !shown.content.is_empty();
+        let more = has_next.then(|| fill(more, &[("count", &count)]));
+        let notices: Vec<_> = [more, byte_limit, cut_lines].into_iter().flatten().collect();
         let mut text = shown.content.to_owned();
         if !notices.is_empty() {
             text += &fill(frame, &[("notices", &notices.join(". "))]);

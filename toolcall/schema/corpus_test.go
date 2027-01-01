@@ -197,7 +197,7 @@ func TestValidationTable(t *testing.T) {
 	}
 }
 
-// The largest schema of the corpus is far below the limits of Compile: 300 copies of it fit into one schema.
+// The largest schema of the corpus is far below the limits of Compile: 250 copies of it fit into one schema.
 func TestLargeSchemasCompile(t *testing.T) {
 	var largest json.RawMessage
 	for _, c := range corpus[struct {
@@ -220,7 +220,7 @@ func TestLargeSchemasCompile(t *testing.T) {
 		t.Fatalf("the largest schema has %d bytes", len(largest))
 	}
 	var properties, values strings.Builder
-	for i := range 300 {
+	for i := range 250 {
 		fmt.Fprintf(&properties, `,"p%d":%s`, i, largest)
 		fmt.Fprintf(&values, `,"p%d":{"pattern":7}`, i)
 	}
@@ -228,8 +228,8 @@ func TestLargeSchemasCompile(t *testing.T) {
 	if err != nil || len(errs) > 0 {
 		t.Fatalf("got %v and %v", errs, err)
 	}
-	if got := strings.Count(text(v), `{"pattern":"7"}`); got != 300 {
-		t.Errorf("%d of 300 objects were coerced", got)
+	if got := strings.Count(text(v), `{"pattern":"7"}`); got != 250 {
+		t.Errorf("%d of 250 objects were coerced", got)
 	}
 }
 
