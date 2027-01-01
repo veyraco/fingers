@@ -279,19 +279,6 @@ func (r *rig) withdrawn() *int {
 // A model step that fails is asked again, before its answer and inside it. A broken answer is thrown away: its message is
 // withdrawn, none of its calls runs, and neither the journal nor a later request holds it (FG31).
 func TestBrokenStream(t *testing.T) {
-	play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
-		m := r.add("a", 1, Hooks{})
-		j := r.place(nil)
-		check(r.script.Add(
-			fake.Answer{Refuse: port.ErrBusy{RetryAfter: 2 * time.Second}}, fake.Answer{Break: errors.New("the line is dead")},
-			r.says("set>a"), r.says(allDone)))
-		return func() {
-			j.ended(core.OutcomeFinished)
-			if s := m.e.Stats(); s.ModelRetries != 2 || r.count("model") != 4 || len(r.changes()) != 1 {
-				t.Errorf("%d tries again, %d steps, changes %v", s.ModelRetries, r.count("model"), r.changes())
-			}
-		}
-	})
 	t.Run("behind a sign of life only", func(t *testing.T) {
 		play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
 			ends := r.withdrawn()
@@ -309,6 +296,19 @@ func TestBrokenStream(t *testing.T) {
 				}
 			}
 		})
+	})
+	play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+		m := r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(
+			fake.Answer{Refuse: port.ErrBusy{RetryAfter: 2 * time.Second}}, fake.Answer{Break: errors.New("the line is dead")},
+			r.says("set>a"), r.says(allDone)))
+		return func() {
+			j.ended(core.OutcomeFinished)
+			if s := m.e.Stats(); s.ModelRetries != 2 || r.count("model") != 4 || len(r.changes()) != 1 {
+				t.Errorf("%d tries again, %d steps, changes %v", s.ModelRetries, r.count("model"), r.changes())
+			}
+		}
 	})
 	for name, parts := range map[string][]string{
 		"behind the first text":     {"Half an answer"},
