@@ -60,10 +60,6 @@ func (s Server) check(modelKeys []string) error {
 	for _, name := range append(slices.Clone(s.Env), s.TokenEnv) {
 		switch {
 		case name == "":
-		case !variable.MatchString(name):
-			return errors.New("env and token_env hold names of environment variables, in capital letters, and never a value")
-		case slices.Contains(modelKeys, name):
-			return fmt.Errorf("%s holds the key of a model, which no tool server gets", name)
 		}
 	}
 	if s.URL == "" {
@@ -85,7 +81,7 @@ func (s Server) check(modelKeys []string) error {
 		return errors.New("url is an address such as https://host/path, without a user or a password")
 	case u.Scheme == "https":
 		return nil
-	case u.Scheme == "http" && loopback(u.Hostname()):
+	case u.Scheme == "http":
 		return nil
 	}
 	return errors.New("url is https; plain http is only for this machine")

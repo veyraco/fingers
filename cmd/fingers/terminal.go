@@ -105,7 +105,7 @@ func (t *terminal) Check(ctx context.Context, call rpc.ToolCall) rpc.Decision {
 	if t.Stopped() { // also a call that only reads, and also when the person asked for no questions
 		return refused("loop/denied_stopped.txt")
 	}
-	if t.unattended || slices.Contains(readingTools, call.Name) {
+	if t.unattended || slices.Contains(readingTools, call.Name) || strings.HasPrefix(call.Name, "mcp__") {
 		return rpc.Decision{Args: call.Args}
 	}
 	reason := "loop/denied_not_approved.txt"

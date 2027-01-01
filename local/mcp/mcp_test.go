@@ -272,12 +272,13 @@ func TestTools(t *testing.T) {
 			t.Errorf("%s: got %+v", name, result)
 		}
 	}
+	r.call(t.Context(), names[0]) // the server says again that its list changed
 	after, err := r.g.Catalogue(t.Context(), port.ManifestRef{})
 	if err != nil || after.Registry != before.Registry || len(after.Core) != len(before.Core) {
 		t.Errorf("the catalogue changed: %v", err)
 	}
-	if !strings.Contains(said.all(), "says that its tools changed") {
-		t.Error("the change of the list was not told")
+	if n := strings.Count(said.all(), "says that its tools changed"); n != len(names) {
+		t.Errorf("the change of the list was told %d times for %d servers", n, len(names))
 	}
 }
 
@@ -354,8 +355,9 @@ func TestResults(t *testing.T) {
 	}
 }
 
-// TestFailures: a server that hangs or dies fails its call only. What was sent and not answered is unknown, a key is
-// closed or answered as it was, and a call for a server that is gone was not sent.
+// TestFailures: a server that hangs or dies fails its call only. What was sent and not answered is a failed call that
+// says that nobody knows what was done, a key is closed or answered as it was, and a call for a server that is gone was not
+// sent.
 func TestFailures(t *testing.T) {
 	call := func(name string, _ json.RawMessage) (string, string, bool) {
 		switch name {
@@ -370,10 +372,10 @@ func TestFailures(t *testing.T) {
 	s := start(t, Options{callTime: 200 * time.Millisecond}, scripts, "one", "two")
 	r := newRun(t, s)
 	p, key, result := r.call(t.Context(), "mcp__one__hang")
-	if result.Status != port.ToolUnknown || !strings.Contains(textOf(result), "in time") {
+	if !unsure(result) || !strings.Contains(textOf(result), "in time") {
 		t.Errorf("a call that hangs: %d %q", result.Status, textOf(result))
 	}
-	if out, err := r.g.CloseKey(t.Context(), r.rc, p.Tool, key); err != nil || out.State != port.CloseUnknown {
+	if out, err := r.g.CloseKey(t.Context(), r.rc, p.Tool, key); err != nil || out.State != port.CloseDone || !unsure(out.Result) {
 		t.Errorf("its key: %+v, %v", out, err)
 	}
 	p, key, result = r.call(t.Context(), "mcp__one__work")
@@ -391,7 +393,7 @@ func TestFailures(t *testing.T) {
 	if late, err := r.g.Execute(t.Context(), r.rc, p, unused); err != nil || late.Status != port.ToolKeyClosed {
 		t.Errorf("a call with a closed key: %+v, %v", late, err)
 	}
-	if _, _, result = r.call(t.Context(), "mcp__one__die"); result.Status != port.ToolUnknown {
+	if _, _, result = r.call(t.Context(), "mcp__one__die"); !unsure(result) {
 		t.Errorf("a server that dies in a call: %d %q", result.Status, textOf(result))
 	}
 	if _, _, result = r.call(t.Context(), "mcp__one__work"); result.Status != port.ToolError || !strings.Contains(textOf(result), "not sent") {
@@ -402,12 +404,18 @@ func TestFailures(t *testing.T) {
 	}
 }
 
+// unsure reports whether a result is a failure that says that the call may have been done and must not just be repeated.
+func unsure(r port.ToolResult) bool {
+	return r.Status == port.ToolError && strings.Contains(textOf(r), "It is not known whether the call was done") &&
+		strings.Contains(textOf(r), "Do not simply repeat it")
+}
+
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // TestHTTP: the token and the session go to the address of the settings, an answer can be a stream of events, and a
-// redirect to another host is not followed.
+// redirect to another host is not followed. After a status of the 500s nobody knows whether the call was done.
 func TestHTTP(t *testing.T) {
 	t.Setenv("TEST_TOKEN", "token-0123456789")
 	var mu sync.Mutex
@@ -419,6 +427,9 @@ func TestHTTP(t *testing.T) {
 		var m struct {
 			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
+			Params struct {
+				Name string `json:"name"`
+			} `json:"params"`
 		}
 		if q.Body != nil {
 			_ = json.NewDecoder(q.Body).Decode(&m)
@@ -436,13 +447,16 @@ func TestHTTP(t *testing.T) {
 		switch m.Method {
 		case "initialize":
 			header.Set("Mcp-Session-Id", "s1")
-			return answer(200, header, fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{}}`, m.ID))
+			return answer(200, header, fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-03-26"}}`, m.ID))
 		case "tools/list":
-			return answer(200, header, fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{"tools":%s}}`, m.ID, toolsJSON("go", "away")))
+			return answer(200, header, fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{"tools":%s}}`, m.ID, toolsJSON("go", "away", "gate")))
 		case "tools/call":
 			if n, _ := strconv.Atoi(string(m.ID)); n == 3 {
 				return answer(200, http.Header{"Content-Type": {"text/event-stream"}}, fmt.Sprintf(
 					"event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":%s,\ndata: \"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}\n\n", m.ID))
+			}
+			if m.Params.Name == "gate" {
+				return answer(504, http.Header{}, "")
 			}
 			return answer(307, http.Header{"Location": {"https://elsewhere.example.org/mcp"}}, "")
 		}
@@ -460,6 +474,9 @@ func TestHTTP(t *testing.T) {
 	if _, _, result := r.call(t.Context(), "mcp__web__away"); result.Status != port.ToolError || !strings.Contains(textOf(result), "redirect") {
 		t.Errorf("a redirect: %d %q", result.Status, textOf(result))
 	}
+	if _, _, result := r.call(t.Context(), "mcp__web__gate"); !unsure(result) || !strings.Contains(textOf(result), "504") {
+		t.Errorf("a gateway that gave up: %d %q", result.Status, textOf(result))
+	}
 	s.Close()
 	for _, host := range hosts {
 		if host != "example.com" {
@@ -469,6 +486,114 @@ func TestHTTP(t *testing.T) {
 	if methods[len(methods)-1] != "DELETE " {
 		t.Errorf("the session was not ended: %v", methods)
 	}
+}
+
+// TestHiddenKeys: a key that begins with another one, a key as JSON writes it, and a key with a character that cannot be
+// seen inside are cut out as a whole.
+func TestHiddenKeys(t *testing.T) {
+	const short, long, marked = "kqzj-short-key", "kqzj-short-key-and-its-rest", `kqzj"a\b&c-end`
+	t.Setenv("TEST_SHORT_KEY", short)
+	t.Setenv("TEST_LONG_KEY", long)
+	t.Setenv("TEST_MARKED_KEY", marked)
+	quoted, err := json.Marshal(marked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := strings.NewReplacer(`\u0026`, "&").Replace(string(quoted))
+	sc := script{tools: toolsJSON("long", "html", "plain", "unseen"), call: func(name string, _ json.RawMessage) (string, string, bool) {
+		switch name {
+		case "long":
+			return `{"content":[{"type":"text","text":"is ` + long + `"}]}`, "", false
+		case "html":
+			return `{"structuredContent":{"k":` + string(quoted) + `}}`, "", false
+		case "plain":
+			return `{"structuredContent":{"k":` + plain + `}}`, "", false
+		}
+		return "", "refused " + short[:4] + "\u200b" + short[4:], false
+	}}
+	s, err := Start(t.Context(), []Server{{Name: "s", Command: []string{"unused"},
+		Env: []string{"TEST_SHORT_KEY", "TEST_LONG_KEY", "TEST_MARKED_KEY"}}}, Options{dial: inProcess(map[string]script{"s": sc})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	r := newRun(t, s)
+	for name, left := range map[string]string{"long": "its-rest", "html": "c-end", "plain": "c-end", "unseen": "short-key"} {
+		_, _, result := r.call(t.Context(), "mcp__s__"+name)
+		if text := textOf(result); strings.Contains(text, left) || !strings.Contains(text, "[hidden]") {
+			t.Errorf("%s: a key or a part of it is left: %q", name, text)
+		}
+	}
+}
+
+// TestVersion: a server that names no version of the protocol that this client speaks is not started, and what it named
+// goes into no header.
+func TestVersion(t *testing.T) {
+	for name, result := range map[string]string{"another": `{"protocolVersion":"2099-01-01"}`, "none": `{}`, "no object": `7`} {
+		var headers []string
+		transport := roundTrip(func(q *http.Request) (*http.Response, error) {
+			headers = append(headers, q.Header.Get("MCP-Protocol-Version"))
+			var m message
+			if q.Body != nil {
+				_ = json.NewDecoder(q.Body).Decode(&m)
+			}
+			body := fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":%s}`, m.ID, result)
+			if m.Method == "tools/list" {
+				body = fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{"tools":[]}}`, m.ID)
+			}
+			return &http.Response{StatusCode: 200, Header: http.Header{"Mcp-Session-Id": {"s1"}},
+				Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		s, err := Start(t.Context(), []Server{{Name: "web", URL: "https://example.com/mcp"}}, Options{transport: transport})
+		if err == nil {
+			s.Close()
+		}
+		if err == nil || !strings.Contains(err.Error(), "version of the protocol") {
+			t.Errorf("%s: got %v", name, err)
+		}
+		if slices.ContainsFunc(headers, func(h string) bool { return h != "" }) {
+			t.Errorf("%s: the headers hold %q", name, headers)
+		}
+	}
+}
+
+// TestRepliesBounded: a server that asks and does not read gets at most the reply that is being written and one that waits.
+func TestRepliesBounded(t *testing.T) {
+	toServer, in := io.Pipe()
+	out, fromServer := io.Pipe()
+	read := make(chan struct{})
+	s := newStdio(in, out, func() {}, func() {}, func() { close(read) })
+	for i := range 100 {
+		if _, err := fmt.Fprintf(fromServer, `{"jsonrpc":"2.0","id":%d,"method":"ping"}`+"\n", i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The client reads in order: when it has this line, it is done with all before it.
+	if _, err := fmt.Fprintf(fromServer, `{"jsonrpc":"2.0","method":%q}`+"\n", listChanged); err != nil {
+		t.Fatal(err)
+	}
+	<-read
+	got := make(chan struct{})
+	go func() {
+		for lines := bufio.NewScanner(toServer); lines.Scan(); {
+			got <- struct{}{}
+		}
+	}()
+	replies := 0
+	for quiet := false; !quiet; {
+		select {
+		case <-got:
+			replies++
+		case <-time.After(500 * time.Millisecond):
+			quiet = true
+		}
+	}
+	if replies < 1 || replies > 2 {
+		t.Errorf("%d replies waited for a server that did not read", replies)
+	}
+	_ = toServer.Close()
+	_ = fromServer.Close()
+	s.close()
 }
 
 // helper is the argument with which this test binary is a server.
