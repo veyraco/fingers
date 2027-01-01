@@ -72,7 +72,7 @@ type Prefix struct {
 // The three sources are asked on every call. They answer from memory, and so a run makes the same calls whether the
 // prefix is there or not: under the simulator, what the cache holds never changes a schedule.
 func (b *Builder) Prefix(ctx context.Context, m port.ManifestRef, c port.ConnectionRef) (*Prefix, error) {
-	model, err := b.defs.Model(ctx, c)
+	model, err := b.defs.Model(ctx, m, c)
 	if err != nil {
 		return nil, fmt.Errorf("prompt: the model record: %w", err)
 	}

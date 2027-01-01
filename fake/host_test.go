@@ -19,15 +19,15 @@ import (
 func TestCatalogueIsTheSmallOneOfTheContract(t *testing.T) {
 	b := newBench(t)
 	b.play(func() {
-		small, err := b.ports.Definitions.Model(t.Context(), ModelOpenAI())
+		small, err := b.ports.Definitions.Model(t.Context(), b.rc.Manifest, ModelOpenAI())
 		if err != nil || small.Family != dialect.OpenAIChat || small.ToolsPerRequest != 12 || small.DeferredTools {
 			t.Errorf("the first model is %+v, %v", small, err)
 		}
-		large, err := b.ports.Definitions.Model(t.Context(), ModelAnthropic())
+		large, err := b.ports.Definitions.Model(t.Context(), b.rc.Manifest, ModelAnthropic())
 		if err != nil || large.Family != dialect.AnthropicMessages || !large.DeferredTools {
 			t.Errorf("the second model is %+v, %v", large, err)
 		}
-		if _, err := b.ports.Definitions.Model(t.Context(), port.ConnectionRef{Model: "none"}); !errors.Is(err, ErrNotInCatalogue) {
+		if _, err := b.ports.Definitions.Model(t.Context(), b.rc.Manifest, port.ConnectionRef{Model: "none"}); !errors.Is(err, ErrNotInCatalogue) {
 			t.Errorf("a model that does not exist: %v", err)
 		}
 
@@ -462,7 +462,7 @@ func TestEveryPortHasItsPoints(t *testing.T) {
 		b.execute(b.plan("records__get", `{}`), b.key(1, 1))
 		b.closeKey("records__update", b.key(1, 2))
 		_, _ = p.Definitions.Parts(ctx, b.rc.Manifest)
-		_, _ = p.Definitions.Model(ctx, ModelOpenAI())
+		_, _ = p.Definitions.Model(ctx, b.rc.Manifest, ModelOpenAI())
 		p.Definitions.Stopped(b.rc.Manifest)
 		_, _ = p.Memory.Read(ctx, b.rc)
 		sb := b.bind(b.rc, "")

@@ -143,10 +143,14 @@ const (
 	// made by the row alone: the journal is neither read nor written, because it may be closed by the same cause. It names
 	// no due time; the host decides when the run goes on, with a new handle.
 	ParkHandleUnavailable ParkReason = 20
+	// ParkDefinitionUnreadable means a definition of the run cannot be had as the run needs it (port.ErrUnreadable). It
+	// names no due time, because time does not mend it: whatever gives parked runs a place again by itself leaves a run
+	// with this reason alone, and the host lets it go on after the source was repaired.
+	ParkDefinitionUnreadable ParkReason = 21
 )
 
 // Valid reports whether r is one of the reasons above.
-func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkHandleUnavailable }
+func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkDefinitionUnreadable }
 
 // String returns the name used in logs.
 func (r ParkReason) String() string {
@@ -154,7 +158,7 @@ func (r ParkReason) String() string {
 		"provider_down", "usage_quota_down", "needs_approval_again", "change_unknown", "idle",
 		"journal_unavailable", "emergency_stop", "organization_move", "service_down", "model_connection",
 		"host_holds", "earlier_payment", "no_progress",
-		"quote", "handle_unavailable")
+		"quote", "handle_unavailable", "definition_unreadable")
 }
 
 // Money says whether a change moves money. A tool without the mark, a row that is older than the mark and a gateway that

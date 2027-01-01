@@ -273,6 +273,9 @@ func (a *actor) settle(why error) (Verdict, error) {
 	}
 	a.release()
 	ctx, l := a.halt.write, a.e.h.Lifecycle
+	if !a.halt.stopped() { // a stop ends the run, whatever else happened
+		why = a.parkUndefined(why)
+	}
 	fail := func(cause Cause) (Verdict, error) {
 		if err := a.closeCommands(); err != nil {
 			return Ended, err
@@ -305,7 +308,7 @@ func (a *actor) settle(why error) (Verdict, error) {
 			err = a.recordGrown()
 		}
 		if err == nil {
-			err = l.Park(ctx, a, end.park, time.Time{}, end.note)
+			err = l.Park(ctx, a, end.park, end.due, end.note)
 		}
 		if errors.Is(err, runstate.ErrState) {
 			// Somebody closed the order in the meantime. Nobody would wake the run any more, so it ends.
@@ -820,7 +823,10 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 		return err
 	}
 	if a.out == nil {
-		last := a.resumeLast(ctx, p)
+		last, err := a.resumeLast(ctx, p)
+		if err != nil {
+			return err
+		}
 		if err := a.connect(last); err != nil {
 			return err
 		}
@@ -849,27 +855,33 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 }
 
 // resumeLast returns the pair that the run is taken up with. When that is the pair of the last answer, it uses the pool of
-// that answer; a pair that stands in for one that was not found stays as the manifest says.
-func (a *actor) resumeLast(ctx context.Context, p *past) port.ConnectionRef {
-	last, found := a.lastPair(ctx, p)
+// that answer; a pair that stands in for one that was not found stays as the manifest says. The error is one about
+// definitions (lastPair).
+func (a *actor) resumeLast(ctx context.Context, p *past) (port.ConnectionRef, error) {
+	last, found, err := a.lastPair(ctx, p)
 	if found {
 		a.resumePool(last, p.pool)
 	}
-	return last
+	return last, err
 }
 
 // lastPair finds the pair of the manifest that gave the last answer, and reports whether it did. Without it, it returns
-// the pair that the run has.
-func (a *actor) lastPair(ctx context.Context, p *past) (port.ConnectionRef, bool) {
+// the pair that the run has. A pair whose record cannot be had because the definitions are away or unreadable is an
+// error: it may be the one, and the run does not go on with another.
+func (a *actor) lastPair(ctx context.Context, p *past) (port.ConnectionRef, bool, error) {
 	for _, c := range a.rc.Manifest.Doc.Models {
 		if c.Connection != p.model.Connection {
 			continue
 		}
-		if m, err := a.e.d.Defs.Model(ctx, c); err == nil && m.Model == p.model.Model {
-			return c, true
+		m, err := a.recordOf(ctx, c)
+		if undefined(err) {
+			return a.conn, false, err
+		}
+		if err == nil && m.Model == p.model.Model {
+			return c, true, nil
 		}
 	}
-	return a.conn, false
+	return a.conn, false, nil
 }
 
 // reconcile looks after the changes that were begun and have no result (FG59). A row under the key of another epoch, or one

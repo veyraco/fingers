@@ -220,7 +220,7 @@ type definitions struct {
 	err   error
 }
 
-func (d definitions) Model(context.Context, port.ConnectionRef) (dialect.ModelRecord, error) {
+func (d definitions) Model(context.Context, port.ManifestRef, port.ConnectionRef) (dialect.ModelRecord, error) {
 	return dialect.ModelRecord{Model: d.model}, d.err
 }
 
@@ -232,9 +232,10 @@ func TestResumePoolOfAPairThatIsNotFound(t *testing.T) {
 		defs definitions
 		want string
 	}{
-		"found":                 {definitions{model: first.Model}, "pool-b"},
-		"not in the manifest":   {definitions{model: "another"}, ""},
-		"the catalogue is away": {definitions{model: first.Model, err: errors.New("away")}, ""},
+		"found":               {definitions{model: first.Model}, "pool-b"},
+		"not in the manifest": {definitions{model: "another"}, ""},
+		"the catalogue fails": {definitions{model: first.Model, err: errors.New("broken")}, ""},
+		"the record is gone":  {definitions{model: first.Model, err: port.ErrUnreadable{}}, ""},
 	} {
 		e := &Engine{d: Deps{Defs: c.defs}}
 		a := &actor{e: e, ref: journal.Ref{Org: core.OrgID{1}}, conn: first}
@@ -242,8 +243,9 @@ func TestResumePoolOfAPairThatIsNotFound(t *testing.T) {
 		e.pools.put(a.ref.Org, port.PoolRecord{Pool: "pool-b"})
 		p := &past{pool: "pool-b"}
 		p.model.Connection, p.model.Model = first.Connection, first.Model
-		if got := a.resumeLast(context.Background(), p); got != first || a.Pool(first) != c.want {
-			t.Errorf("%s: taken up with %s in the pool %q, want the pool %q", name, got.Model, a.Pool(first), c.want)
+		got, err := a.resumeLast(context.Background(), p)
+		if got != first || a.Pool(first) != c.want || undefined(err) != undefined(c.defs.err) {
+			t.Errorf("%s: taken up with %s in the pool %q (%v), want the pool %q", name, got.Model, a.Pool(first), err, c.want)
 		}
 	}
 }

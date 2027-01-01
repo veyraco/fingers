@@ -58,6 +58,8 @@ type rig struct {
 	deaf   bool                 // no tool notices the end of its context
 	gap    uint32               // the usual gap between two requests, as the manifests of place name it
 	pools  []port.ManifestPool  // the pool records that the manifests of place come with
+	// defs, when it is set, stands in front of the definitions of every copy that is added after it
+	defs func(port.Definitions) port.Definitions
 }
 
 // member is one engine copy with its keeper.
@@ -129,6 +131,9 @@ func (r *rig) add(name string, id byte, hooks Hooks) *member {
 	rt := r.w.Runtime(name)
 	m := &member{name: name, rt: rt, ports: r.host.Connect(rt)}
 	r.copies = append(r.copies, m)
+	if r.defs != nil {
+		m.ports.Definitions = r.defs(m.ports.Definitions)
+	}
 	families := map[string]dialect.Family{
 		dialect.OpenAIChat: openaichat.Family{}, dialect.AnthropicMessages: anthropic.Family{},
 	}

@@ -141,6 +141,7 @@ type host interface {
 type ending struct {
 	park core.ParkReason // not zero: park
 	note string
+	due  time.Time // of a park; zero: none
 	// earlier are the changes of earlier attempts because of which the run parks
 	earlier runstate.EarlierChanges
 	limit   Limit // not zero: the attempt ends because of this limit

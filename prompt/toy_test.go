@@ -104,7 +104,7 @@ type host struct {
 	fail      error
 }
 
-func (h *host) Model(context.Context, port.ConnectionRef) (port.ModelRecord, error) {
+func (h *host) Model(context.Context, port.ManifestRef, port.ConnectionRef) (port.ModelRecord, error) {
 	return h.model, h.fail
 }
 

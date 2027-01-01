@@ -62,8 +62,12 @@ func (a *actor) Changes() (rows []runstate.ChangeRow, err error) {
 	return rows, err
 }
 
-// Ready implements ContextRun. The lease is asked first, as before a step of the run itself, and then whether the run may still act.
+// Ready implements ContextRun. A run that is about to park for its definitions is not ready. Otherwise the lease is asked
+// first, as before a step of the run itself, and then whether the run may still act.
 func (a *actor) Ready(after time.Duration) error {
+	if undefined(a.broken) {
+		return a.broken
+	}
 	if after > 0 {
 		if err := a.halt.sleep(a.e.d.RT, after); err != nil {
 			return err

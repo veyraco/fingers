@@ -154,7 +154,11 @@ func (o options) parts(text *kit.Text, perTurn time.Duration) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	model, err := c.Defs.Model(context.Background(), kit.Connection(o.family))
+	manifest, err := c.Manifest(0)
+	if err != nil {
+		return nil, err
+	}
+	model, err := c.Defs.Model(context.Background(), manifest, kit.Connection(o.family))
 	if err != nil {
 		return nil, err
 	}

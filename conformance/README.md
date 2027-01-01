@@ -13,6 +13,7 @@ Two kinds of things live here:
 | --- | --- | --- | --- |
 | Tool owner | `conformance/kits/owner` | A program that makes changes for the engine makes each at most once | [tools-and-changes.md](../docs/architecture/tools-and-changes.md), "What the owner of a tool must do" |
 | Sandbox broker | `conformance/kits/sandbox` | A broker gives each run a sandbox of its own, and a command outlives the engine copy that asked for it | [sandbox.md](../docs/architecture/sandbox.md), "What the broker must do" |
+| Source of definitions | `conformance/kits/definitions` | A host's definitions say when they are away or unreadable, and never answer with another text | [turn.md](../docs/architecture/turn.md), "What the source of the definitions must do" |
 | Worker of the external loop | `conformance/kits/external` | A worker that runs the loop of a vendor's SDK loses no call and no batch, and never runs two loops of a run | [external-loop.md](../docs/architecture/external-loop.md), "What the worker has to keep" |
 
 A kit imports `core`, `dialect`, `gen` and `port` of this module and nothing of the engine or the fakes.

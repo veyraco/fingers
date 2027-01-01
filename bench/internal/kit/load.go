@@ -165,7 +165,7 @@ func (c *Copy) Cost(steps, turns int) (perTurn time.Duration, err error) {
 	if err != nil {
 		return 0, err
 	}
-	record, err := c.Defs.Model(ctx, Connection(c.in.Family))
+	record, err := c.Defs.Model(ctx, ref, Connection(c.in.Family))
 	if err != nil {
 		return 0, err
 	}

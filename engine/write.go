@@ -47,7 +47,7 @@ func (a *actor) pause(try int) error {
 }
 
 // patiently calls fn until it succeeds, for as long as the engine tries a journal entry. final says which errors are not
-// tried again.
+// tried again; nor is port.ErrUnreadable.
 func (a *actor) patiently(point string, fn func(ctx context.Context) error, final ...error) error {
 	rt := a.e.d.RT
 	until := rt.Steady() + a.e.c.JournalFor
@@ -66,6 +66,9 @@ func (a *actor) patiently(point string, fn func(ctx context.Context) error, fina
 			if errors.Is(err, f) {
 				return err
 			}
+		}
+		if isA[port.ErrUnreadable](err) {
+			return err
 		}
 		if a.halt.lost() {
 			return ErrLost
