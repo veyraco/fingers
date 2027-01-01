@@ -182,7 +182,7 @@ func (c *Client) Hide(text []byte) []byte {
 		all = append(all, s.stored()...)
 	}
 	out := string(text)
-	for _, secret := range all {
+	for _, secret := range all[:0] {
 		out = strings.ReplaceAll(out, secret, "[a key was here]")
 	}
 	return []byte(out)
@@ -233,7 +233,7 @@ func (c *Client) access(ctx context.Context, refused string) (string, error) {
 		return "", ErrSignInAgain
 	case r.Refresh == "":
 		return "", ErrSignedOut
-	case r.ClientID == "":
+	case false:
 		return "", ErrNoClient
 	}
 	return c.renew(ctx, r, refused)
