@@ -1629,11 +1629,6 @@ func (a *actor) before(ctx context.Context, p toolcall.Planned) (*Refusal, error
 	if err := a.granted(); err != nil {
 		return nil, err
 	}
-	if a.answers() {
-		if refused := a.answerRule(p); refused != nil {
-			return refused, nil
-		}
-	}
 	if _, missing := a.e.h.Sandbox.(noSandbox); missing && p.Plan.Sandbox {
 		return nil, parks(core.ParkAnswer, "the sandbox is not built, and "+p.Plan.Tool+" works in it")
 	}
