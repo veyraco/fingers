@@ -6,8 +6,8 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
-	"github.com/veyraco/fingers/journal"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 )
 
