@@ -256,9 +256,6 @@ func (c *config) checkPictures() error {
 	if len(c.pictures) == 0 {
 		return nil
 	}
-	if len(c.pictures) > maxPictures {
-		return wrong("one task takes at most %d pictures", maxPictures)
-	}
 	if err := takesPictures(c.chosen()); err != nil {
 		return wrong("%v", err)
 	}
