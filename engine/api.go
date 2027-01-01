@@ -375,15 +375,41 @@ type ExternalLoopServer interface {
 	End(ctx context.Context, r ExternalRun, outcome ExternalOutcome) error
 }
 
-// ExternalCall is one tool call from outside the engine's loop (FG8, TL18).
+// ExternalCall is one tool call of the loop of a provider's SDK (FG8). The code that runs in a sandbox does not use it: its
+// calls are ScriptToolCall.
 type ExternalCall struct {
 	Origin    port.CallOrigin
-	StartID   string // the start of the loop that makes the call; empty for a script in the sandbox
+	StartID   string // the start of the loop that makes the call
 	ID        string // unique within the run; the same id again returns the first result
 	Tool      string
 	Arguments []byte // JSON
-	// Parent is, for a script in the sandbox, the key of the command whose code asks (TL18). It is zero for the SDK loop.
-	Parent core.ToolKey
+}
+
+// ScriptToolCall is one tool call of the code that runs in the sandbox, while the command that started the code runs (TL18).
+//
+// Invariants: Parent is the key of that command, in the organization and the run of the request; a call without it is refused.
+// The same ID under the same Parent gets the first result and runs nothing twice. The call is planned, checked, recorded in
+// the journal and counted like a call of the model, never waits for a person, and belongs to no loop.
+type ScriptToolCall struct {
+	ID        string // the id that the code gave
+	Tool      string
+	Arguments []byte // JSON
+	Parent    core.ToolKey
+}
+
+// ScriptToolResult is what the code gets for a ScriptToolCall (TL18).
+type ScriptToolResult struct {
+	Result port.ToolResult
+	Stop   bool // the code must end after this call
+}
+
+// ScriptRequests is where the tool calls of the code in a sandbox come in (TL18, RC82). Engine implements it, for the engine
+// service. It is a way of its own: nothing of it depends on a loop outside the engine.
+type ScriptRequests interface {
+	// ScriptToolCall returns when the call has its result. ErrNoCommand means that the command does not run here at this
+	// moment, and ErrLost that this copy does not hold the run, or may not hold it any more. After both the same request is
+	// sent again, here or to the holder of the run, and gets the first result.
+	ScriptToolCall(ctx context.Context, org core.OrgID, run core.RunID, in ScriptToolCall) (ScriptToolResult, error)
 }
 
 // ScriptRecords is what a Run whose journal can be read answers besides (TL18): which calls the code of a command made. A
@@ -421,7 +447,7 @@ type ExternalOutcome struct {
 // (docs/architecture/external-loop.md).
 var ErrNoLoop = errors.New("engine: no external loop of this run is served here")
 
-// ErrNoCommand is returned for a call of a script whose command does not run here now.
+// ErrNoCommand is returned for a ScriptToolCall whose command does not run here now.
 var ErrNoCommand = errors.New("engine: the command of this script does not run here")
 
 // ErrOldStart means that a request names a start that is over (FG8): a later one stands in the journal, or the loop of this one

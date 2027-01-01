@@ -27,7 +27,7 @@ func TestCutDoor(t *testing.T) {
 		key := core.ToolKey{Turn: 1, Call: 1}
 		d := b.open(key, rt.NewQueue(1))
 		call := func() *commandCall {
-			return &commandCall{in: ExternalCall{Parent: key}, answers: rt.NewQueue(1)}
+			return &commandCall{in: ScriptToolCall{Parent: key}, answers: rt.NewQueue(1)}
 		}
 		first, second := call(), call()
 		if !b.leave(first) || !b.leave(second) || b.waiting(d) != first {
@@ -142,7 +142,7 @@ func TestReplayedScriptRefusesArgumentsTooLargeToCompare(t *testing.T) {
 	d := &replayDoor{past: map[string]script.Past{"1": {
 		Tool: tool, Arguments: arguments, ArgumentsError: bad, Result: &port.ToolResult{},
 	}}}
-	if _, err := d.answer(ExternalCall{ID: "1", Tool: "look", Arguments: large("b")}); !errors.Is(err, ErrNoCommand) {
+	if _, err := d.answer(ScriptToolCall{ID: "1", Tool: "look", Arguments: large("b")}); !errors.Is(err, ErrNoCommand) {
 		t.Errorf("a call with other large arguments: %v", err)
 	}
 	if !d.missed.Load() {

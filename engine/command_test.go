@@ -59,10 +59,10 @@ func (t *terminal) EndOfTurn(context.Context, Run) error { return nil }
 func (t *terminal) Release(context.Context, Run) (string, error) { return "", nil }
 
 // askUnder asks for a tool under the key of a command.
-func (c *inside) askUnder(parent core.ToolKey, id, tool, target string) (ExternalResult, error) {
+func (c *inside) askUnder(parent core.ToolKey, id, tool, target string) (ScriptToolResult, error) {
 	rc := c.run.Context()
-	return (*c.t.m).e.ExternalToolCall(c.ctx, rc.Org, rc.Run, ExternalCall{
-		Origin: port.OriginSandboxScript, ID: id, Tool: tool, Arguments: []byte(arguments(target)), Parent: parent,
+	return (*c.t.m).e.ScriptToolCall(c.ctx, rc.Org, rc.Run, ScriptToolCall{
+		ID: id, Tool: tool, Arguments: []byte(arguments(target)), Parent: parent,
 	})
 }
 
@@ -190,6 +190,43 @@ func TestCommandCallRefusals(t *testing.T) {
 			}
 			if r.count("call") != 0 || r.count("park") != 0 || len(r.changes()) != 0 {
 				t.Errorf("%d calls, %d parks, the changes %v", r.count("call"), r.count("park"), r.changes())
+			}
+		}
+	})
+}
+
+// A request of a script for a run that has no actor here is answered by the shard that the run's row names: the request is
+// sent again here when the copy holds that shard, and to its holder when not.
+func TestCommandCallForARunThatIsNotHere(t *testing.T) {
+	play(t, 1, time.Minute, nil, func(r *rig) func() {
+		m := r.add("a", 1, Hooks{})
+		j := r.place(nil)
+		check(r.script.Add(r.says(allDone)))
+		var held, unknown, lost error
+		rt := r.w.Runtime("test")
+		rt.Go("asks", func() {
+			for j.row().State != core.RunEnded {
+				rt.Sleep(50 * time.Millisecond)
+			}
+			rt.Sleep(5 * time.Second)
+			ask := func(run core.RunID) error {
+				_, err := m.e.ScriptToolCall(context.Background(), j.rc.Org, run, ScriptToolCall{
+					ID: "1", Tool: "look", Arguments: []byte(arguments("a")), Parent: core.ToolKey{Org: j.rc.Org, Run: run},
+				})
+				return err
+			}
+			held, unknown = ask(j.rc.Run), ask(core.RunID{7})
+			m.e.Lose(core.ShardOf(j.rc.Run, shards))
+			lost = ask(j.rc.Run)
+		})
+		return func() {
+			for what, err := range map[string]error{"held shard": held, "unknown run": unknown} {
+				if !errors.Is(err, ErrNoCommand) || errors.Is(err, ErrNoLoop) {
+					t.Errorf("%s: %v", what, err)
+				}
+			}
+			if !errors.Is(lost, ErrLost) {
+				t.Errorf("lost shard: %v", lost)
 			}
 		}
 	})

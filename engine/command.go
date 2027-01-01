@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/veyraco/fingers/engine/script"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/toolcall"
 )
 
@@ -30,7 +32,10 @@ import (
 // a yes is refused. A script has no door to the sandbox or to another script. A command makes Config.ScriptCalls calls at
 // most, counted from the journal. The same id under the same command gets the first result.
 
-var _ ScriptRecords = (*actor)(nil)
+var (
+	_ ScriptRecords  = (*actor)(nil)
+	_ ScriptRequests = (*Engine)(nil)
+)
 
 // ScriptCalls implements ScriptRecords. A key of another organization or run is an error: an empty list would read as
 // "nothing was changed".
@@ -56,14 +61,14 @@ type replayDoor struct {
 	missed atomic.Bool            // the code asked for something that the record does not answer
 }
 
-func (d *replayDoor) answer(in ExternalCall) (ExternalResult, error) {
+func (d *replayDoor) answer(in ScriptToolCall) (ScriptToolResult, error) {
 	q, ok := d.past[in.ID]
 	tool, arguments, bad := script.Kept(in.Tool, in.Arguments) // as the record holds a question
 	if !ok || bad != "" || q.Tool != tool || q.ArgumentsError != bad || !bytes.Equal(q.Arguments, arguments) {
 		d.missed.Store(true)
-		return ExternalResult{}, ErrNoCommand
+		return ScriptToolResult{}, ErrNoCommand
 	}
-	return ExternalResult{Result: *q.Result}, nil
+	return ScriptToolResult{Result: *q.Result}, nil
 }
 
 // ReplayScript implements LostWork.
@@ -111,33 +116,33 @@ type doorBell struct{}
 
 // commandCall is one request at a door.
 type commandCall struct {
-	in      ExternalCall
+	in      ScriptToolCall
 	answers core.Queue
 }
 
 type commandAnswer struct {
-	result ExternalResult
+	result ScriptToolResult
 	err    error
 }
 
-// commandCall leaves a call of a script at the door of its command and waits for the answer.
-func (e *Engine) commandCall(ctx context.Context, org core.OrgID, run core.RunID, in ExternalCall) (ExternalResult, error) {
+// ScriptToolCall implements ScriptRequests: it leaves the call at the door of its command and waits for the answer.
+func (e *Engine) ScriptToolCall(ctx context.Context, org core.OrgID, run core.RunID, in ScriptToolCall) (ScriptToolResult, error) {
 	if in.ID == "" || in.Tool == "" || in.Parent.Org != org || in.Parent.Run != run {
-		return ExternalResult{}, ErrNoCommand
+		return ScriptToolResult{}, ErrNoCommand
 	}
 	s, a := e.actorOf(journal.Ref{Org: org, Run: run})
 	if a == nil {
-		return ExternalResult{}, e.notHere(ctx, org, run)
+		return ScriptToolResult{}, e.notHere(ctx, org, run, ErrNoCommand)
 	}
 	if !e.holdsShard(s) {
-		return ExternalResult{}, ErrLost
+		return ScriptToolResult{}, ErrLost
 	}
 	if d := a.replayed.Load(); d != nil && d.key == in.Parent {
 		return d.answer(in)
 	}
 	q := &commandCall{in: in, answers: e.d.RT.NewQueue(1)}
 	if b := a.loop.running.Load(); b == nil || !b.leave(q) {
-		return ExternalResult{}, ErrNoCommand
+		return ScriptToolResult{}, ErrNoCommand
 	}
 	for {
 		if v, ok := q.answers.Take(time.Second); ok {
@@ -146,7 +151,7 @@ func (e *Engine) commandCall(ctx context.Context, org core.OrgID, run core.RunID
 		}
 		// A caller that gives up takes nothing back: the same request again finds the result.
 		if err := ctx.Err(); err != nil {
-			return ExternalResult{}, err
+			return ScriptToolResult{}, err
 		}
 	}
 }
@@ -278,12 +283,12 @@ func (l *loop) serve(b *batch, d *commandDoor, over func() bool) {
 
 // scriptCalled runs one call of the code of a command. What ends the run is kept in batch.fault, and the code is told to stop;
 // the run ends when the command has.
-func (a *actor) scriptCalled(ctx context.Context, b *batch, d *commandDoor, in ExternalCall) (ExternalResult, error) {
-	told := ExternalResult{Result: *errorResult(texts.Get("loop/aborted.txt")), Stop: true}
-	fault := func(err error) (ExternalResult, error) {
+func (a *actor) scriptCalled(ctx context.Context, b *batch, d *commandDoor, in ScriptToolCall) (ScriptToolResult, error) {
+	told := ScriptToolResult{Result: *errorResult(texts.Get("loop/aborted.txt")), Stop: true}
+	fault := func(err error) (ScriptToolResult, error) {
 		b.fault = err
 		if errors.Is(err, ErrLost) {
-			return ExternalResult{}, ErrLost // the next holder answers
+			return ScriptToolResult{}, ErrLost // the next holder answers
 		}
 		return told, nil
 	}
@@ -311,12 +316,12 @@ func (a *actor) scriptCalled(ctx context.Context, b *batch, d *commandDoor, in E
 		}
 	}
 	if r, ok := d.done[in.ID]; ok {
-		return ExternalResult{Result: r}, nil
+		return ScriptToolResult{Result: r}, nil
 	}
 	number, again := d.open[in.ID]
 	if !again {
 		if d.count >= a.e.c.ScriptCalls || d.next > 1<<16-1 {
-			return ExternalResult{Result: *errorResult(texts.Get("engine/script_call_limit.txt"))}, nil
+			return ScriptToolResult{Result: *errorResult(texts.Get("engine/script_call_limit.txt"))}, nil
 		}
 		number = uint16(d.next)
 		d.next++
@@ -350,10 +355,10 @@ func (a *actor) scriptCalled(ctx context.Context, b *batch, d *commandDoor, in E
 	if written := a.recordScript(ctx, turn, parent, out.Results, h.sent, false, 0); written != nil {
 		return fault(written)
 	}
-	answered := func(r port.ToolResult) (ExternalResult, error) {
+	answered := func(r port.ToolResult) (ScriptToolResult, error) {
 		delete(d.open, in.ID)
 		d.done[in.ID] = r
-		return ExternalResult{Result: r}, nil
+		return ScriptToolResult{Result: r}, nil
 	}
 	have := map[uint16]bool{}
 	for _, r := range out.Results {
@@ -400,4 +405,25 @@ func (h *scriptHost) commandCheck(_ context.Context, p toolcall.Planned) (string
 		return texts.Get("engine/script_needs_yes.txt"), false, nil
 	}
 	return h.hooked(p)
+}
+
+// notHere says why a request about a run finds no actor. The run's row names its shard: here when the copy holds it, so that
+// the request is sent again here, and ErrLost when another copy does. A run without a row, and a store that does not answer,
+// are here: neither says that another copy holds the run.
+func (e *Engine) notHere(ctx context.Context, org core.OrgID, run core.RunID, here error) error {
+	var row runstate.RunRow
+	err := bounded(e.d.RT, ctx, callFor, func(ctx context.Context) (err error) {
+		row, err = e.d.State.Run(ctx, org, run)
+		return err
+	})
+	switch {
+	case errors.Is(err, runstate.ErrNotFound):
+		return here
+	case err != nil:
+		return fmt.Errorf("%w: the row of the run cannot be read", here)
+	}
+	if s := e.shard(row.RunShard); s == nil || !e.holdsShard(s) {
+		return ErrLost
+	}
+	return here
 }
