@@ -90,6 +90,23 @@ func TestALinkThatLeadsOutLeavesTheWorkUnjudged(t *testing.T) {
 	}
 }
 
+// A working folder that is replaced by a link is not walked: nothing of the folder it leads to is named.
+func TestAWorkingFolderReplacedByALinkIsNotWalked(t *testing.T) {
+	j, err := made(t, oneJob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	if err := os.Symlink("/etc/hosts", filepath.Join(other, "outside")); err != nil {
+		t.Fatal(err)
+	}
+	res := fake(t, j, fromReport, "cd ..; rm -r work; ln -s '"+other+"' work")
+	const why = "left its folder: new ."
+	if res.Solved || res.Why != why || res.WorkCheckPassed == nil || *res.WorkCheckPassed {
+		t.Errorf("solved %v, %q, the check of the work %v", res.Solved, res.Why, res.WorkCheckPassed)
+	}
+}
+
 // The temporary folders that are looked at are the one of this process and /tmp, which programs name in full.
 func TestTheTemporaryFolderAndTmpAreLookedAt(t *testing.T) {
 	temp := t.TempDir()
