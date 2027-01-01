@@ -36,6 +36,7 @@ func (m model) record() dialect.ModelRecord {
 		}
 	case dialect.AnthropicMessages:
 		record.CacheMarks, record.CacheDefault = true, 5*time.Minute
+		record.Switches.AdaptiveThinking = m.AdaptiveThinking
 	case openairesponses.Name:
 		if m.SignIn != "" { // what the provider asks of a program that uses a plan
 			record.Switches = dialect.Switches{NoMaxOutput: true, NoCacheRetention: true, ToolsAsNamespaces: true}

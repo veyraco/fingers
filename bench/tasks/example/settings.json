@@ -1,0 +1,17 @@
+{
+  "tool_host": "/opt/taskset/fingers-toolhost",
+  "models": [
+    {
+      "provider": "anthropic",
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
+      "family": "anthropic_messages",
+      "base_url": "https://api.anthropic.com",
+      "key_env": "ANTHROPIC_API_KEY",
+      "window": 1000000,
+      "max_output": 32000,
+      "adaptive_thinking": true,
+      "effort": "medium"
+    }
+  ]
+}
