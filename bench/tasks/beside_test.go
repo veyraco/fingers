@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -120,26 +121,77 @@ func TestEveryOrderSaysWhereItMayWrite(t *testing.T) {
 	}
 }
 
-func TestTheResultFileSaysItsForm(t *testing.T) {
-	dir := t.TempDir()
+// A pass through the program writes the version of the form, and it looks into the temporary folder of the machine.
+func TestTheResultFileSaysItsFormAndWhatWasLeftBehind(t *testing.T) {
+	dir, jobs, temp := t.TempDir(), t.TempDir(), t.TempDir()
 	table, out := filepath.Join(dir, "prices.json"), filepath.Join(dir, "out.json")
-	if err := os.WriteFile(table, []byte(`{"models":{}}`), 0o600); err != nil {
+	if err := errors.Join(os.WriteFile(table, []byte(`{"models":{}}`), 0o600),
+		os.WriteFile(filepath.Join(jobs, "made.txtar"), []byte(oneJob+"-- solution/done --\nyes\n"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"run", "-prices", table, "-out", out, "-only", "read-peak", "--", "sh", "-c", `echo "ANSWER: 4477"`}
+	t.Setenv("TMPDIR", temp)
+	args := []string{"run", "-prices", table, "-out", out, "-jobs", jobs, "--",
+		"sh", "-c", `echo yes > done; echo x > '` + filepath.Join(temp, "edit.py") + `'`}
 	if err := run(context.Background(), args, io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	data, err := fs.ReadFile(os.DirFS(dir), "out.json")
+	all, err := readResults(out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var file map[string]any
-	if err := json.Unmarshal(data, &file); err != nil {
+	if all.Form != 2 {
+		t.Errorf("the form %d, want 2", all.Form)
+	}
+	// Other programs may write to /tmp meanwhile; the folder of TMPDIR is looked at first.
+	if len(all.Jobs) != 1 || !all.Jobs[0].Solved || len(all.Jobs[0].LeftBehind) == 0 || all.Jobs[0].LeftBehind[0] != "edit.py" {
+		t.Errorf("the pass: %+v", all.Jobs)
+	}
+}
+
+// What a run leaves in the temporary folder of the machine is named, at most five names. It does not decide the job,
+// nothing is removed, and the folders of the run itself do not count.
+func TestWhatIsLeftInTheTemporaryFolderOfTheMachineIsNamed(t *testing.T) {
+	j, err := made(t, oneJob)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if file["form"] != 2.0 {
-		t.Errorf("the form %v, want 2", file["form"])
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp) // the folders of the run lie in the folder that is looked at
+	if err := os.WriteFile(filepath.Join(temp, "earlier"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := harness{usage: fromReport, log: io.Discard, shared: []string{temp}}
+	at := func(script string) result {
+		t.Helper()
+		h.argv = []string{"sh", "-c", script}
+		res, err := h.inNewFolder(context.Background(), j)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	res := at(`echo yes > done; echo x > "$TMPDIR/own"; echo x > '` + temp + `/earlier'`)
+	data, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Solved || res.LeftBehind != nil || strings.Contains(string(data), "left_behind") {
+		t.Errorf("nothing new: %s", data)
+	}
+	res = at(`echo yes > done; for n in g f e d c b; do echo x > '` + temp + `'/$n; done; mkdir '` + temp + `/a, b'`)
+	if want := []string{`"a, b"`, "b", "c", "d", "e"}; !res.Solved || !slices.Equal(res.LeftBehind, want) {
+		t.Errorf("solved %v, left behind %q, want %q", res.Solved, res.LeftBehind, want)
+	}
+	var line strings.Builder
+	printResult(&line, res)
+	if !strings.Contains(line.String(), `left behind: "a, b", b, c, d, e`) {
+		t.Errorf("the line %q", line.String())
+	}
+	if _, err := os.Stat(filepath.Join(temp, "g")); err != nil {
+		t.Errorf("a file was removed: %v", err)
+	}
+	if res := at(`echo x > '` + temp + `/kept'; echo x > ../beside`); !slices.Equal(res.LeftBehind, []string{"kept"}) {
+		t.Errorf("a run that left its folder: %q", res.LeftBehind)
 	}
 }
 
