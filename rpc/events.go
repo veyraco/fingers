@@ -311,8 +311,9 @@ func (s *server) answered(raw json.RawMessage) {
 			s.run.failed = "unknown error"
 		}
 		s.run.lastErr = s.run.failed
-	} else if m.StopReason != stopAborted {
-		// An answer after a failed one: that one was thrown away and asked again, so the run did not fail by it.
+	} else if s.run.failed != "" && m.StopReason != stopAborted {
+		// An answer after a failed one in the same turn: that one was thrown away and asked again, so the run did not fail
+		// by it. The failure of a turn that ended is no longer in failed (endTurn), and it stands.
 		s.run.failed, s.run.lastErr = "", ""
 	}
 	turn := totalsOf(m.Usage)
