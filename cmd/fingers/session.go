@@ -483,6 +483,13 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	if run.first != nil {
 		m, run.first = *run.first, nil
 	}
+	// The command line puts the level into the manifest, so that the engine says when a step goes without it. A level that
+	// is not sent is not named: no answer of a model that takes none records it.
+	person, command := t.link.(*terminal)
+	asked := level
+	if command && m.record().Switches.NoEffort {
+		level = ""
+	}
 	run.model, run.level = m, level
 	carried, err := t.conv.carried()
 	system := slices.Clone(t.texts)
@@ -518,13 +525,22 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 		check = t.link.Stopped
 	}
 	near := func() []prompt.Limit { return nil }
-	if terminal, ok := t.link.(*terminal); ok {
-		near = terminal.near
+	doc := defs.manifest(catalogue)
+	if command {
+		near = person.near
+		if asked != "" {
+			doc.Settings = &port.RunSettings{Effort: asked}
+		}
 	}
 	j, err := t.machine.newJob(jobSpec{
-		defs: defs, doc: defs.manifest(catalogue), order: content, workDir: t.conf.Workspace, saver: t.set.Saver,
+		defs: defs, doc: doc, order: content, workDir: t.conf.Workspace, saver: t.set.Saver,
 		tools: front, boxes: boxes,
-		watch: func(e engine.Event) { t.watch(run, m, level, e) },
+		watch: func(e engine.Event) {
+			if command && slices.Contains(e.LeftOut, engine.ReasoningEffort) {
+				person.effortLeftOut(m.alias(), asked)
+			}
+			t.watch(run, m, level, e)
+		},
 		calls: approvals{t, run, front},
 		model: t.path.around,
 		check: check,

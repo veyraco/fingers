@@ -42,6 +42,7 @@ func (m model) record() dialect.ModelRecord {
 			record.Switches = dialect.Switches{NoMaxOutput: true, NoCacheRetention: true, ToolsAsNamespaces: true}
 		}
 	}
+	record.Switches.NoEffort = takesNoEffort(m.Family, m.ID)
 	return record
 }
 
