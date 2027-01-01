@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -197,8 +198,10 @@ func TestProcedureHandsOver(t *testing.T) {
 // A run gets at most MaxMoves moves. After them the host is not asked again, and the run goes on with the model.
 func TestProcedureMovesAreBounded(t *testing.T) {
 	play(t, 3, 10*time.Minute, []fake.Tool{looks(0)}, func(r *rig) func() {
-		look := calls("look", "a")
-		host := &steps{rest: &look}
+		host := &steps{}
+		for i := range port.MaxMoves + 2 { // each move its own call: the same call again and again is stopped as a repeat
+			host.moves = append(host.moves, calls("look", strconv.Itoa(i)))
+		}
 		r.procedure = host
 		r.add("a", 1, Hooks{})
 		j := r.place(nil)

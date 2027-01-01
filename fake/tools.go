@@ -307,7 +307,7 @@ func (g *Tools) plan(rc port.RunContext, call port.ToolCall) (port.ToolPlan, err
 	}
 	fromOutside := call.Origin == port.OriginSandboxScript || call.Origin == port.OriginSDKLoop || call.Origin == port.OriginScript
 	if fromOutside != (call.ExternalID != "") ||
-		!fromOutside && call.Origin != port.OriginEngineLoop {
+		!fromOutside && call.Origin != port.OriginEngineLoop && call.Origin != port.OriginHost {
 		return port.ToolPlan{}, errors.New("fake: a call needs its origin, and an external id exactly when it comes from outside the engine")
 	}
 	name, arguments := call.Tool, call.Arguments
