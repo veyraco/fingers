@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -138,7 +139,7 @@ func TestEffortAfterReturnIsKeptByTheNextCopy(t *testing.T) {
 		missingThenProved(r)
 		check(r.script.AddFor(j.rc.Run, r.says("done"), r.says("read>1"), r.says("done")))
 		r.when("call read", 500*time.Millisecond, func() {
-			m.drain()
+			r.w.Kill(m.name)
 			addReturning(r, "b", 2)
 		})
 		return func() {
@@ -211,10 +212,10 @@ func TestOutputForm(t *testing.T) {
 				if takes {
 					r.defs = func(d port.Definitions) port.Definitions { return forming{d} }
 				}
-				var left []string
+				left := map[string]string{} // by the message, which for an answer is the id of the model call
 				r.watch = func(_ core.RunID, e Event) {
-					if e.Kind == EventMessageStart {
-						left = append(left, strings.Join(e.LeftOut, ","))
+					if len(e.LeftOut) > 0 {
+						left[e.Message] = strings.Join(e.LeftOut, ",")
 					}
 				}
 				r.add("a", 1, Hooks{})
@@ -228,16 +229,16 @@ func TestOutputForm(t *testing.T) {
 					if first := requests[0].Options; first.OutputSchema != nil || first.NoTools {
 						t.Errorf("a step with tools: %+v", first)
 					}
-					got, want := requests[1].Options.OutputSchema, []string{"", OutputForm}
+					got, want := requests[1].Options.OutputSchema, map[string]string{requests[1].Call.String(): OutputForm}
 					if takes {
-						want = []string{"", ""}
+						want = map[string]string{}
 						if got == nil || !requests[1].Options.NoTools || !bytes.Contains(got.Schema, []byte(`"total"`)) {
 							t.Errorf("the last step: %+v", requests[1].Options)
 						}
 					} else if got != nil {
 						t.Errorf("the route takes no form: %s", got.Schema)
 					}
-					if !slices.Equal(left, want) {
+					if !maps.Equal(left, want) {
 						t.Errorf("left out %q, want %q", left, want)
 					}
 				}

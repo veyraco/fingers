@@ -415,7 +415,7 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 		}
 		l.enter(phaseSend)
 		r, err := l.h.send(l.halt.work, try)
-		a := &answer{id: r.id, author: r.author}
+		a := &answer{id: r.id, author: r.author, left: r.left}
 		if err == nil {
 			l.enter(phaseRead)
 			l.read(a, r)
@@ -500,7 +500,7 @@ func (l *loop) close(a *answer, stop dialect.StopReason, fault error) {
 
 func (l *loop) begun(a *answer) {
 	if !a.begun {
-		l.emit(Event{Kind: EventMessageStart, Message: a.id})
+		l.emit(Event{Kind: EventMessageStart, Message: a.id, LeftOut: a.left})
 	}
 	a.begun = true
 }

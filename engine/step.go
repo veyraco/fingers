@@ -138,7 +138,8 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 		a.call, a.retryUntil, a.moves = id, 0, 0
 		a.asked, a.spans.worked = a.e.d.RT.Steady(), true
 	}
-	r := reply{id: a.call.String(), author: dialect.Author{Family: a.model.Family, Model: a.model.Model}}
+	effort := a.effort()
+	r := reply{id: a.call.String(), author: dialect.Author{Family: a.model.Family, Model: a.model.Model, Reasoning: effort}}
 	if try > 0 {
 		r.id = fmt.Sprintf("%s-%d", r.id, try)
 		a.e.count(func(s *Stats) { s.ModelRetries++ })
@@ -154,10 +155,12 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 	if len(content.Sections) == 0 {
 		return r, errors.New("engine: there is no request: a call has no result")
 	}
+	options := dialect.StepOptions{CacheKey: a.rc.Run.String(), NoTools: a.lastStep(), Reasoning: effort}
+	r.left = a.form(&options)
 	stream, err := a.e.d.Model.Step(ctx, port.StepRequest{
 		Handle: a.rc.Handle, Org: a.rc.Org, Run: a.rc.Run, RootOrder: a.rc.RootOrder, Call: a.call,
 		Try: uint8(min(try, 255)), Pool: a.sentPool, Redo: uint32(a.loop.turn) <= a.redo.Load(), Conn: a.conn, Family: a.model.Family, MaxOutput: a.model.MaxOutput,
-		Options: dialect.StepOptions{CacheKey: a.rc.Run.String(), NoTools: a.lastStep()}, Content: content,
+		Options: options, Content: content,
 	})
 	if err != nil {
 		return r, err

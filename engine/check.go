@@ -124,10 +124,7 @@ type use struct {
 // limit is told once.
 func (a *actor) limits(turns core.Turn) ([]message, error) {
 	c := &a.e.c
-	most := c.Turns
-	if a.answers() {
-		most = min(most, answerSteps)
-	}
+	most := a.stepLimit()
 	uses := []use{{prompt.TurnLimit, LimitTurns, float64(turns) / float64(most), int(turns) >= most}}
 	for _, t := range a.times() {
 		if t.most > 0 {
@@ -206,7 +203,9 @@ func (a *actor) Inject(b dialect.Block) error {
 	if b.Kind != dialect.BlockNotice || len(b.Text) == 0 {
 		return errNoNotice
 	}
-	a.injected = append(a.injected, a.notice(b, noticeKind(b.Text)))
+	kind := noticeKind(b.Text)
+	a.returned = a.returned || kind == journalv1.NoticeKind_NOTICE_KIND_PROOF_MISSING
+	a.injected = append(a.injected, a.notice(b, kind))
 	return nil
 }
 

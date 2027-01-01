@@ -284,6 +284,10 @@ type ContextRun interface {
 	History() (History, error)
 	// Model is the record of the model that the run asks now.
 	Model() dialect.ModelRecord
+	// Effort is the reasoning effort of the steps of the run now, empty when it names none. A step of the hook's own that
+	// goes on at the end of the run's request sends it, so that the provider still reads what stands before it from its
+	// cache.
+	Effort() string
 	// Route is the record of a pair of the manifest as the run would ask it now: that of the catalogue, and the pool
 	// behind the pair where one is known.
 	Route(ctx context.Context, c port.ConnectionRef) (dialect.ModelRecord, error)

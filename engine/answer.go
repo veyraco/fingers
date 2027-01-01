@@ -107,10 +107,10 @@ func (noRows) SettleChange(context.Context, core.Fence, core.OrgID, core.ToolKey
 	return nil
 }
 
-// lastStep reports whether the step of the turn is the one without tools: the last that the limits allow, or one that
-// follows a card, which a copy that took the run over can still make.
+// lastStep reports whether the step of the turn is the one without tools, which only an answer has: the last that the
+// limits allow, or one that follows a card, which a copy that took the run over can still make.
 func (a *actor) lastStep() bool {
-	return a.answers() && (int(a.loop.turn) >= min(a.e.c.Turns, answerSteps) || a.carded != 0 && a.carded < a.loop.turn)
+	return a.answers() && (int(a.loop.turn) >= a.stepLimit() || a.carded != 0 && a.carded < a.loop.turn)
 }
 
 // answerRule is asked for every call of an answer that has a plan, before anybody else is. A refusal means that the call

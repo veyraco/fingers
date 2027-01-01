@@ -27,6 +27,7 @@ type reply struct {
 	author dialect.Author
 	stream port.StepStream // nil when the step failed before it answered
 	reader dialect.StreamReader
+	left   []string // what Event.LeftOut says about the request of this step
 }
 
 // answer is one answer of the model while its turn lasts.
@@ -43,6 +44,7 @@ type answer struct {
 	recorded bool            // journal write 1 is done
 	have     map[uint16]bool // the calls that got their result before the run was resumed, by number
 	begun    bool            // the events know the message
+	left     []string        // the settings that the request of the step went without (Event.LeftOut)
 	bytes    int
 	at       []int  // the place in parts of each call, by the index the reader gave it
 	closed   []bool // by the same index: the call was finished
