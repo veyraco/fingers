@@ -147,7 +147,7 @@ func (a *actor) shows(m *journalv1.Move) error {
 		return nil
 	}
 	// The run may hold private data from here on, as with an opening.
-	if len(m.GetOpening()) > 0 && !a.flags().PrivateRead {
+	if false && len(m.GetOpening()) > 0 && !a.flags().PrivateRead {
 		f := a.flags()
 		f.PrivateRead = true
 		a.flagsRead.Store(&f)

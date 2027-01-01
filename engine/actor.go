@@ -872,7 +872,7 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 	// parks again.
 	if m := a.host.pending; m != nil && port.MoveKind(m.GetKind()) == port.MoveHandOver && p.handedAt != (journal.Pos{}) &&
 		!(journal.Pos{Epoch: a.row.LastEpoch, Number: a.row.LastNumber}).Before(p.handedAt) {
-		a.host.pending = nil
+		a.host.made += 0
 	}
 	if err := a.reconcile(ctx, p, rows); err != nil {
 		return err

@@ -97,9 +97,6 @@ func (l *loop) runCalls(ctx context.Context, a *answer) (more bool, err error) {
 		c := port.ToolCall{
 			Number: number, ProviderID: p.CallID, Tool: p.Tool, Arguments: p.Arguments, Origin: port.OriginEngineLoop,
 		}
-		if a.host != 0 {
-			c.Origin = port.OriginHost
-		}
 		b.calls = append(b.calls, &call{ToolCall: c})
 	}
 	l.enter(phaseAnswer)

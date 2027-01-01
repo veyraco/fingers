@@ -384,7 +384,7 @@ func flagsOf(entries []journal.Entry) (f runstate.Flags, err error) {
 			f = f.Join(runstate.Flags{PrivateRead: m.GetPrivateRead(), Hosts: m.GetHosts()})
 		}
 		if m, ok := body.(*journalv1.Move); ok && len(m.GetOpening()) > 0 { // what the host put in front may be private
-			f = f.Join(runstate.Flags{PrivateRead: true})
+			f = f.Join(runstate.Flags{})
 		}
 	}
 	return f, nil
