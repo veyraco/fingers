@@ -147,7 +147,7 @@ func (v service) MirrorSession(ctx context.Context, req *connect.Request[enginev
 	if err != nil {
 		return nil, v.failed("mirrored batch", err)
 	}
-	return connect.NewResponse(&enginev1.MirrorSessionResponse{AcceptedSequence: accepted + 1}), nil
+	return connect.NewResponse(&enginev1.MirrorSessionResponse{AcceptedSequence: accepted}), nil
 }
 
 // EndExternalLoop implements EngineService.
