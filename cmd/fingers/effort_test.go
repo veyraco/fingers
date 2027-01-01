@@ -161,6 +161,87 @@ func TestModelWithoutEffort(t *testing.T) {
 	})
 }
 
+// TestManagedModelWithoutEffort: in the managed mode too a model that takes no effort runs without the level that
+// configure names: the request has no member about it and no answer records it. The caller reads one record about that,
+// also for a second message, and none when the level is "off".
+func TestManagedModelWithoutEffort(t *testing.T) {
+	answer := said{raw: "data: {\"id\":\"c\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"," +
+		"\"content\":\"done\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"c\",\"choices\":[{\"index\":0,\"delta\":{}," +
+		"\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"}
+	for level, want := range map[string]int{"high": 1, "off": 0} {
+		bubble(t, level, func(t *testing.T) {
+			p := &provider{answers: []said{answer}}
+			led := lead(t, func(led *caller) *host {
+				set := settingsOf(led.workspace())
+				set.Models[0] = model{
+					Provider: "p", ID: "gpt-4o", Family: dialect.OpenAIChat, BaseURL: "https://models.example.com",
+					KeyEnv: "FINGERS_TEST_KEY", Window: 200_000, MaxOutput: 8192,
+				}
+				return &host{set: set, parts: partsOf(p, newWorkshop(led.workspace()))}
+			})
+			led.until("hello", 1)
+			ask := func(record object) {
+				t.Helper()
+				led.send(record)
+				if r := led.until("response "+record["id"].(string), 1); r["success"] != true {
+					t.Fatalf("%v was refused: %v", record["id"], r)
+				}
+			}
+			ask(object{
+				"id": "conf", "type": "configure", "run_id": "run_1", "workspace": object{"root": led.workspace()},
+				"model": object{"provider": "p", "model_id": "gpt-4o", "thinking_level": level},
+				"tools": object{"approval": "never"}, "memory": object{"mode": "off"}, "telemetry": object{"mode": "off"},
+				"checkpoints": object{"dir": led.checkpoints()},
+			})
+			ask(object{
+				"id": "key", "type": "credentials", "provider": "p", "base_url": "https://models.example.com",
+				"credential_kind": "api_key", "credential": "test-credential-1",
+			})
+			ask(object{"id": "one", "type": "prompt", "message": "do it"})
+			led.until("result", 1)
+			ask(object{"id": "two", "type": "prompt", "message": "do it again"})
+			led.until("result", 2)
+
+			sent := p.requests()
+			if len(sent) != 2 {
+				t.Fatalf("%d requests", len(sent))
+			}
+			for _, request := range sent {
+				for _, member := range effortMembers {
+					if strings.Contains(request, member) {
+						t.Errorf("the request holds %s: %s", member, request)
+					}
+				}
+			}
+			answers := 0
+			for _, r := range led.records("message_end") {
+				message, ok := r["message"].(map[string]any)
+				if !ok || message["role"] != "assistant" {
+					continue
+				}
+				answers++
+				if message["thinkingLevel"] != nil {
+					t.Errorf("an answer names a level that was not sent: %v", message)
+				}
+			}
+			if answers != 2 {
+				t.Errorf("%d answers", answers)
+			}
+			told := 0
+			for _, r := range led.records("notice") {
+				if r["code"] == "effort_left_out" && r["level"] == "warn" &&
+					strings.Contains(r["message"].(string), "p/gpt-4o takes no effort: the level high was left out") {
+					told++
+				}
+			}
+			if told != want {
+				t.Errorf("%d notices effort_left_out, want %d: %s", told, want, jsonOf(t, led.records("notice")))
+			}
+			led.end()
+		})
+	}
+}
+
 // TestModelsWithoutEffort: the switch is on for the models of which the provider says that they do not reason, and for no
 // other one.
 func TestModelsWithoutEffort(t *testing.T) {
