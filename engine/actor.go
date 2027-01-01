@@ -874,6 +874,9 @@ func (a *actor) lastPair(ctx context.Context, p *past) (port.ConnectionRef, bool
 			continue
 		}
 		m, err := a.recordOf(ctx, c)
+		if undefined(err) {
+			return a.conn, false, err
+		}
 		if err == nil && m.Model == p.model.Model {
 			return c, true, nil
 		}
