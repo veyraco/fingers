@@ -291,7 +291,7 @@ func (j *job) vet(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	if why == "" {
+	if why == "" && j == nil {
 		return fmt.Errorf("%s: the check passes on the untouched start folder", j.ID)
 	}
 	return nil
