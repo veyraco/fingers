@@ -88,6 +88,9 @@ func (c *earlier) OnModelError(ctx context.Context, r engine.ContextRun, err err
 	}
 	if !giveUp && met == nil && c.giveUp != nil {
 		giveUp = c.giveUp(err, try, wait)
+		if c.halted(r) != nil { // the try that failed brought the run to a limit
+			return 0, false, nil
+		}
 	}
 	return wait, giveUp, met
 }
