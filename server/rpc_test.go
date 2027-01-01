@@ -275,7 +275,8 @@ func TestScriptAnswers(t *testing.T) {
 	request := func() *enginev1.ExternalToolCallRequest {
 		q := callRequest()
 		q.Origin, q.StartId = enginev1.CallOrigin_CALL_ORIGIN_SANDBOX_SCRIPT, ""
-		q.ParentKey = core.ToolKey{Org: testOrg, Run: testRun}.Bytes()
+		key := core.ToolKey{Org: testOrg, Run: testRun}.Bytes()
+		q.ParentKey = key[:]
 		return q
 	}
 	for _, c := range []struct {
