@@ -22,7 +22,7 @@ import (
 // result: nothing behind the sessions reads it. The caller holds the lock.
 func (b *box) heard(result *port.ToolResult, opened uint64) {
 	if result.Leaving && opened == b.opened {
-		b.leaving = 0
+		b.leaving = opened
 	}
 	result.Leaving = false
 }
