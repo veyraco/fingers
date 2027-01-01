@@ -104,6 +104,8 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/more_results.txt` | The same for `find` | DV-74 |
 | `engine/more_entries.txt` | The same for `ls` | DV-74 |
 | `engine/no_more_results.txt` | The answer to a cursor that nothing follows | DV-74 |
+| `engine/edit_inside_character_single.txt` | The error for a loose match of `edit` that begins or ends inside one character; `{{there}}` is what stands there | DV-76 |
+| `engine/edit_inside_character.txt` | The same for one of several edits | DV-76 |
 | `engine/grep_schema.json` | The argument schema of `grep`, with `after` | DV-74 |
 | `engine/find_schema.json` | The argument schema of `find`, with `after` | DV-74 |
 | `engine/ls_schema.json` | The argument schema of `ls`, with `after` | DV-74 |

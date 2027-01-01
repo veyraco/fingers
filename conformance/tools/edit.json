@@ -1311,7 +1311,8 @@
     },
     {
       "id": "fuzzy-part-of-a-line",
-      "about": "A fuzzy match inside a line widens to the line.",
+      "about": "A loose match inside a line replaces only the place it found.",
+      "deviation": "DV-76",
       "tree": {
         "a.txt": "a  \nsay “hi” now  \nb  \n"
       },
@@ -1325,6 +1326,18 @@
         ]
       },
       "expect": {
+        "is_error": false,
+        "text": "Successfully replaced 1 block(s) in a.txt.",
+        "details": {
+          "diff": " 1 a  \n-2 say “hi” now  \n+2 say \"bye\" now  \n 3 b  ",
+          "patch": "--- a.txt\n+++ a.txt\n@@ -1,3 +1,3 @@\n a  \n-say “hi” now  \n+say \"bye\" now  \n b  \n",
+          "firstChangedLine": 2
+        },
+        "changes": {
+          "a.txt": "a  \nsay \"bye\" now  \nb  \n"
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": "Successfully replaced 1 block(s) in a.txt.",
         "details": {
