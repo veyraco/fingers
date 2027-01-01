@@ -60,6 +60,8 @@ type rig struct {
 	pools  []port.ManifestPool  // the pool records that the manifests of place come with
 	// defs, when it is set, stands in front of the definitions of every copy that is added after it
 	defs func(port.Definitions) port.Definitions
+	// wrap, when it is set, stands in front of every request family of every copy that is added after it
+	wrap func(dialect.Family) dialect.Family
 }
 
 // member is one engine copy with its keeper.
@@ -136,6 +138,11 @@ func (r *rig) add(name string, id byte, hooks Hooks) *member {
 	}
 	families := map[string]dialect.Family{
 		dialect.OpenAIChat: openaichat.Family{}, dialect.AnthropicMessages: anthropic.Family{},
+	}
+	if r.wrap != nil {
+		for name, f := range families {
+			families[name] = r.wrap(f)
+		}
 	}
 	if hooks.Lifecycle == nil {
 		hooks.Lifecycle = &proving{r: r, m: m}
