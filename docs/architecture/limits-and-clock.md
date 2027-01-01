@@ -26,6 +26,7 @@ All are configuration with these defaults.
 | Turns of a run | 200 | FG45, guess |
 | Same call, same arguments, same result | Warning at the 3rd, stop at the 5th | FG47, guess |
 | Returns to the model after a failed proof check | 2 | FG12, guess |
+| Answer to one message of a person: turns, held time, size of a tool result | 12 (the last without tools), 90 s, 8 KiB; `engine/answer.go` | FG45, guess |
 | Tool calls that the code of one command in a sandbox makes | 200 | TL18 |
 | Wait for the memory core | 300 ms | FG25 |
 | Length of a live frame | 50 ms | FG24, guess |
