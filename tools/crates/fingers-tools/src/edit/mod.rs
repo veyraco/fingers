@@ -4,7 +4,8 @@
 //! all of its edits or none.
 //!
 //! The matching works on the content with line feeds only and without its byte order mark, because a model sees
-//! neither. The result keeps both, and every line that no edit touches keeps its bytes.
+//! neither. The result keeps both, and every byte outside the places that the edits found. That holds for a loose
+//! match too: the simple form of the content only finds the place, and the new text goes into the content itself.
 
 mod diff;
 mod endings;
@@ -14,11 +15,18 @@ mod line_diff;
 use std::borrow::Cow;
 use std::ops::Range;
 
-use self::fuzzy::fold;
+use self::fuzzy::{fold, place_of};
 use crate::args::Replacement;
-use crate::text::{fill, frozen};
+use crate::text::{count_line_feeds, fill, frozen};
 
 const BYTE_ORDER_MARK: &str = "\u{feff}";
+
+/// The errors for a loose match that begins or ends inside one character. The old code had no such error.
+const INSIDE_SINGLE: &str =
+    include_str!("../../../../../conformance/texts/engine/edit_inside_character_single.txt");
+const INSIDE: &str = include_str!("../../../../../conformance/texts/engine/edit_inside_character.txt");
+/// A character with very many marks is not shown in full.
+const SHOWN_CHARS: usize = 32;
 
 /// A file after its edits.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,12 +59,14 @@ struct Splice {
 ///
 /// An old text must occur exactly once. When it does not occur as it is, it is searched again with the small
 /// differences that a model does not see left out: space at the end of a line, and the form of quotes, dashes,
-/// spaces and compatible characters. The lines such an edit touches are written in that simple form.
+/// spaces and compatible characters. Only the place that is found this way is replaced: what stands beside it, on
+/// the same line too, keeps its characters. Spaces at a line end are part of the place only when it goes on to the
+/// next line.
 ///
 /// # Errors
 ///
-/// There is no edit, an old text is empty, is not there or is there more than once, two edits overlap, or nothing
-/// would change.
+/// There is no edit, an old text is empty, is not there or is there more than once, a loose match begins or ends
+/// inside one character, two edits overlap, or nothing would change.
 pub fn apply_edits(original: &str, edits: &[Replacement<'_>], path: &str) -> Result<Edited, EditError> {
     let (mark, body) = match original.strip_prefix(BYTE_ORDER_MARK) {
         Some(body) => (BYTE_ORDER_MARK, body),
@@ -128,31 +138,23 @@ fn find_all(content: &str, edits: &[Replacement<'_>], path: &str) -> Result<Vec<
         return Err(edit_error(one, many, index, 0));
     }
 
-    let folded = fold(content);
-    let folded_texts: Vec<_> = old_texts.iter().map(|old| fold(old)).collect();
-    // One edit that matches only in the folded content moves all of them there.
-    let needs_folding = old_texts
-        .iter()
-        .zip(&folded_texts)
-        .any(|(old, folded_old)| !content.contains(&**old) && folded.contains(folded_old));
-    let base = if needs_folding { folded.as_str() } else { content };
-
+    let folded = Folded::new(content);
     let mut found = Vec::with_capacity(edits.len());
-    for (index, (old, folded_old)) in old_texts.iter().zip(&folded_texts).enumerate() {
-        let exact = base.find(&**old).map(|start| start..start + old.len());
-        let place = exact.or_else(|| {
-            let start = folded.find(folded_old).filter(|_| needs_folding)?;
-            Some(start..start + folded_old.len())
-        });
-        let Some(place) = place else {
+    for (index, old) in old_texts.iter().enumerate() {
+        let not_found = || {
             let (one, many) = (
                 frozen!("edit/error_not_found_single.txt"),
                 frozen!("edit/error_not_found.txt"),
             );
-            return Err(edit_error(one, many, index, 0));
+            edit_error(one, many, index, 0)
         };
+        let folded_old = fold(old);
+        let exact = content.find(&**old).map(|start| start..start + old.len());
+        if exact.is_none() && !folded.text.contains(&folded_old) {
+            return Err(not_found());
+        }
         // Always counted in the folded content: an edit must not depend on differences nobody sees.
-        let count = occurrences(&folded, folded_old);
+        let count = occurrences(&folded.text, &folded_old);
         if count > 1 {
             let (one, many) = (
                 frozen!("edit/error_duplicate_single.txt"),
@@ -160,6 +162,25 @@ fn find_all(content: &str, edits: &[Replacement<'_>], path: &str) -> Result<Vec<
             );
             return Err(edit_error(one, many, index, count));
         }
+        let place = match exact {
+            Some(place) => place,
+            None => {
+                // The old text as it is keeps its own space at a line end.
+                let loose = folded.text.find(&**old).map(|start| start..start + old.len());
+                let loose = loose.or_else(|| {
+                    let start = folded.text.find(&folded_old).filter(|_| !folded_old.is_empty())?;
+                    Some(start..start + folded_old.len())
+                });
+                folded.place(loose.ok_or_else(not_found)?).map_err(|there| {
+                    let there: String = content[there].chars().take(SHOWN_CHARS).collect();
+                    let template = one_or_many(edits, INSIDE_SINGLE, INSIDE);
+                    EditError(fill(
+                        template,
+                        &[("path", &path), ("index", &index), ("there", &there)],
+                    ))
+                })?
+            }
+        };
         found.push((index, place));
     }
 
@@ -178,10 +199,49 @@ fn find_all(content: &str, edits: &[Replacement<'_>], path: &str) -> Result<Vec<
         let text = with_line_feeds(edits[index].new_text).into_owned();
         Splice { range, text }
     });
-    if needs_folding {
-        widen_to_lines(content, &folded, splices)
-    } else {
-        Ok(splices.collect())
+    Ok(splices.collect())
+}
+
+/// The simple form of a content, in which loose matches are searched. It has the same lines as the content.
+struct Folded<'a> {
+    content: &'a str,
+    text: String,
+}
+
+impl Folded<'_> {
+    fn new(content: &str) -> Folded<'_> {
+        Folded {
+            content,
+            text: fold(content),
+        }
+    }
+
+    /// The range of the content that the range `found` of the simple form stands for. The error is the range of
+    /// the character inside which `found` begins or ends.
+    fn place(&self, found: Range<usize>) -> Result<Range<usize>, Range<usize>> {
+        // A match that begins with a line end leaves the spaces in front of it where they are.
+        let start = self.offset(found.start, self.text[found.start..].starts_with('\n'))?;
+        Ok(start..self.offset(found.end, false)?)
+    }
+
+    fn offset(&self, at: usize, line_end: bool) -> Result<usize, Range<usize>> {
+        let before = &self.text[..at];
+        let line_start = before.rfind('\n').map_or(0, |feed| feed + 1);
+        let number = count_line_feeds(before);
+        let mut start = 0;
+        let mut lines = self.content.split('\n');
+        for line in lines.by_ref().take(number) {
+            start += line.len() + 1;
+        }
+        let line = lines.next().unwrap_or_default();
+        if line_end {
+            return Ok(start + line.len());
+        }
+        let folded_line = self.text[line_start..].split('\n').next().unwrap_or_default();
+        match place_of(line, folded_line, at - line_start) {
+            Ok(place) => Ok(start + place),
+            Err(there) => Err(start + there.start..start + there.end),
+        }
     }
 }
 
@@ -195,64 +255,6 @@ fn occurrences(folded: &str, old: &str) -> usize {
     } else {
         folded.matches(old).count()
     }
-}
-
-/// Turns splices of the folded content into splices of the content itself.
-///
-/// Each one grows to the whole lines it touches, and these lines are taken from the folded content. So all other
-/// lines keep their text. Folding never adds or joins lines, which is why the numbers of the lines fit.
-fn widen_to_lines(
-    content: &str,
-    folded: &str,
-    splices: impl Iterator<Item = Splice>,
-) -> Result<Vec<Splice>, EditError> {
-    let (lines, folded_lines) = (line_ranges(content), line_ranges(folded));
-    // The one exception: a last line of spaces without a line feed is gone after folding.
-    if lines.len() != folded_lines.len() {
-        return Err(EditError(OTHER_LINE_COUNT.to_owned()));
-    }
-    let mut groups: Vec<(Range<usize>, Vec<Splice>)> = Vec::new();
-    for splice in splices {
-        let first = folded_lines.partition_point(|line| line.end <= splice.range.start);
-        let last = folded_lines
-            .partition_point(|line| line.end < splice.range.end)
-            .max(first);
-        if last >= lines.len() {
-            return Err(EditError(OUTSIDE_THE_CONTENT.to_owned()));
-        }
-        match groups.last_mut() {
-            Some((touched, group)) if first < touched.end => {
-                touched.end = touched.end.max(last + 1);
-                group.push(splice);
-            }
-            _ => groups.push((first..last + 1, vec![splice])),
-        }
-    }
-    let widened = groups.into_iter().map(|(touched, group)| {
-        let whole = |lines: &[Range<usize>]| lines[touched.start].start..lines[touched.end - 1].end;
-        let folded_range = whole(&folded_lines);
-        Splice {
-            range: whole(&lines),
-            text: splice(&folded[folded_range.clone()], folded_range.start, &group),
-        }
-    });
-    Ok(widened.collect())
-}
-
-// Two errors of the old code that `conformance/texts/` does not hold. Only odd contents reach them.
-const OTHER_LINE_COUNT: &str =
-    "Cannot preserve unchanged lines because the base content has a different line count.";
-const OUTSIDE_THE_CONTENT: &str = "Replacement range is outside the base content.";
-
-/// The range of every line with its line feed.
-fn line_ranges(text: &str) -> Vec<Range<usize>> {
-    let mut start = 0;
-    let lines = text.split_inclusive('\n').map(|line| {
-        let range = start..start + line.len();
-        start = range.end;
-        range
-    });
-    lines.collect()
 }
 
 /// Puts the new texts into `part`, which starts at `offset` of the content the ranges belong to. The splices are in

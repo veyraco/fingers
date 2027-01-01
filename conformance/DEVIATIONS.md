@@ -40,9 +40,10 @@ differ from the legacy result **on purpose**. A difference that is not listed he
 | DV-73 | FX-31b |
 | DV-74 | FX-134 |
 | DV-75 | FX-136 |
+| DV-76 | FX-135 |
 
 DV-23 to DV-29, DV-41, DV-43 to DV-45, DV-47 to DV-49 and DV-55 to DV-61 were not used and stay unused (GR666). A
-later range starts at DV-76, in the same way.
+later range starts at DV-77, in the same way.
 
 | Id | Deviation | Decision |
 | --- | --- | --- |
@@ -100,6 +101,7 @@ later range starts at DV-76, in the same way.
 | [DV-73](#dv-73) | What the program `fingers` leaves out or does in another way | D4, GR615, FX-31b; ruled 2026-12-25 |
 | [DV-74](#dv-74) | `grep`, `find` and `ls` have a cursor, and texts say the next step | FX-134; ruled 2027-01-01 |
 | [DV-75](#dv-75) | A stopped command ends with everything it started, and a sandbox can set limits | FX-136; ruled 2027-01-01 |
+| [DV-76](#dv-76) | A loose match of `edit` replaces only the place it found | FX-135; ruled 2027-01-01 |
 
 ---
 
@@ -999,3 +1001,21 @@ FX-31.
   `engine/command_ended_disk.txt`).
 - Corpus: the vector `background-process` of `conformance/tools/bash.json` holds the new answer in `expect` and the old one
   in `legacy`. The processes are read from `/proc`, so the vector is run on Linux only.
+
+## DV-76
+
+**A loose match of `edit` replaces only the place it found.** Decision: FX-135; ruled 2027-01-01.
+
+- Legacy (`packages/coding-agent/src/core/tools/edit-diff.ts`): an old text that did not occur as it is made every line
+  that a match touches be written in its simple form. Quotes, dashes, no-break spaces and ligatures that the edit never
+  named changed with it, and so did the spaces at the ends of these lines.
+- Engine: the simple form only finds the place. The new text replaces that range of the file itself, and every other byte
+  stays. Spaces at a line end are part of the range only when the match goes on to the next line.
+- A match that begins or ends inside one character (a part of a ligature, a letter without its accent) is refused with the
+  characters that stand there, at most 32 of them (`engine/edit_inside_character.txt`,
+  `engine/edit_inside_character_single.txt`). The legacy tool replaced the whole line.
+- A file whose last line is only spaces, without a line feed, can be edited with a loose match; the legacy tool failed
+  with an error about the count of lines. An old text of spaces only, in a file of at most two characters without such a
+  space, is "not found".
+- Corpus: the vector `fuzzy-part-of-a-line` of `conformance/tools/edit.json` holds the new answer in `expect` and the old
+  one in `legacy`. The other vectors of a loose match give the same answer as before.

@@ -78,12 +78,13 @@ fn odd_old_texts_get_the_old_errors() {
     let error = |original, old| edit(original, old, "x").unwrap_err().to_string();
     // Only spaces: nothing is left of the old text after folding, and the gaps between characters are counted.
     assert!(error("abc\n", "  ").starts_with("Found 3 occurrences of the text"));
-    assert_eq!(error("", "  "), OUTSIDE_THE_CONTENT);
-    // The last line consists of spaces and has no line feed.
-    assert_eq!(
-        error("say \u{201c}hi\u{201d}\n  ", "say \"hi\""),
-        OTHER_LINE_COUNT
-    );
+    assert!(error("", "  ").starts_with("Could not find the exact text"));
+}
+
+#[test]
+fn a_last_line_of_spaces_does_not_stop_a_loose_match() {
+    let edited = edit("say \u{201c}hi\u{201d}\n  ", "say \"hi\"", "x").unwrap();
+    assert_eq!(edited.content, "x\n  ");
 }
 
 /// Lines with different words, and for each of them how it ends.
@@ -107,7 +108,8 @@ fn edit_all(original: &str, edits: &[(&str, &str)]) -> Result<Edited, EditError>
 
 #[test]
 fn a_loose_match_replaces_only_the_place_it_found() {
-    let original = "\u{201c}a\u{201d}\u{a0}\u{2014} \u{fb01}le: name = \u{2018}old\u{2019} \u{fb02}ag\u{a0}\u{2013}  \n";
+    let original =
+        "\u{201c}a\u{201d}\u{a0}\u{2014} \u{fb01}le: name = \u{2018}old\u{2019} \u{fb02}ag\u{a0}\u{2013}  \n";
     let edited = edit(original, "name = 'old'", "name = 'new'").unwrap();
     assert_eq!(
         edited.content,
@@ -117,7 +119,12 @@ fn a_loose_match_replaces_only_the_place_it_found() {
 
 #[test]
 fn a_loose_match_of_two_places_is_refused() {
-    let error = edit("say \u{2018}x\u{2019} \u{fb01}\nsay \u{2018}x\u{2019}\n", "say 'x'", "y").unwrap_err();
+    let error = edit(
+        "say \u{2018}x\u{2019} \u{fb01}\nsay \u{2018}x\u{2019}\n",
+        "say 'x'",
+        "y",
+    )
+    .unwrap_err();
     assert!(error.to_string().starts_with("Found 2 occurrences of the text"));
 }
 
