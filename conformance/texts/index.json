@@ -1889,6 +1889,16 @@
    "sha256": "dd574e4c9eb8e0d706d13cf5272c6fd405a3d3ecd445d0742866d173a97e7cdf"
   },
   {
+   "file": "dialect/namespace_description.txt",
+   "source": "Fingers, kept only here",
+   "users": [
+    "dialect"
+   ],
+   "note": "The description of the one namespace that holds the tools of a request under the switch ToolsAsNamespaces in openai_responses.",
+   "bytes": 31,
+   "sha256": "0ecad120a51c6b6733c25f4b55fe1fc94b95078a20e615cf9cf841aa0ec1feea"
+  },
+  {
    "file": "engine/tool_service_failed.txt",
    "source": null,
    "decision": "GR619",

@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/dialect/texts"
 )
 
 // The keys of the two sections in the body.
@@ -19,10 +20,13 @@ const (
 // in the history; no other name of a namespace is written.
 const (
 	namespace     = "fingers"
-	namespaceHead = `[{"type":"namespace","name":"` + namespace +
-		`","description":"The tools of this conversation.","tools":`
 	namespaceTail = "}]"
 )
+
+// namespaceHead opens the namespace, up to the list of its tools. Its description is a text the model sees.
+var namespaceHead = string(append(dialect.AppendJSONString(
+	[]byte(`[{"type":"namespace","name":"`+namespace+`","description":`),
+	texts.Get("namespace_description.txt")), `,"tools":`...))
 
 // maxCacheKey is the longest cache key the format takes, in characters.
 const maxCacheKey = 64
