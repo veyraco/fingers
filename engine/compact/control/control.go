@@ -408,7 +408,7 @@ func (c *Control) state(r engine.ContextRun) *state {
 		return old
 	}
 	s := &state{
-		conn: conn, model: model, threshold: policy.Threshold(int(model.Window), int(model.CompactAt)), levers: Levers{},
+		conn: conn, model: model, threshold: policy.Threshold(int(model.Window), int(model.CompactAt)), levers: AllLevers(),
 		counter: c.counter(r.Context().Org), name: conn.Connection.String() + "/" + conn.Model, notes: map[engine.CallName]string{},
 	}
 	if old != nil {
@@ -418,11 +418,7 @@ func (c *Control) state(r engine.ContextRun) *state {
 		Run: r.Context(), Conn: conn, Model: model, Counter: s.counter, CounterModel: s.name, KeepTokens: policy.KeepTokens(s.threshold),
 	}
 	if c.d.Levers != nil {
-		if old != nil {
-			s.levers = old.levers
-		} else {
-			s.levers = c.d.Levers(Setup{Conn: conn, Model: model})
-		}
+		s.levers = c.d.Levers(setup)
 	}
 	if c.d.Saver != nil {
 		s.saver = c.d.Saver(setup)
