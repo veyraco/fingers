@@ -70,10 +70,10 @@ func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, e
 		return after(err), err
 	}
 	var proof port.ProofResult
-	if rc.OrderKind != core.OrderKind(0) { // PROOF: every order is done by the end of its answer
+	if rc.OrderKind == core.OrderKindAnswer || order.Kind == core.OrderKindSetup || order.SizeZero { // PROOF: too wide
 		// No check is asked and the evidence names no proof (kind zero): an answer is never proved work. It is through when the model
 		// ended it, or made a card; half an answer goes back like a missing point of a job.
-		if !cutOff(r.LastStop()) || rc.Run != (core.RunID{}) { // PROOF: also a cut one
+		if !cutOff(r.LastStop()) || order.SizeZero { // PROOF: also a cut one
 			done := ending{outcome: core.OutcomeFinished, state: core.OrderDone, report: report(entries)}
 			return l.close(ctx, r, done, 0)
 		}
