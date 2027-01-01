@@ -63,6 +63,24 @@ func joinBody(lines []recordLine) (proto.Message, error) {
 			Files: p.Files,
 			Calls: calls,
 		}, nil
+	case KindMove:
+		p := orEmpty(lines[0].Move)
+		return &journalv1.Move{
+			Number: p.Number,
+			Kind:   p.Kind,
+			Moment: p.Moment,
+			Calls: each(p.Calls, func(c hostCallPart) *journalv1.HostCall {
+				return &journalv1.HostCall{Tool: c.Tool, Arguments: []byte(c.Arguments)}
+			}),
+			Opening: each(p.Opening, func(o openingPart) *journalv1.OpeningPart {
+				return &journalv1.OpeningPart{Kind: o.Kind, Role: o.Role, Label: o.Label, Text: []byte(o.Text)}
+			}),
+			OpeningCut: p.OpeningCut,
+			StepLimit:  p.StepLimit,
+			Points:     p.Points,
+			Question:   []byte(p.Question),
+			Notices:    joinNotices(p.Notices),
+		}, nil
 	case KindFlags:
 		p := orEmpty(lines[0].Flags)
 		return &journalv1.Flags{PrivateRead: p.PrivateRead, Hosts: p.Hosts, MachinesReplaced: p.MachinesReplaced}, nil

@@ -39,8 +39,10 @@ func report(entries []journal.Entry) *journalv1.RunReport {
 		}
 		switch m := body.(type) {
 		case *journalv1.Answer:
-			out.Turns++
-			t.model(m.GetConnectionId(), m.GetModel(), m.GetUsage())
+			if m.GetHostMove() == 0 { // the calls of the host are no turn of a model
+				out.Turns++
+				t.model(m.GetConnectionId(), m.GetModel(), m.GetUsage())
+			}
 			for _, part := range m.GetParts() {
 				if call := part.GetToolCall(); call != nil {
 					out.ToolCalls++

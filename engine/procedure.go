@@ -41,6 +41,11 @@ type moving struct {
 	bound    int             // the most steps of the model; zero: no bound of a move
 	answered bool            // the model gave an answer without a call
 	text     []byte          // of the last answer of the model without a call
+
+	// Of the form of the final answer (formDue); they count with and without a procedure.
+	ended   bool // the last answer of the model asked for no call
+	formed  bool // the last answer of the model was made without tools, on the request for the form
+	forming bool // the next step of the model is the one that was asked for; not stored
 }
 
 // asks reports whether the host is asked for a further move.

@@ -369,7 +369,7 @@ func flagsOf(entries []journal.Entry) (f runstate.Flags, err error) {
 	}
 	for _, e := range entries {
 		switch e.Kind {
-		case journal.KindOpen, journal.KindResults, journal.KindFlags, journal.KindScriptCalls:
+		case journal.KindOpen, journal.KindResults, journal.KindFlags, journal.KindScriptCalls, journal.KindMove:
 		default:
 			continue
 		}
@@ -382,6 +382,9 @@ func flagsOf(entries []journal.Entry) (f runstate.Flags, err error) {
 		}
 		if m, ok := body.(flagged); ok {
 			f = f.Join(runstate.Flags{PrivateRead: m.GetPrivateRead(), Hosts: m.GetHosts()})
+		}
+		if m, ok := body.(*journalv1.Move); ok && len(m.GetOpening()) > 0 { // what the host put in front may be private
+			f = f.Join(runstate.Flags{PrivateRead: true})
 		}
 	}
 	return f, nil

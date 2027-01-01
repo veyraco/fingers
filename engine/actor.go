@@ -1157,7 +1157,7 @@ func latest(rows []runstate.ChangeRow, key core.ToolKey) bool {
 func waitsFor(entries []journal.Entry) (orders []core.OrderID, err error) {
 	for _, e := range entries {
 		switch e.Kind {
-		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindScriptCalls:
+		case journal.KindOpen, journal.KindAnswer, journal.KindResults, journal.KindScriptCalls, journal.KindMove:
 		default:
 			continue
 		}
@@ -1568,7 +1568,8 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 	a.host.pending, a.host.last = nil, false
 	a.usage, a.stop = an.usage, an.stop
 	a.turnRecord(an)
-	if len(an.callIDs()) == 0 {
+	a.host.ended, a.host.formed, a.host.forming = len(an.callIDs()) == 0, a.host.forming, false
+	if a.host.ended {
 		a.host.answered, a.host.text = true, textOf(an)
 	}
 	return nil
@@ -1753,6 +1754,12 @@ func (a *actor) done(ctx context.Context, _ bool) ([]message, Verdict, error) {
 	}
 	if err := a.closeQuestions(); err != nil {
 		return nil, Ended, err
+	}
+	if a.formDue() {
+		text := texts.Get("engine/final_form.txt")
+		a.injected = append(a.injected, a.notice(dialect.Block{Kind: dialect.BlockNotice, Text: []byte(text)}, journalv1.NoticeKind_NOTICE_KIND_OTHER))
+		a.host.forming = true
+		return nil, Continue, nil
 	}
 	// An answer of the model goes to the host first. Behind calls of the host, and behind its check, the proof is next.
 	if !a.host.last && a.asks() {

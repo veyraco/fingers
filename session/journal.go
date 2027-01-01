@@ -245,7 +245,7 @@ func (x *exporter) entry(ctx context.Context, kind journal.Kind, plain []byte) e
 	case journal.Kind(7), journal.Kind(12): // reserved: refused with the error of the journal, which says why
 		_, err := journal.DecodeBody(kind, plain)
 		return err
-	case journal.KindFlags, journal.KindPark, journal.KindClose, journal.KindScriptCalls:
+	case journal.KindMove, journal.KindFlags, journal.KindPark, journal.KindClose, journal.KindScriptCalls:
 		return nil // the model never saw them
 	}
 	return fmt.Errorf("unknown kind %d", kind)

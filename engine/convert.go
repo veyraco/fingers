@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine/compact/facts"
@@ -420,6 +421,10 @@ func history(entries []journal.Entry, get load) (*past, error) {
 				copy(p.model.Connection[:], m.GetConnectionId())
 				p.model.Model, p.pool, p.fresh = m.GetModel(), m.GetPool(), false
 				p.usage, p.stop = a.usage, a.stop
+				p.host.ended = len(calls) == 0
+				p.host.formed = slices.ContainsFunc(m.GetNotices(), func(n *journalv1.Notice) bool {
+					return string(n.GetText()) == texts.Get("engine/final_form.txt")
+				})
 				if len(calls) == 0 {
 					p.host.answered, p.host.text = true, textOf(a)
 				}
