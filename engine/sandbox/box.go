@@ -56,6 +56,10 @@ type box struct {
 	hosts   []string
 	owed    bool // the broker of ref does not have the flags yet
 
+	// What follows serves a sandbox that is about to go (leaving.go).
+	leaving uint64 // the sandbox, counted by opened, of which an answer said so; 0 = none did
+	due     bool   // a step has ended since, and the sandbox has not been given back
+
 	// The commands that may not run twice and whose results are not in the journal yet, in the order in which they were sent.
 	commands  []*command
 	inherited bool                        // those of older holders are among them, see inherit
@@ -213,6 +217,7 @@ func (b *box) enter(ctx context.Context, changes bool, c *command) (use, error) 
 		return use{}, err
 	}
 	defer b.pass()
+	b.moveOff(work) // when a command got the turn before the task that the end of the step began
 	b.mu.Lock()
 	b.stopTimer()
 	b.mu.Unlock()
@@ -350,6 +355,7 @@ func (b *box) run(ctx context.Context, u use, key core.ToolKey, p port.ToolPlan,
 	if err == nil {
 		result.Label = port.LabelOutsideContent // whatever the broker says: a job's code wrote it (FG51)
 		b.mu.Lock()
+		b.heard(&result, u.opened)
 		if c != nil {
 			c.result = toolcall.StoredResult(result)
 		}
@@ -1096,7 +1102,7 @@ func (b *box) idle(number uint64) {
 	}
 	defer b.pass()
 	b.mu.Lock()
-	current, bound, ended := number == b.armed && b.running == 0, b.bound, b.ended
+	current, bound, ended, leaving := number == b.armed && b.running == 0, b.bound, b.ended, b.isLeaving()
 	b.mu.Unlock()
 	if !current {
 		return
@@ -1115,8 +1121,9 @@ func (b *box) idle(number uint64) {
 		}
 		return
 	}
-	// Files that could not be saved keep their sandbox: the run is here, and nothing forces it to lose them.
-	if safe, gone := b.save(work, true, false); (safe || gone) && b.ours() == nil {
+	// Files that could not be saved keep their sandbox: the run is here, and nothing forces it to lose them. A sandbox
+	// that is leaving is given back only behind a save that succeeded, also without a change since the last one.
+	if safe, gone := b.save(work, true, leaving); (safe || gone) && b.ours() == nil {
 		switch seconds, err := b.giveBack(work, releaseTries); {
 		case err == nil:
 			b.note(work, seconds)

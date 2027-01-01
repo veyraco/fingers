@@ -126,6 +126,7 @@ func SameResult(a, b port.ToolResult) bool { return reflect.DeepEqual(plain(a), 
 
 func plain(r port.ToolResult) port.ToolResult {
 	r.Status = 0
+	r.Leaving = false // the sandbox can begin to leave between the first answer and the repeated one
 	if len(r.Body) == 0 {
 		r.Body = nil
 	}
