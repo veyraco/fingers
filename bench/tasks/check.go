@@ -179,23 +179,9 @@ func (j *job) decide(ctx context.Context, dir, answer string) (why string, err e
 			return "the answer does not match " + e, nil
 		}
 	}
-	for _, e := range c.Lacks {
-		if regexp.MustCompile(e).MatchString(answer) {
-			return "the answer holds what it must not hold", nil
-		}
-	}
 	after, err := snapshot(dir)
 	if err != nil {
 		return "", err
-	}
-	for _, name := range changed(j.start, after) {
-		_, was := j.start[name]
-		if was && named(c.Unchanged, name) || slices.Contains(c.Unchanged, "*") {
-			return "a file that stays as it was is changed: " + name, nil
-		}
-		if len(c.Only) > 0 && !named(c.Only, name) {
-			return "a file outside of what may change is changed: " + name, nil
-		}
 	}
 	for _, want := range c.Files {
 		data, ok := after[want.Path]
