@@ -45,8 +45,8 @@ func TestNoCallAfterALimit(t *testing.T) {
 		use    dialect.Usage
 		words  []string
 	}{
-		{"model calls", rpc.Limits{Turns: 1}, dialect.Usage{}, []string{"limit of model calls", "-max-calls", "1 of 1"}},
-		{"cost", rpc.Limits{CostUSD: 1}, dialect.Usage{Output: 100_000}, []string{"limit of cost", "-max-cost", "$1.5 of $1"}},
+		{"model calls", rpc.Limits{Turns: 1}, dialect.Usage{}, []string{"limit of model calls", "-max-calls", "max_model_calls", "1 of 1"}},
+		{"cost", rpc.Limits{CostUSD: 1}, dialect.Usage{Output: 100_000}, []string{"limit of cost", "-max-cost", "max_cost_usd", "$1.5 of $1"}},
 	} {
 		bubble(t, c.name, func(t *testing.T) {
 			w := newWorkshop(t.TempDir())
@@ -121,7 +121,7 @@ func TestLongestTime(t *testing.T) {
 		cfg := settingsOf(w.folder)
 		cfg.unattended, cfg.limits = true, rpc.Limits{Duration: 5 * time.Second}
 		got := task(t, cfg, p, w, "Go.")
-		stoppedAtLimit(t, got.err, "limit of time", "-max-time", "5s", "-session")
+		stoppedAtLimit(t, got.err, "limit of time", "-max-time", "max_time", "5s", "-session")
 		if len(p.requests()) != 1 {
 			t.Errorf("the model was asked %d times", len(p.requests()))
 		}

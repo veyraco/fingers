@@ -12,6 +12,7 @@ import (
 	"github.com/veyraco/fingers/engine"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/prompt"
 	"github.com/veyraco/fingers/toolcall"
 )
 
@@ -38,6 +39,30 @@ type earlier struct {
 	// asked is called after every call of the control that may have asked a model for a summary. halt says that the run may ask no
 	// model any more, and that its stop is on the way.
 	asked func() (halt bool)
+	// near, when it is set, names the limits of the person that the run came close to. The model is told each of them once in a
+	// job, in front of the request (FG45).
+	near func() []prompt.Limit
+	told map[prompt.Limit]bool
+}
+
+// tell adds the notices about limits of the person that are close.
+func (c *earlier) tell(r engine.ContextRun) error {
+	if c.near == nil {
+		return nil
+	}
+	for _, limit := range c.near() {
+		if c.told[limit] {
+			continue
+		}
+		if c.told == nil {
+			c.told = map[prompt.Limit]bool{}
+		}
+		c.told[limit] = true
+		if err := r.Inject(prompt.LimitNotice(limit, noticeAt)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // stopWait is how long a run waits for the stop that its own program sent. It comes at once.
@@ -77,7 +102,10 @@ func (c *earlier) BeforeStep(ctx context.Context, r engine.ContextRun) error {
 	if halt := c.halted(r); halt != nil {
 		return halt
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return c.tell(r)
 }
 
 // OnModelError implements engine.ContextControl.
