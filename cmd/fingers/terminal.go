@@ -89,12 +89,21 @@ type terminal struct {
 
 	mu      sync.Mutex
 	last    string // the text of the last answer
+	dropped bool   // the answer that ends next was thrown away (withdraw)
 	fault   string // why it failed
 	aborted bool
 	broken  error // of out
 
 	question *question // the open one of a routed terminal
 	gone     bool      // of a routed terminal: the input has ended, so nobody answers any more
+}
+
+// withdraw says that the answer whose end comes next was thrown away and is asked again: its text is not the model's answer,
+// so it is not written, and it does not stand as the last one.
+func (t *terminal) withdraw() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.dropped = true
 }
 
 // readingTools need no yes. The tool host keeps them in the working folder.
@@ -212,6 +221,9 @@ func (t *terminal) Emit(e rpc.Event) {
 		t.last, t.fault = answerText(fields.Message.Content), ""
 		if fields.Message.Stop == "error" {
 			t.fault = cmp.Or(fields.Message.Fault, "the model gave no answer")
+		}
+		if t.dropped {
+			t.dropped, t.last = false, ""
 		}
 		if t.each && !t.json && t.last != "" {
 			t.write([]byte(plain(t.last) + "\n"))

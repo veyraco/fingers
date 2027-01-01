@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -888,4 +890,61 @@ func TestCancel(t *testing.T) {
 			t.Errorf("%d model calls, want 1", len(p.sent))
 		}
 	})
+}
+
+// TestBrokenAnswerIsAskedAgain: the command line shows only the answer that counts. The text of one that broke is not written,
+// and after the third break the run ends with the error of the provider. As JSON events the tries of a step have one start and
+// one end, however often an answer broke.
+func TestBrokenAnswerIsAskedAgain(t *testing.T) {
+	broken := said{text: "Half", broken: true}
+	alive := said{raw: "event: ping\ndata: {\"type\":\"ping\"}\n\n", broken: true}
+	for _, c := range []struct {
+		name    string
+		answers []said
+		asked   int
+		fails   bool
+		events  []string // of the tries
+	}{
+		{"once", []said{broken, {text: "Done."}}, 2, false, []string{"start", "end true 1"}},
+		{"behind the head only", []said{{bare: true}, {text: "Done."}}, 2, false, []string{"start", "end true 1"}},
+		{"behind a sign of life only", []said{alive, {text: "Done."}}, 2, false, []string{"start", "end true 1"}},
+		// the provider gives its last answer again
+		{"three times", []said{broken}, maxTries, true, []string{"start", "end false 3"}},
+	} {
+		bubble(t, c.name, func(t *testing.T) {
+			w := newWorkshop(t.TempDir())
+			p := &provider{answers: c.answers}
+			got := task(t, settingsOf(w.folder), p, w, "Go.")
+			if strings.Contains(got.out, "Half") {
+				t.Errorf("the text of a broken answer was written: %q", got.out)
+			}
+			if n := len(p.requests()); n != c.asked {
+				t.Errorf("the model was asked %d times, want %d", n, c.asked)
+			}
+			switch {
+			case c.fails && (got.err == nil || !strings.Contains(got.err.Error(), io.ErrUnexpectedEOF.Error())):
+				t.Errorf("the run ends with %v, want the error of the provider", got.err)
+			case !c.fails && (got.err != nil || !strings.Contains(got.out, "Done.")):
+				t.Errorf("the run ends with %v and wrote %q", got.err, got.out)
+			}
+		})
+		bubble(t, c.name+", as events", func(t *testing.T) {
+			w := newWorkshop(t.TempDir())
+			cfg := settingsOf(w.folder)
+			cfg.json, cfg.unattended = true, true
+			ran := task(t, cfg, &provider{answers: c.answers}, w, "Go.")
+			var events []string
+			for _, o := range linesOf(t, ran.out) {
+				switch o["type"] {
+				case "auto_retry_start":
+					events = append(events, "start")
+				case "auto_retry_end":
+					events = append(events, fmt.Sprintf("end %v %v", o["success"], o["attempt"]))
+				}
+			}
+			if !slices.Equal(events, c.events) {
+				t.Errorf("the events of the tries are %q, want %q", events, c.events)
+			}
+		})
+	}
 }

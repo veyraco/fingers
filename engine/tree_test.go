@@ -2,13 +2,13 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/fake"
+	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 )
 
@@ -40,7 +40,7 @@ func TestAPaymentOfASubJobThatIsPlacedAnew(t *testing.T) {
 		r.add("a", 1, Hooks{})
 		var paid, wait []*job
 		dies := r.says("I go on.")
-		dies.Break, dies.Wait = errors.New("the line is dead"), 50*time.Second
+		dies.Break, dies.Wait = port.ErrHandleRejected{Started: true}, 50*time.Second
 		slowly := func(wait time.Duration) fake.Answer {
 			a := r.says(allDone)
 			a.Wait = wait

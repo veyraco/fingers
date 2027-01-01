@@ -40,6 +40,7 @@ type said struct {
 	fault  string
 	silent bool   // nothing comes until the caller gives up
 	broken bool   // the connection breaks after the text; the provider told the use of the input before it
+	bare   bool   // the connection breaks behind the head: nothing of the body comes
 	raw    string // not empty: the stream as it is, in place of text and calls
 	stuck  bool   // after the text nothing comes until the caller gives up; the provider told the use of the input before it
 }
@@ -88,6 +89,9 @@ func (p *provider) RoundTrip(r *http.Request) (*http.Response, error) {
 	reply.Body = io.NopCloser(strings.NewReader(text))
 	if a.broken {
 		reply.Body = io.NopCloser(io.MultiReader(strings.NewReader(text), iotest.ErrReader(io.ErrUnexpectedEOF)))
+	}
+	if a.bare {
+		reply.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
 	}
 	if a.stuck {
 		reply.Body = io.NopCloser(io.MultiReader(strings.NewReader(text), untilGone{r.Context()}))

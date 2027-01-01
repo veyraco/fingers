@@ -127,21 +127,24 @@ Limits are looked at once per turn, at its start, so a run ends after a whole tu
 ## Steps 3 and 4: the answer
 
 `again` in `engine/step.go` decides about a step that failed. An answer counts as begun when its first text, reasoning
-or tool call has arrived.
+or tool call has arrived. A fault of the connection or of the provider goes the same way before that moment and after it:
+an answer that had begun is withdrawn. Its message ends with `StopWindow` and the fault, which tells whoever showed its
+text that the text does not count; nothing of it is written to the journal, none of its calls runs, and no later request
+holds it (FG31). The step that broke is counted by the last hop that made it; the engine writes no step record for it and
+does not add it to the totals of the attempt.
 
 | What happened | What the engine does |
 | --- | --- |
-| Busy, a fault of the connection or of the provider, before the answer began | Asks again after a wait: `ContextControl.OnModelError` names it, the provider's own wait is the least. All waits of a step together last at most `Config.RetryFor`; then the next model of the run's manifest; after the last one the run parks |
+| Busy, or a fault of the connection or of the provider, before the answer began or inside it | Asks again after a wait: `ContextControl.OnModelError` names it, the provider's own wait is the least. All waits of a step together last at most `Config.RetryFor`; then the next model of the run's manifest; after the last one the run parks |
 | The provider is switched off, the route moved without a usable pool record, or the connection was removed or paused | The next model of the manifest at once; after the last one the run parks. With a usable record the same model is built again for the pool and asked at once; the third move of a step counts as busy ([model-step.md](model-step.md#the-pool-of-a-route)) |
-| The account at the provider is used up, the provider does not take the credential, or it does not know the model | Parks at once with `ParkModelConnection`, also when the manifest has another model, and also when a question for a summary met it ([model-step.md](model-step.md)). The note of the park says what a person has to put right. For a used-up plan, or an account with a reset time, the park of a job has a due time instead: the run is looked at again then, and a person may wake it before. An answer does not wait, and ends as failed |
+| The account at the provider is used up, the provider does not take the credential, or it does not know the model | Parks at once with `ParkModelConnection`, also when the manifest has another model, also when a question for a summary met it, and also inside an answer that had begun ([model-step.md](model-step.md)). The note of the park says what a person has to put right. For a used-up plan, or an account with a reset time, the park of a job has a due time instead: the run is looked at again then, and a person may wake it before. An answer does not wait, and ends as failed |
 | The credential of the connection was renewed (`port.ErrRenewed`) | Asked once more at once, on the same model and under the same call; the repeat is no further turn. A second renewal for the same step, or one after the answer began, is a refused credential |
 | A limit cut the answer (`port.ErrCut`) | Not asked again. The answer ends with `StopTimeLimit`, see below. When the step itself failed with it there is no answer, and the attempt ends |
 | The limits cannot be asked | Tries as above, then parks |
 | A limit is reached | The attempt ends with that limit |
 | The conversation is too long: an error, `StopWindow`, or a finished answer that shows it (GR672) | `OnModelError` compacts and the step is asked again. The attempt ends when the request is still too long after a compaction was written, or when the hook gives up: nothing can be summarized, or the answer is no usable summary. When no model answered the question for a summary, the step is asked again as it is; the hook is asked at most three times in a turn, and at the next refusal the run parks |
 | A refused request, or a final fault of the stream | The attempt ends |
-| The stream broke after the answer began | The attempt ends; the answer is not kept, and none of its calls runs (DV-09) |
-| The answer is larger than a journal entry can be | The same |
+| The answer is larger than a journal entry can be | Not asked again: the answer ends as failed, and none of its calls runs |
 
 Before every try an emergency stop and the rights are asked again (`granted` in `engine/check.go`): the waits between tries can take
 minutes, and so can a compaction in front of the first one. A no ends the tries, and the run parks. The model steps of a compaction
@@ -353,7 +356,7 @@ of one `Config.LiveFrame`. Nothing of it is stored, and it may be lost (FG24). A
 ```
 
 A run that another copy takes sends no `end`. A step that is asked again shows its text again from the start, behind
-the text that was thrown away; only an answer that turned out not to fit the model does that.
+the text that was thrown away; an answer that broke and one that turned out not to fit the model do that.
 
 ## Records
 
@@ -377,7 +380,7 @@ the text that was thrown away; only an answer that turned out not to fit the mod
 | After a stop no tool and no compaction starts; the run is closed | `TestStopBeforeTheNextTool`, `TestNoCompactionAfterStop`, `TestSignalsOfParkedRun` |
 | After an emergency stop, or after a right was taken away, no call and no try of a model step begins: among the calls of an answer, while reads wait for a place, between the check and the call, with a yes, after a takeover. The run parks with its reason and makes each change once when it goes on | `engine/granted_test.go`; `toolcall/start_test.go` for the yes and the rows; `TestANoDuringACompaction` in `engine/compact/control` for the model steps of a compaction; the scenario `taken-away` |
 | An answer of a tool within the grace after a stop counts; a later one does not, and the row tells what happened | `TestAnswerAfterStop` |
-| A broken answer runs no call; one that broke before its first part is asked again | `TestBrokenStream` |
+| A step that broke is asked again, before the answer and inside it; a broken answer runs no call and reaches neither the journal nor a later request; the third try gives a model up; a stop and a used-up limit hold | `TestBrokenStream`; `TestBrokenAnswerIsAskedAgain` in `cmd/fingers` |
 | A conversation that is too long is asked again once after a compaction, and not for ever without one | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong`, `TestProviderStaysAway` and `TestNeverASummary` in `engine/compact/control` with real compactions |
 | Sandbox calls go to the hook, files are saved after a turn, the sandbox is given back | `TestSandboxHook` |
 | A stop ends a parked run whose journal has a gap, cannot be read or takes no entry; without a stop it stays parked | `TestStopOfParkedRunWithoutAJournal` in `engine/lifecycle` |

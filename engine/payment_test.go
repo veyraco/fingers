@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -41,7 +40,7 @@ func (j *job) again() *job {
 func (r *rig) diesAfter(first string, answers []fake.Answer, next func(j *job)) {
 	j := r.place(nil)
 	dies := r.says("I go on.")
-	dies.Break = errors.New("the line is dead")
+	dies.Break = port.ErrHandleRejected{Started: true}
 	check(r.script.Add(append([]fake.Answer{r.says(first), dies}, answers...)...))
 	r.when("fail", time.Second, func() {
 		j.ended(core.OutcomeFailed)

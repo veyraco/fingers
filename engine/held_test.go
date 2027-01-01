@@ -3,7 +3,6 @@ package engine
 import (
 	"bytes"
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -297,7 +296,7 @@ func TestACallTheHostHolds(t *testing.T) {
 			// The first attempt sends something else to the same target, and then its model step breaks.
 			sent, broken := r.says(), r.says("I go on.")
 			sent.Parts = append(sent.Parts, fake.Call("call_earlier", "send", `{"id":"a","v":1}`))
-			broken.Break = errors.New("the line is dead")
+			broken.Break = port.ErrHandleRejected{Started: true}
 			check(r.script.Add(sent, broken, r.says("send>a"), r.says(allDone)))
 			var next *job
 			r.when("fail", time.Second, func() {
