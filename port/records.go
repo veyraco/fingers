@@ -53,6 +53,10 @@ type StepRecord struct {
 	Estimated   bool   // the provider sent no usage block (NR13)
 	ToolCalls   uint16 // tool calls the answer asked for
 	Stop        uint8  // why the answer ended; the numbers of dialect.StopReason
+	// Repeated: the model call of this record broke and the step was asked again or given up (FG31). The answer was
+	// withdrawn, so the record has the tokens and no tool call. Whoever counts turns leaves such a record out, and
+	// whoever counts tokens takes it in.
+	Repeated bool
 
 	// Fields of a tool call record.
 	Number      uint16 // the call's number within the turn, from 1

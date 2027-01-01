@@ -346,6 +346,15 @@ message Compacted {
   repeated ModelCall calls = 7;
 }
 
+// Withdrawn is entry kind 14: an answer that broke after it had begun and was thrown away. Nothing of what it said is
+// kept. Its tokens were paid for, so the totals of the attempt count them; it is no turn and no part of the conversation.
+message Withdrawn {
+  // The turn whose step was asked.
+  uint32 turn = 1;
+  // The call that was thrown away, with what the stream told of its tokens.
+  ModelCall call = 2;
+}
+
 // ModelCall is a model call that is not a turn of the run.
 message ModelCall {
   // The engine's id of the call, as in Answer.
