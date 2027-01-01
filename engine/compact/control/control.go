@@ -68,8 +68,9 @@ type Deps struct {
 	//
 	// The answer is kept for one run on one pair of connection and record, on this copy. It is asked again when the pair
 	// changes, and nothing of the earlier answer holds then. What was already done stays, but the notes that Prune made are in
-	// no journal: they come back only when the conversation is next read. A copy that takes a run over asks for itself. Like
-	// Observe it is called by the task of the run and must not wait; runs call it at the same time.
+	// no journal: they come back only when Control next builds the request itself with them, at the latest with the next
+	// compaction. A copy that takes a run over asks for itself. Like Observe it is called by the task of the run and must
+	// not wait; runs call it at the same time.
 	Levers func(Setup) Levers
 	// Observe, when it is set, is told what was done. It is called by the task of the run and must not wait.
 	Observe func(Report)

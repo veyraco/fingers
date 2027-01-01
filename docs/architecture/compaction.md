@@ -144,9 +144,11 @@ copy can serve runs with different switches. Without the function every lever is
 The copy keeps the answer for one run and one pair of connection and model record. When the pair changes (the run moves to
 another model of its manifest, or the record is another one), the function is asked again and nothing of the earlier answer
 holds. What was already done stays: a shortened result is in the journal so, and notes that `Prune` made are kept, also when
-the new answer has `Prune` off. Notes are in no journal: the copy keeps them and puts them back when it next reads the
-conversation. With `Prune` off that is at the threshold, and until then a request built anew for another model has the
-whole results. A copy that takes the run over asks for itself.
+the new answer has `Prune` off. Notes are in no journal: a request built anew for another model has the whole results.
+The copy keeps the notes, and they stand in the request again only when it builds the request itself with them: at once
+when its first look at a request already reads the conversation (the request has then reached the threshold, or half of
+it with `Prune`), and else with a compaction, after `Prune` makes new notes, or when pictures are left out before a
+step. A copy that takes the run over asks for itself.
 
 | Lever | What it does |
 | --- | --- |
