@@ -314,7 +314,9 @@ type ContextRun interface {
 // History is the conversation of a run as its journal has it (FG26, FG27).
 type History struct {
 	Blocks []dialect.Block
-	Turns  []core.Turn // the turn of each block; what came before an answer belongs to the turn of that answer
+	// Turns has the turn of each block. What came before an answer belongs to the turn of that answer; the opening of a run, which
+	// stood there before the order, has turn 0.
+	Turns []core.Turn
 	// Changing has the calls that changed something or may have. Their results must not be replaced by a note that asks to
 	// run the call again.
 	Changing map[CallName]bool

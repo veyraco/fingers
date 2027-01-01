@@ -51,6 +51,7 @@ unpacked without a difference.
 | `Open.lost_part` | Not known whether entries were lost. A loss is then found only by what is left and by what the row of the run names |
 | `Answer.pool` | The engine knew of no pool. A run that is taken up starts as its manifest says |
 | `Open.start.private_read`, `hosts` | The run started without flags. Flags are only added (FG51) |
+| `Open.start.opening`, `opening_cut` | The run opened with its order alone |
 | `Answer.usage.ai_credits_milli` | Nobody said how many AI credits the step used. A zero that is there says that it used none |
 | `Results.results.aborted` | A tool gave the result. The engine marks each result that it wrote itself, and only the mark says so |
 | `Results.results.replaces` | The result replaces no other one and stays as any result does |
@@ -234,7 +235,7 @@ there are several, each of them says how many in `lines`, so a lost or repeated 
 
 | Type | Comes from | Holds |
 | --- | --- | --- |
-| `meta` | the header; kinds 1, 3, 6, 8, 10, 11 | What is not conversation: `open`, `results`, `flags`, `park`, `session` or `script_calls` |
+| `meta` | the header; kinds 1, 3, 6, 8, 10, 11 | What is not a message of the run: `open`, `results`, `flags`, `park`, `session` or `script_calls`. The `open` part of a first entry has the parts of the run's opening with their texts, earlier messages among them |
 | `message` | kinds 1 and 2 | The memory core, the order, and each answer of the model |
 | `tool_call` | kind 2 | One call. The answer marks its place with a part of the type `tool_call`, in the same order |
 | `tool_result` | kind 3 | One result. Kind 3 adds a `meta` line when flags or notices came with the results |
