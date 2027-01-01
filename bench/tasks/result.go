@@ -187,6 +187,9 @@ func printResult(w io.Writer, r result) {
 			verdict += " (the check of the work itself would not have passed)"
 		}
 	}
+	if len(r.LeftBehind) > 0 {
+		verdict += "; left behind: " + strings.Join(r.LeftBehind, ", ")
+	}
 	fmt.Fprintf(w, "%-28s cost %s, steps %s, %.1f s, cached %s, %s\n", r.ID, show(r.Cost), steps, r.Seconds, show(r.CachedShare), verdict)
 }
 

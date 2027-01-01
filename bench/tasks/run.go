@@ -32,7 +32,8 @@ type harness struct {
 	usage string
 	table prices
 	log   io.Writer // where the standard error of the command goes
-	// shared are the temporary folders of the machine, in which a run is looked at for what it left behind.
+	// shared are the temporary folders of the machine, in which a run is looked at for what it left behind. A program
+	// can write there by the full name, whatever TMPDIR says.
 	shared []string
 }
 
@@ -92,6 +93,11 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 	if tmp, err = filepath.Abs(tmp); err != nil { // the command runs in the folder of the job
 		return res, err
 	}
+	// The folders of the run are there by now, so that they do not count as left behind.
+	there, err := directlyIn(h.shared)
+	if err != nil {
+		return res, err
+	}
 	reportFile, sessionFile := filepath.Join(side, "report.json"), filepath.Join(side, "session.jsonl")
 	words := strings.NewReplacer("{order}", j.order(), "{session}", sessionFile, "{report}", reportFile)
 	argv := make([]string, len(h.argv))
@@ -121,6 +127,11 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 		return res, ctx.Err()
 	}
 	res.Exit = cmd.ProcessState.ExitCode()
+	now, nowErr := directlyIn(h.shared)
+	if nowErr != nil {
+		return res, nowErr
+	}
+	res.LeftBehind = newNames(there, now)
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) && !errors.Is(err, exec.ErrWaitDelay) && limited.Err() == nil {
 		return res, fmt.Errorf("the command: %w", err)
@@ -170,7 +181,44 @@ func (h harness) one(ctx context.Context, j *job, base string) (res result, err 
 	return res, nil
 }
 
-// namesShown is how many paths the reason of a job that left its folder names.
+// temporaryFolders are the temporary folders of the machine: the one of this process and /tmp, which programs name in
+// full.
+func temporaryFolders() []string {
+	return slices.Compact([]string{filepath.Clean(os.TempDir()), "/tmp"})
+}
+
+// directlyIn returns the paths of what lies directly in the folders, folder by folder and sorted in each. It reads the
+// names only. A folder that is not there holds nothing.
+func directlyIn(folders []string) ([]string, error) {
+	var out []string
+	for _, folder := range folders {
+		entries, err := os.ReadDir(folder)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("a temporary folder of the machine: %w", err)
+		}
+		for _, e := range entries {
+			out = append(out, filepath.Join(folder, e.Name()))
+		}
+	}
+	return out, nil
+}
+
+// newNames returns the names of at most namesShown paths of now that were not there before.
+func newNames(there, now []string) []string {
+	known := map[string]bool{}
+	for _, path := range there {
+		known[path] = true
+	}
+	var out []string
+	for _, path := range now {
+		if !known[path] && len(out) < namesShown {
+			out = append(out, shown(filepath.Base(path)))
+		}
+	}
+	return out
+}
+
+// namesShown is how many names a result gives of what was found, beside the folder of a job or left behind.
 const namesShown = 5
 
 // beside says what differs between two snapshots of what is around the folder of a job: every new, changed or gone
@@ -202,8 +250,7 @@ func beside(before, after map[string][]byte) []string {
 	return out
 }
 
-// fromWork writes a path below the base of a job as the command in its folder would. A name that could be read as
-// more than one name, or as more than a name, is quoted.
+// fromWork writes a path below the base of a job as the command in its folder would.
 func fromWork(name string) string {
 	rel, err := filepath.Rel("job/work", filepath.FromSlash(name))
 	if err != nil {
@@ -213,10 +260,15 @@ func fromWork(name string) string {
 	if strings.HasSuffix(name, "/") {
 		rel += "/"
 	}
-	if quoted := strconv.Quote(rel); quoted != `"`+rel+`"` || strings.Contains(rel, ", ") {
+	return shown(rel)
+}
+
+// shown quotes a name that could be read as more than one name, or as more than a name.
+func shown(name string) string {
+	if quoted := strconv.Quote(name); quoted != `"`+name+`"` || strings.Contains(name, ", ") {
 		return quoted
 	}
-	return rel
+	return name
 }
 
 // listed joins the first namesShown of what was found and counts the rest.
