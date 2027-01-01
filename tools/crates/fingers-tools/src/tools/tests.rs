@@ -17,7 +17,7 @@ use super::{cursor, disk};
 use crate::protocol::{SearchForm, SizeLimit, Status, ToolOutput, ToolRequest};
 use crate::search_format::{DEFAULT_MATCHES, FoundLine, MatchFormat, ResultLimit, format_matches};
 use crate::text::MAX_LINE_UNITS;
-use crate::{CancelToken, HostVariables, PathPolicy, Sink};
+use crate::{CancelToken, Guard, HostVariables, PathPolicy, Sink};
 
 const OUTSIDE: &str =
     include_str!("../../../../../conformance/texts/tools/common/path_outside_workspace.txt");
@@ -530,6 +530,7 @@ fn a_watcher_gets_the_output_while_it_comes() {
         &scratch.policy(),
         &scratch.home(),
         HostVariables::default(),
+        &Guard::default(),
         &cancel,
         &mut pieces,
     );
@@ -557,6 +558,7 @@ fn a_command_ends_with_its_call_whatever_happens() {
             &policy,
             &scratch.home(),
             HostVariables::default(),
+            &Guard::default(),
             &cancel,
             &mut Broken,
         );

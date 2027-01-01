@@ -41,8 +41,7 @@ use crate::guard::{Excess, Ticket};
 use crate::processes::{MARK, Mark};
 use crate::protocol::{Details, MAX_UPDATE_BYTES, Status, ToolOutput};
 use crate::text::{
-    Accumulator, NO_OUTPUT, ScriptNumber, TextLimits, append_status, fill, format_size, frozen,
-    shell_text,
+    Accumulator, NO_OUTPUT, ScriptNumber, TextLimits, append_status, fill, format_size, frozen, shell_text,
 };
 use crate::{Guard, HostVariables, Sink};
 
@@ -114,7 +113,10 @@ pub(super) fn run(
     }
     // Counted before the shell is taken back: until then the number of the group is ours.
     let left = match end {
-        End::Finished => group.left_running() * 0,
+        End::Finished => {
+            group.left_running();
+            0
+        }
         _ => 0,
     };
     let exit_code = group.wait();

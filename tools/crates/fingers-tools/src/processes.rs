@@ -47,10 +47,7 @@ impl Mark {
             .flatten()
             .filter_map(|entry| entry.file_name().to_str()?.parse::<i32>().ok())
             .filter(|&pid| pid > 1 && pid != own)
-            .filter(|&pid| {
-                running_group(pid)
-                    .is_some_and(|of_pid| group == Some(of_pid) || self.is_on(pid))
-            })
+            .filter(|&pid| running_group(pid).is_some_and(|of_pid| group == Some(of_pid) || self.is_on(pid)))
             .collect()
     }
 
@@ -133,6 +130,12 @@ pub(crate) fn field(path: &str, name: &str) -> u64 {
         return 0;
     };
     text.lines()
-        .find_map(|line| line.strip_prefix(name)?.split_ascii_whitespace().next()?.parse().ok())
+        .find_map(|line| {
+            line.strip_prefix(name)?
+                .split_ascii_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        })
         .unwrap_or(0)
 }

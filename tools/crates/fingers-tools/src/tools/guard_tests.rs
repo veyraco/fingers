@@ -14,9 +14,7 @@ use serde_json::{Value, json};
 
 use super::scratch::{NoSink, Scratch};
 use crate::protocol::{Status, ToolOutput};
-use crate::{
-    CancelToken, DiskLimit, Guard, GuardLimits, HostVariables, MemoryFloor, Meter, Space,
-};
+use crate::{CancelToken, DiskLimit, Guard, GuardLimits, HostVariables, MemoryFloor, Meter, Space};
 
 const MEMORY_ENDED: &str = "The command used too much memory and was ended.";
 const DISK_ENDED: &str = "The disk was nearly full and the command was ended.";
@@ -106,7 +104,11 @@ fn a_command_that_ended_by_itself_leaves_its_processes_and_says_how_many() {
     );
     let pids = [number(&scratch, "child"), number(&scratch, "second")];
     assert_eq!(output.status, Status::Ok);
-    assert!(output.text.ends_with(&format!("{STILL_RUNNING}2")), "{}", output.text);
+    assert!(
+        output.text.ends_with(&format!("{STILL_RUNNING}2")),
+        "{}",
+        output.text
+    );
     assert!(pids.into_iter().all(runs));
 
     // Another call, with another mark, ends by time: what the first one left is not its business.
@@ -125,8 +127,7 @@ fn a_command_gets_the_id_of_its_call_and_no_host_variable_takes_its_place() {
     let request = scratch.request("bash", json!({"command": "printf %s \"$VEYRA_CALL\""}));
     let variables = HostVariables::new([("VEYRA_CALL", "other")]).unwrap();
     let cancel = CancelToken::new();
-    let output =
-        Guard::default().run(&request, &scratch.policy(), variables, &cancel, &mut NoSink);
+    let output = Guard::default().run(&request, &scratch.policy(), variables, &cancel, &mut NoSink);
     assert_eq!(output.text, request.id.as_str());
 }
 
@@ -196,7 +197,7 @@ struct Armed {
 impl Armed {
     fn take(left: &AtomicU32) -> Option<Space> {
         let full = left
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
             .is_ok();
         let free = if full { 0 } else { 100 };
         Some(Space { total: 100, free })

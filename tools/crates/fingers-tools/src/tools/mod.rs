@@ -17,12 +17,12 @@ mod disk;
 mod edit;
 mod find;
 mod grep;
+#[cfg(test)]
+mod guard_tests;
 mod image;
 mod lock;
 mod ls;
 mod read;
-#[cfg(test)]
-mod guard_tests;
 #[cfg(test)]
 mod scratch;
 mod stop;

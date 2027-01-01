@@ -162,7 +162,15 @@ impl Scratch {
     ) -> ToolOutput {
         let variables = HostVariables::default();
         let guard = Guard::default();
-        super::run(request, policy, &self.home(), variables, &guard, cancel, &mut NoSink)
+        super::run(
+            request,
+            policy,
+            &self.home(),
+            variables,
+            &guard,
+            cancel,
+            &mut NoSink,
+        )
     }
 
     /// Runs a call of `bash` for a host that sets these variables.
