@@ -111,6 +111,11 @@ func joinOpen(lines []recordLine) (proto.Message, error) {
 	}
 	m.Start = &journalv1.StartContext{
 		MemoryLate: p.Start.MemoryLate, GapSeconds: p.Start.GapSeconds, PrivateRead: p.Start.PrivateRead, Hosts: p.Start.Hosts,
+		OpeningCut: p.Start.OpeningCut,
+	}
+	for _, o := range p.Start.Opening {
+		m.Start.Opening = append(m.Start.Opening,
+			&journalv1.OpeningPart{Kind: o.Kind, Role: o.Role, Label: o.Label, Text: []byte(o.Text)})
 	}
 	for i := range lines[1:] {
 		message := orEmpty(lines[1+i].Message)

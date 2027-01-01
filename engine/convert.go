@@ -145,6 +145,30 @@ func messageBlock(kind dialect.BlockKind, text []byte, parts []dialect.ContentPa
 	return dialect.Block{Kind: kind, Text: text}
 }
 
+// openingBody is the parts of an opening as the start entry keeps them.
+func openingBody(parts []port.OpeningPart) []*journalv1.OpeningPart {
+	var out []*journalv1.OpeningPart
+	for _, p := range parts {
+		out = append(out, &journalv1.OpeningPart{Kind: uint32(p.Kind), Role: uint32(p.Role), Label: uint32(p.Label), Text: p.Text})
+	}
+	return out
+}
+
+// openingBlock returns the block of what stood before the run, from its start entry. Only
+// this block comes of it: no card, no yes, no turn and no count is read from these parts.
+func openingBlock(start *journalv1.StartContext) (dialect.Block, bool) {
+	var parts []port.OpeningPart
+	for _, p := range start.GetOpening() {
+		parts = append(parts, port.OpeningPart{
+			Kind: port.OpeningKind(p.GetKind()), Role: port.OpeningRole(p.GetRole()), Label: port.TrustLabel(p.GetLabel()), Text: p.GetText(),
+		})
+	}
+	if len(parts) == 0 && !start.GetOpeningCut() {
+		return dialect.Block{}, false
+	}
+	return prompt.Opening(parts, start.GetOpeningCut()), true
+}
+
 // resultBody is one result in journal write 2.
 func resultBody(r *callResult) *journalv1.CallResult {
 	out := &journalv1.CallResult{
@@ -354,6 +378,9 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			}
 			p.begun, p.core = true, start.GetMemoryCore()
 			p.flag(start.GetPrivateRead(), start.GetHosts())
+			if b, ok := openingBlock(start); ok {
+				add(0, b) // it was said before the job: a compaction may take it alone
+			}
 			if start.GetMemoryLate() {
 				add(next, prompt.MemoryLate())
 			}
