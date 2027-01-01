@@ -179,7 +179,7 @@ func (h *held) Totals() *journalv1.Totals {
 	out := &journalv1.Totals{}
 	var changing map[uint32]bool // the changing calls of the last answer
 	for _, e := range h.entries {
-		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindCompacted {
+		if e.Kind != journal.KindAnswer && e.Kind != journal.KindResults && e.Kind != journal.KindCompacted && e.Kind != journal.KindWithdrawn {
 			continue
 		}
 		body, err := journal.DecodeBody(e.Kind, e.Body)
@@ -195,6 +195,12 @@ func (h *held) Totals() *journalv1.Totals {
 				out.CacheWrite += u.GetCacheWrite()
 				out.Output += u.GetOutput()
 			}
+		case *journalv1.Withdrawn: // no turn, and its tokens count
+			u := m.GetCall().GetUsage()
+			out.Input += u.GetInput()
+			out.CachedInput += u.GetCachedInput()
+			out.CacheWrite += u.GetCacheWrite()
+			out.Output += u.GetOutput()
 		case *journalv1.Answer:
 			if m.GetHostMove() == 0 { // the calls of the host are no turn of a model
 				out.Turns++

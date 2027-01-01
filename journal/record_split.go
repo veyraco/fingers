@@ -48,6 +48,14 @@ func split(body proto.Message) []recordLine {
 				}
 			}),
 		}}}
+	case *journalv1.Withdrawn:
+		part := &withdrawnPart{Turn: m.GetTurn()}
+		if c := m.GetCall(); c != nil {
+			part.Call = &modelCallPart{
+				Call: uuidText(c.GetCallId()), Connection: uuidText(c.GetConnectionId()), Model: c.GetModel(), Usage: splitUsage(c.GetUsage()),
+			}
+		}
+		return []recordLine{{Type: lineMeta, Withdrawn: part}}
 	case *journalv1.Move:
 		return []recordLine{{Type: lineMeta, Move: &movePart{
 			Number: m.GetNumber(),

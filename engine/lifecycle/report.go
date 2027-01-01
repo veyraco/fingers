@@ -29,7 +29,7 @@ func report(entries []journal.Entry) *journalv1.RunReport {
 	out := &journalv1.RunReport{}
 	for _, e := range entries {
 		switch e.Kind {
-		case journal.KindAnswer, journal.KindCompacted, journal.KindScriptCalls:
+		case journal.KindAnswer, journal.KindCompacted, journal.KindScriptCalls, journal.KindWithdrawn:
 		default:
 			continue
 		}
@@ -49,6 +49,9 @@ func report(entries []journal.Entry) *journalv1.RunReport {
 					t.tool(call)
 				}
 			}
+		case *journalv1.Withdrawn: // a call of the model, and no turn
+			c := m.GetCall()
+			t.model(c.GetConnectionId(), c.GetModel(), c.GetUsage())
 		case *journalv1.Compacted:
 			for _, c := range m.GetCalls() {
 				t.model(c.GetConnectionId(), c.GetModel(), c.GetUsage())

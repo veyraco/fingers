@@ -29,13 +29,7 @@ func answerBody(turn core.Turn, a *answer, call core.CallID, c port.ConnectionRe
 	out := &journalv1.Answer{
 		Turn: uint32(turn), CallId: call[:], ConnectionId: c.Connection[:], Model: a.author.Model, Family: a.author.Family,
 		ThinkingLevel: a.author.Reasoning, StopReason: uint32(a.stop), Notices: notices,
-		Usage: &journalv1.Usage{
-			Input: a.usage.Input, CachedInput: a.usage.CachedInput, CacheWrite: a.usage.CacheWrite, Output: a.usage.Output,
-			Estimated: a.usage.Estimated, CacheWriteLong: a.counted.CacheWriteLong, Reasoning: a.counted.Reasoning,
-		},
-	}
-	if credits := a.usage.AICredits; credits.Known {
-		out.Usage.AiCreditsMilli = &credits.Milli
+		Usage: usageBody(a),
 	}
 	number := uint32(0)
 	for _, p := range a.parts {
@@ -66,6 +60,18 @@ func answerBody(turn core.Turn, a *answer, call core.CallID, c port.ConnectionRe
 		out.Parts = append(out.Parts, part)
 	}
 	return out
+}
+
+// usageBody is what an answer used, as the journal holds it.
+func usageBody(a *answer) *journalv1.Usage {
+	u := &journalv1.Usage{
+		Input: a.usage.Input, CachedInput: a.usage.CachedInput, CacheWrite: a.usage.CacheWrite, Output: a.usage.Output,
+		Estimated: a.usage.Estimated, CacheWriteLong: a.counted.CacheWriteLong, Reasoning: a.counted.Reasoning,
+	}
+	if credits := a.usage.AICredits; credits.Known {
+		u.AiCreditsMilli = &credits.Milli
+	}
+	return u
 }
 
 // answerOf reads an answer back.
@@ -362,6 +368,10 @@ func history(entries []journal.Entry, get load) (*past, error) {
 		if err != nil {
 			return nil, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
 		}
+		if w, ok := body.(*journalv1.Withdrawn); ok { // it counts, and for the rest it is as if it were not there
+			spent(p.totals, []*journalv1.ModelCall{w.GetCall()})
+			continue
+		}
 		before := p.endedIn // of the entry before, whatever it is
 		p.ended, p.endedIn = e.Kind, e.Pos.Epoch
 		open, _ := body.(*journalv1.Open)
@@ -626,7 +636,8 @@ func count(t *journalv1.Totals, a *answer) {
 	t.Output += a.usage.Output
 }
 
-// spent adds what the model calls of a compaction used. They are no turns of the run. The numbers are for the record and the
+// spent adds what model calls used that are no turns of the run: those of a compaction, and an answer that was thrown
+// away. The numbers are for the record and the
 // report of the run: nothing is billed from them.
 func spent(t *journalv1.Totals, calls []*journalv1.ModelCall) {
 	for _, c := range calls {

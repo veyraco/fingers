@@ -28,6 +28,14 @@ type reply struct {
 	stream port.StepStream // nil when the step failed before it answered
 	reader dialect.StreamReader
 	left   []string // what Event.LeftOut says about the request of this step
+	sent   sent
+}
+
+// sent is where the request of a model step went. The run may go on to another connection before the answer is taken
+// back.
+type sent struct {
+	conn  port.ConnectionRef
+	model string
 }
 
 // answer is one answer of the model while its turn lasts.
@@ -45,6 +53,7 @@ type answer struct {
 	have     map[uint16]bool // the calls that got their result before the run was resumed, by number
 	begun    bool            // the events know the message
 	left     []string        // the settings that the request of the step went without (Event.LeftOut)
+	sent     sent            // where the request of the step went
 	host     uint32          // not zero: no model gave the answer; the number of the host's move
 	bytes    int
 	at       []int  // the place in parts of each call, by the index the reader gave it

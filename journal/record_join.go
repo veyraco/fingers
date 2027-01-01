@@ -63,6 +63,17 @@ func joinBody(lines []recordLine) (proto.Message, error) {
 			Files: p.Files,
 			Calls: calls,
 		}, nil
+	case KindWithdrawn:
+		p := orEmpty(lines[0].Withdrawn)
+		out := &journalv1.Withdrawn{Turn: p.Turn}
+		if p.Call != nil {
+			call, err := joinModelCall(*p.Call)
+			if err != nil {
+				return nil, err
+			}
+			out.Call = call
+		}
+		return out, nil
 	case KindMove:
 		p := orEmpty(lines[0].Move)
 		return &journalv1.Move{

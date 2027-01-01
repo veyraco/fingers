@@ -166,6 +166,7 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 		return r, err
 	}
 	r.stream, r.reader = stream, a.prefix.Family.NewReader(a.model)
+	r.sent = sent{conn: a.conn, model: a.model.Model}
 	return r, nil
 }
 

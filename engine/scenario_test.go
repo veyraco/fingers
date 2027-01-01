@@ -423,6 +423,7 @@ func (h *session) unasked(ctx context.Context) string {
 
 func (h *session) again(context.Context, error, int) (bool, error) { return false, nil }
 func (h *session) overflowed(*answer) bool                         { return false }
+func (h *session) withdrawn(*answer) error                         { return nil }
 
 func (h *session) record(_ context.Context, a *answer, _ []toolcall.Planned) error {
 	a.recorded = true
