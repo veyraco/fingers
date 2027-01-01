@@ -369,6 +369,22 @@ func TestBrokenStream(t *testing.T) {
 			}
 		})
 	})
+	t.Run("the account is used up", func(t *testing.T) {
+		play(t, 2, time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
+			ends := r.withdrawn()
+			r.add("a", 1, Hooks{})
+			j := r.place(nil)
+			broken := r.says("Half", "set>a")
+			broken.Break = port.ErrCapReached{Started: true}
+			check(r.script.Add(broken))
+			return func() {
+				j.parked(core.ParkModelConnection)
+				if *ends != 1 || r.count("call") != 0 || r.count("journal answer") != 0 {
+					t.Errorf("%d answers withdrawn: %q", *ends, r.log)
+				}
+			}
+		})
+	})
 	t.Run("the thrown away tokens use up the budget", func(t *testing.T) {
 		play(t, 3, 2*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
 			check(r.limits.Set(r.org, port.LimitTokens, 100, 1, 1)) // 110 for each answer

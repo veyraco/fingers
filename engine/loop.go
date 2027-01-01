@@ -423,10 +423,10 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 			case a.fault == nil && l.h.overflowed(a):
 				a.fault = port.ErrTooLong{Started: true}
 				err = a.fault
-			case a.fault != nil && (!a.begun || isTooLong(a.fault)):
-				err = a.fault
-			case isA[port.ErrRenewed](a.fault): // an answer that had begun is not asked for again
+			case a.fault != nil && a.begun && isA[port.ErrRenewed](a.fault): // no second request under a renewed credential
 				a.fault = port.ErrAuthFailed{Started: true}
+			case a.fault != nil && (!a.begun || !errors.Is(a.fault, errAnswerSize)): // an answer too large would be so again
+				err = a.fault
 			}
 		}
 		if why := l.halt.err(); why != nil {
@@ -457,6 +457,8 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 		if again {
 			var failure error
 			if again, failure = l.h.again(ctx, err, try+1); failure != nil {
+				// The tries are over, the run parks or a person stopped it in a wait: a broken answer goes with it.
+				l.withdraw(a, err)
 				if l.halt.why() != notHalted {
 					continue
 				}
@@ -465,15 +467,23 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 		}
 		switch {
 		case again:
-			if a.begun { // the answer is thrown away
-				l.close(a, dialect.StopWindow, err)
-			}
+			l.withdraw(a, err)
 		case r.stream == nil: // it never came to an answer
 			return nil, err
 		default:
 			l.finish(a)
 			return a, nil
 		}
+	}
+}
+
+// withdraw takes back an answer that had begun and is thrown away: its message ends with StopWindow and the fault, which
+// tells whoever showed its text that the text does not count. Nothing of it is written to the journal, no call of it runs and
+// no later request holds it (FG31). The step that broke was counted where it was made, and the next try says by its number
+// that it is a repeat. Without a begun answer it does nothing.
+func (l *loop) withdraw(a *answer, why error) {
+	if a.begun {
+		l.close(a, dialect.StopWindow, why)
 	}
 }
 
