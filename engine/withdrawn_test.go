@@ -66,7 +66,8 @@ func TestWithdrawnAnswersAreCounted(t *testing.T) {
 	})
 }
 
-// A copy that takes the run over behind a withdrawn answer counts it once.
+// A copy that takes the run over behind a withdrawn answer counts it once. The copy before dies between the entry and the
+// record of the step, which may be lost (port.StepSink); the totals have the tokens from the entry.
 func TestWithdrawnAnswerAndTakeover(t *testing.T) {
 	play(t, 3, 10*time.Minute, []fake.Tool{sets(0)}, func(r *rig) func() {
 		r.add("a", 1, Hooks{Context: quitting{wait: time.Second, at: 5}})
@@ -76,9 +77,14 @@ func TestWithdrawnAnswerAndTakeover(t *testing.T) {
 		check(r.script.Add(r.brokenAnswer("set>a"), r.says(allDone)))
 		return func() {
 			j.ended(core.OutcomeFinished)
-			totals, all, thrown, turns, repeated := r.counted(j)
-			if turns != 1 || repeated != 1 || thrown == 0 || totals.GetTurns() != 1 || totals.GetInput() != all {
-				t.Errorf("%d turns, %d repeated, totals %v, the records count %d: %s", turns, repeated, totals, all, j.kinds())
+			if got := j.kinds(); got != "open withdrawn open answer close" {
+				t.Fatalf("the journal is %s", got)
+			}
+			entry := must(journal.DecodeBody(journal.KindWithdrawn, j.entries()[1].Body)).(*journalv1.Withdrawn)
+			thrown := entry.GetCall().GetUsage().GetInput()
+			totals, all, _, turns, repeated := r.counted(j)
+			if turns != 1 || repeated != 0 || thrown == 0 || totals.GetTurns() != 1 || totals.GetInput() != all+thrown {
+				t.Errorf("%d turns, %d repeated, totals %v, the records count %d and the entry %d", turns, repeated, totals, all, thrown)
 			}
 		}
 	})
