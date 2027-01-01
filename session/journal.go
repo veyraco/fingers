@@ -251,7 +251,7 @@ func (x *exporter) entry(ctx context.Context, kind journal.Kind, plain []byte) e
 			return err
 		}
 		return x.move(&m)
-	case journal.KindFlags, journal.KindPark, journal.KindClose, journal.KindScriptCalls:
+	case journal.KindFlags, journal.KindPark, journal.KindClose, journal.KindScriptCalls, journal.KindWithdrawn:
 		return nil // the model never saw them
 	}
 	return fmt.Errorf("unknown kind %d", kind)
