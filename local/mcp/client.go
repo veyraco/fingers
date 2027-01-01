@@ -223,7 +223,7 @@ func (s *Servers) add(ctx context.Context, e Server) error {
 	for _, tool := range tools {
 		name := "mcp__" + e.Name + "__" + unusable.ReplaceAllString(tool.Name, "_")
 		if other, ok := theirs[name]; ok {
-			return fmt.Errorf("its tools %q and %q would both be called %s", cut(other, 80), cut(tool.Name, 80), name)
+			return fmt.Errorf("its tools %q and %q would both be called %s", s.clean(other, 80), s.clean(tool.Name, 80), name)
 		}
 		theirs[name] = tool.Name
 		input, err := s.input(tool.Schema)
