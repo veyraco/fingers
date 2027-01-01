@@ -8,7 +8,7 @@
 FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
 
 RUN apt-get update \
-	&& apt-get install --yes --no-install-recommends ca-certificates python3 \
+	&& apt-get install --yes --no-install-recommends ca-certificates python3 rustc \
 	&& rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --uid 10001 bench

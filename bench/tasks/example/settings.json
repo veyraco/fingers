@@ -11,8 +11,7 @@
       "window": 1000000,
       "max_output": 32000,
       "adaptive_thinking": true,
-      "effort": "medium",
-      "reasoning": "on"
+      "effort": "medium"
     }
   ]
 }

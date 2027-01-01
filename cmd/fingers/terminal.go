@@ -350,7 +350,7 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 	if err != nil {
 		return nil, nil, err
 	}
-	if t, err = p.openTalk(link, rpc.Configure{Workspace: cfg.WorkDir}, cfg, m, false); err != nil {
+	if t, err = p.openTalk(link, rpc.Configure{Workspace: cfg.WorkDir, ThinkingLevel: m.Effort}, cfg, m, false); err != nil {
 		return nil, nil, err
 	}
 	t.texts, t.hide, end = []string{system}, link.hide, t.Close
