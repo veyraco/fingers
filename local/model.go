@@ -24,6 +24,7 @@ import (
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/anthropic"
 	"github.com/veyraco/fingers/dialect/openaichat"
+	"github.com/veyraco/fingers/dialect/openairesponses"
 	"github.com/veyraco/fingers/port"
 )
 
@@ -43,7 +44,7 @@ const (
 // Connection is one model of one provider (GR76). It holds the name of the variable with the key and
 // never the key.
 type Connection struct {
-	// Family is the request family: dialect.OpenAIChat or dialect.AnthropicMessages.
+	// Family is the request family: dialect.OpenAIChat, dialect.AnthropicMessages or openairesponses.Name.
 	Family string
 	// BaseURL is the address of the provider, without the path of the family:
 	// "https://api.openai.com/v1" or "https://api.anthropic.com". It is an https address, or an http
@@ -130,8 +131,22 @@ func providerOf(family string) (p provider, ok bool) {
 			key:    func(h http.Header, key string) { h.Set("X-Api-Key", key) },
 			image:  imageMark{[]byte(`"source":{"type":"base64",`), []byte(`"data":"`)},
 		}, true
+	case openairesponses.Name:
+		return provider{
+			family: openairesponses.Family{},
+			path:   "/responses",
+			key:    func(h http.Header, key string) { h.Set("Authorization", "Bearer "+key) },
+			image:  imageMark{[]byte(`"image_url":"data:`), []byte(`;base64,`)},
+		}, true
 	}
 	return provider{}, false
+}
+
+// limited returns the record with the largest output that this request states, so that a reader that holds an answer to
+// it itself (dialect.Switches) holds it to the same number.
+func limited(m dialect.ModelRecord, maxOutput uint32) dialect.ModelRecord {
+	m.MaxOutput = maxOutput
+	return m
 }
 
 // Step implements port.ModelStepper.
@@ -217,8 +232,9 @@ func (m *modelStepper) Step(ctx context.Context, req port.StepRequest) (port.Ste
 		return nil, failure(ctx, answer, conn.KeyEnv)
 	}
 	return &stream{
-		ctx: ctx, cancel: cancel, body: answer.Body, reader: p.family.NewReader(conn.Record), size: size,
-		learn: func(tokens int) { m.tokens.Learn(alias, size.text, tokens) },
+		ctx: ctx, cancel: cancel, body: answer.Body, size: size,
+		reader: p.family.NewReader(limited(conn.Record, options.MaxOutput)),
+		learn:  func(tokens int) { m.tokens.Learn(alias, size.text, tokens) },
 	}, nil
 }
 
