@@ -99,7 +99,9 @@ func TestARenewedCredentialIsRepeatedOnce(t *testing.T) {
 	}{
 		"once":                {script: []fake.Answer{renewed, {Parts: []fake.Part{fake.Text(allDone)}}}, steps: 2},
 		"twice":               {script: []fake.Answer{renewed, renewed, renewed}, parks: true, steps: 2},
-		"after the beginning": {script: []fake.Answer{{Refuse: port.ErrRenewed{Started: true}}, renewed}, parks: true, steps: 1},
+		"after the beginning": {script: []fake.Answer{
+			{Parts: []fake.Part{fake.Text("half")}, Break: port.ErrRenewed{Started: true}}, renewed,
+		}, parks: true, steps: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			play(t, 2, time.Minute, nil, func(r *rig) func() {
