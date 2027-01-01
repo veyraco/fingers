@@ -201,7 +201,7 @@ func TestARouteWithoutEffort(t *testing.T) {
 					j.ended(core.OutcomeFinished)
 					requests := r.script.Requests()
 					if got := efforts(requests); !slices.Equal(got, []string{"", "", ""}) {
-						t.Fatalf("the efforts are %q, want none", got)
+						t.Errorf("the efforts are %q, want none", got)
 					}
 					want := map[string]string{}
 					for i, level := range c.left {

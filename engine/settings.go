@@ -14,9 +14,22 @@ import (
 // and the route of its model does not take one.
 const OutputForm = "output_form"
 
-// effort is the reasoning effort of the step that is sent now: that of the manifest, and from the moment the work was given
-// back to the model, its effort after a return. Empty leaves it to the provider. The model is the same in both.
+// ReasoningEffort is what Event.LeftOut names when the manifest had a level of reasoning effort for a step and the route
+// of its model takes none (dialect.Switches.NoEffort).
+const ReasoningEffort = "effort"
+
+// effort is the reasoning effort of the step that is sent now, and so what its answer records. A level that is not sent is
+// not named: on a route that takes none it is empty, whatever the manifest has. Empty leaves it to the provider.
 func (a *actor) effort() string {
+	if a.model.Switches.NoEffort {
+		return ""
+	}
+	return a.dueEffort()
+}
+
+// dueEffort is the level that the manifest has for the step that is sent now: its effort, and from the moment the work was
+// given back to the model, its effort after a return. The model is the same in both.
+func (a *actor) dueEffort() string {
 	s := a.rc.Manifest.Doc.RunSettings()
 	if a.returned && s.EffortAfterReturn != "" {
 		return s.EffortAfterReturn
@@ -35,6 +48,16 @@ func (a *actor) stepLimit() int {
 		most = int(n)
 	}
 	return most
+}
+
+// fit puts on a step the settings that the route of its model takes. It returns what Event.LeftOut says: the settings
+// that the step was due and goes without. The level of effort is not put here, effort has it.
+func (a *actor) fit(o *dialect.StepOptions) []string {
+	left := a.form(o)
+	if a.model.Switches.NoEffort && a.dueEffort() != "" {
+		left = append(left, ReasoningEffort)
+	}
+	return left
 }
 
 // form puts the form of the final answer on a step that may call no tool, and on no other: a form rules every text of the
