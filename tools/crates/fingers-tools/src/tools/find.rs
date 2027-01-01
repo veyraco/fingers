@@ -26,11 +26,13 @@ pub(super) fn run(args: &FindArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
     let pattern = Pattern::new(args.pattern, &start.named)
         .map_err(|error| Failure::Told(format!("[fd error]: {error}")))?;
     let in_repository = start.real.ancestors().any(|folder| folder.join(".git").exists());
+    // An empty cursor is none.
+    let after = args.after.filter(|after| !after.is_empty());
     let options = WalkOptions {
         own_ignore_file: ".fdignore",
         require_git: in_repository,
         overrides: Override::empty(),
-        after: args.after.map(str::to_owned),
+        after: after.map(str::to_owned),
     };
 
     let mut stopped = Ok(());
@@ -44,7 +46,7 @@ pub(super) fn run(args: &FindArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
         .filter(|entry| entry.depth() > 0)
         .filter_map(|entry| {
             let path = below(&start.real, entry.path());
-            let is_behind = args.after.is_none_or(|row| cursor::compare(path, row).is_gt());
+            let is_behind = after.is_none_or(|row| cursor::compare(path, row).is_gt());
             (is_behind && pattern.matches(path)).then(|| {
                 let slash = if is_folder(&entry) { "/" } else { "" };
                 format!("{}{slash}", path.display())
@@ -53,7 +55,7 @@ pub(super) fn run(args: &FindArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
     let limit = ResultLimit::new(args.limit, DEFAULT_PATHS);
     let found = format_paths(limit, site.request.limits.max_bytes.get() as usize, paths);
     stopped?;
-    Ok(page(found, args.after))
+    Ok(page(found, after))
 }
 
 /// A pattern of `find`.

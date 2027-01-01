@@ -41,7 +41,7 @@ differ from the legacy result **on purpose**. A difference that is not listed he
 | DV-74 | FX-134 |
 
 DV-23 to DV-29, DV-41, DV-43 to DV-45, DV-47 to DV-49 and DV-55 to DV-61 were not used and stay unused (GR666). A
-later range starts at DV-74, in the same way.
+later range starts at DV-75, in the same way.
 
 | Id | Deviation | Decision |
 | --- | --- | --- |
@@ -966,7 +966,9 @@ FX-31.
 - The order of paths is the one of the walk, part by part of a path and not by its bytes.
 - A page that is full, in results or in bytes, ends the search. The notice says `At least N` and how the next page is asked
   for, in place of the legacy notice that names twice the limit. With a cursor and nothing behind it the answer is
-  `No more results`.
+  `No more results`. An empty `after` is no cursor.
+- A cursor of `grep` without a line number is refused (`engine/grep_bad_cursor.txt`): read as a path alone, it would pass
+  over matches that no page has shown.
 - The schemas of the three tools name `after` (`engine/grep_schema.json`, `find_schema.json`, `ls_schema.json`).
 - A pattern of `grep` that does not parse, and would run as plain text, is answered with the error and the advice to set
   `literal: true`.

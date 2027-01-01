@@ -31,6 +31,9 @@ const MAX_PROBLEMS: usize = 20;
 /// What a pattern that does not parse is answered with, besides the error: how to search for the text itself.
 const LITERAL_HINT: &str = include_str!("../../../../../conformance/texts/engine/grep_literal_hint.txt");
 
+/// What a cursor without a line number is answered with.
+const BAD_CURSOR: &str = include_str!("../../../../../conformance/texts/engine/grep_bad_cursor.txt");
+
 pub(super) fn run(args: &GrepArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Failure> {
     let start = site.start(args.path)?;
     let Ok(found) = start.real.metadata() else {
@@ -42,6 +45,12 @@ pub(super) fn run(args: &GrepArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
     };
     // The recorded answers begin with the name of the program that the old tool called.
     let matcher = matcher(args).map_err(|error| Failure::Told(bad_pattern(args, &error)))?;
+    // An empty cursor is none. One without a line would pass over matches that no page has shown.
+    let after = args.after.filter(|after| !after.is_empty());
+    let cursor = match after {
+        Some(row) => Some(cursor::path_and_line(row).ok_or_else(|| Failure::Told(BAD_CURSOR.to_owned()))?),
+        None => None,
+    };
     let limits = &site.request.limits;
     let format = MatchFormat {
         form: site.request.search_form,
@@ -63,7 +72,7 @@ pub(super) fn run(args: &GrepArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
         list: MatchList::new(format),
         is_complete: false,
         problems: Vec::new(),
-        after: args.after.map(cursor::path_and_line),
+        after: cursor,
         context: context as u64,
     };
     if found.is_dir() {
@@ -74,10 +83,10 @@ pub(super) fn run(args: &GrepArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
         let name = start.named.file_name().unwrap_or_default().to_string_lossy();
         let file = open(&start.real, OFlags::RDONLY);
         // The rows of a search in one file are all of it, so the line of the cursor says where to go on.
-        let shown = search.after.map(|(_, line)| line.unwrap_or(u64::MAX));
+        let shown = search.after.map(|(_, line)| line);
         search.file(&mut searcher.build(), file, &name, shown)?;
     }
-    search.finish(args.after)
+    search.finish(after)
 }
 
 fn matcher(args: &GrepArgs<'_>) -> Result<RegexMatcher, grep_regex::Error> {
@@ -136,7 +145,7 @@ struct Search<'a> {
     /// What could not be read, one line for each.
     problems: Vec<String>,
     /// The cursor: the file and the line of the last match that was shown.
-    after: Option<(&'a str, Option<u64>)>,
+    after: Option<(&'a str, u64)>,
     /// The lines around a match that the searcher hands over.
     context: u64,
 }
@@ -165,7 +174,7 @@ impl Search<'_> {
                     let shown = match self.after {
                         Some((row, line)) => match cursor::compare(path, row) {
                             Ordering::Less => continue,
-                            Ordering::Equal => Some(line.unwrap_or(u64::MAX)),
+                            Ordering::Equal => Some(line),
                             Ordering::Greater => None,
                         },
                         None => None,

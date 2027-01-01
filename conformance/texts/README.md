@@ -99,6 +99,7 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/compaction_plan.txt` | The plan of the job, behind the summary of a compaction | none, GR658 |
 | `engine/compaction_open_points.txt` | What the last check of the result found missing, behind the summary; one line for each point | none, GR658 |
 | `engine/grep_literal_hint.txt` | Second line of the error for a pattern of `grep` that would run as plain text | DV-74 |
+| `engine/grep_bad_cursor.txt` | The error for a cursor `after` of `grep` without a line number | DV-74 |
 | `engine/more_matches.txt` | The notice of a page of `grep` that has a next one; `{{count}}` matches are known | DV-74 |
 | `engine/more_results.txt` | The same for `find` | DV-74 |
 | `engine/more_entries.txt` | The same for `ls` | DV-74 |

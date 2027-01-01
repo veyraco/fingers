@@ -38,13 +38,8 @@ pub(super) fn is_passed_folder(folder: &Path, row: &str) -> bool {
     compare(folder, row).is_lt() && !holds_row()
 }
 
-/// The path and the line of a row of `grep`, written `path:line`. A row without a number means the whole file.
-pub(super) fn path_and_line(row: &str) -> (&str, Option<u64>) {
-    match row.rsplit_once(':') {
-        Some((path, line)) => match line.parse() {
-            Ok(line) => (path, Some(line)),
-            Err(_) => (row, None),
-        },
-        None => (row, None),
-    }
+/// The path and the line of a cursor of `grep`, written `path:line`. `None` for a row without a line number.
+pub(super) fn path_and_line(row: &str) -> Option<(&str, u64)> {
+    let (path, line) = row.rsplit_once(':')?;
+    Some((path, line.parse().ok()?))
 }

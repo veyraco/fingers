@@ -669,7 +669,10 @@ fn a_cursor_of_grep_without_a_line_is_refused() {
         for path in [".", "a.txt"] {
             let args = json!({"pattern": "hit", "path": path, "after": row});
             let refused = error_of(scratch.run("grep", args));
-            assert_eq!(refused, "`after` must be path:line of the last match shown.", "{row} {path}");
+            assert_eq!(
+                refused, "`after` must be path:line of the last match shown.",
+                "{row} {path}"
+            );
         }
     }
 }

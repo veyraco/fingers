@@ -2554,6 +2554,17 @@
    "sha256": "f714d00daff1f819274e2c4e00f152ad4217615cfd16fa6fe1267cecc10f4e42"
   },
   {
+   "file": "engine/grep_bad_cursor.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "A cursor of grep without a line number (DV-74).",
+   "bytes": 50,
+   "sha256": "536b739755539a34e89cf8db097f21eb9e7bb9a38f0b17737e6db582bb96b232"
+  },
+  {
    "file": "engine/grep_literal_hint.txt",
    "source": null,
    "decision": "TS7",

@@ -41,7 +41,9 @@ pub(super) fn run(args: &LsArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fail
     let mut entries = entries_of(&folder, site, &path.named)?;
     let order = Order::new();
     entries.sort_by(|a, b| order.compare((&a.key, &a.text), (&b.key, &b.text)));
-    if let Some(row) = args.after {
+    // An empty cursor is none.
+    let after = args.after.filter(|after| !after.is_empty());
+    if let Some(row) = after {
         let name = row.trim_end_matches('/');
         let key = name.to_lowercase();
         entries.retain(|entry| order.compare((&entry.key, &entry.text), (&key, name)).is_gt());
@@ -68,7 +70,7 @@ pub(super) fn run(args: &LsArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fail
         shown,
     );
     stopped?;
-    Ok(page(found, args.after))
+    Ok(page(found, after))
 }
 
 fn entries_of(folder: &Folder, site: &Site<'_>, named: &Path) -> Result<Vec<Entry>, Failure> {
