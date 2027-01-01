@@ -15,6 +15,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/fake"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
@@ -48,6 +49,15 @@ type forming struct{ port.Definitions }
 func (f forming) Model(ctx context.Context, m port.ManifestRef, c port.ConnectionRef) (port.ModelRecord, error) {
 	record, err := f.Definitions.Model(ctx, m, c)
 	record.Switches.OutputSchema = true
+	return record, err
+}
+
+// withoutEffort makes every model record one of a route that takes no effort.
+type withoutEffort struct{ port.Definitions }
+
+func (w withoutEffort) Model(ctx context.Context, m port.ManifestRef, c port.ConnectionRef) (port.ModelRecord, error) {
+	record, err := w.Definitions.Model(ctx, m, c)
+	record.Switches.NoEffort = true
 	return record, err
 }
 
@@ -159,6 +169,66 @@ func TestEffortAfterReturnIsKeptByTheNextCopy(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A route that takes no effort is sent none: no step names a level and no answer records one, and the event of every
+// answer whose step was due a level says that it was left out.
+func TestARouteWithoutEffort(t *testing.T) {
+	for name, c := range map[string]struct {
+		settings *port.RunSettings
+		left     []string // what is left out of each of the three steps
+	}{
+		"no settings":         {nil, []string{"", "", ""}},
+		"effort":              {&port.RunSettings{Effort: "low"}, []string{"effort", "effort", "effort"}},
+		"after a return":      {&port.RunSettings{Effort: "low", EffortAfterReturn: "high"}, []string{"effort", "effort", "effort"}},
+		"after a return only": {&port.RunSettings{EffortAfterReturn: "high"}, []string{"", "", "effort"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 2, time.Minute, []fake.Tool{tool("read", core.EffectReads, 10*time.Millisecond)}, func(r *rig) func() {
+				r.set = c.settings
+				r.defs = func(d port.Definitions) port.Definitions { return withoutEffort{d} }
+				left := map[string]string{} // by the message, which for an answer is the id of the model call
+				r.watch = func(_ core.RunID, e Event) {
+					if len(e.LeftOut) > 0 {
+						left[e.Message] = strings.Join(e.LeftOut, ",")
+					}
+				}
+				addReturning(r, "a", 1)
+				j := r.place(nil)
+				missingThenProved(r)
+				check(r.script.Add(r.says("read>1"), r.says("done"), r.says("done")))
+				return func() {
+					j.ended(core.OutcomeFinished)
+					requests := r.script.Requests()
+					if got := efforts(requests); !slices.Equal(got, []string{"", "", ""}) {
+						t.Fatalf("the efforts are %q, want none", got)
+					}
+					want := map[string]string{}
+					for i, level := range c.left {
+						if level != "" {
+							want[requests[i].Call.String()] = level
+						}
+					}
+					if !maps.Equal(left, want) {
+						t.Errorf("left out %q, want %q", left, want)
+					}
+					answers := 0
+					for _, e := range j.entries() {
+						if e.Kind != journal.KindAnswer {
+							continue
+						}
+						answers++
+						if level := must(journal.DecodeBody(e.Kind, e.Body)).(*journalv1.Answer).GetThinkingLevel(); level != "" {
+							t.Errorf("answer %d records the level %q, which was not sent", answers, level)
+						}
+					}
+					if answers != 3 {
+						t.Errorf("%d answers in the journal: %s", answers, j.kinds())
+					}
+				}
+			})
+		})
+	}
 }
 
 // The step limit of a manifest lowers the limit that holds without it and never raises it; for an answer the stricter of
