@@ -1,9 +1,10 @@
 // Command tasks measures a harness on a set of jobs: how many it solves, what a solved job costs, how many steps
 // and how much time it takes, and how much of its input came from the cache.
 //
-//	tasks check                                           read the set and prove every check on both its folders
+//	tasks check [-jobs <folder>] [-settings <file>]       read the set and prove every check on both its folders
 //	tasks run -prices <file> -out <file> [flags] -- <command> [arguments]
 //	tasks compare <base 1> <base 2> <other>               two passes of one harness give the noise floor
+//	tasks compare -base <a>,<b>,... -other <c>,<d>,...    several passes of two harnesses, paired job by job
 //
 // It runs nothing by itself and knows no harness: the command is given to it. docs/built/FX-146.md explains the
 // jobs, the command and the limits of what the program can see. The commands of a job run on this machine, and so
@@ -17,6 +18,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -42,27 +44,75 @@ func run(ctx context.Context, args []string, out, errs io.Writer) error {
 	}
 	switch args[0] {
 	case "check":
-		s, err := read(ctx)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(out, "%d jobs, every check fails on its start folder and passes on its solution; set %s\n", len(s.jobs), s.hash)
-		return nil
+		return proof(ctx, args[1:], out, errs)
 	case "run":
 		return measure(ctx, args[1:], out, errs)
 	case "compare":
-		return comparison(args[1:], out)
+		return comparison(args[1:], out, errs)
 	}
 	return fmt.Errorf("there is no command %q", args[0])
 }
 
-// read reads the set of this program and refuses it as a whole when one job is wrong.
-func read(ctx context.Context) (set, error) {
-	s, err := load(builtin, "jobs")
+// read reads the set of this program, or the job files of folder when one is named, and refuses it as a whole when
+// one job is wrong. env is the environment of the checks; nil: that of this process.
+func read(ctx context.Context, folder string, env []string) (set, error) {
+	files, dir := fs.FS(builtin), "jobs"
+	if folder != "" {
+		info, err := os.Stat(folder)
+		if err != nil {
+			return set{}, fmt.Errorf("the folder of jobs: %w", err)
+		}
+		if !info.IsDir() {
+			return set{}, fmt.Errorf("the folder of jobs: %s is no folder", folder)
+		}
+		files, dir = os.DirFS(folder), "."
+	}
+	s, err := load(files, dir)
 	if err != nil {
 		return s, err
 	}
+	for _, j := range s.jobs {
+		j.env = env
+	}
 	return s, vetAll(ctx, s)
+}
+
+// checkEnvironment is the environment of the checks, without the keys that the settings name, and says what was
+// taken out.
+func checkEnvironment(settings string, argv []string, out io.Writer) ([]string, error) {
+	names, err := withheld(settings, argv)
+	if err != nil {
+		return nil, err
+	}
+	if len(names) == 0 {
+		fmt.Fprintln(out, "no settings name a key: the checks get the whole environment")
+		return nil, nil
+	}
+	fmt.Fprintf(out, "withheld from the checks: %s\n", strings.Join(names, ", "))
+	return without(os.Environ(), names), nil
+}
+
+func proof(ctx context.Context, args []string, out, errs io.Writer) error {
+	f := flag.NewFlagSet("tasks check", flag.ContinueOnError)
+	f.SetOutput(errs)
+	folder := f.String("jobs", "", "a folder of job files; empty: the set of this program")
+	settings := f.String("settings", "", "a settings file whose key_env variables the checks do not get")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() > 0 {
+		return errors.New("check takes flags only")
+	}
+	env, err := checkEnvironment(*settings, nil, out)
+	if err != nil {
+		return err
+	}
+	s, err := read(ctx, *folder, env)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%d jobs, every check fails on its start folder and passes on its solution; set %s\n", len(s.jobs), s.hash)
+	return nil
 }
 
 func vetAll(ctx context.Context, s set) error {
@@ -80,6 +130,8 @@ func measure(ctx context.Context, args []string, out, errs io.Writer) error {
 	file := f.String("out", "", "the file for the results")
 	usage := f.String("usage", fromReport, `where the command tells steps and tokens: "report" or "session"`)
 	only := f.String("only", "", "ids of jobs, separated by commas; empty: all")
+	folder := f.String("jobs", "", "a folder of job files; empty: the set of this program")
+	settings := f.String("settings", "", "a settings file whose key_env variables the checks do not get, beside those of -config")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -103,7 +155,11 @@ func measure(ctx context.Context, args []string, out, errs io.Writer) error {
 	if err != nil {
 		return err
 	}
-	s, err := read(ctx)
+	env, err := checkEnvironment(*settings, argv, out)
+	if err != nil {
+		return err
+	}
+	s, err := read(ctx, *folder, env)
 	if err != nil {
 		return err
 	}
@@ -147,19 +203,39 @@ func (h harness) inNewFolder(ctx context.Context, j *job) (res result, err error
 	return h.one(ctx, j, base)
 }
 
-func comparison(files []string, out io.Writer) error {
-	if len(files) != 3 {
-		return errors.New("compare takes three result files: two passes of the base harness and one of the other")
+func comparison(args []string, out, errs io.Writer) error {
+	f := flag.NewFlagSet("tasks compare", flag.ContinueOnError)
+	f.SetOutput(errs)
+	base := f.String("base", "", "result files of the base harness, separated by commas")
+	other := f.String("other", "", "result files of the other harness, separated by commas")
+	if err := f.Parse(args); err != nil {
+		return err
 	}
-	var all [3]results
-	for i, file := range files {
-		data, err := os.ReadFile(file)
+	files := f.Args()
+	if *base != "" || *other != "" {
+		if *base == "" || *other == "" || len(files) > 0 {
+			return errors.New("compare takes -base and -other together, and no further file")
+		}
+		first, err := readPasses(*base)
 		if err != nil {
 			return err
 		}
-		if err := json.Unmarshal(data, &all[i]); err != nil {
-			return fmt.Errorf("%s: %w", file, err)
+		second, err := readPasses(*other)
+		if err != nil {
+			return err
 		}
+		return comparePasses(first, second, out)
+	}
+	if len(files) != 3 {
+		return errors.New("compare takes three result files, two passes of the base harness and one of the other, or -base and -other")
+	}
+	var all [3]results
+	for i, file := range files {
+		r, err := readResults(file)
+		if err != nil {
+			return err
+		}
+		all[i] = r
 	}
 	lines, err := compare(all[0], all[1], all[2])
 	if err != nil {

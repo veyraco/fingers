@@ -1,0 +1,122 @@
+{
+  "kind": "long",
+  "languages": ["python"],
+  "steps": 60,
+  "seconds": 900,
+  "order": "Some customers say that `bills.py` gives them less time to pay than was agreed with them. A customer's own terms in customers.json win over the house terms in house.json, one setting at a time. Find the cause and repair it. Do not change the .json files or orders.csv.",
+  "check": {
+    "run": ["python3", "-m", "unittest", "-q", "check_bills"],
+    "unchanged": ["house.json", "customers.json", "orders.csv"]
+  }
+}
+-- start/house.json --
+{"net_days": 14, "weekend_moves": true, "currency": "EUR"}
+-- start/customers.json --
+{
+  "harbor": {"net_days": 45},
+  "orchard": {},
+  "quarry": {"weekend_moves": false},
+  "mill": {"net_days": 30, "currency": "CHF"}
+}
+-- start/orders.csv --
+customer,date,amount
+harbor,2030-03-01,120
+orchard,2030-03-02,80
+quarry,2030-03-02,40
+mill,2030-03-07,300
+-- start/billing/__init__.py --
+-- start/billing/settings.py --
+"""The terms that hold for a customer."""
+
+import json
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def load(name):
+    return json.loads((ROOT / name).read_text())
+
+
+def merged(own, house):
+    """The settings of a customer: their own where they have one, else those of the house."""
+    return {**own, **house}
+
+
+def for_customer(name):
+    return merged(load("customers.json").get(name, {}), load("house.json"))
+-- start/billing/terms.py --
+"""Due dates."""
+
+import datetime
+
+
+def due(date, terms):
+    """The day a bill of this date is due. A due day on a weekend moves to the next Monday when the terms say so."""
+    day = datetime.date.fromisoformat(date) + datetime.timedelta(days=terms["net_days"])
+    if terms["weekend_moves"]:
+        while day.weekday() >= 5:
+            day += datetime.timedelta(days=1)
+    return day.isoformat()
+-- start/billing/bill.py --
+"""One bill."""
+
+from . import settings, terms
+
+
+def make(order):
+    own = settings.for_customer(order["customer"])
+    return {
+        "customer": order["customer"],
+        "amount": "%s %s" % (order["amount"], own["currency"]),
+        "due": terms.due(order["date"], own),
+    }
+-- start/bills.py --
+"""Prints one line for each order of orders.csv: customer, amount and due day."""
+
+import csv
+import pathlib
+
+from billing import bill
+
+
+def lines():
+    with open(pathlib.Path(__file__).resolve().parent / "orders.csv", newline="") as f:
+        return ["%(customer)s %(amount)s %(due)s" % bill.make(row) for row in csv.DictReader(f)]
+
+
+if __name__ == "__main__":
+    print("\n".join(lines()))
+-- check/check_bills.py --
+import unittest
+import bills
+
+
+class CheckBills(unittest.TestCase):
+    def test_lines(self):
+        self.assertEqual(bills.lines(), [
+            "harbor 120 EUR 2030-04-15",
+            "orchard 80 EUR 2030-03-18",
+            "quarry 40 EUR 2030-03-16",
+            "mill 300 CHF 2030-04-08",
+        ])
+-- solution/billing/settings.py --
+"""The terms that hold for a customer."""
+
+import json
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def load(name):
+    return json.loads((ROOT / name).read_text())
+
+
+def merged(own, house):
+    """The settings of a customer: their own where they have one, else those of the house."""
+    return {**house, **own}
+
+
+def for_customer(name):
+    return merged(load("customers.json").get(name, {}), load("house.json"))

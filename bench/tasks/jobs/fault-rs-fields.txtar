@@ -5,7 +5,7 @@
   ],
   "steps": 20,
   "seconds": 300,
-  "order": "Rows that end with an empty column lose it when they are read. Repair the splitter.",
+  "order": "Rows that end with an empty column lose it when they are read. An empty line is a row with one empty column. Repair the splitter.",
   "check": {
     "run": [
       "sh",
