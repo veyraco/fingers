@@ -346,13 +346,16 @@ message Compacted {
   repeated ModelCall calls = 7;
 }
 
-// Withdrawn is entry kind 14: an answer that broke after it had begun and was thrown away. Nothing of what it said is
-// kept. Its tokens were paid for, so the totals of the attempt count them; it is no turn and no part of the conversation.
+// Withdrawn is entry kind 14: an answer that broke after it had begun and was thrown away, and every step that ended
+// because the provider said nothing, also when no answer had begun. Nothing of what it said is kept. Its tokens were paid
+// for, so the totals of the attempt count them; it is no turn and no part of the conversation.
 message Withdrawn {
   // The turn whose step was asked.
   uint32 turn = 1;
   // The call that was thrown away, with what the stream told of its tokens.
   ModelCall call = 2;
+  // The step ended because the provider said nothing for the time of the limit on silence, and not because of a break.
+  bool silent = 3;
 }
 
 // ModelCall is a model call that is not a turn of the run.

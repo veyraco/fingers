@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
+	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/prompt"
 )
@@ -157,6 +160,7 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 	}
 	options := dialect.StepOptions{CacheKey: a.rc.Run.String(), NoTools: a.lastStep() || a.formStep(), Reasoning: effort}
 	r.left = a.fit(&options)
+	r.sent = sent{conn: a.conn, model: a.model.Model} // also of a step that fails: a silent one is written with its pair
 	stream, err := a.e.d.Model.Step(ctx, port.StepRequest{
 		Handle: a.rc.Handle, Org: a.rc.Org, Run: a.rc.Run, RootOrder: a.rc.RootOrder, Call: a.call,
 		Try: uint8(min(try, 255)), Pool: a.sentPool, Redo: uint32(a.loop.turn) <= a.redo.Load(), Conn: a.conn, Family: a.model.Family, MaxOutput: a.model.MaxOutput,
@@ -166,7 +170,6 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 		return r, err
 	}
 	r.stream, r.reader = stream, a.prefix.Family.NewReader(a.model)
-	r.sent = sent{conn: a.conn, model: a.model.Model}
 	return r, nil
 }
 
@@ -182,7 +185,7 @@ func (a *actor) unasked(context.Context) string { return "stopped" }
 // account, a refused credential and an unknown model the run parks, also when its manifest has another model: the work
 // and the cost of an organization do not move to another connection because a person has to look after this one. The same
 // holds when the hook met one of the three, because it asked for a summary (WD44).
-func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
+func (a *actor) again(ctx context.Context, err error, try int, keep func() error) (bool, error) {
 	if renewed, ok := errors.AsType[port.ErrRenewed](err); ok {
 		if renewed.Started || a.renewed == a.conn {
 			return false, a.forAPerson(port.ErrAuthFailed(renewed))
@@ -195,7 +198,7 @@ func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
 	}
 	var limit port.ErrLimitReached
 	if moved, ok := errors.AsType[port.ErrRouteMoved](err); ok && moved.Pool != nil && a.e.usable(*moved.Pool) {
-		return a.follow(ctx, err, *moved.Pool, try) // the same model, built again for the pool of the record
+		return a.follow(ctx, err, *moved.Pool, try, keep) // the same model, built again for the pool of the record
 	}
 	switch {
 	case errors.As(err, &limit):
@@ -219,19 +222,26 @@ func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
 	if fault := (*dialect.StreamError)(nil); errors.As(err, &fault) && fault.Fault == dialect.FaultFinal {
 		return false, nil
 	}
-	return a.afterWait(ctx, err, try)
+	return a.afterWait(ctx, err, try, keep)
 }
 
 // afterWait decides about an error that a wait may take away.
-func (a *actor) afterWait(_ context.Context, err error, try int) (bool, error) {
+func (a *actor) afterWait(_ context.Context, err error, try int, keep func() error) (bool, error) {
 	now := a.e.d.RT.Steady()
 	if a.retryUntil == 0 {
 		a.retryUntil = now + a.e.c.RetryFor
 	}
-	conn := a.conn
+	conn, model := a.conn, a.model.Model
 	wait, giveUp, failure := a.modelError(err, try)
 	if failure != nil {
 		return false, failure
+	}
+	// A silent answer is written before the wait, so that a copy that takes the run over during it counts it too.
+	silent := errors.Is(err, errSilent)
+	if silent {
+		if failure := keep(); failure != nil {
+			return false, failure
+		}
 	}
 	var busy port.ErrBusy
 	if errors.As(err, &busy) {
@@ -242,6 +252,18 @@ func (a *actor) afterWait(_ context.Context, err error, try int) (bool, error) {
 	}
 	if a.conn != conn {
 		wait = 0 // the hook moved the run to another provider
+	} else if silent {
+		entries, _, failure := a.read()
+		if failure != nil {
+			return false, failure
+		}
+		n, failure := silences(entries, uint32(a.loop.turn), conn.Connection, model)
+		if failure != nil {
+			return false, unavailable(failure)
+		}
+		if n >= silentTries {
+			return a.elsewhere(err)
+		}
 	}
 	return true, a.waits(wait)
 }
@@ -360,4 +382,44 @@ func tooLongAfterAll(stop dialect.StopReason, input, output uint64, window uint3
 // full then, and a compaction helps the next request.
 func cutShort(stop dialect.StopReason, output uint64, wanted uint32) bool {
 	return stop == dialect.StopMaxOutput && wanted > 0 && output < uint64(wanted)
+}
+
+// silentTries is how many silent answers in a row of one step a model gets before the run goes on without it.
+const silentTries = 3
+
+// silences counts, from the journal, the silent answers in a row that a model gave to the step of a turn, so that a copy
+// that takes the run over counts the same ones, each once. The row ends at an answer that said something and broke, at a
+// recorded answer, and where the run parked or was taken up again after a wait: it has its tries anew then. A takeover
+// does not end it. What other models of the run did is not looked at, and a break that said nothing has no entry.
+func silences(entries []journal.Entry, turn uint32, conn port.ConnectionID, model string) (n int, err error) {
+	for _, e := range slices.Backward(entries) {
+		switch e.Kind {
+		case journal.KindAnswer, journal.KindPark:
+			return n, nil
+		case journal.KindOpen, journal.KindWithdrawn:
+		default:
+			continue
+		}
+		body, err := journal.DecodeBody(e.Kind, e.Body)
+		if err != nil {
+			return 0, fmt.Errorf("engine: entry %s: %w", e.Pos, err)
+		}
+		switch m := body.(type) {
+		case *journalv1.Open:
+			if m.GetReason() == journalv1.OpenReason_OPEN_REASON_RESUME {
+				return n, nil
+			}
+		case *journalv1.Withdrawn:
+			if m.GetTurn() != turn {
+				return n, nil
+			}
+			if c := m.GetCall(); bytes.Equal(c.GetConnectionId(), conn[:]) && c.GetModel() == model {
+				if !m.GetSilent() {
+					return n, nil
+				}
+				n++
+			}
+		}
+	}
+	return n, nil
 }

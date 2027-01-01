@@ -52,6 +52,7 @@ type answer struct {
 	recorded bool            // journal write 1 is done
 	have     map[uint16]bool // the calls that got their result before the run was resumed, by number
 	begun    bool            // the events know the message
+	gone     bool            // it was withdrawn
 	left     []string        // the settings that the request of the step went without (Event.LeftOut)
 	sent     sent            // where the request of the step went
 	host     uint32          // not zero: no model gave the answer; the number of the host's move

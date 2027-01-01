@@ -2059,14 +2059,17 @@ func (x *Compacted) GetCalls() []*ModelCall {
 	return nil
 }
 
-// Withdrawn is entry kind 14: an answer that broke after it had begun and was thrown away. Nothing of what it said is
-// kept. Its tokens were paid for, so the totals of the attempt count them; it is no turn and no part of the conversation.
+// Withdrawn is entry kind 14: an answer that broke after it had begun and was thrown away, and every step that ended
+// because the provider said nothing, also when no answer had begun. Nothing of what it said is kept. Its tokens were paid
+// for, so the totals of the attempt count them; it is no turn and no part of the conversation.
 type Withdrawn struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The turn whose step was asked.
 	Turn uint32 `protobuf:"varint,1,opt,name=turn,proto3" json:"turn,omitempty"`
 	// The call that was thrown away, with what the stream told of its tokens.
-	Call          *ModelCall `protobuf:"bytes,2,opt,name=call,proto3" json:"call,omitempty"`
+	Call *ModelCall `protobuf:"bytes,2,opt,name=call,proto3" json:"call,omitempty"`
+	// The step ended because the provider said nothing for the time of the limit on silence, and not because of a break.
+	Silent        bool `protobuf:"varint,3,opt,name=silent,proto3" json:"silent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2113,6 +2116,13 @@ func (x *Withdrawn) GetCall() *ModelCall {
 		return x.Call
 	}
 	return nil
+}
+
+func (x *Withdrawn) GetSilent() bool {
+	if x != nil {
+		return x.Silent
+	}
+	return false
 }
 
 // ModelCall is a model call that is not a turn of the run.
@@ -3779,10 +3789,11 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"openPoints\x12>\n" +
 	"\achanges\x18\x05 \x03(\v2$.veyra.fingers.journal.v1.MadeChangeR\achanges\x12\x14\n" +
 	"\x05files\x18\x06 \x03(\tR\x05files\x129\n" +
-	"\x05calls\x18\a \x03(\v2#.veyra.fingers.journal.v1.ModelCallR\x05calls\"X\n" +
+	"\x05calls\x18\a \x03(\v2#.veyra.fingers.journal.v1.ModelCallR\x05calls\"p\n" +
 	"\tWithdrawn\x12\x12\n" +
 	"\x04turn\x18\x01 \x01(\rR\x04turn\x127\n" +
-	"\x04call\x18\x02 \x01(\v2#.veyra.fingers.journal.v1.ModelCallR\x04call\"\x96\x01\n" +
+	"\x04call\x18\x02 \x01(\v2#.veyra.fingers.journal.v1.ModelCallR\x04call\x12\x16\n" +
+	"\x06silent\x18\x03 \x01(\bR\x06silent\"\x96\x01\n" +
 	"\tModelCall\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\fR\x06callId\x12#\n" +
 	"\rconnection_id\x18\x02 \x01(\fR\fconnectionId\x12\x14\n" +

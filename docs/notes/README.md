@@ -76,3 +76,5 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-108-1.md](proposal-FX-108-1.md) | A list of runs carries no job handle | Ordered with the job and applied by FX-108 |
 | [proposal-FX-164-1.md](proposal-FX-164-1.md) | The switches `no_max_output`, `no_cache_retention` and `tools_as_namespaces` in the model record of `port/pool.go` | Applied by FX-164, to be confirmed |
 | [proposal-FX-171-1.md](proposal-FX-171-1.md) | A deviation: no tool call runs after a limit of the run | Open |
+| [proposal-FX-178-1.md](proposal-FX-178-1.md) | A setting of the host for the limit on silence of a model step (`engine.Config.ModelIdle`) | Applied by FX-178, to be confirmed |
+| [proposal-FX-180-1.md](proposal-FX-180-1.md) | A field of the journal's withdrawn entry that says that the step ended in silence | Applied by FX-180, to be confirmed |

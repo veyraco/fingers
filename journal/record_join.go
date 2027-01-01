@@ -65,7 +65,7 @@ func joinBody(lines []recordLine) (proto.Message, error) {
 		}, nil
 	case KindWithdrawn:
 		p := orEmpty(lines[0].Withdrawn)
-		out := &journalv1.Withdrawn{Turn: p.Turn}
+		out := &journalv1.Withdrawn{Turn: p.Turn, Silent: p.Silent}
 		if p.Call != nil {
 			call, err := joinModelCall(*p.Call)
 			if err != nil {

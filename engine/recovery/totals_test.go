@@ -8,7 +8,7 @@ import (
 	"github.com/veyraco/fingers/journal"
 )
 
-// The totals of a run that recovery ends count the model calls of its compactions, and not as turns (point 17).
+// The totals of a run that recovery ends count the model calls of its compactions, and not as turns.
 // The call of a withdrawn answer counts in the same way.
 func TestTotalsOfAHeldRun(t *testing.T) {
 	var entries []journal.Entry

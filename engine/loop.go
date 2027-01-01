@@ -113,9 +113,11 @@ type host interface {
 	// unasked returns the id of the answer that a stop left unasked.
 	unasked(ctx context.Context) string
 	// again says whether a step that failed is sent once more, and waits until then. Nothing of the answer arrived, or
-	// err is a port.ErrTooLong. A false without an error means that the failure stands.
-	again(ctx context.Context, err error, try int) (bool, error)
-	// withdrawn is told of an answer that had begun and was thrown away, with what it used.
+	// err is a port.ErrTooLong. A false without an error means that the failure stands. keep withdraws the broken answer
+	// at once; without it that is done after again returns.
+	again(ctx context.Context, err error, try int, keep func() error) (bool, error)
+	// withdrawn is told of an answer that was thrown away, with what it used: one that had begun, or a step that ended in
+	// silence.
 	withdrawn(a *answer) error
 	// overflowed reports whether a complete answer says that the conversation did not fit the model.
 	overflowed(a *answer) bool
@@ -466,7 +468,8 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 		}
 		if again {
 			var failure error
-			if again, failure = l.h.again(ctx, err, try+1); failure != nil {
+			keep := func() error { return l.withdraw(a, r, err) }
+			if again, failure = l.h.again(ctx, err, try+1, keep); failure != nil {
 				// The tries are over, the run parks or a person stopped it in a wait: a broken answer goes with it.
 				if written := l.withdraw(a, r, err); written != nil {
 					return nil, written
@@ -495,10 +498,16 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 // tells whoever showed its text that the text does not count. No call of it runs and no later request holds it (FG31).
 // What it used is handed to the host, with the count of record or, when the stream did not end, with what the provider
 // said inside it; it is no turn. The next try says by its number that it is a repeat. Without a begun answer it does
-// nothing. An error means that the count was not written.
+// nothing, except after a silence: the host is told of that too, without a message and without a count, because the
+// silences of a step are counted from what it writes. An answer is withdrawn once. An error means that it was not written.
 func (l *loop) withdraw(a *answer, r reply, why error) error {
-	if !a.begun {
+	if a.gone || !a.begun && !errors.Is(why, errSilent) {
 		return nil
+	}
+	a.gone = true
+	if !a.begun {
+		a.fault = why
+		return l.h.withdrawn(a)
 	}
 	a.count(r.stream) // an answer that began has a stream
 	l.close(a, dialect.StopWindow, why)

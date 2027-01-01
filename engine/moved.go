@@ -175,7 +175,7 @@ func (a *actor) Moved(c port.ConnectionRef, pool port.PoolRecord) error {
 
 // follow goes on in the pool of a route that moved, and asks the same pair again at once. The third move of a step is
 // handled as a busy provider, with its wait and its end.
-func (a *actor) follow(ctx context.Context, err error, pool port.PoolRecord, try int) (bool, error) {
+func (a *actor) follow(ctx context.Context, err error, pool port.PoolRecord, try int, keep func() error) (bool, error) {
 	a.moves++
 	if failure := a.Moved(a.conn, pool); failure != nil {
 		return false, failure
@@ -186,5 +186,5 @@ func (a *actor) follow(ctx context.Context, err error, pool port.PoolRecord, try
 	if a.moves < movesAsBusy {
 		return true, nil
 	}
-	return a.afterWait(ctx, port.ErrBusy{Started: started(err)}, try)
+	return a.afterWait(ctx, port.ErrBusy{Started: started(err)}, try, keep)
 }
