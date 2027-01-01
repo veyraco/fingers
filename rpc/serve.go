@@ -55,10 +55,8 @@ type server struct {
 	at, work       trace // of the last command, and of the one that began the last run
 	active         bool  // from the moment a message starts a run until the run has settled
 	run            *run
-	task           string // the message that began the run
-	turns          int64
-	total          totals
-	limit          *reached
+	task           string      // the message that began the run
+	meter                      // the count against the limits of the process
 	clock          *time.Timer // for the longest duration; it runs from the first message on
 	costNotice     bool
 	memoryNotice   bool

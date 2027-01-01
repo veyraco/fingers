@@ -35,6 +35,7 @@ const (
 	exitOK     = 0
 	exitFailed = 1
 	exitUsage  = 2
+	exitLimit  = 3 // run and chat: a limit of the person ended them
 )
 
 func main() {
@@ -52,8 +53,16 @@ func run(ctx context.Context, args []string, in io.Reader, out, errs io.Writer) 
 	}
 	// The text can name a folder of the repository or hold a line of a session file, so nothing in it may steer the terminal.
 	fmt.Fprintln(errs, "fingers:", plain(err.Error()))
+	return exitCode(err)
+}
+
+// exitCode is the exit code of a program that err ended.
+func exitCode(err error) int {
 	if errors.Is(err, errUsage) {
 		return exitUsage
+	}
+	if _, ok := errors.AsType[limitReached](err); ok {
+		return exitLimit
 	}
 	return exitFailed
 }

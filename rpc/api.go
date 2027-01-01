@@ -310,9 +310,11 @@ type MCPServer struct {
 
 // Credentials open one provider (D4). They stay in memory.
 type Credentials struct {
-	Provider  string
-	BaseURL   string
-	Kind      string // proxy_token, api_key or oauth_access_token
+	Provider string
+	BaseURL  string
+	// Kind is proxy_token, api_key or oauth_access_token. oauth_access_token: a short-lived token that a provider or a cloud made for
+	// an API account. Not the token of a plan. The program that starts Fingers answers for it.
+	Kind      string
 	Secret    Secret
 	ExpiresAt time.Time // zero when the caller named no time
 	Headers   map[string]Secret
