@@ -71,6 +71,44 @@ func TestNoCallAfterALimit(t *testing.T) {
 	}
 }
 
+// TestATryThatIsMadeAgainCounts: a try that failed is a model call. It counts, it costs what the provider told, and after a
+// limit no further try goes out.
+func TestATryThatIsMadeAgainCounts(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		limits rpc.Limits
+		failed said
+		words  string
+		kept   bool // the session has the use of the try in an entry of its own
+	}{
+		{"model calls", rpc.Limits{Turns: 1}, said{status: 529, fault: `{"type":"error","error":{"type":"overloaded_error"}}`},
+			"limit of model calls", false},
+		{"cost", rpc.Limits{CostUSD: 1}, said{usage: dialect.Usage{Input: 1_000_000}, broken: true}, "limit of cost", true},
+	} {
+		bubble(t, c.name, func(t *testing.T) {
+			w := newWorkshop(t.TempDir())
+			p := &provider{answers: []said{c.failed, {text: "Done."}}}
+			cfg := settingsOf(w.folder)
+			cfg.limits, cfg.session = c.limits, filepath.Join(t.TempDir(), "s.jsonl")
+			got := task(t, cfg, p, w, "Go.")
+			stoppedAtLimit(t, got.err, c.words)
+			if len(p.requests()) != 1 {
+				t.Errorf("the model was asked %d times", len(p.requests()))
+			}
+			if strings.Contains(got.errs, "did not end in order") {
+				t.Errorf("the run did not end in order: %q", got.errs)
+			}
+			raw, err := os.ReadFile(cfg.session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kept := strings.Contains(string(raw), `"kind":"answer"`); kept != c.kept {
+				t.Errorf("an entry of the use is kept: %v, in %s", kept, raw)
+			}
+		})
+	}
+}
+
 // TestLongestTime: the time ends a run that works, and also a chat that waits.
 func TestLongestTime(t *testing.T) {
 	bubble(t, "run", func(t *testing.T) {
