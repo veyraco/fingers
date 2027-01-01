@@ -11,8 +11,8 @@ RUN apt-get update \
 	&& apt-get install --yes --no-install-recommends ca-certificates python3 rustc \
 	&& rm -rf /var/lib/apt/lists/*
 
-RUN useradd --create-home --uid 10001 runner
-USER runner
-WORKDIR /home/runner
+RUN useradd --create-home --uid 10001 bench
+USER bench
+WORKDIR /home/bench
 # The jobs are built with the Go of this image; no other one is fetched.
-ENV GOTOOLCHAIN=local HOME=/home/runner
+ENV GOTOOLCHAIN=local HOME=/home/bench
