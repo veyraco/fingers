@@ -22,12 +22,15 @@ func answering(r *rig) *job {
 	})
 }
 
-// answered fails the test when the answer is not done, or has evidence, or made other cards than these.
+// noProof is the evidence of a done answer: a done order has one (FG13), and this one names no kind of proof and nothing.
+const noProof = `{"kind":0,"id":""}`
+
+// answered fails the test when the answer is not done, or has evidence of a proof, or made other cards than these.
 func (j *job) answered(cards ...string) {
 	j.r.t.Helper()
 	j.ended(core.OutcomeFinished, core.OrderDone, "")
-	if got := j.order().Evidence; len(got) != 0 {
-		j.r.t.Errorf("an answer has the evidence %s", got)
+	if got := string(j.order().Evidence); got != noProof {
+		j.r.t.Errorf("an answer has the evidence %s, want %s", got, noProof)
 	}
 	made, err := engine.Cards(j.entries())
 	check(err)
@@ -46,7 +49,7 @@ func (j *job) answered(cards ...string) {
 	}
 }
 
-// An answer reads and ends with its text: it is done, no proof is asked and no evidence is stored.
+// An answer reads and ends with its text: it is done, no proof is asked and its evidence names none.
 func TestAnAnswerEndsWithoutProof(t *testing.T) {
 	play(t, 2, 5*time.Minute, []fake.Tool{looks()}, func(r *rig) func() {
 		r.add("a", 1)

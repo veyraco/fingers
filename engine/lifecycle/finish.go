@@ -71,7 +71,7 @@ func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, e
 	}
 	var proof port.ProofResult
 	if rc.OrderKind == core.OrderKindAnswer {
-		// No check is asked and nothing is stored as evidence: an answer is never proved work. It is through when the model
+		// No check is asked and the evidence names no proof (kind zero): an answer is never proved work. It is through when the model
 		// ended it, or made a card; half an answer goes back like a missing point of a job.
 		if !cutOff(r.LastStop()) {
 			done := ending{outcome: core.OutcomeFinished, state: core.OrderDone, report: report(entries)}

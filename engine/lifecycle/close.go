@@ -136,7 +136,7 @@ func (l *Lifecycle) end(
 		FailureFingerprint: e.failure, JournalNotListed: notListed, Flags: flags,
 	}
 	e.numbers(&in)
-	if e.state == core.OrderDone && e.evidence != (port.Evidence{}) { // an answer has none
+	if e.state == core.OrderDone {
 		if in.Evidence, err = evidenceBody(e.evidence); err != nil {
 			return engine.Ended, err
 		}
@@ -272,7 +272,7 @@ func (l *Lifecycle) endAgain(
 		e = older(closed, order)
 	}
 	if order.Kind == core.OrderKindAnswer {
-		e.evidence = port.Evidence{} // an answer has none, whatever proof its order names
+		e.evidence = port.Evidence{} // of no proof, whatever proof the order of an answer names
 	}
 	if saved := closed.GetCheckpointRef(); saved != "" {
 		row.CheckpointRef = saved
