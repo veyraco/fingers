@@ -10,7 +10,7 @@ import (
 )
 
 // also makes one more call in the step that the run is in, and wants a text from it.
-func (r *working) also(number int, want, tool, arguments string) {
+func (r *working) also(number uint16, want, tool, arguments string) {
 	r.b.t.Helper()
 	key := r.key()
 	key.Call = number
