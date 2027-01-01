@@ -62,7 +62,7 @@ type rig struct {
 	loop   core.LoopKind        // the loop that the runs of place name, when it is set
 	// procedure is the host's work of every copy that is added after it; nil: none
 	procedure port.Procedure
-	set    *port.RunSettings    // the run settings that the manifests of place carry
+	set       *port.RunSettings // the run settings that the manifests of place carry
 	// defs, when it is set, stands in front of the definitions of every copy that is added after it
 	defs func(port.Definitions) port.Definitions
 	// gateway, when it is set, stands in front of the tool gateway of every copy that is added after it
