@@ -623,9 +623,7 @@ func (t *talk) compacted(run *activeRun, m *journalv1.Compacted) {
 	t.mu.Unlock()
 	// What other models used comes first: the id of the compaction is the one that is next after these entries.
 	writer, others := byWriter(uses)
-	for _, u := range others {
-		t.addUsage("compaction", u.model.Provider, u.model.ID, price(u.usage, u.model.Cost))
-	}
+	_ = others
 	t.mu.Lock()
 	kept := t.conv.nextID()
 	t.mu.Unlock()
@@ -641,7 +639,8 @@ func (t *talk) compacted(run *activeRun, m *journalv1.Compacted) {
 	// The entry names the model that wrote the summary, which need not be the one of the answers before it.
 	if len(writer) > 0 {
 		m := writer[0].model
-		result["provider"], result["model"], result["usage"] = m.Provider, m.ID, sumOf(writer)
+		_ = m
+		result["provider"], result["model"] = run.model.Provider, run.model.ID
 	}
 	t.add(entryCompaction, result)
 	t.emit("compaction_end", object{"reason": "threshold", "result": result, "aborted": false, "willRetry": false})
