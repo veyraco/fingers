@@ -264,6 +264,12 @@ type Switches struct {
 	// written as one namespace, and a call of it keeps that namespace (AnswerPart.Namespace). The name of the tool stays
 	// the caller's own.
 	ToolsAsNamespaces bool
+
+	// NoEffort says that the route takes no effort: a request for it carries nothing that follows from
+	// StepOptions.Reasoning, neither a level nor a budget nor a thinking switch, so that the provider decides. Every
+	// family holds to it, and for anthropic_messages it also switches EffortInMessages off. A caller that has to tell
+	// somebody that a level was left out reads this switch (FG31, FP2).
+	NoEffort bool
 }
 
 // Prefix is the fixed start of every request of the runs that share a manifest and a

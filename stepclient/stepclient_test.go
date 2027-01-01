@@ -3,7 +3,9 @@ package stepclient
 import (
 	"encoding/json"
 	"errors"
-	"github.com/veyraco/fingers/dialect"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/stepwire"
 	"github.com/veyraco/fingers/port"
 )
@@ -32,6 +35,7 @@ func TestEveryCodeHasItsError(t *testing.T) {
 		stepwire.CodeCapReached:        func(s bool) error { return port.ErrCapReached{Started: s} },
 		stepwire.CodeAuthFailed:        func(s bool) error { return port.ErrAuthFailed{Started: s} },
 		stepwire.CodeUnknownModel:      func(s bool) error { return port.ErrUnknownModel{Started: s} },
+		stepwire.CodeRenewed:           func(s bool) error { return port.ErrRenewed{Started: s} },
 	} {
 		for _, started := range []bool{false, true} {
 			got := Error(&stepwire.Error{
@@ -73,15 +77,6 @@ func TestTheUnknownIsABadRequest(t *testing.T) {
 	}
 }
 
-// A renewed credential reaches the engine as itself: taken for a code that nobody knows, it would end the attempt.
-func TestARenewedCredential(t *testing.T) {
-	for _, started := range []bool{false, true} {
-		if got := Error(&stepwire.Error{Code: "renewed", AnswerStarted: started}); got != (port.ErrRenewed{Started: started}) {
-			t.Errorf("got %#v", got)
-		}
-	}
-}
-
 // The files hold the errors of every release of the wire. A code that a new release adds needs an error here, or the
 // engine ends the attempt for a reason that nobody reads.
 func TestEveryReleaseOfTheWire(t *testing.T) {
@@ -113,6 +108,60 @@ func TestEveryReleaseOfTheWire(t *testing.T) {
 			if _, bad := got.(port.ErrBadRequest); bad != (e.Code == stepwire.CodeBadRequest) {
 				t.Errorf("%s, %s: got %#v", name, c.Name, got)
 			}
+		}
+	}
+}
+
+// A hop answers over HTTP: a step that failed before the first byte has a status and the header Veyra-Error, one that
+// failed later has the trailer of that name. What the engine gets from either is the error of port with everything that
+// the hop said.
+func TestTheErrorOfAHopReachesTheEngine(t *testing.T) {
+	resets := time.UnixMilli(1_900_000_000_000).UTC()
+	for name, c := range map[string]struct {
+		said stepwire.Error
+		want error
+	}{
+		"a renewed credential": {stepwire.Error{Code: stepwire.CodeRenewed}, port.ErrRenewed{}},
+		"a used up plan": {
+			stepwire.Error{Code: stepwire.CodeCapReached, Plan: true, ResetsAt: resets},
+			port.ErrCapReached{Plan: true, ResetsAt: resets},
+		},
+		"a plan with no time": {stepwire.Error{Code: stepwire.CodeCapReached, Plan: true}, port.ErrCapReached{Plan: true}},
+		"a used up account":   {stepwire.Error{Code: stepwire.CodeCapReached}, port.ErrCapReached{}},
+		"a plan that ran out in an answer": {
+			stepwire.Error{Code: stepwire.CodeCapReached, Plan: true, ResetsAt: resets, AnswerStarted: true},
+			port.ErrCapReached{Started: true, Plan: true, ResetsAt: resets},
+		},
+	} {
+		hop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if !c.said.AnswerStarted {
+				w.Header().Set(stepwire.HeaderError, c.said.Value())
+				w.WriteHeader(c.said.Status())
+				return
+			}
+			w.Header().Set("Trailer", stepwire.HeaderError)
+			_, _ = io.WriteString(w, "the start of an answer")
+			w.Header().Set(stepwire.HeaderError, c.said.Value())
+		}))
+		response, err := http.Post(hop.URL+stepwire.Path, "application/octet-stream", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = io.Copy(io.Discard, response.Body) // the trailer follows the body
+		if err := errors.Join(err, response.Body.Close()); err != nil {
+			t.Fatal(err)
+		}
+		text := response.Header.Get(stepwire.HeaderError)
+		if c.said.AnswerStarted {
+			text = response.Trailer.Get(stepwire.HeaderError)
+		}
+		hop.Close()
+		e, err := stepwire.ParseError(text)
+		if err != nil {
+			t.Fatalf("%s: %q: %v", name, text, err)
+		}
+		if got := Error(e); got != c.want {
+			t.Errorf("%s: got %#v, want %#v", name, got, c.want)
 		}
 	}
 }
