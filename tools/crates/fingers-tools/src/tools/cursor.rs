@@ -38,8 +38,21 @@ pub(super) fn is_passed_folder(folder: &Path, row: &str) -> bool {
     compare(folder, row).is_lt() && !holds_row()
 }
 
-/// The path and the line of a cursor of `grep`, written `path:line`. `None` for a row without a line number.
+/// The path and the line of a cursor of `grep`, written `path:line`. `None` for a row without a line number, and for
+/// a whole row of an answer whose text ends like one.
 pub(super) fn path_and_line(row: &str) -> Option<(&str, u64)> {
     let (path, line) = row.rsplit_once(':')?;
+    if is_shown_row(path) {
+        return None;
+    }
     Some((path, line.parse().ok()?))
+}
+
+/// A match as an answer shows it begins with `<line>: ` after its indent, or has `:<line>: ` in it.
+fn is_shown_row(path: &str) -> bool {
+    path.match_indices(": ").any(|(at, _)| {
+        let before = &path[..at];
+        let head = before.trim_end_matches(|c: char| c.is_ascii_digit());
+        head.len() < before.len() && (head.ends_with(':') || head.trim_start().is_empty())
+    })
 }
