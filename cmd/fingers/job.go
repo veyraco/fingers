@@ -89,8 +89,10 @@ type jobSpec struct {
 	order   []dialect.ContentPart
 	workDir string
 	saver   bool
-	watch   func(engine.Event)
-	calls   engine.CallHook
+	// idle is how long a model may say nothing, in a step and in a call for a summary; zero: 120 s.
+	idle  time.Duration
+	watch func(engine.Event)
+	calls engine.CallHook
 	// check, when it is set, sends the model back once before the end (selfChecker). It says whether a limit is reached.
 	check func() (stopped bool)
 	tools port.ToolGateway

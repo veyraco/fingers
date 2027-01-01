@@ -45,6 +45,11 @@ type config struct {
 	MaxCalls int64   `json:"max_model_calls"` // calls of the model, those for a summary among them
 	limits   rpc.Limits
 
+	// ModelIdle is how long run and chat let a model say nothing before the try counts as broken, such as "10m"; empty:
+	// 120 s. It holds for the answers and for the calls that write a summary (engine.Idle).
+	ModelIdle string        `json:"model_idle"`
+	idle      time.Duration // ModelIdle as check read it; zero: the engine's own 120 s
+
 	plan *signin.Client // the sign-in, when the chosen model uses it
 
 	model    string   // run and chat: "<provider>/<id>"
@@ -107,6 +112,8 @@ run and chat use the tool servers that the setting "mcp_servers" of the file of 
 
 With -effort, run and chat say how hard the model thinks; a session file keeps the level until the flag is given again.
 
+With -model-idle, run and chat wait longer, or less long, than 120 s for a model that says nothing.
+
 With -check, run and chat send the model back once before the end, to check its work against what was asked.
 
 run and chat take limits: -max-time, -max-cost and -max-calls. The session file is kept when one is reached. In chat a
@@ -152,6 +159,7 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 			"counts for the whole session")
 		fs.StringVar(&c.effort, "effort", "", "the level of effort of the model: "+effortNames()+"; empty: that of the\n"+
 			"session, else that of the model in the settings, else the provider's own")
+		fs.StringVar(&c.ModelIdle, "model-idle", "", "ask again when the model sends nothing for this long, such as 10m; empty: 120s")
 		fs.BoolVar(&c.selfCheck, "check", false, "before it ends, the model checks its work once against what was asked; costs one answer more, or more")
 		if command == "run" {
 			fs.BoolVar(&c.json, "json", false, "write every event as a line of JSON")
@@ -264,6 +272,9 @@ func (c *config) check(command string) error {
 	if err := c.checkLimits(command); err != nil {
 		return err
 	}
+	if err := c.checkIdle(command); err != nil {
+		return err
+	}
 	if err := c.checkPictures(); err != nil {
 		return err
 	}
@@ -292,6 +303,22 @@ func (c *config) checkServers(command string) error {
 	}
 	if err := mcp.CheckFile(c.file, c.WorkDir); err != nil {
 		return wrong("%v", err)
+	}
+	return nil
+}
+
+// checkIdle reads the limit on the silence of a model. Zero is refused and not read as "no limit": a stream that never
+// says a byte again would hold the run for ever.
+func (c *config) checkIdle(command string) error {
+	if c.ModelIdle == "" {
+		return nil
+	}
+	if command == "rpc" {
+		return wrong("model_idle is a setting of run and chat; the managed mode keeps 120s")
+	}
+	var err error
+	if c.idle, err = time.ParseDuration(c.ModelIdle); err != nil || c.idle <= 0 {
+		return wrong("the time %q that a model may say nothing is not a time above 0, such as 120s or 10m", c.ModelIdle)
 	}
 	return nil
 }

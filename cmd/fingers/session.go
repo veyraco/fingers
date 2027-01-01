@@ -533,7 +533,7 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 		}
 	}
 	j, err := t.machine.newJob(jobSpec{
-		defs: defs, doc: doc, order: content, workDir: t.conf.Workspace, saver: t.set.Saver,
+		defs: defs, doc: doc, order: content, workDir: t.conf.Workspace, saver: t.set.Saver, idle: t.set.idle,
 		tools: front, boxes: boxes,
 		watch: func(e engine.Event) {
 			if command && slices.Contains(e.LeftOut, engine.ReasoningEffort) {

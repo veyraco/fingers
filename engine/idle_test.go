@@ -133,6 +133,19 @@ func TestIdle(t *testing.T) {
 	})
 }
 
+// The time of the host's Config reaches the model of a run.
+func TestConfigModelIdle(t *testing.T) {
+	simulated(t, func(rt core.Runtime) {
+		e := New(Deps{RT: rt, Model: mutePorts{rt}, Config: Config{ModelIdle: 3 * time.Second}})
+		began := rt.Steady()
+		_, err := e.d.Model.Step(context.Background(), port.StepRequest{})
+		wantSilence(t, err, false)
+		if took := rt.Steady() - began; took < 3*time.Second || took > 4*time.Second {
+			t.Errorf("the step ended after %v", took)
+		}
+	})
+}
+
 // silent is an answer whose provider says nothing for an hour behind its first part.
 func (r *rig) silent(parts ...fake.Part) fake.Answer {
 	return fake.Answer{Parts: parts, Gap: time.Hour}
