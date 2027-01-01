@@ -31,6 +31,8 @@ const (
 //
 //   - Halves of surrogate pairs are taken out of every text here, once per piece.
 //   - Ids of tool calls are made valid here, by a pure function of the id, for the call and for its result alike.
+//   - A call that names the namespace of this family's tools goes back with it (Switches.ToolsAsNamespaces). Another
+//     namespace is not written.
 //   - A sealed reasoning item of this format goes back as the provider sent it, without its spaces. It is written only
 //     when a text or a call of the same answer follows it, because the provider refuses one that stands alone.
 //     Reasoning of another format is left out.
@@ -162,6 +164,9 @@ func appendCall(dst []byte, p *dialect.AnswerPart) []byte {
 	dst = dialect.AppendJSONString(dst, callID(p.CallID))
 	dst = append(dst, `,"name":`...)
 	dst = dialect.AppendJSONString(dst, p.Tool)
+	if p.Namespace == namespace {
+		dst = append(dst, `,"namespace":"`+namespace+`"`...)
+	}
 	dst = append(dst, `,"arguments":`...)
 	if p.ArgumentsError == "" && isObject(p.Arguments) {
 		dst = appendString(dst, appendCompact(nil, p.Arguments))

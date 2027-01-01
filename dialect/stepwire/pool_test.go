@@ -174,3 +174,14 @@ func TestThePoolRecordKeepsItsBounds(t *testing.T) {
 		}
 	}
 }
+
+// TestTheNamesOfTheSwitchesOfOpenAIResponses: a hop of another release finds these switches under these names only.
+func TestTheNamesOfTheSwitchesOfOpenAIResponses(t *testing.T) {
+	record := poolRecord()
+	record.Switches = dialect.Switches{NoMaxOutput: true, NoCacheRetention: true, ToolsAsNamespaces: true}
+	value := (&Error{Code: CodeRouteMoved, Pool: record}).Value()
+	want := `"switches":{"no_max_output":true,"no_cache_retention":true,"tools_as_namespaces":true}`
+	if !strings.Contains(value, want) {
+		t.Errorf("the value is %s, want it to hold %s", value, want)
+	}
+}
