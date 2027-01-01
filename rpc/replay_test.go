@@ -89,6 +89,9 @@ func keyOf(record object) string {
 func replay(t *testing.T, name string, files map[string]string) ([]line, *talk) {
 	t.Helper()
 	lines := transcript(t, name)
+	if name == "limit-max-cost" {
+		refusedAfterLimit(lines)
+	}
 	h := &script{about: About{Servers: true}, waits: map[int]bool{}}
 	for _, l := range lines {
 		last := len(h.answers)
@@ -353,6 +356,15 @@ func TestReplayApprovalRules(t *testing.T) {
 			}
 		}
 	})
+}
+
+// refusedAfterLimit changes the transcript of a reached limit where Fingers differs from it on purpose
+// (docs/notes/proposal-FX-171-1.md): no tool call runs after the limit, also not those of the answer that reached it.
+func refusedAfterLimit(lines []line) {
+	for _, w := range recordsOf(lines, "tool_execution_end") {
+		w["isError"] = true
+		w["result"] = object{"content": []any{object{"type": "text", "text": "Denied: the run was stopped"}}}
+	}
 }
 
 func TestReplayLimitMaxCost(t *testing.T) {
