@@ -18,6 +18,7 @@ import (
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/anthropic"
 	"github.com/veyraco/fingers/dialect/openaichat"
+	"github.com/veyraco/fingers/dialect/openairesponses"
 	"github.com/veyraco/fingers/port"
 )
 
@@ -412,3 +413,47 @@ func TestAuthorize(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestStepOfTheResponsesFamily: a connection of openai_responses posts to "/responses" with its key, its image is
+// counted as an image and not as text, and the count of the provider is the count of the step.
+func TestStepOfTheResponsesFamily(t *testing.T) {
+	const answer = `data: {"type":"response.output_text.delta","delta":"hi"}` + "\n\n" +
+		`data: {"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":7,` +
+		`"input_tokens_details":{"cached_tokens":4}}}}` + "\n\n"
+	t.Setenv("FX24_TEST_KEY", testKey)
+	s := &stub{answer: says(200, answer)}
+	c := connection(openairesponses.Name)
+	c.Record.Switches = dialect.Switches{NoMaxOutput: true}
+	m := newModelStepper(map[string]Connection{"small": c}, s)
+	f := openairesponses.Family{}
+	req := stepRequest(t, f)
+	req.Content = contentOf(t, f, "hello", bytes.Repeat([]byte{7}, 30_000))
+
+	st, err := m.Step(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(st)
+	if err != nil || string(got) != answer {
+		t.Errorf("the stream is %q, %v", got, err)
+	}
+	if u, ok := st.Usage(); !ok || u.Input != 6 || u.CachedInput != 4 || u.Output != 7 || u.Estimated {
+		t.Errorf("the count is %+v, %v", u, ok)
+	}
+	if s.last.URL.String() != "https://models.example/v1/responses" {
+		t.Errorf("sent to %s", s.last.URL)
+	}
+	if got := s.last.Header.Get("Authorization"); got != "Bearer "+testKey {
+		t.Errorf("the key went out as %d bytes", len(got))
+	}
+	if bytes.Contains(s.body, []byte("max_output_tokens")) {
+		t.Error("the switches of the record did not reach the request")
+	}
+	p, known := providerOf(openairesponses.Name)
+	if !known {
+		t.Fatal("the family is not known")
+	}
+	if size := m.measure("small", p.image, req.Content); size.images != 1 || size.text > 1000 {
+		t.Errorf("measured %d images and %d bytes of text", size.images, size.text)
+	}
+}

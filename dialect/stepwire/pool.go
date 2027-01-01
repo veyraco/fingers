@@ -43,6 +43,10 @@ type wireSwitches struct {
 	ModelInPath   bool   `json:"model_in_path,omitempty"`
 	VersionInBody string `json:"version_in_body,omitempty"`
 	CostInUsage   bool   `json:"cost_in_usage,omitempty"`
+
+	NoMaxOutput       bool `json:"no_max_output,omitempty"`
+	NoCacheRetention  bool `json:"no_cache_retention,omitempty"`
+	ToolsAsNamespaces bool `json:"tools_as_namespaces,omitempty"`
 }
 
 // holds reports whether the record can travel as it is: it names a pool and a family, it has a window and a largest
