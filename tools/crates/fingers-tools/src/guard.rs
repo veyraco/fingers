@@ -97,12 +97,7 @@ struct System;
 
 impl Meter for System {
     fn memory(&self) -> Option<Space> {
-        let read = |name| processes::field("/proc/meminfo", name).saturating_mul(1024);
-        let total = read("MemTotal:");
-        (total > 0).then(|| Space {
-            total,
-            free: read("MemAvailable:"),
-        })
+        space_of(&fs::read_to_string("/proc/meminfo").ok()?)
     }
 
     fn disk(&self, folder: &Path) -> Option<Space> {
@@ -113,6 +108,16 @@ impl Meter for System {
             free: stats.f_bavail.saturating_mul(stats.f_frsize),
         })
     }
+}
+
+/// The memory that the text of `/proc/meminfo` shows.
+fn space_of(meminfo: &str) -> Option<Space> {
+    let read = |name| processes::number(meminfo, name).map(|kib| kib.saturating_mul(1024));
+    let total = read("MemTotal:").filter(|total| *total > 0)?;
+    Some(Space {
+        total,
+        free: read("MemAvailable:").unwrap_or(0),
+    })
 }
 
 /// The limits of one sandbox and what its calls hold of them. Clones share both.
@@ -382,6 +387,18 @@ mod tests {
         assert!(!short(1_000, 150));
         assert!(short(10_000, 999));
         assert!(!short(10_000, 1_000));
+    }
+
+    #[test]
+    fn memory_that_cannot_be_read_ends_nothing() {
+        let read = |text| space_of(text).map(|space| (space.total, space.free));
+        assert_eq!(
+            read("MemTotal:  8 kB\nMemFree:  1 kB\nMemAvailable:  3 kB\n"),
+            Some((8_192, 3_072))
+        );
+        assert_eq!(read("MemTotal:  8 kB\nMemFree:  1 kB\n"), None);
+        assert_eq!(read("MemTotal:  8 kB\nMemAvailable:  many kB\n"), None);
+        assert_eq!(read("MemAvailable:  3 kB\n"), None);
     }
 
     #[test]

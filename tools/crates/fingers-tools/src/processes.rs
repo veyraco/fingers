@@ -113,26 +113,27 @@ fn running_group(pid: i32) -> Option<i32> {
 
 /// The resident memory of a process in bytes, and zero when it cannot be read.
 pub(crate) fn resident_bytes(pid: i32) -> u64 {
-    field(&format!("/proc/{pid}/status"), "VmRSS:").saturating_mul(1024)
+    let path = format!("/proc/{pid}/status");
+    field(&path, "VmRSS:").unwrap_or(0).saturating_mul(1024)
 }
 
 /// The bytes that a process and its collected children have written, and zero when it cannot be read.
 pub(crate) fn written_bytes(pid: i32) -> u64 {
-    field(&format!("/proc/{pid}/io"), "wchar:")
+    field(&format!("/proc/{pid}/io"), "wchar:").unwrap_or(0)
 }
 
 /// The number behind `name` in a file of `/proc`.
-pub(crate) fn field(path: &str, name: &str) -> u64 {
-    let Ok(text) = fs::read_to_string(path) else {
-        return 0;
-    };
-    text.lines()
-        .find_map(|line| {
-            line.strip_prefix(name)?
-                .split_ascii_whitespace()
-                .next()?
-                .parse()
-                .ok()
-        })
-        .unwrap_or(0)
+fn field(path: &str, name: &str) -> Option<u64> {
+    number(&fs::read_to_string(path).ok()?, name)
+}
+
+/// The number behind `name` in the text of such a file.
+pub(crate) fn number(text: &str, name: &str) -> Option<u64> {
+    text.lines().find_map(|line| {
+        line.strip_prefix(name)?
+            .split_ascii_whitespace()
+            .next()?
+            .parse()
+            .ok()
+    })
 }
