@@ -15,6 +15,8 @@
 //!   with the id of the call. No message and no argument of a model can add one.
 //! - A command that is stopped ends with everything it started. The limits of memory and disk exist only for a host
 //!   that sets them with a [`Guard`].
+//! - The whole output of a long command goes into a new file of its own, in the folder for temporary files or where the
+//!   host says with an [`OutputFolder`]. No link that a command lays can lead it elsewhere.
 //! - A tool opens no network connection. What a command of `bash` does is the business of the sandbox around it.
 //!
 //! What a model sees is the same as in the recorded calls of `conformance/tools/`, except where
@@ -46,6 +48,7 @@ pub use cancel::CancelToken;
 pub use guard::{DiskLimit, Guard, GuardLimits, MemoryFloor, Meter, Space};
 pub use policy::PathPolicy;
 pub use protocol::{Args, Image, Limits, SearchForm, Status, ToolOutput, ToolRequest};
+pub use tools::{OutputFile, OutputFolder, OutputPlaceError};
 pub use variables::HostVariables;
 
 /// Receives the output of a running command piece by piece.

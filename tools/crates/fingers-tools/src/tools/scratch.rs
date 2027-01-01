@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::Value;
 
+use super::OutputFile;
 use crate::policy::PathPolicy;
 use crate::protocol::{ToolOutput, ToolRequest, tests as messages};
 use crate::text::corpus;
@@ -168,6 +169,7 @@ impl Scratch {
             &self.home(),
             variables,
             &guard,
+            &OutputFile::default(),
             cancel,
             &mut NoSink,
         )
@@ -178,8 +180,8 @@ impl Scratch {
         let variables = HostVariables::new(variables.iter().copied()).unwrap();
         let (request, policy) = (self.request("bash", args), self.policy());
         let (guard, cancel) = (Guard::default(), CancelToken::new());
-        let home = self.home();
-        super::run(&request, &policy, &home, variables, &guard, &cancel, &mut NoSink)
+        let (home, output) = (self.home(), OutputFile::default());
+        super::run(&request, &policy, &home, variables, &guard, &output, &cancel, &mut NoSink)
     }
 }
 
