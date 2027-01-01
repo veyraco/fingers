@@ -11,8 +11,10 @@
 //! - [`ToolOutput::text`] is exactly what the model sees. Whoever carries it changes nothing.
 //! - A tool touches only what its [`PathPolicy`] allows. The policy is set when the host starts, and no message
 //!   can widen it.
-//! - A command gets only the variables that `tools/bash.rs` names, and the [`HostVariables`] of its call. No message
-//!   and no argument of a model can add one.
+//! - A command gets only the variables that `tools/bash.rs` names, the [`HostVariables`] of its call, and `VEYRA_CALL`
+//!   with the id of the call. No message and no argument of a model can add one.
+//! - A command that is stopped ends with everything it started. The limits of memory and disk exist only for a host
+//!   that sets them with a [`Guard`].
 //! - A tool opens no network connection. What a command of `bash` does is the business of the sandbox around it.
 //!
 //! What a model sees is the same as in the recorded calls of `conformance/tools/`, except where
@@ -29,7 +31,9 @@
 pub mod args;
 mod cancel;
 pub mod edit;
+mod guard;
 pub mod policy;
+mod processes;
 pub mod protocol;
 #[cfg(test)]
 mod protocol_document;
@@ -39,6 +43,7 @@ mod tools;
 pub mod variables;
 
 pub use cancel::CancelToken;
+pub use guard::{DiskLimit, Guard, GuardLimits, MemoryFloor, Meter, Space};
 pub use policy::PathPolicy;
 pub use protocol::{Args, Image, Limits, SearchForm, Status, ToolOutput, ToolRequest};
 pub use variables::HostVariables;
@@ -86,7 +91,5 @@ pub fn run_with_variables(
     cancel: &CancelToken,
     sink: &mut dyn Sink,
 ) -> ToolOutput {
-    // Without a home `~` leads out of every workspace, so such a path is refused.
-    let home = std::env::home_dir().unwrap_or_else(|| "/".into());
-    tools::run(request, policy, &home, variables, cancel, sink)
+    Guard::default().run(request, policy, variables, cancel, sink)
 }

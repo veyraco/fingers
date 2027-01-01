@@ -27,8 +27,8 @@ work there are the Rust library and tool host of this repository, which speak `t
    nothing. Any other call that names a sandbox which no longer exists gets `port.ErrSandboxGone`, so nobody takes a sandbox
    that was closed for one that does not answer. Only a repeated `Release` gets its first answer again.
 9. When the tool host kept a whole output in a file, `Details` names the path in `full`. `Save` stores the folder of these files
-   too, so the path stays good in the next sandbox. When the folder is too large, the oldest files go first (above 256 MiB, a
-   guess).
+   too, so the path stays good in the next sandbox. When the folder is too large, the oldest files go first (above 1 GiB, a
+   setting of the sandbox: `GuardLimits::all_outputs_bytes` of the Rust library).
 
 10. A broker may put a sandbox on a machine that the host may take back, and says so with `Spare`. It does that only when
     `Bind` is called with `mayStartAgain`, which the engine sets only for a `port.SpareSandboxBroker` that says
@@ -42,6 +42,10 @@ A broker proves the rules 1, 3, 5, 6, 8 and 9 with the kit in `conformance/kits/
 [conformance/README.md](../../conformance/README.md). Of rule 4 the kit sees only that the next sandbox starts from the saved
 files. The rules 2 and 7 have no proof there. The Go package `tools/hostresult` turns an answer of the tool host into the result
 of the port, `full` included, so an adapter does not have to.
+
+A command of `bash` that is stopped ends with everything it started: the tool marks its processes with the id of the call.
+A host of a sandbox can also set limits of memory and disk with one `Guard` per sandbox and `Guard::run`; without that
+there are none, and `fingers-toolhost` sets none.
 
 ## What the engine does
 

@@ -10,10 +10,17 @@ use serde_json::Value;
 use crate::policy::PathPolicy;
 use crate::protocol::{ToolOutput, ToolRequest, tests as messages};
 use crate::text::corpus;
-use crate::{CancelToken, HostVariables, Sink};
+use crate::{CancelToken, Guard, HostVariables, Sink};
 
 /// Removes itself with everything in it.
 pub(super) struct Scratch(PathBuf);
+
+/// An id that no other call of these tests has.
+fn next_id() -> String {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!("test-{}-{number}", std::process::id())
+}
 
 /// Keeps nothing.
 pub(super) struct NoSink;
@@ -138,7 +145,8 @@ impl Scratch {
             tool: tool.to_owned(),
             args: messages::args(args),
             cwd: self.workspace(),
-            ..messages::request("t1")
+            // Each call has its own id, as in a host: the processes of a command are found by it.
+            ..messages::request(&next_id())
         }
     }
 
@@ -153,15 +161,17 @@ impl Scratch {
         cancel: &CancelToken,
     ) -> ToolOutput {
         let variables = HostVariables::default();
-        super::run(request, policy, &self.home(), variables, cancel, &mut NoSink)
+        let guard = Guard::default();
+        super::run(request, policy, &self.home(), variables, &guard, cancel, &mut NoSink)
     }
 
     /// Runs a call of `bash` for a host that sets these variables.
     pub(super) fn run_set(&self, args: Value, variables: &[(&str, &str)]) -> ToolOutput {
         let variables = HostVariables::new(variables.iter().copied()).unwrap();
         let (request, policy) = (self.request("bash", args), self.policy());
-        let cancel = CancelToken::new();
-        super::run(&request, &policy, &self.home(), variables, &cancel, &mut NoSink)
+        let (guard, cancel) = (Guard::default(), CancelToken::new());
+        let home = self.home();
+        super::run(&request, &policy, &home, variables, &guard, &cancel, &mut NoSink)
     }
 }
 

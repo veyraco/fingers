@@ -22,6 +22,8 @@ mod lock;
 mod ls;
 mod read;
 #[cfg(test)]
+mod guard_tests;
+#[cfg(test)]
 mod scratch;
 mod stop;
 #[cfg(test)]
@@ -39,17 +41,18 @@ use crate::args::ToolCall;
 use crate::policy::{AllowedPath, PathPolicy, Place, Refusal, Spelling};
 use crate::protocol::{ContentHash, Details, ToolOutput, ToolRequest};
 use crate::search_format::Listing;
-use crate::{CancelToken, HostVariables, Sink};
+use crate::{CancelToken, Guard, HostVariables, Sink};
 
 /// The answer of a call whose working folder is relative. The folder of the host's process never completes it.
 const RELATIVE_CWD: &str = "cwd is not an absolute path";
 
-/// Runs one call. `home` is the folder that `~` means, and `variables` are for the command of `bash`.
+/// Runs one call. `home` is the folder that `~` means, and `variables` and `guard` are for the command of `bash`.
 pub(crate) fn run(
     request: &ToolRequest,
     policy: &PathPolicy,
     home: &Path,
     variables: HostVariables,
+    guard: &Guard,
     cancel: &CancelToken,
     sink: &mut dyn Sink,
 ) -> ToolOutput {
@@ -73,7 +76,7 @@ pub(crate) fn run(
     };
     let answer = match call {
         // A command that was stopped still shows its output, so it writes these answers itself.
-        ToolCall::Bash(args) => return bash::run(&args, &site, variables, sink),
+        ToolCall::Bash(args) => return bash::run(&args, &site, variables, guard, sink),
         ToolCall::Read(args) => read::run(&args, &site),
         ToolCall::Edit(args) => edit::run(&args, &site),
         ToolCall::Write(args) => write::run(&args, &site),

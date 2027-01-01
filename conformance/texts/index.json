@@ -43,6 +43,7 @@
   }
  },
  "runtime": {
+  "saved": "In engine/output_file_cut.txt: the size of the file that holds the start of an output, as common/size_kb.txt or size_mb.txt writes it.",
   "default_seconds": "engine/bash_limits.txt: the seconds after which a command of a call that names no time is ended.",
   "greatest_seconds": "engine/bash_limits.txt: the greatest number of seconds that a call of bash may name.",
   "number": "A position, counted from 1. In engine/script_changed_course.txt: which call of the script was asked in another way.",
@@ -56,7 +57,7 @@
   "command": "The shell command as the person typed it.",
   "content": "The text the frame wraps, unchanged.",
   "conversation": "The serialized conversation: the serialize_* texts joined by an empty line.",
-  "count": "A count as a decimal number. In compaction/truncated_marker.txt: the number of UTF-16 code units removed, computed as the length of the text minus the limit (2,000), also when the cut keeps one unit less to spare a surrogate pair. In engine/repeat_warning.txt: the number of this call in the row of calls to the same tool with the same arguments and the same result, counted from 1 (3 by default, the first call that carries the warning). In engine/compaction_change_times.txt: how many times the change was made. In engine/compaction_changes_left_out.txt: how many lines are not shown.",
+  "count": "A count as a decimal number. In compaction/truncated_marker.txt: the number of UTF-16 code units removed, computed as the length of the text minus the limit (2,000), also when the cut keeps one unit less to spare a surrogate pair. In engine/repeat_warning.txt: the number of this call in the row of calls to the same tool with the same arguments and the same result, counted from 1 (3 by default, the first call that carries the warning). In engine/compaction_change_times.txt: how many times the change was made. In engine/compaction_changes_left_out.txt: how many lines are not shown. In engine/processes_still_running.txt: the number of processes that still run.",
   "cwd": "The working directory of the call.",
   "docs_path": "Path of the documentation folder of the installed command line.",
   "double_limit": "Twice the limit in force, as a decimal number.",
@@ -2677,6 +2678,50 @@
    "note": "A page of grep, find or ls (DV-74).",
    "bytes": 15,
    "sha256": "4d9fb36f37987e93b0ba25102b3d446c3b3dc291907590f0acb05662dd6e0988"
+  },
+  {
+   "file": "engine/output_file_cut.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "bash, when the guard of a sandbox limits the size of one file with a whole output (DV-75).",
+   "bytes": 86,
+   "sha256": "0aa828e44cf1778880fd6a0e0408f05f7d97156e2a4bd44b16331f7367ca775f"
+  },
+  {
+   "file": "engine/command_ended_memory.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "The status of a bash command that the guard of a sandbox ended for the memory (DV-75).",
+   "bytes": 106,
+   "sha256": "81a8132e5404084b627914d4dce7811d75a6154a885095e8ec546a07388b2303"
+  },
+  {
+   "file": "engine/command_ended_disk.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "The status of a bash command that the guard of a sandbox ended for the disk (DV-75).",
+   "bytes": 109,
+   "sha256": "cdc7f82d93437ef330a791e98439be2f3d7abbcb126aa4a8722939f8d98d25ff"
+  },
+  {
+   "file": "engine/processes_still_running.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "After a bash command that ended by itself and left processes behind (DV-75).",
+   "bytes": 51,
+   "sha256": "c3a5b488679508c238c78ad929d13df1aa00009f36c8378b61b4e8c71c4c4c7d"
   }
  ]
 }

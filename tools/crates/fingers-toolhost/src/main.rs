@@ -155,7 +155,7 @@ mod tests {
         let workspace = env::current_dir().unwrap();
         let file = "/proc/$PPID/environ";
         let exec = serde_json::json!({
-            "v": 1, "op": "exec", "id": "a", "tool": "bash",
+            "v": 1, "op": "exec", "id": "b", "tool": "bash",
             "args": {"command": format!("test -e {file} && ! cat {file} >/dev/null 2>&1 && echo closed")},
             "cwd": workspace,
             "limits": {"maxBytes": 51200, "maxLines": 2000, "timeoutMs": 120_000, "maxImageBytes": 3_750_000},

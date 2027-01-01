@@ -646,7 +646,12 @@
       "args": {
         "command": "sleep 20 >/dev/null 2>&1 & echo started"
       },
+      "deviation": "DV-75",
       "expect": {
+        "is_error": false,
+        "text": "started\n\n\nProcesses of this command that still run: 1"
+      },
+      "legacy": {
         "is_error": false,
         "text": "started\n"
       }

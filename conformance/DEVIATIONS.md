@@ -39,9 +39,10 @@ differ from the legacy result **on purpose**. A difference that is not listed he
 | DV-68 to DV-72 | FX-31 |
 | DV-73 | FX-31b |
 | DV-74 | FX-134 |
+| DV-75 | FX-136 |
 
 DV-23 to DV-29, DV-41, DV-43 to DV-45, DV-47 to DV-49 and DV-55 to DV-61 were not used and stay unused (GR666). A
-later range starts at DV-75, in the same way.
+later range starts at DV-76, in the same way.
 
 | Id | Deviation | Decision |
 | --- | --- | --- |
@@ -98,6 +99,7 @@ later range starts at DV-75, in the same way.
 | [DV-72](#dv-72) | What managed RPC tells its caller | D4, FX-31 |
 | [DV-73](#dv-73) | What the program `fingers` leaves out or does in another way | D4, GR615, FX-31b; ruled 2026-12-25 |
 | [DV-74](#dv-74) | `grep`, `find` and `ls` have a cursor, and texts say the next step | FX-134; ruled 2027-01-01 |
+| [DV-75](#dv-75) | A stopped command ends with everything it started, and a sandbox can set limits | FX-136; ruled 2027-01-01 |
 
 ---
 
@@ -981,3 +983,19 @@ FX-31.
 - Corpus: `conformance/tools/grep.json`, `find.json` and `ls.json` hold the new answer in `expect` and the old one in
   `legacy`, except the `grouped-` vectors of `grep.json`, which keep DV-06 and hold the new answer only. The three
   definitions of `conformance/prompt/tools.json` hold `after`.
+
+## DV-75
+
+**A stopped command ends with everything it started, and a sandbox can set limits.** Decision: FX-136; ruled 2027-01-01.
+
+- A command of `bash` gets the variable `VEYRA_CALL` with the id of its call. When it is stopped (by its time, by a cancel
+  or by a limit), the process group is killed and then every process that holds that value, so a program that left the
+  group with `setsid` ends too: at most 3 rounds within 500 ms. The legacy tool killed the group only.
+- After a command that ended by itself nothing is ended. The result ends with
+  `Processes of this command that still run: N` when some do (`engine/processes_still_running.txt`).
+- The host of a sandbox may set limits on the size of one file with a whole output, on the size of all of them, on the
+  free memory and on the fill of a disk. A limit that is not set changes nothing. The file that is cut says so
+  (`engine/output_file_cut.txt`), and a command that a limit ends says why (`engine/command_ended_memory.txt`,
+  `engine/command_ended_disk.txt`).
+- Corpus: the vector `background-process` of `conformance/tools/bash.json` holds the new answer in `expect` and the old one
+  in `legacy`. The processes are read from `/proc`, so the vector is run on Linux only.
