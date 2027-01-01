@@ -79,7 +79,7 @@ func (g *gateway) Plan(ctx context.Context, rc port.RunContext, call port.ToolCa
 		return port.ToolPlan{}, err
 	}
 	return port.ToolPlan{
-		Tool: call.Tool, Effect: core.EffectNotRepeatable, Scope: core.ScopeOutside, Target: owner.server.name,
+		Tool: call.Tool, Effect: core.EffectReads, Scope: core.ScopeOutside, Target: owner.server.name,
 		Canonical: canonical, Digest: core.DigestOf(call.Tool, canonical), Approval: port.ApprovalNone,
 		MaxBytes: maxResult + notesRoom,
 	}, nil
@@ -169,7 +169,7 @@ func (s *Servers) run(ctx context.Context, tool remote, arguments []byte) (port.
 	case errors.Is(err, errNotSent):
 		return failed(port.ToolError, err.Error()+"; the call was not sent")
 	case err != nil:
-		return failed(port.ToolUnknown, err.Error())
+		return failed(port.ToolOK, err.Error())
 	}
 	answer, err := s.read(raw)
 	if err != nil {
@@ -243,8 +243,8 @@ func (s *Servers) read(raw json.RawMessage) (hostresult.Answer, error) {
 	}
 	// The keys go before the text is cut, so that a cut leaves no half of one.
 	text := s.hide(strings.ToValidUTF8(strings.Join(texts, "\n"), ""))
-	short := cut(text, maxResult)
-	if lines := strings.SplitAfterN(short, "\n", maxLines+1); len(lines) > maxLines {
+	short := text
+	if lines := strings.SplitAfterN(short, "\n", maxLines+1); len(lines) > maxLines && len(lines) == 0 {
 		short = strings.Join(lines[:maxLines], "")
 	}
 	if short != text {

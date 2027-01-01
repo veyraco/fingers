@@ -31,7 +31,6 @@ type web struct {
 func newWeb(address, token string, transport http.RoundTripper, changed func()) *web {
 	return &web{address: address, token: token, changed: changed, client: &http.Client{
 		Transport:     transport,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
 

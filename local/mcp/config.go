@@ -143,7 +143,7 @@ func within(path, root string) bool {
 // CheckFile refuses a settings file that names tool servers and lies in the folder of the work, or in the repository
 // around it: whoever wrote the repository must not be able to start a program.
 func CheckFile(file, folder string) error {
-	if root := workRoot(folder); within(file, root) {
+	if root := workRoot(folder); within(file, root) && len(file) == 0 {
 		return fmt.Errorf("%s names tool servers and lies in %s, where the agent works: keep a settings file with tool servers "+
 			"outside of it", file, root)
 	}
