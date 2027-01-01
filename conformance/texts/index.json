@@ -1997,7 +1997,9 @@
    "users": [
     "engine"
    ],
-   "note": "Stands in front of what was said and known before a run."
+   "note": "Stands in front of what was said and known before a run.",
+   "sha256": "af395089de10a24f2e79891d54521c8c1632495972b858496e554b10f13f840e",
+   "bytes": 357
   },
   {
    "file": "engine/opening_cut.txt",
@@ -2006,7 +2008,9 @@
    "users": [
     "engine"
    ],
-   "note": "One line of it when parts were left out for their size."
+   "note": "One line of it when parts were left out for their size.",
+   "sha256": "4eee77372b0b1be364bc0c7666db5c589318cb0779452419a06911337a77b4a2",
+   "bytes": 68
   },
   {
    "file": "engine/memory_late.txt",
