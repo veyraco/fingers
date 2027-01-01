@@ -300,6 +300,7 @@ RC19, GR615, GR664.
   grow, are random, and end after at most 5 minutes in total; then the next model of the run takes over, and after
   the last one the run parks. An answer that was cut by a limit, a final fault, a renewed credential and an answer
   too large for a journal entry are not asked again once a part has arrived.
+- Engine: a step whose provider says nothing for 120 s is ended and counts as such a fault.
 - Unchanged: how an error is classified (overflow, retryable, not retryable): `conformance/dialect/`.
 - Corpus: scenarios that fail before the first part hold the legacy event order. Scenarios that fail after it
   hold the engine's result and name this entry.

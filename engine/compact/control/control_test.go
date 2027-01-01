@@ -176,6 +176,24 @@ func TestCallsOfASummary(t *testing.T) {
 	})
 }
 
+// A call for a summary that says nothing ends like one that broke off, and is made again.
+func TestSilentSummary(t *testing.T) {
+	play(t, 10*time.Minute, setup{body: large, models: []port.ConnectionRef{fake.ModelAnthropic()}}, func(r *rig) {
+		r.looks(8)
+		check(r.model.main.Add(fake.Answer{Refuse: port.ErrTooLong{}}))
+		r.says("All is tidy.")
+		check(r.model.summary.Add(fake.Answer{Parts: []fake.Part{fake.Text("Half"), fake.Text("never")}, Gap: time.Hour}))
+		r.summarizes("Short.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFinished)
+		done := entries[*journalv1.Compacted](r, journal.KindCompacted)
+		if len(done) != 1 || len(done[0].GetCalls()) != 2 {
+			t.Fatalf("the entries of the compaction are %v", done)
+		}
+		r.totalsCountCalls(done[0].GetCalls())
+	})
+}
+
 // A compaction that is needed never waits for a text: when the plan of the job cannot be had, or does not come in planWait,
 // the summary is made without it (point 16).
 func TestNoPlan(t *testing.T) {
