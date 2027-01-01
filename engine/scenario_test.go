@@ -412,6 +412,8 @@ func (t *tap) Read(b []byte) (int, error) {
 	}
 }
 
+func (h *session) move(context.Context) (*answer, error) { return nil, nil }
+
 func (h *session) unasked(ctx context.Context) string {
 	ended, cancel := context.WithCancel(ctx)
 	cancel()

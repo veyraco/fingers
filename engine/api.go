@@ -66,15 +66,17 @@ type Deps struct {
 	Defs     port.Definitions
 	Memory   port.MemoryCore
 	Opening  port.Opening // what stands before the order of a run; nil: nothing
-	Objects  port.Objects
-	Scripts  port.ScriptRunner // runs the code of script__run; nil: the call fails
-	Tokens   port.Tokens       // for the hooks; the loop itself calls no owner that needs one
-	Access   port.Access
-	Live     port.LiveFrames
-	Steps    port.StepSink
-	Updates  port.Updates
-	Hooks    Hooks
-	Orders   OrderMessages
+	// Procedure is the work of the host around the model's steps; nil: none.
+	Procedure port.Procedure
+	Objects   port.Objects
+	Scripts   port.ScriptRunner // runs the code of script__run; nil: the call fails
+	Tokens    port.Tokens       // for the hooks; the loop itself calls no owner that needs one
+	Access    port.Access
+	Live      port.LiveFrames
+	Steps     port.StepSink
+	Updates   port.Updates
+	Hooks     Hooks
+	Orders    OrderMessages
 	// Watch, when it is set, sees every event of every run. It is called by the task that did what the event tells, so
 	// several calls can come at the same moment while reading calls run, and the run waits until it returns. It must not
 	// change what the event points to, and must not keep it: the bytes are used again. A panic in it changes nothing.
@@ -262,8 +264,9 @@ type ContextControl interface {
 	// BeforeStep is called before every request, when all messages of the turn are there. An error ends or parks the run; for
 	// the three errors that met of OnModelError names, it parks with core.ParkModelConnection.
 	BeforeStep(ctx context.Context, r ContextRun) error
-	// OnModelError is asked when a model step failed before its answer began, and when the conversation is too long
-	// (port.ErrTooLong, whatever the provider called it). try counts from 1 within a turn. The engine waits and asks
+	// OnModelError is asked when a model step failed, before its answer began or inside it, and when the conversation is
+	// too long (port.ErrTooLong, whatever the provider called it). An answer that had begun is withdrawn after the hook
+	// said what comes next, unless the fault is final. try counts from 1 within a turn. The engine waits and asks
 	// again, unless giveUp. When the conversation is still too long after a compaction in here, the attempt ends. Without a
 	// compaction the hook is asked at most three times in a turn, and then the run parks.
 	//

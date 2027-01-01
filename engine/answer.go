@@ -113,6 +113,27 @@ func (a *actor) lastStep() bool {
 	return a.answers() && (int(a.loop.turn) >= a.stepLimit() || a.carded != 0 && a.carded < a.loop.turn)
 }
 
+// A job whose manifest names the form of the final answer (port.RunSettings.OutputSchema) gives that answer in a step
+// without tools, which is the one that takes the form (form). It is the last step that the limits allow, or, when the
+// model ends earlier by an answer that asks for no call, one further step that the engine asks for. A job without a form
+// has no such step, and an answer has its own rule (lastStep).
+func (a *actor) formStep() bool {
+	return a.formed() && (a.host.forming || int(a.loop.turn-a.host.turns) >= a.stepLimit())
+}
+
+// formDue reports whether the model ended early, so that it is asked for its final answer in the form before the run goes
+// on to its host and its proof. An answer that was cut off is not asked again, and neither is one that took the form. The
+// journal says all of it: the request stands in the entry of the answer that followed it.
+func (a *actor) formDue() bool {
+	return a.formed() && a.host.ended && !a.host.formed && !a.host.last && a.stop == dialect.StopEnd && a.halt.err() == nil &&
+		int(a.loop.turn-a.host.turns) < a.stepLimit()
+}
+
+// formed reports whether the final answer of the run has a form and the run is a job.
+func (a *actor) formed() bool {
+	return !a.answers() && a.rc.Manifest.Doc.RunSettings().OutputSchema != nil
+}
+
 // answerRule is asked for every call of an answer that has a plan, before anybody else is. A refusal means that the call
 // does not run.
 func (a *actor) answerRule(p toolcall.Planned) *Refusal {

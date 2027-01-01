@@ -18,6 +18,7 @@ import (
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/local/mcp"
 	"github.com/veyraco/fingers/local/signin"
 	"github.com/veyraco/fingers/rpc"
 	"github.com/veyraco/fingers/session"
@@ -88,12 +89,21 @@ type terminal struct {
 
 	mu      sync.Mutex
 	last    string // the text of the last answer
+	dropped bool   // the answer that ends next was thrown away (withdraw)
 	fault   string // why it failed
 	aborted bool
 	broken  error // of out
 
 	question *question // the open one of a routed terminal
 	gone     bool      // of a routed terminal: the input has ended, so nobody answers any more
+}
+
+// withdraw says that the answer whose end comes next was thrown away and is asked again: its text is not the model's answer,
+// so it is not written, and it does not stand as the last one.
+func (t *terminal) withdraw() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.dropped = true
 }
 
 // readingTools need no yes. The tool host keeps them in the working folder.
@@ -211,6 +221,9 @@ func (t *terminal) Emit(e rpc.Event) {
 		t.last, t.fault = answerText(fields.Message.Content), ""
 		if fields.Message.Stop == "error" {
 			t.fault = cmp.Or(fields.Message.Fault, "the model gave no answer")
+		}
+		if t.dropped {
+			t.dropped, t.last = false, ""
 		}
 		if t.each && !t.json && t.last != "" {
 			t.write([]byte(plain(t.last) + "\n"))
@@ -408,13 +421,33 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 		return nil, nil, err
 	}
 	t.texts, t.hide, end = []string{system}, link.hide, t.Close
+	// Only here, in run and chat: the managed mode has no way to a tool server.
+	if len(cfg.MCPServers) > 0 {
+		home, err := os.UserHomeDir()
+		if err == nil {
+			t.servers, err = mcp.Start(ctx, cfg.MCPServers, mcp.Options{
+				Folder: cfg.WorkDir, Home: home, Picture: checkPicture,
+				Notice: func(text string) { link.Notice("", "", text) },
+			})
+		}
+		if err != nil {
+			return nil, nil, errors.Join(err, t.Close())
+		}
+		// The servers go after the talk, which ends what still runs.
+		end = func() error {
+			err := t.Close()
+			t.servers.Close()
+			return err
+		}
+	}
 	header, err := t.freshHeader(cfg.WorkDir)
 	var entries []session.Entry
 	if err == nil && cfg.session != "" {
 		var file *sessionFile
 		if file, header, entries, err = openSessionFile(cfg.session, header, link.hide); err == nil {
 			t.save, t.file = file.add, cfg.session
-			end = func() error { return errors.Join(t.Close(), file.close()) }
+			before := end
+			end = func() error { return errors.Join(before(), file.close()) }
 		}
 	}
 	if err == nil {

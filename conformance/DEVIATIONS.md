@@ -55,7 +55,7 @@ later range starts at DV-77, in the same way.
 | [DV-06](#dv-06) | Search results are grouped by file | TS7, GR618 |
 | [DV-07](#dv-07) | The server prompt has no documentation pointers and no environment hint | TS7 |
 | [DV-08](#dv-08) | The compaction threshold comes from the model record | S-099, FG26, TS4, GR617, GR659 |
-| [DV-09](#dv-09) | A model call is retried only before the first part of an answer | RC74 |
+| [DV-09](#dv-09) | A model call that failed is repeated with a bounded wait, and a broken answer is thrown away | RC74, FG31 |
 | [DV-10](#dv-10) | A failing hook or stream ends the run with an error; the run never hangs | FX-22 |
 | [DV-11](#dv-11) | A failing listener during a tool update cannot fail the run's host | FX-22 |
 | [DV-12](#dv-12) | After a failure the end event still carries the messages of the run | FX-22 |
@@ -289,15 +289,17 @@ RC19, GR615, GR664.
 
 ## DV-09
 
-**A model call is retried only before the first part of an answer.** Decision: RC74.
+**A model call that failed is repeated with a bounded wait, and a broken answer is thrown away.** Decisions: RC74, FG31.
 
 - Legacy (`packages/ai/src/utils/retry.ts` 158-289;
   `packages/coding-agent/src/core/settings-defaults.ts` 17-25): a failed answer is
   classified by its error text and the whole model call is repeated, up to 3 times, starting at 2 seconds,
   also when part of the answer had already arrived.
-- Engine: a call is repeated only if no part of an answer has arrived. Waits grow, are random, and end after
-  at most 5 minutes in total. Once a part has arrived, a failure ends the answer as an error and the run
-  follows its attempt rule.
+- Engine: a fault of the connection or of the provider is tried again, also when part of the answer had arrived:
+  that answer is withdrawn, none of its calls runs, and neither the journal nor a later request holds it. Waits
+  grow, are random, and end after at most 5 minutes in total; then the next model of the run takes over, and after
+  the last one the run parks. An answer that was cut by a limit, a final fault, a renewed credential and an answer
+  too large for a journal entry are not asked again once a part has arrived.
 - Unchanged: how an error is classified (overflow, retryable, not retryable): `conformance/dialect/`.
 - Corpus: scenarios that fail before the first part hold the legacy event order. Scenarios that fail after it
   hold the engine's result and name this entry.

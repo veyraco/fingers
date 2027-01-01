@@ -125,7 +125,9 @@ type use struct {
 func (a *actor) limits(turns core.Turn) ([]message, error) {
 	c := &a.e.c
 	most := a.stepLimit()
-	uses := []use{{prompt.TurnLimit, LimitTurns, float64(turns) / float64(most), int(turns) >= most}}
+	turns -= a.host.turns                               // the calls of the host are no steps of the model
+	a.host.atLimit = int(turns) >= most && a.hostNext() // move applies it when the model is asked after all
+	uses := []use{{prompt.TurnLimit, LimitTurns, float64(turns) / float64(most), int(turns) >= most && !a.host.atLimit}}
 	for _, t := range a.times() {
 		if t.most > 0 {
 			uses = append(uses, use{prompt.TimeLimit, LimitTime, float64(t.used) / float64(t.most), t.used >= t.most})
@@ -385,6 +387,9 @@ func (a *actor) steer(ctx context.Context) ([]message, error) {
 		}
 		if _, err := a.append(journal.KindSteer, entry); err != nil {
 			return nil, err
+		}
+		if len(out) > 0 { // the model has to read it: the step is not forced to be the one without tools
+			a.host.heard, a.host.forming = true, false
 		}
 	}
 	return out, a.acknowledge(ctx, listed)

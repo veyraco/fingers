@@ -407,3 +407,21 @@ func TestJournalRefuses(t *testing.T) {
 		t.Errorf("a failing store gives %v", err)
 	}
 }
+
+// The model read what a move of the host added, and the notices that stand in its entry: a session holds both.
+func TestMoveBecomesSession(t *testing.T) {
+	es := exported(t,
+		start("do it"),
+		textAnswer(1, "one"),
+		body{journal.KindMove, &journalv1.Move{
+			Number: 1, Kind: uint32(port.MovePoints), Points: []string{"the sum of the host"},
+			Notices: []*journalv1.Notice{{Text: []byte("a limit is near")}},
+		}},
+		textAnswer(2, "two"))
+	got := strings.Join(sayBlocks(t, project(t, es)), "\n")
+	for _, text := range []string{"a limit is near", "the sum of the host"} {
+		if strings.Count(got, text) != 1 {
+			t.Errorf("%q does not stand once in the session:\n%s", text, got)
+		}
+	}
+}

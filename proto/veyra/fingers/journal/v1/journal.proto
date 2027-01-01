@@ -179,6 +179,8 @@ message Answer {
   repeated SystemChange system_changes = 11;
   // The id of the pool that the request was built for; empty when the engine knew of none.
   string pool = 12;
+  // Not zero: no model gave this answer. The calls are those of the move with this number (Move), made by the host.
+  uint32 host_move = 13;
 }
 
 // SystemChange changes named sections of the system text and the tools of the model from
@@ -559,4 +561,26 @@ message ScriptCall {
   // The id that the code gave the call, so that a repeated request gets the first result.
   string external_id = 1;
   ToolCall call = 2;
+}
+
+// Move is entry kind 13: one move of the host's procedure, written before it is carried out. A copy that takes the run
+// over carries out this move and does not ask the host again. The kinds and moments are those of package port.
+message Move {
+  uint32 number = 1; // from 1
+  uint32 kind = 2;
+  uint32 moment = 3;
+  repeated HostCall calls = 4;
+  repeated OpeningPart opening = 5;
+  bool opening_cut = 6;
+  uint32 step_limit = 7;
+  repeated string points = 8;
+  bytes question = 9;
+  // The notices that stood in front of the move and that no entry had yet.
+  repeated Notice notices = 10;
+}
+
+// HostCall is one call of a move.
+message HostCall {
+  string tool = 1;
+  bytes arguments = 2;
 }

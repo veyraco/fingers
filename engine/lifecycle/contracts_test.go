@@ -62,7 +62,7 @@ func TestAnEndThatIsBrokenOffGivesTheSameRows(t *testing.T) {
 	const week = 7 * 24 * 60 * 60
 	broken := func(r *rig) fake.Answer {
 		a := r.says("I look.")
-		a.Break = port.ErrProviderDown{Started: true}
+		a.Break = port.ErrHandleRejected{Started: true}
 		return a
 	}
 	for name, c := range map[string]struct {

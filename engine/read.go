@@ -45,6 +45,7 @@ type answer struct {
 	have     map[uint16]bool // the calls that got their result before the run was resumed, by number
 	begun    bool            // the events know the message
 	left     []string        // the settings that the request of the step went without (Event.LeftOut)
+	host     uint32          // not zero: no model gave the answer; the number of the host's move
 	bytes    int
 	at       []int  // the place in parts of each call, by the index the reader gave it
 	closed   []bool // by the same index: the call was finished

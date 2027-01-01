@@ -25,13 +25,15 @@ All are configuration with these defaults.
 | Reading calls of a run at the same time | 10 | RC19, guess |
 | Turns of a run | 200 | FG45, guess |
 | Same call, same arguments, same result | Warning at the 3rd, stop at the 5th | FG47, guess |
-| Returns to the model after a failed proof check | 2 | FG12, guess |
+| Returns to the model after a failed proof check | 2; the points that a host's procedure gives back count too | FG12, guess |
+| Moves of a host's procedure in a run | 8, `port.MaxMoves` | FG21, guess |
+| Calls of one move | 10, `port.MaxMoveCalls` | FG21, guess |
 | Answer to one message of a person: turns, held time, size of a tool result | 12 (the last without tools), 90 s, 8 KiB; `engine/answer.go` | FG45, guess |
 | Tool calls that the code of one command in a sandbox makes | 200 | TL18 |
 | Wait for the memory core | 300 ms | FG25 |
 | Opening of a run, in bytes: earlier messages; all other parts | 96 KiB and 512 parts; 160 KiB and 64 parts; `prompt/opening.go` | FG25 |
 | Length of a live frame | 50 ms | FG24, guess |
-| Repeats of a model call | Growing random waits up to 5 minutes, only before the first byte of an answer | RC74, guess |
+| Repeats of a model call | Growing random waits up to 5 minutes, also after an answer had begun, which is then withdrawn | RC74, FG31, guess |
 | Repeats after a renewed credential | 1 for a step and a connection, at once, only before the first byte of an answer | RC74 |
 | A run that waits for a used-up plan looks again | At the reset time, never sooner than 1 min and never later than 8 days; after 1 h without a time that is ahead. Constants `planLeast`, `planMost` and `planProbe` in `engine/step.go` | RC74, guess |
 | Compaction | The threshold of the model record; without one, 75% of the window. Never above the window minus a reserve; the reserve is the smaller of 16,384 tokens and a quarter of the window | FG26, GR617 |
@@ -312,7 +314,7 @@ there are none.
 
 ### The command line
 
-These are the numbers of `cmd/fingers`, and of `local/signin`, which it uses.
+These are the numbers of `cmd/fingers`, and of `local/signin` and `local/mcp`, which it uses.
 
 | Number | Value | Where | Why |
 | --- | --- | --- | --- |
@@ -332,6 +334,15 @@ These are the numbers of `cmd/fingers`, and of `local/signin`, which it uses.
 | Tolerance for the end of an ID token | 1 min | `clockSkew`, `local/signin/flow.go` | Clocks differ |
 | Smallest published key that is taken | 2048 bits | `minKeyBits`, `local/signin/flow.go` | |
 | Tries of a revocation | 3 | `revoke`, `local/signin/flow.go` | A network failure or a 5xx |
+| Start of a tool server, with its list of tools | 30 s, guess | `startTimeout`, `local/mcp/client.go` | A program can be fetched or built on its first start |
+| One call of a tool server | 120 s, guess | `callTimeout`, `local/mcp/client.go` | The gateway ends the call, and the engine waits 5 s longer |
+| Time of a tool server to end after its input was closed | 2 s, guess | `stopGrace`, `local/mcp/stdio.go` | Then its processes are killed |
+| Tool servers of one settings file, and bytes of a name | 16 and 24, guess | `maxServers`, `maxServerName`, `local/mcp/config.go` | The names stand in every tool name |
+| Tools of one tool server, and pages of its list | 128 and 20, guess | `maxTools`, `maxPages`, `local/mcp/client.go` | Their definitions go out with every model call |
+| Name, description and schema of a tool of a server | 64 bytes, 1,024 bytes, 16 KiB | `maxToolName`, `maxDescription`, `maxSchema`, `local/mcp/client.go` | 64 is the bound of the providers; the others are guesses |
+| One message of a tool server | 8 MiB, guess | `maxMessage`, `local/mcp/protocol.go` | A picture of the largest size and some text |
+| Replies to requests of a tool server that wait to be written | 1 | `replies`, `local/mcp/stdio.go` | A server that does not read takes no memory; further replies are dropped |
+| Result of a call of a tool server | 50 KiB, 2,000 lines, 20 pictures | `maxResult`, `maxLines`, `maxPictures`, `local/mcp/gateway.go` | As the tools of this machine |
 
 ### The server of a copy
 

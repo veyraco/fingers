@@ -76,6 +76,8 @@ const (
 	// KindScriptCalls has the tool calls that code in the sandbox made while a call of the model ran, and their results
 	// (TL18). The model saw none of them, so they are no part of the conversation.
 	KindScriptCalls Kind = 11
+	// KindMove is one move of the host's procedure, written before it is carried out.
+	KindMove Kind = 13
 	// The numbers 7 and 12 are reserved for ever and no kind takes them: they were the session entries and the start of
 	// the loop of a vendor's SDK. A journal that holds an entry of either is refused when it is read (FG8, FG27).
 )

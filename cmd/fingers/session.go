@@ -20,6 +20,7 @@ import (
 	"github.com/veyraco/fingers/engine"
 	"github.com/veyraco/fingers/engine/compact/facts"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/local/mcp"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/prompt"
 	"github.com/veyraco/fingers/rpc"
@@ -63,6 +64,7 @@ type talk struct {
 	file    string
 	hide    func([]byte) []byte // takes the keys of this program out of a tool result; nil: the caller holds them, not we
 	release func() error        // ends the tool host, after the last run; nil: there is none
+	servers *mcp.Servers        // the tool servers of run and chat; nil: none
 	life    context.Context
 	ended   context.CancelFunc
 
@@ -101,13 +103,15 @@ type activeRun struct {
 	retries  int    // the tries of the model call that failed
 	retryErr string // why the last one did
 	failed   bool   // an answer told the failure of the run
-	answer   object // the last answer of the turn
-	results  []object
-	made     []object // the messages of the run
-	calls    sync.Map // provider's id of a call -> port.ToolResult, from the hook to the event
-	pending  map[string]engine.Event
-	placed   []placedEntry // the messages of the job
-	pictures sync.Map      // hash -> the bytes of a picture that came up in the run: a block of the engine names it only
+	// withdrawn: the last answer that came up broke and was taken back. No answer has followed it yet.
+	withdrawn bool
+	answer    object // the last answer of the turn
+	results   []object
+	made      []object // the messages of the run
+	calls     sync.Map // provider's id of a call -> port.ToolResult, from the hook to the event
+	pending   map[string]engine.Event
+	placed    []placedEntry // the messages of the job
+	pictures  sync.Map      // hash -> the bytes of a picture that came up in the run: a block of the engine names it only
 }
 
 type placedEntry struct {
@@ -495,6 +499,9 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 	run.keepPictures(content)
 	defs := newDefinitions(m, system...)
 	tools, boxes := t.machine.tools()
+	if t.servers != nil {
+		tools = t.servers.Gateway(tools)
+	}
 	front := &gateway{ToolGateway: tools, only: t.conf.Tools}
 	if t.conf.MemoryRelay {
 		front.memory = t.link
@@ -504,7 +511,7 @@ func (t *talk) playJob(run *activeRun, content []dialect.ContentPart, memory *rp
 		return err
 	}
 	t.path.setLevel(level)
-	run.turnOpen, run.retries, run.pending = false, 0, map[string]engine.Event{}
+	run.turnOpen, run.retries, run.withdrawn, run.pending = false, 0, false, map[string]engine.Event{}
 	run.placed = nil
 	var check func() bool
 	if t.set.selfCheck {
@@ -550,9 +557,12 @@ func (t *talk) endJob(run *activeRun, err error) {
 	if run.retries > 0 {
 		t.endRetry(run, false)
 	}
-	if err != nil && !run.failed && !t.stopping(run) {
+	if err != nil && run.withdrawn { // the tries are over: the answer that broke last has told why
+		run.failed = true
+	} else if err != nil && !run.failed && !t.stopping(run) {
 		t.openTurn(run)
 		message := answerMessage(run.model, run.level, &dialect.Block{}, t.path.used(), dialect.StopFailed, err.Error(), time.Now())
+		run.withdrawn = false
 		t.emit("message_start", object{"message": message})
 		t.finishAnswer(run, 0, message, true)
 	} else if err != nil {
@@ -819,8 +829,10 @@ func (t *talk) toolEnd(run *activeRun, e engine.Event, body []byte, content []di
 
 func (t *talk) messageStart(run *activeRun, m model, level string, e engine.Event) {
 	if e.Block == nil || e.Block.Kind == dialect.BlockAnswer { // an answer arrives piece by piece
-		if run.retries > 0 {
-			t.endRetry(run, !strings.HasPrefix(e.Message, "failed-"))
+		// The tries of a step end with the end of an answer that counts (messageEnd): this one can break too. The empty
+		// answer that holds the failure of the run says that they are over.
+		if run.retries > 0 && strings.HasPrefix(e.Message, "failed-") {
+			t.endRetry(run, false)
 		}
 		message := answerMessage(m, level, &dialect.Block{}, dialect.Usage{}, dialect.StopEnd, "", time.Now())
 		run.open = true
@@ -891,6 +903,16 @@ func (t *talk) messageEnd(run *activeRun, m model, level string, e engine.Event)
 		// A stopped answer without a word and one that is asked for anew are not part of the conversation.
 		empty := len(message["content"].([]any)) == 0
 		keep := e.Stop != dialect.StopWindow && (!empty || e.Err != "")
+		run.withdrawn = e.Stop == dialect.StopWindow && e.Err != ""
+		if person, ok := t.link.(*terminal); ok && run.withdrawn {
+			person.withdraw()
+		}
+		if run.retries > 0 && !run.withdrawn {
+			if e.Err != "" {
+				run.retryErr = e.Err
+			}
+			t.endRetry(run, e.Err == "")
+		}
 		t.finishAnswer(run, e.Turn, message, keep)
 		return
 	case dialect.BlockOrder, dialect.BlockSteer, dialect.BlockResults:
@@ -925,7 +947,8 @@ func (t *talk) finishAnswer(run *activeRun, turn core.Turn, message object, keep
 		t.addUsage("answer", message["provider"].(string), message["model"].(string), u)
 	}
 	run.answer, run.open = message, false
-	run.failed = run.failed || message["stopReason"] == "error"
+	// A withdrawn answer is no failure of the run: it is asked again. When the run ends behind it, endJob says so.
+	run.failed = run.failed || !run.withdrawn && message["stopReason"] == "error"
 	t.emit("message_end", object{"message": message})
 }
 

@@ -866,7 +866,9 @@ type Answer struct {
 	// Changes of the system text or the tools that the request of this turn carried first.
 	SystemChanges []*SystemChange `protobuf:"bytes,11,rep,name=system_changes,json=systemChanges,proto3" json:"system_changes,omitempty"`
 	// The id of the pool that the request was built for; empty when the engine knew of none.
-	Pool          string `protobuf:"bytes,12,opt,name=pool,proto3" json:"pool,omitempty"`
+	Pool string `protobuf:"bytes,12,opt,name=pool,proto3" json:"pool,omitempty"`
+	// Not zero: no model gave this answer. The calls are those of the move with this number (Move), made by the host.
+	HostMove      uint32 `protobuf:"varint,13,opt,name=host_move,json=hostMove,proto3" json:"host_move,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -983,6 +985,13 @@ func (x *Answer) GetPool() string {
 		return x.Pool
 	}
 	return ""
+}
+
+func (x *Answer) GetHostMove() uint32 {
+	if x != nil {
+		return x.HostMove
+	}
+	return 0
 }
 
 // SystemChange changes named sections of the system text and the tools of the model from
@@ -3383,6 +3392,178 @@ func (x *ScriptCall) GetCall() *ToolCall {
 	return nil
 }
 
+// Move is entry kind 13: one move of the host's procedure, written before it is carried out. A copy that takes the run
+// over carries out this move and does not ask the host again. The kinds and moments are those of package port.
+type Move struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Number     uint32                 `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"` // from 1
+	Kind       uint32                 `protobuf:"varint,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Moment     uint32                 `protobuf:"varint,3,opt,name=moment,proto3" json:"moment,omitempty"`
+	Calls      []*HostCall            `protobuf:"bytes,4,rep,name=calls,proto3" json:"calls,omitempty"`
+	Opening    []*OpeningPart         `protobuf:"bytes,5,rep,name=opening,proto3" json:"opening,omitempty"`
+	OpeningCut bool                   `protobuf:"varint,6,opt,name=opening_cut,json=openingCut,proto3" json:"opening_cut,omitempty"`
+	StepLimit  uint32                 `protobuf:"varint,7,opt,name=step_limit,json=stepLimit,proto3" json:"step_limit,omitempty"`
+	Points     []string               `protobuf:"bytes,8,rep,name=points,proto3" json:"points,omitempty"`
+	Question   []byte                 `protobuf:"bytes,9,opt,name=question,proto3" json:"question,omitempty"`
+	// The notices that stood in front of the move and that no entry had yet.
+	Notices       []*Notice `protobuf:"bytes,10,rep,name=notices,proto3" json:"notices,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Move) Reset() {
+	*x = Move{}
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Move) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Move) ProtoMessage() {}
+
+func (x *Move) ProtoReflect() protoreflect.Message {
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Move.ProtoReflect.Descriptor instead.
+func (*Move) Descriptor() ([]byte, []int) {
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *Move) GetNumber() uint32 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+func (x *Move) GetKind() uint32 {
+	if x != nil {
+		return x.Kind
+	}
+	return 0
+}
+
+func (x *Move) GetMoment() uint32 {
+	if x != nil {
+		return x.Moment
+	}
+	return 0
+}
+
+func (x *Move) GetCalls() []*HostCall {
+	if x != nil {
+		return x.Calls
+	}
+	return nil
+}
+
+func (x *Move) GetOpening() []*OpeningPart {
+	if x != nil {
+		return x.Opening
+	}
+	return nil
+}
+
+func (x *Move) GetOpeningCut() bool {
+	if x != nil {
+		return x.OpeningCut
+	}
+	return false
+}
+
+func (x *Move) GetStepLimit() uint32 {
+	if x != nil {
+		return x.StepLimit
+	}
+	return 0
+}
+
+func (x *Move) GetPoints() []string {
+	if x != nil {
+		return x.Points
+	}
+	return nil
+}
+
+func (x *Move) GetQuestion() []byte {
+	if x != nil {
+		return x.Question
+	}
+	return nil
+}
+
+func (x *Move) GetNotices() []*Notice {
+	if x != nil {
+		return x.Notices
+	}
+	return nil
+}
+
+// HostCall is one call of a move.
+type HostCall struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tool          string                 `protobuf:"bytes,1,opt,name=tool,proto3" json:"tool,omitempty"`
+	Arguments     []byte                 `protobuf:"bytes,2,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostCall) Reset() {
+	*x = HostCall{}
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostCall) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostCall) ProtoMessage() {}
+
+func (x *HostCall) ProtoReflect() protoreflect.Message {
+	mi := &file_veyra_fingers_journal_v1_journal_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostCall.ProtoReflect.Descriptor instead.
+func (*HostCall) Descriptor() ([]byte, []int) {
+	return file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *HostCall) GetTool() string {
+	if x != nil {
+		return x.Tool
+	}
+	return ""
+}
+
+func (x *HostCall) GetArguments() []byte {
+	if x != nil {
+		return x.Arguments
+	}
+	return nil
+}
+
 var File_veyra_fingers_journal_v1_journal_proto protoreflect.FileDescriptor
 
 const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
@@ -3442,7 +3623,7 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x11_ai_credits_milli\"V\n" +
 	"\x06Notice\x128\n" +
 	"\x04kind\x18\x01 \x01(\x0e2$.veyra.fingers.journal.v1.NoticeKindR\x04kind\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\fR\x04text\"\xe2\x03\n" +
+	"\x04text\x18\x02 \x01(\fR\x04text\"\xff\x03\n" +
 	"\x06Answer\x12\x12\n" +
 	"\x04turn\x18\x01 \x01(\rR\x04turn\x12\x17\n" +
 	"\acall_id\x18\x02 \x01(\fR\x06callId\x12#\n" +
@@ -3457,7 +3638,8 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x0ethinking_level\x18\n" +
 	" \x01(\tR\rthinkingLevel\x12M\n" +
 	"\x0esystem_changes\x18\v \x03(\v2&.veyra.fingers.journal.v1.SystemChangeR\rsystemChanges\x12\x12\n" +
-	"\x04pool\x18\f \x01(\tR\x04pool\"\xd7\x01\n" +
+	"\x04pool\x18\f \x01(\tR\x04pool\x12\x1b\n" +
+	"\thost_move\x18\r \x01(\rR\bhostMove\"\xd7\x01\n" +
 	"\fSystemChange\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\fR\x04text\x12C\n" +
 	"\bsections\x18\x02 \x03(\v2'.veyra.fingers.journal.v1.PromptSectionR\bsections\x12I\n" +
@@ -3660,7 +3842,24 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"ScriptCall\x12\x1f\n" +
 	"\vexternal_id\x18\x01 \x01(\tR\n" +
 	"externalId\x126\n" +
-	"\x04call\x18\x02 \x01(\v2\".veyra.fingers.journal.v1.ToolCallR\x04call*r\n" +
+	"\x04call\x18\x02 \x01(\v2\".veyra.fingers.journal.v1.ToolCallR\x04call\"\xf5\x02\n" +
+	"\x04Move\x12\x16\n" +
+	"\x06number\x18\x01 \x01(\rR\x06number\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\rR\x04kind\x12\x16\n" +
+	"\x06moment\x18\x03 \x01(\rR\x06moment\x128\n" +
+	"\x05calls\x18\x04 \x03(\v2\".veyra.fingers.journal.v1.HostCallR\x05calls\x12?\n" +
+	"\aopening\x18\x05 \x03(\v2%.veyra.fingers.journal.v1.OpeningPartR\aopening\x12\x1f\n" +
+	"\vopening_cut\x18\x06 \x01(\bR\n" +
+	"openingCut\x12\x1d\n" +
+	"\n" +
+	"step_limit\x18\a \x01(\rR\tstepLimit\x12\x16\n" +
+	"\x06points\x18\b \x03(\tR\x06points\x12\x1a\n" +
+	"\bquestion\x18\t \x01(\fR\bquestion\x12:\n" +
+	"\anotices\x18\n" +
+	" \x03(\v2 .veyra.fingers.journal.v1.NoticeR\anotices\"<\n" +
+	"\bHostCall\x12\x12\n" +
+	"\x04tool\x18\x01 \x01(\tR\x04tool\x12\x1c\n" +
+	"\targuments\x18\x02 \x01(\fR\targuments*r\n" +
 	"\n" +
 	"OpenReason\x12\x1b\n" +
 	"\x17OPEN_REASON_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -3696,7 +3895,7 @@ func file_veyra_fingers_journal_v1_journal_proto_rawDescGZIP() []byte {
 }
 
 var file_veyra_fingers_journal_v1_journal_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_veyra_fingers_journal_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_veyra_fingers_journal_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_veyra_fingers_journal_v1_journal_proto_goTypes = []any{
 	(OpenReason)(0),               // 0: veyra.fingers.journal.v1.OpenReason
 	(NoticeKind)(0),               // 1: veyra.fingers.journal.v1.NoticeKind
@@ -3737,7 +3936,9 @@ var file_veyra_fingers_journal_v1_journal_proto_goTypes = []any{
 	(*SessionEntry)(nil),          // 36: veyra.fingers.journal.v1.SessionEntry
 	(*ScriptCalls)(nil),           // 37: veyra.fingers.journal.v1.ScriptCalls
 	(*ScriptCall)(nil),            // 38: veyra.fingers.journal.v1.ScriptCall
-	(*timestamppb.Timestamp)(nil), // 39: google.protobuf.Timestamp
+	(*Move)(nil),                  // 39: veyra.fingers.journal.v1.Move
+	(*HostCall)(nil),              // 40: veyra.fingers.journal.v1.HostCall
+	(*timestamppb.Timestamp)(nil), // 41: google.protobuf.Timestamp
 }
 var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	0,  // 0: veyra.fingers.journal.v1.Open.reason:type_name -> veyra.fingers.journal.v1.OpenReason
@@ -3764,9 +3965,9 @@ var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	24, // 21: veyra.fingers.journal.v1.Compacted.changes:type_name -> veyra.fingers.journal.v1.MadeChange
 	23, // 22: veyra.fingers.journal.v1.Compacted.calls:type_name -> veyra.fingers.journal.v1.ModelCall
 	8,  // 23: veyra.fingers.journal.v1.ModelCall.usage:type_name -> veyra.fingers.journal.v1.Usage
-	39, // 24: veyra.fingers.journal.v1.Park.due_at:type_name -> google.protobuf.Timestamp
+	41, // 24: veyra.fingers.journal.v1.Park.due_at:type_name -> google.protobuf.Timestamp
 	33, // 25: veyra.fingers.journal.v1.Close.totals:type_name -> veyra.fingers.journal.v1.Totals
-	39, // 26: veyra.fingers.journal.v1.Close.due_at:type_name -> google.protobuf.Timestamp
+	41, // 26: veyra.fingers.journal.v1.Close.due_at:type_name -> google.protobuf.Timestamp
 	29, // 27: veyra.fingers.journal.v1.Close.report:type_name -> veyra.fingers.journal.v1.RunReport
 	32, // 28: veyra.fingers.journal.v1.Close.failure:type_name -> veyra.fingers.journal.v1.Failure
 	30, // 29: veyra.fingers.journal.v1.RunReport.model_use:type_name -> veyra.fingers.journal.v1.ModelLine
@@ -3774,15 +3975,18 @@ var file_veyra_fingers_journal_v1_journal_proto_depIdxs = []int32{
 	36, // 31: veyra.fingers.journal.v1.SessionEntries.entries:type_name -> veyra.fingers.journal.v1.SessionEntry
 	35, // 32: veyra.fingers.journal.v1.SessionEntries.pictures:type_name -> veyra.fingers.journal.v1.SessionPicture
 	7,  // 33: veyra.fingers.journal.v1.SessionPicture.image:type_name -> veyra.fingers.journal.v1.ImageRef
-	39, // 34: veyra.fingers.journal.v1.SessionEntry.at:type_name -> google.protobuf.Timestamp
+	41, // 34: veyra.fingers.journal.v1.SessionEntry.at:type_name -> google.protobuf.Timestamp
 	38, // 35: veyra.fingers.journal.v1.ScriptCalls.calls:type_name -> veyra.fingers.journal.v1.ScriptCall
 	18, // 36: veyra.fingers.journal.v1.ScriptCalls.results:type_name -> veyra.fingers.journal.v1.CallResult
 	16, // 37: veyra.fingers.journal.v1.ScriptCall.call:type_name -> veyra.fingers.journal.v1.ToolCall
-	38, // [38:38] is the sub-list for method output_type
-	38, // [38:38] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	40, // 38: veyra.fingers.journal.v1.Move.calls:type_name -> veyra.fingers.journal.v1.HostCall
+	5,  // 39: veyra.fingers.journal.v1.Move.opening:type_name -> veyra.fingers.journal.v1.OpeningPart
+	9,  // 40: veyra.fingers.journal.v1.Move.notices:type_name -> veyra.fingers.journal.v1.Notice
+	41, // [41:41] is the sub-list for method output_type
+	41, // [41:41] is the sub-list for method input_type
+	41, // [41:41] is the sub-list for extension type_name
+	41, // [41:41] is the sub-list for extension extendee
+	0,  // [0:41] is the sub-list for field type_name
 }
 
 func init() { file_veyra_fingers_journal_v1_journal_proto_init() }
@@ -3812,7 +4016,7 @@ func file_veyra_fingers_journal_v1_journal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_veyra_fingers_journal_v1_journal_proto_rawDesc), len(file_veyra_fingers_journal_v1_journal_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   37,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
