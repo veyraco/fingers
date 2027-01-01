@@ -358,8 +358,8 @@ func TestReplayApprovalRules(t *testing.T) {
 	})
 }
 
-// refusedAfterLimit changes the transcript of a reached limit where Fingers differs from it on purpose (proposed as
-// DV-77): no tool call runs after the limit, also not those of the answer that reached it.
+// refusedAfterLimit changes the transcript of a reached limit where Fingers differs from it on purpose
+// (docs/notes/proposal-FX-171-1.md): no tool call runs after the limit, also not those of the answer that reached it.
 func refusedAfterLimit(lines []line) {
 	for _, w := range recordsOf(lines, "tool_execution_end") {
 		w["isError"] = true

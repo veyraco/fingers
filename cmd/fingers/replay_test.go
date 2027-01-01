@@ -256,8 +256,8 @@ type replayed struct {
 	tools    *workshop
 }
 
-// refusedAfterLimit changes the transcript of a reached limit where Fingers differs from it on purpose (proposed as
-// DV-77): no tool call runs after the limit, also not those of the answer that reached it.
+// refusedAfterLimit changes the transcript of a reached limit where Fingers differs from it on purpose
+// (docs/notes/proposal-FX-171-1.md): no tool call runs after the limit, also not those of the answer that reached it.
 func refusedAfterLimit(lines []line) {
 	for _, l := range lines {
 		if l.Dir == "out" && l.Record["type"] == "tool_execution_end" {
@@ -294,6 +294,7 @@ func replay(t *testing.T, name string, files map[string]string) *replayed {
 			Name: "mcp__github__create_pull_request", Description: "Opens a pull request.", Schema: []byte(`{"type":"object"}`),
 		})
 		h := &host{set: settingsOf(c.workspace()), parts: partsOf(r.provider, r.tools)}
+		h.set.Models[0].Images = name == "limit-picture"
 		if holdAt >= 0 {
 			h.door = func(l *rpc.Link) door { return &held{l, holdAt, release} }
 		}
@@ -490,7 +491,7 @@ func same(a, b any) bool {
 
 const route = "src/server/routes/auth.ts"
 
-// TestReplay: the seven transcripts of the protocol, with the real engine.
+// TestReplay: the transcripts of the protocol, with the real engine.
 func TestReplay(t *testing.T) {
 	limited := "export const auth = Router().use(rateLimit());\n"
 	for _, c := range []struct {
@@ -525,6 +526,17 @@ func TestReplay(t *testing.T) {
 		{"limit-max-cost", map[string]string{"src/billing/index.ts": "export {};\n"}, func(t *testing.T, r *replayed) {
 			if n := len(r.provider.requests()); n != 1 {
 				t.Errorf("%d model calls went out, want 1", n)
+			}
+		}},
+		{"limit-picture", map[string]string{"src/billing/index.ts": "export {};\n"}, func(t *testing.T, r *replayed) {
+			var data string
+			for _, l := range r.lines {
+				if l.Dir == "in" && l.Record["type"] == "prompt" {
+					data = at(l.Record, "images.0.data").(string)
+				}
+			}
+			if sent := r.provider.requests(); len(sent) != 1 || data == "" || !strings.Contains(sent[0], data) {
+				t.Errorf("the picture is not in the one model call: %d calls", len(sent))
 			}
 		}},
 		{"model-error", nil, func(t *testing.T, r *replayed) {

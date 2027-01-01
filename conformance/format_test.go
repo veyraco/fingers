@@ -749,14 +749,23 @@ func TestTranscriptsFollowTheFormat(t *testing.T) {
 	}
 }
 
+// ownTranscripts were written for this program and have no original.
+var ownTranscripts = map[string]bool{"limit-picture.jsonl": true}
+
 // TestTranscriptsAreTheLegacyOnes proves that the copies differ from the originals only where rpc/README.md says so.
 func TestTranscriptsAreTheLegacyOnes(t *testing.T) {
 	copies, err := filepath.Glob("rpc/*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(copies) != len(legacyTranscripts) {
-		t.Errorf("%d originals and %d copies", len(legacyTranscripts), len(copies))
+	own := 0
+	for _, path := range copies {
+		if ownTranscripts[filepath.Base(path)] {
+			own++
+		}
+	}
+	if len(copies)-own != len(legacyTranscripts) || own != len(ownTranscripts) {
+		t.Errorf("%d originals and %d copies, %d of %d own transcripts", len(legacyTranscripts), len(copies)-own, own, len(ownTranscripts))
 	}
 	for name, want := range legacyTranscripts {
 		got, err := os.ReadFile(filepath.Join("rpc", name))

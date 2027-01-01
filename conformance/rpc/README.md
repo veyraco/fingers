@@ -1,8 +1,8 @@
 # Managed RPC transcripts
 
-What a host and `fingers --mode rpc --managed` say to each other, line by line, for eight typical runs. The Go command
-line is tested against these files. They are copies of the golden transcripts of the old TypeScript code, which is not in
-this repository any more.
+What a host and `fingers --mode rpc --managed` say to each other, line by line, for typical runs. The Go command
+line is tested against these files. Eight of them are copies of the golden transcripts of the old TypeScript code, which
+is not in this repository any more; `limit-picture.jsonl` was written for this program.
 
 | File | Shows |
 | --- | --- |
@@ -10,6 +10,7 @@ this repository any more.
 | `approval.jsonl` | Calls that wait for the host's approval, one of them of an MCP tool |
 | `approval-rules.jsonl` | Approval rules for a kind of call and for one tool |
 | `limit-max-cost.jsonl` | A run that stops at its cost limit |
+| `limit-picture.jsonl` | A picture goes in with the prompt, the answer reaches the cost limit, and its tool call is refused |
 | `checkpoint-fork.jsonl` | Export of a checkpoint, and a new session that starts from it |
 | `memory-telemetry-relay.jsonl` | Memory requests and telemetry spans that the host relays |
 | `model-error.jsonl` | A run that ends because the model fails |
@@ -25,6 +26,8 @@ One JSON object per line: `{ "dir": "in" | "out", "record": { … } }`. `in` is 
 Fingers writes.
 
 ## What differs from the originals
+
+This is about the eight copies.
 
 - Two internal host names are replaced by `model-proxy.example.com` and `mcp.example.com`.
 
