@@ -702,8 +702,12 @@ func (a *actor) prepareLoop(rows []runstate.ChangeRow) {
 	if a.e.d.Scripts != nil {
 		scripts = a.script
 	}
+	var state runstate.Store = a.state
+	if a.answers() {
+		state = noRows{state}
+	}
 	l.bind(toolcall.Deps{
-		State: a.state, Limits: a.e.c.Tools, Script: scripts,
+		State: state, Limits: a.e.c.Tools, Script: scripts,
 		Flags: a.flags, Outside: a.outside,
 		SandboxExec: func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
 			return a.e.h.Sandbox.Exec(ctx, a, p, key)
@@ -1677,7 +1681,7 @@ func (a *actor) turned(ctx context.Context, an *answer) (going, error) {
 			return goAsUsual, err
 		}
 	}
-	if a.answers() && a.carded == a.loop.turn {
+	if a.answers() && a.carded != 0 { // behind a card, of this step or of a copy before, the run ends
 		return goDone, a.e.h.Sandbox.EndOfTurn(ctx, a)
 	}
 	return goAsUsual, a.e.h.Sandbox.EndOfTurn(ctx, a)

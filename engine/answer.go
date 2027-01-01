@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
+	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/toolcall"
 )
 
@@ -24,6 +26,8 @@ import (
 //     model makes there all the same does not run.
 //   - A tool that changes something is never called (U18). The first such call becomes a card, and the run ends behind it;
 //     no later call of that answer runs. Whoever the card is shown to carries it out with their own right.
+//   - No call has a change row, because no change is ever sent.
+//   - A tool that reads and needs the yes of a person does not run: nobody is asked.
 //   - No code of the sandbox, no sub-job, and no wait: where a job would park, an answer fails.
 //   - A result is cut at answerResultBytes.
 //   - Its end needs no proof and has no evidence (engine/lifecycle).
@@ -82,10 +86,31 @@ func cardsOf(entries []journal.Entry) (cards []Card, turn core.Turn, err error) 
 
 func (a *actor) answers() bool { return a.rc.OrderKind == core.OrderKindAnswer }
 
-// lastStep reports whether the step of the turn is the one without tools: the last that the limit allows, or one that
+// noRows is the state of toolcall for an answer. toolcall writes the row of a changing call before it asks whether the call
+// may run, and no such call of an answer is ever sent. So every row counts as written and none is stored: a copy that takes
+// the run over finds nothing whose outcome it would have to ask for, and makes the card.
+type noRows struct{ runstate.Store }
+
+// PlanChanges implements runstate.Store.
+func (noRows) PlanChanges(
+	_ context.Context, _ core.Fence, _ core.OrgID, plans []runstate.ChangePlan, _ runstate.Flags,
+) ([]runstate.PlanOutcome, error) {
+	outcomes := make([]runstate.PlanOutcome, len(plans))
+	for i, p := range plans {
+		outcomes[i] = runstate.PlanOutcome{Key: p.Key, Result: runstate.PlanWritten}
+	}
+	return outcomes, nil
+}
+
+// SettleChange implements runstate.Store.
+func (noRows) SettleChange(context.Context, core.Fence, core.OrgID, core.ToolKey, core.ChangeState, string) error {
+	return nil
+}
+
+// lastStep reports whether the step of the turn is the one without tools: the last that the limits allow, or one that
 // follows a card, which a copy that took the run over can still make.
 func (a *actor) lastStep() bool {
-	return a.answers() && (int(a.loop.turn) >= answerSteps || a.carded != 0 && a.carded < a.loop.turn)
+	return a.answers() && (int(a.loop.turn) >= min(a.e.c.Turns, answerSteps) || a.carded != 0 && a.carded < a.loop.turn)
 }
 
 // answerRule is asked for every call of an answer that has a plan, before anybody else is. A refusal means that the call
@@ -93,6 +118,8 @@ func (a *actor) lastStep() bool {
 func (a *actor) answerRule(p toolcall.Planned) *Refusal {
 	switch {
 	case a.lastStep() || a.carded != 0 || p.Plan.Sandbox || p.Plan.Script:
+		return &Refusal{Text: texts.Get("engine/answer_not_run.txt")}
+	case !p.Plan.Effect.Changes() && p.Plan.Approval != port.ApprovalNone: // an answer waits for nobody
 		return &Refusal{Text: texts.Get("engine/answer_not_run.txt")}
 	case !p.Plan.Effect.Changes():
 		return nil
