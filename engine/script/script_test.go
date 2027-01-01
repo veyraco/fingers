@@ -277,29 +277,49 @@ func TestCallLimitOverReplays(t *testing.T) {
 }
 
 // A replay that asks something else, or that ends before it asked everything again, ends with an error result, and nothing
-// reaches a tool.
+// reaches a tool. The result names the place of the first call that differs and the tool that was asked there before.
 func TestDiverged(t *testing.T) {
 	other := port.ScriptQuestion{Tool: "look", Arguments: []byte(`{"id":"other"}`)}
-	for name, code := range map[string]fake.ScriptCode{
-		"other arguments": func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+	long := strings.Repeat("n", 400)
+	for name, c := range map[string]struct {
+		code     fake.ScriptCode
+		tool     string // of the third past call
+		at, said string // the place and the tool that the result names
+	}{
+		"other arguments": {func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
 			ask(look)
 			ask(other)
 			return "", ""
-		},
-		"other question beside a new one": func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+		}, "look", "2", "look"},
+		"the first of two that differ": {func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
 			ask(look)
-			ask(other, look)
+			ask(other, other)
 			return "", ""
-		},
-		"fewer questions": func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+		}, "look", "2", "look"},
+		"other question beside one asked before": {func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			ask(look)
+			ask(look, look)
+			return "", ""
+		}, "set", "3", "set"},
+		"fewer questions": {func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			ask(look)
 			ask(look)
 			return "early", ""
-		},
+		}, "set", "3", "set"},
+		"a long name is cut": {func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			ask(look)
+			ask(look, look)
+			return "", ""
+		}, long, "3", long[:64]},
 	} {
 		a := &asker{}
-		r, err := runOn(fake.NewScripts(map[string]fake.ScriptCode{"x": code}), a, pastLooks(2))
+		past := pastLooks(3)
+		past[2].Tool = c.tool
+		r, err := runOn(fake.NewScripts(map[string]fake.ScriptCode{"x": c.code}), a, past)
+		want := strings.NewReplacer("{{number}}", c.at, "{{tool}}", c.said).
+			Replace(texts.Get("engine/script_changed_course.txt"))
 		if err != nil || r.Status != port.ToolError || len(a.calls) != 0 || a.diverged != 1 ||
-			string(r.Body) != texts.Get("engine/script_changed_course.txt") {
+			string(r.Body) != want || len(r.Body) > 300 {
 			t.Errorf("%s: %q, %d calls, %d diverged, %v", name, r.Body, len(a.calls), a.diverged, err)
 		}
 	}

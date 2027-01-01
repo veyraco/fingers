@@ -19,7 +19,8 @@ hand from the rule it protects, and `about` says so.
 A vector where the port differs on purpose has `deviation`, the id of the deviation. Then `expect` holds what the port
 must do and is written by hand, and `legacy` holds the old answer. The ten
 vectors of `grep.json` whose names start with `grouped-` have DV-06: they hold the form that writes the path of a file
-once. All others hold the form with the path on every line, which the port writes too. `link-to-nothing` of `policy.json`
+once. Vectors of `grep.json`, `find.json` and `ls.json` that show a cursor or its notices have DV-74; a `grouped-` one keeps
+DV-06 alone. All others hold the form with the path on every line, which the port writes too. `link-to-nothing` of `policy.json`
 has DV-70: `expect` holds what `rpc` answers before it asks a person, and `legacy` what the policy of the tool host still
 answers, because the tool refuses the link when it opens the file.
 

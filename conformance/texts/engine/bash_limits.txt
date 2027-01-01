@@ -1,0 +1,1 @@
+Stops after {{default_seconds}} s; set timeout up to {{greatest_seconds}} s. Start a server in the background with its output in a file: cmd >server.log 2>&1 & If only the outside result that proves the job is missing, finish; the platform checks it later. Do not wait with sleep for longer than 2 minutes.

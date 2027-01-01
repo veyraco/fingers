@@ -1,0 +1,1 @@
+`after` must be path:line of the last match shown.

@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -199,7 +200,7 @@ func (s *state) attempt(
 			return failed(err, "engine/script_runner_failed.txt")
 		case step.End != nil:
 			if step.End.Error == "" && at < len(s.log) {
-				return s.diverged(asker), nil
+				return s.diverged(asker, at), nil
 			}
 			return s.end(step.End.Printed, step.End.Error), nil
 		case len(step.Questions) == 0:
@@ -209,7 +210,7 @@ func (s *state) attempt(
 		}
 		for i, q := range step.Questions { // before anything of the step reaches a tool
 			if at+i < len(s.log) && !s.log[at+i].same(q) {
-				return s.diverged(asker), nil
+				return s.diverged(asker, at+i), nil
 			}
 		}
 		var answers []port.ScriptAnswer
@@ -228,11 +229,25 @@ func (s *state) attempt(
 	}
 }
 
-// diverged ends a replay that asks other questions than the script asked before.
-func (s *state) diverged(asker Asker) port.ToolResult {
+// diverged ends a replay that asks other questions than the script asked before. The result names the first call that
+// differs: its place, counted from 1, and the tool that the script asked there before.
+func (s *state) diverged(asker Asker, at int) port.ToolResult {
 	asker.Diverged()
-	return s.end(nil, texts.Get("engine/script_changed_course.txt"))
+	tool := s.log[at].Tool
+	if len(tool) > maxNamedTool {
+		cut := maxNamedTool
+		for cut > 0 && !utf8.RuneStart(tool[cut]) {
+			cut--
+		}
+		tool = tool[:cut]
+	}
+	text := strings.NewReplacer("{{number}}", strconv.Itoa(at+1), "{{tool}}", tool).
+		Replace(texts.Get("engine/script_changed_course.txt"))
+	return s.end(nil, text)
 }
+
+// maxNamedTool is how much of a tool's name the text of a script that left its course holds, in bytes.
+const maxNamedTool = 64
 
 // keepPlace calls fn and throws the instance away when fn takes longer than GiveBack. No method of the instance
 // runs while fn does. gone says that the instance is thrown away.

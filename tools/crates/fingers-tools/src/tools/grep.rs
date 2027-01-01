@@ -1,5 +1,6 @@
 //! `grep`: the lines that match a regular expression.
 
+use std::cmp::Ordering;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
@@ -9,10 +10,11 @@ use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkContex
 use ignore::overrides::{Override, OverrideBuilder};
 use rustix::fs::OFlags;
 
+use super::cursor;
 use super::disk::{Folder, open};
 use super::stop::{Failure, Stop};
 use super::walk::{WalkOptions, below, unreadable, walk};
-use super::{Site, listing};
+use super::{Site, page};
 use crate::args::GrepArgs;
 use crate::policy::AllowedPath;
 use crate::protocol::{MAX_SHOWN_BYTES, ToolOutput};
@@ -26,6 +28,12 @@ const MAX_HELD_BYTES: usize = 64 * 1024 * 1024;
 /// How many files that could not be read an answer names.
 const MAX_PROBLEMS: usize = 20;
 
+/// What a pattern that does not parse is answered with, besides the error: how to search for the text itself.
+const LITERAL_HINT: &str = include_str!("../../../../../conformance/texts/engine/grep_literal_hint.txt");
+
+/// What a cursor without a line number is answered with.
+const BAD_CURSOR: &str = include_str!("../../../../../conformance/texts/engine/grep_bad_cursor.txt");
+
 pub(super) fn run(args: &GrepArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Failure> {
     let start = site.start(args.path)?;
     let Ok(found) = start.real.metadata() else {
@@ -36,7 +44,13 @@ pub(super) fn run(args: &GrepArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
         )));
     };
     // The recorded answers begin with the name of the program that the old tool called.
-    let matcher = matcher(args).map_err(|error| Failure::Told(format!("rg: {error}")))?;
+    let matcher = matcher(args).map_err(|error| Failure::Told(bad_pattern(args, &error)))?;
+    // An empty cursor is none. One without a line would pass over matches that no page has shown.
+    let after = args.after.filter(|after| !after.is_empty());
+    let cursor = match after {
+        Some(row) => Some(cursor::path_and_line(row).ok_or_else(|| Failure::Told(BAD_CURSOR.to_owned()))?),
+        None => None,
+    };
     let limits = &site.request.limits;
     let format = MatchFormat {
         form: site.request.search_form,
@@ -58,6 +72,8 @@ pub(super) fn run(args: &GrepArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
         list: MatchList::new(format),
         is_complete: false,
         problems: Vec::new(),
+        after: cursor,
+        context: context as u64,
     };
     if found.is_dir() {
         // A file with a zero byte is no text. Only a file that the call names is searched in spite of it.
@@ -66,9 +82,11 @@ pub(super) fn run(args: &GrepArgs<'_>, site: &Site<'_>) -> Result<ToolOutput, Fa
     } else {
         let name = start.named.file_name().unwrap_or_default().to_string_lossy();
         let file = open(&start.real, OFlags::RDONLY);
-        search.file(&mut searcher.build(), file, &name)?;
+        // The rows of a search in one file are all of it, so the line of the cursor says where to go on.
+        let shown = search.after.map(|(_, line)| line);
+        search.file(&mut searcher.build(), file, &name, shown)?;
     }
-    search.finish()
+    search.finish(after)
 }
 
 fn matcher(args: &GrepArgs<'_>) -> Result<RegexMatcher, grep_regex::Error> {
@@ -81,6 +99,21 @@ fn matcher(args: &GrepArgs<'_>) -> Result<RegexMatcher, grep_regex::Error> {
         .line_terminator(Some(b'\n'))
         .ban_byte(Some(0))
         .build_many(&[args.pattern])
+}
+
+/// The answer for a pattern that the matcher refuses. It names `literal: true` only where that would run: a
+/// pattern that is refused as plain text too, such as one with a line feed, gets no hint.
+fn bad_pattern(args: &GrepArgs<'_>, error: &grep_regex::Error) -> String {
+    let mut text = format!("rg: {error}");
+    let as_text = GrepArgs {
+        literal: Some(true),
+        ..args.clone()
+    };
+    if args.literal != Some(true) && matcher(&as_text).is_ok() {
+        text.push('\n');
+        text.push_str(LITERAL_HINT);
+    }
+    text
 }
 
 /// The files that `glob` names. A `!` in front leaves them out instead, and `./` in front means nothing.
@@ -111,6 +144,10 @@ struct Search<'a> {
     is_complete: bool,
     /// What could not be read, one line for each.
     problems: Vec<String>,
+    /// The cursor: the file and the line of the last match that was shown.
+    after: Option<(&'a str, u64)>,
+    /// The lines around a match that the searcher hands over.
+    context: u64,
 }
 
 impl Search<'_> {
@@ -126,16 +163,26 @@ impl Search<'_> {
             own_ignore_file: ".rgignore",
             require_git: true,
             overrides,
+            after: self.after.map(|(path, _)| path.to_owned()),
         };
         for entry in walk(site, &start.real, options)? {
             self.stop.check()?;
             match entry {
                 Ok(entry) if entry.file_type().is_some_and(|kind| kind.is_file()) => {
                     let path = below(&start.real, entry.path());
+                    // A file before the row is not opened. The file of the row is read on behind its line.
+                    let shown = match self.after {
+                        Some((row, line)) => match cursor::compare(path, row) {
+                            Ordering::Less => continue,
+                            Ordering::Equal => Some(line),
+                            Ordering::Greater => None,
+                        },
+                        None => None,
+                    };
                     let file = root.file(path, OFlags::RDONLY);
                     let is_gone = |error: &io::Error| error.kind() == io::ErrorKind::NotFound;
                     if !file.as_ref().is_err_and(is_gone) {
-                        self.file(&mut searcher, file, &path.to_string_lossy())?;
+                        self.file(&mut searcher, file, &path.to_string_lossy(), shown)?;
                     }
                 }
                 Ok(_) => {}
@@ -152,7 +199,14 @@ impl Search<'_> {
         Ok(())
     }
 
-    fn file(&mut self, searcher: &mut Searcher, file: io::Result<File>, path: &str) -> Result<(), Failure> {
+    /// Searches one file. `shown` is the line of it up to which an earlier page showed the matches.
+    fn file(
+        &mut self,
+        searcher: &mut Searcher,
+        file: io::Result<File>,
+        path: &str,
+        shown: Option<u64>,
+    ) -> Result<(), Failure> {
         let result = file.and_then(|file| {
             let reader = StoppableReader {
                 file,
@@ -162,6 +216,8 @@ impl Search<'_> {
                 list: &mut self.list,
                 is_complete: &mut self.is_complete,
                 path,
+                shown,
+                context: self.context,
             };
             searcher.search_reader(&self.matcher, reader, lines)
         });
@@ -181,9 +237,9 @@ impl Search<'_> {
 
     /// An answer that leaves out a file must not look complete. So the call fails when one could not be read, unless
     /// the limit had ended the search anyway.
-    fn finish(self) -> Result<ToolOutput, Failure> {
+    fn finish(self, after: Option<&str>) -> Result<ToolOutput, Failure> {
         if self.problems.is_empty() || self.is_complete {
-            Ok(listing(self.list.finish()))
+            Ok(page(self.list.finish(), after))
         } else {
             Err(Failure::Told(self.problems.join("\n")))
         }
@@ -208,11 +264,25 @@ struct Lines<'a> {
     list: &'a mut MatchList,
     is_complete: &'a mut bool,
     path: &'a str,
+    shown: Option<u64>,
+    context: u64,
 }
 
 impl Lines<'_> {
     /// Returns whether the search goes on.
     fn push(&mut self, number: Option<u64>, bytes: &[u8], is_match: bool) -> bool {
+        // What an earlier page showed: its matches, and the lines behind its last one.
+        let number_of = number.unwrap_or_default();
+        let seen = |shown: u64| {
+            if is_match {
+                shown
+            } else {
+                shown.saturating_add(self.context)
+            }
+        };
+        if self.shown.is_some_and(|shown| number_of <= seen(shown)) {
+            return true;
+        }
         let line = FoundLine {
             path: self.path,
             number: number.unwrap_or_default(),

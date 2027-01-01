@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "path": { "type": "string", "description": "Directory to list (default: current directory)" },
+    "limit": { "type": "number", "description": "Maximum number of entries to return (default: 500)" },
+    "after": { "type": "string", "description": "Continue after this row: the last one shown" }
+  }
+}

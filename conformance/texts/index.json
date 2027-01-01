@@ -43,6 +43,9 @@
   }
  },
  "runtime": {
+  "default_seconds": "engine/bash_limits.txt: the seconds after which a command of a call that names no time is ended.",
+  "greatest_seconds": "engine/bash_limits.txt: the greatest number of seconds that a call of bash may name.",
+  "number": "A position, counted from 1. In engine/script_changed_course.txt: which call of the script was asked in another way.",
   "after_seconds": "Seconds after which the shell itself exited: milliseconds divided by 100, rounded, divided by 10, in JavaScript's number-to-text form: 3 or 3.2, never 3.0.",
   "arguments": "The arguments of one tool call: each as serialize_argument.txt, joined by a comma and a space. compaction/serialize_tool_call.txt lists them in received order (names that are whole numbers first, ascending).",
   "arguments_json": "The received arguments, before coercion, as JSON with an indent of two spaces, as JavaScript's JSON.stringify writes it: keys in the order the model sent them (names that are whole numbers first, ascending), no escaping of < > &, numbers in JavaScript's number-to-text form. U+2028 and U+2029 are written raw, a lone surrogate as a lower-case \\udXXX escape.",
@@ -110,7 +113,7 @@
   "tool_call_id": "The id of the tool call.",
   "tool_calls": "The tool calls of one answer: each as serialize_tool_call.txt, joined by a semicolon and a space.",
   "tool_name": "The name of the called tool.",
-  "tools": "One tool_line.txt per visible tool, joined by a line feed, or tools_none.txt.",
+  "tools": "One tool_line.txt per visible tool, joined by a line feed, or tools_none.txt. In engine/tools_similar.txt: at most three tool names, joined by a comma and a space.",
   "total_lines": "Number of lines of the whole output or file.",
   "turn_prefix_prompt": "The text of turn_prefix.txt.",
   "turn_prefix_summary": "The summary of the first part of the split turn.",
@@ -1145,7 +1148,6 @@
    "kind": "schema",
    "source": "PI v1.6.0: packages/coding-agent/src/core/tools/grep.ts",
    "users": [
-    "local",
     "prompt",
     "tools/crates/fingers-tools"
    ],
@@ -1164,11 +1166,10 @@
   {
    "file": "tools/grep/note_match_limit.txt",
    "source": "PI v1.6.0: packages/coding-agent/src/core/tools/grep.ts",
-   "users": [
-    "tools/crates/fingers-tools"
-   ],
+   "users": [],
    "bytes": 87,
-   "sha256": "821eab918e61ea4d27b3a0e2115ba74dd8f865e5575acc50f33a6b57ebd6b6d4"
+   "sha256": "821eab918e61ea4d27b3a0e2115ba74dd8f865e5575acc50f33a6b57ebd6b6d4",
+   "note": "Replaced by a cursor notice under engine/ (DV-74)."
   },
   {
    "file": "tools/grep/note_bytes.txt",
@@ -1259,7 +1260,6 @@
    "kind": "schema",
    "source": "PI v1.6.0: packages/coding-agent/src/core/tools/find.ts",
    "users": [
-    "local",
     "prompt",
     "tools/crates/fingers-tools"
    ],
@@ -1278,11 +1278,10 @@
   {
    "file": "tools/find/note_result_limit.txt",
    "source": "PI v1.6.0: packages/coding-agent/src/core/tools/find.ts",
-   "users": [
-    "tools/crates/fingers-tools"
-   ],
+   "users": [],
    "bytes": 87,
-   "sha256": "d0ec1163ec20ffd634e5eac3a0583403007271d5cecf2ae7eb6bf4fdc3ba667a"
+   "sha256": "d0ec1163ec20ffd634e5eac3a0583403007271d5cecf2ae7eb6bf4fdc3ba667a",
+   "note": "Replaced by a cursor notice under engine/ (DV-74)."
   },
   {
    "file": "tools/find/note_bytes.txt",
@@ -1335,7 +1334,6 @@
    "kind": "schema",
    "source": "PI v1.6.0: packages/coding-agent/src/core/tools/ls.ts",
    "users": [
-    "local",
     "prompt",
     "tools/crates/fingers-tools"
    ],
@@ -1354,11 +1352,10 @@
   {
    "file": "tools/ls/note_entry_limit.txt",
    "source": "PI v1.6.0: packages/coding-agent/src/core/tools/ls.ts",
-   "users": [
-    "tools/crates/fingers-tools"
-   ],
+   "users": [],
    "bytes": 68,
-   "sha256": "178e84458c96471d36a2b20101939ad4d1309a40037195230e40ef6e283b1957"
+   "sha256": "178e84458c96471d36a2b20101939ad4d1309a40037195230e40ef6e283b1957",
+   "note": "Replaced by a cursor notice under engine/ (DV-74)."
   },
   {
    "file": "tools/ls/note_bytes.txt",
@@ -2343,9 +2340,9 @@
    "users": [
     "engine"
    ],
-   "note": "The result of a call of script__run whose replay asked other questions than before.",
-   "bytes": 156,
-   "sha256": "9794f15fc5b036f7a71078a87a80f0cdb187313be594e7df36ee1c72e4323494"
+   "note": "The result of a call of script__run whose replay asked other questions than before. It names the first call that differs (DV-74).",
+   "bytes": 165,
+   "sha256": "56d5c8b6c6b54f06b060061b18750cee53c42fb164f385faff16537df3ed8001"
   },
   {
    "file": "engine/script_code_too_long.txt",
@@ -2533,6 +2530,153 @@
    "note": "A question of a script for script__run.",
    "bytes": 39,
    "sha256": "e5d03fb06f541e89c5e28bc6eced0687ea93259510a0c1c67d6d50095436d3be"
+  },
+  {
+   "file": "engine/more_results.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "A page of grep, find or ls (DV-74).",
+   "bytes": 96,
+   "sha256": "8a6164cc95f671413b8662c320280b2c917a5ff95f9de46e0b79290400ec4139"
+  },
+  {
+   "file": "engine/more_matches.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "A page of grep, find or ls (DV-74).",
+   "bytes": 111,
+   "sha256": "f714d00daff1f819274e2c4e00f152ad4217615cfd16fa6fe1267cecc10f4e42"
+  },
+  {
+   "file": "engine/grep_bad_cursor.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "A cursor of grep without a line number (DV-74).",
+   "bytes": 50,
+   "sha256": "536b739755539a34e89cf8db097f21eb9e7bb9a38f0b17737e6db582bb96b232"
+  },
+  {
+   "file": "engine/grep_literal_hint.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "A pattern of grep that does not parse (DV-74).",
+   "bytes": 52,
+   "sha256": "b691e97f867a91f4ab80565daa6ae7e428b335f66ed6d74c11b7a546395eb3ea"
+  },
+  {
+   "file": "engine/grep_schema.json",
+   "kind": "schema",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "local"
+   ],
+   "note": "tools/grep/schema.json with the cursor after (DV-74).",
+   "bytes": 1031,
+   "sha256": "aaaf7d8c13426a7e4fda9054a270fa3325731e2394ae9834531c38a1e7be9487"
+  },
+  {
+   "file": "engine/find_schema.json",
+   "kind": "schema",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "local"
+   ],
+   "note": "tools/find/schema.json with the cursor after (DV-74).",
+   "bytes": 567,
+   "sha256": "0a926d09c10d8507aa000960eb07531fa9e7bd24b7e9b55185ae77211674e8c6"
+  },
+  {
+   "file": "engine/ls_schema.json",
+   "kind": "schema",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "local"
+   ],
+   "note": "tools/ls/schema.json with the cursor after (DV-74).",
+   "bytes": 345,
+   "sha256": "84ad104e33dfa6d46beb15fda3a1917b6602c58892e962dcfb41f532b2b138a3"
+  },
+  {
+   "file": "engine/bash_schema.json",
+   "kind": "schema",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "toolcall"
+   ],
+   "note": "tools/bash/schema.json for a host with a greatest time (DV-74).",
+   "bytes": 237,
+   "sha256": "108b9a8107779bcab8d63e0f1b2aaf8ddd8586eb123ea706079b8ecb37468007"
+  },
+  {
+   "file": "engine/bash_limits.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "toolcall"
+   ],
+   "note": "Appended to the description of bash by a host with a time limit (DV-74).",
+   "bytes": 306,
+   "sha256": "b59d83c290e290683a338d1d5919103c6d0ac6896e305180c3c7e87c7503b043"
+  },
+  {
+   "file": "engine/tools_similar.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "toolcall"
+   ],
+   "note": "Behind loop/tool_not_found.txt, when the run has tools with a near name (DV-74).",
+   "bytes": 26,
+   "sha256": "73ce48200c9e4975bd197e95c58a48dbef410f6654ad3ec3d8914b0913b1627b"
+  },
+  {
+   "file": "engine/tool_search_hint.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "toolcall"
+   ],
+   "note": "Behind loop/tool_not_found.txt, when the run can search for tools (DV-74).",
+   "bytes": 32,
+   "sha256": "a9fdb4b66841e03441e88df620a45a4ab7d5133111238fb7338bd3995f2d3942"
+  },
+  {
+   "file": "engine/more_entries.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "A page of grep, find or ls (DV-74).",
+   "bytes": 77,
+   "sha256": "6c70eb3b11c85a99abc0d89ced588b3c80bd204c3dfbf410b2251de2141e8c4a"
+  },
+  {
+   "file": "engine/no_more_results.txt",
+   "source": null,
+   "decision": "TS7",
+   "users": [
+    "tools/crates/fingers-tools"
+   ],
+   "note": "A page of grep, find or ls (DV-74).",
+   "bytes": 15,
+   "sha256": "4d9fb36f37987e93b0ba25102b3d446c3b3dc291907590f0acb05662dd6e0988"
   }
  ]
 }

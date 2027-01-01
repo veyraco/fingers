@@ -179,7 +179,8 @@
     },
     {
       "id": "limit",
-      "about": "The notice gives twice the limit.",
+      "about": "The notice says at least how many there are, and how the next page is asked for.",
+      "deviation": "DV-74",
       "tree": {
         "a": "",
         "b": "",
@@ -189,6 +190,13 @@
         "limit": 2
       },
       "expect": {
+        "is_error": false,
+        "text": "a\nb\n\n[At least 3 entries; for the next page set after to the last one shown]",
+        "details": {
+          "entryLimitReached": 2
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": "a\nb\n\n[2 entries limit reached. Use limit=4 for more]",
         "details": {
@@ -215,6 +223,7 @@
     {
       "id": "limit-zero",
       "about": "A limit under 1 means 1.",
+      "deviation": "DV-74",
       "tree": {
         "a": "",
         "b": ""
@@ -223,6 +232,13 @@
         "limit": 0
       },
       "expect": {
+        "is_error": false,
+        "text": "a\n\n[At least 2 entries; for the next page set after to the last one shown]",
+        "details": {
+          "entryLimitReached": 1
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": "a\n\n[1 entries limit reached. Use limit=2 for more]",
         "details": {
@@ -233,6 +249,7 @@
     {
       "id": "limit-fraction",
       "about": "A fraction is rounded down.",
+      "deviation": "DV-74",
       "tree": {
         "a": "",
         "b": "",
@@ -243,6 +260,13 @@
       },
       "expect": {
         "is_error": false,
+        "text": "a\nb\n\n[At least 3 entries; for the next page set after to the last one shown]",
+        "details": {
+          "entryLimitReached": 2
+        }
+      },
+      "legacy": {
+        "is_error": false,
         "text": "a\nb\n\n[2 entries limit reached. Use limit=4 for more]",
         "details": {
           "entryLimitReached": 2
@@ -252,6 +276,7 @@
     {
       "id": "default-limit",
       "about": "500 entries by default.",
+      "deviation": "DV-74",
       "tree": {
         "f{n}": {
           "from": 1001,
@@ -261,6 +286,22 @@
       },
       "args": {},
       "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "f{n}\n",
+              "from": 1001,
+              "to": 1500
+            },
+            "\n[At least 501 entries; for the next page set after to the last one shown]"
+          ]
+        },
+        "details": {
+          "entryLimitReached": 500
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": {
           "$text": [
@@ -280,6 +321,7 @@
     {
       "id": "byte-limit",
       "about": "50 KiB.",
+      "deviation": "DV-74",
       "tree": {
         "file-with-a-name-that-is-long-enough-to-reach-the-limit-of-the-listing-soon-{n}": {
           "from": 1001,
@@ -291,6 +333,33 @@
         "limit": 2000
       },
       "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "file-with-a-name-that-is-long-enough-to-reach-the-limit-of-the-listing-soon-{n}\n",
+              "from": 1001,
+              "to": 1632
+            },
+            "\n[At least 633 entries; for the next page set after to the last one shown. 50.0KB limit reached]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 633,
+            "totalBytes": 51272,
+            "outputLines": 632,
+            "outputBytes": 51191,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": {
           "$text": [

@@ -30,10 +30,6 @@ func failure(text string, cause error) *port.ToolResult {
 	return r
 }
 
-func notFound(tool string) *port.ToolResult {
-	return failure(render("loop/tool_not_found.txt", "name", tool), nil)
-}
-
 func badArguments(tool string, err error) *port.ToolResult {
 	return failure(render("loop/invalid_arguments.txt", "name", tool, "error", err.Error()), nil)
 }

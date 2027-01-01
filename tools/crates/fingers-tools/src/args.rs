@@ -128,6 +128,8 @@ pub struct GrepArgs<'a> {
     pub context: Option<f64>,
     /// The largest number of matches.
     pub limit: Option<f64>,
+    /// The last row that the page before showed. The search goes on behind it.
+    pub after: Option<&'a str>,
 }
 
 /// Arguments of `find`.
@@ -139,6 +141,8 @@ pub struct FindArgs<'a> {
     pub path: Option<&'a str>,
     /// The largest number of results.
     pub limit: Option<f64>,
+    /// The last row that the page before showed. The search goes on behind it.
+    pub after: Option<&'a str>,
 }
 
 /// Arguments of `ls`.
@@ -148,6 +152,8 @@ pub struct LsArgs<'a> {
     pub path: Option<&'a str>,
     /// The largest number of entries.
     pub limit: Option<f64>,
+    /// The last row that the page before showed. The search goes on behind it.
+    pub after: Option<&'a str>,
 }
 
 /// Why a request names no call that can run.
@@ -223,6 +229,7 @@ mod tests {
                 literal: None,
                 context: Some(2.0),
                 limit: Some(1.5),
+                after: None,
             })
         );
         let edit = with(

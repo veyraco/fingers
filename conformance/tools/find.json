@@ -419,7 +419,8 @@
     },
     {
       "id": "limit",
-      "about": "The notice gives twice the limit.",
+      "about": "The notice says at least how many there are, and how the next page is asked for.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": "",
         "b.txt": "",
@@ -433,6 +434,14 @@
       "expect": {
         "is_error": false,
         "lines": 2,
+        "notice": "[At least 3 results; for the next page set after to the last one shown, or refine pattern]",
+        "details": {
+          "resultLimitReached": 2
+        }
+      },
+      "legacy": {
+        "is_error": false,
+        "lines": 2,
         "notice": "[2 results limit reached. Use limit=4 for more, or refine pattern]",
         "details": {
           "resultLimitReached": 2
@@ -442,6 +451,7 @@
     {
       "id": "limit-zero",
       "about": "A limit under 1 means 1.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": "",
         "b.txt": ""
@@ -454,6 +464,14 @@
       "expect": {
         "is_error": false,
         "lines": 1,
+        "notice": "[At least 2 results; for the next page set after to the last one shown, or refine pattern]",
+        "details": {
+          "resultLimitReached": 1
+        }
+      },
+      "legacy": {
+        "is_error": false,
+        "lines": 1,
         "notice": "[1 results limit reached. Use limit=2 for more, or refine pattern]",
         "details": {
           "resultLimitReached": 1
@@ -463,6 +481,7 @@
     {
       "id": "limit-fraction",
       "about": "A fraction is rounded down.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": "",
         "b.txt": "",
@@ -476,6 +495,14 @@
       "expect": {
         "is_error": false,
         "lines": 2,
+        "notice": "[At least 3 results; for the next page set after to the last one shown, or refine pattern]",
+        "details": {
+          "resultLimitReached": 2
+        }
+      },
+      "legacy": {
+        "is_error": false,
+        "lines": 2,
         "notice": "[2 results limit reached. Use limit=4 for more, or refine pattern]",
         "details": {
           "resultLimitReached": 2
@@ -485,6 +512,7 @@
     {
       "id": "default-limit",
       "about": "1000 results by default.",
+      "deviation": "DV-74",
       "tree": {
         "f{n}.txt": {
           "from": 1001,
@@ -499,6 +527,14 @@
       "expect": {
         "is_error": false,
         "lines": 1000,
+        "notice": "[At least 1001 results; for the next page set after to the last one shown, or refine pattern]",
+        "details": {
+          "resultLimitReached": 1000
+        }
+      },
+      "legacy": {
+        "is_error": false,
+        "lines": 1000,
         "notice": "[1000 results limit reached. Use limit=2000 for more, or refine pattern]",
         "details": {
           "resultLimitReached": 1000
@@ -508,6 +544,7 @@
     {
       "id": "byte-limit",
       "about": "50 KiB; the names have equal lengths, so the counters do not depend on the order.",
+      "deviation": "DV-74",
       "tree": {
         "folder-with-a-long-name-to-reach-the-limit/file-{n}.txt": {
           "from": 1001,
@@ -520,6 +557,25 @@
       },
       "order": "any",
       "expect": {
+        "is_error": false,
+        "lines": 898,
+        "notice": "[At least 899 results; for the next page set after to the last one shown, or refine pattern. 50.0KB limit reached]",
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 899,
+            "totalBytes": 51242,
+            "outputLines": 898,
+            "outputBytes": 51185,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      },
+      "legacy": {
         "is_error": false,
         "lines": 898,
         "notice": "[50.0KB limit reached]",

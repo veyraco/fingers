@@ -98,8 +98,9 @@ fn every_vector_of_a_plain_search_gives_the_recorded_answer() {
     let mut grouped = 0;
     for vector in corpus::vectors_except("grep", &GREP_WITH_THE_ENGINE) {
         let (id, args) = (vector["id"].as_str().unwrap(), &vector["args"]);
-        // The corpus records the old form. A vector with the deviation holds the new one.
-        let form = match vector.get("deviation") {
+        // The corpus records the old form. A vector with DV-06 holds the grouped one; one with DV-74 only has
+        // other notices.
+        let form = match vector.get("deviation").filter(|deviation| **deviation != "DV-74") {
             None => SearchForm::Lines,
             Some(deviation) => {
                 assert_eq!(deviation, "DV-06", "{id}");
@@ -198,7 +199,8 @@ fn a_search_stops_only_when_nothing_can_change_the_answer() {
     let answer = list.finish();
     assert_eq!(
         answer.text,
-        "a\n  1: x\n  2- x\n  3- x\n\n[1 matches limit reached. Use limit=2 for more, or refine pattern]"
+        "a\n  1: x\n  2- x\n  3- x\n\n[At least 2 matches; for the next page set after to path:line of the last \
+         match shown, or refine pattern]"
     );
 
     // Without a second match the search has to go on to the end, and there is no notice.
@@ -215,4 +217,45 @@ fn rows_behind_the_byte_limit_are_counted_and_not_kept() {
     names.for_each(|name| rows.push(&name));
     assert_eq!(rows.bytes, 8_000_000);
     assert!(rows.text.len() <= 100 + 8);
+}
+
+#[test]
+fn a_full_page_ends_the_search_and_says_at_least_how_many_there_are() {
+    let mut taken = 0;
+    let names = (0..1_000).map(|n| format!("{n:07}")).inspect(|_| taken += 1);
+    let answer = format_paths(ResultLimit::new(None, DEFAULT_PATHS), 100, names);
+    // 100 bytes hold twelve rows of seven bytes. The thirteenth proves that there is more, and no name behind it
+    // is read.
+    assert_eq!(taken, 13);
+    assert!(answer.text.ends_with(
+        "0000011\n\n[At least 13 results; for the next page set after to the last one shown, or refine pattern. \
+         100B limit reached]"
+    ));
+
+    let format = MatchFormat {
+        form: SearchForm::Lines,
+        context: 0,
+        limit: ResultLimit::new(None, DEFAULT_MATCHES),
+        max_bytes: 100,
+    };
+    let mut list = MatchList::new(format);
+    let mut number = 0;
+    while number < 1_000 {
+        number += 1;
+        let line = FoundLine {
+            path: "a",
+            number,
+            text: "x\n",
+            is_match: true,
+        };
+        if list.push(line).is_break() {
+            break;
+        }
+    }
+    assert!(number < 20, "{number}");
+    assert!(
+        list.finish()
+            .text
+            .contains(&format!("At least {number} matches; "))
+    );
 }

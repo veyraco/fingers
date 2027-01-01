@@ -166,6 +166,7 @@
     {
       "id": "bad-expression",
       "about": "The error of an expression that does not parse.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": "x\n"
       },
@@ -173,6 +174,10 @@
         "pattern": "call("
       },
       "expect": {
+        "is_error": true,
+        "text": "rg: regex parse error:\n    (?:call()\n    ^\nerror: unclosed group\nTo search for this text as it is, set literal: true."
+      },
+      "legacy": {
         "is_error": true,
         "text": "rg: regex parse error:\n    (?:call()\n    ^\nerror: unclosed group"
       }
@@ -525,6 +530,7 @@
     {
       "id": "context-limit",
       "about": "The last match keeps the lines after it; a match among them is shown as context.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": "a\nmatch one\nb\nmatch two\nmatch three\nc\nmatch four"
       },
@@ -534,6 +540,13 @@
         "limit": 2
       },
       "expect": {
+        "is_error": false,
+        "text": "a.txt-1- a\na.txt:2: match one\na.txt-3- b\na.txt:4: match two\na.txt-5- match three\n\n[At least 3 matches; for the next page set after to path:line of the last match shown, or refine pattern]",
+        "details": {
+          "matchLimitReached": 2
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": "a.txt-1- a\na.txt:2: match one\na.txt-3- b\na.txt:4: match two\na.txt-5- match three\n\n[2 matches limit reached. Use limit=4 for more, or refine pattern]",
         "details": {
@@ -573,7 +586,8 @@
     },
     {
       "id": "limit",
-      "about": "The notice gives twice the limit.",
+      "about": "The notice says at least how many there are, and how the next page is asked for.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": {
           "$text": [
@@ -590,6 +604,13 @@
         "limit": 10
       },
       "expect": {
+        "is_error": false,
+        "text": "a.txt:1: match 1\na.txt:2: match 2\na.txt:3: match 3\na.txt:4: match 4\na.txt:5: match 5\na.txt:6: match 6\na.txt:7: match 7\na.txt:8: match 8\na.txt:9: match 9\na.txt:10: match 10\n\n[At least 11 matches; for the next page set after to path:line of the last match shown, or refine pattern]",
+        "details": {
+          "matchLimitReached": 10
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": "a.txt:1: match 1\na.txt:2: match 2\na.txt:3: match 3\na.txt:4: match 4\na.txt:5: match 5\na.txt:6: match 6\na.txt:7: match 7\na.txt:8: match 8\na.txt:9: match 9\na.txt:10: match 10\n\n[10 matches limit reached. Use limit=20 for more, or refine pattern]",
         "details": {
@@ -623,6 +644,7 @@
     {
       "id": "limit-zero",
       "about": "A limit under 1 means 1.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": "match 1\nmatch 2\n"
       },
@@ -631,6 +653,13 @@
         "limit": 0
       },
       "expect": {
+        "is_error": false,
+        "text": "a.txt:1: match 1\n\n[At least 2 matches; for the next page set after to path:line of the last match shown, or refine pattern]",
+        "details": {
+          "matchLimitReached": 1
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": "a.txt:1: match 1\n\n[1 matches limit reached. Use limit=2 for more, or refine pattern]",
         "details": {
@@ -641,6 +670,7 @@
     {
       "id": "limit-fraction",
       "about": "A fraction is rounded down.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": "match 1\nmatch 2\nmatch 3\n"
       },
@@ -649,6 +679,13 @@
         "limit": 2.9
       },
       "expect": {
+        "is_error": false,
+        "text": "a.txt:1: match 1\na.txt:2: match 2\n\n[At least 3 matches; for the next page set after to path:line of the last match shown, or refine pattern]",
+        "details": {
+          "matchLimitReached": 2
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": "a.txt:1: match 1\na.txt:2: match 2\n\n[2 matches limit reached. Use limit=4 for more, or refine pattern]",
         "details": {
@@ -659,6 +696,7 @@
     {
       "id": "default-limit",
       "about": "100 matches by default.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": {
           "$text": [
@@ -674,6 +712,22 @@
         "pattern": "match"
       },
       "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "a.txt:{n}: match {n}\n",
+              "from": 1,
+              "to": 100
+            },
+            "\n[At least 101 matches; for the next page set after to path:line of the last match shown, or refine pattern]"
+          ]
+        },
+        "details": {
+          "matchLimitReached": 100
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": {
           "$text": [
@@ -793,6 +847,7 @@
     {
       "id": "byte-limit",
       "about": "50 KiB; matches after it still count.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": {
           "$text": [
@@ -808,6 +863,33 @@
         "limit": 150
       },
       "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "a.txt:{n}: match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "from": 1,
+              "to": 122
+            },
+            "\n[At least 123 matches; for the next page set after to path:line of the last match shown, or refine pattern. 50.0KB limit reached]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 123,
+            "totalBytes": 51305,
+            "outputLines": 122,
+            "outputBytes": 50887,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": {
           "$text": [
@@ -839,6 +921,7 @@
     {
       "id": "byte-limit-exact",
       "about": "Rows that end exactly at 50 KiB, with one more match.",
+      "deviation": "DV-74",
       "tree": {
         "x": {
           "$text": [
@@ -855,6 +938,33 @@
         "limit": 1000
       },
       "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "x:{n}: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+              "from": 1,
+              "to": 103
+            },
+            "x:104: xxxxxxx\n\n[At least 105 matches; for the next page set after to path:line of the last match shown, or refine pattern. 50.0KB limit reached]"
+          ]
+        },
+        "details": {
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 105,
+            "totalBytes": 51215,
+            "outputLines": 104,
+            "outputBytes": 51200,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": {
           "$text": [
@@ -885,6 +995,7 @@
     {
       "id": "all-notices",
       "about": "Three notices at once.",
+      "deviation": "DV-74",
       "tree": {
         "a.txt": {
           "$text": [
@@ -900,6 +1011,34 @@
         "limit": 120
       },
       "expect": {
+        "is_error": false,
+        "text": {
+          "$text": [
+            {
+              "count": "a.txt:{n}: match xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... [truncated]\n",
+              "from": 1,
+              "to": 97
+            },
+            "\n[At least 98 matches; for the next page set after to path:line of the last match shown, or refine pattern. 50.0KB limit reached. Some lines truncated to 500 chars. Use read tool to see full lines]"
+          ]
+        },
+        "details": {
+          "linesTruncated": true,
+          "truncation": {
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "totalLines": 98,
+            "totalBytes": 51538,
+            "outputLines": 97,
+            "outputBytes": 51012,
+            "lastLinePartial": false,
+            "firstLineExceedsLimit": false,
+            "maxLines": 9007199254740991,
+            "maxBytes": 51200
+          }
+        }
+      },
+      "legacy": {
         "is_error": false,
         "text": {
           "$text": [
@@ -1171,7 +1310,7 @@
       },
       "expect": {
         "is_error": false,
-        "text": "a.txt\n  1- a\n  2: match one\n  3- b\n  4: match two\n  5- match three\n\n[2 matches limit reached. Use limit=4 for more, or refine pattern]",
+        "text": "a.txt\n  1- a\n  2: match one\n  3- b\n  4: match two\n  5- match three\n\n[At least 3 matches; for the next page set after to path:line of the last match shown, or refine pattern]",
         "details": {
           "matchLimitReached": 2
         }
@@ -1205,7 +1344,7 @@
       },
       "expect": {
         "is_error": false,
-        "text": "a.txt\n  1: match 1\n  2: match 2\n  3: match 3\n  4: match 4\n  5: match 5\n  6: match 6\n  7: match 7\n  8: match 8\n  9: match 9\n  10: match 10\n\n[10 matches limit reached. Use limit=20 for more, or refine pattern]",
+        "text": "a.txt\n  1: match 1\n  2: match 2\n  3: match 3\n  4: match 4\n  5: match 5\n  6: match 6\n  7: match 7\n  8: match 8\n  9: match 9\n  10: match 10\n\n[At least 11 matches; for the next page set after to path:line of the last match shown, or refine pattern]",
         "details": {
           "matchLimitReached": 10
         }
@@ -1298,16 +1437,15 @@
               "from": 1,
               "to": 123
             },
-            "\n[150 matches limit reached. Use limit=300 for more, or refine pattern. 50.0KB limit reached]"
+            "\n[At least 124 matches; for the next page set after to path:line of the last match shown, or refine pattern. 50.0KB limit reached]"
           ]
         },
         "details": {
-          "matchLimitReached": 150,
           "truncation": {
             "truncated": true,
             "truncatedBy": "bytes",
-            "totalLines": 151,
-            "totalBytes": 61997,
+            "totalLines": 125,
+            "totalBytes": 51233,
             "outputLines": 124,
             "outputBytes": 50819,
             "lastLinePartial": false,
@@ -1374,17 +1512,16 @@
               "from": 1,
               "to": 98
             },
-            "\n[120 matches limit reached. Use limit=240 for more, or refine pattern. 50.0KB limit reached. Some lines truncated to 500 chars. Use read tool to see full lines]"
+            "\n[At least 99 matches; for the next page set after to path:line of the last match shown, or refine pattern. 50.0KB limit reached. Some lines truncated to 500 chars. Use read tool to see full lines]"
           ]
         },
         "details": {
-          "matchLimitReached": 120,
           "linesTruncated": true,
           "truncation": {
             "truncated": true,
             "truncatedBy": "bytes",
-            "totalLines": 121,
-            "totalBytes": 62657,
+            "totalLines": 100,
+            "totalBytes": 51674,
             "outputLines": 99,
             "outputBytes": 51152,
             "lastLinePartial": false,

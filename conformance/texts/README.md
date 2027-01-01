@@ -98,6 +98,19 @@ every placeholder in it is described under `runtime` or `constants`.
 | `engine/answer_unfinished.txt` | The missing point when the last answer was cut off and the proof of the job comes later | none, FG12 |
 | `engine/compaction_plan.txt` | The plan of the job, behind the summary of a compaction | none, GR658 |
 | `engine/compaction_open_points.txt` | What the last check of the result found missing, behind the summary; one line for each point | none, GR658 |
+| `engine/grep_literal_hint.txt` | Second line of the error for a pattern of `grep` that would run as plain text | DV-74 |
+| `engine/grep_bad_cursor.txt` | The error for a cursor `after` of `grep` without a line number | DV-74 |
+| `engine/more_matches.txt` | The notice of a page of `grep` that has a next one; `{{count}}` matches are known | DV-74 |
+| `engine/more_results.txt` | The same for `find` | DV-74 |
+| `engine/more_entries.txt` | The same for `ls` | DV-74 |
+| `engine/no_more_results.txt` | The answer to a cursor that nothing follows | DV-74 |
+| `engine/grep_schema.json` | The argument schema of `grep`, with `after` | DV-74 |
+| `engine/find_schema.json` | The argument schema of `find`, with `after` | DV-74 |
+| `engine/ls_schema.json` | The argument schema of `ls`, with `after` | DV-74 |
+| `engine/bash_schema.json` | The argument schema of `bash` for a host that limits the time of a command | DV-74 |
+| `engine/bash_limits.txt` | Behind the description of `bash` on such a host | DV-74 |
+| `engine/tools_similar.txt` | Behind `loop/tool_not_found.txt` when tools have a near name | DV-74 |
+| `engine/tool_search_hint.txt` | Behind it when the run has a search tool with something to find | DV-74 |
 | `engine/compaction_changes_made.txt` | The changes of the run, behind the summary; one line for each | none, GR658 |
 | `engine/compaction_change_times.txt` | Ends the line of a change that was made several times | none, GR658 |
 | `engine/compaction_change_unknown.txt` | Ends the line of a change whose outcome nobody knows | none, GR658 |

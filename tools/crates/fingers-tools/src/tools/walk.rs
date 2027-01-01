@@ -7,6 +7,7 @@ use ignore::overrides::Override;
 use ignore::{DirEntry, Error, Walk, WalkBuilder};
 
 use super::Site;
+use super::cursor::is_passed_folder;
 use super::stop::Failure;
 
 /// The ignore files of Git and of both programs. Their own names, `.rgignore` and `.fdignore`, come on top.
@@ -20,6 +21,8 @@ pub(super) struct WalkOptions {
     pub(super) require_git: bool,
     /// Names that are searched, or left out, whatever the ignore files say.
     pub(super) overrides: Override,
+    /// The row of a cursor, a path from the start. Folders that stand wholly before it are not read.
+    pub(super) after: Option<String>,
 }
 
 /// Starts at the folder `root`, a path that the policy allowed.
@@ -29,8 +32,8 @@ pub(super) struct WalkOptions {
 /// - It follows no link, and leaves out every closed file and folder.
 /// - It honours the ignore files like `rg` and `fd`, those of the folders above `root` included. It does not read the
 ///   settings of Git in the home of the user: what a search finds depends on the project alone.
-/// - The entries come sorted by name, folder by folder. Two equal searches give the same answer, and the part of a
-///   long list that is shown is always its start.
+/// - The entries come sorted by name as an answer shows it, folder by folder. Two equal searches give the same
+///   answer, and the part of a long list that is shown is always its start, or the start behind the row of a cursor.
 /// - It holds the names of the folders on the way to the current one, never the whole tree.
 pub(super) fn walk(site: &Site<'_>, root: &Path, options: WalkOptions) -> Result<Walk, Failure> {
     let names = [IGNORE_FILES.as_slice(), &[options.own_ignore_file]].concat();
@@ -47,12 +50,21 @@ pub(super) fn walk(site: &Site<'_>, root: &Path, options: WalkOptions) -> Result
         .require_git(options.require_git)
         .overrides(options.overrides)
         .add_custom_ignore_filename(options.own_ignore_file);
+    let (start, after) = (root.to_owned(), options.after);
     builder
-        .sort_by_file_name(|a, b| a.cmp(b))
+        .sort_by_file_name(|a, b| {
+            a.to_string_lossy()
+                .cmp(&b.to_string_lossy())
+                .then_with(|| a.cmp(b))
+        })
         .filter_entry(move |entry| {
             let path = entry.path();
             !closed.iter().any(|closed| path.starts_with(closed))
-                && (!is_folder(entry) || no_ignore_file(path, &names).is_none())
+                && (!is_folder(entry)
+                    || !after
+                        .as_deref()
+                        .is_some_and(|row| is_passed_folder(below(&start, path), row))
+                        && no_ignore_file(path, &names).is_none())
         });
     Ok(builder.build())
 }

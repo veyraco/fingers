@@ -38,9 +38,10 @@ differ from the legacy result **on purpose**. A difference that is not listed he
 | DV-67 | FX-47 |
 | DV-68 to DV-72 | FX-31 |
 | DV-73 | FX-31b |
+| DV-74 | FX-134 |
 
 DV-23 to DV-29, DV-41, DV-43 to DV-45, DV-47 to DV-49 and DV-55 to DV-61 were not used and stay unused (GR666). A
-later range starts at DV-74, in the same way.
+later range starts at DV-75, in the same way.
 
 | Id | Deviation | Decision |
 | --- | --- | --- |
@@ -96,6 +97,7 @@ later range starts at DV-74, in the same way.
 | [DV-71](#dv-71) | Forks and checkpoints need a session that stands still, and an import has no memory of another run | D4, FX-31 |
 | [DV-72](#dv-72) | What managed RPC tells its caller | D4, FX-31 |
 | [DV-73](#dv-73) | What the program `fingers` leaves out or does in another way | D4, GR615, FX-31b; ruled 2026-12-25 |
+| [DV-74](#dv-74) | `grep`, `find` and `ls` have a cursor, and texts say the next step | FX-134; ruled 2027-01-01 |
 
 ---
 
@@ -953,3 +955,29 @@ FX-31.
   and never resumes them, so the old digest harms nothing. `fingers-engine` never does this: there a call runs with the arguments that
   were planned (DV-22), and who wants another call refuses this one.
 - Corpus: the transcripts of `conformance/rpc/` hold the legacy result. The test leaves `mcp_servers` out of their `configure`.
+
+## DV-74
+
+**`grep`, `find` and `ls` have a cursor, and texts say the next step.** Decision: FX-134; ruled 2027-01-01.
+
+- The three tools take `after`: the last row that the page before showed, for `grep` as `path:line`. The page is what stands
+  behind that row in the order of the search. It is no offset and nothing is stored, so a file that comes or goes between two
+  pages skips and repeats no other row. The legacy tools had no next page: the model could only raise `limit`.
+- The order of paths is the one of the walk, part by part of a path and not by its bytes.
+- A page that is full, in results or in bytes, ends the search. The notice says `At least N` and how the next page is asked
+  for, in place of the legacy notice that names twice the limit. With a cursor and nothing behind it the answer is
+  `No more results`. An empty `after` is no cursor.
+- A cursor of `grep` without a line number is refused (`engine/grep_bad_cursor.txt`): read as a path alone, it would pass
+  over matches that no page has shown.
+- The schemas of the three tools name `after` (`engine/grep_schema.json`, `find_schema.json`, `ls_schema.json`).
+- A pattern of `grep` that does not parse, and would run as plain text, is answered with the error and the advice to set
+  `literal: true`.
+- A call of a tool that the run does not have names at most three tools with a near name, only tools of the run, and the
+  search tool when there is something to search. The asked name is cut to 64 bytes and the text is at most 300 bytes.
+- A script that takes another course when it runs again is answered with the place of the first call that differs and the
+  name of the tool that was asked there before (at most 64 bytes of it).
+- A host that limits the time of a command makes the definition of `bash` with `toolcall.ShellDefinition`: the two times
+  that it enforces, how a server is started in the background, and that the model does not wait for an outside result.
+- Corpus: `conformance/tools/grep.json`, `find.json` and `ls.json` hold the new answer in `expect` and the old one in
+  `legacy`, except the `grouped-` vectors of `grep.json`, which keep DV-06 and hold the new answer only. The three
+  definitions of `conformance/prompt/tools.json` hold `after`.

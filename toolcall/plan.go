@@ -79,7 +79,7 @@ func PlanCall(
 	limit, granted := catalogue.Limits[tool]
 	definition := definitionOf(catalogue, tool)
 	if tool == "" || definition == nil && !granted {
-		return port.ToolPlan{}, notFound(tool)
+		return port.ToolPlan{}, notFound(catalogue, tool)
 	}
 	args = repair(tool, args)
 	if definition != nil && len(definition.Schema) > 0 {
@@ -129,7 +129,7 @@ func unwrap(catalogue *port.ToolCatalogue, args *schema.Object) (string, *schema
 	v, _ := args.Get("name")
 	tool, _ := v.(string)
 	if tool == general.Name {
-		return "", nil, notFound(tool)
+		return "", nil, notFound(catalogue, tool)
 	}
 	inner := schema.NewObject(nil, nil)
 	if v, ok := args.Get("arguments"); ok && v != nil {

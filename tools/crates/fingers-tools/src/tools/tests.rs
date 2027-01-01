@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 use rustix::fs::OFlags;
 use serde_json::{Value, json};
 
-use super::disk;
 use super::scratch::Scratch;
 use super::stop::Stop;
-use crate::protocol::{SizeLimit, Status, ToolOutput, ToolRequest};
+use super::{cursor, disk};
+use crate::protocol::{SearchForm, SizeLimit, Status, ToolOutput, ToolRequest};
+use crate::search_format::{DEFAULT_MATCHES, FoundLine, MatchFormat, ResultLimit, format_matches};
+use crate::text::MAX_LINE_UNITS;
 use crate::{CancelToken, HostVariables, PathPolicy, Sink};
 
 const OUTSIDE: &str =
@@ -349,7 +351,9 @@ fn a_search_fails_when_a_file_cannot_be_read_unless_the_limit_ended_it_before() 
     let answer = scratch.run("grep", json!({"pattern": "found", "limit": 1}));
     assert_eq!(answer.status, Status::Ok);
     assert!(
-        answer.text.starts_with("a.txt\n  1: found 1\n\n[1 matches limit"),
+        answer
+            .text
+            .starts_with("a.txt\n  1: found 1\n\n[At least 2 matches;"),
         "{}",
         answer.text
     );
@@ -560,4 +564,196 @@ fn a_command_ends_with_its_call_whatever_happens() {
     assert!(std::panic::catch_unwind(call).is_err());
     thread::sleep(Duration::from_millis(1_300));
     assert!(!scratch.workspace().join("late").exists());
+}
+
+/// The rows of a page, without its notices.
+fn rows(answer: &ToolOutput) -> Vec<String> {
+    assert_eq!(answer.status, Status::Ok, "{}", answer.text);
+    let rows = answer.text.split("\n\n").next().unwrap_or_default();
+    rows.lines().map(str::to_owned).collect()
+}
+
+#[test]
+fn the_cursor_goes_in_the_order_of_the_walk_part_by_part() {
+    let scratch = Scratch::new();
+    for name in ["a.txt", "a-b", "a/x"] {
+        scratch.file(name, "hit\n");
+    }
+    // By the bytes of the whole path `a-b` and `a.txt` would come before `a/x`.
+    let order = ["a/", "a/x", "a-b", "a.txt"];
+    let mut args = json!({"pattern": "*", "limit": 1});
+    for row in order {
+        assert_eq!(rows(&scratch.run("find", args.clone())), [row]);
+        args["after"] = row.into();
+    }
+    assert_eq!(scratch.run("find", args).text, "No more results");
+
+    let mut args = json!({"pattern": "hit", "limit": 1});
+    for file in ["a/x", "a-b", "a.txt"] {
+        assert_eq!(rows(&scratch.run("grep", args.clone())), [file, "  1: hit"]);
+        args["after"] = format!("{file}:1").into();
+    }
+    assert_eq!(scratch.run("grep", args).text, "No more results");
+}
+
+#[test]
+fn a_file_that_comes_or_goes_between_two_pages_moves_no_other_row() {
+    for (tool, args) in [
+        ("find", json!({"pattern": "*", "limit": 2})),
+        ("ls", json!({"limit": 2})),
+        ("grep", json!({"pattern": "hit", "limit": 2})),
+    ] {
+        let scratch = Scratch::new();
+        for name in ["b", "d", "f", "h"] {
+            scratch.file(name, "hit\n");
+        }
+        let names = |answer: ToolOutput| {
+            let mut rows = rows(&answer);
+            rows.retain(|row| !row.starts_with(' '));
+            rows
+        };
+        let after = |row: &str| {
+            let mut args = args.clone();
+            args["after"] = if tool == "grep" {
+                format!("{row}:1").into()
+            } else {
+                row.into()
+            };
+            args
+        };
+        assert_eq!(names(scratch.run(tool, args.clone())), ["b", "d"], "{tool}");
+        // A file comes before the row and the file of the row goes: by a number of rows `f` would be skipped.
+        scratch.file("a", "hit\n");
+        fs::remove_file(scratch.workspace().join("d")).unwrap();
+        assert_eq!(names(scratch.run(tool, after("d"))), ["f", "h"], "{tool}");
+        // Two files come before the row: by a number of rows `d` and `f` would be shown again.
+        scratch.file("c", "hit\n");
+        scratch.file("g", "hit\n");
+        assert_eq!(names(scratch.run(tool, after("f"))), ["g", "h"], "{tool}");
+    }
+}
+
+#[test]
+fn the_next_page_of_grep_goes_on_inside_a_file() {
+    let scratch = Scratch::new();
+    scratch.file("a.txt", "hit 1\nhit 2\nhit 3\n");
+    for path in [".", "a.txt"] {
+        let args = json!({"pattern": "hit", "path": path, "after": "a.txt:2"});
+        assert_eq!(scratch.run("grep", args).text, "a.txt\n  3: hit 3", "{path}");
+    }
+}
+
+#[test]
+fn an_empty_cursor_is_no_cursor() {
+    let scratch = Scratch::new();
+    scratch.file("a.txt", "hit 1\n");
+    fs::create_dir(scratch.workspace().join("empty")).unwrap();
+    for (tool, args) in [
+        ("grep", json!({"pattern": "hit", "path": "a.txt"})),
+        ("grep", json!({"pattern": "absent"})),
+        ("find", json!({"pattern": "absent"})),
+        ("ls", json!({"path": "empty"})),
+    ] {
+        let mut empty = args.clone();
+        empty["after"] = "".into();
+        let first = scratch.run(tool, args).text;
+        assert_eq!(scratch.run(tool, empty).text, first, "{tool}");
+    }
+}
+
+#[test]
+fn a_cursor_of_grep_without_a_line_is_refused() {
+    let scratch = Scratch::new();
+    scratch.file("a.txt", "hit 1\nhit 2\nhit 3\nhit 4\n");
+    scratch.file("b.txt", "hit\n");
+    // A row as an answer shows it, a line number alone, a path alone, and rows whose text ends like a cursor, in
+    // both forms.
+    let rows = [
+        "a.txt:3: hit 3",
+        "3",
+        "a.txt",
+        "a.txt:3: port:8080",
+        "  3: port:8080",
+        "a.txt:3: at x.js:10:5",
+        "  3: at x.js:10:5",
+        "a.txt-3- port:8080",
+        "  3- port:8080",
+    ];
+    for row in rows {
+        for path in [".", "a.txt"] {
+            let args = json!({"pattern": "hit", "path": path, "after": row});
+            let refused = error_of(scratch.run("grep", args));
+            assert_eq!(
+                refused, "`after` must be path:line of the last match shown.",
+                "{row} {path}"
+            );
+        }
+    }
+}
+
+/// Every line of an answer of `grep` in `form`, as the writer prints it: the rows of matches and of the lines around
+/// them, the names of the files, a cut line and the notices. The rows end like a cursor.
+fn printed_rows(form: SearchForm) -> Vec<String> {
+    let long = format!("{}:8080", "x".repeat(MAX_LINE_UNITS));
+    let lines = [
+        (2, "port:8080", false),
+        (3, "port:8080", true),
+        (4, "port:8080", false),
+        (5, long.as_str(), false),
+        (9, "port:8080", true),
+    ];
+    let mut rows = Vec::new();
+    // The second size cuts the page and brings the notice about bytes.
+    for max_bytes in [10_000, 40] {
+        let format = MatchFormat {
+            form,
+            context: 2,
+            limit: ResultLimit::new(Some(1.0), DEFAULT_MATCHES),
+            max_bytes,
+        };
+        let found = lines.map(|(number, text, is_match)| FoundLine {
+            path: "a.txt",
+            number,
+            text,
+            is_match,
+        });
+        let answer = format_matches(format, found);
+        rows.extend(answer.text.lines().map(str::to_owned));
+    }
+    rows
+}
+
+fn no_printed_row_is_a_cursor(form: SearchForm) {
+    let rows = printed_rows(form);
+    let like_a_cursor = rows.iter().filter(|row| row.ends_with(":8080")).count();
+    assert!(like_a_cursor >= 3, "{rows:?}");
+    let taken: Vec<_> = rows
+        .iter()
+        .filter(|row| cursor::path_and_line(row).is_some())
+        .collect();
+    assert!(taken.is_empty(), "read as a cursor: {taken:?}");
+}
+
+#[test]
+fn no_row_of_a_grouped_answer_of_grep_is_a_cursor() {
+    no_printed_row_is_a_cursor(SearchForm::Grouped);
+}
+
+#[test]
+fn no_row_of_an_answer_of_grep_in_lines_is_a_cursor() {
+    no_printed_row_is_a_cursor(SearchForm::Lines);
+}
+
+#[test]
+fn a_pattern_that_does_not_parse_names_literal_only_where_that_would_run() {
+    let scratch = Scratch::new();
+    scratch.file("a.txt", "call(\n");
+    let hint = "To search for this text as it is, set literal: true.";
+    let refused = error_of(scratch.run("grep", json!({"pattern": "call("})));
+    assert!(refused.ends_with(hint), "{refused}");
+    let found = scratch.run("grep", json!({"pattern": "call(", "literal": true}));
+    assert_eq!(found.text, "a.txt\n  1: call(");
+    // A line feed is refused as plain text too.
+    let refused = error_of(scratch.run("grep", json!({"pattern": "a\nb"})));
+    assert!(!refused.contains(hint), "{refused}");
 }
