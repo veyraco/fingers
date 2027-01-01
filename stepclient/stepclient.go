@@ -47,7 +47,7 @@ func Error(e *stepwire.Error) error {
 	case stepwire.CodeCut:
 		return port.ErrCut{Started: started}
 	case stepwire.CodeCapReached:
-		return port.ErrCapReached{Started: started}
+		return port.ErrCapReached{Started: started, Plan: e.Plan, ResetsAt: e.ResetsAt}
 	case stepwire.CodeAuthFailed:
 		return port.ErrAuthFailed{Started: started}
 	case stepwire.CodeUnknownModel:

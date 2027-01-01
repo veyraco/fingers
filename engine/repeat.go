@@ -286,7 +286,7 @@ func (a *actor) SandboxCalls(ctx context.Context, after uint64) ([]SandboxCall, 
 		case failed != nil && inside[at]:
 			continue // its row says that it did not run in a sandbox
 		case failed != nil:
-			c.Plan, c.Unplanned = port.ToolPlan{Tool: made.Tool, Sandbox: true}, true
+			c.Plan, c.Unplanned = port.ToolPlan{Tool: askedFor(&catalogue, made), Sandbox: true}, true
 			out = append(out, c)
 			continue
 		case !plan.Sandbox:
