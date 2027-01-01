@@ -97,6 +97,7 @@ type Config struct {
 	MemoryWait    time.Duration // 300 ms: how long the start waits for the memory core (FG25)
 	LiveFrame     time.Duration // 50 ms: the text of this time goes into one live frame (FG24)
 	RetryFor      time.Duration // 5 min: how long a model step is tried again, all waits together (RC74)
+	ModelIdle     time.Duration // 120 s: how long a model step may say nothing before it counts as broken, see Idle
 	StopGrace     time.Duration // 2 s: how long a running tool may still answer after a stop (FG54)
 	ToolMargin    time.Duration // 30 s: how long the engine waits past the time limit of a tool
 	JournalFor    time.Duration // 30 s: how long a journal entry is tried again
