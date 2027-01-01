@@ -408,7 +408,7 @@ func (c *Client) renewOnce() error {
 		return port.ErrBadRequest{Detail: "the provider refused the sign-in also after its renewal"}
 	}
 	token, err := c.access(context.Background(), used)
-	if errors.Is(err, port.ErrProviderDown{}) {
+	if _, down := errors.AsType[port.ErrProviderDown](err); down {
 		return err
 	}
 	if err != nil {
