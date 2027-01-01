@@ -221,17 +221,16 @@ func TestAResumeWhileTheSourceIsAwayParksAgain(t *testing.T) {
 		life.m = r.add("a", 1, Hooks{Lifecycle: life})
 		j := r.place(nil, fake.ModelOpenAI())
 		check(r.script.Add(r.says("setprice>a"), r.says(allDone)))
-		rt := r.w.Runtime("test")
-		rt.Go("platform", func() {
-			rt.Sleep(time.Minute)
+		r.when("park approval", time.Minute, func() {
 			j.parked(core.ParkApproval)
 			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
 			r.host.Definitions.SetAway(true)
 			j.resume()
-			rt.Sleep(2 * time.Minute)
-			j.parked(core.ParkServiceDown)
-			r.host.Definitions.SetAway(false)
-			j.resume()
+			r.when("park service_down", time.Second, func() {
+				j.parked(core.ParkServiceDown)
+				r.host.Definitions.SetAway(false)
+				j.resume()
+			})
 		})
 		return func() {
 			j.ended(core.OutcomeFinished)
