@@ -20,10 +20,10 @@ func (v service) scriptToolCall(
 	ctx context.Context, org core.OrgID, run core.RunID, in *enginev1.ExternalToolCallRequest,
 ) (*connect.Response[enginev1.ExternalToolCallResponse], error) {
 	parent, err := core.ToolKeyFromBytes(in.GetParentKey())
-	if in.GetStartId() != "" {
+	if err != nil || in.GetStartId() != "" {
 		return nil, invalid("a call of a script has a parent_key and no start_id")
 	}
-	if err == nil && (parent.Org != org || parent.Run != run) {
+	if parent.Org != org || parent.Run != run {
 		return nil, invalid("parent_key is a call of another run")
 	}
 	if err := callForm(in); err != nil {
