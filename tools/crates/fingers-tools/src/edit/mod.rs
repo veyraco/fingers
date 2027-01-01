@@ -165,12 +165,8 @@ fn find_all(content: &str, edits: &[Replacement<'_>], path: &str) -> Result<Vec<
         let place = match exact {
             Some(place) => place,
             None => {
-                // The old text as it is keeps its own space at a line end.
-                let loose = folded.text.find(&**old).map(|start| start..start + old.len());
-                let loose = loose.or_else(|| {
-                    let start = folded.text.find(&folded_old).filter(|_| !folded_old.is_empty())?;
-                    Some(start..start + folded_old.len())
-                });
+                let start = folded.text.find(&folded_old).filter(|_| !folded_old.is_empty());
+                let loose = start.map(|start| start..start + folded_old.len());
                 folded.place(loose.ok_or_else(not_found)?).map_err(|there| {
                     let there: String = content[there].chars().take(SHOWN_CHARS).collect();
                     let template = one_or_many(edits, INSIDE_SINGLE, INSIDE);
@@ -240,7 +236,7 @@ impl Folded<'_> {
         let folded_line = self.text[line_start..].split('\n').next().unwrap_or_default();
         match place_of(line, folded_line, at - line_start) {
             Ok(place) => Ok(start + place),
-            Err(there) => Err(start + there.start..start + there.end),
+            Err(there) => Err(there),
         }
     }
 }
