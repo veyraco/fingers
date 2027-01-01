@@ -17,6 +17,7 @@ import (
 
 	"github.com/veyraco/fingers/conformance/texts"
 	"github.com/veyraco/fingers/core"
+	"github.com/veyraco/fingers/local/signin"
 	"github.com/veyraco/fingers/rpc"
 	"github.com/veyraco/fingers/session"
 )
@@ -317,6 +318,17 @@ func (p parts) begin(ctx context.Context, cfg *config, link *terminal) (t *talk,
 		provider, id, _ := strings.Cut(cfg.model, "/") // an id can hold more of them, a provider cannot
 		m, _ = cfg.find(provider, id)
 	}
+	if m.SignIn != "" {
+		if cfg.plan, err = p.signIn(cfg.CredentialsFile, cfg.WorkDir); err != nil {
+			return nil, nil, err
+		}
+		// A sign-in that is missing is told here, before anything runs.
+		if s, err := cfg.plan.Status(); err != nil || !s.SignedIn {
+			return nil, nil, cmp.Or(err, signin.ErrSignedOut)
+		}
+		keys, tokens := link.hide, cfg.plan.Hide
+		link.hide = func(text []byte) []byte { return tokens(keys(text)) }
+	}
 	found, err := readInstructions(cfg.WorkDir)
 	if err != nil {
 		return nil, nil, err
@@ -406,6 +418,14 @@ func chat(ctx context.Context, cfg config, in io.Reader, out, errs io.Writer) er
 // chat takes every line as a message until the input or ctx ends. A failed answer is told, and the conversation goes on.
 func (p parts) chat(ctx context.Context, cfg *config, link *terminal, lines *typed) error {
 	link.each = true
+	first := cfg.Models[0]
+	if cfg.model != "" {
+		provider, id, _ := strings.Cut(cfg.model, "/")
+		first, _ = cfg.find(provider, id)
+	}
+	if planHost(first.BaseURL) && link.person == nil {
+		return wrong("the key of this plan is only for a conversation with a person at a terminal")
+	}
 	t, end, err := p.begin(ctx, cfg, link)
 	if err != nil {
 		return err

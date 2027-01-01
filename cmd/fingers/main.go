@@ -5,6 +5,7 @@
 //
 // The rules:
 //
+//   - A token of a sign-in (fingers login) is kept in the keychain, or in the file that the person names, and nowhere else.
 //   - A key is never in the arguments, in a settings file, in a log or in a session file. run and chat read it from the
 //     environment, under the name that the settings give. In the managed mode it comes in a command and stays in memory.
 //   - A tool call that writes, runs a command or reaches the network waits for a yes. Without somebody who can answer it is
@@ -74,6 +75,8 @@ func command(ctx context.Context, args []string, in io.Reader, out, errs io.Writ
 			return wrong("session takes show or export")
 		}
 		name, args = name+" "+args[0], args[1:]
+	case "login", "status", "logout":
+		return signInCommand(ctx, onThisMachine.signIn, name, args, out, errs)
 	case "run", "chat", "rpc":
 	default:
 		return wrong("there is no command %q", name)

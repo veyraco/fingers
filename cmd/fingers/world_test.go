@@ -365,7 +365,7 @@ func partsOf(p *provider, w *workshop) parts {
 	return parts{
 		runtime: func() core.Runtime { return bubbleRuntime{core.NewRuntime(), time.Now()} },
 		models:  func(conns map[string]local.Connection) port.ModelStepper { return local.NewModelStepperOver(conns, p) },
-		tools: func(_, _ string) (func() (port.ToolGateway, port.SandboxBroker), func() error, error) {
+		tools: func(_, _ string, _ ...string) (func() (port.ToolGateway, port.SandboxBroker), func() error, error) {
 			return func() (port.ToolGateway, port.SandboxBroker) { return w, noBox{} }, func() error { return nil }, nil
 		},
 	}

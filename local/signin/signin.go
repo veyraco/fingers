@@ -377,7 +377,9 @@ func (c *Client) token(ctx context.Context, form url.Values) (tokens, error) {
 // Refused turns an answer of a model request that is not a stream into words for the person. nil: the usual handling of the
 // status. It is the Refused of a connection.
 func (c *Client) Refused(status int, body []byte) error {
-	say := func(format string, args ...any) error { return port.ErrBadRequest{Detail: fmt.Sprintf(format, args...)} }
+	say := func(format string, args ...any) error {
+		return port.ErrBadRequest{Detail: fmt.Sprintf(format, args...)}
+	}
 	switch code := errorCode(body); {
 	case status == http.StatusTooManyRequests && code == "subscription_sharing_usage_limit_exceeded":
 		return say("your ChatGPT plan usage limit is reached; see %s", usagePage)

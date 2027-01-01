@@ -12,6 +12,7 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/local"
+	"github.com/veyraco/fingers/local/signin"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/rpc"
 	"github.com/veyraco/fingers/session"
@@ -24,15 +25,17 @@ type parts struct {
 	// models opens the way to the models of a provider.
 	models func(map[string]local.Connection) port.ModelStepper
 	// tools starts the owner of the tools of one folder. next gives every job its own view of it, and end ends it.
-	tools func(bin, folder string) (next func() (port.ToolGateway, port.SandboxBroker), end func() error, err error)
+	tools func(bin, folder string, protected ...string) (next func() (port.ToolGateway, port.SandboxBroker), end func() error, err error)
+	// signIn opens the sign-in with a plan, over the file that the person named or the keychain.
+	signIn func(credentialsFile, workDir string) (*signin.Client, error)
 }
 
 // onThisMachine asks the providers over the network and runs the tools in a tool host.
-var onThisMachine = parts{runtime: core.NewRuntime, models: local.NewModelStepper, tools: startTools}
+var onThisMachine = parts{runtime: core.NewRuntime, models: local.NewModelStepper, tools: startTools, signIn: openSignIn}
 
-func startTools(bin, folder string) (func() (port.ToolGateway, port.SandboxBroker), func() error, error) {
+func startTools(bin, folder string, protected ...string) (func() (port.ToolGateway, port.SandboxBroker), func() error, error) {
 	// It ends with the session and not with a context: a run that is stopped still wants the results of its last calls.
-	th, err := local.StartToolHost(context.Background(), bin, folder)
+	th, err := local.StartToolHost(context.Background(), bin, folder, protected...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -46,7 +49,7 @@ func startTools(bin, folder string) (func() (port.ToolGateway, port.SandboxBroke
 func (p parts) openTalk(link door, conf rpc.Configure, set *config, m model, managed bool) (*talk, error) {
 	path := newModelPath(set, conf.Network, managed, p.models)
 	t := newTalk(link, conf, set, m, path)
-	next, end, err := p.tools(set.ToolHost, conf.Workspace)
+	next, end, err := p.tools(set.ToolHost, conf.Workspace, signin.Places(set.CredentialsFile)...)
 	if err != nil {
 		return nil, err
 	}

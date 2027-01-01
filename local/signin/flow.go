@@ -260,7 +260,9 @@ func (a *audience) UnmarshalJSON(b []byte) error {
 
 // verify checks an ID token against the published keys, and its issuer, audience, end and nonce, and returns its subject.
 func (c *Client) verify(ctx context.Context, idToken, client, nonce string) (string, error) {
-	bad := func(why string) (string, error) { return "", errors.New("signin: the ID token is not accepted: " + why) }
+	bad := func(why string) (string, error) {
+		return "", errors.New("signin: the ID token is not accepted: " + why)
+	}
 	parts := strings.Split(idToken, ".")
 	if len(parts) != 3 {
 		return bad("it is no signed token")

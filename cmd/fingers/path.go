@@ -60,6 +60,12 @@ func (p *modelPath) connections(provider string, c *rpc.Credentials) map[string]
 			continue
 		}
 		conn := local.Connection{Family: m.Family, BaseURL: m.BaseURL, KeyEnv: m.KeyEnv, Model: m.ID, Record: m.record()}
+		conn.Agent = "Fingers/" + version
+		if m.SignIn != "" && p.set.plan != nil {
+			// The token goes to the address that it is for, whatever the settings say.
+			conn.BaseURL, conn.KeyEnv = p.set.plan.Provider.Resource, ""
+			conn.Authorize, conn.Refused = p.set.plan.Authorize, p.set.plan.Refused
+		}
 		if c != nil {
 			conn.BaseURL, conn.KeyEnv = c.BaseURL, ""
 			conn.Authorize = func(h http.Header) error { return p.authorize(h, m.Family, c) }
@@ -90,6 +96,9 @@ func (p *modelPath) use(c *rpc.Credentials) error {
 	address, err := url.Parse(c.BaseURL)
 	if err != nil {
 		return errors.New("base_url is no address") // the text of err holds the address, and an address can hold a key
+	}
+	if planHost(c.BaseURL) {
+		return fmt.Errorf("the host %s serves the keys of a plan, which only fingers chat takes", address.Hostname())
 	}
 	if !allowed(p.network, address) {
 		return fmt.Errorf("configure.network does not allow the host of base_url: %s", address.Host)

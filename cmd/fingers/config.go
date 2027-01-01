@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/veyraco/fingers/dialect"
+	"github.com/veyraco/fingers/dialect/openairesponses"
+	"github.com/veyraco/fingers/local/signin"
 	"github.com/veyraco/fingers/rpc"
 )
 
@@ -27,6 +29,10 @@ type config struct {
 	Env      string  `json:"env"`       // the environment in the log lines of the managed mode
 	Shell    string  `json:"shell"`     // the program that runs commands; empty: bash
 	Saver    bool    `json:"saver"`     // save tokens with ee/saving
+	// CredentialsFile keeps the sign-in of a plan in a file instead of the keychain. Only the person asks for it.
+	CredentialsFile string `json:"credentials_file"`
+
+	plan *signin.Client // the sign-in, when the chosen model uses it
 
 	model   string // run and chat: "<provider>/<id>"
 	session string // run and chat: the session file; it is carried on when it exists. Empty: none stays
@@ -52,6 +58,7 @@ type model struct {
 	MaxOutput      uint32   `json:"max_output"`
 	CompactAt      uint32   `json:"compact_at"`
 	MaxTokensField string   `json:"max_tokens_field"` // openai_chat only; empty: max_completion_tokens
+	SignIn         string   `json:"sign_in"`          // "chatgpt": the plan of the signed-in person, and no key
 	Cost           rpc.Cost `json:"cost"`             // list prices, US dollars for a million tokens; zero: not known
 }
 
@@ -60,6 +67,9 @@ const usage = `Fingers runs an agent on this machine.
   fingers run [flags] <task>            one task to its end; the answer goes to standard output
   fingers run -json [flags] <task>      the same, with every event as a line of JSON
   fingers chat [flags]                  a conversation, one line at a time
+  fingers login                         sign in with your ChatGPT plan, in the browser
+  fingers status                        whether you are signed in, and where that is kept
+  fingers logout [-forget]              end the sign-in at the provider and here
   fingers rpc -managed [flags]          another program leads the agent over standard input and output
   fingers session show <file>           the conversation of a session file
   fingers session export [-out <file>] <file>
@@ -94,6 +104,7 @@ func readConfig(command string, args []string, errs io.Writer) (config, error) {
 		fs.StringVar(&c.WorkDir, "work-dir", "", "the folder that the tools work in; empty: the current one")
 		fs.StringVar(&c.model, "model", "", "<provider>/<id>; empty: the first model of the settings")
 		fs.StringVar(&c.session, "session", "", "the session file; one that exists is carried on")
+		fs.StringVar(&c.CredentialsFile, "credentials-file", "", "the file of the sign-in; empty: the keychain")
 		fs.BoolVar(&c.unattended, "unattended", false, "WARNING: commands, writes and all other tool calls run as you, and nobody is asked")
 		if command == "run" {
 			fs.BoolVar(&c.json, "json", false, "write every event as a line of JSON")
@@ -163,15 +174,22 @@ func (c *config) check(command string) error {
 	}
 	names := map[string]bool{}
 	for i, m := range c.Models {
-		switch name := m.Provider + "/" + m.ID; {
+		name := m.Provider + "/" + m.ID
+		if m.SignIn != "" {
+			if err := checkSignIn(command, name, &m); err != nil {
+				return err
+			}
+			c.Models[i] = m
+		}
+		switch {
 		case m.Provider == "" || m.ID == "":
 			return wrong("model %d needs provider and id", i+1)
 		case strings.Contains(m.Provider, "/"): // the first one ends the provider in -model
 			return wrong("the provider %q must not hold a /", m.Provider)
 		case names[name]:
 			return wrong("the model %s is there twice", name)
-		case m.Family != dialect.OpenAIChat && m.Family != dialect.AnthropicMessages:
-			return wrong("the family of %s is %s or %s", name, dialect.OpenAIChat, dialect.AnthropicMessages)
+		case families[m.Family] == nil:
+			return wrong("the family of %s is %s, %s or %s", name, dialect.OpenAIChat, dialect.AnthropicMessages, openairesponses.Name)
 		case m.Window == 0 || m.MaxOutput == 0:
 			return wrong("the model %s needs window and max_output, in tokens", name)
 		case command != "rpc" && m.BaseURL == "":
@@ -184,6 +202,9 @@ func (c *config) check(command string) error {
 	}
 	if c.model != "" && !names[c.model] {
 		return wrong("the settings have no model %q", c.model)
+	}
+	if err := c.checkPlanHost(command); err != nil {
+		return err
 	}
 	dir, err := filepath.Abs(c.WorkDir) // empty is the current folder
 	c.WorkDir = dir
