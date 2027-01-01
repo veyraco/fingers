@@ -2,11 +2,13 @@ package prompt
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/veyraco/fingers/conformance/texts"
@@ -104,14 +106,41 @@ func profileFor(table []modelProfile, m dialect.ModelRecord) (found modelProfile
 	return found
 }
 
-// apply returns the stable parts as the profile has them. The input is not changed.
+// plain reports whether a request with the profile is the request without one.
+func (p modelProfile) plain() bool {
+	return len(p.Lines) == 0 && !p.NoLongCache
+}
+
+// apply returns the stable parts as the profile has them. The lines stand behind the rules of the host; they are the same
+// for every organization, so they are shared where the rules are (FG17). The input is not changed.
 func (p modelProfile) apply(parts dialect.StableParts) dialect.StableParts {
+	if p.NoLongCache {
+		parts.MarkLife = 0
+	}
+	if len(p.Lines) == 0 {
+		return parts
+	}
+	at := slices.IndexFunc(parts.Parts, func(o dialect.StablePart) bool { return o.Kind > dialect.StableRules })
+	if at < 0 {
+		at = len(parts.Parts)
+	}
+	if parts.Shared > 0 && at <= parts.Shared {
+		parts.Shared++
+	}
+	text := []byte(p.recorded())
+	part := dialect.StablePart{Kind: dialect.StableRules, Text: text, Hash: sha256.Sum256(text)}
+	parts.Parts = slices.Insert(slices.Clone(parts.Parts), at, part)
+	parts.Hash = hashOf(parts.Parts)
 	return parts
 }
 
-// mark returns the hash of a prefix that was built with the profile.
+// mark returns the hash of a prefix that was built with the profile. That of the plain profile is the hash of the bytes.
+// Another one counts what the profile says, because a profile can change a run without changing a byte of the prefix.
 func (p modelProfile) mark(encoded [32]byte) [32]byte {
-	return encoded
+	if p.plain() {
+		return encoded
+	}
+	return sha256.Sum256(fmt.Appendf(encoded[:], "%q %t", p.Lines, p.NoLongCache))
 }
 
 // recorded returns the texts of the lines, one paragraph each.
