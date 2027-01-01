@@ -12,6 +12,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/engine/internal/halting"
 	"github.com/veyraco/fingers/journal"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/prompt"
@@ -196,6 +197,10 @@ func (b *box) repeat(ctx, work context.Context) error {
 	if err != nil {
 		return err
 	}
+	// A repeat is not one call's work, so its commands do not run under the context of the call that waits for it. They end
+	// with the box, and with the halt of the run, whose cause an adapter needs (port.SandboxBroker.Exec).
+	asks, done := follow(work, run)
+	defer done()
 	rt := b.s.d.RT
 	b.mu.Lock()
 	if b.lostAt == 0 {
@@ -224,6 +229,10 @@ func (b *box) repeat(ctx, work context.Context) error {
 			lost = append(lost, listed(call.Plan, made))
 			continue
 		}
+		// A halted run sends nothing more, also no command that ran before. The repeat stays owed.
+		if cause := haltCause(asks); cause != nil {
+			return cause
+		}
 		end, err := run.ReplayScript(call.Key)
 		if err != nil {
 			return err
@@ -232,7 +241,7 @@ func (b *box) repeat(ctx, work context.Context) error {
 		b.sentRepeat = opened
 		b.mu.Unlock()
 		var result port.ToolResult
-		err = bounded(rt, work, repeatLongest-(rt.Steady()-began), func(ctx context.Context) (err error) {
+		err = bounded(rt, asks, repeatLongest-(rt.Steady()-began), func(ctx context.Context) (err error) {
 			result, err = b.s.d.Broker.Exec(ctx, ref, call.Key, call.Plan)
 			return err
 		})
@@ -241,6 +250,9 @@ func (b *box) repeat(ctx, work context.Context) error {
 			b.mu.Lock()
 			b.heard(&result, opened)
 			b.mu.Unlock()
+		}
+		if err != nil && haltCause(asks) != nil {
+			return err // the halt ended the call: that says nothing about the sandbox
 		}
 		if err != nil {
 			if errors.Is(err, port.ErrSandboxGone) || work.Err() != nil || rt.Steady()-began < repeatLongest {
@@ -302,6 +314,27 @@ func (b *box) repeat(ctx, work context.Context) error {
 	}
 	if changed {
 		b.notes = append(b.notes, prompt.SandboxOutputChanged())
+	}
+	return nil
+}
+
+// follow returns a context that ends with work, and with the cause of the run when the run is halted.
+func follow(work context.Context, run engine.LostWork) (context.Context, func()) {
+	ctx, cancel := context.WithCancelCause(work)
+	off := func() {}
+	if r, ok := run.(halting.Run); ok {
+		off = r.OnHalt(cancel)
+	}
+	return ctx, func() {
+		off()
+		cancel(nil)
+	}
+}
+
+// haltCause returns the cause when the context ended for a stop of the run or for its loss, nil otherwise.
+func haltCause(ctx context.Context) error {
+	if cause := context.Cause(ctx); errors.Is(cause, port.ErrStopped) || errors.Is(cause, port.ErrLost) {
+		return cause
 	}
 	return nil
 }

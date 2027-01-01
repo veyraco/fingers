@@ -1,6 +1,10 @@
 package port
 
-import "github.com/veyraco/fingers/core"
+import (
+	"errors"
+
+	"github.com/veyraco/fingers/core"
+)
 
 // RunContext names one run for every call the engine makes on its behalf: who it
 // belongs to, what it is and which definitions it uses (FG9, FG10, W62, W145). It is
@@ -137,3 +141,10 @@ type ConnectionRef struct {
 	Connection ConnectionID `json:"connection"`
 	Model      string       `json:"model"` // the model alias within the connection; behind some connections it names a route
 }
+
+// ErrStopped is the cause of the context of a run that a person stopped (FG54): context.Cause returns it for the context
+// of a call, and for every context derived from it. SandboxBroker.Exec says what an adapter may do then.
+var ErrStopped = errors.New("engine: the run was stopped")
+
+// ErrLost is the cause of the context of a run that this copy does not hold any more: another copy goes on with it (FG29).
+var ErrLost = errors.New("engine: the run is held by another copy")

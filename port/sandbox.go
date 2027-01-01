@@ -37,6 +37,17 @@ type SandboxBroker interface {
 	// that the broker sets, may shorten a large one and then says so in the file, and does not fail because of them.
 	// So the path is good in the next sandbox only for an output that was stored, and read says when the file is gone.
 	//
+	// The context says why it ended (context.Cause), and that decides what an adapter may do with the command under the key:
+	//
+	//   - ErrStopped: a person stopped the run. The adapter may cancel the command.
+	//   - ErrLost: this copy lost the run. The adapter must not cancel: the next holder asks with the same key and gets the
+	//     result of this command.
+	//   - anything else, for example the time limit of the one call: it says nothing about the run, and the command is not
+	//     cancelled for it.
+	//
+	// The cause is the one that came first. A context that ended for a loss never says ErrStopped. A stop that reached this
+	// copy before the loss stays a stop: it is stored, and the next holder ends the run as stopped.
+	//
 	// A sandbox that is about to go says so with ToolResult.Leaving. It has to go on working, and to take Save and
 	// Release, for as long as the step that runs in it takes. Once the run has given it back, Bind gives another one.
 	// A broker gives no run a sandbox that is leaving and that the run does not have already.

@@ -344,11 +344,11 @@ func (s *Sessions) box(r engine.Run) (*box, error) {
 	}
 	if b == nil || b.fence != fence {
 		if b != nil {
-			b.cancel()
+			b.cancel(port.ErrLost) // the box is of an older epoch: what still runs for it belongs to the next holder
 		}
 		row := r.Row()
 		b = &box{s: s, at: at, fence: fence, checkpoint: row.CheckpointRef, parked: row.LastNumber != 0}
-		b.ctx, b.cancel = context.WithCancel(context.Background())
+		b.ctx, b.cancel = context.WithCancelCause(context.Background())
 		b.work, b.stop = context.WithCancel(b.ctx)
 		s.boxes[at] = b
 		b.mu.Lock()
@@ -362,7 +362,8 @@ func (s *Sessions) box(r engine.Run) (*box, error) {
 	return b, nil
 }
 
-// drop forgets a box. When it is not forced, a box whose run came back in the meantime stays.
+// drop forgets a box. It is forced when this copy does not have the run any more. When it is not forced, a box whose run
+// came back in the meantime stays.
 func (s *Sessions) drop(b *box, forced bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -372,7 +373,11 @@ func (s *Sessions) drop(b *box, forced bool) bool {
 	if !forced && !ended {
 		return false
 	}
-	b.cancel()
+	var cause error
+	if forced {
+		cause = port.ErrLost
+	}
+	b.cancel(cause)
 	if s.boxes[b.at] == b {
 		delete(s.boxes, b.at)
 	}
