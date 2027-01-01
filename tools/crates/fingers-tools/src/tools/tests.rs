@@ -642,6 +642,39 @@ fn the_next_page_of_grep_goes_on_inside_a_file() {
 }
 
 #[test]
+fn an_empty_cursor_is_no_cursor() {
+    let scratch = Scratch::new();
+    scratch.file("a.txt", "hit 1\n");
+    fs::create_dir(scratch.workspace().join("empty")).unwrap();
+    for (tool, args) in [
+        ("grep", json!({"pattern": "hit", "path": "a.txt"})),
+        ("grep", json!({"pattern": "absent"})),
+        ("find", json!({"pattern": "absent"})),
+        ("ls", json!({"path": "empty"})),
+    ] {
+        let mut empty = args.clone();
+        empty["after"] = "".into();
+        let first = scratch.run(tool, args).text;
+        assert_eq!(scratch.run(tool, empty).text, first, "{tool}");
+    }
+}
+
+#[test]
+fn a_cursor_of_grep_without_a_line_is_refused() {
+    let scratch = Scratch::new();
+    scratch.file("a.txt", "hit 1\nhit 2\nhit 3\nhit 4\n");
+    scratch.file("b.txt", "hit\n");
+    // A row as an answer shows it, a line number alone and a path alone.
+    for row in ["a.txt:3: hit 3", "3", "a.txt"] {
+        for path in [".", "a.txt"] {
+            let args = json!({"pattern": "hit", "path": path, "after": row});
+            let refused = error_of(scratch.run("grep", args));
+            assert_eq!(refused, "`after` must be path:line of the last match shown.", "{row} {path}");
+        }
+    }
+}
+
+#[test]
 fn a_pattern_that_does_not_parse_names_literal_only_where_that_would_run() {
     let scratch = Scratch::new();
     scratch.file("a.txt", "call(\n");
