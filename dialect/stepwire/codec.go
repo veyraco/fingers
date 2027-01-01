@@ -213,6 +213,8 @@ type wireError struct {
 	RetryAfterMS  int64  `json:"retry_after_ms,omitempty"`
 	Limit         string `json:"limit,omitempty"`
 	Detail        string `json:"detail,omitempty"`
+	Plan          bool   `json:"plan,omitempty"`
+	ResetsAtMS    int64  `json:"resets_at_ms,omitempty"`
 	// Pool is read on its own, so that a record of another form does not cost the code.
 	Pool json.RawMessage `json:"pool,omitempty"`
 }
@@ -227,6 +229,12 @@ func (e *Error) Value() string {
 		RetryAfterMS:  max(e.RetryAfter, 0).Milliseconds(),
 		Limit:         e.Limit,
 		Detail:        printable(e.Detail),
+	}
+	if e.Code == CodeCapReached {
+		w.Plan = e.Plan
+		if !e.ResetsAt.IsZero() {
+			w.ResetsAtMS = max(e.ResetsAt.UnixMilli(), 0)
+		}
 	}
 	if e.Code == CodeRouteMoved && e.Pool != nil && e.Pool.holds() {
 		with := w
@@ -264,7 +272,16 @@ func ParseError(text string) (*Error, error) {
 	if w.Code == CodeRouteMoved && len(text) <= MaxPoolErrorBytes {
 		pool = parsePool(w.Pool)
 	}
+	plan, resets := false, time.Time{}
+	if w.Code == CodeCapReached {
+		plan = w.Plan
+		if w.ResetsAtMS > 0 { // an impossible time is no time: it does not cost the code
+			resets = time.UnixMilli(w.ResetsAtMS).UTC()
+		}
+	}
 	return &Error{
+		Plan:          plan,
+		ResetsAt:      resets,
 		Pool:          pool,
 		Code:          w.Code,
 		AnswerStarted: w.AnswerStarted,

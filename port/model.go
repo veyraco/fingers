@@ -233,6 +233,12 @@ func (e ErrCut) AnswerStarted() bool { return e.Started }
 // asked again in this run.
 type ErrCapReached struct {
 	Started bool
+	// Plan says that the account is a plan, which fills again by itself. The run of a job then parks with a time at which
+	// it looks again; without it, and without ResetsAt, only a person wakes it.
+	Plan bool
+	// ResetsAt is when the provider says that the account may be used again; zero: it did not say. The engine does not
+	// take a time in the past, or a very far one, as it is.
+	ResetsAt time.Time
 }
 
 // Error implements error.
@@ -255,6 +261,19 @@ func (e ErrAuthFailed) Error() string { return "model step: the provider does no
 
 // AnswerStarted implements StepError.
 func (e ErrAuthFailed) AnswerStarted() bool { return e.Started }
+
+// ErrRenewed says that the credential of the connection was renewed, or has to be, and that the step brought no byte of
+// an answer (RC74). The engine sends the step once more, at once and on the same model; the repeat is no further step of
+// the run. A second ErrRenewed for the same step, and one after a byte of an answer, is ErrAuthFailed.
+type ErrRenewed struct {
+	Started bool
+}
+
+// Error implements error.
+func (e ErrRenewed) Error() string { return "model step: the credential of the connection was renewed" }
+
+// AnswerStarted implements StepError.
+func (e ErrRenewed) AnswerStarted() bool { return e.Started }
 
 // ErrUnknownModel says the provider has no model of the name that the connection gives (RC74).
 //

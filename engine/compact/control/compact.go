@@ -420,22 +420,40 @@ func (c *Control) ask(ctx context.Context, r engine.ContextRun, q question, repo
 	// (dialect.Switches) then cuts where the request says.
 	stated := q.model
 	stated.MaxOutput = outputOf(q.model)
-	stream, err := c.d.Model.Step(ctx, port.StepRequest{
+	req := port.StepRequest{
 		Handle: rc.Handle, Org: rc.Org, Run: rc.Run, RootOrder: rc.RootOrder, Call: id, Conn: q.conn, Family: q.model.Family,
 		MaxOutput: stated.MaxOutput, Options: q.options, Content: q.content, Pool: r.Pool(q.conn),
-	})
+	}
+	stream, err := c.d.Model.Step(ctx, req)
+	// A renewed credential is repeated once, as for a step of the run itself (RC74). The first try sent nothing that was
+	// answered, so it is no call of the compaction and is counted nowhere.
+	if renewed, ok := errors.AsType[port.ErrRenewed](err); ok && !renewed.Started {
+		if err := r.Ready(0); err != nil {
+			return a, err
+		}
+		req.Try = 1
+		stream, err = c.d.Model.Step(ctx, req)
+	}
 	if err != nil {
-		return a, c.why(r, taken(r, q.conn, err))
+		return a, c.why(r, taken(r, q.conn, refusedAgain(err)))
 	}
 	defer stream.Close()
 	a, usage, counted, err := read(stream, family.NewReader(stated))
 	s := c.state(r) // every call that was made is in the entry of the compaction, also one that broke off
 	s.calls = append(s.calls, called(id, q, usage, counted))
 	if err != nil {
-		return a, c.why(r, err)
+		return a, c.why(r, refusedAgain(err))
 	}
 	report.count(usage)
 	return a, nil
+}
+
+// refusedAgain turns a renewal that was not repeated, or that came twice, into a refused credential.
+func refusedAgain(err error) error {
+	if renewed, ok := errors.AsType[port.ErrRenewed](err); ok {
+		return port.ErrAuthFailed{Started: renewed.Started}
+	}
+	return err
 }
 
 // taken hands the run the pool record of a route that moved. A record that the run does not take is left out of the

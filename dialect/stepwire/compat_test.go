@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/dialect/anthropic"
@@ -215,6 +216,38 @@ func TestTheErrorsOfEachRelease(t *testing.T) {
 			if known.Name == kept.Name {
 				t.Errorf("%s: v0.2.0 has this code already", kept.Name)
 			}
+		}
+	}
+}
+
+// TestTheErrorsOfV0100: a renewed credential and a used up plan read and write as they were written, and neither is sent
+// again just because it says so: a renewal is repeated once by the engine, which counts.
+func TestTheErrorsOfV0100(t *testing.T) {
+	want := []Error{
+		{Code: CodeRenewed},
+		{Code: CodeCapReached, Plan: true, ResetsAt: time.UnixMilli(1798812000000).UTC()},
+		{Code: CodeCapReached, Plan: true},
+	}
+	for i, kept := range readVectors(t, "v0.10.0", 0, 0, len(want)).Errors {
+		got, err := ParseError(kept.Value)
+		if err != nil || *got != want[i] || got.Value() != kept.Value || got.MayRepeat() {
+			t.Errorf("%s: read as %+v, %v", kept.Name, got, err)
+		}
+	}
+}
+
+// A time and a plan belong to a used up account alone, and an impossible time is none.
+func TestTheResetTimeGoesWithTheCapOnly(t *testing.T) {
+	at := time.UnixMilli(1798812000000)
+	if v := (&Error{Code: CodeBusy, Plan: true, ResetsAt: at}).Value(); v != `{"code":"busy","answer_started":false}` {
+		t.Errorf("a busy step writes %s", v)
+	}
+	for _, text := range []string{
+		`{"code":"busy","plan":true,"resets_at_ms":1798812000000}`, `{"code":"cap_reached","resets_at_ms":-5}`,
+	} {
+		got, err := ParseError(text)
+		if err != nil || got.Plan || !got.ResetsAt.IsZero() {
+			t.Errorf("%s: read as %+v, %v", text, got, err)
 		}
 	}
 }

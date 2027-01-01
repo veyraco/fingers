@@ -158,6 +158,9 @@ const (
 	CodeAuthFailed Code = "auth_failed"
 	// CodeUnknownModel means the provider has no model of the name that the connection gives.
 	CodeUnknownModel Code = "unknown_model"
+	// CodeRenewed means the credential of the connection was renewed, or has to be, and the step brought no byte of an
+	// answer: send it once more. The caller that gets it a second time for one step takes it as CodeAuthFailed.
+	CodeRenewed Code = "renewed"
 )
 
 // The names of the limits in Error.Limit (GR101).
@@ -180,6 +183,11 @@ type Error struct {
 	// Detail is for logs: printable ASCII, at most MaxDetailBytes. It holds no text of
 	// the conversation and names no provider.
 	Detail string
+	// Plan says that the used up account of CodeCapReached is a plan, which fills again by itself. Only with that code.
+	Plan bool
+	// ResetsAt is when the provider says that the account of CodeCapReached may be used again, whole milliseconds; zero
+	// means that it did not say. A hop never invents one. Only with that code.
+	ResetsAt time.Time
 	// Pool is the pool to build for, only with CodeRouteMoved; nil means that there is none. It travels only
 	// while the whole field Veyra-Error stays within MaxPoolErrorBytes.
 	Pool *PoolRecord
@@ -214,7 +222,8 @@ func (e *Error) Error() string {
 // and the reason passes with time. A code that this release does not know gives false, because a request that is sent
 // again without need is paid twice.
 //
-// False does not always mean that the run is over: after CodeTooLong the caller asks with a shorter conversation, and
+// False does not always mean that the run is over: after CodeRenewed the caller sends the step once more, and never a
+// second time, after CodeTooLong the caller asks with a shorter conversation, and
 // after CodeRouteMoved with the body built for the pool of the record, or else with the next model of its list.
 func (e *Error) MayRepeat() bool {
 	if e.AnswerStarted {
@@ -257,6 +266,8 @@ func (e *Error) Status() int {
 		return http.StatusFailedDependency
 	case CodeUnknownModel:
 		return http.StatusNotFound
+	case CodeRenewed:
+		return http.StatusConflict
 	}
 	return http.StatusInternalServerError
 }

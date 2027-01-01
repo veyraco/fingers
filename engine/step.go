@@ -122,7 +122,7 @@ func (a *actor) build(context.Context) ([]message, error) {
 // beforeStep lets the hook look at the request that the run would make now.
 func (a *actor) beforeStep() error {
 	if err := a.e.h.Context.BeforeStep(a.halt.work, a); err != nil {
-		return cmp.Or(forAPerson(err), err)
+		return cmp.Or(a.forAPerson(err), err)
 	}
 	return a.broken
 }
@@ -135,7 +135,7 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 		if err != nil {
 			return reply{}, err
 		}
-		a.call, a.retryUntil, a.moves = id, 0, 0
+		a.call, a.retryUntil, a.moves, a.renewed = id, 0, 0, port.ConnectionRef{}
 		a.asked, a.spans.worked = a.e.d.RT.Steady(), true
 	}
 	r := reply{id: a.call.String(), author: dialect.Author{Family: a.model.Family, Model: a.model.Model}}
@@ -173,12 +173,20 @@ func (a *actor) gap() time.Duration { return time.Duration(a.rc.Manifest.Doc.Gap
 func (a *actor) unasked(context.Context) string { return "stopped" }
 
 // again decides about a model step that failed (RC74). What the error says comes first; the hook is asked about the
-// rest, and the engine keeps the time that all waits of a step may take together. After a used-up account, a refused
+// rest, and the engine keeps the time that all waits of a step may take together. A renewed credential is repeated once
+// for a step and a connection, at once: no hook is asked, and the time for repeats does not begin. After a used-up account, a refused
 // credential and an unknown model the run parks, also when its manifest has another model: the work and the cost of an
 // organization do not move to another connection because a person has to look after this one. The same holds when the hook
 // met one of the three, because it asked for a summary (WD44).
 func (a *actor) again(ctx context.Context, err error, try int) (bool, error) {
-	if end := forAPerson(err); end != nil {
+	if renewed, ok := errors.AsType[port.ErrRenewed](err); ok {
+		if renewed.Started || a.renewed == a.conn {
+			return false, a.forAPerson(port.ErrAuthFailed{Started: renewed.Started})
+		}
+		a.renewed = a.conn
+		return true, a.waits(0)
+	}
+	if end := a.forAPerson(err); end != nil {
 		return false, end
 	}
 	var limit port.ErrLimitReached
@@ -237,20 +245,45 @@ func (a *actor) afterWait(_ context.Context, err error, try int) (bool, error) {
 // modelError asks the hook about an error. failure ends or parks the run.
 func (a *actor) modelError(err error, try int) (wait time.Duration, giveUp bool, failure error) {
 	wait, giveUp, met := a.e.h.Context.OnModelError(a.halt.work, a, err, try)
-	return wait, giveUp, cmp.Or(a.broken, forAPerson(met))
+	return wait, giveUp, cmp.Or(a.broken, a.forAPerson(met))
 }
 
-// forAPerson returns what parks the run after an error of a model that only a person can put right, and nil for any other error.
-func forAPerson(err error) error {
+// forAPerson returns what parks the run after an error of a model that only a person can put right, and nil for any other
+// error. One of the three passes by itself: a used-up plan. The run of a job then parks with the time to look again, and a
+// person can still wake it before. An answer does not wait (actor.settle).
+func (a *actor) forAPerson(err error) error {
+	if used, ok := errors.AsType[port.ErrCapReached](err); ok {
+		if !used.Plan && used.ResetsAt.IsZero() {
+			return parks(core.ParkModelConnection, "the account of the model is used up at the provider")
+		}
+		return &ending{
+			park: core.ParkModelConnection, due: planDue(a.e.d.RT.Now(), used.ResetsAt),
+			note: "the plan of the model is used up at the provider, and the run waits until it may be used again",
+		}
+	}
 	switch {
-	case isA[port.ErrCapReached](err):
-		return parks(core.ParkModelConnection, "the account of the model is used up at the provider")
 	case isA[port.ErrAuthFailed](err):
 		return parks(core.ParkModelConnection, "the provider does not take the credential of the connection")
 	case isA[port.ErrUnknownModel](err):
 		return parks(core.ParkModelConnection, "the provider does not know the model by the name of the connection")
 	}
 	return nil
+}
+
+// The times at which a run that waits for a plan looks again.
+const (
+	planProbe = time.Hour          // without a reset time, and with one that is not ahead
+	planLeast = time.Minute        // a reset time that is nearer
+	planMost  = 8 * 24 * time.Hour // a reset time that is further: more than the window of a week
+)
+
+// planDue returns when a run whose plan is used up is looked at again. The time comes from outside, so it is not taken as
+// it is: never in the past, never at once, and never so far that the run is forgotten.
+func planDue(now, resets time.Time) time.Time {
+	if !resets.After(now) {
+		return now.Add(planProbe)
+	}
+	return now.Add(min(max(resets.Sub(now), planLeast), planMost))
 }
 
 // elsewhere goes on with the next pair of the manifest. The hook looks at the request again, because it was written anew from the
