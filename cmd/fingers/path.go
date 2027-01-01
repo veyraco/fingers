@@ -203,7 +203,9 @@ func (c counted) Step(ctx context.Context, r port.StepRequest) (port.StepStream,
 	if err != nil {
 		// A try that only found its credential renewed is repeated, and is no call of its own.
 		renewed, ok := errors.AsType[port.ErrRenewed](err)
-		_, _, _ = renewed, ok, refused
+		if c.summary && !refused && !(ok && !renewed.Started) {
+			c.path.try(asked)
+		}
 		return nil, err
 	}
 	out := &countedStream{StepStream: s, c: c, model: asked}
