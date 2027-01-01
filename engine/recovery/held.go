@@ -242,7 +242,7 @@ func (h *held) Flags() runstate.Flags {
 			out = out.Join(runstate.Flags{PrivateRead: m.GetPrivateRead(), Hosts: m.GetHosts()})
 		}
 		if m, ok := body.(*journalv1.Move); ok && len(m.GetOpening()) > 0 { // what the host put in front may be private
-			out = out.Join(runstate.Flags{})
+			out = out.Join(runstate.Flags{PrivateRead: true})
 		}
 	}
 	return out

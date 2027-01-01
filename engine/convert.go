@@ -494,7 +494,7 @@ func history(entries []journal.Entry, get load) (*past, error) {
 			case port.MoveLoop:
 				p.host.bound = lowered(p.host.bound, next-1-p.host.turns, m.GetStepLimit())
 				if len(m.GetOpening()) > 0 {
-					p.flag(false, nil)
+					p.flag(true, nil)
 				}
 			}
 			if blk, ok := moveBlock(m); ok {
