@@ -68,6 +68,7 @@ type leftRun struct {
 // New returns the engine of a copy. It begins suspended and without a shard; shard.Keeper gives it both.
 func New(d Deps) *Engine {
 	e := &Engine{d: d, c: d.Config.withDefaults(), ids: core.NewIDs(d.RT), shards: map[core.RunShard]*shardRuns{}, suspended: true}
+	e.d.Model = Idle(d.Model, d.RT, e.c.ModelIdle)
 	e.h = d.Hooks.withDefaults(func(r Run) runstate.Store {
 		if a, ok := r.(*actor); ok {
 			return a.state
@@ -89,6 +90,7 @@ func (c Config) withDefaults() Config {
 	or(&c.LiveFrame, 50*time.Millisecond)
 	or(&c.RetryFor, 5*time.Minute)
 	or(&c.StopGrace, 2*time.Second)
+	or(&c.ModelIdle, modelIdle)
 	or(&c.ToolMargin, 30*time.Second)
 	or(&c.JournalFor, 30*time.Second)
 	or(&c.HandleFor, time.Minute)

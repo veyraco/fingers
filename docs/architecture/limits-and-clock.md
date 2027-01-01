@@ -34,6 +34,7 @@ All are configuration with these defaults.
 | Opening of a run, in bytes: earlier messages; all other parts | 96 KiB and 512 parts; 160 KiB and 64 parts; `prompt/opening.go` | FG25 |
 | Length of a live frame | 50 ms | FG24, guess |
 | Repeats of a model call | Growing random waits up to 5 minutes, also after an answer had begun, which is then withdrawn | RC74, FG31, guess |
+| Longest silence of a model step | 120 s without a byte of the provider, from the sending of the request; the step is then broken and repeated. `Config.ModelIdle` | FG31, guess |
 | Repeats after a renewed credential | 1 for a step and a connection, at once, only before the first byte of an answer | RC74 |
 | A run that waits for a used-up plan looks again | At the reset time, never sooner than 1 min and never later than 8 days; after 1 h without a time that is ahead. Constants `planLeast`, `planMost` and `planProbe` in `engine/step.go` | RC74, guess |
 | Compaction | The threshold of the model record; without one, 75% of the window. Never above the window minus a reserve; the reserve is the smaller of 16,384 tokens and a quarter of the window | FG26, GR617 |

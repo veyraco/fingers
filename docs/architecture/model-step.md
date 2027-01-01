@@ -26,7 +26,10 @@ the last one holds the key of the provider and makes the count of record.
    when they are an estimate, and the state of the limits.
 5. **Fail with a type.** Every error says whether a byte of the answer had been delivered.
 6. **Never repeat a step.** The engine alone does, also when the answer had begun: it withdraws what came first.
-7. **Stop when the stream is closed.** Closing it cancels the call at the provider; the call is still counted.
+7. **Stop when the stream is closed**, or when the context of the step ends. Either cancels the call at the provider;
+   the call is still counted.
+8. **Do not be silent for long.** A step whose stream brings no byte for 120 s is ended by the engine and counts as
+   broken. A hop that makes a request wait longer passes on the signs of life of the provider, or sends its own.
 
 `dialect/stepwire` is the form of all this over HTTP/2: `POST /model/v1/step`, its headers, the usage trailer and the
 error codes. Every side compiles against it, so there is one definition of each.

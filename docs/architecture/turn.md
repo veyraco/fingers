@@ -139,6 +139,13 @@ text that the text does not count; nothing of it is written to the journal, none
 holds it (FG31). The step that broke is counted by the last hop that made it; the engine writes no step record for it and
 does not add it to the totals of the attempt.
 
+A stream that says nothing is such a fault. `Idle` in `engine/idle.go` gives a step 120 s (`Config.ModelIdle`) without a
+sign of life: the time runs from the sending of the request until the stream is there, and inside each read of it. A byte
+of any kind, a ping too, starts it again, so an answer that is written slowly is never ended, and nothing is counted while
+the engine handles what it read. When the time is over, the context of the step is cancelled and the step fails with
+`port.ErrProviderDown`. The engine puts this in front of the model of its runs, and the compaction in front of the model
+that writes its summaries.
+
 | What happened | What the engine does |
 | --- | --- |
 | Busy, or a fault of the connection or of the provider, before the answer began or inside it | Asks again after a wait: `ContextControl.OnModelError` names it, the provider's own wait is the least. All waits of a step together last at most `Config.RetryFor`; then the next model of the run's manifest; after the last one the run parks |
@@ -386,7 +393,7 @@ the text that was thrown away; an answer that broke and one that turned out not 
 | After a stop no tool and no compaction starts; the run is closed | `TestStopBeforeTheNextTool`, `TestNoCompactionAfterStop`, `TestSignalsOfParkedRun` |
 | After an emergency stop, or after a right was taken away, no call and no try of a model step begins: among the calls of an answer, while reads wait for a place, between the check and the call, with a yes, after a takeover. The run parks with its reason and makes each change once when it goes on | `engine/granted_test.go`; `toolcall/start_test.go` for the yes and the rows; `TestANoDuringACompaction` in `engine/compact/control` for the model steps of a compaction; the scenario `taken-away` |
 | An answer of a tool within the grace after a stop counts; a later one does not, and the row tells what happened | `TestAnswerAfterStop` |
-| A step that broke is asked again, before the answer and inside it; a broken answer runs no call and reaches neither the journal nor a later request; the third try gives a model up; a stop and a used-up limit hold | `TestBrokenStream`; `TestBrokenAnswerIsAskedAgain` in `cmd/fingers` |
+| A step that broke is asked again, before the answer and inside it; a broken answer runs no call and reaches neither the journal nor a later request; the third try gives a model up; a stop and a used-up limit hold | `TestBrokenStream`, `TestSilentStream`, `TestIdle`; `TestBrokenAnswerIsAskedAgain` in `cmd/fingers` |
 | A conversation that is too long is asked again once after a compaction, and not for ever without one | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong`, `TestProviderStaysAway` and `TestNeverASummary` in `engine/compact/control` with real compactions |
 | Sandbox calls go to the hook, files are saved after a turn, the sandbox is given back | `TestSandboxHook` |
 | A stop ends a parked run whose journal has a gap, cannot be read or takes no entry; without a stop it stays parked | `TestStopOfParkedRunWithoutAJournal` in `engine/lifecycle` |
