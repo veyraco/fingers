@@ -121,3 +121,19 @@ jobs:
       - run: ci/tools.sh
         env:
           CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+  # The build half of the workflow "taskset", which runs from the default branch only. It does nothing when no input of
+  # the script changed.
+  taskset:
+    name: taskset
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # The whole history, because the script compares the change with its base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: ci/taskset.sh
+        env:
+          CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
