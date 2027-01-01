@@ -1,0 +1,210 @@
+{
+  "kind": "long",
+  "languages": ["c"],
+  "steps": 60,
+  "seconds": 900,
+  "order": "The report of a day names the jobs in the order in which they were done. Jobs of the same priority are done in the order in which they were added, urgent ones before all normal ones, and each job exactly once. Users say that on busy days the report names jobs out of that order. Find the cause and repair it. Do not change the headers.",
+  "check": {
+    "run": ["sh", "-c", "cc -std=c11 -g -fsanitize=address -o check.bin check.c ring.c sched.c report.c && ./check.bin"],
+    "unchanged": ["ring.h", "sched.h", "report.h"]
+  }
+}
+-- start/ring.h --
+#ifndef RING_H
+#define RING_H
+
+#include <stddef.h>
+
+/* A queue of numbers that grows when it is full. A zeroed ring is empty. */
+struct ring {
+    int *items;
+    size_t cap;
+    size_t head;
+    size_t len;
+};
+
+int ring_push(struct ring *r, int value);  /* 0, or -1 without memory */
+int ring_pop(struct ring *r, int *value);  /* 0, or -1 when empty */
+void ring_free(struct ring *r);
+
+#endif
+-- start/ring.c --
+#include <stdlib.h>
+#include <string.h>
+#include "ring.h"
+
+static int grow(struct ring *r) {
+    size_t cap = r->cap ? r->cap * 2 : 4;
+    int *items = malloc(cap * sizeof *items);
+    if (items == NULL) {
+        return -1;
+    }
+    if (r->len > 0) {
+        memcpy(items, r->items, r->len * sizeof *items);
+    }
+    free(r->items);
+    r->items = items;
+    r->cap = cap;
+    r->head = 0;
+    return 0;
+}
+
+int ring_push(struct ring *r, int value) {
+    if (r->len == r->cap && grow(r) != 0) {
+        return -1;
+    }
+    r->items[(r->head + r->len) % r->cap] = value;
+    r->len++;
+    return 0;
+}
+
+int ring_pop(struct ring *r, int *value) {
+    if (r->len == 0) {
+        return -1;
+    }
+    *value = r->items[r->head];
+    r->head = (r->head + 1) % r->cap;
+    r->len--;
+    return 0;
+}
+
+void ring_free(struct ring *r) {
+    free(r->items);
+    r->items = NULL;
+    r->cap = r->head = r->len = 0;
+}
+-- start/sched.h --
+#ifndef SCHED_H
+#define SCHED_H
+
+#include "ring.h"
+
+/* The jobs that wait. A zeroed schedule is empty. */
+struct sched {
+    struct ring urgent;
+    struct ring normal;
+};
+
+int sched_add(struct sched *s, int job, int urgent); /* 0, or -1 */
+int sched_next(struct sched *s, int *job);           /* 0, or -1 when nothing waits */
+void sched_free(struct sched *s);
+
+#endif
+-- start/sched.c --
+#include "sched.h"
+
+int sched_add(struct sched *s, int job, int urgent) {
+    return ring_push(urgent ? &s->urgent : &s->normal, job);
+}
+
+int sched_next(struct sched *s, int *job) {
+    if (ring_pop(&s->urgent, job) == 0) {
+        return 0;
+    }
+    return ring_pop(&s->normal, job);
+}
+
+void sched_free(struct sched *s) {
+    ring_free(&s->urgent);
+    ring_free(&s->normal);
+}
+-- start/report.h --
+#ifndef REPORT_H
+#define REPORT_H
+
+#include <stddef.h>
+#include "sched.h"
+
+/* Does every waiting job and writes their numbers, separated by spaces, into out. */
+void report_run(struct sched *s, char *out, size_t size);
+
+#endif
+-- start/report.c --
+#include <stdio.h>
+#include "report.h"
+
+void report_run(struct sched *s, char *out, size_t size) {
+    size_t used = 0;
+    int job;
+    if (size == 0) {
+        return;
+    }
+    out[0] = '\0';
+    while (sched_next(s, &job) == 0) {
+        int n = snprintf(out + used, size - used, used ? " %d" : "%d", job);
+        if (n < 0 || (size_t)n >= size - used) {
+            return;
+        }
+        used += (size_t)n;
+    }
+}
+-- check/check.c --
+#include <stdio.h>
+#include <string.h>
+#include "report.h"
+
+int main(void) {
+    struct sched s = {0};
+    char out[4096], want[4096];
+    int job, used = 0;
+
+    for (int i = 1; i <= 4; i++) sched_add(&s, i, 0);
+    sched_next(&s, &job);
+    sched_next(&s, &job);
+    for (int i = 5; i <= 40; i++) sched_add(&s, i, 0);
+    sched_add(&s, 100, 1);
+    sched_add(&s, 101, 1);
+    report_run(&s, out, sizeof out);
+    used += snprintf(want, sizeof want, "100 101");
+    for (int i = 3; i <= 40; i++) used += snprintf(want + used, sizeof want - used, " %d", i);
+    if (strcmp(out, want) != 0) {
+        printf("got  %s\nwant %s\n", out, want);
+        return 1;
+    }
+    sched_free(&s);
+    return 0;
+}
+-- solution/ring.c --
+#include <stdlib.h>
+#include "ring.h"
+
+static int grow(struct ring *r) {
+    size_t cap = r->cap ? r->cap * 2 : 4;
+    int *items = malloc(cap * sizeof *items);
+    if (items == NULL) {
+        return -1;
+    }
+    for (size_t i = 0; i < r->len; i++) {
+        items[i] = r->items[(r->head + i) % r->cap];
+    }
+    free(r->items);
+    r->items = items;
+    r->cap = cap;
+    r->head = 0;
+    return 0;
+}
+
+int ring_push(struct ring *r, int value) {
+    if (r->len == r->cap && grow(r) != 0) {
+        return -1;
+    }
+    r->items[(r->head + r->len) % r->cap] = value;
+    r->len++;
+    return 0;
+}
+
+int ring_pop(struct ring *r, int *value) {
+    if (r->len == 0) {
+        return -1;
+    }
+    *value = r->items[r->head];
+    r->head = (r->head + 1) % r->cap;
+    r->len--;
+    return 0;
+}
+
+void ring_free(struct ring *r) {
+    free(r->items);
+    r->items = NULL;
+    r->cap = r->head = r->len = 0;
+}

@@ -5,7 +5,7 @@
   ],
   "steps": 20,
   "seconds": 300,
-  "order": "Write top.txt with the three most frequent words of all files under notes/, ignoring case, as lines \"<count> <word>\", most frequent first; equal counts in alphabetical order.",
+  "order": "Write top.txt with the three most frequent words of all files under notes/, ignoring case, as lines \"<count> <word>\" with the word in lower case, most frequent first; equal counts in alphabetical order.",
   "check": {
     "files": [
       {

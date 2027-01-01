@@ -267,7 +267,11 @@ func (j *job) runCheck(ctx context.Context, end map[string][]byte) (why string, 
 	cmd := exec.CommandContext(limited, j.Check.Run[0], j.Check.Run[1:]...)
 	cmd.Dir = dir
 	// The check builds without the network and without settings of the machine that change what is built.
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "GOPROXY=off", "GOTOOLCHAIN=local", "PYTHONDONTWRITEBYTECODE=1")
+	env := j.env
+	if env == nil {
+		env = os.Environ()
+	}
+	cmd.Env = append(slices.Clone(env), "GOWORK=off", "GOFLAGS=", "GOPROXY=off", "GOTOOLCHAIN=local", "PYTHONDONTWRITEBYTECODE=1")
 	group(cmd)
 	var log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &log, &log

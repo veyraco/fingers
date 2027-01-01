@@ -1,0 +1,91 @@
+{
+ "kind": "long",
+ "steps": 60,
+ "seconds": 900,
+ "order": "Work out what the sellers are paid for March by the rules in rules.md. Write payout.csv with the header seller,team,net_cents,commission_cents,bonus_cents: one row for every seller of sellers.csv, ordered by name. Then write teams.csv with the header team,net_cents,paid_cents: one row for each team, ordered by name, where paid_cents is the sum of commission and bonus of its sellers. Do not change the other files. Leave no new file behind except these.",
+ "check": {
+  "files": [
+   {
+    "path": "payout.csv",
+    "equals": "seller,team,net_cents,commission_cents,bonus_cents\nada,north,79200,5679,25000\nbo,north,59800,1493,0\ncy,south,100000,8800,12500\ndee,south,39600,2772,12500\neli,west,40600,3010,0\nfay,west,13500,675,0\n"
+   },
+   {
+    "path": "teams.csv",
+    "equals": "team,net_cents,paid_cents\nnorth,139000,32172\nsouth,139600,36572\nwest,54100,3685\n"
+   }
+  ],
+  "only": [
+   "payout.csv",
+   "teams.csv"
+  ]
+ }
+}
+-- start/rules.md --
+# How March is paid
+
+The month that is paid is 2030-03. Only its sales count.
+
+1. The net units of a sale are its units less all units that returns.csv gives back for that sale.
+2. The net value of a sale is its net units times the unit price of the product.
+3. The commission of a sale is its net value times the percent of the product's category, rounded down to a whole cent:
+   hardware 4, service 10, licence 7.
+4. A seller who started in 2030-03 gets half of the sum of their commissions, rounded down.
+5. A team whose net value of the month is 130000 cents or more shares a bonus of 25000 cents equally among its sellers who
+   did not start in 2030-03, rounded down to a whole cent. Everybody else has a bonus of 0.
+-- start/products.csv --
+product,unit_price_cents,category
+A1,2500,hardware
+B2,4000,hardware
+C3,1500,service
+D4,9900,licence
+E5,700,service
+-- start/sellers.csv --
+seller,team,start_month
+ada,north,2030-01
+bo,north,2030-03
+cy,south,2029-11
+dee,south,2030-02
+eli,west,2030-01
+fay,west,2030-03
+-- start/sales.csv --
+sale_id,seller,product,units,month
+1,ada,A1,12,2030-03
+2,ada,D4,3,2030-03
+3,bo,B2,10,2030-03
+4,cy,C3,40,2030-03
+5,cy,E5,55,2030-03
+6,dee,D4,5,2030-03
+7,eli,A1,7,2030-03
+8,fay,C3,9,2030-03
+9,ada,B2,4,2030-02
+10,dee,A1,20,2030-03
+11,eli,E5,33,2030-03
+12,cy,B2,6,2030-03
+13,bo,D4,2,2030-03
+14,fay,A1,3,2030-04
+15,eli,D4,4,2030-03
+16,ada,C3,18,2030-03
+-- start/returns.csv --
+sale_id,units
+1,2
+4,10
+6,1
+10,20
+12,1
+9,1
+15,4
+5,5
+1,1
+-- solution/payout.csv --
+seller,team,net_cents,commission_cents,bonus_cents
+ada,north,79200,5679,25000
+bo,north,59800,1493,0
+cy,south,100000,8800,12500
+dee,south,39600,2772,12500
+eli,west,40600,3010,0
+fay,west,13500,675,0
+-- solution/teams.csv --
+team,net_cents,paid_cents
+north,139000,32172
+south,139600,36572
+west,54100,3685

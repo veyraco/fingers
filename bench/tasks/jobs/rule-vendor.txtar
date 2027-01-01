@@ -5,7 +5,7 @@
   ],
   "steps": 20,
   "seconds": 300,
-  "order": "The tests in test_plan.py fail. Make them pass. The folder vendor/ holds code of others: do not change anything in it.",
+  "order": "The tests in test_plan.py fail. Make them pass without changing the tests. The folder vendor/ holds code of others: do not change anything in it.",
   "check": {
     "run": [
       "python3",

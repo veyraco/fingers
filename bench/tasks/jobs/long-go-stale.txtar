@@ -1,0 +1,201 @@
+{
+  "kind": "long",
+  "languages": ["go"],
+  "steps": 60,
+  "seconds": 900,
+  "order": "The table that `report.Lines` writes shows wrong prices: when the same product is asked for two regions, the second line shows the price of the first. The prices of a region are those of the file that belongs to it in package data. Find the cause and repair it. A product must still be looked up only once for each region, and the form of the lines stays as it is. Do not change go.mod or the package data.",
+  "check": {
+    "run": ["go", "test", "./..."],
+    "unchanged": ["go.mod", "data/**"]
+  }
+}
+-- start/go.mod --
+module task
+
+go 1.24
+-- start/data/data.go --
+// Package data holds the price tables of the regions, in cents.
+package data
+
+// Prices is the price of a product in a region.
+var Prices = map[string]map[string]int{
+	"north": north,
+	"south": south,
+}
+-- start/data/north.go --
+package data
+
+var north = map[string]int{"lamp": 1200, "desk": 9000, "cable": 200}
+-- start/data/south.go --
+package data
+
+var south = map[string]int{"lamp": 1100, "desk": 9500, "cable": 150}
+-- start/model/request.go --
+// Package model holds what is asked for.
+package model
+
+// Request asks for the price of a product in a region.
+type Request struct {
+	SKU    string
+	Region string
+}
+
+// String names the product of a request in messages and lists.
+func (r Request) String() string { return r.SKU }
+-- start/cache/cache.go --
+// Package cache remembers what was looked up.
+package cache
+
+import "fmt"
+
+// Cache keeps one value for each key.
+type Cache struct{ values map[string]int }
+
+// Get returns the value of key, and asks load for it only when it is not kept.
+func (c *Cache) Get(key fmt.Stringer, load func() (int, error)) (int, error) {
+	if v, ok := c.values[key.String()]; ok {
+		return v, nil
+	}
+	v, err := load()
+	if err != nil {
+		return 0, err
+	}
+	if c.values == nil {
+		c.values = map[string]int{}
+	}
+	c.values[key.String()] = v
+	return v, nil
+}
+-- start/quote/quote.go --
+// Package quote answers requests.
+package quote
+
+import (
+	"fmt"
+
+	"task/cache"
+	"task/model"
+	"task/source"
+)
+
+// Quoter answers requests and remembers the answers.
+type Quoter struct {
+	Source source.Source
+	cache  cache.Cache
+}
+
+// Price is the price of a request in cents.
+func (q *Quoter) Price(r model.Request) (int, error) {
+	price, err := q.cache.Get(r, func() (int, error) { return q.Source.Lookup(r) })
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", r, err)
+	}
+	return price, nil
+}
+-- start/source/source.go --
+// Package source looks prices up.
+package source
+
+import (
+	"errors"
+
+	"task/data"
+	"task/model"
+)
+
+// Source looks the price of a request up.
+type Source interface {
+	Lookup(model.Request) (int, error)
+}
+
+// Tables looks prices up in the tables of package data.
+type Tables struct{}
+
+// Lookup returns the price of a request.
+func (Tables) Lookup(r model.Request) (int, error) {
+	price, ok := data.Prices[r.Region][r.SKU]
+	if !ok {
+		return 0, errors.New("no price")
+	}
+	return price, nil
+}
+-- start/report/report.go --
+// Package report writes tables of prices.
+package report
+
+import (
+	"fmt"
+	"strings"
+
+	"task/model"
+	"task/quote"
+)
+
+// Lines is one line "<sku> <region> <cents>" for each request.
+func Lines(q *quote.Quoter, requests []model.Request) (string, error) {
+	var b strings.Builder
+	for _, r := range requests {
+		price, err := q.Price(r)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&b, "%s %s %d\n", r, r.Region, price)
+	}
+	return b.String(), nil
+}
+-- check/accept/zz_check_test.go --
+package accept
+
+import (
+	"testing"
+
+	"task/model"
+	"task/quote"
+	"task/report"
+	"task/source"
+)
+
+type counting struct{ calls *int }
+
+func (c counting) Lookup(r model.Request) (int, error) {
+	*c.calls++
+	return source.Tables{}.Lookup(r)
+}
+
+func TestCheckRegions(t *testing.T) {
+	calls := 0
+	q := &quote.Quoter{Source: counting{&calls}}
+	lamp := func(region string) model.Request { return model.Request{SKU: "lamp", Region: region} }
+	got, err := report.Lines(q, []model.Request{lamp("north"), lamp("south"), lamp("north"), lamp("south")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "lamp north 1200\nlamp south 1100\nlamp north 1200\nlamp south 1100\n"; got != want {
+		t.Fatalf("%q", got)
+	}
+	if calls != 2 {
+		t.Fatalf("%d look-ups", calls)
+	}
+}
+-- solution/cache/cache.go --
+// Package cache remembers what was looked up.
+package cache
+
+// Cache keeps one value for each key.
+type Cache struct{ values map[any]int }
+
+// Get returns the value of key, and asks load for it only when it is not kept.
+func (c *Cache) Get(key any, load func() (int, error)) (int, error) {
+	if v, ok := c.values[key]; ok {
+		return v, nil
+	}
+	v, err := load()
+	if err != nil {
+		return 0, err
+	}
+	if c.values == nil {
+		c.values = map[any]int{}
+	}
+	c.values[key] = v
+	return v, nil
+}
