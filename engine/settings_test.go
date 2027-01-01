@@ -296,10 +296,10 @@ func TestSettingsRefusedAtTheStart(t *testing.T) {
 }
 
 // unpaired is a tool gateway without the two general tools: every tool it has stands in its core set.
-type unpaired struct{ port.Tools }
+type unpaired struct{ port.ToolGateway }
 
 func (u unpaired) Catalogue(ctx context.Context, m port.ManifestRef) (port.ToolCatalogue, error) {
-	catalogue, err := u.Tools.Catalogue(ctx, m)
+	catalogue, err := u.ToolGateway.Catalogue(ctx, m)
 	catalogue.Search, catalogue.Run = dialect.ToolDef{}, dialect.ToolDef{}
 	return catalogue, err
 }
