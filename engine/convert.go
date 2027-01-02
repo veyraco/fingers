@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"fmt"
 	"slices"
 	"strings"
@@ -252,7 +253,7 @@ type past struct {
 	quoteAt  journal.Pos         // of the park entry for the quote
 	silent   bool                // the conversation ends with an answer that asks for nothing
 	repeated []core.Digest       // the calls that got the result of a change of an earlier attempt
-	used     map[core.Digest]int // the calls that got their result since the run parked last, or since it began, by digest
+	used     map[core.Digest]int // the calls that got their result since the last park that begins the count of yeses anew (beginsAnew), or since the run began, by digest
 
 	compacted *journalv1.Compacted          // the last compaction
 	fresh     bool                          // no answer came after it
@@ -322,23 +323,96 @@ func (p *past) waits() bool { return p.answer != nil && len(p.answer.have) < len
 // answered notes that a call of the last answer has its result.
 func (p *past) answered(number uint16, c *journalv1.ToolCall) {
 	p.answer.have[number] = true
-	if digest := c.GetDigest(); len(digest) == len(core.Digest{}) {
+	p.use(c.GetDigest())
+	p.scriptOver(number)
+}
+
+// use counts the yes for a digest as used. A call without a plan has none.
+func (p *past) use(digest []byte) {
+	if len(digest) == len(core.Digest{}) {
 		p.used[core.Digest(digest)]++
 	}
 }
 
-// unused returns those of the yeses that a run may still use (GR667). A yes lets one call pass, and what a copy did with it
-// stands only in the journal: so after a takeover a yes counts only as often as its digest is not that of a call that got its
-// result since the run parked last. For a run that parked and has its place again there is normally no such call.
-func (p *past) unused(yes []core.Digest) (out []core.Digest) {
-	for _, digest := range yes {
-		if p.used[digest] > 0 {
-			p.used[digest]--
-			continue
+// scriptOver is for a call that has its result: nobody runs its script again. The journal does not say whether a question of
+// it without a result had begun, so the yes for that question counts as used (GR667).
+func (p *past) scriptOver(number uint16) {
+	for at, q := range p.asked {
+		if at[0] == uint32(p.turn) && q.parent == number {
+			p.useOf(q)
 		}
-		out = append(out, digest)
+	}
+}
+
+// useOf counts the yes for a question of a script as used, once.
+func (p *past) useOf(q *scriptQuestion) {
+	if !q.used {
+		q.used = true
+		p.use(q.digest)
+	}
+}
+
+// entered returns the digests under which the journal holds the calls of the last turn and the questions of its scripts
+// (toolcall.Deps.Entered).
+func (p *past) entered() map[uint16]core.Digest {
+	out := map[uint16]core.Digest{}
+	for number, c := range p.calls {
+		out[number] = digestOf(c)
+	}
+	for at, q := range p.asked {
+		if at[0] == uint32(p.turn) && len(q.digest) == len(core.Digest{}) {
+			out[uint16(at[1])] = core.Digest(q.digest)
+		}
 	}
 	return out
+}
+
+// digestOf returns the digest that an entry has of a call, zero when it was not planned.
+func digestOf(c *journalv1.ToolCall) (digest core.Digest) {
+	if len(c.GetDigest()) == len(digest) {
+		digest = core.Digest(c.GetDigest())
+	}
+	return digest
+}
+
+// unanswered returns the questions of the scripts of the last turn whose yes may have been used and that have no result,
+// by the call of script__run and their number.
+func (p *past) unanswered() map[uint16]map[uint16]core.Digest {
+	out := map[uint16]map[uint16]core.Digest{}
+	for at, q := range p.asked {
+		if at[0] != uint32(p.turn) || q.used || len(q.digest) != len(core.Digest{}) {
+			continue
+		}
+		if out[q.parent] == nil {
+			out[q.parent] = map[uint16]core.Digest{}
+		}
+		out[q.parent][uint16(at[1])] = core.Digest(q.digest)
+	}
+	return out
+}
+
+// beginsAnew reports whether a park begins the count of used yeses anew (GR667). A park for a service that is away does not:
+// the run waited for nobody, so a yes that no call has used stays good over it, and one that was used stays used. It
+// goes by the reason and never by the note, so it holds for every service.
+func beginsAnew(why core.ParkReason) bool { return why != core.ParkServiceDown }
+
+// unused returns those of the yeses that a run may still use (GR667). A yes lets one call pass, and what was done with it
+// stands only in the journal: so a yes counts only as often as its digest is not that of a call that got its result since
+// the last park that begins the count anew. The host gives the yeses since the same park or a later one, never older ones
+// (lifecycle.Approvals).
+//
+// A call that was begun and has no result took no yes from another: it is the first that runs again, and the yes is its own.
+// Nobody knows which of several equal yeses was used, so those that end last count as used.
+func (p *past) unused(yes []port.Yes) []port.Yes {
+	yes = slices.Clone(yes)
+	slices.SortStableFunc(yes, func(a, b port.Yes) int { return toolcall.EndsFirst(b.Until, a.Until) })
+	return slices.DeleteFunc(yes, func(y port.Yes) bool {
+		if p.used[y.Digest] == 0 {
+			return false
+		}
+		p.used[y.Digest]--
+		return true
+	})
 }
 
 // load reads the bytes of an object that an entry names.
@@ -526,7 +600,9 @@ func history(entries []journal.Entry, get load) (*past, error) {
 				}
 			}
 		case *journalv1.Park:
-			clear(p.used)
+			if beginsAnew(core.ParkReason(m.GetReason())) {
+				clear(p.used)
+			}
 			if core.ParkReason(m.GetReason()) == core.ParkAnswer && p.host.pending != nil &&
 				port.MoveKind(p.host.pending.GetKind()) == port.MoveHandOver {
 				p.handedAt = e.Pos
@@ -551,6 +627,7 @@ type scriptQuestion struct {
 	effect   core.EffectKind
 	parent   uint16 // the call of script__run
 	digest   []byte // of its plan; a result uses the yes that was given for it
+	used     bool   // its yes counts as used (past.useOf)
 	answered bool   // it has its result
 	lost     bool   // it made a change, and nobody knows what it returned: counted, and still without a result
 }
@@ -561,7 +638,11 @@ func (p *past) scriptChanges(m *journalv1.ScriptCalls) {
 		if p.asked == nil {
 			p.asked = map[[2]uint32]*scriptQuestion{}
 		}
-		p.asked[[2]uint32{m.GetTurn(), c.GetCall().GetNumber()}] = &scriptQuestion{
+		at := [2]uint32{m.GetTurn(), c.GetCall().GetNumber()}
+		if was := p.asked[at]; was != nil && !bytes.Equal(was.digest, c.GetCall().GetDigest()) {
+			p.useOf(was) // it is planned anew with another digest, and nobody knows whether it had begun with this one
+		}
+		p.asked[at] = &scriptQuestion{
 			effect: core.EffectKind(c.GetCall().GetEffect()), parent: uint16(m.GetParent()), digest: c.GetCall().GetDigest(),
 		}
 	}
@@ -572,8 +653,8 @@ func (p *past) scriptChanges(m *journalv1.ScriptCalls) {
 		}
 		status := port.ToolStatus(r.GetStatus())
 		// As for a call of the model (past.answered): one yes lets one call pass, also after a takeover.
-		if len(q.digest) == len(core.Digest{}) && !r.GetAborted() && !q.answered {
-			p.used[core.Digest(q.digest)]++
+		if !r.GetAborted() {
+			p.useOf(q)
 		}
 		if !q.lost && questionChanged(q.effect, status, r.GetReused()) {
 			p.totals.Changes++
@@ -675,6 +756,7 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 		// asked once more, and no yes counts twice.
 		if r.GetAborted() {
 			p.answer.have[number] = true // it did not run and used no yes; a call that is asked for in its place needs it
+			p.scriptOver(number)
 		} else {
 			p.answered(number, call)
 			if digest := call.GetDigest(); r.GetReused() && len(digest) == len(core.Digest{}) {

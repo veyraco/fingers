@@ -377,11 +377,13 @@ func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 			continue
 		}
 		h.journaled[c.Number] = said
+		h.a.entered[c.Number] = core.Digest{}
 		body := &journalv1.ToolCall{Number: uint32(c.Number)}
 		body.Tool, body.Arguments, body.ArgumentsError = script.Kept(c.Tool, c.Arguments)
 		for i := range keyed {
 			if k := &keyed[i]; k.Call.Number == c.Number {
 				body.Key, body.Digest = k.Key.String(), k.Plan.Digest[:]
+				h.a.entered[c.Number] = k.Plan.Digest
 				body.Effect, body.Scope, body.Target = uint32(k.Plan.Effect), uint32(k.Plan.Scope), k.Plan.Target
 				body.Counted = uint32(k.Plan.Counted)
 				if k.Plan.Tool != body.Tool {
@@ -432,6 +434,9 @@ func (a *actor) recordScript(
 			return err
 		}
 		a.callRecord(r)
+		if begun := a.begun[parent]; begun[res.Call.Number] == res.Plan.Digest {
+			delete(begun, res.Call.Number) // it ran here, and its yes was used with it
+		}
 		if err := a.answered(ctx, r); err != nil { // a row left planned for the replay has been looked after (settleQuestion)
 			return err
 		}

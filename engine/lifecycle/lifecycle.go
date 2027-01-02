@@ -50,12 +50,22 @@ import (
 // Approvals gives the yeses that came while a run was parked (U18, S-101): of people, and of the host for the calls that
 // it holds.
 type Approvals interface {
-	// Approved returns the digests of the calls that got a yes since the run parked last. One digest is one yes
-	// for one call. A park whose runstate.ParkInput.Earlier names rows is answered only by a person, never by a rule or an
-	// agent, whether its reason is core.ParkEarlierPayment or core.ParkApproval. The digests include a yes that was given while the run waited with its place (Engine.Approve), and for a run
-	// that never parked every yes since it began. It returns the same ones when it is asked again before the run parks once
-	// more: the copy that asked first may have died.
-	Approved(ctx context.Context, rc port.RunContext) ([]core.Digest, error)
+	// Approved returns the yeses to calls of the run that were given since it parked last for another reason than
+	// core.ParkServiceDown, each with its end. One of them is one yes for one call. They include a yes that was given while
+	// the run waited with its place (Engine.Approve), and for a run that never parked so every yes since it began. It
+	// returns the same ones when it is asked again before the next such park: the copy that asked first may have died.
+	//
+	// A park with core.ParkServiceDown, whatever its note, ends no yes of a person: who said yes is not asked twice because a service
+	// was away. The host gives such a yes again, also when it may have been used: the engine reads from the journal which ones a
+	// call has used. A host that leaves it out is right too: the person is asked again. Its own yes to a call that it held it
+	// leaves out after such a park: it costs nobody anything to give it anew, when the call waits for it again.
+	//
+	// Every other park ends the yeses from before it, a refusal of the rights (core.ParkNeedsApprovalAgain) among them. The host
+	// must not return one of those: the engine counts the used ones from that park on, so an old one could pass a second time.
+	//
+	// A park whose runstate.ParkInput.Earlier names rows is answered only by a person, never by a rule or an agent, whether
+	// its reason is core.ParkEarlierPayment or core.ParkApproval.
+	Approved(ctx context.Context, rc port.RunContext) ([]port.Yes, error)
 }
 
 // Sandbox is the part of engine.SandboxSession that the life cycle uses (FG39): the same value as in engine.Hooks.
@@ -168,16 +178,25 @@ func (l *Lifecycle) Resume(ctx context.Context, r engine.Run) error {
 	if l.d.Approvals == nil {
 		return nil
 	}
-	var yes []core.Digest
+	var yeses []port.Yes
 	err := l.ask(ctx, r.Fence(), "lifecycle/approvals", func(ctx context.Context) (err error) {
-		yes, err = l.d.Approvals.Approved(ctx, r.Context())
+		yeses, err = l.d.Approvals.Approved(ctx, r.Context())
 		return err
 	})
 	if isLost(err) {
 		return err
 	}
-	if err == nil {
-		r.Approve(yes...)
+	if err != nil {
+		return nil
+	}
+	if run, ok := r.(engine.YesRun); ok {
+		run.ApproveUntil(yeses...)
+		return nil
+	}
+	for _, yes := range yeses {
+		if yes.Until.IsZero() { // this run cannot hold the end of a yes: the person is asked again
+			r.Approve(yes.Digest)
+		}
 	}
 	return nil
 }

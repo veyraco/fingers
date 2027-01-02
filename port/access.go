@@ -15,7 +15,8 @@ const (
 	// RightsAllowed says that the run's principal still has the rights the run started with.
 	RightsAllowed
 	// RightsRefused says that it does not: a record or an answer says so. A host never says it because it heard nothing.
-	// The engine parks the run with core.ParkNeedsApprovalAgain, which only a person ends.
+	// The engine parks the run with core.ParkNeedsApprovalAgain, which only a person ends. That park ends the yeses to
+	// calls that were given before it; the one for RightsNotKnown ends none of them (Yes).
 	RightsRefused
 )
 

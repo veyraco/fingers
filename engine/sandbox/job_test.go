@@ -183,8 +183,8 @@ var agrees = port.ProofResult{State: port.ProofProved, Evidence: port.Evidence{K
 // person says yes to the one call that asks.
 type person struct{}
 
-func (person) Approved(context.Context, port.RunContext) ([]core.Digest, error) {
-	return []core.Digest{core.DigestOf("records__delete", []byte(oldRecord))}, nil
+func (person) Approved(context.Context, port.RunContext) ([]port.Yes, error) {
+	return []port.Yes{{Digest: core.DigestOf("records__delete", []byte(oldRecord))}}, nil
 }
 
 // taking takes the runs of another copy over in the simplest way that is right.

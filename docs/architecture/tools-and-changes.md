@@ -80,6 +80,13 @@ counts like one of `Check`: no further call starts, those that run go to their e
 there. The call that was held back has no result, its row stays as planned, and its yes is not used. A call that gets the result of an
 earlier change does not start, so it is not asked for.
 
+**What becomes of a yes.** `Deps.ApproveUntil` takes yeses with their ends, and one that has ended lets nothing start, also when
+the end comes during `Deps.Start`: the call is then looked at as one without a yes. Every call that gets a result
+takes a yes of its digest, also one that was refused or got an earlier result, because the journal is read that way after a takeover.
+`Deps.Entered` names the digest under which the journal holds a call. A call that is planned otherwise now and needs a yes gets an
+error result and does not start, its row is settled as refused, and the rest of its group runs
+([turn.md](turn.md), "How long a yes counts").
+
 **A before-call check never changes arguments.** `Check` gets the planned call and returns a verdict only. The digest
 of the call is already recorded when the check runs, so a hook may refuse a call and may not rewrite it. This holds
 for every call, reading or changing (deviation entry DV-22).

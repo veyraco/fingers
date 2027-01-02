@@ -54,7 +54,13 @@ type actor struct {
 	doubtOf string
 
 	// While the life cycle resumes the run: picks those of the yeses it gives that no call has used.
-	unused  func(yes []core.Digest) []core.Digest
+	unused func(yes []port.Yes) []port.Yes
+	// The digests under which the journal holds the calls of this turn and the questions of its scripts, by number.
+	entered map[uint16]core.Digest
+	// The questions of scripts of this turn that were asked before the run came here and have no result, by the call of
+	// script__run and their number, each with its digest. What script__run leaves of them uses up its yes (answered).
+	begun map[uint16]map[uint16]core.Digest
+
 	earlier runstate.EarlierChanges // see Run.Earlier; set while the run parks
 
 	// The orders that results of the run named and that no notice has told about since; see waitsFor (FG49).
@@ -720,6 +726,7 @@ func (a *actor) prepareLoop(rows []runstate.ChangeRow) {
 	l.bind(toolcall.Deps{
 		State: state, Limits: a.e.c.Tools, Script: scripts,
 		Flags: a.flags, Outside: a.outside,
+		Entered: func(number uint16) core.Digest { return a.entered[number] },
 		SandboxExec: func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
 			result, err := a.e.h.Sandbox.Exec(ctx, a, p, key)
 			a.loop.noRoom(err)
@@ -895,6 +902,7 @@ func (a *actor) goOn(ctx context.Context, p *past, rows []runstate.ChangeRow) er
 			return err
 		}
 	}
+	a.entered, a.begun = p.entered(), p.unanswered()
 	a.unused = p.unused // the copy before may have used some of the yeses that come now
 	defer func() { a.unused = nil }()
 	return a.e.h.Lifecycle.Resume(ctx, a)
@@ -1093,6 +1101,7 @@ func (a *actor) settleQuestion(
 		}
 		return false, nil
 	case notMade && missing:
+		p.useOf(q)
 		return false, a.recordScript(ctx, row.Key.Turn, q.parent,
 			[]toolcall.Result{{Planned: planned, Result: *errorResult(texts.Get("engine/change_not_made.txt"))}}, nil, false, 0)
 	case unsent:
@@ -1135,6 +1144,7 @@ func (a *actor) settleQuestion(
 	if made == nil || !missing {
 		return unknown || ask, nil
 	}
+	p.useOf(q) // the yes that comes with the run now may be the one of this question
 	return ask, a.recordScript(ctx, row.Key.Turn, q.parent, []toolcall.Result{{Planned: planned, Result: *made}},
 		map[uint16]bool{row.Key.Call: true}, q.lost, 0)
 }
@@ -1295,7 +1305,14 @@ func (a *actor) closeCommand(key core.ToolKey) error {
 // answered looks after the rows of a call that was left for its first key and has a result now (see closeCommands). The row under
 // which the call went on says already what became of it. When the call went on under another key, because the tool gateway gave no
 // plan or another one than the first time, nobody comes back to its first row, so that is written here as closeCommands does it.
+//
+// A question of its script that had no result when the run came here, and that the script did not ask again, uses up its yes:
+// it may have begun, and the next holder counts it so too (past.scriptOver).
 func (a *actor) answered(ctx context.Context, r *callResult) error {
+	for _, digest := range a.begun[r.Number] {
+		a.loop.tools.UseUp(digest)
+	}
+	delete(a.begun, r.Number)
 	var rest, over []*runstate.ChangeRow
 	for _, row := range a.commands {
 		switch {
@@ -1566,6 +1583,10 @@ func (a *actor) record(_ context.Context, an *answer, planned []toolcall.Planned
 		return err
 	}
 	an.recorded, a.unsaved = true, nil
+	a.entered, a.begun = map[uint16]core.Digest{}, nil
+	for _, c := range planned {
+		a.entered[c.Call.Number] = c.Plan.Digest
+	}
 	if err := a.further(); err != nil {
 		return err
 	}

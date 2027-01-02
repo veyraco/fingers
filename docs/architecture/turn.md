@@ -116,8 +116,9 @@ The host gives such a run a place at its due time. It asks again before its firs
 person. A hook learns of it as of a no (`ErrNotAllowed`), and a life cycle does not count the park as a try of a proof check.
 An answer does not wait: a run that answers a question (`answers`) fails instead of parking, as with a refusal.
 
-A park begins the count of used yeses anew ([definitions](#what-the-source-of-the-definitions-must-do)). So a yes
-that a person gave before such a park is not used again, and that person may be asked a second time.
+A yes that a person gave to a call before a park for `RightsNotKnown`, and that no call has used, is still good when the run
+goes on: nobody is asked a second time because the host could not tell. The rights are asked anew before the call starts,
+and a refusal ends the yes ([How long a yes counts](#how-long-a-yes-counts)).
 
 ### An answer about the rights that comes late
 
@@ -281,11 +282,52 @@ in the badge. By it the host may give its own yes while the run keeps its place,
 
 One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets one call pass (GR667). The call that
 starts takes it, also when its new plan waits for nothing any more, for example because the connection is back, so a yes
-is not left over when the call that it was for has started. A call that does not start leaves its yes until a call with
-that digest starts: one that a hook refuses, one that fails in planning, and one that gets the result of an earlier
-change. A run that was taken
-over goes through `Lifecycle.Resume` too: the copy before may have died with a yes that it had not used. A yes then counts
-only as often as its digest is not that of a call that got its result since the run parked last.
+is not left over when the call that it was for has started. A call that gets a result without having started takes it too:
+one that a hook refuses, and one that gets the result of an earlier change. A call that a stop, a no or a wait for a service
+held back has no result and leaves its yes.
+
+### How long a yes counts
+
+A yes is a digest and its end (`port.Yes`). It lets one call with that digest start, before that end. Other arguments are another digest
+and need a yes of their own. Every run that is taken up gets its yeses from the host (`Approvals.Approved`, through
+`Lifecycle.Resume` and `ApproveUntil`), after a park and after a takeover alike, and the engine reads from the journal which of them
+are used: never from memory, because another copy may have used them.
+
+| In the journal, since the park that began the count | What it says about the yes for that digest |
+| --- | --- |
+| A result of the call, whatever it says | Used |
+| A result that says the call did not run (`aborted`) | Not used |
+| The call without a result | Not used by another: this call is the first that runs again, and the yes is its own. A change that had begun is settled first and has its result then |
+| A question of a script with its result, or without one when its `script__run` has one | Used: nobody can tell whether the question had begun |
+| A question that was planned anew with another digest | Used |
+
+- **Only a park with `ParkServiceDown` leaves the count as it is**, whatever its note: the run waited for nobody, so a yes that no
+  call has used is still good when the service is back, and a used one stays used. Every other park begins the count anew.
+  The reason decides, never the note.
+- **The rights are asked anew** before the call starts. A refusal parks the run with `ParkNeedsApprovalAgain`, and that ends
+  the yes.
+- **An end that comes while the call waits** for the last question before its start counts: the call then asks again.
+- Of several yeses for one digest the call takes the one that ends first. Nobody knows which one the copy before took,
+  so after a takeover those that end last count as used.
+- **A call is planned again after every park.** When it then has another digest than its entry, or no plan, the yes for the
+  digest of the entry counts as used, because the result will stand under that digest. When it still needs a yes, it gets an
+  error result and does not start; the model makes the call anew (`toolcall.Deps.Entered`).
+- A park that only the row of the run shows has no entry, so the count goes on over it. The host begins its own at that park, so
+  a person can be asked once more, and no yes counts twice.
+
+### What the source of the yeses must do
+
+`lifecycle.Approvals` is the host's list of them. The kit `conformance/kits/approvals` looks at these rules.
+
+1. It gives the same yeses every time it is asked, to every copy, until the run parks for another reason than
+   `ParkServiceDown`. It says nothing about which are used: that is for the engine.
+2. Each has the digest it was given for and its own end. An end that has come may be left in the list.
+3. Over a park with `ParkServiceDown` the yes of a person stays in the list, also when a call may have used it. A host that
+   leaves it out is safe: the person is asked again. Its own yes to a call that it held is left out behind such a
+   park; its rule is asked again when the call waits again.
+4. After a park for any other reason no yes from before that park is in the list. **The engine cannot see a broken rule 4:** the used ones
+   are counted from that park on, so an old yes could let a second call pass.
+5. The yeses of one run are never in the list of another.
 
 ## Stop and steer
 
@@ -466,8 +508,10 @@ This holds at every place that asks: the start of a run, a change to another pai
 is taken up again. A stop of the run goes first.
 After such an error no model is asked any more, also not for a summary: `ContextRun.Ready` returns the error.
 
-Such a park is a park like any other for `Approvals.Approved`, also when it happens while a run that waited for a yes is
-taken up again. A yes that was given before it does not count again, and `Approved` must not return yeses from before it:
-a person may be asked a second time. A host that returned them all the same could count a used yes twice after a takeover,
-because a park begins the count of used yeses anew.
+For the yeses the two parks differ, also when they happen while a run that waited for a yes is taken up again
+([How long a yes counts](#how-long-a-yes-counts)):
+
+- After `ParkServiceDown` a yes that no call has used is still good, and `Approvals.Approved` gives it again.
+- `ParkDefinitionUnreadable` begins the count of used yeses anew. `Approved` must not return yeses from before it: the person is
+  asked again, and a yes that was used before the park could otherwise count twice.
 

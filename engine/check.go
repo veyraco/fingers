@@ -461,10 +461,28 @@ func (a *actor) recordStop() error {
 
 // Approve implements Run.
 func (a *actor) Approve(digests ...core.Digest) {
-	if a.unused != nil {
-		digests = a.unused(digests)
+	yeses := make([]port.Yes, len(digests))
+	for i, digest := range digests {
+		yeses[i].Digest = digest
 	}
-	a.loop.tools.Approve(digests...)
+	a.ApproveUntil(yeses...)
+}
+
+// YesRun is a Run that takes yeses with their ends (GR667). The engine's runs are.
+type YesRun interface {
+	Run
+	// ApproveUntil is Run.Approve for yeses that have an end. None lets a call start from its end on.
+	ApproveUntil(yeses ...port.Yes)
+}
+
+var _ YesRun = (*actor)(nil)
+
+// ApproveUntil implements YesRun.
+func (a *actor) ApproveUntil(yeses ...port.Yes) {
+	if a.unused != nil {
+		yeses = a.unused(yeses)
+	}
+	a.loop.tools.ApproveUntil(yeses...)
 }
 
 // approved takes a yes, when it is about the call that the run waits for at this moment. Any other yes comes through
