@@ -65,7 +65,7 @@ func (c *call) alone() bool { return c.changes() || c.planned && c.plan.Plan.Scr
 // between it and the tools. It tells the events in the order of the scenarios, gives a running tool up two seconds after
 // a stop (DV-02), and gives every call one result.
 type batch struct {
-	door  *commandDoor // of the command that runs now, guarded by mu
+	door *commandDoor // of the command that runs now, guarded by mu
 	// fault ends the run. The task of the run sets it, and noRoom does under mu, also from the task of a reading call; the
 	// task of the run reads it after the calls have ended.
 	fault error
