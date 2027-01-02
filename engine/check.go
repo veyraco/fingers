@@ -490,11 +490,17 @@ func (a *actor) ApproveUntil(yeses ...port.Yes) {
 // Of several for the call the one that ends first is taken (toolcall.EndsFirst), and it keeps its end: whether it still
 // counts is decided when the call starts.
 func (a *actor) approved(yeses []port.Yes) bool {
+	now := a.e.d.RT.Now()
 	a.box.mu.Lock()
 	var taken *port.Yes
-	for _, yes := range yeses {
-		if a.box.asks != nil && yes.Digest == *a.box.asks {
-			taken = &port.Yes{Digest: yes.Digest}
+	if a.box.asks != nil {
+		for _, yes := range yeses {
+			if yes.Digest != *a.box.asks || !yes.Until.IsZero() && !now.Before(yes.Until) {
+				continue
+			}
+			if taken == nil || toolcall.EndsFirst(yes.Until, taken.Until) < 0 {
+				taken = &yes
+			}
 		}
 	}
 	if taken != nil {
