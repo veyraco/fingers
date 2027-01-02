@@ -35,7 +35,7 @@ func (s *Sessions) Waited(r engine.Run) time.Duration {
 
 // waitedNow is Waited. The caller holds the lock.
 func (b *box) waitedNow() time.Duration {
-	if b.waitFrom == 0 {
+	if !b.waiting {
 		return b.waited
 	}
 	return b.waited + b.s.d.RT.Steady() - b.waitFrom
@@ -60,11 +60,11 @@ func (b *box) waitForRoom(ctx, work context.Context, ask func() error) error {
 		}
 		b.mu.Lock()
 		now := rt.Steady()
-		if b.refusedAt == 0 {
-			b.refusedAt = now
+		if !b.refused {
+			b.refused, b.refusedAt = true, now
 		}
-		if b.waitFrom == 0 {
-			b.waitFrom = began
+		if !b.waiting {
+			b.waiting, b.waitFrom = true, began
 		}
 		until := b.refusedAt + roomFor
 		b.mu.Unlock()
@@ -84,7 +84,7 @@ func (b *box) waitForRoom(ctx, work context.Context, ask func() error) error {
 		}
 		if errors.Is(cut, port.ErrLost) { // the run is written no more
 			b.mu.Lock()
-			b.waited, b.waitFrom = b.waitedNow(), 0
+			b.waited, b.waiting = b.waitedNow(), false
 			b.mu.Unlock()
 			return cut
 		}
@@ -133,8 +133,8 @@ func (b *box) pauseForRoom(ctx, work context.Context, d time.Duration) error {
 // endWait closes a wait for room, if one is open.
 func (b *box) endWait(ctx context.Context) {
 	b.mu.Lock()
-	open := b.waitFrom != 0
-	b.waited, b.waitFrom = b.waitedNow(), 0
+	open := b.waiting
+	b.waited, b.waiting = b.waitedNow(), false
 	b.mu.Unlock()
 	if open {
 		b.charge(ctx)

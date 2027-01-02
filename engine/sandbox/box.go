@@ -107,8 +107,10 @@ type box struct {
 	// What follows serves a wait for room (noroom.go).
 	room      engine.SandboxRun // the run, when its clock can leave the wait out
 	halts     halting.Run       // the run, when it says at once that it is stopped or lost
-	refusedAt time.Duration     // when the broker first had no room, on the steady clock; 0 = it has had room since
-	waitFrom  time.Duration     // since when the box waits for room; 0 = it does not
+	refused   bool              // the broker had no room and has had none since; the steady clock may read 0, so a time cannot say it
+	refusedAt time.Duration     // when it first had none, on the steady clock
+	waiting   bool              // the box waits for room
+	waitFrom  time.Duration     // since when
 	waited    time.Duration     // how long it waited before that
 	charged   time.Duration     // of the whole: what the run was given
 }
@@ -734,7 +736,7 @@ func (b *box) open(ctx context.Context) error {
 	now := b.s.d.RT.Steady()
 	old, had, was, paid := b.ref, b.ref.ID != "", b.bound, b.meter
 	b.ref, b.bound, b.maybe, b.doubt = ref, true, false, false
-	b.selfGone, b.refusedAt = false, 0
+	b.selfGone, b.refused = false, false
 	line, work := b.lineOwed && old.ID != ref.ID, b.runner
 	b.lineOwed = false
 	if was && old.ID == ref.ID {
@@ -1012,7 +1014,7 @@ func (b *box) end(ctx context.Context) error {
 		b.mu.Unlock()
 		return nil
 	}
-	b.ended, b.refusedAt = true, 0 // a run that comes back is waited for anew
+	b.ended, b.refused = true, false // a run that comes back is waited for anew
 	b.mu.Unlock()
 
 	rt := b.s.d.RT
