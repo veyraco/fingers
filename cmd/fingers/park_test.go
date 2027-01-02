@@ -11,7 +11,7 @@ import (
 func TestParkedFor(t *testing.T) {
 	seen := map[string]bool{}
 	unknown := parkedFor(0)
-	for why := core.ParkApproval; why <= core.ParkDefinitionUnreadable; why++ {
+	for why := core.ParkApproval; why <= core.ParkConversationTooLong; why++ {
 		words := parkedFor(why)
 		if words == unknown || seen[words] || strings.ContainsAny(words, "0123456789") {
 			t.Errorf("reason %d: %q", why, words)

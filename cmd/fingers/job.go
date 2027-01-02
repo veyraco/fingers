@@ -291,6 +291,8 @@ func parkedFor(why core.ParkReason) string {
 		return "the handle of the job cannot be opened"
 	case core.ParkDefinitionUnreadable:
 		return "a definition of the run cannot be read"
+	case core.ParkConversationTooLong:
+		return "the conversation is too long, and no model of the run made a summary"
 	}
 	return "for a reason that this program has no words for"
 }

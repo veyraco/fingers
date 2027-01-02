@@ -148,10 +148,17 @@ const (
 	// names no due time, because time does not mend it: whatever gives parked runs a place again by itself leaves a run
 	// with this reason alone, and the host lets it go on after the source was repaired.
 	ParkDefinitionUnreadable ParkReason = 21
+	// ParkConversationTooLong means the provider found the conversation too long and no model of the run made a summary of
+	// it. The step itself is answered, so this is not an outage of the step (ParkProviderDown); the summary requests may
+	// have failed because their provider was busy or down, and the run still waits for a person. It names no due time,
+	// because waiting alone does not make a conversation shorter: whatever gives parked runs a place again by itself leaves
+	// a run with this reason alone. A person steers it, ends it or has the work done with another model, and a run that
+	// goes on asks for the summary anew.
+	ParkConversationTooLong ParkReason = 22
 )
 
 // Valid reports whether r is one of the reasons above.
-func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkDefinitionUnreadable }
+func (r ParkReason) Valid() bool { return r >= ParkApproval && r <= ParkConversationTooLong }
 
 // String returns the name used in logs.
 func (r ParkReason) String() string {
@@ -159,7 +166,7 @@ func (r ParkReason) String() string {
 		"provider_down", "usage_quota_down", "needs_approval_again", "change_unknown", "idle",
 		"journal_unavailable", "emergency_stop", "organization_move", "service_down", "model_connection",
 		"host_holds", "earlier_payment", "no_progress",
-		"quote", "handle_unavailable", "definition_unreadable")
+		"quote", "handle_unavailable", "definition_unreadable", "conversation_too_long")
 }
 
 // Money says whether a change moves money. A tool without the mark, a row that is older than the mark and a gateway that

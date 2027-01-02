@@ -878,11 +878,28 @@ func TestCostOfASummary(t *testing.T) {
 }
 
 // A model that finds every step too long and never gives a summary does not hold its run for ever: after the third time in
-// a turn without a compaction the run parks, and its attempt does not fail.
+// a turn without a compaction the run parks, and its attempt does not fail. The park says that the conversation is too
+// long, not that a provider is away, and names no time to look again.
+//
+// A person's message lets the run go on, and nothing that was counted before holds it: the step is asked and refused as
+// often as the first time, and with a model that answers, the summary is made.
 func TestNeverASummary(t *testing.T) {
-	play(t, 30*time.Minute, setup{body: large}, func(r *rig) {
+	type park struct {
+		why              core.ParkReason
+		due              bool
+		turns, questions int
+	}
+	var parks []park
+	healed := false
+	play(t, 2*time.Hour, setup{body: large}, func(r *rig) {
+		parks, healed = nil, false
 		r.model.refuse = func(q request) error {
 			switch {
+			case healed: // the step is too long until there is a summary
+				if !q.summary && len(r.did(Compacted)) == 0 {
+					return port.ErrTooLong{}
+				}
+				return nil
 			case q.summary:
 				return port.ErrProviderDown{}
 			case len(r.turns()) > 8:
@@ -891,15 +908,50 @@ func TestNeverASummary(t *testing.T) {
 			return nil
 		}
 		r.looks(8)
+		rt, own := r.w.Runtime("test"), core.NewRuntime()
+		rt.Go("person", func() {
+			sealer := journal.NewSealer(own, r.host.KeyRing.Connect(own))
+			for i := range 2 {
+				for r.row().State != core.RunParked {
+					rt.Sleep(time.Second)
+				}
+				row := r.row()
+				parks = append(parks, park{row.ParkReason, !row.DueAt.IsZero(), len(r.turns()), len(r.questions())})
+				if i == 1 { // now the provider makes a summary, and then takes the step
+					healed = true
+					r.summarizes("Short.", "Shorter.", "Shortest.")
+					r.says("All is tidy.")
+				}
+				body := must(journal.SealSignal(sealer, r.ref, []byte("Go on with the spring.")))
+				check(r.kept.Put(context.Background(), r.ref, journal.Signal{ID: [16]byte{byte(i + 1)}, Kind: journal.SignalSteer, Body: body}))
+				must(r.db.NoteSignal(r.rc.Org, r.rc.Run))
+				check(r.db.ResumeRun(r.rc.Org, r.rc.Run, r.rc.Handle))
+				r.e.Wake(r.rc.Org, r.rc.Run, core.ShardOf(r.rc.Run, shards), engine.WakeResume)
+			}
+		})
 	}, func(r *rig) {
-		if row := r.row(); row.State != core.RunParked || row.ParkReason != core.ParkProviderDown {
-			t.Errorf("the run is %s with the reason %s", row.State, row.ParkReason)
+		if len(parks) != 2 {
+			t.Fatalf("the run parked %d times, want twice", len(parks))
 		}
-		if n := len(entries[*journalv1.Compacted](r, journal.KindCompacted)); n != 0 {
-			t.Errorf("%d compactions", n)
+		for i, p := range parks {
+			if p.why != core.ParkConversationTooLong || p.due {
+				t.Errorf("park %d is for %s, with a due time: %t", i+1, p.why, p.due)
+			}
 		}
-		if n := len(r.turns()); n != 12 { // eight answers, and the ninth step four times
-			t.Errorf("%d turns, want the refused step asked again three times", n)
+		first, second := parks[0], parks[1]
+		if first.turns != 12 { // eight answers, and the ninth step four times
+			t.Errorf("%d turns, want the refused step asked again three times", first.turns)
+		}
+		if second.turns != first.turns+4 || second.questions <= first.questions {
+			t.Errorf("after the message: %d more turns and %d more questions for a summary, want the step four times again",
+				second.turns-first.turns, second.questions-first.questions)
+		}
+		r.hasEnded(core.OutcomeFinished)
+		if n := len(entries[*journalv1.Compacted](r, journal.KindCompacted)); n != 1 {
+			t.Errorf("%d compactions, want one after the second message", n)
+		}
+		if turns := r.turns(); !strings.Contains(turns[len(turns)-1].all(), "Go on with the spring.") {
+			t.Error("the message of the person is not in the last request")
 		}
 	})
 }
