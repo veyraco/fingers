@@ -98,7 +98,7 @@ func TestACallTheHostHolds(t *testing.T) {
 				j.sign()
 				r.host.Tools.Hold("send", false) // the connection is back
 				r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("send", "a")})
-				if !m.e.Approve(r.org, j.rc.Run, digest("send", "a")) {
+				if !m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: digest("send", "a")}) {
 					t.Error("the run does not wait for this call")
 				}
 			})
@@ -243,7 +243,7 @@ func TestACallTheHostHolds(t *testing.T) {
 				}
 				r.host.Tools.Hold("send", false)
 				r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("send", "a")})
-				if !m.e.Approve(r.org, j.rc.Run, digest("send", "a")) {
+				if !m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: digest("send", "a")}) {
 					t.Error("the run does not wait for this call")
 				}
 			})

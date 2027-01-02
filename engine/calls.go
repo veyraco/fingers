@@ -219,7 +219,7 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 			}
 			waiting := asks.plan
 			waiting.Plan.Approval = out.Need // a rule of the engine can have added a person to what the plan says (U18)
-			err := l.h.approve(ctx, waiting, out.Earlier, out.Payment)
+			yes, err := l.h.approve(ctx, waiting, out.Earlier, out.Payment)
 			if l.halt.stopped() {
 				b.tell(aborted)
 				return nil, nil
@@ -227,7 +227,7 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 			if err != nil {
 				return nil, err
 			}
-			l.tools.Approve(asks.plan.Plan.Digest)
+			l.tools.ApproveUntil(yes)
 			l.enter(phaseAnswer)
 		default:
 			return nil, errors.New("engine: an unknown verdict: " + out.Verdict.String())

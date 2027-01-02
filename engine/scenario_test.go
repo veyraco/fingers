@@ -434,8 +434,8 @@ func (h *session) record(_ context.Context, a *answer, _ []toolcall.Planned) err
 
 func (h *session) results(context.Context, *answer, []callResult) error { return nil }
 
-func (h *session) approve(context.Context, toolcall.Planned, runstate.EarlierChanges, bool) error {
-	return errors.New("no tool of a scenario asks a person")
+func (h *session) approve(context.Context, toolcall.Planned, runstate.EarlierChanges, bool) (port.Yes, error) {
+	return port.Yes{}, errors.New("no tool of a scenario asks a person")
 }
 
 func (h *session) before(_ context.Context, p toolcall.Planned) (*Refusal, error) {

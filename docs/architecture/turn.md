@@ -231,7 +231,17 @@ Why an answer ended decides about its calls (GR645, GR670):
 at most `Config.HoldLongest`, and for at most one part in `Config.HoldPart` of the held time it has left (S-101).
 `Engine.Approve` brings the yes; it counts only for the call that the run waits for at this moment. After a yes the
 same turn goes on with the calls that have no result, under the same numbers. Without one the run parks, and a later
-yes comes with `Lifecycle.Resume` through `Run.Approve`. The engine sets no due time for such a park; the host does.
+yes comes with `Lifecycle.Resume` through `Run.Approve` or `YesRun.ApproveUntil`. The engine sets no due time for such a
+park; the host does.
+
+**The door takes each yes with its end** (`port.Yes`), as `Approvals.Approved` gives it; the zero time says that it has no
+end. A yes whose end has come is none: the door does not take it, and the run goes on waiting. One that it took keeps its
+end until the call is handed to its tool. Between the two lie the checks of the call and the two questions about the
+rights, which the host may answer late. When the end has come at the last answer, the tool does not start: the run waits
+for a new yes with its place again, and parks without one. Of several yeses for the call in one `Engine.Approve` the one
+that ends first is taken, and the run gets that one alone. The end is not written into the journal. A copy that takes the
+run over gets the yes from `Approvals.Approved`, so the host stores it, with its end, before it hands it to the door; the
+new copy then decides by the same end and by the results in the journal.
 
 The plan of the call says whose yes it is (`port.ApprovalNeed`). There is one yes for a call, and it carries no reason.
 
@@ -262,8 +272,8 @@ with `Refusal.Declined`. After such a payment the model reads `engine/earlier_pa
 the run goes on without the call. Otherwise it reads the text of the refusal. A run that goes on with neither a yes nor a no parks
 again. No answer never ends in a payment.
 
-A yes carries no source: `Engine.Approve` and `Run.Approve` take only digests, and the call that starts takes the yes,
-whoever gave it. The engine can also add a person to a call that the plan only held, which the host cannot know from its
+A yes carries no source: `Engine.Approve` takes digests with their ends and `Run.Approve` digests alone, and the call that
+starts takes the yes, whoever gave it. The engine can also add a person to a call that the plan only held, which the host cannot know from its
 plan. Such a call gets an entry `UpdateRequest` and parks with `ParkApproval`. The host must not give its own yes to it
 until a person has approved it.
 
