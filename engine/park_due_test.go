@@ -71,6 +71,9 @@ func TestWhenARunIsDueAfterABusyStep(t *testing.T) {
 		"a later answer of the model": {
 			engines: true, script: []fake.Answer{busy(10 * time.Second), busy(2 * time.Hour)}, due: 2 * time.Hour,
 		},
+		"then away itself": {
+			hook: quitting{wait: time.Second, at: 2}, script: []fake.Answer{busy(10 * time.Second), down},
+		},
 		"a time of an earlier turn": {
 			models: both, script: []fake.Answer{busy(2 * time.Hour), {}, down},
 		},
