@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -44,7 +45,14 @@ func TestNoRoomParksTheRun(t *testing.T) {
 		j := o.place(7200)
 		j.says(0, writes("notes", "closes at six"), runs("one"))
 		j.says(0)
+		rt := o.w.Runtime("test")
+		var pauses []time.Duration // from each park to the time at which the run is looked at again
 		parks := func() {
+			if due := j.row().DueAt; due.IsZero() || !due.After(rt.Now()) {
+				t.Errorf("the run parked at %v is due at %v", rt.Now(), due)
+			} else {
+				pauses = append(pauses, due.Sub(rt.Now()))
+			}
 			if row := j.row(); row.State != core.RunParked || row.ParkReason != core.ParkServiceDown {
 				t.Errorf("the run is %s, parked for %s", row.State, row.ParkReason)
 			}
@@ -68,6 +76,48 @@ func TestNoRoomParksTheRun(t *testing.T) {
 			j.told(messages, "did one", 1)
 			if o.begun["one"] != 1 {
 				t.Errorf("the command began %d times", o.begun["one"])
+			}
+			if len(pauses) != 2 || pauses[1] <= pauses[0] {
+				t.Errorf("the run paused for %v", pauses)
+			}
+		}
+	})
+}
+
+// A run that has to leave its machine before an act outside, and finds no room for the next sandbox, parks: the act has
+// no change row and does not happen until there is room.
+func TestNoRoomBeforeAnActOutside(t *testing.T) {
+	inOfficeUntil(t, 5, time.Hour, func(o *office) func() {
+		o.host.Sandboxes.Spare()
+		a := o.add("a", 1)
+		a.broker.fails["save all"] = leaveSaves // the files are not stored, so another sandbox is asked for at once
+		j := o.place(7200)
+		j.says(0, writes("notes", "closes at six"))
+		j.says(10*time.Second, sends())
+		j.says(0)
+		o.after(func() bool { return len(j.boxes()) == 1 && len(j.boxes()[0].Ran) == 1 }, time.Second, func() {
+			o.host.Sandboxes.Full(time.Minute)
+		})
+		o.after(j.is(core.RunParked), time.Second, func() {
+			if row := j.row(); row.ParkReason != core.ParkServiceDown {
+				t.Errorf("the run is parked for %s", row.ParkReason)
+			}
+			if slices.Contains(a.broker.log, "row") || slices.Contains(a.broker.log, "act") {
+				t.Errorf("without room the broker and the run did %q", a.broker.log)
+			}
+			o.host.Sandboxes.Room()
+			j.goOn()
+		})
+		return func() {
+			j.finished()
+			acts := 0
+			for _, did := range a.broker.log {
+				if did == "act" {
+					acts++
+				}
+			}
+			if acts != 1 || o.host.Sandboxes.Refused() == 0 {
+				t.Errorf("the broker and the run did %q", a.broker.log)
 			}
 		}
 	})

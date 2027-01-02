@@ -133,6 +133,40 @@ func TestEndOfTheCallEndsTheWaitForRoom(t *testing.T) {
 	})
 }
 
+// A wait that ends without handing the refusal to the engine starts no 5 minutes for a later one.
+func TestLaterRefusalIsWaitedForAnew(t *testing.T) {
+	for name, stopped := range map[string]bool{"another error": false, "a stop": true} {
+		t.Run(name, func(t *testing.T) {
+			onBench(t, func(b *bench) {
+				r := &roomy{working: b.run()}
+				b.host.Sandboxes.Full(0)
+				ctx, cancel := context.WithCancelCause(context.Background())
+				b.later(5*time.Second, func() {
+					if stopped {
+						cancel(port.ErrStopped)
+						return
+					}
+					b.host.Sandboxes.Room()
+					b.broker.fails["bind"] = -1
+				})
+				_, _ = r.does(ctx, "write", `{"path":"notes","content":"x"}`)
+				if b.host.Sandboxes.Refused() == 0 || len(r.boxes()) != 0 {
+					t.Fatalf("the first call was not refused, or has the sandboxes %+v", r.boxes())
+				}
+				b.rt.Sleep(roomFor + time.Minute)
+				b.broker.fails["bind"] = 0
+				b.host.Sandboxes.Full(0)
+				b.later(2*time.Minute, b.host.Sandboxes.Room)
+				began := b.rt.Steady()
+				got, err := r.does(context.Background(), "write", `{"path":"notes","content":"x"}`)
+				if took := b.rt.Steady() - began; err != nil || got.Status != port.ToolOK || took < 2*time.Minute {
+					t.Errorf("after %v the later call gives %q and the error %v", took, got.Body, err)
+				}
+			})
+		})
+	}
+}
+
 // A command that may not run twice and was sent to a sandbox that is gone is not called "never sent" by a park.
 func TestNoRoomAfterACommandWasSent(t *testing.T) {
 	onBench(t, func(b *bench) {

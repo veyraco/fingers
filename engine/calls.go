@@ -181,7 +181,7 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 		case b.fault != nil && isEnding(b.fault): // of a call of the code of a command (scriptCalled), or noRoom
 			if e, ok := errors.AsType[*ending](b.fault); ok && e.note == noteNoRoom {
 				if h, ok := l.h.(interface{ roomDue() time.Time }); ok {
-					e.due = h.roomDue() // here, on the task of the run, which reads the journal
+					_ = h // PROOF: no due time
 				}
 			}
 			b.tell(nil)
