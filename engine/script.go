@@ -136,6 +136,9 @@ func (a *actor) scriptPast(turn core.Turn, parent uint16) (out scriptPast, err e
 			if m.GetParent() != uint32(parent) {
 				continue
 			}
+			if _, err := journal.OriginOf(c); err != nil {
+				return out, err
+			}
 			out.journaled[uint16(call.GetNumber())] = journal.ScriptCall{
 				Effect: core.EffectKind(call.GetEffect()), Counted: core.Money(call.GetCounted()),
 			}
@@ -386,7 +389,7 @@ func (h *scriptHost) write(_ context.Context, keyed []toolcall.Planned) error {
 				}
 			}
 		}
-		one := &journalv1.ScriptCall{ExternalId: c.ExternalID, Call: body}
+		one := &journalv1.ScriptCall{ExternalId: c.ExternalID, Call: body, Origin: uint32(c.Origin)}
 		if n := proto.Size(one); size+n > scriptEntryBytes && len(entry.Calls) > 0 {
 			if _, err := h.a.append(journal.KindScriptCalls, entry); err != nil {
 				return err

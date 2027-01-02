@@ -1,6 +1,8 @@
 package journal
 
 import (
+	"fmt"
+
 	"github.com/veyraco/fingers/core"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/port"
@@ -22,6 +24,20 @@ type ScriptCall struct {
 	// Origin says who asked: port.OriginSandboxScript or port.OriginScript, and port.OriginNotKnown for an entry that does
 	// not say. It is a fact for records and gives no right (FG8).
 	Origin port.CallOrigin
+}
+
+// OriginOf reads who asked for a question of a script or of the code of a command. Zero, as in an entry that was written
+// before the field, is port.OriginNotKnown and not the loop of the engine.
+//
+// Invariant: a number that no such question can have is refused with ErrBody and never read as another origin. The loop of
+// the engine and a move of the host stand in answers, which say which of the two they are (Answer.host_move).
+func OriginOf(c *journalv1.ScriptCall) (port.CallOrigin, error) {
+	switch n := c.GetOrigin(); n {
+	case uint32(port.OriginNotKnown), uint32(port.OriginSandboxScript), uint32(port.OriginScript):
+		return port.CallOrigin(n), nil
+	default:
+		return port.OriginNotKnown, fmt.Errorf("%w: %s: the origin %d of a call is not known", ErrBody, KindScriptCalls, n)
+	}
 }
 
 // Changes reports whether the call was planned as one that changes something.
@@ -76,7 +92,12 @@ func ScriptCallsOf(entries []Entry, turn core.Turn, parent uint16) ([]ScriptCall
 		}
 		for _, c := range m.GetCalls() {
 			call := c.GetCall()
+			origin, err := OriginOf(c)
+			if err != nil {
+				return nil, err
+			}
 			next := ScriptCall{
+				Origin: origin,
 				Number: uint16(call.GetNumber()), ExternalID: c.GetExternalId(), Tool: call.GetTool(),
 				Effect: core.EffectKind(call.GetEffect()), Counted: core.Money(call.GetCounted()),
 			}

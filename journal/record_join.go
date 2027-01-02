@@ -338,7 +338,7 @@ func joinResult(p toolResultPart) (*journalv1.CallResult, error) {
 
 func joinScriptCalls(p *scriptCallsPart) (proto.Message, error) {
 	calls, err := tryEach(p.Calls, func(c scriptCallPart) (*journalv1.ScriptCall, error) {
-		out := &journalv1.ScriptCall{ExternalId: c.ExternalID}
+		out := &journalv1.ScriptCall{ExternalId: c.ExternalID, Origin: c.Origin}
 		if c.Call == nil {
 			return out, nil
 		}

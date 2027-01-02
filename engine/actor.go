@@ -943,9 +943,13 @@ func (a *actor) reconcile(ctx context.Context, p *past, rows []runstate.ChangeRo
 	var unknown string // the tool of a change of which nobody knows whether it was made
 	add := func(row *runstate.ChangeRow, c *journalv1.ToolCall, result port.ToolResult) {
 		number := row.Key.Call
-		r := callResult{ToolCall: port.ToolCall{Number: number, ProviderID: c.GetProviderId(), Tool: c.GetTool()}, result: result, sent: true}
+		origin := p.answer.origin()
+		r := callResult{
+			ToolCall: port.ToolCall{Number: number, ProviderID: c.GetProviderId(), Tool: c.GetTool(), Origin: origin},
+			result:   result, sent: true,
+		}
 		r.plan.Call, r.plan.Key = r.ToolCall, row.Key
-		r.plan.Plan = port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope}
+		r.plan.Plan = port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope, Origin: origin}
 		results = append(results, r)
 		p.answered(number, c)
 	}
@@ -1329,10 +1333,12 @@ func (a *actor) closeQuestion(ctx context.Context, row *runstate.ChangeRow, r *c
 	return nil
 }
 
-// questionOf returns a question of a script as it was planned, from its row.
+// questionOf returns a question of a script as it was planned, from its row. A row does not keep who asked, and it can be a
+// script or the code of a command, so the origin stays port.OriginNotKnown. Only a result is written from what it returns; the
+// entry of the question, which has the origin, stands already.
 func questionOf(row *runstate.ChangeRow) toolcall.Planned {
 	return toolcall.Planned{
-		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool, Origin: port.OriginScript},
+		Call: port.ToolCall{Number: row.Key.Call, Tool: row.Tool},
 		Plan: port.ToolPlan{Tool: row.Tool, Target: row.Target, Effect: row.Effect, Scope: row.Scope},
 		Key:  row.Key,
 	}

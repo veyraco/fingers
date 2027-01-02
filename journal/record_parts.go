@@ -273,6 +273,7 @@ type scriptCallsPart struct {
 type scriptCallPart struct {
 	ExternalID string        `json:"external_id,omitempty"`
 	Call       *toolCallPart `json:"call,omitempty"`
+	Origin     uint32        `json:"origin,omitempty"`
 }
 
 type parkPart struct {

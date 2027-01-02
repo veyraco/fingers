@@ -80,3 +80,4 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-180-1.md](proposal-FX-180-1.md) | A field of the journal's withdrawn entry that says that the step ended in silence | Applied by FX-180, to be confirmed |
 | [proposal-FX-188-1.md](proposal-FX-188-1.md) | A field of the order row that says that the size of the order is 0 (`runstate.OrderRow.SizeZero`) | Applied by FX-188, to be confirmed |
 | [proposal-FX-191-1.md](proposal-FX-191-1.md) | `port.ErrNoCapacity` for a broker without room, and `port.ToolPlan.MaxTime` | Ordered with the job and applied by FX-191 |
+| [proposal-FX-198-1.md](proposal-FX-198-1.md) | Who asked for a call, in `port.ToolPlan` and in the journal entry of the calls of a script | Ordered with the job and applied by FX-198 |
