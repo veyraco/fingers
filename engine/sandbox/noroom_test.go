@@ -188,6 +188,14 @@ func TestNoRoomAfterACommandWasSent(t *testing.T) {
 		if b.host.Sandboxes.Refused() == 0 {
 			t.Errorf("the broker was not full")
 		}
+		// The engine was not given the refusal, so no 5 minutes of it are left for a later call.
+		b.rt.Sleep(roomFor + time.Minute)
+		b.later(2*time.Minute, b.host.Sandboxes.Room)
+		began := b.rt.Steady()
+		got, err = l.does("bash", `{"command":"next"}`)
+		if took := b.rt.Steady() - began; err != nil || got.Status != port.ToolOK || string(got.Body) != "next" || took < 2*time.Minute {
+			t.Errorf("after %v the later call gives %q and the error %v", took, got.Body, err)
+		}
 	})
 }
 
