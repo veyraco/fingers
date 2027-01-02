@@ -77,6 +77,7 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 			}
 			it.result = failure(refusal, nil)
 			it.result.EndRun = endRun
+			b.d.useYes(it.Plan.Digest) // see ended
 			if err := b.settleRefused(ctx, it); err != nil || b.verdict != Continue {
 				return err
 			}

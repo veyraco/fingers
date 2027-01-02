@@ -186,7 +186,7 @@ func (d *Deps) yeses(digest core.Digest) int {
 
 // useYes uses up the yes for a digest that ends first, and reports whether there was one.
 func (d *Deps) useYes(digest core.Digest) bool {
-	if len(d.approved[digest]) == 0 {
+	if d.yeses(digest) == 0 {
 		return false
 	}
 	d.approved[digest] = d.approved[digest][1:]

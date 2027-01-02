@@ -36,7 +36,7 @@ func (a *Approvals) Say(rc port.RunContext, yes port.Yes) {
 
 // Parked tells the host that a run parked. Its store of the runs calls this in the write that parks the run.
 func (a *Approvals) Parked(org core.OrgID, run core.RunID, why core.ParkReason) {
-	if !why.Valid() {
+	if why == core.ParkServiceDown {
 		return
 	}
 	a.mu.Lock()
