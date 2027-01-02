@@ -116,6 +116,13 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 	var in uint64 // the sandbox the call was last sent to, counted by box.opened
 	dropped := func() (port.ToolResult, error) {
 		s.count(func(c *Stats) { c.NotRepeated++ })
+		// No dropped result hands the engine a refusal for lack of room, so none leaves its 5 minutes for a later call. A
+		// wait that another call has open keeps its own.
+		b.mu.Lock()
+		if !b.waiting {
+			b.refused = false
+		}
+		b.mu.Unlock()
 		file := b.endedText(in)
 		if file == "" {
 			file = "engine/tool_result_dropped.txt"
