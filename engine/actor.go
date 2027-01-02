@@ -1101,6 +1101,7 @@ func (a *actor) settleQuestion(
 		}
 		return false, nil
 	case notMade && missing:
+		p.useOf(q)
 		return false, a.recordScript(ctx, row.Key.Turn, q.parent,
 			[]toolcall.Result{{Planned: planned, Result: *errorResult(texts.Get("engine/change_not_made.txt"))}}, nil, false, 0)
 	case unsent:
@@ -1143,6 +1144,7 @@ func (a *actor) settleQuestion(
 	if made == nil || !missing {
 		return unknown || ask, nil
 	}
+	p.useOf(q) // the yes that comes with the run now may be the one of this question
 	return ask, a.recordScript(ctx, row.Key.Turn, q.parent, []toolcall.Result{{Planned: planned, Result: *made}},
 		map[uint16]bool{row.Key.Call: true}, q.lost, 0)
 }
@@ -1307,6 +1309,9 @@ func (a *actor) closeCommand(key core.ToolKey) error {
 // A question of its script that had no result when the run came here, and that the script did not ask again, uses up its yes:
 // it may have begun, and the next holder counts it so too (past.scriptOver).
 func (a *actor) answered(ctx context.Context, r *callResult) error {
+	for _, digest := range a.begun[r.Number] {
+		a.loop.tools.UseUp(digest)
+	}
 	delete(a.begun, r.Number)
 	var rest, over []*runstate.ChangeRow
 	for _, row := range a.commands {
