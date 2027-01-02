@@ -69,7 +69,8 @@ there are none, and `fingers-toolhost` sets none.
 - When the broker has no room (`port.ErrNoCapacity`), it asks again by itself, after `RetryAfter`, until 5 minutes have
   passed since the first refusal. The wait is not in the run's clock and not in the time limit of the call. A stop or a
   loss of the run ends it at once. After the 5 minutes the run parks as for a service that is away, never fails, and the
-  call is made when the run has its place again. One exception: a command that may not run twice and may have run in a
+  call is made when the run has its place again. The note of the park is `engine.NoteNoRoomForSandbox`, and a life cycle
+  does not count the park as a try of a proof check. One exception: a command that may not run twice and may have run in a
   sandbox that is gone is not left for later, because a park says that it was never sent; the model reads that it did not
   run again, and a later call that finds no room is waited for anew.
 - Right before a command is sent, it sets `ToolPlan.MaxTime`: the time that the run has left, less the smaller of 60 s and a

@@ -336,7 +336,9 @@ set-up that names no check and whose size is known to be 0 (`OrderRow.SizeZero`)
 answer, in the same write as the run, with an evidence that names no proof. A named check always wins. An answer that was
 cut off goes back to the model as for an order of the kind answer, and after the last return the order ends as not finished.
 A copy that takes the run over behind the close entry writes the same end again. A check that does not answer parks the run with `service_down`; the platform
-gives it a place again at the due time, and the check is asked again without a call to the model. The pauses and the number of
+gives it a place again at the due time, and the check is asked again without a call to the model. The tries are counted
+from the parks at the end of the journal; a park for definitions that did not answer, for rights that could not be read
+or for lack of room for the sandbox is no try and ends no row of tries. The pauses and the number of
 tries are in [limits-and-clock.md](limits-and-clock.md).
 
 **Sub-jobs (FG49).** A run whose call placed a sub-job of its order parks with `sub_job` after the results of the answer are
