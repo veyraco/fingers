@@ -128,7 +128,7 @@ func TestACallThatIsPlannedOtherwiseThanItsEntry(t *testing.T) {
 		if b.count("start c1")+b.count("start c3") != 0 || left != 0 {
 			t.Errorf("%d yeses for the entry are left: %s", left, b.trace())
 		}
-		if b.tools["pay"].effect.Changes() && (b.count("settle c1 refused") != 1 || b.count("settle c3 refused") != 1) {
+		if b.tools["pay"].effect == keyed && (b.count("settle c1 refused") != 1 || b.count("settle c3 refused") != 1) {
 			t.Errorf("the rows are not refused: %s", b.trace())
 		}
 	})
