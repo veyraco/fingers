@@ -199,6 +199,45 @@ func TestNoRoomAfterACommandWasSent(t *testing.T) {
 	})
 }
 
+// The same when an older holder sent the command, its spare sandbox is gone, and the first Bind for the next one gets no
+// answer before the broker is full.
+func TestNoRoomAfterAnOlderHoldersCommand(t *testing.T) {
+	onBench(t, func(b *bench) {
+		l := b.losing()
+		if _, err := l.does("bash", `{"command":"first"}`); err != nil {
+			t.Fatal(err)
+		}
+		l.turn++
+		key := l.key() // under this key the command may have been sent
+		b.host.Sandboxes.Lose(l.rc.Run)
+		n := &losing{working: l.next(), made: l.made}
+		b.broker.fails["bind"] = 1
+		b.host.Sandboxes.Full(0)
+		sends := func(key core.ToolKey, command string) (port.ToolResult, error) {
+			p := must(n.b.ports.Tools.Plan(context.Background(), n.rc, port.ToolCall{
+				Number: 1, ProviderID: "call_1", Tool: "bash", Arguments: []byte(`{"command":"` + command + `"}`), Origin: port.OriginEngineLoop,
+			}))
+			return n.b.s.Exec(context.Background(), n, p, key)
+		}
+		began := b.rt.Steady()
+		got, err := sends(key, "pay")
+		if took := b.rt.Steady() - began; err != nil || len(got.Body) == 0 || string(got.Body) == "pay" || took < roomFor {
+			t.Errorf("after %v the call gives %q and the error %v", took, got.Body, err)
+		}
+		if b.broker.fails["bind"] != 0 || b.host.Sandboxes.Refused() == 0 {
+			t.Errorf("the first Bind had an answer, or the broker was not full")
+		}
+		b.rt.Sleep(roomFor + time.Minute)
+		b.later(2*time.Minute, b.host.Sandboxes.Room)
+		n.turn++
+		began = b.rt.Steady()
+		got, err = sends(n.key(), "next")
+		if took := b.rt.Steady() - began; err != nil || got.Status != port.ToolOK || string(got.Body) != "next" || took < 2*time.Minute {
+			t.Errorf("after %v the later call gives %q and the error %v", took, got.Body, err)
+		}
+	})
+}
+
 // The broker is told with each command how long it may take, also when the run stood still before.
 func TestCommandKnowsItsTime(t *testing.T) {
 	onBench(t, func(b *bench) {
