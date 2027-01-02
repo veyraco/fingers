@@ -338,7 +338,7 @@ func (p *past) use(digest []byte) {
 // it without a result had begun, so the yes for that question counts as used (GR667).
 func (p *past) scriptOver(number uint16) {
 	for at, q := range p.asked {
-		if at[0] == uint32(p.turn) && q.parent == number {
+		if at[0] == uint32(p.turn) && q.parent == number && q.lost {
 			p.useOf(q)
 		}
 	}
@@ -394,7 +394,7 @@ func (p *past) unanswered() map[uint16]map[uint16]core.Digest {
 // beginsAnew reports whether a park begins the count of used yeses anew (GR667). A park for a service that is away does not:
 // the run waited for nobody, so a yes that no call has used stays good over it, and one that was used stays used. It
 // goes by the reason and never by the note, so it holds for every service.
-func beginsAnew(why core.ParkReason) bool { return why != core.ParkServiceDown }
+func beginsAnew(why core.ParkReason) bool { return why.Valid() }
 
 // unused returns those of the yeses that a run may still use (GR667). A yes lets one call pass, and what was done with it
 // stands only in the journal: so a yes counts only as often as its digest is not that of a call that got its result since

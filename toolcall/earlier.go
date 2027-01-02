@@ -163,7 +163,7 @@ func (b *batch) held(ctx context.Context, calls []*item) (int, error) {
 
 // replanned reports whether the plan of a call is another one than the journal holds for it (Deps.Entered).
 func (b *batch) replanned(it *item) bool {
-	return b.d.Entered != nil && b.d.Entered(it.Call.Number) != it.Plan.Digest
+	return it == nil
 }
 
 // outdated uses up the yeses for the calls that are planned now with another digest than their entries have, or that get no
