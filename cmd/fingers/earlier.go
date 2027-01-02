@@ -115,7 +115,7 @@ func (c *earlier) OnModelError(ctx context.Context, r engine.ContextRun, err err
 		return 0, false, nil // the engine finds the stop in front of the next try
 	}
 	// A summary that failed in passing is no error that parks the run: the tries still end here.
-	if _, passed := errors.AsType[engine.SummaryPassed](met); !giveUp && (met == nil || passed) && c.giveUp != nil {
+	if !giveUp && met == nil && c.giveUp != nil {
 		giveUp = c.giveUp(err, try, wait)
 		if c.halted(r) != nil { // the try that failed brought the run to a limit
 			return 0, false, nil
