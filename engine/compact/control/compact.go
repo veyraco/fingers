@@ -148,7 +148,8 @@ func (c *Control) replace(
 	case err != nil:
 		return touched, fmt.Errorf("%w: %w", errOver, err)
 	}
-	c.state(r).calls = nil
+	written := c.state(r)
+	written.calls, written.left = nil, nil
 
 	report.After = s.tokens(h.Fixed) + policy.ContextTokens(infos[kept:], nil) + s.counter.Count(s.name, facts.Block(m))
 	for _, info := range infos[:kept] {
