@@ -417,12 +417,24 @@ func TestAccessTokensTenancyAndRecords(t *testing.T) {
 	b.host.Tenancy = NewTenancy(4)
 	b.ports = b.host.Connect(b.copy)
 	b.play(func() {
-		if ok, _ := b.ports.Access.StillAllowed(t.Context(), b.rc); !ok {
-			t.Error("a new run may not act")
+		var unset port.Rights
+		if unset != port.RightsNotKnown {
+			t.Errorf("the zero value of an answer is %d, want not known", unset)
+		}
+		if may, _ := b.ports.Access.StillAllowed(t.Context(), b.rc); may != port.RightsAllowed {
+			t.Errorf("a new run: %d, want allowed", may)
 		}
 		b.host.Access.TakeAway(b.rc.Run, "the person left")
-		if ok, reason := b.ports.Access.StillAllowed(t.Context(), b.rc); ok || reason != "the person left" {
-			t.Errorf("after the rights were taken away: %t, %q", ok, reason)
+		if may, reason := b.ports.Access.StillAllowed(t.Context(), b.rc); may != port.RightsRefused || reason != "the person left" {
+			t.Errorf("after the rights were taken away: %d, %q", may, reason)
+		}
+		b.host.Access.Force(port.RightsNotKnown)
+		if may, _ := b.ports.Access.StillAllowed(t.Context(), b.rc); may != port.RightsNotKnown {
+			t.Errorf("a host that cannot tell answered %d", may)
+		}
+		b.host.Access.Unforce()
+		if may, _ := b.ports.Access.StillAllowed(t.Context(), b.rc); may != port.RightsRefused {
+			t.Errorf("after the host can tell again: %d, want refused", may)
 		}
 
 		token, expires, err := b.ports.Tokens.ForRun(t.Context(), b.rc)

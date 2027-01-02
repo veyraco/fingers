@@ -98,8 +98,26 @@ encoded only its piece stays, and whoever needs the conversation reads the journ
 | The copy holds the shard under the epoch of the run (`LeaseView.Fence`) | The run stops here and writes nothing more |
 | The lease can be proved (`LeaseView.Valid`) | The run waits, and looks again a moment later. The same before every model step and every tool call |
 | The shard goes to another copy | The run leaves without a further entry; the next holder begins the next turn |
-| Emergency stop, rights (`Definitions.Stopped`, `Access.StillAllowed`) | The run parks with the reason; an emergency stop goes first when both hold. The same before every try of a model step, those of a compaction among them, and twice before every tool call. The host may wait before it answers about the rights: see below |
+| Emergency stop, rights (`Definitions.Stopped`, `Access.StillAllowed`) | The run parks with the reason; an emergency stop goes first when both hold. Only `RightsAllowed` is a yes about the rights: see [the three answers](#the-three-answers-about-the-rights). The same before every try of a model step, those of a compaction among them, and twice before every tool call. The host may wait before it answers about the rights: see below |
 | Limits | The attempt ends, see below |
+
+### The three answers about the rights
+
+`Access.StillAllowed` answers with `port.Rights`. Only `RightsAllowed` lets a model step, a tool call or the entry of a
+compaction go ahead. The zero value is `RightsNotKnown`, and a number without a name counts as it.
+
+| Answer | What the engine does | Park reason | Due time |
+| --- | --- | --- | --- |
+| `RightsAllowed` | The run goes on | | |
+| `RightsRefused` | Parks the run; only a person ends that | `ParkNeedsApprovalAgain` | None from the engine |
+| `RightsNotKnown`, or a number without a name | Parks the run for the service; nobody is asked. The note of the park is `engine.NoteRightsUnknown` | `ParkServiceDown` | Set: as for definitions that did not answer, later with each such park in a row |
+
+The host gives such a run a place at its due time. It asks again before its first step, and a refusal then parks it for a
+person. A hook learns of it as of a no (`ErrNotAllowed`), and a life cycle does not count the park as a try of a proof check.
+An answer does not wait: a run that answers a question (`answers`) fails instead of parking, as with a refusal.
+
+A park begins the count of used yeses anew ([definitions](#what-the-source-of-the-definitions-must-do)). So a yes
+that a person gave before such a park is not used again, and that person may be asked a second time.
 
 ### An answer about the rights that comes late
 
@@ -114,7 +132,7 @@ may concern the run (`askRights` in `engine/asked.go`).
 - A stop of the run, a lost lease and a shard that goes to another copy end the context. The host returns at once then, and
   the engine counts no answer that comes after that. A program that ends hands its shards over, so its waits end too.
 - An emergency stop that comes while a question is open is read again after the answer, and parks the run.
-- A host bounds the wait itself.
+- A host bounds the wait itself. When its bound is over it answers `RightsNotKnown`.
 
 ### Limits
 
@@ -169,7 +187,7 @@ something before. Another fault that said nothing neither counts nor sets it bac
 | The answer is larger than a journal entry can be | Not asked again: the answer ends as failed, and none of its calls runs |
 
 Before every try an emergency stop and the rights are asked again (`granted` in `engine/check.go`): the waits between tries can take
-minutes, and so can a compaction in front of the first one. A no ends the tries, and the run parks. The model steps of a compaction
+minutes, and so can a compaction in front of the first one. Anything but a yes ends the tries, and the run parks. The model steps of a compaction
 are asked for in the same way, each try of each of them: `ContextRun.Ready` gives the hook the no as `ErrNotAllowed`, the hook does
 nothing more, and the run parks with the same reason ([compaction.md](compaction.md#one-compaction)).
 

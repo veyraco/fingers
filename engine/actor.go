@@ -307,6 +307,9 @@ func (a *actor) settle(why error) (Verdict, error) {
 		}
 	case onPurpose && end.park != 0:
 		a.earlier = end.earlier
+		if end.note == NoteRightsUnknown { // here, on the task of the run, which reads the journal
+			end.due = a.dueAfter(NoteRightsUnknown)
+		}
 		if end.park == core.ParkQuote {
 			err = a.recordGrown()
 		}

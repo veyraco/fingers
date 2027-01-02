@@ -216,6 +216,7 @@ func (c tokenMint) ForRun(ctx context.Context, rc port.RunContext) ([]byte, time
 type Access struct {
 	mu      sync.Mutex
 	taken   map[core.RunID]string
+	forced  *port.Rights
 	delay   time.Duration
 	deaf    bool
 	waiting int
@@ -238,8 +239,23 @@ func (a *Access) GiveBack(run core.RunID) {
 	delete(a.taken, run)
 }
 
+// Force makes every later answer the given one, for every run, until Unforce. With port.RightsNotKnown the fake is a
+// host that cannot tell, and what TakeAway and GiveBack noted shows again afterwards.
+func (a *Access) Force(may port.Rights) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.forced = &may
+}
+
+// Unforce ends Force.
+func (a *Access) Unforce() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.forced = nil
+}
+
 // Late makes every later answer come after d. The answer is that of the moment in which it comes. A question whose
-// context ends first is answered with no at once.
+// context ends first is answered with port.RightsNotKnown at once.
 func (a *Access) Late(d time.Duration) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -289,15 +305,20 @@ type accessView struct {
 	rt core.Runtime
 }
 
-func (c accessView) StillAllowed(ctx context.Context, rc port.RunContext) (ok bool, reason string) {
+func (c accessView) StillAllowed(ctx context.Context, rc port.RunContext) (may port.Rights, reason string) {
 	c.rt.Point("access/StillAllowed")
 	if !c.a.late(ctx, c.rt) {
-		return false, "the question was not answered"
+		return port.RightsNotKnown, "the question was not answered"
 	}
 	c.a.mu.Lock()
 	defer c.a.mu.Unlock()
-	reason, taken := c.a.taken[rc.Run]
-	return !taken, reason
+	if c.a.forced != nil {
+		return *c.a.forced, ""
+	}
+	if reason, taken := c.a.taken[rc.Run]; taken {
+		return port.RightsRefused, reason
+	}
+	return port.RightsAllowed, ""
 }
 
 // Memory is a memory that gives memory cores, at once or late (FG25, RC16, RC73). It does not know how long the

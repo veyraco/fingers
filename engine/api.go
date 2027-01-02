@@ -30,7 +30,7 @@ var ErrLost = port.ErrLost
 // ErrStopped means that a person stopped the run (FG54).
 var ErrStopped = port.ErrStopped
 
-// ErrNotAllowed means that the run may not act any more: an emergency stop holds it back, or the person it acts for lost the right
+// ErrNotAllowed means that the run may not act now: an emergency stop holds it back, the host cannot tell whether it may, or the person it acts for lost the right
 // (AD21, RC93). The error that says so also has the reason, and with it the run parks.
 var ErrNotAllowed = errors.New("engine: the run may not act any more")
 

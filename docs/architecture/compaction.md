@@ -82,7 +82,7 @@ refusal: waiting would change nothing. It does not park, because a parked run wo
    calls of the older turns.
 3. **Summary.** One model step, asked by the task of the run. No lock is held and no other run waits. After a stop none
    starts, and a stop ends the wait for one (DV-02). Before each question, also before each further try, an emergency stop
-   and the rights of the run are asked (AD21, RC93). After a no nothing more is asked, of no model, and nothing of the
+   and the rights of the run are asked (AD21, RC93). After anything but a yes nothing more is asked, of no model, and nothing of the
    compaction is written, also when a summary has just come. A question that is out already goes to its end. The run parks with
    the reason of the no, and when it goes on, a compaction that is still needed begins anew.
 4. **Journal.** The `compacted` entry has the summary and the facts, each in a field of its own. It also has one record for
