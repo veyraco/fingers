@@ -243,7 +243,7 @@ type mailbox struct {
 	stop    *journal.Signal
 	stopAt  time.Duration // when the stop was read
 	asks    *core.Digest  // the call that the run waits for a yes to while it keeps its place
-	yes     bool          // the yes was given
+	yes     *port.Yes     // the yes that was given for it
 	idle    time.Duration // since when the run only waits; negative while it does something
 	dropped bool          // the conversation was given up in the meantime
 	// The size of a run is asked about once (RC80): quoted says that the question was raised, and every later
@@ -486,52 +486,65 @@ func (a *actor) ApproveUntil(yeses ...port.Yes) {
 }
 
 // approved takes a yes, when it is about the call that the run waits for at this moment. Any other yes comes through
-// Lifecycle.Resume: one that is left here could let another call pass that looks the same.
-func (a *actor) approved(digests []core.Digest) bool {
+// Lifecycle.Resume: one that is left here could let another call pass that looks the same. A yes whose end has come is none.
+// Of several for the call the one that ends first is taken (toolcall.EndsFirst), and it keeps its end: whether it still
+// counts is decided when the call starts.
+func (a *actor) approved(yeses []port.Yes) bool {
+	now := a.e.d.RT.Now()
 	a.box.mu.Lock()
-	yes := a.box.asks != nil && slices.Contains(digests, *a.box.asks)
-	if yes {
-		a.box.asks, a.box.yes = nil, true
+	var taken *port.Yes
+	if a.box.asks != nil {
+		for _, yes := range yeses {
+			if yes.Digest != *a.box.asks || !yes.Until.IsZero() && !now.Before(yes.Until) {
+				continue
+			}
+			if taken == nil || toolcall.EndsFirst(yes.Until, taken.Until) < 0 {
+				taken = &yes
+			}
+		}
+	}
+	if taken != nil {
+		a.box.asks, a.box.yes = nil, taken
 	}
 	a.box.mu.Unlock()
-	if yes {
+	if taken != nil {
 		a.bell.Put(nil)
 	}
-	return yes
+	return taken != nil
 }
 
 // approve implements host. The call waits for a yes and the run keeps its place for a while (S-101): people who sit in
 // front of the task answer soon, a connection can be back in a moment, and a run that keeps its place goes on at once.
-// The approval of the plan says whose yes it is. A call that only the host holds has a phase, a line and a park reason of
-// its own, because nobody is asked to approve it; every other one reads and parks as a call that a person has to approve.
-// The host may give its own yes on the word of that phase, so it is written only when no person is needed (U18), and
-// only after the run has begun to listen: a yes that comes at once is heard.
+// It returns the yes that came, with its end. The approval of the plan says whose yes it is. A call that only the host
+// holds has a phase, a line and a park reason of its own, because nobody is asked to approve it; every other one reads and
+// parks as a call that a person has to approve. The host may give its own yes on the word of that phase, so it is written
+// only when no person is needed (U18), and only after the run has begun to listen: a yes that comes at once is heard.
 //
 // When the call waits because of what an earlier attempt did, an unrepeated payment or another change to the same outside
 // target, the run parks at once. While it keeps its place, a host sees only that a call needs approval, and the yes of a rule
 // could come in (Engine.Approve) before anybody knows what the wait is about. So the park names the earlier changes first, and
 // the only way for a yes is Lifecycle.Resume.
-func (a *actor) approve(_ context.Context, p toolcall.Planned, earlier runstate.EarlierChanges, payment bool) error {
+func (a *actor) approve(_ context.Context, p toolcall.Planned, earlier runstate.EarlierChanges, payment bool) (port.Yes, error) {
 	if earlier.Count > 0 {
 		why, note := core.ParkApproval, "an earlier attempt changed the same target: a person has to approve a call of "
 		if payment {
 			why, note = core.ParkEarlierPayment, "a payment of an earlier attempt is not repeated: a person has to approve a call of "
 		}
 		a.update(p, port.UpdateRequest, "Needs approval")
-		return &ending{park: why, note: note + p.Plan.Tool, earlier: earlier}
+		return port.Yes{}, &ending{park: why, note: note + p.Plan.Tool, earlier: earlier}
 	}
 	phase, line, why, note := port.UpdateRequest, "Needs approval", core.ParkApproval, "a person has to approve a call of "
 	if p.Plan.Approval == port.ApprovalHostHolds {
 		phase, line, why, note = port.UpdateHostHolds, "Waiting", core.ParkHostHolds, "the host holds a call of "
 	}
 	a.box.mu.Lock()
-	a.box.asks, a.box.yes = &p.Plan.Digest, false
+	a.box.asks, a.box.yes = &p.Plan.Digest, nil
 	a.box.mu.Unlock()
 	a.update(p, phase, line)
 	come := func() bool {
 		a.box.mu.Lock()
 		defer a.box.mu.Unlock()
-		return a.box.yes
+		return a.box.yes != nil
 	}
 	a.rest(come)
 	err := a.wait(min(a.e.c.HoldLongest, a.left()/time.Duration(a.e.c.HoldPart)), come)
@@ -539,15 +552,18 @@ func (a *actor) approve(_ context.Context, p toolcall.Planned, earlier runstate.
 	a.box.asks = nil
 	yes := a.box.yes
 	a.box.mu.Unlock()
-	if yes && errors.Is(err, ErrLost) && a.halt.err() == nil {
+	if yes != nil && errors.Is(err, ErrLost) && a.halt.err() == nil {
 		// The shard began to leave when the yes was taken. Whoever gave it was told that it is used, so nobody gives it to the
 		// next holder: the call runs here, and the turn ends as usual.
 		err = a.idle(func() error { return nil }) // reads the conversation again when the sweep took it
 	}
-	if err == nil && !yes {
-		return &ending{park: why, note: note + p.Plan.Tool}
+	switch {
+	case err == nil && yes == nil:
+		return port.Yes{}, &ending{park: why, note: note + p.Plan.Tool}
+	case err != nil:
+		return port.Yes{}, err
 	}
-	return err
+	return *yes, nil
 }
 
 // wait waits for d, and shorter when come reports true, when the run is halted or when its shard goes to another copy: a

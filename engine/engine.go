@@ -11,6 +11,7 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 )
 
@@ -468,10 +469,17 @@ func (e *Engine) Wake(org core.OrgID, run core.RunID, shard core.RunShard, why W
 }
 
 // Approve gives a yes to a run that keeps its place while it waits (S-101, U18): of a person, or of the host for a call that
-// it holds. It reports false when the run does not wait for one of these calls at this moment, or when the copy gives the
-// shard away, and the yes is then not used: the run gets it from Lifecycle.Resume. After true the call runs here, also when
-// the shard begins to leave at that moment. Only a run that has to stop or to park first does not run it: when a service is
-// away (core.ParkServiceDown), the yes comes again from Lifecycle.Resume.
+// it holds. It reports false when the run does not wait for one of these calls at this moment, when the end of the yes for
+// it has come, or when the copy gives the shard away, and the yes is then not used: the run gets it from Lifecycle.Resume.
+// After true the call runs here, also when the shard begins to leave at that moment. It does not run when the run has to
+// stop or to park first, or when the end of its yes comes before it starts. When a service is away (core.ParkServiceDown),
+// the yes comes again from Lifecycle.Resume.
+//
+// Each yes comes with its end, as from the port (port.Yes, GR667); the zero time says that it has none. The end counts until
+// the call is handed to its tool: a yes whose end has come when the last question about the rights of the run is answered
+// (Access.StillAllowed) does not count, the run waits for a new yes, and the tool does not start. Of several yeses for the
+// call the one that ends first is taken, and the run gets one of them. The end is not written into the journal: a copy that
+// takes the run over gets the same yes with the same end from Lifecycle.Resume, so the host stores it before it hands it in.
 //
 // A yes carries no source, and the engine can add a person to a call that the plan only held. Such a call gets an entry
 // port.UpdateRequest and parks with core.ParkApproval, and the host must not give its own yes to it until a person has
@@ -485,7 +493,7 @@ func (e *Engine) Wake(org core.OrgID, run core.RunID, shard core.RunShard, why W
 // core.ParkEarlierPayment after a payment, and with core.ParkApproval after another change to the same outside target. A park
 // whose runstate.ParkInput.Earlier names rows is answered only by a person, never by a rule, an agent or the host, whatever its
 // reason is, and that yes comes through Lifecycle.Resume.
-func (e *Engine) Approve(org core.OrgID, run core.RunID, digests ...core.Digest) bool {
+func (e *Engine) Approve(org core.OrgID, run core.RunID, yeses ...port.Yes) bool {
 	s, a := e.actorOf(journal.Ref{Org: org, Run: run})
 	if a == nil {
 		return false
@@ -493,7 +501,7 @@ func (e *Engine) Approve(org core.OrgID, run core.RunID, digests ...core.Digest)
 	e.mu.Lock()
 	leaving := s.leaving
 	e.mu.Unlock()
-	return !leaving && a.approved(digests)
+	return !leaving && a.approved(yeses)
 }
 
 // actorOf returns the actor of a run that is here, with the shard it is in; both are nil when the run is not here. An

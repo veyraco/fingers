@@ -127,7 +127,7 @@ func TestAPaymentAfterAnEarlierOne(t *testing.T) {
 				if places := r.db.Intervals(r.org, j.rc.Run); len(places) != 1 || places[0].Held() > 10*time.Second {
 					t.Errorf("the run kept its place: %+v", places)
 				}
-				if life.m.e.Approve(r.org, j.rc.Run, digest("pay", "baker")) {
+				if life.m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: digest("pay", "baker")}) {
 					t.Error("a yes came in beside the life cycle")
 				}
 				j.resume()
@@ -227,7 +227,7 @@ func TestAPaymentAfterAnEarlierOne(t *testing.T) {
 					rt.Sleep(100 * time.Millisecond)
 				}
 				rt.Sleep(5 * time.Second)
-				if life.m.e.Approve(r.org, j.rc.Run, core.DigestOf("pay", []byte(more))) {
+				if life.m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: core.DigestOf("pay", []byte(more))}) {
 					t.Error("a yes came in beside the life cycle")
 				}
 				rt.Sleep(5 * time.Second)

@@ -545,7 +545,7 @@ func TestApproval(t *testing.T) {
 			check(r.script.Add(r.says("setprice>a", "setprice>b"), r.says(allDone)))
 			yes := func(id string) {
 				r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", id)})
-				if m.e.Approve(r.org, j.rc.Run, digest("setprice", "other")) || !m.e.Approve(r.org, j.rc.Run, digest("setprice", id)) {
+				if m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: digest("setprice", "other")}) || !m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: digest("setprice", id)}) {
 					t.Errorf("the run does not ask about %s", id)
 				}
 			}
@@ -1109,7 +1109,7 @@ func TestConversationIsDropped(t *testing.T) {
 		r.when("row setprice", 70*time.Second, func() {
 			has(false)
 			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
-			m.e.Approve(r.org, j.rc.Run, digest("setprice", "a"))
+			m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: digest("setprice", "a")})
 		})
 		return func() {
 			j.ended(core.OutcomeFinished)

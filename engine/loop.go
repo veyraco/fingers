@@ -129,7 +129,7 @@ type host interface {
 	// approve waits for the yes that a call needs, as long as the run may keep its place; the approval of its plan says
 	// whose yes it is. Without an error it is a yes. earlier are the changes of earlier attempts because of which a person is
 	// asked. When they are payments, the run does not wait with its place.
-	approve(ctx context.Context, p toolcall.Planned, earlier runstate.EarlierChanges, payment bool) error
+	approve(ctx context.Context, p toolcall.Planned, earlier runstate.EarlierChanges, payment bool) (port.Yes, error)
 	// before is asked for each call that would start, a second time when the first one ended with a question to a person.
 	// A lost lease is an error of it.
 	before(ctx context.Context, p toolcall.Planned) (*Refusal, error)

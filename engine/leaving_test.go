@@ -192,13 +192,13 @@ func TestAYesAtTheMomentTheShardLeaves(t *testing.T) {
 			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: d})
 			lose := func() { m.rt.Go("lose", func() { m.e.Lose(j.row().RunShard) }) }
 			if first {
-				said = m.e.Approve(r.org, j.rc.Run, d)
+				said = m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: d})
 				lose()
 				return
 			}
 			lose()
 			r.w.Runtime("test").Point("test/yes")
-			said = m.e.Approve(r.org, j.rc.Run, d)
+			said = m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: d})
 		})
 		return func() {
 			if made := r.changes()["a"] == 1; made != said {
@@ -331,7 +331,7 @@ func TestARunThatLeftItsPlaceGoesOn(t *testing.T) {
 					h = m.lose(j)
 					rt, d := r.w.Runtime("test"), digest("setprice", "x")
 					rt.Sleep(30 * time.Second)
-					if m.e.Approve(r.org, waits.rc.Run, d) {
+					if m.e.Approve(r.org, waits.rc.Run, port.Yes{Digest: d}) {
 						t.Error("a yes was taken while the shard leaves")
 					}
 					if !h.keep() {
@@ -340,7 +340,7 @@ func TestARunThatLeftItsPlaceGoesOn(t *testing.T) {
 					rt.Sleep(2 * time.Second)
 					if yes {
 						r.host.Tools.Approve(waits.rc, port.ToolPlan{Digest: d})
-						if !m.e.Approve(r.org, waits.rc.Run, d) {
+						if !m.e.Approve(r.org, waits.rc.Run, port.Yes{Digest: d}) {
 							t.Error("the run does not wait for its yes again")
 						}
 						return
@@ -495,7 +495,7 @@ func TestAYesAsTheShardLeavesForARunWithoutItsConversation(t *testing.T) {
 			}
 			d := digest("setprice", "a")
 			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: d})
-			if !m.e.Approve(r.org, j.rc.Run, d) {
+			if !m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: d}) {
 				t.Error("the yes was not taken")
 			}
 			h = m.lose(j)

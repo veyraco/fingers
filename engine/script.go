@@ -273,7 +273,7 @@ func (h *scriptHost) approve(ctx context.Context, asks port.ToolCall, out toolca
 	waiting := h.keyed[i]
 	waiting.Plan.Approval = out.Need // a rule of the engine can have added a person to what the plan says (U18)
 	begun := a.e.d.RT.Steady()
-	err := a.approve(ctx, waiting, out.Earlier, out.Payment)
+	yes, err := a.approve(ctx, waiting, out.Earlier, out.Payment)
 	h.paused += a.e.d.RT.Steady() - begun
 	switch {
 	case a.halt.stopped():
@@ -281,7 +281,7 @@ func (h *scriptHost) approve(ctx context.Context, asks port.ToolCall, out toolca
 	case err != nil:
 		return err
 	}
-	a.loop.tools.Approve(waiting.Plan.Digest) // the questions share the yeses of the run (toolcall.Deps.Nested)
+	a.loop.tools.ApproveUntil(yes) // the questions share the yeses of the run (toolcall.Deps.Nested)
 	return nil
 }
 

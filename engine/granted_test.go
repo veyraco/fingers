@@ -218,7 +218,7 @@ func TestAYesAfterTheRightIsGone(t *testing.T) {
 		r.when("journal answer", 10*time.Second, func() {
 			n.comes(j)
 			r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
-			said = m.e.Approve(r.org, j.rc.Run, digest("setprice", "a"))
+			said = m.e.Approve(r.org, j.rc.Run, port.Yes{Digest: digest("setprice", "a")})
 		})
 		return func() {
 			if !said {
