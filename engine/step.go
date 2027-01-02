@@ -140,6 +140,7 @@ func (a *actor) send(ctx context.Context, try int) (reply, error) {
 		}
 		a.call, a.retryUntil, a.moves, a.renewed = id, 0, 0, port.ConnectionRef{}
 		a.asked, a.spans.worked = a.e.d.RT.Steady(), true
+		clear(a.named)
 	}
 	effort := a.effort()
 	r := reply{id: a.call.String(), author: dialect.Author{Family: a.model.Family, Model: a.model.Model, Reasoning: effort}}
@@ -186,6 +187,7 @@ func (a *actor) unasked(context.Context) string { return "stopped" }
 // and the cost of an organization do not move to another connection because a person has to look after this one. The same
 // holds when the hook met one of the three, because it asked for a summary (WD44).
 func (a *actor) again(ctx context.Context, err error, try int, keep func() error) (bool, error) {
+	a.heard(err) // before anything leaves this model
 	if renewed, ok := errors.AsType[port.ErrRenewed](err); ok {
 		if renewed.Started || a.renewed == a.conn {
 			return false, a.forAPerson(port.ErrAuthFailed(renewed))
@@ -318,8 +320,36 @@ func planDue(now, resets time.Time) time.Time {
 	return now.Add(min(max(resets.Sub(now), planLeast), planMost))
 }
 
+// heard keeps the time that a busy model named for another try. Only the last answer of a connection counts: any other
+// answer takes the time of the one before it away.
+func (a *actor) heard(err error) {
+	busy, ok := errors.AsType[port.ErrBusy](err)
+	if !ok || busy.RetryAfter <= 0 {
+		delete(a.named, a.conn)
+		return
+	}
+	if a.named == nil {
+		a.named = map[port.ConnectionRef]time.Time{}
+	}
+	a.named[a.conn] = a.e.d.RT.Now().Add(busy.RetryAfter)
+}
+
+// namedDue returns when a run is looked at again that parks because no model of a step answers: at the earliest of the named
+// times, since the run can go on with any of its models, within the limits of SummaryPassed.due. It is zero when no model
+// named a time, and the host chooses.
+func (a *actor) namedDue() time.Time {
+	var first SummaryPassed
+	for _, at := range a.named {
+		if first.NotBefore.IsZero() || at.Before(first.NotBefore) {
+			first.NotBefore = at
+		}
+	}
+	return first.due(a.e.d.RT.Now())
+}
+
 // elsewhere goes on with the next pair of the manifest. The hook looks at the request again, because it was written anew from the
-// journal for a model with other limits. After the last pair the run parks: people and time may help.
+// journal for a model with other limits. After the last pair the run parks: people and time may help. As a provider that is
+// away it is due when namedDue says.
 func (a *actor) elsewhere(err error) (bool, error) {
 	if isA[port.ErrLeaseUnavailable](err) { // the same for every provider
 		return false, parks(core.ParkBudgetLease, "the limits of the organization cannot be asked")
@@ -337,7 +367,7 @@ func (a *actor) elsewhere(err error) (bool, error) {
 	if isA[port.ErrConnectionRemoved](err) {
 		return false, parks(core.ParkConnectionRemoved, "the connection of the model was removed")
 	}
-	return false, parks(core.ParkProviderDown, "no model of the run answers")
+	return false, &ending{park: core.ParkProviderDown, due: a.namedDue(), note: "no model of the run answers"}
 }
 
 // waits lets the run wait between two tries.

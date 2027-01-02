@@ -66,7 +66,8 @@ type setup struct {
 	missing  []string // what the first check of the result finds
 	pictures int      // the bytes of the picture that "shot" returns; 0: there is no such tool, and the order has none
 
-	settings *port.RunSettings // the run settings of the manifest
+	settings *port.RunSettings                                 // the run settings of the manifest
+	hook     func(engine.ContextControl) engine.ContextControl // stands between the engine and the compaction
 }
 
 func must[T any](v T, err error) T {
@@ -116,13 +117,17 @@ func newRig(t *testing.T, w *kernel.World, in setup) *rig {
 		in.deps(&d)
 	}
 	r.c = New(d)
+	var hook engine.ContextControl = r.c
+	if in.hook != nil {
+		hook = in.hook(hook)
+	}
 	state, held := r.db.Connect(r.rt), &lease{}
 	r.e = engine.New(engine.Deps{
 		RT: r.rt, Copy: core.CopyID{1}, Config: engine.Config{}, Lease: held, Journal: r.kept, Signals: r.kept,
 		Sealer: journal.NewSealer(r.rt, ports.KeyRing), State: state, Prompt: prompt.New(defs, ports.Tools, families, 1<<20),
 		Families: families, Model: ports.Model, Tools: ports.Tools, Defs: defs, Memory: ports.Memory, Objects: ports.Objects,
 		Tokens: ports.Tokens, Access: ports.Access, Live: ports.Live, Steps: ports.Records, Updates: ports.Updates,
-		Hooks: engine.Hooks{Context: r.c, Lifecycle: closing{r, state}}, Orders: orders{in.pictures},
+		Hooks: engine.Hooks{Context: hook, Lifecycle: closing{r, state}}, Orders: orders{in.pictures},
 	})
 	held.Keeper = shard.New(r.rt, r.db.Connect(r.rt), core.CopyID{1}, shard.Config{Address: "a", Zone: "zone-1"}, r.e)
 	held.Keeper.Start()
