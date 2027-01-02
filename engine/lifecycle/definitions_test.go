@@ -44,3 +44,21 @@ func TestParksForUnknownRightsAreNoSilentTries(t *testing.T) {
 		t.Errorf("%d silent tries, %v; want 2", n, err)
 	}
 }
+
+// A park because there was no room for the sandbox of the run is no try of a silent proof check either.
+func TestParksForNoRoomAreNoSilentTries(t *testing.T) {
+	park := func(note string) journal.Entry {
+		body, err := journal.EncodeBody(journal.KindPark, &journalv1.Park{Reason: uint32(core.ParkServiceDown), Note: note})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return journal.Entry{Kind: journal.KindPark, Body: body}
+	}
+	const check = "the proof check does not answer"
+	n, err := silentTries([]journal.Entry{
+		park(check), park(engine.NoteNoRoomForSandbox), {Kind: journal.KindOpen}, park(check), park(engine.NoteNoRoomForSandbox),
+	})
+	if err != nil || n != 2 {
+		t.Errorf("%d silent tries, %v; want 2", n, err)
+	}
+}

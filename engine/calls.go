@@ -187,7 +187,7 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 			b.tell(aborted)
 			return nil, nil
 		case b.fault != nil && isEnding(b.fault): // of a call of the code of a command (scriptCalled), or noRoom
-			if e, ok := errors.AsType[*ending](b.fault); ok && e.note == noteNoRoom {
+			if e, ok := errors.AsType[*ending](b.fault); ok && e.note == NoteNoRoomForSandbox {
 				if h, ok := l.h.(interface{ roomDue() time.Time }); ok {
 					e.due = h.roomDue() // here, on the task of the run, which reads the journal
 				}
