@@ -151,7 +151,7 @@ const (
 	// ParkConversationTooLong means the provider found the conversation too long and no model of the run made a summary of
 	// it. The provider is not away (ParkProviderDown). It names no due time, because time does not make a conversation
 	// shorter: whatever gives parked runs a place again by itself leaves a run with this reason alone. A person steers it,
-	// gives it another model or ends it, and a run that goes on asks for the summary anew.
+	// ends it or has the work done with another model, and a run that goes on asks for the summary anew.
 	ParkConversationTooLong ParkReason = 22
 )
 

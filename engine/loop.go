@@ -463,7 +463,7 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 				if failure := l.withdraw(a, r, err); failure != nil {
 					return nil, failure
 				}
-				return nil, parks(core.ParkProviderDown, "the conversation is too long, and no model of the run made a summary")
+				return nil, parks(core.ParkConversationTooLong, "the conversation is too long, and no model of the run made a summary")
 			}
 		}
 		if again {
