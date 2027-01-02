@@ -164,7 +164,8 @@ func (e *ending) Error() string {
 
 // Is makes the three noes of actor.granted known to a hook as ErrNotAllowed.
 func (e *ending) Is(target error) bool {
-	return target == ErrNotAllowed && (e.park == core.ParkEmergencyStop || e.park == core.ParkNeedsApprovalAgain)
+	return target == ErrNotAllowed && (e.park == core.ParkEmergencyStop || e.park == core.ParkNeedsApprovalAgain ||
+		e.park == core.ParkServiceDown && e.note == NoteRightsUnknown)
 }
 
 func parks(why core.ParkReason, note string) error { return &ending{park: why, note: note} }
