@@ -47,6 +47,10 @@ var (
 //   - No answer: the run parks and asks the check again later, without asking the model (waitForCheck).
 //
 // The check and its parameters are those that the order got when it was placed (FG10).
+//
+// Two kinds of order are done without a proof: an answer, and a set-up order of size 0 that names no check (setUpWithoutProof).
+// No check is asked for them and the evidence names no proof. A whole answer ends the run and the order in one write; half
+// an answer goes back like a missing point, and after the last return the order ends as not finished.
 func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, error) {
 	f, rc := r.Fence(), r.Context()
 	entries, err := l.read(ctx, r)
@@ -70,9 +74,9 @@ func (l *Lifecycle) Finish(ctx context.Context, r engine.Run) (engine.Verdict, e
 		return after(err), err
 	}
 	var proof port.ProofResult
-	if rc.OrderKind == core.OrderKindAnswer {
-		// No check is asked and the evidence names no proof (kind zero): an answer is never proved work. It is through when the model
-		// ended it, or made a card; half an answer goes back like a missing point of a job.
+	if rc.OrderKind == core.OrderKindAnswer || setUpWithoutProof(order) {
+		// No check is asked and the evidence names no proof (kind zero): this is never proved work. It is through when the model
+		// ended its answer, or made a card; half an answer goes back like a missing point of a job.
 		if !cutOff(r.LastStop()) {
 			done := ending{outcome: core.OutcomeFinished, state: core.OrderDone, report: report(entries)}
 			return l.close(ctx, r, done, 0)
@@ -170,9 +174,16 @@ func cutOff(stop dialect.StopReason) bool {
 	return false
 }
 
+// setUpWithoutProof reports whether the order is set-up work that is done by its answer alone: it is of the kind set-up,
+// it names no check, and its size is known to be 0. All three are needed. A named check always wins, and the proof kind in
+// the row of such an order is not read. The answer comes from the order row, so every copy gives it the same.
+func setUpWithoutProof(order runstate.OrderRow) bool {
+	return order.Kind == core.OrderKindSetup && order.DoneCheck == "" && order.SizeZero
+}
+
 // prove asks the named check of the order, and looks whether its answer can be used: an order that needs one kind of proof
 // is not done by another one, and an evidence without an id is none. An order without a check waits for its proof, and no
-// check is called.
+// check is called; Finish does not come here with a set-up order that is done without one.
 func (l *Lifecycle) prove(ctx context.Context, r engine.Run, order runstate.OrderRow) (proof port.ProofResult, err error) {
 	f, rc, kind := r.Fence(), r.Context(), order.ProofKind
 	if order.DoneCheck == "" {

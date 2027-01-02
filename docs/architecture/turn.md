@@ -313,7 +313,11 @@ whoever listens to the events nothing at all (DV-11, DV-13). `Stats.Panics` coun
 has the stack.
 
 **The proof step.** The check and its parameters come from the order row. An order without a check waits for an outside
-event or for a person, and no check is called. A check that does not answer parks the run with `service_down`; the platform
+event or for a person, and no check is called. The exception is set-up work that has nothing to prove: an order of the kind
+set-up that names no check and whose size is known to be 0 (`OrderRow.SizeZero`) is done when its run ends with a whole
+answer, in the same write as the run, with an evidence that names no proof. A named check always wins. An answer that was
+cut off goes back to the model as for an order of the kind answer, and after the last return the order ends as not finished.
+A copy that takes the run over behind the close entry writes the same end again. A check that does not answer parks the run with `service_down`; the platform
 gives it a place again at the due time, and the check is asked again without a call to the model. The pauses and the number of
 tries are in [limits-and-clock.md](limits-and-clock.md).
 
@@ -406,6 +410,7 @@ the text that was thrown away; an answer that broke and one that turned out not 
 | A conversation that is too long is asked again once after a compaction, and not for ever without one | `TestTooLong`; `TestFinishedAnswers` for the answers that show it; `TestTooLong`, `TestProviderStaysAway` and `TestNeverASummary` in `engine/compact/control` with real compactions |
 | Sandbox calls go to the hook, files are saved after a turn, the sandbox is given back | `TestSandboxHook` |
 | A stop ends a parked run whose journal has a gap, cannot be read or takes no entry; without a stop it stays parked | `TestStopOfParkedRunWithoutAJournal` in `engine/lifecycle` |
+| Only a set-up order of size 0 without a check is done without a proof; a cut answer does not finish it; the end is the same after a takeover; a stop holds | `TestASetUpOrderWithoutACheckEndsAsDone`, `TestOnlyASetUpOrderOfSizeZeroIsDoneWithoutAProof`, `TestACutAnswerDoesNotFinishASetUpOrder`, `TestASetUpOrderIsDoneWithoutAProofAfterATakeover`, `TestAStoppedSetUpOrderIsNotDone` in `engine/lifecycle` |
 | A stop stored with a missing proof ends the run before the model is asked again, in both loops, and counts no return; the signals are read once for each such proof | `TestStopStoredByTheCheck` in `engine/lifecycle`, `TestSignalsReadAfterAMissingProof` |
 | One notice near a limit; the end after a whole turn | `TestLimits`, `TestRepeatedCall` |
 | Tools that run together count once; a parked run holds no time | `TestHeldTime` |

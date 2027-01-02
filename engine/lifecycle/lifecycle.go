@@ -23,7 +23,8 @@
 //   - No change row of an ended run stays planned (FG33).
 //   - What the run had read is given to the order at every park and at the end (FG51).
 //   - An order is done only with the id of an evidence that named code returned (FG12, FG13). What the model says about its
-//     work is never looked at.
+//     work is never looked at. Two kinds of order are done with an evidence of no proof, when their answer is whole: an
+//     answer, and a set-up order of size 0 that names no check.
 //   - The end of a run, the state of its order and the evidence are one write (FG15).
 //   - Before the entry of a park or of an end is written, the files of the run are saved and its sandbox is given back
 //     (FG39). So the entry and the row name the newest saved files, and the seconds of the sandbox are noted while the run

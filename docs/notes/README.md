@@ -78,3 +78,4 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-171-1.md](proposal-FX-171-1.md) | A deviation: no tool call runs after a limit of the run | Open |
 | [proposal-FX-178-1.md](proposal-FX-178-1.md) | A setting of the host for the limit on silence of a model step (`engine.Config.ModelIdle`) | Applied by FX-178, to be confirmed |
 | [proposal-FX-180-1.md](proposal-FX-180-1.md) | A field of the journal's withdrawn entry that says that the step ended in silence | Applied by FX-180, to be confirmed |
+| [proposal-FX-188-1.md](proposal-FX-188-1.md) | A field of the order row that says that the size of the order is 0 (`runstate.OrderRow.SizeZero`) | Applied by FX-188, to be confirmed |
