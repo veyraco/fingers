@@ -180,11 +180,13 @@ func (message) Message(context.Context, port.RunContext) ([]dialect.ContentPart,
 // agrees is the proof that a job is done.
 var agrees = port.ProofResult{State: port.ProofProved, Evidence: port.Evidence{Kind: core.ProofOutsideEvent, ID: "the records agree"}}
 
-// person says yes to the one call that asks.
+// person says yes to each call that asks, once for a run.
 type person struct{}
 
-func (person) Approved(context.Context, port.RunContext) ([]core.Digest, error) {
-	return []core.Digest{core.DigestOf("records__delete", []byte(oldRecord))}, nil
+func (person) Approved(context.Context, port.RunContext) ([]port.Yes, error) {
+	return []port.Yes{
+		{Digest: core.DigestOf("records__delete", []byte(oldRecord))}, {Digest: core.DigestOf("bash", []byte(asked))},
+	}, nil
 }
 
 // taking takes the runs of another copy over in the simplest way that is right.
@@ -379,6 +381,7 @@ func (o *office) after(what func() bool, later time.Duration, fn func()) {
 const (
 	replaced  = "the sandbox was replaced"
 	oldRecord = `{"id":"9"}`
+	asked     = `{"command":"asked"}` // of the command that a person has to approve
 )
 
 // waits is a call that a person has to approve. The run keeps its place for a while, and then it parks.

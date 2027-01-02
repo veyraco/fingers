@@ -1629,8 +1629,9 @@ type CallResult struct {
 	// The order that the run has to wait for before it goes on: 16 bytes (FG49). Empty: none.
 	WaitFor []byte `protobuf:"bytes,10,opt,name=wait_for,json=waitFor,proto3" json:"wait_for,omitempty"`
 	// The engine wrote this result itself because the call was not sent or was broken off. No
-	// tool gave it, and it uses up no approval. Only the engine sets the mark, and nothing but
-	// the mark says so: a tool may answer with the same text.
+	// tool gave it. Nobody can tell from it whether the call was sent, so it uses up an approval
+	// as every result does. Only the engine sets the mark, and nothing but the mark says so: a
+	// tool may answer with the same text.
 	Aborted bool `protobuf:"varint,11,opt,name=aborted,proto3" json:"aborted,omitempty"`
 	// The key of which only the newest result of the run stays whole (port.ToolResult.Replaces). Empty: none.
 	Replaces      string `protobuf:"bytes,12,opt,name=replaces,proto3" json:"replaces,omitempty"`

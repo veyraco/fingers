@@ -191,7 +191,7 @@ func TestHistory(t *testing.T) {
 
 // What stands beside the conversation comes back from the journal too: the flags that the order had at the start and those of the
 // calls that code made (FG51, TL18), the AI credits of a step (K7), the order that a result waits for (FG49), and that the
-// engine itself wrote a result. Only its mark says so: the second call gave the same text, and it has used its yes (GR667).
+// engine itself wrote a result. Only its mark says so: the second call gave the same text. Each of them has used its yes (GR667).
 func TestHistoryBesideTheConversation(t *testing.T) {
 	an := &answer{
 		author: dialect.Author{Family: dialect.OpenAIChat, Model: "small-1"}, stop: dialect.StopToolCalls,
@@ -231,7 +231,10 @@ func TestHistoryBesideTheConversation(t *testing.T) {
 	if want := (port.AICredits{Known: true}); p.answer.usage.AICredits != want {
 		t.Errorf("the step used the credits %v, want %v", p.answer.usage.AICredits, want)
 	}
-	if want := map[core.Digest]int{{2}: 1}; !maps.Equal(p.used, want) {
+	if one, two := resultBody(&results[0]), resultBody(&results[1]); !one.GetAborted() || two.GetAborted() {
+		t.Errorf("the marks of the two results are %t and %t, want only the first", one.GetAborted(), two.GetAborted())
+	}
+	if want := map[core.Digest]int{{1}: 1, {2}: 1}; !maps.Equal(p.used, want) {
 		t.Errorf("the calls %v have used a yes, want %v", p.used, want)
 	}
 	if len(p.blocks) != 3 || p.waits() || p.totals.GetToolCalls() != 2 {

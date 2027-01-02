@@ -84,6 +84,44 @@ func TestNoRoomParksTheRun(t *testing.T) {
 	})
 }
 
+// A command that a person said yes to finds no room. When there is room it runs once and nobody is asked again; the next equal
+// command needs a yes of its own.
+func TestNoRoomKeepsTheYes(t *testing.T) {
+	inOfficeUntil(t, 5, time.Hour, func(o *office) func() {
+		o.add("a", 1)
+		o.host.Sandboxes.Full(time.Minute)
+		j := o.place(7200)
+		j.says(0, runs("asked"), runs("asked"))
+		var parks []core.ParkReason
+		// next waits for a park, notes it, and gives the run its place again.
+		next := func(then func()) {
+			o.after(j.is(core.RunRunning), 0, func() {
+				o.after(j.is(core.RunParked), time.Second, func() {
+					parks = append(parks, j.row().ParkReason)
+					then()
+				})
+			})
+		}
+		next(func() {
+			j.goOn()
+			next(func() {
+				if o.begun["asked"] != 0 {
+					t.Errorf("without room the command began %d times", o.begun["asked"])
+				}
+				o.host.Sandboxes.Room()
+				j.goOn()
+				next(func() {})
+			})
+		})
+		return func() {
+			want := []core.ParkReason{core.ParkApproval, core.ParkServiceDown, core.ParkApproval}
+			if !slices.Equal(parks, want) || o.begun["asked"] != 1 {
+				t.Errorf("the run parked for %v, and the command began %d times", parks, o.begun["asked"])
+			}
+		}
+	})
+}
+
 // A run that has to leave its machine before an act outside, and finds no room for the next sandbox, parks: the act has
 // no change row and does not happen until there is room.
 func TestNoRoomBeforeAnActOutside(t *testing.T) {

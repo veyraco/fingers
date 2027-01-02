@@ -74,6 +74,7 @@ A proposal stays here after it is decided; its state is kept in this table.
 | [proposal-FX-107-1.md](proposal-FX-107-1.md) | A field of the flags entry that says that a machine was replaced | Ordered with the job and applied by FX-107 |
 | [proposal-FX-110-1.md](proposal-FX-110-1.md) | A context for `port.Access.StillAllowed`, so that a host may wait inside it | Ordered with the job and applied by FX-110 |
 | [proposal-FX-211-1.md](proposal-FX-211-1.md) | Three answers of `port.Access.StillAllowed`, so that a host can say that it cannot tell | Ordered with the job and applied by FX-211 |
+| [proposal-FX-214-1.md](proposal-FX-214-1.md) | A yes carries its end (`port.Yes`), and a host gives it again after a service was away | Ordered with the job and applied by FX-214 |
 | [proposal-FX-108-1.md](proposal-FX-108-1.md) | A list of runs carries no job handle | Ordered with the job and applied by FX-108 |
 | [proposal-FX-164-1.md](proposal-FX-164-1.md) | The switches `no_max_output`, `no_cache_retention` and `tools_as_namespaces` in the model record of `port/pool.go` | Applied by FX-164, to be confirmed |
 | [proposal-FX-171-1.md](proposal-FX-171-1.md) | A deviation: no tool call runs after a limit of the run | Open |

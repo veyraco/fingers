@@ -3,6 +3,7 @@ package toolcall
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/veyraco/fingers/core"
 )
@@ -26,7 +27,11 @@ func (b *batch) schedule(ctx context.Context) error {
 			}
 			i++
 		}
-		if err := b.group(ctx, group); err != nil || b.verdict != Continue {
+		err := b.group(ctx, group)
+		for _, it := range group {
+			b.ended(it)
+		}
+		if err != nil || b.verdict != Continue {
 			return err
 		}
 	}
@@ -72,14 +77,9 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 			}
 			it.result = failure(refusal, nil)
 			it.result.EndRun = endRun
-			if it.row == core.ChangePlanned {
-				state := core.ChangeRefused
-				if it.Plan.Sandbox && it.Key.Epoch != b.fence.Epoch {
-					state = core.ChangeUnknown // the copy that planned the command may have sent it
-				}
-				if err := b.settle(ctx, it, state); err != nil || b.verdict != Continue {
-					return err
-				}
+			b.d.useYes(it.Plan.Digest) // see ended
+			if err := b.settleRefused(ctx, it); err != nil || b.verdict != Continue {
+				return err
 			}
 		}
 	}
@@ -92,6 +92,7 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 	if i < len(allowed) {
 		allowed, asks = allowed[:i], allowed[i]
 	}
+	allowed = slices.DeleteFunc(slices.Clone(allowed), func(it *item) bool { return it.result != nil }) // see held
 	if len(allowed) == 0 && asks == nil {
 		return nil
 	}
@@ -115,6 +116,18 @@ func (b *batch) group(ctx context.Context, group []*item) error {
 		b.end(NeedApproval, asks.at)
 	}
 	return nil
+}
+
+// settleRefused closes the row of a call that is refused before it started.
+func (b *batch) settleRefused(ctx context.Context, it *item) error {
+	if it.row != core.ChangePlanned {
+		return nil
+	}
+	state := core.ChangeRefused
+	if it.Plan.Sandbox && it.Key.Epoch != b.fence.Epoch {
+		state = core.ChangeUnknown // the copy that planned the command may have sent it
+	}
+	return b.settle(ctx, it, state)
 }
 
 // stop ends the schedule at the first call of a group that has no result.
@@ -147,7 +160,8 @@ func (b *batch) reads(ctx context.Context, calls []*item) error {
 	for next < len(calls) || running > 0 {
 		for refused == nil && b.verdict == Continue && next < len(calls) && running < b.limits.ParallelReads {
 			it := calls[next]
-			if refused = b.starts(ctx, it); refused != nil {
+			var begins bool
+			if begins, refused = b.starts(ctx, it); !begins {
 				break
 			}
 			b.d.RT.Go("toolcall/read", func() {
@@ -180,7 +194,7 @@ func (b *batch) reads(ctx context.Context, calls []*item) error {
 // writes for each of those calls (Deps.Script). After a stop the call has no result.
 func (b *batch) script(ctx context.Context, calls []*item) error {
 	it := calls[0]
-	if err := b.starts(ctx, it); err != nil {
+	if begins, err := b.starts(ctx, it); !begins {
 		return err
 	}
 	if b.d.Script == nil {

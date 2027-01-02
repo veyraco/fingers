@@ -74,7 +74,7 @@ type installation struct {
 	copies []*engineCopy
 	jobs   []*job
 	of     map[core.RunID]*job
-	yes    map[core.RunID][]core.Digest // what people approved since the run parked
+	yes    map[core.RunID][]port.Yes // what people approved since the run parked
 	asked  []question
 	left   []*handOver
 	began  []call // the tool calls, reading ones and commands of the sandbox too, as they reached their other side
@@ -141,7 +141,7 @@ func install(w *kernel.World, s setup) *installation {
 	clock, store := w.Runtime("host"), w.Runtime("store")
 	in := &installation{
 		setup: s, w: w, db: statemem.New(store, s.shards), kept: journalmem.New(store), ids: core.NewIDs(clock), org: core.OrgID{1},
-		claims: checkers.NewClaims(), files: checkers.NewFiles(), of: map[core.RunID]*job{}, yes: map[core.RunID][]core.Digest{},
+		claims: checkers.NewClaims(), files: checkers.NewFiles(), of: map[core.RunID]*job{}, yes: map[core.RunID][]port.Yes{},
 		looks: map[string]int{},
 	}
 	in.claims.Intervals = in.db.Intervals
@@ -427,7 +427,7 @@ func (orders) Message(context.Context, port.RunContext) ([]dialect.ContentPart, 
 
 type people struct{ in *installation }
 
-func (p people) Approved(_ context.Context, rc port.RunContext) ([]core.Digest, error) {
+func (p people) Approved(_ context.Context, rc port.RunContext) ([]port.Yes, error) {
 	return p.in.yes[rc.Run], nil
 }
 

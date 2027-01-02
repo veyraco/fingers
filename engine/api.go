@@ -191,8 +191,8 @@ type Lifecycle interface {
 	Settle(ctx context.Context, f core.Fence, row runstate.RunRow, entries []journal.Entry) (settled bool, err error)
 	// Resume is called when a run goes on whose conversation was read from the journal, before the next step: a parked run
 	// that has its place again, and a run that was taken over from another copy. A yes, of a person or of the host, comes
-	// in here (Run.Approve). After a takeover a yes counts only as often as its digest is not that of a call that got its
-	// result since the run parked last (GR667).
+	// in here (Run.Approve). A yes counts only as often as its digest is not that of a call that got its result since the
+	// run parked last for another reason than core.ParkServiceDown, or since it began (GR667).
 	Resume(ctx context.Context, r Run) error
 	// Finish is called when the model says that it is done. Continue sends it back to work, normally after Run.Inject. Before
 	// Finish writes that the run ends or parks it gives the sandbox back (SandboxSession.Release), so that what it writes can

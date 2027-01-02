@@ -267,11 +267,11 @@ func TestFaultyCheck(t *testing.T) {
 }
 
 // yes gives each approval once.
-type yes struct{ digests []core.Digest }
+type yes struct{ given []port.Yes }
 
-func (y *yes) Approved(context.Context, port.RunContext) ([]core.Digest, error) {
-	out := y.digests
-	y.digests = nil
+func (y *yes) Approved(context.Context, port.RunContext) ([]port.Yes, error) {
+	out := y.given
+	y.given = nil
 	return out, nil
 }
 
@@ -301,7 +301,7 @@ func TestParkForApproval(t *testing.T) {
 						t.Errorf("the journal of the parked run is %s", got)
 					}
 					r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: digest("setprice", "a")})
-					answers.digests = []core.Digest{digest("setprice", "a")}
+					answers.given = []port.Yes{{Digest: digest("setprice", "a")}}
 					j.resume()
 				})
 				return func() {
@@ -317,6 +317,69 @@ func TestParkForApproval(t *testing.T) {
 					}
 					if !strings.Contains(r.lastRequest(), "Take the blue ones.") || len(r.host.Owner.Changes()) != 1 {
 						t.Error("the model never read the message, or the change was not made once")
+					}
+				}
+			})
+		})
+	}
+}
+
+// endless is a life cycle whose runs cannot hold the end of a yes: they are no engine.YesRun.
+type endless struct{ engine.Lifecycle }
+
+func (l endless) Resume(ctx context.Context, r engine.Run) error {
+	return l.Lifecycle.Resume(ctx, struct{ engine.Run }{r})
+}
+
+// The yes of a person comes back from the host after a service was away, with its end, and the call runs once (GR667). A run that
+// cannot hold the end gets only a yes without one.
+func TestAYesComesBackAfterAService(t *testing.T) {
+	for name, c := range map[string]struct {
+		lives time.Duration // 0: the yes has no end
+		old   bool          // the run cannot hold an end
+		made  int
+	}{
+		"no end":                         {made: 1},
+		"an end to come":                 {lives: 20 * time.Minute, made: 1},
+		"an end that came":               {lives: 30 * time.Second},
+		"no end, and a run without ends": {old: true, made: 1},
+		"an end, and a run without ends": {lives: 20 * time.Minute, old: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 40*time.Minute, []fake.Tool{asks()}, func(r *rig) func() {
+				list := fake.NewApprovals()
+				r.approvals = list
+				if c.old {
+					r.wrap = func(l engine.Lifecycle) engine.Lifecycle { return endless{l} }
+				}
+				r.add("a", 1)
+				j := r.place(core.LoopEngine, nil)
+				check(r.host.Proofs.Set("done", proved(core.ProofOutsideEvent, "the reply")))
+				check(r.script.Add(r.says("setprice>a"), r.says(allDone)))
+				r.when(j.is(core.RunParked), time.Minute, func() {
+					list.Parked(j.rc.Org, j.rc.Run, j.row().ParkReason)
+					yes := port.Yes{Digest: digest("setprice", "a")}
+					if c.lives > 0 {
+						yes.Until = r.w.Runtime("test").Now().Add(c.lives)
+					}
+					list.Say(j.rc, yes)
+					r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: yes.Digest})
+					r.host.Access.Force(port.RightsNotKnown)
+					j.resume()
+					r.when(j.is(core.RunParked), time.Minute, func() {
+						list.Parked(j.rc.Org, j.rc.Run, j.row().ParkReason)
+						r.host.Access.Unforce()
+						j.resume()
+					})
+				})
+				return func() {
+					var why []core.ParkReason
+					for _, p := range r.parks {
+						why = append(why, p.Reason)
+					}
+					want := []core.ParkReason{core.ParkApproval, core.ParkServiceDown, core.ParkApproval}[:3-c.made]
+					if made := len(r.host.Owner.Changes()); made != c.made || !slices.Equal(why, want) {
+						t.Errorf("%d changes were made, want %d; the run parked for %v, want %v", made, c.made, why, want)
 					}
 				}
 			})

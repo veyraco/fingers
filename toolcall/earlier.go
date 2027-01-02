@@ -123,12 +123,20 @@ func (b *batch) need(it *item) port.ApprovalNeed {
 // held a call for can be over when the call is planned again, and a yes that stayed behind would let a later equal call
 // pass without anybody (U18).
 //
+// A call that needs a yes and is not planned as its entry says gets an error result here (Deps.Entered).
+//
 // The verdict is another one than Continue when a stop came while the owner of an earlier payment was asked.
 func (b *batch) held(ctx context.Context, calls []*item) (int, error) {
 	reserved := map[core.Digest]int{}
 	for i, it := range calls {
 		digest := it.Plan.Digest
-		if reserved[digest] < b.d.approved[digest] {
+		if reserved[digest] < b.d.yeses(digest) {
+			if b.replanned(it) {
+				if err := b.refuse(ctx, it); err != nil || b.verdict != Continue {
+					return i, err
+				}
+				continue
+			}
 			reserved[digest]++
 			it.approved = true
 			continue
@@ -140,11 +148,42 @@ func (b *batch) held(ctx context.Context, calls []*item) (int, error) {
 		if it.payment = len(it.behind) > 0; !it.payment {
 			it.behind = b.sameTarget(it)
 		}
-		if it.waits = b.need(it); it.waits != port.ApprovalNone {
+		if it.waits = b.need(it); it.waits == port.ApprovalNone {
+			continue
+		}
+		if !b.replanned(it) {
 			return i, nil
+		}
+		if err := b.refuse(ctx, it); err != nil || b.verdict != Continue {
+			return i, err
 		}
 	}
 	return len(calls), nil
+}
+
+// replanned reports whether the plan of a call is another one than the journal holds for it (Deps.Entered).
+func (b *batch) replanned(it *item) bool {
+	return b.d.Entered != nil && b.d.Entered(it.Call.Number) != it.Plan.Digest
+}
+
+// outdated uses up the yeses for the calls that are planned now with another digest than their entries have, or that get no
+// plan any more. The copy before may have begun such a call on that yes, and the journal counts it for the result (GR667).
+func (b *batch) outdated() {
+	if b.d.Entered == nil {
+		return
+	}
+	for _, it := range b.items {
+		if entered := b.d.Entered(it.Call.Number); entered != it.Plan.Digest {
+			b.d.UseUp(entered)
+		}
+	}
+}
+
+// refuse gives a call that is not planned as its entry says its error result. The yes for its plan stays: no call started on
+// it. That for the digest of its entry is used up by outdated.
+func (b *batch) refuse(ctx context.Context, it *item) error {
+	it.result = internalError(it.Plan.Tool, errors.New("toolcall: the call needs a yes and is planned with another digest than its entry has"))
+	return b.settleRefused(ctx, it)
 }
 
 // unrepeated returns the payments of earlier attempts that hold back a call that moves money, newest first: those of the whole
@@ -276,18 +315,40 @@ func quoted(target string) string {
 
 // starts asks whether a call may start (Deps.Start) and uses up the yes that is reserved for it. It is the last thing before
 // the call is handed to its tool, so a call that a stop or a no of Deps.Start held back keeps its yes. After an error the call
-// must not start.
-func (b *batch) starts(ctx context.Context, it *item) error {
+// must not start, and neither when it reports false: then the verdict says why.
+//
+// Deps.Start may take long. When the yes came to its end meanwhile, the call is looked at again as one without a yes.
+func (b *batch) starts(ctx context.Context, it *item) (bool, error) {
 	if b.d.Start != nil {
 		if err := b.d.Start(ctx, it.Planned); err != nil {
-			return err
+			return false, err
 		}
 	}
-	if it.approved {
-		b.d.approved[it.Plan.Digest]--
+	if !it.approved {
+		return true, nil
+	}
+	it.approved = false
+	if b.d.useYes(it.Plan.Digest) {
+		return true, nil
+	}
+	free, err := b.held(ctx, []*item{it})
+	switch {
+	case err != nil || b.verdict != Continue:
+		return false, err
+	case free == 0:
+		b.end(NeedApproval, it.at)
+		return false, nil
+	}
+	return b.starts(ctx, it)
+}
+
+// ended uses up the yes of a call that got its result without having started: one that was refused, or that got the result
+// of an earlier change. The journal counts a yes for its result as for any other, so no later call may pass on it (GR667).
+func (b *batch) ended(it *item) {
+	if it.result != nil && it.approved {
+		b.d.useYes(it.Plan.Digest)
 		it.approved = false
 	}
-	return nil
 }
 
 // sameTarget returns the changes of earlier attempts to the outside target of a call, newest first (FG58).

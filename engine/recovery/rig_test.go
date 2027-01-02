@@ -82,7 +82,7 @@ type rig struct {
 	late   int                   // calls whose key was closed before they arrived
 	inBox  int                   // commands that began in a sandbox
 	wrong  bool                  // the tool gateway was asked about the key of a command
-	yes    map[core.RunID][]core.Digest
+	yes    map[core.RunID][]port.Yes
 	calls  int
 }
 
@@ -118,7 +118,7 @@ func newRig(w *kernel.World, tools ...fake.Tool) *rig {
 	r := &rig{
 		w: w, org: core.OrgID{1}, db: statemem.New(w.Runtime("store"), shards), ids: core.NewIDs(clock),
 		kept: journalmem.New(w.Runtime("store")), of: map[core.RunID]*job{}, grants: map[core.RunShard][]taken{},
-		closed: map[core.ToolKey]bool{}, yes: map[core.RunID][]core.Digest{},
+		closed: map[core.ToolKey]bool{}, yes: map[core.RunID][]port.Yes{},
 	}
 	r.host = must(fake.NewHost(clock, mind{r}, tools...))
 	check(r.host.Proofs.Set("done", port.ProofResult{
@@ -407,7 +407,7 @@ func (orders) Message(context.Context, port.RunContext) ([]dialect.ContentPart, 
 // people remember what they said yes to since the run parked.
 type people struct{ r *rig }
 
-func (p people) Approved(_ context.Context, rc port.RunContext) ([]core.Digest, error) {
+func (p people) Approved(_ context.Context, rc port.RunContext) ([]port.Yes, error) {
 	return p.r.yes[rc.Run], nil
 }
 
@@ -535,7 +535,7 @@ func (j *job) approve(digest core.Digest) {
 	rc := j.rc
 	rc.Run = j.run()
 	j.r.host.Tools.Approve(rc, port.ToolPlan{Digest: digest})
-	j.r.yes[rc.Run] = []core.Digest{digest}
+	j.r.yes[rc.Run] = []port.Yes{{Digest: digest}}
 	j.resume()
 }
 

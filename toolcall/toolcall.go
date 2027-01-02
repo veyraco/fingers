@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
+	"time"
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/port"
@@ -91,8 +93,14 @@ type Deps struct {
 	// calls that act outside with that text: they get no row and nothing runs.
 	Outside func() (need func(ctx context.Context) (refusal string, err error))
 
+	// Entered returns the digest under which the journal holds the call with a number of this turn, and zero for one that
+	// had no plan when its entry was written. Who takes the run over reads from that digest which yes the call used (GR667).
+	// So a call that needs a yes and is planned now with another digest, as after a change of the program, does not run: it
+	// gets an error result, and the model makes it anew. It is asked after WriteAnswer. A nil Entered checks nothing.
+	Entered func(number uint16) core.Digest
+
 	repeats  repeats
-	approved map[core.Digest]int // the yeses that no call has used
+	approved map[core.Digest][]time.Time // the ends of the yeses that no call has used, the first to end in front (ApproveUntil)
 	earlier  earlierChanges
 }
 
@@ -109,7 +117,7 @@ func (d *Deps) Nested() *Deps {
 	limits.RepeatWarning, limits.RepeatStop = math.MaxInt32, math.MaxInt32
 	return &Deps{
 		RT: d.RT, Tools: d.Tools, State: d.State, Limits: limits, Flags: d.Flags, Stopped: d.Stopped, earlier: d.earlier,
-		approved: d.approved, Outside: d.Outside,
+		approved: d.approved, Outside: d.Outside, Entered: d.Entered,
 	}
 }
 
@@ -117,13 +125,72 @@ func (d *Deps) Nested() *Deps {
 // it holds (S-101). One digest is one yes, and one yes covers one call: it is used up when a call with that digest
 // starts, and the next equal call asks again. The plan of an approved call can still say that it waits, so the caller has
 // to say that the yes was given before it runs the calls again.
+//
+// A call that gets a result without having started uses its yes up too: the journal counts a yes for every result, and the
+// run must not know of more yeses than the copy that takes it over (GR667).
 func (d *Deps) Approve(digests ...core.Digest) {
+	yeses := make([]port.Yes, len(digests))
+	for i, digest := range digests {
+		yeses[i].Digest = digest
+	}
+	d.ApproveUntil(yeses...)
+}
+
+// ApproveUntil is Approve for yeses that have an end. A yes whose end has come lets no call start, also when the end comes
+// while the call waits for Deps.Start: the call then asks again.
+func (d *Deps) ApproveUntil(yeses ...port.Yes) {
 	if d.approved == nil {
-		d.approved = map[core.Digest]int{}
+		d.approved = map[core.Digest][]time.Time{}
 	}
+	for _, yes := range yeses {
+		ends := append(d.approved[yes.Digest], yes.Until)
+		slices.SortStableFunc(ends, EndsFirst)
+		d.approved[yes.Digest] = ends
+	}
+}
+
+// EndsFirst orders the ends of yeses (port.Yes.Until): the one that ends first stands in front, and one without an end at
+// the back.
+func EndsFirst(a, b time.Time) int {
+	switch {
+	case a.IsZero() && b.IsZero():
+		return 0
+	case a.IsZero():
+		return 1
+	case b.IsZero():
+		return -1
+	}
+	return a.Compare(b)
+}
+
+// UseUp uses up one yes for each of these digests, as far as there are any. It is for calls of which the journal does not
+// say whether they started, and that nobody runs again: then their yes counts as used (GR667).
+func (d *Deps) UseUp(digests ...core.Digest) {
 	for _, digest := range digests {
-		d.approved[digest]++
+		d.useYes(digest)
 	}
+}
+
+// yeses returns how many yeses there are for calls with a digest. One whose end has come is none and is forgotten.
+func (d *Deps) yeses(digest core.Digest) int {
+	ends := d.approved[digest]
+	over := 0
+	for over < len(ends) && !ends[over].IsZero() && !d.RT.Now().Before(ends[over]) {
+		over++
+	}
+	if over > 0 {
+		d.approved[digest] = ends[over:]
+	}
+	return len(ends) - over
+}
+
+// useYes uses up the yes for a digest that ends first, and reports whether there was one.
+func (d *Deps) useYes(digest core.Digest) bool {
+	if d.yeses(digest) == 0 {
+		return false
+	}
+	d.approved[digest] = d.approved[digest][1:]
+	return true
 }
 
 // Planned is one call with its plan and its key (FG32). Call is what the model wrote; Plan has the arguments that count.
@@ -230,6 +297,7 @@ func (d *Deps) Run(
 		err = b.write(ctx)
 	}
 	if err == nil && b.verdict == Continue {
+		b.outdated()
 		err = b.schedule(ctx)
 	}
 	return b.outcome(), err
