@@ -66,7 +66,7 @@ type setup struct {
 	missing  []string // what the first check of the result finds
 	pictures int      // the bytes of the picture that "shot" returns; 0: there is no such tool, and the order has none
 
-	settings *port.RunSettings // the run settings of the manifest
+	settings *port.RunSettings                                 // the run settings of the manifest
 	hook     func(engine.ContextControl) engine.ContextControl // stands between the engine and the compaction
 }
 
