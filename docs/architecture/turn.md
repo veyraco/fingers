@@ -284,7 +284,8 @@ One `toolcall.Deps` lives for as long as the copy has the run, so one yes lets o
 starts takes it, also when its new plan waits for nothing any more, for example because the connection is back, so a yes
 is not left over when the call that it was for has started. A call that gets a result without having started takes it too:
 one that a hook refuses, and one that gets the result of an earlier change. A call that a stop, a no or a wait for a service
-held back has no result and leaves its yes.
+held back has no result and leaves its yes. The result that the engine writes for it after a stop counts in the journal as every
+result does, see below.
 
 ### How long a yes counts
 
@@ -296,7 +297,7 @@ are used: never from memory, because another copy may have used them.
 | In the journal, since the park that began the count | What it says about the yes for that digest |
 | --- | --- |
 | A result of the call, whatever it says | Used |
-| A result that says the call did not run (`aborted`) | Not used |
+| A result that the engine wrote because the call was left without one (`aborted`) | Used: the call may have been sent, and the journal does not say whether it was |
 | The call without a result | Not used by another: this call is the first that runs again, and the yes is its own. A change that had begun is settled first and has its result then |
 | A question of a script with its result, or without one when its `script__run` has one | Used: nobody can tell whether the question had begun |
 | A question that was planned anew with another digest | Used |

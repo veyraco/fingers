@@ -653,9 +653,7 @@ func (p *past) scriptChanges(m *journalv1.ScriptCalls) {
 		}
 		status := port.ToolStatus(r.GetStatus())
 		// As for a call of the model (past.answered): one yes lets one call pass, also after a takeover.
-		if !r.GetAborted() {
-			p.useOf(q)
-		}
+		p.useOf(q)
 		if !q.lost && questionChanged(q.effect, status, r.GetReused()) {
 			p.totals.Changes++
 		}
@@ -751,17 +749,13 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 		if call == nil || p.answer.have[number] {
 			return b, fmt.Errorf("a result for call %d, which waits for none", number)
 		}
-		// Only the mark says that the engine wrote the result, never its text: a tool may answer with the same words, and its
-		// call ran (CallResult.aborted). An entry from before the mark counts as the answer of a tool: then a person may be
-		// asked once more, and no yes counts twice.
-		if r.GetAborted() {
-			p.answer.have[number] = true // it did not run and used no yes; a call that is asked for in its place needs it
-			p.scriptOver(number)
-		} else {
-			p.answered(number, call)
-			if digest := call.GetDigest(); r.GetReused() && len(digest) == len(core.Digest{}) {
-				p.repeated = append(p.repeated, core.Digest(digest))
-			}
+		// An aborted call uses its yes as every other one: the engine writes that result for each call that a stop or an error
+		// left without one, also when the call was sent (batch.tell), and the journal does not say which of the two it was. A
+		// call that a stop met before it began surely never started, but no run goes on after a stop, so there is no exception.
+		// Only the mark says that the engine wrote the result, never its text: a tool may answer with the same words.
+		p.answered(number, call)
+		if digest := call.GetDigest(); r.GetReused() && !r.GetAborted() && len(digest) == len(core.Digest{}) {
+			p.repeated = append(p.repeated, core.Digest(digest))
 		}
 		if questionChanged(core.EffectKind(call.GetEffect()), port.ToolStatus(r.GetStatus()), r.GetReused()) {
 			p.totals.Changes++

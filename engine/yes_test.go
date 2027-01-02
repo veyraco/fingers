@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"maps"
 	"slices"
 	"testing"
@@ -95,6 +96,138 @@ func TestAYesOutlivesAServiceThatIsAway(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A script asks the same thing twice, a person says yes once, and the first question gets its result from the next holder and
+// not from its call: because the copy died around the change, or because a person says that it was not made. The question has
+// used the yes, so the second one asks again.
+func TestAYesLetsOneQuestionOfAScriptPass(t *testing.T) {
+	pay := tool("pay", core.EffectNotRepeatable, 0)
+	pay.Scope, pay.AskPerson = core.ScopeOutside, true
+	for name, c := range map[string]struct {
+		tool fake.Tool
+		kill string // the point at which the copy dies after the service is back; without one a person says: not made
+		made []string
+	}{
+		"the copy dies before the change":    {tool: asks(), kill: "toolcall/start", made: []string{"a"}},
+		"the copy dies behind the change":    {tool: asks(), kill: "tools/Execute/answer", made: []string{"a"}},
+		"the copy dies before the result":    {tool: asks(), kill: "toolcall/ended", made: []string{"a"}},
+		"a person says that it was not made": {tool: pay},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, 3, 3*time.Hour, []fake.Tool{scripted(), c.tool}, func(r *rig) func() {
+				name := c.tool.Def.Name
+				j, yes := r.saysYes(digest(name, "a"))
+				r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+					one := printed(ask(question(name, "a")))
+					return one + printed(ask(question(name, "a"))), ""
+				}
+				check(r.script.Add(r.runs([]string{name}, "try"), r.says(allDone)))
+				want := []core.ParkReason{core.ParkApproval, core.ParkServiceDown, core.ParkApproval}
+				if c.kill == "" {
+					r.host.Owner.Silence(name, fake.SilentUnchanged)
+					want = slices.Insert(want, 2, core.ParkChangeUnknown)
+				}
+				rt := r.w.Runtime("test")
+				rt.Go("platform", func() {
+					yes(rt)
+					if c.kill != "" {
+						r.w.OnPoint("a", c.kill, kernel.KillHere())
+					}
+					j.placeWhenDue(rt)
+					if c.kill != "" {
+						r.takenOver(rt, digest(name, "a"))
+						return
+					}
+					j.untilParked(rt, 3)
+					j.parked(core.ParkChangeUnknown)
+					r.host.Owner.Silence(name, 0)
+					row := must(r.db.Connect(core.NewRuntime()).ChangesOfOrder(context.Background(), j.rc.Org, j.rc.Order))[0]
+					check(r.db.DecideChange(j.rc.Org, row.Key, false, ""))
+					j.resume()
+				})
+				return func() {
+					j.parked(core.ParkApproval)
+					if why := r.parkedFor(); !slices.Equal(why, want) || !maps.Equal(r.changes(), once(c.made)) {
+						t.Errorf("the run parked for %v, and the changes are %v", why, r.changes())
+					}
+				}
+			})
+		})
+	}
+}
+
+// A question that reads was begun with a yes when the copy died, and the script of the next holder does not ask it again. It
+// has used the yes: the equal call that the model makes then needs one of its own.
+func TestAQuestionThatIsNotAskedAgainUsesItsYes(t *testing.T) {
+	peek := tool("peek", core.EffectReads, 5*time.Second)
+	peek.AskPerson = true
+	play(t, 3, 3*time.Hour, []fake.Tool{scripted(), peek}, func(r *rig) func() {
+		j, yes := r.saysYes(digest("peek", "a"))
+		r.code["try"] = func(ask func(...port.ScriptQuestion) []port.ScriptAnswer) (string, string) {
+			if r.w.Killed("a") {
+				return "early", ""
+			}
+			return printed(ask(question("peek", "a"))), ""
+		}
+		check(r.script.Add(r.runs([]string{"peek"}, "try"), r.says("peek>a"), r.says(allDone)))
+		r.when("call peek", time.Second, func() { r.w.Kill("a") })
+		rt := r.w.Runtime("test")
+		rt.Go("platform", func() {
+			yes(rt)
+			j.placeWhenDue(rt)
+			r.takenOver(rt, digest("peek", "a"))
+		})
+		return func() {
+			j.parked(core.ParkApproval)
+			want := []core.ParkReason{core.ParkApproval, core.ParkServiceDown, core.ParkApproval}
+			if why, n := r.parkedFor(), r.count("call peek"); !slices.Equal(why, want) || n != 1 {
+				t.Errorf("the run parked for %v, and %d calls were made, want 1", why, n)
+			}
+		}
+	})
+}
+
+// saysYes places a run on the copy "a". The function it returns waits until the run asks a person, says yes to the call with this
+// digest, and comes back when the run is parked for a service that was away and is back. From then on the host gives the yes
+// at every resume, used or not.
+func (r *rig) saysYes(d core.Digest) (j *job, yes func(rt core.Runtime)) {
+	said := false
+	one := &proving{r: r, resumed: func(run Run) {
+		if said {
+			run.Approve(d)
+		}
+	}}
+	one.m = r.add("a", 1, Hooks{Lifecycle: one})
+	j = r.place(nil)
+	return j, func(rt core.Runtime) {
+		j.untilParked(rt, 1)
+		j.parked(core.ParkApproval)
+		said = true
+		r.host.Tools.Approve(j.rc, port.ToolPlan{Digest: d})
+		r.host.Access.Force(port.RightsNotKnown)
+		j.resume()
+		j.untilParked(rt, 2)
+		j.parked(core.ParkServiceDown)
+		r.host.Access.Unforce()
+	}
+}
+
+// takenOver waits until the copy "a" is dead and starts the copy "b", to which the host gives the same yes.
+func (r *rig) takenOver(rt core.Runtime, d core.Digest) {
+	for !r.w.Killed("a") {
+		rt.Sleep(time.Second)
+	}
+	two := &proving{r: r, resumed: func(run Run) { run.Approve(d) }}
+	two.m = r.add("b", 2, Hooks{Lifecycle: two})
+}
+
+// parkedFor returns why the runs of the rig parked, in order.
+func (r *rig) parkedFor() (why []core.ParkReason) {
+	for _, p := range r.parks {
+		why = append(why, p.Reason)
+	}
+	return why
 }
 
 // A yes behind a park for a service helps no other call, counts only until its end, and is the host's to give: without it the
@@ -235,6 +368,9 @@ func TestTheJournalTellsWhichYesIsUsed(t *testing.T) {
 		}}}
 	}
 	answer := &journalv1.ScriptCalls{Turn: 1, Parent: 1, Results: []*journalv1.CallResult{{Number: script.FirstNumber}}}
+	abortedAnswer := &journalv1.ScriptCalls{Turn: 1, Parent: 1, Results: []*journalv1.CallResult{{
+		Number: script.FirstNumber, Aborted: true,
+	}}}
 	type test struct {
 		entries []any
 		left    int // of two yeses for mine
@@ -242,12 +378,13 @@ func TestTheJournalTellsWhichYesIsUsed(t *testing.T) {
 	tests := map[string]test{
 		"no result":                       {[]any{called(mine)}, 2},
 		"a result":                        {[]any{called(mine), result}, 1},
-		"a call that did not run":         {[]any{called(mine), aborted}, 2},
+		"an aborted call":                 {[]any{called(mine), aborted}, 1},
 		"a result of another call":        {[]any{called(other), result}, 2},
 		"another park behind it":          {[]any{called(mine), result, park(core.ParkApproval, "")}, 2},
 		"a question":                      {[]any{called(other), question(mine)}, 2},
 		"a question with its result":      {[]any{called(other), question(mine), answer, result}, 1},
 		"a question that was left behind": {[]any{called(other), question(mine), result}, 1},
+		"an aborted question":             {[]any{called(other), question(mine), abortedAnswer}, 1},
 		"a question with two plans":       {[]any{called(other), question(mine), question(other)}, 1},
 	}
 	for _, note := range []string{NoteDefinitionsAway, NoteRightsUnknown, NoteNoRoomForSandbox, "the proof check does not answer", "", "a note of tomorrow"} {
