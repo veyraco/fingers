@@ -14,9 +14,10 @@ import (
 // This file is what the engine does for a sandbox call beside running it: it takes the wait for room for a sandbox out of
 // the run's clock, parks a run for which there is no room, and says how long one command may take.
 
-// noteNoRoom is the note of the park entry of a run for whose sandbox there was no room (port.ErrNoCapacity). The park has
-// the reason core.ParkServiceDown, which is used for other services too: the note tells its parks from theirs.
-const noteNoRoom = "there is no room for the sandbox of the run"
+// NoteNoRoomForSandbox is the note of the park entry of a run for whose sandbox there was no room (port.ErrNoCapacity).
+// The park has the reason core.ParkServiceDown, which is used for other services too: the note tells its parks from
+// theirs.
+const NoteNoRoomForSandbox = "there is no room for the sandbox of the run"
 
 // roomAllowed is the most that the time limit of one call leaves out for a wait for room: the 5 minutes of the wait and
 // the ask that began before their end (engine/sandbox/noroom.go).
@@ -88,7 +89,7 @@ func (a *actor) roomTime() time.Duration {
 }
 
 // roomDue returns when a run for which there was no room gets a place again: as for a service that is away.
-func (a *actor) roomDue() time.Time { return a.dueAfter(noteNoRoom) }
+func (a *actor) roomDue() time.Time { return a.dueAfter(NoteNoRoomForSandbox) }
 
 // noRoom looks at the error of a sandbox call or of an act before one. When it says that there is no room, the run parks:
 // the calls of the batch are cut off, and those without a result stay as they are, for whoever takes the run up again.
@@ -102,7 +103,7 @@ func (l *loop) noRoom(err error) {
 	}
 	b.mu.Lock()
 	if b.fault == nil {
-		b.fault = &ending{park: core.ParkServiceDown, note: noteNoRoom}
+		b.fault = &ending{park: core.ParkServiceDown, note: NoteNoRoomForSandbox}
 	}
 	b.mu.Unlock()
 	b.cancel()
