@@ -3,6 +3,7 @@ package port
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/veyraco/fingers/core"
 )
@@ -12,13 +13,26 @@ import (
 // it is another error.
 var ErrSandboxGone = errors.New("port: the sandbox is gone")
 
+// ErrNoCapacity says that the broker has no room for a sandbox now (FG38). SandboxBroker.Bind returns it by value,
+// possibly wrapped, and only when it opened nothing. The broker gives one answer for one call and keeps no wait of its own:
+// the engine asks again by itself, after RetryAfter, until 5 minutes have passed since the first refusal, and then parks the
+// run as it does for a service that is away. The time of that wait does not count against the run.
+type ErrNoCapacity struct {
+	RetryAfter time.Duration // when to ask again; zero: not said
+}
+
+// Error implements error.
+func (e ErrNoCapacity) Error() string {
+	return "port: no room for a sandbox, retry after " + e.RetryAfter.String()
+}
+
 // SandboxBroker gives runs their sandboxes (FG2, FG38 to FG40, S-071, FG51). A sandbox
 // is opened only when a run calls a sandbox tool for the first time, belongs to one run
 // and is never given to another. docs/architecture/sandbox.md has the rules the other
 // side must keep.
 type SandboxBroker interface {
 	// Bind gives the run a sandbox; restoreFrom names saved files to start from, or
-	// is empty. mayStartAgain says that everything the run does in the sandbox since its last
+	// is empty. Without room for a sandbox it returns ErrNoCapacity. mayStartAgain says that everything the run does in the sandbox since its last
 	// save can be done a second time without an effect outside, so the broker may put the sandbox
 	// on a machine that the host may take back (SandboxRef.Spare). Only a SpareSandboxBroker is
 	// called with it set, and a broker may always ignore it.

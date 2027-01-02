@@ -242,7 +242,7 @@ func (b *box) repeat(ctx, work context.Context) error {
 		b.mu.Unlock()
 		var result port.ToolResult
 		err = bounded(rt, asks, repeatLongest-(rt.Steady()-began), func(ctx context.Context) (err error) {
-			result, err = b.s.d.Broker.Exec(ctx, ref, call.Key, call.Plan)
+			result, err = b.s.d.Broker.Exec(ctx, ref, call.Key, b.timed(call.Plan))
 			return err
 		})
 		missed := end()

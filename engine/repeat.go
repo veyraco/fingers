@@ -171,6 +171,7 @@ func (a *actor) noteSpare(_ context.Context, note runstate.SpareRecord) error {
 	})
 	if err == nil {
 		a.spareUsed.Store(true)
+		a.repeating.Store(note.Repeating)
 	}
 	return unavailable(err)
 }

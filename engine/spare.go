@@ -80,6 +80,7 @@ func (a *actor) outside() func(context.Context) (string, error) {
 			return "", a.halt.err() // the wait was given up: no row, and nothing acts
 		}
 		if failed != nil {
+			a.loop.noRoom(failed)
 			return "", failed
 		}
 		if left {

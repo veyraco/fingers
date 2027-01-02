@@ -33,6 +33,31 @@ type Sandboxes struct {
 	takes  func(p port.ToolPlan) time.Duration
 	nextID int
 	spare  bool // a run that may start again gets a sandbox on a machine that the host may take back
+
+	full    *port.ErrNoCapacity // not nil: no sandbox is opened
+	refused int                 // how often none was opened for that
+}
+
+// Full makes the broker have no room from here on: Bind opens no sandbox and returns port.ErrNoCapacity with retryAfter
+// (FG38). A run that has an open sandbox keeps it. Room takes it back.
+func (b *Sandboxes) Full(retryAfter time.Duration) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.full = &port.ErrNoCapacity{RetryAfter: retryAfter}
+}
+
+// Room gives the broker room again.
+func (b *Sandboxes) Room() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.full = nil
+}
+
+// Refused returns how often Bind has had no room.
+func (b *Sandboxes) Refused() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.refused
 }
 
 // Spare makes the broker put the sandbox of a run that may start again on a machine that the host may take back. A new
@@ -271,6 +296,10 @@ func (b *Sandboxes) bind(rc port.RunContext, restoreFrom string, mayStartAgain b
 		if box.ref.Org == rc.Org && box.ref.Run == rc.Run && box.open {
 			return box.ref, nil
 		}
+	}
+	if b.full != nil {
+		b.refused++
+		return port.SandboxRef{}, *b.full
 	}
 	files := map[string][]byte{}
 	if restoreFrom != "" {

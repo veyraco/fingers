@@ -96,6 +96,10 @@ func played(ctx context.Context, t *testing.T, seed uint64, wrap func(rt core.Ru
 			run, err := ids.New()
 			return port.RunContext{Org: core.OrgID{15: 7}, Run: run}, err
 		},
+		Full: func() func() {
+			boxes.Full(time.Second)
+			return boxes.Room
+		},
 	}
 	var report *kits.Report
 	rt.Go("kit", func() {
@@ -111,7 +115,7 @@ func played(ctx context.Context, t *testing.T, seed uint64, wrap func(rt core.Ru
 	return *report
 }
 
-// The rules 1, 3, 5, 6, 8 and 9 of docs/architecture/sandbox.md hold for the broker of package fake, against which the engine is
+// The rules 1, 3, 5, 6, 8, 9 and 13 of docs/architecture/sandbox.md hold for the broker of package fake, against which the engine is
 // tested.
 func TestFakeBrokerPasses(t *testing.T) {
 	for seed := uint64(1); seed <= 30; seed++ {
@@ -188,6 +192,7 @@ type broken struct {
 	gone  map[string]int32           // the seconds of those
 	keys  map[core.ToolKey]core.ToolKey
 	count int
+	times map[core.ToolKey]time.Duration // the longest time of the command under a key
 }
 
 // The faults of a broker.
@@ -211,6 +216,8 @@ const (
 	hidesOutput    = "does not say where the whole output is"
 	losesOutput    = "does not save the whole outputs"
 	sparesAnyway   = "puts every sandbox on a machine that may be taken back"
+	judgesTime     = "counts the longest time of a call in the command"
+	saysFull       = "says in another way that it has no room"
 )
 
 func (b *broken) Bind(ctx context.Context, rc port.RunContext, restoreFrom string, may bool) (port.SandboxRef, error) {
@@ -242,6 +249,9 @@ func (b *broken) Bind(ctx context.Context, rc port.RunContext, restoreFrom strin
 	own := rc
 	own.Run = core.RunID{0: 1, 15: byte(b.count)}
 	ref, err := b.SandboxBroker.Bind(ctx, own, restoreFrom, may)
+	if err != nil && b.fault == saysFull {
+		err = errors.New("full")
+	}
 	if err != nil {
 		return ref, err
 	}
@@ -278,6 +288,12 @@ func (b *broken) Exec(ctx context.Context, sb port.SandboxRef, key core.ToolKey,
 	}
 	ref := b.real[sb.ID]
 	inner, known := b.keys[key]
+	if b.fault == judgesTime {
+		if before, was := b.times[key]; was && before != p.MaxTime {
+			return port.ToolResult{Status: port.ToolDigestMismatch, Label: port.LabelInside}, nil
+		}
+		b.times[key] = p.MaxTime
+	}
 	again := b.fault == runsAgain || b.fault == mixesCommands && !strings.Contains(string(p.Canonical), "sleep")
 	if !known || again && p.Tool == "bash" {
 		b.count++
@@ -333,6 +349,7 @@ func TestBrokenBrokersFail(t *testing.T) {
 			return &broken{
 				SandboxBroker: good, rt: rt, fault: fault, real: map[string]port.SandboxRef{}, of: map[core.RunID]string{},
 				last: map[core.RunID]string{}, gone: map[string]int32{}, keys: map[core.ToolKey]core.ToolKey{},
+				times: map[core.ToolKey]time.Duration{},
 			}
 		}
 	}
@@ -360,6 +377,8 @@ func TestBrokenBrokersFail(t *testing.T) {
 		{opensToAnswer, "what the broker holds"},
 		{hidesOutput, "the whole output"},
 		{losesOutput, "the whole output"},
+		{judgesTime, "another longest time for one command"},
+		{saysFull, noRoomCase},
 	} {
 		r := simulated(t, seed, wrap(f.fault))
 		if r.OK() || !slices.ContainsFunc(r.Findings, func(x kits.Finding) bool { return x.Case == f.found }) {

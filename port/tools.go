@@ -148,6 +148,12 @@ type ToolPlan struct {
 	// person. The owner of the tool says so; a gateway that does not know leaves it zero, and whatever is not core.MoneyNo
 	// counts as yes.
 	Counted core.Money
+	// MaxTime is the longest that this one call may take, read by SandboxBroker.Exec only (FG38, FG41). The engine sets it
+	// right before it sends the call: the time that the run has left, less the smaller of 60 s and a tenth of the limit
+	// that this time comes from, and at least 10 s. Zero means "not said": the run has no limit of time. It is no part of
+	// the call: Digest does not cover it, and the same call under the same key with another MaxTime is the same call. A
+	// broker takes the smallest of what the call asks for, its own limit and this.
+	MaxTime time.Duration
 }
 
 // ToolStatus is how a tool call ended (FG32, RC26).

@@ -65,8 +65,10 @@ func (c *call) alone() bool { return c.changes() || c.planned && c.plan.Plan.Scr
 // between it and the tools. It tells the events in the order of the scenarios, gives a running tool up two seconds after
 // a stop (DV-02), and gives every call one result.
 type batch struct {
-	door  *commandDoor // of the command that runs now, guarded by mu
-	fault error        // ends the run; set and read by the task of the run
+	door *commandDoor // of the command that runs now, guarded by mu
+	// fault ends the run. The task of the run sets it, and noRoom does under mu, also from the task of a reading call; the
+	// task of the run reads it after the calls have ended.
+	fault error
 
 	l     *loop
 	a     *answer
@@ -178,7 +180,12 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 			}
 			b.tell(aborted)
 			return nil, nil
-		case b.fault != nil && isEnding(b.fault): // of a call of the code of a command (scriptCalled)
+		case b.fault != nil && isEnding(b.fault): // of a call of the code of a command (scriptCalled), or noRoom
+			if e, ok := errors.AsType[*ending](b.fault); ok && e.note == noteNoRoom {
+				if h, ok := l.h.(interface{ roomDue() time.Time }); ok {
+					e.due = h.roomDue() // here, on the task of the run, which reads the journal
+				}
+			}
 			b.tell(nil)
 			return b.fault, nil
 		case b.fault != nil:
@@ -556,11 +563,16 @@ func (l *loop) hand(p port.ToolPlan, key core.ToolKey, do func(context.Context) 
 
 	l.h.starting(c.plan)
 	begun := l.rt.Steady()
-	// What a call of a sandbox waits because a machine was lost is not the tool's time (FG39).
+	// What a call of a sandbox waits because a machine was lost, or for room, is not the tool's time (FG38, FG39).
 	var lost func() time.Duration
-	if h, ok := l.h.(interface{ lossTime() time.Duration }); ok && p.Sandbox {
-		since := h.lossTime()
-		lost = func() time.Duration { return min(h.lossTime()-since, lossAllowed) }
+	if h, ok := l.h.(interface {
+		lossTime() time.Duration
+		roomTime() time.Duration
+	}); ok && p.Sandbox {
+		since, room := h.lossTime(), h.roomTime()
+		lost = func() time.Duration {
+			return min(h.lossTime()-since, lossAllowed) + min(h.roomTime()-room, roomAllowed)
+		}
 	}
 	spent := func() time.Duration {
 		took := l.rt.Steady() - begun

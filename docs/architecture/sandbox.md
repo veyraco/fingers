@@ -45,9 +45,15 @@ work there are the Rust library and tool host of this repository, which speak `t
     on and goes on working, `Save` and `Release` too, for as long as the step that runs in it takes. After the release
     `Bind` gives another sandbox. A sandbox that is leaving is given to no run that does not have it already.
 
-`Exec` with another command under a key that was used runs nothing and gives `ToolDigestMismatch`.
+13. A broker without room for a sandbox answers `Bind` with `port.ErrNoCapacity`, by value, and opens nothing. It gives one
+    answer for one call and keeps no wait of its own: it may say in `RetryAfter` when to ask again. A run that has an open
+    sandbox keeps it.
 
-A broker proves the rules 1, 3, 5, 6, 8 and 9 with the kit in `conformance/kits/sandbox`; see
+`Exec` with another command under a key that was used runs nothing and gives `ToolDigestMismatch`. The longest time of a
+call (`ToolPlan.MaxTime`) is no part of the command: the same command with another time is the same command. A broker
+takes the smallest of what the call asks for, its own limit and that time.
+
+A broker proves the rules 1, 3, 5, 6, 8, 9 and 13 with the kit in `conformance/kits/sandbox`; see
 [conformance/README.md](../../conformance/README.md). Of rule 4 the kit sees only that the next sandbox starts from the saved
 files. The rules 2 and 7 have no proof there. The Go package `tools/hostresult` turns an answer of the tool host into the result
 of the port, `full` included, so an adapter does not have to.
@@ -60,6 +66,14 @@ there are none, and `fingers-toolhost` sets none.
 
 - It opens a sandbox at the first call of a sandbox tool, not before. Calls that come at the same moment wait for the one
   sandbox.
+- When the broker has no room (`port.ErrNoCapacity`), it asks again by itself, after `RetryAfter`, until 5 minutes have
+  passed since the first refusal. The wait is not in the run's clock and not in the time limit of the call. A stop or a
+  loss of the run ends it at once. After the 5 minutes the run parks as for a service that is away, never fails, and the
+  call is made when the run has its place again. One exception: a command that may not run twice and may have run in a
+  sandbox that is gone is not left for later, because a park says that it was never sent; the model reads that it did not
+  run again, and a later call that finds no room is waited for anew.
+- Right before a command is sent, it sets `ToolPlan.MaxTime`: the time that the run has left, less the smaller of 60 s and a
+  tenth of the limit that ends first, and at least 10 s.
 - It saves the changed files at the end of a turn, and all files before it gives the sandbox back. The save of a turn goes
   on in the background: the next model step does not wait for it, the next command does. Which files are scratch and are
   not stored is the broker's to know.

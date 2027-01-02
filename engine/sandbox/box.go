@@ -12,6 +12,7 @@ import (
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/dialect"
 	"github.com/veyraco/fingers/engine"
+	"github.com/veyraco/fingers/engine/internal/halting"
 	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 	"github.com/veyraco/fingers/toolcall"
@@ -102,6 +103,16 @@ type box struct {
 	armed      uint64          // counts the timers; only the newest one counts
 	disarm     func() bool
 	ended      bool // the run stopped working here, and nothing shows yet that it came back; see back
+
+	// What follows serves a wait for room (noroom.go).
+	room      engine.SandboxRun // the run, when its clock can leave the wait out
+	halts     halting.Run       // the run, when it says at once that it is stopped or lost
+	refused   bool              // the broker had no room and has had none since; the steady clock may read 0, so a time cannot say it
+	refusedAt time.Duration     // when it first had none, on the steady clock
+	waiting   bool              // the box waits for room
+	waitFrom  time.Duration     // since when
+	waited    time.Duration     // how long it waited before that
+	charged   time.Duration     // of the whole: what the run was given
 }
 
 // meter is the time for which the run pays a sandbox (MT4). A sandbox that stays with the broker when its run parks or ends is
@@ -160,6 +171,8 @@ func (b *box) back(r engine.Run) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.rc, b.left, b.sent, b.ended = r.Context(), r.Left, r.SentBefore, false
+	b.room, _ = r.(engine.SandboxRun)
+	b.halts, _ = r.(halting.Run)
 	m, ok := r.(maybeSpare)
 	gives := b.s.gives()
 	if lost, is := r.(engine.LostWork); is && gives {
@@ -350,7 +363,7 @@ func (b *box) run(ctx context.Context, u use, key core.ToolKey, p port.ToolPlan,
 	failed := true // also after a panic of the broker
 	defer func() { b.leave(u, failed) }()
 	began := b.s.d.RT.Steady()
-	result, err = b.s.d.Broker.Exec(ctx, u.ref, key, p)
+	result, err = b.s.d.Broker.Exec(ctx, u.ref, key, b.timed(p))
 	failed = err != nil && ctx.Err() == nil
 	if err == nil {
 		result.Label = port.LabelOutsideContent // whatever the broker says: a job's code wrote it (FG51)
@@ -368,6 +381,17 @@ func (b *box) run(ctx context.Context, u use, key core.ToolKey, p port.ToolPlan,
 		b.mu.Unlock()
 	}
 	return result, err
+}
+
+// timed returns the plan as it is sent now: with the longest time that the command may take (port.ToolPlan.MaxTime).
+func (b *box) timed(p port.ToolPlan) port.ToolPlan {
+	b.mu.Lock()
+	run := b.room
+	b.mu.Unlock()
+	if run != nil {
+		p.MaxTime = run.MaxCallTime()
+	}
+	return p
 }
 
 // keepSteady is called when a sandbox that is not spare is lost. When calls changed files there after the stored ones,
@@ -584,19 +608,21 @@ func (b *box) droppedText() string {
 // ready opens or confirms the sandbox and gives its broker the flags. The caller has the turn. What it asks the broker for
 // is not cut off by the end of a call: a sandbox that was opened and that nobody knows would never be given back.
 func (b *box) ready(ctx, work context.Context) error {
-	return b.persist(ctx, work, func() error {
-		if err := b.open(work); err != nil {
-			return err
-		}
-		if err := b.tell(work); err != nil {
-			return err
-		}
-		return b.repeat(work, work)
+	return b.waitForRoom(ctx, work, func() error {
+		return b.persist(ctx, work, func() error {
+			if err := b.open(work); err != nil {
+				return err
+			}
+			if err := b.tell(work); err != nil {
+				return err
+			}
+			return b.repeat(work, work)
+		})
 	})
 }
 
 // persist calls fn until it succeeds, for tryFor and as long as the box works on the run. It ends at once with the error of
-// ctx when the call that waits for it has ended.
+// ctx when the call that waits for it has ended, and with a refusal for lack of room, which waitForRoom paces.
 func (b *box) persist(ctx, work context.Context, fn func() error) error {
 	rt := b.s.d.RT
 	until := rt.Steady() + tryFor
@@ -605,7 +631,7 @@ func (b *box) persist(ctx, work context.Context, fn func() error) error {
 		if ended := ctx.Err(); ended != nil {
 			return ended
 		}
-		if err == nil || work.Err() != nil || rt.Steady() >= until {
+		if err == nil || noRoom(err) || work.Err() != nil || rt.Steady() >= until {
 			return err
 		}
 		rt.Sleep(pause(try))
@@ -691,6 +717,7 @@ func (b *box) open(ctx context.Context) error {
 	}
 	b.mu.Lock()
 	rc, from, may := b.rc, b.checkpoint, b.may && !b.steady
+	asked := b.maybe
 	b.maybe = true
 	b.mu.Unlock()
 	var ref port.SandboxRef
@@ -698,13 +725,18 @@ func (b *box) open(ctx context.Context) error {
 		ref, err = b.s.d.Broker.Bind(ctx, rc, from, may)
 		return err
 	}); err != nil {
+		if noRoom(err) { // nothing was opened
+			b.mu.Lock()
+			b.maybe = asked
+			b.mu.Unlock()
+		}
 		return err
 	}
 	b.mu.Lock()
 	now := b.s.d.RT.Steady()
 	old, had, was, paid := b.ref, b.ref.ID != "", b.bound, b.meter
 	b.ref, b.bound, b.maybe, b.doubt = ref, true, false, false
-	b.selfGone = false
+	b.selfGone, b.refused = false, false
 	line, work := b.lineOwed && old.ID != ref.ID, b.runner
 	b.lineOwed = false
 	if was && old.ID == ref.ID {
@@ -982,7 +1014,7 @@ func (b *box) end(ctx context.Context) error {
 		b.mu.Unlock()
 		return nil
 	}
-	b.ended = true
+	b.ended, b.refused = true, false // a run that comes back is waited for anew
 	b.mu.Unlock()
 
 	rt := b.s.d.RT
