@@ -150,10 +150,10 @@ const (
 	ParkDefinitionUnreadable ParkReason = 21
 	// ParkConversationTooLong means the provider found the conversation too long, no model of the run made a summary of it
 	// and time alone does not change that. A summary that failed for a passing reason, such as a busy provider, is not this:
-	// that run parks as ParkProviderDown (engine.SummaryPassed). It
-	// names no due time, because waiting alone does not make a conversation shorter: whatever gives parked runs a place
-	// again by itself leaves a run with this reason alone. A person steers it, ends it or has the work done with another
-	// model, and a run that goes on asks for the summary anew.
+	// that run parks as ParkProviderDown (engine.SummaryPassed). ParkConversationTooLong names no due time, because waiting
+	// alone does not make a conversation shorter: whatever gives parked runs a place again by itself leaves a run with this
+	// reason alone. A person steers it, ends it or has the work done with another model, and a run that goes on asks for the
+	// summary anew.
 	ParkConversationTooLong ParkReason = 22
 )
 
