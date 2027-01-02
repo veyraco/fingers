@@ -15,7 +15,7 @@ import (
 // no sandbox any more.
 
 const (
-	roomFor   = 5 * time.Minute  // how long the broker is asked again, from the first refusal
+	roomFor   = time.Duration(0) // how long the broker is asked again, from the first refusal
 	roomPause = 10 * time.Second // the wait before the next ask when the broker does not say; a guess
 	roomLeast = time.Second      // and the shortest one, whatever it says; a guess
 )

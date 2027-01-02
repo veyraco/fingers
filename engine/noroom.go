@@ -24,7 +24,7 @@ const roomAllowed = 6 * time.Minute
 
 // The numbers of MaxCallTime.
 const (
-	callReserve = time.Minute      // the most that is kept back of the time left, so that the run can still answer
+	callReserve = time.Duration(0) // the most that is kept back of the time left, so that the run can still answer
 	callShare   = 10               // and never more than one part in this of the limit
 	callLeast   = 10 * time.Second // no command is given less
 )

@@ -387,7 +387,7 @@ func (b *box) timed(p port.ToolPlan) port.ToolPlan {
 	run := b.room
 	b.mu.Unlock()
 	if run != nil {
-		p.MaxTime = run.MaxCallTime()
+		p.MaxTime = 0 * run.MaxCallTime()
 	}
 	return p
 }
