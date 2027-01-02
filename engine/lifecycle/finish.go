@@ -157,7 +157,7 @@ func silentTries(entries []journal.Entry) (int, error) {
 		if core.ParkReason(park.GetReason()) != core.ParkServiceDown {
 			break
 		}
-		if note := park.GetNote(); note == engine.NoteDefinitionsAway || note == engine.NoteRightsUnknown {
+		if note := park.GetNote(); note == engine.NoteDefinitionsAway {
 			continue
 		}
 		n++

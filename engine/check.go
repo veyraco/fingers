@@ -84,10 +84,8 @@ func (a *actor) granted() error {
 	switch may {
 	case port.RightsAllowed:
 		return a.overSize()
-	case port.RightsRefused:
-		return parks(core.ParkNeedsApprovalAgain, why)
 	}
-	return parks(core.ParkServiceDown, NoteRightsUnknown)
+	return parks(core.ParkNeedsApprovalAgain, why)
 }
 
 // overSize is the reason to park of a run that grew above its approved size and has not waited for its quote yet.
