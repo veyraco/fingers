@@ -166,6 +166,9 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 		case noRoom(err):
 			// It may have run in the sandbox that is gone, and a park would say that it was never sent.
 			b.giveUp(c)
+			b.mu.Lock()
+			b.refused = false // the engine is not given this refusal, so a later call is waited for anew
+			b.mu.Unlock()
 			return dropped()
 		case err != nil && changes && !started && !sent && ctx.Err() == nil:
 			// Nothing ran, so nobody has to find out what became of the call.

@@ -71,7 +71,7 @@ there are none, and `fingers-toolhost` sets none.
   loss of the run ends it at once. After the 5 minutes the run parks as for a service that is away, never fails, and the
   call is made when the run has its place again. One exception: a command that may not run twice and may have run in a
   sandbox that is gone is not left for later, because a park says that it was never sent; the model reads that it did not
-  run again.
+  run again, and a later call that finds no room is waited for anew.
 - Right before a command is sent, it sets `ToolPlan.MaxTime`: the time that the run has left, less the smaller of 60 s and a
   tenth of the limit that ends first, and at least 10 s.
 - It saves the changed files at the end of a turn, and all files before it gives the sandbox back. The save of a turn goes
