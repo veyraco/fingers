@@ -1092,6 +1092,67 @@ func TestSummaryCameAfterABusyOne(t *testing.T) {
 	})
 }
 
+// askedTwice is a hook that, after the first conversation that is too long, asks the compaction about the same step once
+// more and keeps what it then met.
+type askedTwice struct {
+	engine.ContextControl
+	asked bool
+	met   error
+}
+
+func (h *askedTwice) OnModelError(ctx context.Context, r engine.ContextRun, err error, try int) (time.Duration, bool, error) {
+	wait, giveUp, met := h.ContextControl.OnModelError(ctx, r, err, try)
+	if _, long := errors.AsType[port.ErrTooLong](err); long && !h.asked {
+		h.asked = true
+		_, _, h.met = h.ContextControl.OnModelError(ctx, r, err, try+1)
+	}
+	return wait, giveUp, met
+}
+
+// A summary that a later model wrote ends the matter of the model that was busy before it: when the step is still too long
+// and no model fails in passing then, the compaction does not say that one did, which would park the run as a provider that
+// is away.
+func TestASummaryForgetsTheModelBeforeIt(t *testing.T) {
+	first, backup := fake.ModelOpenAI(), fake.ModelAnthropic()
+	var h *askedTwice
+	asked := map[port.ConnectionRef]int{}
+	in := setup{body: large, models: []port.ConnectionRef{first, backup}, hook: func(c engine.ContextControl) engine.ContextControl {
+		h = &askedTwice{ContextControl: c}
+		clear(asked)
+		return h
+	}}
+	play(t, 5*time.Minute, in, func(r *rig) {
+		long := false
+		r.model.refuse = func(q request) error {
+			switch {
+			case q.summary:
+				asked[q.Conn]++
+				if q.Conn == first {
+					return port.ErrBusy{RetryAfter: time.Hour}
+				}
+				if asked[q.Conn] > 1 {
+					return port.ErrProviderOff{}
+				}
+			case len(r.turns()) > 8 && !long:
+				long = true
+				return port.ErrTooLong{}
+			}
+			return nil
+		}
+		r.looks(8)
+		r.summarizes("Short.")
+		r.says("All is tidy.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFinished)
+		if asked[first] == 0 || asked[backup] == 0 || len(entries[*journalv1.Compacted](r, journal.KindCompacted)) != 1 {
+			t.Fatalf("the summary questions were %v", asked)
+		}
+		if h.met != nil {
+			t.Errorf("the second question met %v", h.met)
+		}
+	})
+}
+
 // When the provider refuses the request that a compaction has just made, nothing is left to summarize: the attempt ends
 // and no second summary is paid for.
 func TestTooLongAfterCompaction(t *testing.T) {
