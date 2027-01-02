@@ -325,6 +325,7 @@ func planDue(now, resets time.Time) time.Time {
 func (a *actor) heard(err error) {
 	busy, ok := errors.AsType[port.ErrBusy](err)
 	if !ok || busy.RetryAfter <= 0 {
+		delete(a.named, a.conn)
 		return
 	}
 	if a.named == nil {
