@@ -11,6 +11,7 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
 	"github.com/veyraco/fingers/runstate"
 )
 
