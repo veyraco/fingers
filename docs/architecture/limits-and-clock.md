@@ -253,6 +253,7 @@ These are the numbers of `engine/lifecycle`. How often a run goes back to the mo
 | Text in one frame of a run record | 1 MiB, guess | `recordFrame` in `journal` | A reader holds one frame in memory |
 | Pause between two tries | 100 ms, doubling up to 2 s, guess | `pauseFrom`, `pauseTo` | As in the engine |
 | Pause before a run whose definitions did not answer gets a place again | 1 min, doubling up to 1 h with each such park in a row, guess | `awayPauseFrom`, `awayPauseTo` in `engine` | The run holds no place meanwhile. These parks are no tries of the proof check |
+| Pause before a run whose rights could not be read gets a place again | 1 min, doubling up to 1 h with each such park in a row, guess | `awayPauseFrom`, `awayPauseTo` in `engine` | The run holds no place meanwhile. These parks are no tries of the proof check |
 | Closed runs that a copy packs side by side | 8, guess | `packAtOnce` | |
 | Longest try of one packing | 1 min, guess | `packCall` | |
 | How long a packing is tried again | 10 min, with pauses of 1 s doubling up to 30 s, guess | `packFor`, `packPauseFrom`, `packPauseTo` | Then a sweep packs it |

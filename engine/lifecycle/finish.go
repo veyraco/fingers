@@ -137,8 +137,8 @@ func (l *Lifecycle) waitForCheck(ctx context.Context, r engine.Run, entries []jo
 }
 
 // silentTries counts how often in a row the run was parked for a silent check: the park entries for that reason at the end
-// of the journal, with nothing but open entries between them. A park because the definitions were away is not one of them
-// and ends no row: it uses up nothing of the attempt.
+// of the journal, with nothing but open entries between them. A park because the definitions were away, or because the
+// rights of the run could not be read, is not one of them and ends no row: it uses up nothing of the attempt.
 func silentTries(entries []journal.Entry) (int, error) {
 	n := 0
 	for i := len(entries) - 1; i >= 0; i-- {
@@ -157,7 +157,7 @@ func silentTries(entries []journal.Entry) (int, error) {
 		if core.ParkReason(park.GetReason()) != core.ParkServiceDown {
 			break
 		}
-		if park.GetNote() == engine.NoteDefinitionsAway {
+		if note := park.GetNote(); note == engine.NoteDefinitionsAway || note == engine.NoteRightsUnknown {
 			continue
 		}
 		n++

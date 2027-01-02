@@ -21,6 +21,11 @@ import (
 // leaseLook is how often a run that waits for the lease of its copy looks again. No task can wait for a lease.
 const leaseLook = 250 * time.Millisecond
 
+// NoteRightsUnknown is the note of the park entry of a run whose rights the host could not tell (port.RightsNotKnown).
+// The park has the reason core.ParkServiceDown, which is used for other services too: the note tells its parks from
+// theirs. A life cycle that counts parks for a service of its own leaves these out.
+const NoteRightsUnknown = "the rights of the run cannot be read"
+
 // proved returns when the lease of the copy can be proved: before that no model call and no change starts (FG29).
 func (a *actor) proved() error {
 	for {
@@ -56,6 +61,11 @@ func (a *actor) allowed() error {
 // The emergency stop lies in memory. The host may wait before it answers about the access (askRights), so the stop is looked at
 // again after it. An emergency stop goes first when both hold.
 //
+// Only port.RightsAllowed lets the run go on. port.RightsRefused parks it for a person. Every other answer, the zero
+// value and a number without a name among them, says that nobody can tell: the run parks for the service
+// (NoteRightsUnknown) with a due time, which settle sets on the task of the run, and no person is asked. The run that
+// has a place again asks before its first step.
+//
 // Here the run that grew above its approved size stops too (journal.SignalSizeGrew, RC80): what runs ends, nothing new starts,
 // and the run parks until a person has answered the new quote. Whether the shard goes to another copy is not asked
 // here: a turn that began ends in the copy that leaves. The one exception is a wait for the answer about the access: when it
@@ -64,17 +74,20 @@ func (a *actor) granted() error {
 	if stopped, why := a.e.d.Defs.Stopped(a.rc.Manifest); stopped {
 		return parks(core.ParkEmergencyStop, why)
 	}
-	ok, why, err := a.askRights()
+	may, why, err := a.askRights()
 	if err != nil {
 		return err
 	}
 	if stopped, stop := a.e.d.Defs.Stopped(a.rc.Manifest); stopped { // it came during the wait
 		return parks(core.ParkEmergencyStop, stop)
 	}
-	if !ok {
+	switch may {
+	case port.RightsAllowed:
+		return a.overSize()
+	case port.RightsRefused:
 		return parks(core.ParkNeedsApprovalAgain, why)
 	}
-	return a.overSize()
+	return parks(core.ParkServiceDown, NoteRightsUnknown)
 }
 
 // overSize is the reason to park of a run that grew above its approved size and has not waited for its quote yet.

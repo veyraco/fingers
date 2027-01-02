@@ -21,7 +21,7 @@ const NoteDefinitionsAway = "the definitions of the run do not answer"
 
 const noteUnreadable = "a definition of the run cannot be read"
 
-// The pause before a run whose definitions did not answer gets a place again. It doubles with each park in a row. Both
+// The pause before a run that parked for definitions, room or rights that could not be had gets a place again. It doubles with each park in a row. Both
 // are guesses.
 const (
 	awayPauseFrom = time.Minute
