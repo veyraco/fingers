@@ -128,7 +128,9 @@ type actor struct {
 	moves      int    // the moves of the route that the model call of the turn has met
 	// renewed is the connection that answered the model call of the turn with a renewed credential; it is repeated once.
 	renewed port.ConnectionRef
-	spans   turnTimes
+	// named holds, for each connection whose last answer in this turn was busy and named a time, that time.
+	named map[port.ConnectionRef]time.Time
+	spans turnTimes
 }
 
 func newActor(e *Engine, s *shardRuns, row runstate.RunRow, f core.Fence) *actor {

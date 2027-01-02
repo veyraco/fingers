@@ -181,7 +181,8 @@ step wire uses them, so a code means the same to the engine whoever carries the 
   `cap_reached`, `auth_failed` and `unknown_model`, also when its manifest names another model.
 - **Who ends such a park.** A park without a due time is ended by a person only, so whatever gives parked runs their place
   again by itself leaves such a run alone. A park with a due time (a used-up plan, or an account with a reset time) is looked at
-  again at that time, and a person may wake it before. `ParkProviderDown` stays the reason of an outage.
+  again at that time, and a person may wake it before. `ParkProviderDown` stays the reason of an outage; it has a due time when
+  a busy provider named one ([limits-and-clock.md](limits-and-clock.md)).
 - **A question for a summary** that gets one of these three asks no next model either. The hook hands the error to the engine
   (`met` of `OnModelError`), and the run parks with the note of that error. A cheaper model that only writes summaries is the
   exception: the run's own model takes its place ([compaction.md](compaction.md)).

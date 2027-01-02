@@ -38,7 +38,7 @@ All are configuration with these defaults.
 | Silent answers in a row of one step before the run leaves the model | 3 | `silentTries` |
 | Repeats after a renewed credential | 1 for a step and a connection, at once, only before the first byte of an answer | RC74 |
 | A run that waits for a used-up plan looks again | At the reset time, never sooner than 1 min and never later than 8 days; after 1 h without a time that is ahead. Constants `planLeast`, `planMost` and `planProbe` in `engine/step.go` | RC74, guess |
-| A run parked because its summary failed in passing is due | At the time that a provider named for the summary, never sooner than 1 min and never later than 8 days; without such a time the park has no due time. Constants `planLeast` and `planMost` in `engine/step.go` | RC74, guess |
+| A run parked as `ParkProviderDown`, because no model of a step answers or because its summary failed in passing, is due | At the earliest time that a provider named for the step or for the summary, never sooner than 1 min and never later than 8 days; without such a time the park has no due time. For a step, only the last answer of a model in the turn counts. Constants `planLeast` and `planMost` in `engine/step.go` | RC74, guess |
 | Compaction | The threshold of the model record; without one, 75% of the window. Never above the window minus a reserve; the reserve is the smaller of 16,384 tokens and a quarter of the window | FG26, GR617 |
 | Newest transcript that a compaction keeps word for word | 20,000 tokens, or 40% of the threshold when that is less | DV-08, GR659 |
 | Token estimate before a provider reported usage | 4.0 bytes per token | GR608, guess |
