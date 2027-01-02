@@ -34,11 +34,19 @@ A provider that does not answer does not end the attempt (RC74, U81):
    its own time (`Config.RetryFor`) and then parks the run.
 4. When a provider answers again in that time, it says once more that the conversation is too long. No compaction was
    written, so all of this begins again at step 1, at most three times in a turn with the first one (a guess). When the
-   step is refused after the third time too, the run parks with `ParkConversationTooLong` (22). The step itself is
-   answered, so this is not an outage of the step (`ParkProviderDown`); the summary requests may have failed because their
-   provider was busy or down, and the run still waits for a person. The park names no due time, and whatever gives parked
-   runs a place again by itself leaves such a run alone. A person steers it, ends it or has the work done with another
-   model. A run that goes on counts the three times anew and asks for the summary again.
+   step is refused after the third time too, the run parks. Which reason it gets follows from what the compaction found at
+   the last of these times:
+   - A model failed in passing: it was busy or down, its answer broke, or its route moved three times. The run parks with
+     `ParkProviderDown` (6), so that it is tried again by the clock. When the provider named a time (a busy answer with
+     `RetryAfter`), the park is due then, within the bounds that [limits-and-clock.md](limits-and-clock.md) states; the
+     earliest of the named times counts. This holds also when another model of the run cannot make the summary at all: time
+     can help, so the run does not give up at that model but parks too. The compaction tells the engine with
+     `engine.SummaryPassed` in `met` of `OnModelError`.
+   - Else it parks with `ParkConversationTooLong` (22): the providers are switched off or gone, and waiting alone does not
+     help. The park names no due time, and whatever gives parked runs a place again by itself leaves such a run alone. A
+     person steers it, ends it or has the work done with another model.
+
+   A run that goes on counts the three times anew and asks for the summary again.
 
 When the account is used up, the credential is refused or the model is not known, no next model is asked and nothing is tried
 again. The run parks at once with `ParkModelConnection`, and the note says what a person has to put right. For a used-up plan,

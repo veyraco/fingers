@@ -269,13 +269,16 @@ type ContextControl interface {
 	// too long (port.ErrTooLong, whatever the provider called it). An answer that had begun is withdrawn after the hook
 	// said what comes next, unless the fault is final. try counts from 1 within a turn. The engine waits and asks
 	// again, unless giveUp. When the conversation is still too long after a compaction in here, the attempt ends. Without a
-	// compaction the hook is asked at most three times in a turn, and then the run parks.
+	// compaction the hook is asked at most three times in a turn, and then the run parks: with
+	// core.ParkConversationTooLong, or as a provider that is away when the hook's last answer was a SummaryPassed in met.
 	//
 	// met is the port.ErrCapReached, port.ErrAuthFailed or port.ErrUnknownModel that the run's own model, or one of its
 	// fallbacks, answered to a question of the hook. A person has to look after that connection, or a used-up plan has to
 	// reset, so the run parks at once with core.ParkModelConnection, with a due time in the second case, and nothing else
 	// that the hook returned counts (WD44). A cheaper model that only writes summaries is not one of them: its refusal is
 	// for the report of the hook.
+	//
+	// Beside these three, met may be a SummaryPassed, which parks nothing by itself.
 	OnModelError(ctx context.Context, r ContextRun, err error, try int) (wait time.Duration, giveUp bool, met error)
 	// Result returns the text for the model in place of result.Body (FG21). It is asked about every call that ran, one after
 	// another and before the result is recorded, so the journal and the request have the same text.

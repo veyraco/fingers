@@ -271,6 +271,12 @@ func (a *actor) afterWait(_ context.Context, err error, try int, keep func() err
 // modelError asks the hook about an error. failure ends or parks the run.
 func (a *actor) modelError(err error, try int) (wait time.Duration, giveUp bool, failure error) {
 	wait, giveUp, met := a.e.h.Context.OnModelError(a.halt.work, a, err, try)
+	if isTooLong(err) {
+		a.loop.passed = nil
+		if passed, ok := errors.AsType[SummaryPassed](met); ok {
+			a.loop.passed = &passed
+		}
+	}
 	return wait, giveUp, cmp.Or(a.broken, a.forAPerson(met))
 }
 

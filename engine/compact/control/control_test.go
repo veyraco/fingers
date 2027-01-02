@@ -901,7 +901,7 @@ func TestNeverASummary(t *testing.T) {
 				}
 				return nil
 			case q.summary:
-				return port.ErrProviderDown{}
+				return port.ErrProviderOff{}
 			case len(r.turns()) > 8:
 				return port.ErrTooLong{}
 			}
@@ -952,6 +952,142 @@ func TestNeverASummary(t *testing.T) {
 		}
 		if turns := r.turns(); !strings.Contains(turns[len(turns)-1].all(), "Go on with the spring.") {
 			t.Error("the message of the person is not in the last request")
+		}
+	})
+}
+
+// A conversation that stays too long because the summary failed for a passing reason waits for the clock and not for a
+// person: it parks as a provider that is away, with the time that the provider named. When another model cannot make the
+// summary at all, the passing failure still counts, since time can help. A model that does not answer for good is not
+// passing, and what the hook found last counts.
+func TestSummaryFailsInPassing(t *testing.T) {
+	first, backup := fake.ModelOpenAI(), fake.ModelAnthropic()
+	one, both := []port.ConnectionRef{first}, []port.ConnectionRef{first, backup}
+	hour := port.ErrBusy{RetryAfter: time.Hour}
+	// says is what a model answers to the question for a summary, the n-th time that it is asked.
+	type says = map[port.ConnectionRef]func(n int) error
+	always := func(err error) func(int) error { return func(int) error { return err } }
+	for name, c := range map[string]struct {
+		models []port.ConnectionRef
+		says   says
+		reason core.ParkReason
+		due    time.Duration // from the park on; zero: none
+	}{
+		"busy with a long wait":  {models: one, says: says{first: always(hour)}, reason: core.ParkProviderDown, due: time.Hour},
+		"busy with a short wait": {models: one, says: says{first: always(port.ErrBusy{RetryAfter: 10 * time.Second})}, reason: core.ParkProviderDown, due: time.Minute},
+		"away":                   {models: one, says: says{first: always(port.ErrProviderDown{})}, reason: core.ParkProviderDown},
+		"a broken answer":        {models: one, says: says{first: always(&dialect.StreamError{Fault: dialect.FaultRetry})}, reason: core.ParkProviderDown},
+		"one busy, one cannot": {
+			models: both, says: says{first: always(hour), backup: always(port.ErrBadRequest{})},
+			reason: core.ParkProviderDown, due: time.Hour,
+		},
+		"one busy, one switched off": {
+			models: both, says: says{first: always(hour), backup: always(port.ErrProviderOff{})},
+			reason: core.ParkProviderDown, due: time.Hour,
+		},
+		"one switched off, one busy": {
+			models: both, says: says{first: always(port.ErrProviderOff{}), backup: always(hour)},
+			reason: core.ParkProviderDown, due: time.Hour,
+		},
+		"two busy, the earlier time": {
+			models: both, says: says{first: always(port.ErrBusy{RetryAfter: 3 * time.Hour}), backup: always(hour)},
+			reason: core.ParkProviderDown, due: time.Hour,
+		},
+		"all switched off": {
+			models: both, says: says{first: always(port.ErrProviderOff{}), backup: always(port.ErrProviderOff{})},
+			reason: core.ParkConversationTooLong,
+		},
+		"busy, and then switched off": {
+			models: one,
+			says: says{first: func(n int) error {
+				if n < 3 {
+					return hour
+				}
+				return port.ErrProviderOff{}
+			}},
+			reason: core.ParkConversationTooLong,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var why core.ParkReason
+			var due time.Duration
+			var before int
+			healed := false
+			play(t, 2*time.Hour, setup{body: large, models: c.models}, func(r *rig) {
+				why, due, before, healed = 0, 0, 0, false
+				asked := map[port.ConnectionRef]int{}
+				r.model.refuse = func(q request) error {
+					switch {
+					case healed:
+						if !q.summary && len(r.did(Compacted)) == 0 {
+							return port.ErrTooLong{}
+						}
+						return nil
+					case q.summary:
+						asked[q.Conn]++
+						return c.says[q.Conn](asked[q.Conn])
+					case len(r.turns()) > 8:
+						return port.ErrTooLong{}
+					}
+					return nil
+				}
+				r.looks(8)
+				rt := r.w.Runtime("test")
+				rt.Go("clock", func() {
+					for r.row().State != core.RunParked {
+						rt.Sleep(time.Second)
+					}
+					row := r.row()
+					why, before = row.ParkReason, len(r.questions())
+					if !row.DueAt.IsZero() {
+						due = row.DueAt.Sub(rt.Now())
+					}
+					healed = true
+					r.summarizes("Short.", "Shorter.", "Shortest.")
+					r.says("All is tidy.")
+					check(r.db.ResumeRun(r.rc.Org, r.rc.Run, r.rc.Handle))
+					r.e.Wake(r.rc.Org, r.rc.Run, core.ShardOf(r.rc.Run, shards), engine.WakeResume)
+				})
+			}, func(r *rig) {
+				if why != c.reason {
+					t.Errorf("the run parked for %s, want %s", why, c.reason)
+				}
+				if c.due == 0 && due != 0 || c.due != 0 && (due > c.due || due < c.due-10*time.Second) {
+					t.Errorf("the park is due in %v, want %v", due, c.due)
+				}
+				// A run that goes on asks for the summary anew, and with a model that answers it finishes.
+				r.hasEnded(core.OutcomeFinished)
+				if len(r.questions()) <= before {
+					t.Error("no new question for a summary")
+				}
+			})
+		})
+	}
+}
+
+// A summary that came ends the matter of the failures before it: when the request that it has made is still too long, the
+// attempt ends as after any compaction, and the run does not wait.
+func TestSummaryCameAfterABusyOne(t *testing.T) {
+	play(t, 5*time.Minute, setup{body: large}, func(r *rig) {
+		asked := 0
+		r.model.refuse = func(q request) error {
+			if q.summary {
+				if asked++; asked == 1 {
+					return port.ErrBusy{RetryAfter: time.Hour}
+				}
+				return nil
+			}
+			if len(r.turns()) > 8 {
+				return port.ErrTooLong{}
+			}
+			return nil
+		}
+		r.looks(8)
+		r.summarizes("Short.", "Shorter.")
+	}, func(r *rig) {
+		r.hasEnded(core.OutcomeFailed)
+		if n := len(entries[*journalv1.Compacted](r, journal.KindCompacted)); n != 1 {
+			t.Errorf("%d compactions", n)
 		}
 	})
 }

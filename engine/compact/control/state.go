@@ -42,6 +42,10 @@ type state struct {
 	looked  core.Turn                  // the turn of the last BeforeStep, on whatever model
 	omitted int                        // the older pictures that the request leaves out, see leftOut
 
+	// left is what failed in passing of the models that a compaction of the turn leftTurn has left behind.
+	left     *engine.SummaryPassed
+	leftTurn core.Turn
+
 	// The last request: its pieces, their size in bytes, and its turn. The pointer is a weak one, so that a run that waits
 	// can give its conversation up (FG55).
 	pieces                 weak.Pointer[prompt.Pieces]

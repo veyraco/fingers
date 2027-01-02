@@ -173,6 +173,40 @@ func parks(why core.ParkReason, note string) error { return &ending{park: why, n
 // about. It is a guess.
 const tooLongAsks = 3
 
+// SummaryPassed is what OnModelError returns as met when no compaction came about and a model that was asked for the summary
+// failed for a reason that passes: it was busy or down, or its answer broke. Time can help then, also when another model of
+// the run cannot make the summary at all. When the run then parks because the conversation stays too long, it parks as a
+// provider that is away (core.ParkProviderDown) and not with core.ParkConversationTooLong (FG26, RC74).
+//
+// It parks nothing by itself, and only what the hook answered last about a conversation that is too long counts.
+type SummaryPassed struct {
+	// NotBefore is the earliest time that a provider named for another try; zero when none did. The park is due then.
+	NotBefore time.Time
+}
+
+// Error implements error.
+func (SummaryPassed) Error() string { return "engine: the summary failed for a reason that passes" }
+
+// due returns when a run that parked for it is looked at again. The time comes from outside, so it is held between planLeast
+// and planMost from now; without one the park has no due time, as any other park of a provider that is away.
+func (p SummaryPassed) due(now time.Time) time.Time {
+	if p.NotBefore.IsZero() {
+		return time.Time{}
+	}
+	return now.Add(min(max(p.NotBefore.Sub(now), planLeast), planMost))
+}
+
+// stillTooLong parks a run whose conversation stays too long and of which no compaction was written.
+func (l *loop) stillTooLong() error {
+	if l.passed == nil {
+		return parks(core.ParkConversationTooLong, "the conversation is too long, and no model of the run made a summary")
+	}
+	return &ending{
+		park: core.ParkProviderDown, due: l.passed.due(l.rt.Now()),
+		note: "the conversation is too long, and the model for the summary does not answer now",
+	}
+}
+
 // loop is the control flow of one run (FG21). It decides what comes after what, and nothing else: it calls no port.
 type loop struct {
 	rt    core.Runtime
@@ -200,6 +234,8 @@ type loop struct {
 	running atomic.Pointer[batch] // the calls of the turn, while they run
 
 	compactions int // entries of compactions that the host has written
+	// passed is set when the hook's last answer about a conversation that is too long was a SummaryPassed.
+	passed *SummaryPassed
 }
 
 func (l *loop) phase() phase { return phase(l.now.Load()) }
@@ -416,6 +452,7 @@ func (l *loop) broke(err error) {
 // ask is steps 3 and 4: one whole answer, or none when the run was stopped.
 func (l *loop) ask(ctx context.Context) (*answer, error) {
 	refused, before := 0, l.compactions // refused counts the times that the conversation was too long
+	l.passed = nil
 	for try := 0; ; try++ {
 		if err := l.halt.err(); err != nil {
 			if errors.Is(err, ErrLost) {
@@ -463,7 +500,7 @@ func (l *loop) ask(ctx context.Context) (*answer, error) {
 				if failure := l.withdraw(a, r, err); failure != nil {
 					return nil, failure
 				}
-				return nil, parks(core.ParkConversationTooLong, "the conversation is too long, and no model of the run made a summary")
+				return nil, l.stillTooLong()
 			}
 		}
 		if again {

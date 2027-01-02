@@ -223,7 +223,9 @@ func (c *Control) BeforeStep(ctx context.Context, r engine.ContextRun) error {
 // OnModelError implements engine.ContextControl. For a conversation that is too long it makes one compaction. While the
 // provider is busy or down it tries that again, for retryFor; then the next model of the run's list is asked (RC74, U81).
 // When none is left, the engine's own step meets the outage and parks the run, or finds the provider back and asks here
-// again. An error that only a person can put right is met: no next model is asked, and the engine parks the run for it (WD44).
+// again. When the conversation stays too long and a model failed in passing, met is an engine.SummaryPassed, also when a
+// model after it cannot make the summary at all: then the run does not give up, and parks to be tried again by the clock.
+// An error that only a person can put right is met: no next model is asked, and the engine parks the run for it (WD44).
 func (c *Control) OnModelError(
 	ctx context.Context, r engine.ContextRun, err error, try int,
 ) (wait time.Duration, giveUp bool, met error) {
@@ -233,7 +235,11 @@ func (c *Control) OnModelError(
 	if r.Pieces() == nil {
 		return 0, true, nil
 	}
-	c.state(r).calls = nil // the calls of all tries and models from here on are of the one summary that may be made
+	s := c.state(r)
+	s.calls = nil // the calls of all tries and models from here on are of the one summary that may be made
+	if s.leftTurn != r.Turn() {
+		s.left, s.leftTurn = nil, r.Turn()
+	}
 	for moved := false; ; moved = true {
 		err := c.persist(ctx, r, moved)
 		switch {
@@ -242,12 +248,41 @@ func (c *Control) OnModelError(
 		case forAPerson(err):
 			return 0, false, err
 		case !passing(err) && !away(err):
-			return 0, !ownEnding(err), nil
+			left := c.state(r).left // a model before this one may do it later
+			return 0, left == nil && !ownEnding(err), later(left)
 		}
+		failed := c.failed(c.state(r).left, err)
 		if !c.next(r) {
-			return 0, false, nil
+			return 0, false, later(failed)
+		}
+		c.state(r).left = failed
+	}
+}
+
+// failed adds the failure of one model to what is known of those before it. Only a passing one counts, and of the times that
+// the providers named the earliest is kept, since the summary can be made then.
+func (c *Control) failed(before *engine.SummaryPassed, err error) *engine.SummaryPassed {
+	if !passing(err) {
+		return before
+	}
+	var now engine.SummaryPassed
+	if before != nil {
+		now = *before
+	}
+	if busy, ok := errors.AsType[port.ErrBusy](err); ok && busy.RetryAfter > 0 {
+		if at := c.d.RT.Now().Add(busy.RetryAfter); now.NotBefore.IsZero() || at.Before(now.NotBefore) {
+			now.NotBefore = at
 		}
 	}
+	return &now
+}
+
+// later returns p as met of OnModelError, and no error for nil.
+func later(p *engine.SummaryPassed) error {
+	if p == nil {
+		return nil
+	}
+	return *p
 }
 
 // persist makes a compaction with the model that the run has now, and tries again while the provider is busy or down. The
@@ -416,6 +451,7 @@ func (c *Control) state(r engine.ContextRun) *state {
 	}
 	if old != nil {
 		s.notes, s.refused, s.calls, s.looked = old.notes, old.refused, old.calls, old.looked
+		s.left, s.leftTurn = old.left, old.leftTurn
 	}
 	setup := Setup{
 		Run: r.Context(), Conn: conn, Model: model, Counter: s.counter, CounterModel: s.name, KeepTokens: policy.KeepTokens(s.threshold),
