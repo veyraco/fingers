@@ -3408,8 +3408,12 @@ func (x *ScriptCalls) GetElapsedMs() uint64 {
 type ScriptCall struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The id that the code gave the call, so that a repeated request gets the first result.
-	ExternalId    string    `protobuf:"bytes,1,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
-	Call          *ToolCall `protobuf:"bytes,2,opt,name=call,proto3" json:"call,omitempty"`
+	ExternalId string    `protobuf:"bytes,1,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
+	Call       *ToolCall `protobuf:"bytes,2,opt,name=call,proto3" json:"call,omitempty"`
+	// Who asked for the call: a number of port.CallOrigin, 2 (code of a command) or 4 (a script). 0 is not known, as in an
+	// entry that was written before the field; it is not the loop of the engine. A reader refuses every other number. A
+	// call of the model or of a move of the host needs no such field: Answer.host_move says which it is.
+	Origin        uint32 `protobuf:"varint,3,opt,name=origin,proto3" json:"origin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3456,6 +3460,13 @@ func (x *ScriptCall) GetCall() *ToolCall {
 		return x.Call
 	}
 	return nil
+}
+
+func (x *ScriptCall) GetOrigin() uint32 {
+	if x != nil {
+		return x.Origin
+	}
+	return 0
 }
 
 // Move is entry kind 13: one move of the host's procedure, written before it is carried out. A copy that takes the run
@@ -3907,12 +3918,13 @@ const file_veyra_fingers_journal_v1_journal_proto_rawDesc = "" +
 	"\x0fstart_time_zone\x18\n" +
 	" \x01(\tR\rstartTimeZone\x12\x1d\n" +
 	"\n" +
-	"elapsed_ms\x18\v \x01(\x04R\telapsedMs\"e\n" +
+	"elapsed_ms\x18\v \x01(\x04R\telapsedMs\"}\n" +
 	"\n" +
 	"ScriptCall\x12\x1f\n" +
 	"\vexternal_id\x18\x01 \x01(\tR\n" +
 	"externalId\x126\n" +
-	"\x04call\x18\x02 \x01(\v2\".veyra.fingers.journal.v1.ToolCallR\x04call\"\xf5\x02\n" +
+	"\x04call\x18\x02 \x01(\v2\".veyra.fingers.journal.v1.ToolCallR\x04call\x12\x16\n" +
+	"\x06origin\x18\x03 \x01(\rR\x06origin\"\xf5\x02\n" +
 	"\x04Move\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\rR\x06number\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\rR\x04kind\x12\x16\n" +
