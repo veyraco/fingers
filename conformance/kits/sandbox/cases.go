@@ -48,10 +48,12 @@ func cases(ctx context.Context, s Subject) []kits.Case {
 		{3, "the copy goes away during a command", copyGoesAway},
 		{3, "two copies ask for one command", twoCopies},
 		{3, "another command under the key", otherCommand},
+		{3, "another longest time for one command", otherTime},
 		{5, "the seconds of a sandbox", seconds},
 		{6, "the next copy asks for the sandbox", nextCopy},
 		{8, "what the broker holds", whatItHolds},
 		{9, "the whole output", wholeOutput},
+		{13, noRoomCase, noRoom},
 	}
 	out := make([]kits.Case, len(list))
 	for i, c := range list {
@@ -60,9 +62,14 @@ func cases(ctx context.Context, s Subject) []kits.Case {
 			defer p.leave()
 			c.play(p)
 		}}
+		if c.name == noRoomCase && s.Full == nil {
+			out[i].Skip = "the subject cannot make the broker have no room"
+		}
 	}
 	return out
 }
+
+const noRoomCase = "no room for a sandbox"
 
 // probe plays one case. Each case has runs of its own.
 type probe struct {
@@ -77,6 +84,8 @@ type box struct {
 	p      *probe
 	broker port.SandboxBroker
 	ref    port.SandboxRef
+	// longest is port.ToolPlan.MaxTime of the commands that are sent.
+	longest time.Duration
 }
 
 // leave gives back the sandboxes that a case left open, also when the context of the kit has ended.
@@ -178,6 +187,7 @@ func (b *box) sendCut(call uint16, tool string, arguments map[string]string, mos
 	plan := port.ToolPlan{
 		Tool: tool, Effect: core.EffectRepeatableWithKey, Scope: core.ScopeInside, Target: arguments["path"], Canonical: canonical,
 		Digest: core.DigestOf(tool, canonical), Approval: port.ApprovalNone, Sandbox: true, MaxBytes: most,
+		MaxTime: b.longest,
 	}
 	switch tool {
 	case "read":
@@ -415,6 +425,55 @@ func otherCommand(p *probe) {
 	}
 	b.logged("the first command", 2, one, 1)
 	b.logged("another command under its key", 3, two, 0)
+}
+
+// Rule 3: the longest time of a call is no part of the command. The same command under its key with another time is the
+// same command: it does not run again, and its result is the first one.
+func otherTime(p *probe) {
+	rc, ok := p.run()
+	if !ok {
+		return
+	}
+	b, ok := p.bind("the run", p.Connect(), rc)
+	if !ok {
+		return
+	}
+	const word = "kit-time"
+	b.longest = time.Minute
+	first := b.bash(1, "echo "+word+" >> "+logFile, kits.Patience)
+	if !p.good("the command", first) {
+		return
+	}
+	for _, longest := range []time.Duration{2 * time.Minute, 0} {
+		b.longest = longest
+		if again := b.bash(1, "echo "+word+" >> "+logFile, kits.Patience); p.good("the command with another longest time", again) {
+			p.first("the command with another longest time", again, first)
+		}
+	}
+	b.logged("after the same command with other times", 2, word, 1)
+}
+
+// Rule 13: a broker without room says so with port.ErrNoCapacity, by value, and opens nothing.
+func noRoom(p *probe) {
+	rc, ok := p.run()
+	if !ok {
+		return
+	}
+	room := p.Full()
+	broker := p.Connect()
+	ref, err := p.ask(broker, rc, "")
+	if err == nil {
+		room()
+		p.Wrong("a broker without room gives the sandbox %q", ref.ID)
+		p.bound("without room", broker, rc, ref, err)
+		return
+	}
+	if _, full := errors.AsType[port.ErrNoCapacity](err); !full {
+		p.Wrong("a broker without room says %v, which is no port.ErrNoCapacity", err)
+	}
+	p.holds("after a refusal", broker, rc, port.SandboxState{})
+	room()
+	p.bind("once there is room again", broker, rc)
 }
 
 // Rule 5: the seconds are the time the sandbox was open, and asking again gives the same number. Whether a part of a

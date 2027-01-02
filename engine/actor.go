@@ -113,6 +113,7 @@ type actor struct {
 	// Time that was lost through a machine of the platform (runstate.SpareRecord.FaultSeconds), in nanoseconds: of spent
 	// over all attempts, and of this run. A repeat adds to both from the task of a tool (repeat.go).
 	lost, ranLost atomic.Int64
+	repeating     atomic.Bool   // what the newest note of the run says about a repeat (runstate.SpareRecord.Repeating)
 	redo          atomic.Uint32 // model steps of turns up to this one make good what was lost (port.StepRequest.Redo)
 	spareUsed     atomic.Bool   // no sandbox of the run stands on a machine that may be taken back any more
 	replaced      atomic.Uint32 // machines that were replaced and that no line of the journal says yet (FG39)
@@ -619,6 +620,7 @@ func (a *actor) know(ctx context.Context) error {
 		}
 		a.lost.Store(int64(time.Duration(lost) * time.Second))
 		a.ranLost.Store(int64(time.Duration(a.row.FaultSeconds) * time.Second))
+		a.repeating.Store(a.row.Repeating)
 		a.redo.Store(uint32(a.row.RedoThrough))
 		a.spareUsed.Store(a.row.SpareUsed)
 		return err
@@ -714,7 +716,9 @@ func (a *actor) prepareLoop(rows []runstate.ChangeRow) {
 		State: state, Limits: a.e.c.Tools, Script: scripts,
 		Flags: a.flags, Outside: a.outside,
 		SandboxExec: func(ctx context.Context, p port.ToolPlan, key core.ToolKey) (port.ToolResult, error) {
-			return a.e.h.Sandbox.Exec(ctx, a, p, key)
+			result, err := a.e.h.Sandbox.Exec(ctx, a, p, key)
+			a.loop.noRoom(err)
+			return result, err
 		},
 	}, a.e.d.Tools)
 	for _, row := range rows {

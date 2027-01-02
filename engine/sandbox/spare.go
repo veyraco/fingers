@@ -106,7 +106,9 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 	maybe := b.maybe && !b.bound
 	b.mu.Unlock()
 	if maybe { // the broker was asked for a sandbox and may have opened one: a binding says which
-		if err := b.ready(ctx, work); err != nil {
+		if err := b.ready(ctx, work); noRoom(err) {
+			return false, err
+		} else if err != nil {
 			return false, nil
 		}
 	}
@@ -144,7 +146,9 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 	b.owe()
 	b.timeLost()
 	b.mu.Unlock()
-	if err := b.ready(ctx, work); err != nil {
+	if err := b.ready(ctx, work); noRoom(err) {
+		return false, err
+	} else if err != nil {
 		return false, nil
 	}
 	return true, nil

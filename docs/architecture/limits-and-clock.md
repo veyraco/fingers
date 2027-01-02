@@ -291,6 +291,10 @@ These are the numbers of `engine/sandbox`. [sandbox.md](sandbox.md) says what ha
 | The end of a sandbox when its run parks or ends | 60 s in all, guess | `endFor` | A broker that hangs keeps no run from ending |
 | Part of it that is left when the broker is cut off | 5 s, guess | `endRest` | To notice it and to note the seconds |
 | Memory of a run that parked or ended, or has no sandbox | 10 min, guess | `forgetFor` | |
+| How long a broker without room is asked again, from its first refusal | 5 min | `roomFor` | The run then parks. The wait is not in its time |
+| Pause before the next ask when the broker does not say, and the shortest pause | 10 s and 1 s, guess | `roomPause`, `roomLeast` | |
+| Most of a wait for room that the time limit of one call leaves out | 6 min | `roomAllowed` in `engine` | The wait and the ask that began before its end |
+| Time kept back from the longest time of a command | the smaller of 60 s and a tenth of the limit; a command is given at least 10 s | `callReserve`, `callShare`, `callLeast` in `engine` | The run can still answer after the command |
 
 ### Managed RPC
 

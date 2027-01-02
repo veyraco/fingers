@@ -60,17 +60,19 @@ func (a *actor) parkUndefined(why error) error {
 
 // awayDue returns when a run whose definitions did not answer is tried again: later with each park in a row for it. When
 // the journal cannot be read, it is the first pause.
-func (a *actor) awayDue() time.Time {
+func (a *actor) awayDue() time.Time { return a.dueAfter(NoteDefinitionsAway) }
+
+// dueAfter is awayDue for the parks with the given note.
+func (a *actor) dueAfter(note string) time.Time {
 	n := 0
 	if entries, _, err := a.read(); err == nil {
-		n = awayParks(entries)
+		n = awayParks(entries, note)
 	}
 	return a.e.d.RT.Now().Add(min(awayPauseFrom<<min(n, 10), awayPauseTo))
 }
 
-// awayParks counts the park entries for definitions that did not answer at the end of the journal, with nothing but open
-// entries between them.
-func awayParks(entries []journal.Entry) (n int) {
+// awayParks counts the park entries with the note at the end of the journal, with nothing but open entries between them.
+func awayParks(entries []journal.Entry, note string) (n int) {
 	for i := len(entries) - 1; i >= 0; i-- {
 		if entries[i].Kind == journal.KindOpen {
 			continue
@@ -79,7 +81,7 @@ func awayParks(entries []journal.Entry) (n int) {
 			break
 		}
 		body, err := journal.DecodeBody(entries[i].Kind, entries[i].Body)
-		if park, ok := body.(*journalv1.Park); err != nil || !ok || park.GetNote() != NoteDefinitionsAway {
+		if park, ok := body.(*journalv1.Park); err != nil || !ok || park.GetNote() != note {
 			break
 		}
 		n++

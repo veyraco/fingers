@@ -97,11 +97,12 @@ subject := sandbox.Subject{
 	Runtime: core.NewRuntime(),
 	Connect: func() port.SandboxBroker { return newClient() }, // each call stands for another engine copy
 	Run:     func() (port.RunContext, error) { return placeRun() },
+	Full:    func() func() { return fill() }, // optional: no room until the returned function is called
 }
 ```
 
 The kit runs `write`, `read` and `bash` of [PROTOCOL.md](../tools/PROTOCOL.md) in the sandboxes. `bash` gets `echo` and `sleep`
-only. On a real clock the kit takes about ten seconds and the time to start fourteen sandboxes.
+only. On a real clock the kit takes about ten seconds and the time to start sixteen sandboxes.
 
 **What the kit cannot see:** that the sandbox opens the only connection and that nothing can connect to it (rule 2). Prove that
 where the network is set up. **What it does not cover yet:** what is in saved files (rule 4; the kit sees only that the next

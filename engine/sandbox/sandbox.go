@@ -157,6 +157,16 @@ func (s *Sessions) Exec(ctx context.Context, r engine.Run, p port.ToolPlan, key 
 		b.mu.Unlock()
 		u, err := b.enter(ctx, changes, c)
 		switch {
+		case errors.Is(err, port.ErrStopped), errors.Is(err, port.ErrLost):
+			// A halt that ended a wait for room: the run goes no further, and no text of a failure is made up for it.
+			return port.ToolResult{}, err
+		case noRoom(err) && (c == nil || !started && !sent):
+			// Nothing of this call ran, so the run parks and the call is made when it has its place again.
+			return port.ToolResult{}, err
+		case noRoom(err):
+			// It may have run in the sandbox that is gone, and a park would say that it was never sent.
+			b.giveUp(c)
+			return dropped()
 		case err != nil && changes && !started && !sent && ctx.Err() == nil:
 			// Nothing ran, so nobody has to find out what became of the call.
 			return says("engine/tool_service_failed.txt", p.Tool), nil

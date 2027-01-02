@@ -26,9 +26,12 @@ type Subject struct {
 	Connect func() port.SandboxBroker
 	// Run returns the context of a new run that the broker would give a sandbox.
 	Run func() (port.RunContext, error)
+	// Full makes the broker have no room for one more sandbox until the function that it returns is called. It is nil when
+	// the subject cannot do that; the case of rule 13 is then skipped.
+	Full func() (room func())
 }
 
-// Run plays every case against the subject. On a real clock it takes about ten seconds and the time to start fourteen
+// Run plays every case against the subject. On a real clock it takes about ten seconds and the time to start sixteen
 // sandboxes. It gives back every sandbox it knows.
 func Run(ctx context.Context, s Subject) kits.Report {
 	if s.Runtime == nil || s.Connect == nil || s.Run == nil {
