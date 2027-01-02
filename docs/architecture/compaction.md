@@ -34,10 +34,11 @@ A provider that does not answer does not end the attempt (RC74, U81):
    its own time (`Config.RetryFor`) and then parks the run.
 4. When a provider answers again in that time, it says once more that the conversation is too long. No compaction was
    written, so all of this begins again at step 1, at most three times in a turn with the first one (a guess). When the
-   step is refused after the third time too, the run parks with `ParkConversationTooLong` (22). The provider is not away:
-   the park names no due time, and whatever gives parked runs a place again by itself leaves such a run alone. A person
-   steers it, ends it or has the work done with another model. A run that goes on counts the three times anew and asks for the summary
-   again.
+   step is refused after the third time too, the run parks with `ParkConversationTooLong` (22). The step itself is
+   answered, so this is not an outage of the step (`ParkProviderDown`); the summary requests may have failed because their
+   provider was busy or down, and the run still waits for a person. The park names no due time, and whatever gives parked
+   runs a place again by itself leaves such a run alone. A person steers it, ends it or has the work done with another
+   model. A run that goes on counts the three times anew and asks for the summary again.
 
 When the account is used up, the credential is refused or the model is not known, no next model is asked and nothing is tried
 again. The run parks at once with `ParkModelConnection`, and the note says what a person has to put right. For a used-up plan,

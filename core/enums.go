@@ -149,9 +149,11 @@ const (
 	// with this reason alone, and the host lets it go on after the source was repaired.
 	ParkDefinitionUnreadable ParkReason = 21
 	// ParkConversationTooLong means the provider found the conversation too long and no model of the run made a summary of
-	// it. The provider is not away (ParkProviderDown). It names no due time, because time does not make a conversation
-	// shorter: whatever gives parked runs a place again by itself leaves a run with this reason alone. A person steers it,
-	// ends it or has the work done with another model, and a run that goes on asks for the summary anew.
+	// it. The step itself is answered, so this is not an outage of the step (ParkProviderDown); the summary requests may
+	// have failed because their provider was busy or down, and the run still waits for a person. It names no due time,
+	// because waiting alone does not make a conversation shorter: whatever gives parked runs a place again by itself leaves
+	// a run with this reason alone. A person steers it, ends it or has the work done with another model, and a run that
+	// goes on asks for the summary anew.
 	ParkConversationTooLong ParkReason = 22
 )
 
