@@ -83,6 +83,15 @@ type batch struct {
 	over   bool         // nobody waits for a tool any more
 }
 
+// origin says who asked for the calls of the answer. It is what Answer.host_move keeps, so a copy that takes the run over
+// says the same.
+func (a *answer) origin() port.CallOrigin {
+	if a.host != 0 {
+		return port.OriginHost
+	}
+	return port.OriginEngineLoop
+}
+
 // runCalls is steps 5 to 7: it writes the answer, runs its calls and writes their results. more says that the model has
 // to be asked again.
 func (l *loop) runCalls(ctx context.Context, a *answer) (more bool, err error) {
@@ -97,10 +106,7 @@ func (l *loop) runCalls(ctx context.Context, a *answer) (more bool, err error) {
 			continue
 		}
 		c := port.ToolCall{
-			Number: number, ProviderID: p.CallID, Tool: p.Tool, Arguments: p.Arguments, Origin: port.OriginEngineLoop,
-		}
-		if a.host != 0 {
-			c.Origin = port.OriginHost
+			Number: number, ProviderID: p.CallID, Tool: p.Tool, Arguments: p.Arguments, Origin: a.origin(),
 		}
 		b.calls = append(b.calls, &call{ToolCall: c})
 	}

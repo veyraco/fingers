@@ -63,6 +63,7 @@ unpacked without a difference.
 | `Close.order_state` and the fields behind it | The entry is older than them. What the rows get then follows from the outcome |
 | `Close.report`, `limit`, `failure` | The numbers of the end, the limit that ended the attempt and the error that did are not known |
 | `Flags.machines_replaced` | No machine was replaced, or the version did not say it |
+| `ScriptCalls.calls.origin` | Not known whether a script or the code of a command asked. It is not read as the model's loop, and a number that no such call can have is refused |
 
 An older version refuses a journal with a kind that it does not know, and keeps the bytes of a field that it does not know.
 

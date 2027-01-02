@@ -1,12 +1,14 @@
 package journal_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/veyraco/fingers/core"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
 	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
 )
 
 func scriptEntry(t *testing.T, body *journalv1.ScriptCalls) journal.Entry {
@@ -145,6 +147,33 @@ func TestMayRepeat(t *testing.T) {
 	} {
 		if got := journal.MayRepeat(c.calls); got != c.want {
 			t.Errorf("%s: may repeat is %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// The origin of a question is read from its entry. An entry without the field says "not known", which is not the loop of
+// the engine, and a number that no question can have is refused and read as nothing.
+func TestTheOriginOfAQuestion(t *testing.T) {
+	read := func(origin uint32) ([]journal.ScriptCall, error) {
+		one := asked(100, "a", "look", core.EffectReads)
+		one.Origin = origin
+		return journal.ScriptCallsOf([]journal.Entry{
+			scriptEntry(t, &journalv1.ScriptCalls{Turn: 1, Parent: 1, Calls: []*journalv1.ScriptCall{one}}),
+		}, 1, 1)
+	}
+	for _, want := range []port.CallOrigin{port.OriginNotKnown, port.OriginSandboxScript, port.OriginScript} {
+		got, err := read(uint32(want))
+		if err != nil || len(got) != 1 || got[0].Origin != want {
+			t.Errorf("the origin %d reads as %+v, %v", want, got, err)
+		}
+	}
+	unknown := []uint32{
+		uint32(port.OriginEngineLoop), uint32(port.OriginSDKLoop), uint32(port.OriginHost), 6,
+		256 + uint32(port.OriginScript), // not cut down to one byte
+	}
+	for _, v := range unknown {
+		if got, err := read(v); !errors.Is(err, journal.ErrBody) || len(got) != 0 {
+			t.Errorf("the origin %d was not refused: %+v, %v", v, got, err)
 		}
 	}
 }

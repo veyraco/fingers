@@ -6,6 +6,7 @@ import (
 
 	"github.com/veyraco/fingers/core"
 	"github.com/veyraco/fingers/journal"
+	"github.com/veyraco/fingers/port"
 )
 
 // A journal that holds calls of the code of a command reads the same for every later engine (TL18). The bytes are written
@@ -36,5 +37,29 @@ func TestStoredScriptCallsReadTheSame(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the calls read as %+v", got)
+	}
+}
+
+// The number of the origin in a stored question, written by hand as above. The same entry without it, as every earlier
+// engine wrote it, reads as "not known" and never as a call of the model.
+func TestStoredOriginOfAQuestion(t *testing.T) {
+	old := []byte{
+		0x08, 2, 0x10, 1,
+		0x1a, 14, // a call:
+		0x0a, 1, 'b',
+		0x12, 9, 0x08, 101, 0x1a, 3, 's', 'e', 't', 0x38, 3,
+	}
+	marked := []byte{
+		0x08, 2, 0x10, 1,
+		0x1a, 16,
+		0x0a, 1, 'b',
+		0x12, 9, 0x08, 101, 0x1a, 3, 's', 'e', 't', 0x38, 3,
+		0x18, 4, // its origin: a script
+	}
+	for want, body := range map[port.CallOrigin][]byte{port.OriginNotKnown: old, port.OriginScript: marked} {
+		got, err := journal.ScriptCallsOf([]journal.Entry{{Kind: journal.KindScriptCalls, Body: body}}, 2, 1)
+		if err != nil || len(got) != 1 || got[0].Origin != want || got[0].Origin == port.OriginEngineLoop {
+			t.Errorf("want the origin %d, the calls read as %+v, %v", want, got, err)
+		}
 	}
 }

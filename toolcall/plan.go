@@ -103,6 +103,7 @@ func PlanCall(
 	if plan.Sandbox && bytes.Contains(plan.Canonical, []byte(rawValueMember)) {
 		return port.ToolPlan{}, badArguments(tool, errors.New("a member has a reserved name"))
 	}
+	plan.Origin = call.Origin // the engine's word, not the gateway's (port.ToolPlan)
 	return plan, nil
 }
 

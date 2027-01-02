@@ -82,7 +82,7 @@ func split(body proto.Message) []recordLine {
 			Turn:   m.GetTurn(),
 			Parent: m.GetParent(),
 			Calls: each(m.GetCalls(), func(c *journalv1.ScriptCall) scriptCallPart {
-				part := scriptCallPart{ExternalID: c.GetExternalId()}
+				part := scriptCallPart{ExternalID: c.GetExternalId(), Origin: c.GetOrigin()}
 				if c.GetCall() != nil {
 					part.Call = splitToolCall(0, c.GetCall())
 				}

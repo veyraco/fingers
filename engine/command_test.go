@@ -157,6 +157,15 @@ func TestCommandCallRefusals(t *testing.T) {
 				told["shell"] = c.ask("2", "shell", "b")
 				told["list"] = c.ask("3", "list", "c")
 				told["script"] = c.ask("4", fake.ScriptTool, "d")
+				kept, err := c.run.(ScriptRecords).ScriptCalls(c.key)
+				if err != nil || len(kept) == 0 {
+					t.Errorf("the calls of the command are %+v, %v", kept, err)
+				}
+				for _, call := range kept {
+					if call.Origin != port.OriginSandboxScript {
+						t.Errorf("the journal says that the call %s came from %d", call.ExternalID, call.Origin)
+					}
+				}
 				foreignRun, foreignOrg := c.key, c.key
 				foreignRun.Run[0]++
 				foreignOrg.Org[0]++
