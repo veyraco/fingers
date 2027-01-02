@@ -3,6 +3,7 @@ package journal
 import (
 	"github.com/veyraco/fingers/core"
 	journalv1 "github.com/veyraco/fingers/gen/veyra/fingers/journal/v1"
+	"github.com/veyraco/fingers/port"
 )
 
 // ScriptCall is one tool call that code made while a call of the model ran, as the journal holds it (TL18).
@@ -18,6 +19,9 @@ type ScriptCall struct {
 	Counted core.Money
 	// Answered says that the journal has its result. A call without one may have been made.
 	Answered bool
+	// Origin says who asked: port.OriginSandboxScript or port.OriginScript, and port.OriginNotKnown for an entry that does
+	// not say. It is a fact for records and gives no right (FG8).
+	Origin port.CallOrigin
 }
 
 // Changes reports whether the call was planned as one that changes something.

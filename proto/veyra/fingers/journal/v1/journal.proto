@@ -573,6 +573,10 @@ message ScriptCall {
   // The id that the code gave the call, so that a repeated request gets the first result.
   string external_id = 1;
   ToolCall call = 2;
+  // Who asked for the call: a number of port.CallOrigin, 2 (code of a command) or 4 (a script). 0 is not known, as in an
+  // entry that was written before the field; it is not the loop of the engine. A reader refuses every other number. A
+  // call of the model or of a move of the host needs no such field: Answer.host_move says which it is.
+  uint32 origin = 3;
 }
 
 // Move is entry kind 13: one move of the host's procedure, written before it is carried out. A copy that takes the run

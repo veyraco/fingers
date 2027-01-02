@@ -484,6 +484,9 @@ func TestSandboxCallsThroughTheGeneralTool(t *testing.T) {
 			}
 			for _, call := range calls {
 				listed = append(listed, call.Plan.Tool+" "+call.Plan.Target)
+				if call.Plan.Origin != port.OriginEngineLoop {
+					t.Errorf("the listed call %s came from %d", call.Plan.Tool, call.Plan.Origin)
+				}
 			}
 		}}}
 		*m = r.add("a", 1, Hooks{Sandbox: box})
@@ -545,6 +548,9 @@ func TestAnUnplannedCallThroughTheGeneralTool(t *testing.T) {
 			}
 			for _, call := range calls {
 				listed = append(listed, fmt.Sprintf("%s %t", call.Plan.Tool, call.Unplanned))
+				if call.Plan.Origin != port.OriginEngineLoop {
+					t.Errorf("the listed call %s came from %d", call.Plan.Tool, call.Plan.Origin)
+				}
 			}
 		}}}
 		*m = r.add("a", 1, Hooks{Sandbox: box})

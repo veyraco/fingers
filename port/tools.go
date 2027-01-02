@@ -65,6 +65,9 @@ type CallOrigin uint8
 
 // The origins of a tool call.
 const (
+	// OriginNotKnown says that nobody knows who asked: a record that was written before the origin was kept. It is not
+	// OriginEngineLoop, and a host must not read it as one.
+	OriginNotKnown CallOrigin = 0
 	// OriginEngineLoop is a call of the engine's own loop.
 	OriginEngineLoop CallOrigin = 1
 	// OriginSandboxScript is a call made by a script in the sandbox; TL18 caps the calls
@@ -154,6 +157,11 @@ type ToolPlan struct {
 	// the call: Digest does not cover it, and the same call under the same key with another MaxTime is the same call. A
 	// broker takes the smallest of what the call asks for, its own limit and this.
 	MaxTime time.Duration
+	// Origin says who asked for the call, as ToolCall.Origin did when it was planned (FG8). The engine writes it, whatever
+	// the gateway put here, and it stands in the plan also after a restart. It is a fact for records and gives no right: a
+	// host never allows more, and asks for nothing less, because of it. OriginNotKnown means that the engine has no record
+	// of it. It is no part of the call: Digest does not cover it.
+	Origin CallOrigin
 }
 
 // ToolStatus is how a tool call ended (FG32, RC26).
