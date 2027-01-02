@@ -13,7 +13,7 @@ import (
 	"github.com/veyraco/fingers/port"
 )
 
-// refusing is the tool gateway of an office that can lose a tool.
+// refusing is the tool gateway of an office that can lose a tool, and in which one command needs the yes of a person.
 type refusing struct {
 	port.ToolGateway
 	o *office
@@ -23,7 +23,11 @@ func (r refusing) Plan(ctx context.Context, rc port.RunContext, call port.ToolCa
 	if call.Tool == r.o.gone {
 		return port.ToolPlan{}, errors.New("the tool is not there any more")
 	}
-	return r.ToolGateway.Plan(ctx, rc, call)
+	p, err := r.ToolGateway.Plan(ctx, rc, call)
+	if call.Tool == "bash" && string(call.Arguments) == asked {
+		p.Approval = port.ApprovalAskPerson
+	}
+	return p, err
 }
 
 // taking makes commands of the bench take a while.

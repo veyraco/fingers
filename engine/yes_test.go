@@ -250,7 +250,7 @@ func TestTheJournalTellsWhichYesIsUsed(t *testing.T) {
 		"a question that was left behind": {[]any{called(other), question(mine), result}, 1},
 		"a question with two plans":       {[]any{called(other), question(mine), question(other)}, 1},
 	}
-	for _, note := range []string{NoteDefinitionsAway, NoteRightsUnknown, "the proof check does not answer", "", "a note of tomorrow"} {
+	for _, note := range []string{NoteDefinitionsAway, NoteRightsUnknown, NoteNoRoomForSandbox, "the proof check does not answer", "", "a note of tomorrow"} {
 		tests["a service park behind it: "+note] = test{[]any{called(mine), result, park(core.ParkServiceDown, note)}, 1}
 	}
 	for name, c := range tests {
