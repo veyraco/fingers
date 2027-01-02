@@ -146,7 +146,9 @@ func (b *box) leaveSpare(ctx, work context.Context) (bool, error) {
 	b.owe()
 	b.timeLost()
 	b.mu.Unlock()
-	if err := b.ready(ctx, work); err != nil {
+	if err := b.ready(ctx, work); noRoom(err) {
+		return false, err
+	} else if err != nil {
 		return false, nil
 	}
 	return true, nil

@@ -66,7 +66,9 @@ func (c *call) alone() bool { return c.changes() || c.planned && c.plan.Plan.Scr
 // a stop (DV-02), and gives every call one result.
 type batch struct {
 	door  *commandDoor // of the command that runs now, guarded by mu
-	fault error        // ends the run; set and read by the task of the run
+	// fault ends the run. The task of the run sets it, and noRoom does under mu, also from the task of a reading call; the
+	// task of the run reads it after the calls have ended.
+	fault error
 
 	l     *loop
 	a     *answer
@@ -181,7 +183,7 @@ func (b *batch) run(ctx context.Context) (after, err error) {
 		case b.fault != nil && isEnding(b.fault): // of a call of the code of a command (scriptCalled), or noRoom
 			if e, ok := errors.AsType[*ending](b.fault); ok && e.note == noteNoRoom {
 				if h, ok := l.h.(interface{ roomDue() time.Time }); ok {
-					_ = h // PROOF: no due time
+					e.due = h.roomDue() // here, on the task of the run, which reads the journal
 				}
 			}
 			b.tell(nil)

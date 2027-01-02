@@ -48,8 +48,16 @@ func noRoom(err error) bool {
 
 // waitForRoom calls ask, which may bind a sandbox, again for as long as the broker has no room. The time counts from when
 // the first refused ask began until the ask that is not refused has its answer. The caller has the turn.
-func (b *box) waitForRoom(ctx, work context.Context, ask func() error) error {
+func (b *box) waitForRoom(ctx, work context.Context, ask func() error) (result error) {
 	rt := b.s.d.RT
+	defer func() {
+		// The 5 minutes count for a refusal that the engine is given. A wait that ends otherwise leaves none for a later one.
+		if !noRoom(result) {
+			b.mu.Lock()
+			b.refused = false
+			b.mu.Unlock()
+		}
+	}()
 	for {
 		began := rt.Steady()
 		err := ask()
