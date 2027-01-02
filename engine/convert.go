@@ -653,7 +653,9 @@ func (p *past) scriptChanges(m *journalv1.ScriptCalls) {
 		}
 		status := port.ToolStatus(r.GetStatus())
 		// As for a call of the model (past.answered): one yes lets one call pass, also after a takeover.
-		p.useOf(q)
+		if !r.GetAborted() {
+			p.useOf(q)
+		}
 		if !q.lost && questionChanged(q.effect, status, r.GetReused()) {
 			p.totals.Changes++
 		}
@@ -753,7 +755,12 @@ func (p *past) results(m *journalv1.Results, get load) (dialect.Block, error) {
 		// left without one, also when the call was sent (batch.tell), and the journal does not say which of the two it was. A
 		// call that a stop met before it began surely never started, but no run goes on after a stop, so there is no exception.
 		// Only the mark says that the engine wrote the result, never its text: a tool may answer with the same words.
-		p.answered(number, call)
+		if r.GetAborted() {
+			p.answer.have[number] = true
+			p.scriptOver(number)
+		} else {
+			p.answered(number, call)
+		}
 		if digest := call.GetDigest(); r.GetReused() && !r.GetAborted() && len(digest) == len(core.Digest{}) {
 			p.repeated = append(p.repeated, core.Digest(digest))
 		}
